@@ -294,8 +294,8 @@ home that already has the panel.
 
 ## Adding text
 
-Every word a pane shows comes from its catalog, so the panel can speak the Home Assistant user's language. English
-is the source; the other languages are translations of it. The plan and the rules: [docs/i18n.md](../../../../../../docs/i18n.md).
+Every word a pane shows comes from its catalog. English
+is the source, and the only language shipped. The plan and the rules: [docs/i18n.md](../../../../../../docs/i18n.md).
 
 1. Put the English in `src/main/resources/dev/glassworks/i18n/<pane>/en.json`, a flat object of keys to texts. A key
    says where the text lives (`timers.board.title`), never what it says.
@@ -325,17 +325,14 @@ is the source; the other languages are translations of it. The plan and the rule
    by its titles. A key has no `/` and isn't `on` (a section's own on/off). Never rename a key a release has shipped.
 
 `tools/i18n/check.py` runs in CI ([`docs/ci.md`](../../../../../../docs/ci.md)). It fails when the code asks for a key
-`en.json` lacks, when `en.json` has a key no code asks for, when a translation has a key English lacks, other
-arguments than English, or plural forms its language doesn't have or needs, and when a text doesn't parse. A key
-English lacks also fails a JVM test that reaches it; on a panel it is logged and the key is shown. A language that
-lacks a key shows English's for that key alone.
+`en.json` lacks, when `en.json` has a key no code asks for, and when a text doesn't parse. A key
+English lacks also fails a JVM test that reaches it; on a panel it is logged and the key is shown.
 
 It also keeps a ratchet (`tools/i18n/ratchet.json`): per module, the English still written straight into the code.
 The count may only go down. Move what you touch into the catalog, then run `tools/i18n/check.py --update-ratchet`.
 
-The languages Glassworks speaks, with their CLDR plural rules and number formats, are in
-[`languages.json`](../../../resources/dev/glassworks/i18n/languages.json); adding one is an entry there. Which one
-the panel uses: the HA user's profile language once signed in, else the Android language, else English (`Language`).
+English is the only language Glassworks ships. Its CLDR plural rules and number format are in
+[`languages.json`](../../../resources/dev/glassworks/i18n/languages.json).
 The Timers pane ([`TimerTexts`](../../../../../../panes/timers/src/main/java/dev/glassworks/timers/TimerTexts.kt)) is
 the pattern.
 
