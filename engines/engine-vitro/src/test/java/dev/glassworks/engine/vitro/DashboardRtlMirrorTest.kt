@@ -150,6 +150,49 @@ class DashboardRtlMirrorTest {
         assertEquals(Layout.DIR_RIGHT_TO_LEFT, line.getParagraphDirection(0))
     }
 
+    private fun narrowHeader(title: String, withIcon: Boolean): GeckoCutText {
+        hebrew()
+        val raw = JSONObject("""{"type":"entities","entities":["light.salon_lamp"]}""")
+            .put("title", title).put("show_header_toggle", withIcon)
+        if (withIcon) raw.put("icon", "mdi:lightbulb")
+        val card = show(EntitiesCardView(ctx(store(lamp())), LovelaceParser.parseCard(raw)), 225)
+        return all(card).filterIsInstance<GeckoCutText>().first { it.text.toString().trim() == title }
+    }
+
+    @Test fun theIconLeavesRoomForJustTheEllipsisInAnRtlHeader() {
+        val title = narrowHeader("Kitchen", withIcon = true)
+        assertEquals("…", visible(title.layout).trimStart())
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, title.layout.getParagraphDirection(0))
+    }
+
+    @Test fun aHebrewOnlyHeaderKeepsItsFirstLetters() {
+        val original = "מנורת התקרה במטבח"
+        val title = narrowHeader(original, withIcon = false)
+        val shown = visible(title.layout)
+        assertTrue(shown, shown.endsWith("…") && shown.length > 1 && original.startsWith(shown.dropLast(1)))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, title.layout.getParagraphDirection(0))
+    }
+
+    @Test fun aCutRtlMenuValueKeepsItsWholeLineStyle() {
+        hebrew()
+        val color = android.text.style.ForegroundColorSpan(android.graphics.Color.RED)
+        val value = GeckoCutText(activity).apply {
+            rtlEllipsis = true
+            exactEllipsis = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 14f
+            text = android.text.SpannableString("Kitchen ceiling light").apply {
+                setSpan(color, 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        show(value, 135)
+        val line = value.layout.text as android.text.Spanned
+        assertTrue(visible(value.layout), visible(value.layout).endsWith("light…"))
+        assertEquals(0, line.getSpanStart(color))
+        assertEquals(line.length - 1, line.getSpanEnd(color))
+    }
+
     @Test fun aNativeRtlParagraphAlsoKeepsTheVisualRightEnd() {
         hebrew()
         val label = object : GeckoCutText(activity) {
