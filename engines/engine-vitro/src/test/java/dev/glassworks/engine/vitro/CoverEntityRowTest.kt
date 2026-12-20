@@ -62,6 +62,27 @@ class CoverEntityRowTest {
             it.childCount == 1 && it.getChildAt(0) is MdiIconView }.also { assertEquals(3, it.size) }
     }
 
+    @Test fun anOpenOnlyCoverOffersOneActionAndDisablesItAtTheEndpoint() {
+        state(1, "closed", "current_position" to 0)
+        val b = buttons()
+        assertEquals(listOf(View.VISIBLE, View.INVISIBLE, View.INVISIBLE), b.map { it.visibility })
+        assertEquals(listOf(true, false, false), b.map { it.isEnabled })
+        b.forEach { it.performClick() }
+        state(1, "open", "current_position" to 100)
+        assertTrue(b.none { it.isEnabled })
+        b.forEach { it.performClick() }
+        assertEquals(listOf("cover.open_cover $id"), calls)
+    }
+
+    @Test fun aPartlyOpenGateWithPositionSupportHasThreeEnabledControls() {
+        state(15, "open", "device_class" to "gate", "current_position" to 45)
+        val b = buttons()
+        assertTrue(b.all { it.visibility == View.VISIBLE && it.isEnabled })
+        assertEquals(listOf("mdi:gate-open", "mdi:stop", "mdi:gate"), b.map {
+            ((it as ViewGroup).getChildAt(0) as MdiIconView).icon
+        })
+    }
+
     @Test fun anUnsupportedStopLeavesItsSpaceAndDoesNotSendACommand() {
         state(3, "closed", "current_position" to 0)
         val b = buttons()

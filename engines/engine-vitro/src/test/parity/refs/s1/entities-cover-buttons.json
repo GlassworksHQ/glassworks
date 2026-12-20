@@ -2,7 +2,7 @@
  "case": "entities-cover-buttons",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0666c077f9ac1a5ab6142aff598129a63d0979b002d4ae54bbe5bb5e4d5c23ea",
+ "pngSha256": "b9d1fb395517de2b588aeecd0254def0d87ae8c8a38e45331087b165c8266916",
  "captureEnv": 5,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 266
+  "height": 378
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 250,
+   "h": 362,
    "type": "hui-entities-card"
   }
  ],
@@ -85,6 +85,32 @@
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Skylight",
+   "x": 73,
+   "y": 256.8,
+   "w": 48.97,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Gate",
+   "x": 73,
+   "y": 312.8,
+   "w": 29.16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
   }
  ],
  "states": {
@@ -95,6 +121,17 @@
     "supported_features": 123,
     "current_position": 100,
     "device_class": "curtain"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "cover.gate": {
+   "s": "open",
+   "a": {
+    "friendly_name": "Gate",
+    "supported_features": 15,
+    "current_position": 45,
+    "device_class": "gate"
    },
    "lc": 1794499080,
    "lu": 1794499080
@@ -115,6 +152,17 @@
    "a": {
     "friendly_name": "Shade",
     "supported_features": 11
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "cover.skylight": {
+   "s": "closed",
+   "a": {
+    "friendly_name": "Skylight",
+    "supported_features": 1,
+    "current_position": 0,
+    "device_class": "window"
    },
    "lc": 1794499080,
    "lu": 1794499080
@@ -144,6 +192,11 @@
     "en": "Curtain"
    },
    {
+    "ei": "cover.gate",
+    "pl": "template",
+    "en": "Gate"
+   },
+   {
     "ei": "cover.porch",
     "pl": "template",
     "en": "Porch"
@@ -152,6 +205,11 @@
     "ei": "cover.shade",
     "pl": "template",
     "en": "Shade"
+   },
+   {
+    "ei": "cover.skylight",
+    "pl": "template",
+    "en": "Skylight"
    },
    {
     "ei": "cover.slats",
@@ -192,6 +250,22 @@
        "closing": "mdi:arrow-down-box",
        "opening": "mdi:arrow-up-box"
       }
+     },
+     "gate": {
+      "default": "mdi:gate-open",
+      "state": {
+       "closed": "mdi:gate",
+       "closing": "mdi:arrow-collapse-horizontal",
+       "opening": "mdi:arrow-split-vertical"
+      }
+     },
+     "window": {
+      "default": "mdi:window-open-variant",
+      "state": {
+       "closed": "mdi:window-closed-variant",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
      }
     }
    },
@@ -211,7 +285,9 @@
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
     "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
     "component.cover.entity_component.curtain.name": "Curtain",
-    "component.cover.entity_component.garage.name": "Garage"
+    "component.cover.entity_component.garage.name": "Garage",
+    "component.cover.entity_component.gate.name": "Gate",
+    "component.cover.entity_component.window.name": "Window"
    },
    "entity": {}
   }

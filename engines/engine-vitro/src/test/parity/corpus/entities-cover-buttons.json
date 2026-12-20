@@ -9,7 +9,9 @@
    "cover.porch",
    "cover.slats",
    "cover.curtain",
-   "cover.shade"
+   "cover.shade",
+   "cover.skylight",
+   "cover.gate"
   ]
  },
  "fixture": {
@@ -56,6 +58,26 @@
      "friendly_name": "Shade",
      "supported_features": 11
     }
+   },
+   "cover.skylight": {
+    "state": "closed",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Skylight",
+     "supported_features": 1,
+     "current_position": 0,
+     "device_class": "window"
+    }
+   },
+   "cover.gate": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Gate",
+     "supported_features": 15,
+     "current_position": 45,
+     "device_class": "gate"
+    }
    }
   },
   "entities": [
@@ -78,6 +100,16 @@
     "ei": "cover.shade",
     "pl": "template",
     "en": "Shade"
+   },
+   {
+    "ei": "cover.skylight",
+    "pl": "template",
+    "en": "Skylight"
+   },
+   {
+    "ei": "cover.gate",
+    "pl": "template",
+    "en": "Gate"
    }
   ]
  }
