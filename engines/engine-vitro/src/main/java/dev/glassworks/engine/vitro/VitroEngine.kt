@@ -583,10 +583,7 @@ class VitroEngine(
         private var currentUrl: String? = null
         @Volatile var currentOrigin: String? = null
         @Volatile private var currentDashboardPath: String? = null
-            set(value) {
-                if (field != value) vitroView.scheduler.routeLog.invalidate(replan = false)
-                field = value
-            }
+            set(value) { if (field != value) vitroView.scheduler.routeLog.invalidate(replan = false); field = value }
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
