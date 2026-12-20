@@ -125,34 +125,6 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
         }
     }
 
-    /**
-     * Every entity's id and name (its friendly_name, or the id when it has none), for a shard setting's entity picker
-     * (`Setting.EntityPicker`): what the owner picks from, never their states. Only well-formed ids
-     * (`domain.object_id`, lowercase letters, digits and underscores) are listed, each name at most [MAX_NAME] characters.
-     * Null when Home Assistant didn't answer.
-     */
-    internal fun entityNames(base: String, token: String): List<Pair<String, String>>? =
-        signedIn(base, token) { ws, _ ->
-            val answer = ask(ws, 1, JSONObject().put("type", "get_states"))?.takeIf { it.optBoolean("success") } ?: return@signedIn null
-            val states = answer.optJSONArray("result") ?: return@signedIn null
-            buildList {
-                for (i in 0 until states.length()) {
-                    val s = states.optJSONObject(i) ?: continue
-                    val id = s.optString("entity_id").takeIf { ENTITY_ID.matches(it) } ?: continue
-                    val name = s.optJSONObject("attributes")?.optString("friendly_name").orEmpty().trim().ifEmpty { id }
-                    add(id to name.take(MAX_NAME))
-                }
-            }
-        }
-
-    /** Resolve only a previously listed image. HA's resolve_media has no target size parameter. */
-    internal fun resolvePhoto(base: String, token: String, id: String): String? =
-        signedIn(base, token) { ws, _ ->
-            val request = JSONObject().put("type", "media_source/resolve_media").put("media_content_id", id)
-            val result = ask(ws, 1, request)?.takeIf { it.optBoolean("success") }?.optJSONObject("result")
-            result?.takeIf { it.optString("mime_type").startsWith("image/") }?.optString("url")
-        }
-
     /** The profile's answer to [profileLanguage]: [tag] is null when the profile has no language saved. */
     data class ProfileLanguage(val tag: String?)
 
@@ -207,10 +179,6 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
     private fun next(ws: HaSocket): JSONObject? = ws.receive()?.let(::JSONObject)
 
     private companion object {
-        /** An entity id as Home Assistant makes them: `domain.object_id`. */
-        val ENTITY_ID = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
 
-        /** The longest name an entity picker shows. */
-        const val MAX_NAME = 120
     }
 }

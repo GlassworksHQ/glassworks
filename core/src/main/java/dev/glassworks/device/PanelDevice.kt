@@ -23,7 +23,6 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.PanelEvent
-import dev.glassworks.pane.PanelSignals
 import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
@@ -92,9 +91,6 @@ class PanelDevice(
     )
 
     companion object {
-        /** Home Assistant's media player on the panel, by name among the panel's players ([PanelSignals]). */
-        const val SPEAKER_PLAYER = "speaker"
-
         /**
          * The MAC for a chip [serial]. The salt is the device's identity, not branding: a new one gives every panel a new
          * MAC and HA a new device, so it keeps the old app's name (#527).

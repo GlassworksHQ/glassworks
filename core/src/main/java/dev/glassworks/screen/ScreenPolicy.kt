@@ -82,9 +82,6 @@ class ScreenPolicy(
         /** A loopback or local network dashboard for the test hold ([testDashboard]); "" ends it. */
         const val TEST_DASHBOARD_EXTRA = "test_dashboard"
         /** The [stayOn] reasons of a voice run: in progress ([voiceRunning]), on screen ([voiceShowing]). */
-        /** The Shelly Wall Display XL's screen key, as [dev.glassworks.pane.PanelSignals.key] names it. */
-        const val SCREEN_KEY = "screen"
-        const val SCREEN_KEY_PRESS = "press"
         const val VOICE_RUN = "voice run"
         const val VOICE_SHOWN = "voice on screen"
         /**
@@ -284,7 +281,6 @@ class ScreenPolicy(
         light?.start(ctx, ::onLux)
         screenButton?.start {
             if (screenOn) sleep("screen button") else wake("screen button")
-            dev.glassworks.pane.PanelSignals.key(SCREEN_KEY, SCREEN_KEY_PRESS)
         }
         ctx.registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)

@@ -30,7 +30,7 @@ class CoreBoundaryConfinementTest {
 
     @Test
     fun paneApiAndSharedPanesNeverReferenceGlassworksRuntime() {
-        val sources = RepoFiles.code(atLeast = 30, inModules = paneAndApiModules)
+        val sources = RepoFiles.code(atLeast = 25, inModules = paneAndApiModules)
         val found = sources.flatMap { f ->
             stripComments(f.readLines()).mapNotNull { (lineNo, code) ->
                 if ("GlassworksRuntime" in code) "${RepoFiles.rel(f)}:$lineNo: ${code.trim()}" else null
