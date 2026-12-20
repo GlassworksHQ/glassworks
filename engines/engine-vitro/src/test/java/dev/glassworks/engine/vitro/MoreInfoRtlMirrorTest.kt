@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.Gravity
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -136,6 +137,29 @@ class MoreInfoRtlMirrorTest {
             "English header must place close button to the left of history (close=${ltr.closeButton.left}, history=${ltr.historyButton.left})",
             ltr.closeButton.left < ltr.historyButton.left,
         )
+    }
+
+    @Test fun adminBreadcrumbFitsOnTheLeftAndFollowsPageDirectionWithoutChangingWidth() {
+        val header = MoreInfoSheetHeader(ctx("en", user = JSONObject().put("is_admin", true)), true, { false }, {}, {})
+        val state = EntityState("light.desk", "on", mapOf("friendly_name" to "Kitchen"))
+        header.setTitle(state.entityId, state, "Desk")
+        val crumb = all(header.bar).filterIsInstance<TextView>().single { it.text.toString() == "Kitchen" }
+        fun checkButton(edge: Int) {
+            layout(header.bar, 870, 102)
+            val lp = crumb.layoutParams as FrameLayout.LayoutParams
+            assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, lp.width)
+            assertEquals(edge, lp.gravity)
+            val column = crumb.parent as FrameLayout
+            assertTrue(crumb.width < column.width)
+            assertEquals(if (edge == Gravity.LEFT) 0 else column.width - crumb.width, crumb.left)
+        }
+        checkButton(Gravity.LEFT)
+        HaLocale.set(previousLocale.copy(language = "he"), notify = false)
+        header.applyBreadcrumbStyle()
+        checkButton(Gravity.RIGHT)
+        HaLocale.set(previousLocale.copy(language = "en"), notify = false)
+        header.applyBreadcrumbStyle()
+        checkButton(Gravity.LEFT)
     }
 
     @Test fun hebrewHeaderKeepsNumberedNamesInPageOrderWhenTheUserArrives() {

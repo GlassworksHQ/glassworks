@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.DialogSurface
@@ -22,10 +23,12 @@ import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.device.DialogPending
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -412,7 +415,24 @@ class MoreInfoUpdateTest {
     }
 
     @Test
-    fun theBreadcrumbsWeightFollowsTheUserWhoseRecordArrivesAfterTheSheetOpens() {
+    fun theBreadcrumbsWeightFollowsTheUserWhoseRecordArrivesAfterTheSheetOpens() =
+        checkAdminArrival(Gravity.LEFT)
+
+    @Test
+    fun hebrewBreadcrumbBecomesARightAlignedButtonWhenTheAdminRecordArrives() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            checkAdminArrival(Gravity.RIGHT)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    private fun checkAdminArrival(edge: Int) {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject()
+            .put("ei", ID).put("di", "display").put("en", "Firmware").put("np", "device"))))
+        HaDisplay.applyDevices(JSONArray().put(JSONObject().put("id", "display").put("name", "Hallway Display")))
         // The engine's haUser is an empty record until `auth/current_user` answers, then an admin's: the sheet opened
         // before that set 500, and the entity's state doesn't change, so only the user's arrival can set 400.
         var user = JSONObject()
@@ -430,12 +450,24 @@ class MoreInfoUpdateTest {
         val sheet = MoreInfoSheet(ctx) {}.also { it.show(ID) }
         val weight = MoreInfoSheet::class.java.getDeclaredField("breadcrumbWeight").apply { isAccessible = true }
         idle()
+        val crumb = all(sheet.headerChromeView).filterIsInstance<TextView>().single { it.text.toString() == "Hallway Display" }
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, crumb.layoutParams.width)
         assertEquals(500, weight.getInt(sheet))
         assertEquals("the sheet follows the user", 1, watchers.size)
         user = JSONObject().put("is_admin", true)
         watchers.toList().forEach { it() }
         idle()
         assertEquals(400, weight.getInt(sheet))
+        assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, crumb.layoutParams.width)
+        assertEquals(edge, (crumb.layoutParams as FrameLayout.LayoutParams).gravity)
+        if (edge == Gravity.RIGHT) {
+            // The same admin button must move back to the left even though its width stays unchanged.
+            HaLocale.set(HaLocale.current.copy(language = "en"), notify = false)
+            watchers.single().invoke()
+            idle()
+            assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, crumb.layoutParams.width)
+            assertEquals(Gravity.LEFT, (crumb.layoutParams as FrameLayout.LayoutParams).gravity)
+        }
         sheet.dismiss()
         assertTrue("a closed sheet stops following it", watchers.isEmpty())
     }

@@ -194,15 +194,13 @@ internal class MoreInfoSheetHeader(
     /** HA uses a button for admins and a full-width paragraph otherwise. Both align text left. */
     fun applyBreadcrumbStyle() {
         val user = runCatching { ctx.haUser() }.getOrNull()
-        // The button fits its contents at the flex column's start, on the right in an RTL dialog.
-        if (pageRtl(bar)) {
-            val lp = breadcrumbView.layoutParams as FrameLayout.LayoutParams
-            val width = if (user?.optBoolean("is_admin") == true) WRAP_CONTENT else MATCH_PARENT
-            if (lp.width != width) {
-                lp.width = width
-                lp.gravity = Gravity.RIGHT
-                breadcrumbView.layoutParams = lp
-            }
+        val lp = breadcrumbView.layoutParams as FrameLayout.LayoutParams
+        val width = if (user?.optBoolean("is_admin") == true) WRAP_CONTENT else MATCH_PARENT
+        val gravity = if (pageRtl(bar)) Gravity.RIGHT else Gravity.LEFT
+        if (lp.width != width || lp.gravity != gravity) {
+            lp.width = width
+            lp.gravity = gravity
+            breadcrumbView.layoutParams = lp
         }
         val crumbWeight = moreInfoBreadcrumbWeight(user)
         if (crumbWeight != breadcrumbWeight) {
