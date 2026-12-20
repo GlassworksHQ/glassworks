@@ -24,6 +24,8 @@ test('rejects unsupported arrow expressions, trailing code, and escapes', () => 
   assert.throws(() => moreLinkTemplate('{code:"x",moreLinkText:e=>`+${e}`+" more"}'));
   assert.throws(() => moreLinkTemplate('{code:"x",moreLinkText:e=>`+${e}\\u00a0more`}'));
   assert.throws(() => moreLinkTemplate('{code:"x",moreLinkText:e=>`+${e} ${e}`}'));
+  assert.throws(() => moreLinkTemplate('{code:"x",moreLinkText:e=>"+"+e+" ("+e+")"}'));
+  assert.throws(() => moreLinkTemplate('{code:"x",moreLinkText:e=>e+e+" more"}'));
   assert.throws(() => moreLinkTemplate('{code:"x",moreLinkText(e){return "+"+e}}'));
   assert.throws(() => moreLinkTemplate('{code:"x",moreLinkText:"more"+"!"}'));
   assert.throws(() => moreLinkTemplate('{code:"x",moreLinkText:null,extra:{moreLinkText:e=>"+"+e}}'));

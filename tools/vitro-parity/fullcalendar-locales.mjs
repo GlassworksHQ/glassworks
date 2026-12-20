@@ -92,6 +92,7 @@ export const moreLinkTemplate = (seg) => {
       const t = ident.exec(body);
       if (!t) throw new Error(`unexpected moreLinkText token at ${body.slice(cursor, cursor + 20)} in ${seg.slice(0, 60)}…`);
       if (t[0] !== param) throw new Error(`unexpected identifier ${t[0]} in ${seg.slice(0, 60)}…`);
+      if (seenParam) throw new Error(`duplicate count param ${param} in ${seg.slice(0, 60)}…`);
       seenParam = true;
       parts.push('{n}');
       cursor = ident.lastIndex;
