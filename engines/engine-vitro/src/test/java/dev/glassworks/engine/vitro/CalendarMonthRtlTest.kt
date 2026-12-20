@@ -23,12 +23,14 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.util.TimeZone
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -49,7 +51,22 @@ import org.robolectric.shadows.ShadowLooper
 class CalendarMonthRtlTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    @After fun english() = HaLocale.set(FrontendLocale(), notify = false)
+    private val originalZone = TimeZone.getDefault()
+
+    @Before
+    fun chicago() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    @After
+    fun restoreLocale() {
+        TimeZone.setDefault(originalZone)
+        HaLocale.deviceZoneChanged(null)
+        english()
+    }
+
+    private fun english() = HaLocale.set(FrontendLocale(), notify = false)
 
     private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
 
@@ -287,7 +304,10 @@ class CalendarMonthRtlTest {
         assertTrue("Oct 31 (۹) stays dimmed outside Gregorian November", firstNine.currentTextColor != theme.primaryTextColor)
         assertEquals("Nov 1 (۱۰) stays bright inside Gregorian November", theme.primaryTextColor, firstTen.currentTextColor)
         assertEquals("Nov 22 (۱ Azar) stays bright inside Gregorian November", theme.primaryTextColor, azarOne.currentTextColor)
-        assertTrue("grid has no Gregorian 31 day cell", texts.none { it.text.toString() == "31" })
-        assertTrue("grid has Persian ۲۰ (Dec 11)", texts.any { it.text.toString() == "۲۰" })
+        val expected = ((9..30) + (1..20)).map { day ->
+            day.toString().map { '۰' + (it - '0') }.joinToString("")
+        }
+        val dates = texts.map { it.text.toString() }.filter { it.isNotEmpty() && it.all(Char::isDigit) }
+        assertEquals("all 42 dates from ۹ Aban through ۲۰ Azar", expected, dates)
     }
 }
