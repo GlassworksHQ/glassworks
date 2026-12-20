@@ -402,7 +402,9 @@ object ParityGates {
             inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings) to
                 inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings)
         val profiles = measure(webNeighbours, vitroNeighbours)
-        if (webCrossings == vitroCrossings) return profiles
+        // Owners and components can be visited in different orders. Repeated crossings still count.
+        fun List<Crossing>.counts() = groupingBy { it }.eachCount()
+        if (webCrossings == vitroCrossings || webCrossings.counts() == vitroCrossings.counts()) return profiles
         // Preserve the older, independent gap test even when the crossing evidence differs.
         return measure(webNeighbours.map { it.copy(color = null) }, vitroNeighbours.map { it.copy(color = null) })
     }

@@ -71,6 +71,58 @@ class CalendarOverlapTest {
         assertEquals(22, mismatch.second!!.let { it.top + it.height })
     }
 
+    @Test fun crossingOwnershipDoesNotDependOnTheOrderOfTheTwoDays() {
+        val w = 25
+        val link = Run("+1", "+1", 1, intArrayOf(0, 0, w, 21), 11.0, 400, grey(225))
+        val clean = IntArray(w * 30) { grey(28) }
+        for (y in 4..14) for (x in listOf(1, 2, 22, 23)) clean[y * w + x] = grey(105)
+        val expected = ParityGates.inkProfile(clean, w, 30, link.box!!, link.color, withColumns = true)
+        fun day(name: String, x: Int, shade: Int) =
+            Run(name, name, 1, intArrayOf(x - 1, 8, 3, 22), 12.0, 400, grey(shade))
+        // The higher-contrast day separates first. It is on the other side in the second dump.
+        fun pair(first: String, second: String, omitSecond: Boolean = false): Pair<ParityGates.Profile?, ParityGates.Profile?> {
+            val web = clean.copyOf()
+            val vitro = clean.copyOf()
+            for (y in 12..25) {
+                web[y * w + 7] = grey(225)
+                web[y * w + 17] = grey(152)
+                vitro[y * w + 17] = grey(225)
+                if (!omitSecond) vitro[y * w + 7] = grey(152)
+            }
+            return ParityGates.pairedProfiles(
+                ParityGates.TextPair(link, link, emptyList()), web, w, 30, vitro, w, 30, 1.5f,
+                listOf(link, day(first, 7, 225), day(second, 17, 152)),
+                listOf(link, day(second, 17, 225), day(first, 7, 152)), withColumns = true,
+            )!!
+        }
+        assertEquals(expected to expected, pair("4", "5"))
+        // Equal sets but different counts must keep the ambiguous ink on both sides.
+        val mismatch = pair("4", "4", omitSecond = true)
+        assertEquals(17, mismatch.first!!.height)
+        assertEquals(17, mismatch.second!!.height)
+    }
+
+    @Test fun directDayHaloOutsideItsBoxIsNotALinkEdgeJustBecauseItTouchesTheLinkDiagonally() {
+        val w = 19
+        val image = IntArray(w * 30) { grey(28) }
+        val day = ParityGates.Neighbour(intArrayOf(5, 12, 10, 18), grey(225))
+        fun profile() = ParityGates.inkProfile(
+            image, w, 30, intArrayOf(0, 0, w, 21), grey(225), withColumns = true,
+            otherBoxes = listOf(day), minGapPx = 3.0,
+        )
+        for (y in 5..10) for (x in listOf(2, 10)) image[y * w + x] = grey(126)
+        val clean = profile()
+        for (y in 12..25) image[y * w + 11] = grey(225)
+        // At 20/197 this pixel misses the old cut. At 20/98 it adds a spurious seventh row.
+        image[11 * w + 11] = grey(48)
+        assertEquals(clean, profile())
+        // If both strokes have direct contact, the day has no stronger claim outside its box.
+        image[10 * w + 11] = grey(126)
+        val tied = profile()
+        for (y in 12..25) image[y * w + 11] = grey(28)
+        assertEquals(profile(), tied)
+    }
+
     @Test fun keepTheLinksBrightStrokeAndFaintEdgeWhenTheDayTouchesFromEitherSide() {
         val w = 19
         val h = 30

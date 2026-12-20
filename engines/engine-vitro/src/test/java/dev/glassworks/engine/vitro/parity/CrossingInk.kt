@@ -54,11 +54,22 @@ internal class CrossingInk(
     private fun inside(box: IntArray, i: Int) =
         x0 + i % width in inkColumns(box) && y0 + i / width in box[1] until box[1] + box[3]
 
-    /** Recover the target's faint edges. A neighbour's halo cannot extend beyond its own rows. */
+    /** Recover the target's faint edges without growing a halo from the discarded stroke. */
     private fun restoreEdges(on: BooleanArray, oldPeak: Double, peak: Double, removed: List<IntArray>) {
         if (peak >= oldPeak || peak < NO_INK) return
         val fringe = BooleanArray(on.size) { !on[it] && contrast[it] / oldPeak < INK_CUT && contrast[it] / peak >= INK_CUT }
-        // First reject whole fringe components touching discarded ink. Then recover those
+        // Just outside the box, a pixel sharing an edge with a bright discarded stroke
+        // belongs to it only if the target has no equally close contact. Never flood outwards.
+        fun sharesEdge(a: Int, b: Int) = abs(a % width - b % width) + abs(a / width - b / width) == 1
+        fun halo(source: Int, i: Int): Boolean {
+            if (contrast[source] <= peak || !sharesEdge(source, i)) return false
+            neighbours(i) { j -> if (on[j] && sharesEdge(j, i)) return false }
+            return true
+        }
+        fun rejected(source: Int, i: Int) = removed.any { box ->
+            inside(box, source) && (inside(box, i) || halo(source, i))
+        }
+        // First reject whole fringe components inside the removed box. Then recover those
         // touching the text. A detached grid line at w498 also lies between the two cuts.
         for (keep in listOf(false, true)) {
             val queue = ArrayDeque<Int>()
@@ -66,7 +77,7 @@ internal class CrossingInk(
             while (queue.isNotEmpty()) {
                 val source = queue.removeFirst()
                 neighbours(source) { i ->
-                    if (fringe[i] && (keep || removed.any { inside(it, source) && inside(it, i) })) {
+                    if (fringe[i] && (keep || rejected(source, i))) {
                         fringe[i] = false
                         on[i] = keep
                         queue.addLast(i)
