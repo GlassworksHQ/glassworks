@@ -104,7 +104,7 @@ class MasterVolume(
     fun mute(on: Boolean) = write { store.muted = on }
 
     /**
-     * One step up or down, as Home Assistant's volume buttons and a shard's − and +: the same share of the range on
+     * One step up or down, as Home Assistant's volume buttons: the same share of the range on
      * every device, about a fifteenth ([STEPS]). On a stream that's whole stream steps, at least one, so a 15-step
      * stream moves one and a 100-step one (the Shelly Wall Display XL) seven, not one. Where the volume is fixed,
      * a fifteenth of the level.

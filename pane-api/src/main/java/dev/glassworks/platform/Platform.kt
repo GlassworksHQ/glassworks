@@ -440,8 +440,7 @@ open class PlatformApi(
 
     /**
      * The tombstone of process [pid]'s native crash, at most [maxBytes] of it: null when the platform keeps none
-     * ([hasNativeCrashTombstones]), the process didn't end in a native crash, or it can't be read. Never throws. A
-     * shard crash is traced to the shard whose library it names (#940).
+     * ([hasNativeCrashTombstones]), the process didn't end in a native crash, or it can't be read. Never throws.
      */
     fun nativeCrashTrace(context: Context, pid: Int, maxBytes: Int): ByteArray? {
         if (!hasNativeCrashTombstones) return null
@@ -627,7 +626,7 @@ object Platform : PlatformApi(Build.VERSION.SDK_INT) {
     val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList()
 
     /**
-     * The ABI this app's process runs as: native code it loads, a shard's among them (#940), must be built for it. Not
+     * The ABI this app's process runs as: native code it loads must be built for it. Not
      * always [supportedAbis]'s first: a 64-bit device runs an APK with only 32-bit libraries as a 32-bit process.
      */
     val processAbi: String
