@@ -128,6 +128,7 @@ jobs:
       libs_api23: ${{ steps.pick.outputs.libs_api23 }}
       api23: ${{ steps.pick.outputs.api23 }}
       libs_publish: ${{ steps.pick.outputs.libs_publish }}
+      intercom: ${{ steps.pick.outputs.intercom }}
       wake_word: ${{ steps.pick.outputs.wake_word }}
       web: ${{ steps.pick.outputs.web }}
       refract: ${{ steps.pick.outputs.refract }}
@@ -135,6 +136,7 @@ jobs:
       parity_ffmpeg: ${{ steps.pick.outputs.parity_ffmpeg }}
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
       vitro_parity: ${{ steps.pick.outputs.vitro_parity }}
+      immich_contract: ${{ steps.pick.outputs.immich_contract }}
       nspanel_radio: ${{ steps.pick.outputs.nspanel_radio }}
       root: ${{ steps.pick.outputs.root }}
       size: ${{ steps.pick.outputs.size }}
@@ -980,16 +982,83 @@ jobs:
       - name: A fresh minSdk 23 app builds against them
         run: tools/release/lib-consumer-check.sh
 
-  # MicroWakeWordClipTest (#181, #184): each official microWakeWord model, run by LiteRT over a pipe to
-  # Python, must fire in its own word only and score within 0.01 of pymicro-wakeword. It skips without
-  # MWW_PYTHON, so this job fails if it skipped. The models come from raw.githubusercontent.com at
-  # the commit WakeWords.kt pins, checked against its SHA-256s, and are cached by that commit.
+      # The hello shard (shards/hello, #940), built as a third-party author builds one: its own Gradle build, with the
+      # shard SDK, package format and dev.glassworks.shard plugin just published to mavenLocal. Signed with a key made
+      # for this run, outside the repo and the Gradle caches. Its test opens the .gwp it made and checks it as a panel
+      # will (HelloPackageTest).
+      - name: The hello shard builds against them
+        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest
+      - name: Build and test the photo screensaver against the published SDK
+        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+  # The intercom shard (shards/intercom, #940). Its native libraries (baresip, re, OpenSSL, Opus and the JNI bridge)
+  # come from native/build.sh with NDK r27c, pinned like the script pins it, and are cached on the script, its
+  # CMakeLists.txt and the bridge's sources: the same inputs make the same bytes. The shard then builds against the SDK,
+  # the package format and the plugin from mavenLocal, signed with a key made for this run, and its tests open the .gwp
+  # as a panel will. Nothing is published.
+  intercom:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.intercom != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
+      - name: Ninja and the host video test generator
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ninja-build ffmpeg
+
+      - name: Cache the native libraries
+        id: native
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            shards/intercom/native/build
+            ~/.cache/glassworks-intercom/dl
+          key: intercom-native-${{ hashFiles('shards/intercom/native/build.sh', 'shards/intercom/native/CMakeLists.txt', 'shards/intercom/native/jni/**', 'shards/intercom/native/patches/**') }}
+      - name: The native libraries
+        if: steps.native.outputs.cache-hit != 'true'
+        env:
+          JOBS: '4'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
+      # Even on a cache hit, build the patched library on the runner for both panel calls and video loopback.
+      - name: Intercom panel calls and receive-only H.264 loopback
+        env:
+          JOBS: '4'
+        run: shards/intercom/native/test/run.sh
+
+      - name: The shard libraries to mavenLocal
+        run: ./gradlew --no-daemon publishToMavenLocal
+      - name: The intercom shard builds, and its tests pass
+        run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest
+
+      # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # MicroWakeWordClipTest (#181, #184): each official microWakeWord model, run by LiteRT over a pipe to
+  # Python, must fire in its own word only and score within 0.01 of pymicro-wakeword. It skips without
+  # MWW_PYTHON, so this job fails if it skipped. The models come from raw.githubusercontent.com at
+  # the commit WakeWords.kt pins, checked against its SHA-256s, and are cached by that commit.
   wake-word:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.wake_word != 'false') }}
@@ -1196,6 +1265,8 @@ jobs:
         run: python3 -m unittest discover -s tools/size/test -v
       - name: Release scripts and the publish steps' beta path (#605)
         run: python3 -m unittest discover -s tools/release/test -v
+      - name: The official shard catalog against the repo (#2483)
+        run: python3 tools/release/check_shard_catalog.py
       - name: API 23 report tool
         run: python3 -m unittest discover -s tools/legacy/test -v
       - name: Boot generator targets and layout
@@ -1248,6 +1319,10 @@ jobs:
         run: python3 tools/check-device-bins.py
       - name: Mechanically enforced repository rules
         run: python3 tools/check-repo-rules.py
+      # The catalogs, the panel's and the web's: keys, arguments, plural forms, the text parses, every key asked for
+      # and every one used, and the ratchet on English still written into the code (docs/i18n.md, "Checks in CI").
+      - name: Translations (tools/i18n/check.py)
+        run: python3 tools/i18n/check.py && python3 -m unittest discover -s tools/i18n/test -v
 
   # Which corpus cases the device parity run draws (tools/vitro-parity/affected.py, README.md "On the device"). Draft
   # pull requests skip the device run (vitro-parity-select, vitro-parity-apk, vitro-parity); marking a PR ready for
@@ -1502,6 +1577,103 @@ jobs:
               ;;
             *) echo "::error::no such part: $PART"; exit 1 ;;
           esac
+
+  # The Immich client (libs/immich, #940) against real Immich servers: the oldest release it supports and the newest it
+  # was checked with, each from that release's own docker-compose.yml and example.env (pinned by SHA-256 in
+  # libs/immich/contract/releases.sha256), with only the server, Postgres and Redis: no machine learning. setup.py
+  # makes an admin, an API key with exactly the documented permissions, two images and an album; ImmichContractTest runs
+  # the client against them.
+  immich-contract:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.immich_contract != 'false') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read   # pulls Immich's public images from ghcr.io signed in, at the higher rate limit
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        immich: [v2.0.0, v3.4.2]
+    env:
+      IMMICH_VERSION: ${{ matrix.immich }}
+      IMMICH_URL: http://localhost:2283
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Immich's own compose file, pinned
+        working-directory: ${{ runner.temp }}
+        run: |
+          for f in docker-compose.yml example.env; do
+            curl -fsSL --retry 3 -o "$f" "https://github.com/immich-app/immich/releases/download/$IMMICH_VERSION/$f"
+          done
+          grep " $IMMICH_VERSION/" "$GITHUB_WORKSPACE/libs/immich/contract/releases.sha256" | sed "s# $IMMICH_VERSION/# #" | sha256sum -c -
+          mv example.env .env
+          sed -i "s#^IMMICH_VERSION=.*#IMMICH_VERSION=$IMMICH_VERSION#" .env
+          echo "IMMICH_MACHINE_LEARNING_ENABLED=false" >> .env
+
+      # Pulled on their own, with time to spare, so a registry's rate limit ("toomanyrequests") is waited out instead of
+      # failing the run. Immich's own images are on ghcr.io, pulled signed in; Valkey is on Docker Hub, pulled through
+      # Google's mirror of it (the same digest the compose file pins), with Docker Hub itself behind it.
+      - name: Docker Hub through its mirror, ghcr.io signed in
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Added to the runner's own daemon.json (its cgroup settings stay). One layer at a time: ghcr.io answers a burst
+          # of parallel layer requests with "toomanyrequests" (its per-second limit), however long the wait between tries.
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"], "max-concurrent-downloads": 1}' > "$RUNNER_TEMP/daemon.json"
+          sudo cp "$RUNNER_TEMP/daemon.json" "$f" && cat "$f"
+          sudo systemctl restart docker
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Pull the server, Postgres and Redis
+        working-directory: ${{ runner.temp }}
+        env:
+          COMPOSE_PARALLEL_LIMIT: 1   # one image at a time, as the layers are
+        run: |
+          for wait in 30 60 120 0; do
+            docker compose pull immich-server database redis && exit 0
+            [ "$wait" = 0 ] && break
+            echo "::warning::pulling Immich's images failed; trying again in $wait s"
+            sleep "$wait"
+          done
+          echo "::error::couldn't pull Immich's images after 4 tries"
+          exit 1
+
+      - name: Start the server, Postgres and Redis
+        working-directory: ${{ runner.temp }}
+        run: docker compose up -d --pull never immich-server database redis
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: An admin, a key, two images and an album
+        run: |
+          python3 -m pip install --quiet pillow==11.3.0
+          python3 libs/immich/contract/setup.py "$IMMICH_URL" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
+      - name: The client against it
+        run: ./gradlew --no-daemon :immich:test --tests '*ImmichContractTest*'
+
+      - name: The server's log
+        if: failure()
+        working-directory: ${{ runner.temp }}
+        run: docker compose logs --no-color --tail 300 immich-server
+
+      # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
   nspanel-radio:
     needs: changes
@@ -1848,8 +2020,28 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
+
+      # The Play bundle carries the Intercom shard compiled in (#2483), with its native libraries: native/build.sh's,
+      # cached on the same key as the intercom job's, so a hit is the same bytes.
+      - name: Ninja, for the Intercom shard's native libraries
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ninja-build
+      - name: Cache the Intercom shard's native libraries
+        id: intercom-native
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            shards/intercom/native/build
+            ~/.cache/glassworks-intercom/dl
+          key: intercom-native-${{ hashFiles('shards/intercom/native/build.sh', 'shards/intercom/native/CMakeLists.txt', 'shards/intercom/native/jni/**', 'shards/intercom/native/patches/**') }}
+      - name: The Intercom shard's native libraries
+        if: steps.intercom-native.outputs.cache-hit != 'true'
+        env:
+          JOBS: '4'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
 
       - name: Release APKs, one per ABI of the frame
         run: |
@@ -1945,11 +2137,12 @@ jobs:
 
       - name: The Google Play build (#1499)
         # One app bundle with every ABI the frame runs, as dev.glassworks.play, with none of the permissions Play's
-        # policies refuse (src/play/AndroidManifest.xml). The checks are play-bundle.yml's too.
+        # policies refuse (src/play/AndroidManifest.xml), the official shards compiled in (#2483) and no loader. The
+        # checks are play-bundle.yml's too.
         run: |
-          ./gradlew :generic-android:bundlePlay
+          ./gradlew :glassworks-core:testPlayUnitTest :generic-android:bundlePlay
           aab=frames/generic-android/android/build/outputs/bundle/play/generic-android-play.aab
-          tools/release/check-play-bundle.sh "$aab"
+          tools/release/check-play-bundle.sh --github-apk "$RUNNER_TEMP/generic/arm64-v8a.apk" "$aab"
           echo "Play bundle (every ABI): $(stat -c %s "$aab") bytes" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Size, change and budget

@@ -18,7 +18,7 @@ Guides for setting up and using Glassworks every day on any supported panel.
 | [Blueprints](blueprints.md) | Ready-made Home Assistant automations for night mode, doorbells, interactive questions, and motion-triggered lights |
 | [Updates and restoring stock software](updates.md) | Updating Glassworks from Home Assistant, silent updates, beta channels, and returning to stock firmware |
 | [Clarity performance grades](clarity.md) | What Clarity A+ to E grades mean, what gets tested, and how to read a device's grade |
-| [Try Vitro](vitro.md) | The experimental native dashboard renderer: turning it on in Labs, what works, and reporting a card that looks wrong |
+| [Try Vitro](vitro.md) | Choose Vitro (Beta) during setup, check compatibility and report a card that looks wrong |
 
 ## Devices
 
@@ -49,6 +49,7 @@ Architecture, design philosophy, pane and frame development, standalone librarie
 | [Kiln design prototypes](design/kiln/README.md) | Screen prototypes and data-driven recovery-mode animations |
 | [Adding a community image to Kiln](kiln-images.md) | Recipe format, safety steps, review process, and `?image=` links |
 | [Panel secrets and security](secrets.md) | How credentials and keys are sealed with the Android Keystore, and threat-model boundaries |
+| [Languages (i18n)](i18n.md) | Where the language comes from, the catalog format, what is and isn't translated, and how translations get made |
 | [APK size budgets](size.md) | Per-frame and per-pane APK size tracking and CI budgets |
 | [CI workflows](ci.md) | Which CI jobs run for each change, required checks, and adding new jobs |
 | [Releasing](releasing.md) | Maintainer guide for signing keys, GitHub secrets, tagging releases, and bundles |

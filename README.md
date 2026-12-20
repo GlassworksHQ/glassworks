@@ -31,6 +31,12 @@
       <img alt="Community: Discord" src="site/public/brand/badge-discord-on-light.svg" height="30">
     </picture>
   </a>
+  <a href="https://app.tolgee.io/projects/37243/community">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="site/public/brand/badge-translate-on-dark.svg">
+      <img alt="Translate on Tolgee" src="site/public/brand/badge-translate-on-light.svg" height="30">
+    </picture>
+  </a>
 </p>
 
 <p align="center">
@@ -52,7 +58,7 @@ New here? Read the **[Getting started guide](docs/getting-started.md)** or brows
 
 Pick your hardware:
 
-- **Any Android 6+ tablet (no root, 60 seconds):** Open **[Kiln for Android →](https://kiln.glassworks.dev/android)** to install over USB or download the right APK straight from your browser, or use 1-tap Obtainium from **[Glassworks for Generic Android](frames/generic-android/README.md)** (Android 8+ standard build, plus a dedicated Android 6–7 legacy build for older tablets). Sign into Home Assistant and optionally turn on **Settings → Labs → Vitro renderer**.
+- **Any Android 6+ tablet (no root, 60 seconds):** Open **[Kiln for Android →](https://kiln.glassworks.dev/android)** to install over USB or download the right APK straight from your browser, or use 1-tap Obtainium from **[Glassworks for Generic Android](frames/generic-android/README.md)** (Android 8+ standard build, plus a dedicated Android 6–7 legacy build for older tablets). Sign in to Home Assistant, then choose Browser or Vitro (Beta) and your starting dashboard.
 - **Supported locked wall panels (browser installer, no CLI):** Plug in over USB and open **[Kiln →](https://kiln.glassworks.dev)** in Chrome or Edge. Kiln backs up stock firmware first, verifies writes, and keeps a built-in way back where the bootloader allows read-back (on the lululemon Studio Mirror, the full-image install permanently replaces stock software; use [Glassworks on the stock software](frames/lululemon-mirror/README.md#keeping-lululemons-system) for a restore point). *(This repository began as **S1 Unleashed** on the [Aqara Panel Hub S1 Plus](frames/aqara-s1-plus/README.md); see [Supported frames](#supported-frames) for every panel.)*
 
 Already running Glassworks? New releases appear automatically in Home Assistant under *Settings → Updates*.
@@ -68,7 +74,7 @@ Aqara S1 Plus quick links:
 <a id="supported-hardware"></a>[Supported hardware](frames/aqara-s1-plus/README.md#supported-hardware) ·
 <a id="faq"></a>[FAQ](frames/aqara-s1-plus/README.md#faq)
 
-## Vitro (Labs): Your Home Assistant dashboard, minus the browser
+## Vitro (Beta) for your Home Assistant dashboard
 
 <p align="center">
   <a href="docs/vitro.md">
@@ -76,7 +82,7 @@ Aqara S1 Plus quick links:
   </a>
 </p>
 
-**Vitro** (available under *Settings → Labs*) is a native Android rendering engine for the **Home Assistant dashboard you already built**. It connects straight to Home Assistant's WebSocket API in Kotlin and draws your real Lovelace dashboard with Android Views and Canvas. Zero rebuilding, zero second dashboard editor, and if every card on a view draws natively, GeckoView never even starts.
+**Vitro** (available during setup and in *Settings → Home Assistant & dashboard*) is a native Android rendering engine for the **Home Assistant dashboard you already built**. It connects straight to Home Assistant's WebSocket API in Kotlin and draws your real Lovelace dashboard with Android Views and Canvas. Zero rebuilding, zero second dashboard editor, and if every card on a view draws natively, GeckoView never even starts.
 
 - **Real Lovelace coverage, verified by 2,500+ CI parity cases:** Draws Home Assistant's built-in **Home overview (`/home`)**, **46 built-in HA cards** (plus `iframe` in an island), **15 tile features** (including inline), and **31 popular HACS cards** natively (every Mushroom card but the update card, `custom:button-card`, `bar-card`, `clock-weather-card` (with still icons), `mini-media-player`, `mini-graph-card`, `modern-circular-gauge`, Bubble Card's separator & buttons, `custom:mod-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card`), alongside native WebRTC/HLS/MJPEG cameras, HA themes, custom fonts, and More-Info dialogs.
 - **Automatic fallback when needed:** Unrecognized custom cards run in tiny isolated loopback (`127.0.0.1`) GeckoView islands, and views or custom wrappers that need Home Assistant's full frontend hand off cleanly so nothing breaks.
@@ -89,7 +95,7 @@ Glassworks is built around four core pieces, guided by our [Principles](docs/pri
 
 - **Frames** describe individual hardware devices: their sensors, screen sizes, and install recipes.
 - **Panes** are modular features (like voice, music, video, notifications, or a radio) that run on any frame with the required hardware.
-- **Engines** draw your Home Assistant dashboard behind a shared [`Engine` contract](docs/engine-contract.md): the bundled GeckoView web engine by default, or **Vitro** (Labs) for native Android rendering.
+- **Engines** draw your Home Assistant dashboard behind a shared [`Engine` contract](docs/engine-contract.md): the bundled GeckoView web engine by default, or **Vitro** (Beta) for native Android rendering.
 - **Kiln** is the browser-based WebUSB installer that backs up, installs, and restores locked panels without requiring command-line tools.
 
 ## Supported frames
@@ -136,7 +142,7 @@ Kiln installs Glassworks straight from Chrome or Edge over WebUSB, backing up or
 ## Documentation
 
 - **[Getting started](docs/getting-started.md):** Quickstart guide from installation to your first dashboard.
-- **[Try Vitro](docs/vitro.md):** How the native Android dashboard renderer works, what draws natively, and how to turn it on in Labs.
+- **[Try Vitro](docs/vitro.md):** How the native Android dashboard renderer works, what draws natively, and how to turn it on.
 - **[Full docs index](docs/README.md):** User guides, device instructions, developer references, and research notes.
 - **[Glassworks Principles](docs/principles.md):** What Glassworks builds, what it avoids, and the design rules behind it.
 - **[How we got here](docs/research/README.md):** Engineering and reverse-engineering notes, from the first UART boot log to the browser installer.

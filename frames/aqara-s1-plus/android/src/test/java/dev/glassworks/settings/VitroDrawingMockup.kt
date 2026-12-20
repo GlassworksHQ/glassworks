@@ -8,7 +8,7 @@ import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.engine.Drawing
 import dev.glassworks.engine.ViewDrawing
 
-/** A made-up dashboard as Vitro draws it, for the Labs mock-ups on the panel and on the Manage page. Illustrative values only. */
+/** A made-up dashboard as Vitro draws it, for the Vitro details mock-ups on the panel and on the Manage page. Illustrative values only. */
 object VitroDrawingMockup {
     val home = ViewDrawing(
         "Home",

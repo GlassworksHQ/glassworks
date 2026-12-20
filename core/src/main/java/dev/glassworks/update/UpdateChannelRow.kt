@@ -7,7 +7,12 @@ package dev.glassworks.update
 import android.content.Context
 import dev.glassworks.GlassworksApp
 import dev.glassworks.KioskPrefs
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.pane.SettingsItem
+import java.util.concurrent.ConcurrentHashMap
+
+private val T = Catalog("update")
 
 /**
  * Every frame's Device page row *Update channel* (#605), next to Silent updates: Stable, the default, or Beta. The
@@ -16,20 +21,18 @@ import dev.glassworks.pane.SettingsItem
  * so both questions say that going back to Stable keeps the version installed until a newer stable one is out.
  */
 object UpdateChannelRow {
-    const val TITLE = "Update channel"
+    val TITLE: String get() = T("update.channel.title")
     /** The row's value on Beta: the one line that says what it costs. */
-    const val BETA_LINE = "Beta · may have bugs"
-    val TO_BETA = SettingsItem.Confirm(
-        "Get beta versions?",
-        "Beta gets new versions first. They may have bugs. If you go back to Stable, the panel keeps the version it " +
-            "has until a newer stable one is out.",
-        "Use Beta",
-    )
-    val TO_STABLE = SettingsItem.Confirm(
-        "Back to Stable?",
-        "The panel keeps the version it has. It updates again when a stable version newer than it is out.",
-        "Use Stable",
-    )
+    val BETA_LINE: String get() = T("update.channel.beta_line")
+    val TO_BETA: SettingsItem.Confirm get() = confirms().first
+    val TO_STABLE: SettingsItem.Confirm get() = confirms().second
+
+    /** Both questions in the language in use: one pair per language, so a row asks the same one each time. */
+    private val asked = ConcurrentHashMap<String, Pair<SettingsItem.Confirm, SettingsItem.Confirm>>()
+    private fun confirms() = asked.getOrPut(Language.current) {
+        SettingsItem.Confirm(T("update.channel.to_beta.title"), T("update.channel.to_beta.body"), T("update.channel.to_beta.confirm")) to
+            SettingsItem.Confirm(T("update.channel.to_stable.title"), T("update.channel.to_stable.body"), T("update.channel.to_stable.confirm"))
+    }
 
     /** The row on [context]'s app: saved in [KioskPrefs], and the running update check picks again at once. */
     fun item(context: Context): SettingsItem.Choice {

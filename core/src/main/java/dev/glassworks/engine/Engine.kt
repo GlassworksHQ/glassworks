@@ -54,6 +54,16 @@ interface Engine {
     fun drawing(): Drawing? = null
 
     /**
+     * Hears the HA user's profile language (`frontend/subscribe_user_data`, key `language`) through the engine's own
+     * connection to Home Assistant, live, so the panel's own words follow the dashboard's (docs/i18n.md). [changed]
+     * gets HA's tag ("de", "pt-BR"), on any thread: at once if the profile has said, then at each change. Closing what
+     * it returns stops it; a new call replaces the last one, so an engine holds one at most. Null, and nothing heard,
+     * for an engine with no connection of its own: in GeckoView the page holds HA's connection, so the core asks HA
+     * itself (dev.glassworks.i18n.PanelLanguage), as it does in any engine at start and at sign-in.
+     */
+    fun watchLanguage(changed: (String) -> Unit): AutoCloseable? = null
+
+    /**
      * The app is about to kill its own process to restart it (MainActivity.restartProcess). [done] runs on the main
      * thread once nothing the engine is saving would be lost with the process: at once for most engines. GeckoView
      * saves some of its profile a moment after a change, and a kill before then leaves it broken for good (#1890).

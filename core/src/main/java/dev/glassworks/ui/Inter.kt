@@ -22,6 +22,7 @@ object Inter {
     const val LIGHT = 300
     const val REGULAR = 400
     const val MEDIUM = 500
+    const val BOLD = 700
 
     /** Inter's optical size for text of [sizeSp] (1 sp = 1 CSS px at font scale 1), whole steps. */
     fun opticalSize(sizeSp: Float): Int = sizeSp.roundToInt().coerceIn(14, 32)
@@ -102,9 +103,10 @@ object Inter {
     private fun fallback(weight: Int): Typeface = Typeface.create(
         when {
             weight <= LIGHT -> "sans-serif-light"
+            weight >= BOLD -> "sans-serif"
             weight >= MEDIUM -> "sans-serif-medium"
             else -> "sans-serif"
         },
-        Typeface.NORMAL,
+        if (weight >= BOLD) Typeface.BOLD else Typeface.NORMAL,
     )
 }

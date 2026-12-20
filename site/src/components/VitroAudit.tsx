@@ -140,7 +140,7 @@ function CardBreakdown({ result }: { result: VitroAuditResult }) {
         </div>
       )}
       {result.views.some((view) => view.checkOnPanel) && (
-        <p className={s.check}>Check generated views in Settings → Labs on your device. Their cards depend on your Home Assistant entities.</p>
+        <p className={s.check}>Check generated views in Settings → Home Assistant & dashboard → Vitro details on your device. Their cards depend on your Home Assistant entities.</p>
       )}
       <ul className={s.views}>
         {result.views.map((view, index) => (
@@ -162,7 +162,7 @@ function TechnicalBreakdown({ result }: { result: VitroAuditResult }) {
         {result.isFullyNative
           ? " 100% Vitro-native — zero GeckoView triggers"
           : result.checkOnPanel
-            ? " — zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Labs on the panel)"
+            ? " — zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel)"
             : ` ${result.totals.tier3} card${result.totals.tier3 === 1 ? "" : "s"} will boot GeckoView`}
       </p>
       <p className={s.totals}>

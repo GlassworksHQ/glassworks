@@ -7,6 +7,7 @@
 // GitHub's markdown escaped: no HTML, no links or images, no @mentions and no issue references that would ping or
 // notify anyone.
 
+export const PROBLEM_TEMPLATE = 'bug.yml';
 export const REPO = 'GlassworksHQ/glassworks';
 /** The issue template whose fields a report has, and its label (the template's `labels`). */
 export const TEMPLATE = 'device-report.yml';

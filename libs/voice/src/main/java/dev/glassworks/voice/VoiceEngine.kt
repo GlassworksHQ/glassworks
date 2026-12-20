@@ -46,7 +46,7 @@ public class VoiceEngine internal constructor(
     private val download: (URL) -> InputStream = ModelFetcher::httpGet,
     private val launchMicrophone: (Microphone) -> Unit = Microphone::start,
     loadDetector: ((WakeWord) -> WakeDetector)?,
-) : VoiceInput.Releasable {
+) : ShareableVoiceInput, VoiceInput.Releasable {
     /**
      * An engine with the models in [config]'s directory, listening for [initialWord] (a wake word id from
      * [available], or empty for none). [onActiveWordChanged] stores the word Home Assistant picks, so the
@@ -64,7 +64,7 @@ public class VoiceEngine internal constructor(
     private val appContext: Context = context.applicationContext
     private val modelsDir: File = config.resolveModelsDir(appContext)
     private val microDir = File(modelsDir, "micro")
-    private val exec: ScheduledExecutorService =
+    internal val exec: ScheduledExecutorService =
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "voice-main").apply { isDaemon = true } }
 
     private val load: (WakeWord) -> WakeDetector = loadDetector ?: { word ->
@@ -84,7 +84,9 @@ public class VoiceEngine internal constructor(
      * [running] checked inside it, so a microphone that opens while the engine stops is closed, not left recording.
      */
     private val micLock = Any()
+    private var lent = false
     @Volatile private var mic: Microphone? = null // written under micLock
+    internal val hasMicrophone: Boolean get() = mic != null
     @Volatile private var gain = config.micGain
     // Mic thread only: level stats for the current pipeline run.
     private var runPeak = 0
@@ -335,9 +337,38 @@ public class VoiceEngine internal constructor(
         TfliteWakeWord.load(modelsDir, file)
     }
 
+    override val microphoneReleased: Boolean get() = mic?.released != false
+
+    override fun yieldMicrophone(): Boolean {
+        if (controller?.lendMicrophone() == false) return false
+        synchronized(micLock) { lent = true }
+        var released = false
+        try {
+            released = closeMic()
+            return released
+        } finally {
+            if (!released) resumeMicrophone()
+        }
+    }
+
+    override fun resumeMicrophone() {
+        synchronized(micLock) { lent = false }
+        controller?.returnMicrophone()
+        later { startMic() }
+    }
+
     private fun startMic() {
         synchronized(micLock) {
-            if (!running || muted || mic != null) return
+            if (!running || muted || lent) return
+            if (mic != null) {
+                // A slow device read may outlive the bounded join. It can't be lent or reopened until
+                // that reader's finally has released AudioRecord.
+                if (mic?.stopping != true) return
+                if (mic?.stop() == false) {
+                    if (running) exec.schedule({ startMic() }, 1, TimeUnit.SECONDS)
+                    return
+                }
+            }
             // onMicFrame copies what it keeps (toBytes for HA, the detectors' own buffers) before it returns: one frame array.
             val m = Microphone(
                 gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame,
@@ -357,13 +388,16 @@ public class VoiceEngine internal constructor(
      * Closes the microphone (its thread is joined) and forgets its failures: the next one starts its count over.
      * Then reports the level down, as no frame will.
      */
-    private fun closeMic() {
-        // Taken under the lock, stopped (and joined) outside it.
-        synchronized(micLock) { mic.also { mic = null } }?.stop()
+    private fun closeMic(): Boolean {
+        // Serialize a claim with an in-flight mute. The reader never takes micLock.
+        val stopped = synchronized(micLock) {
+            (mic?.stop() ?: true).also { if (it) mic = null }
+        }
         receivedAudio = false
         micProblem = null
         micReadFailures = 0
         onMicLevel?.invoke(0f)
+        return stopped
     }
 
     /**

@@ -7,7 +7,15 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, panelsFrom, pkceChallenge, plan, reachability, readPanel, retrying, sha256 } from '../../main/assets/manage/panels-core.js';
+import { readFileSync } from 'node:fs';
+import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, panelsFrom, pkceChallenge, plan, reachability, readPanel, retrying, sha256 } from '../../main/assets/manage/panels-core.js';
+
+const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
+for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
+
+test('names are plain text, even when they contain placeholders or replacement syntax', () => {
+  assert.equal(fill(words.copyTo, { name: '{name} $&' }), 'Copy to {name} $&');
+});
 
 const MODEL = 'Panel Hub S1 Plus (Glassworks)';
 const device = (id, url, more = {}) => ({ id, name: 'Glassworks Panel', model: MODEL, config_entries: ['esp'], configuration_url: url, area_id: null, disabled_by: null, ...more });
@@ -526,4 +534,15 @@ test("a tab's own sign-in goes to its own panel to keep, with the form token (20
   for (const [status, body] of [[403, { problem: 'x' }], [404, null], [503, { problem: 'busy' }], [200, null]]) {
     assert.equal(await panelKeep('CSRF', 'R', answer(status, body), 1_000), false, String(status));
   }
+});
+
+test('copy matches English wire keys and displays the localized path', () => {
+  const panel = (title, item) => ({ sections: [{ id: 'screen', title, items: [{ kind: 'switch', key: 'Auto brightness', ...item }] }] });
+  const de = panel('Bildschirm', { path: 'Automatische Helligkeit', value: 'on' });
+  const en = panel('Screen', { value: 'off' });
+  const [row] = plan(de, en).rows;
+  assert.equal(row.label, 'Bildschirm › Automatische Helligkeit');
+  assert.equal(row.key, 'Auto brightness');
+  assert.equal(row.state, 'send');
+  assert.equal(plan(en, de).rows[0].state, 'send');
 });
