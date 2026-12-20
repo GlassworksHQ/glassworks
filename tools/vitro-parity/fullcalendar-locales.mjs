@@ -6,13 +6,13 @@
 // `locales: allLocales`) and sets `locale: this.hass.language`. FullCalendar (7.1.5 in frontend 20261125.5) builds a
 // map from each locale's `code`, a later locale replacing an earlier one with the same code (es-us and fr-ca carry
 // "es" and "fr", and the plain es and fr come after them), and picks a locale by lowercase prefix at run time. This
-// script records that map: for every code, the locale's `allDayText`, `noEventsText`, and plain-string `moreLinkText`,
-// or nothing when the locale leaves one to English (or uses a function for `moreLinkText`). FullCalendar's English base
-// (`MINIMAL_RAW_EN_LOCALE`) is recorded as "en". The prefix match itself is ported in FullCalendarLocale.kt.
+// script records that map: for every code, the locale's `allDayText`, `noEventsText`, plain-string `moreLinkText`,
+// and function-valued `moreLinkText` (converted to `moreLinkTemplate` with `{n}` in place of the count parameter), or
+// nothing when the locale leaves one to English. FullCalendar's English base (`MINIMAL_RAW_EN_LOCALE`) is recorded as
+// "en". The prefix match itself is ported in FullCalendarLocale.kt.
 //
 // The words are FullCalendar's locale data (MIT, Copyright (c) 2026 Adam Shaw), read from HA's build of it; they ship
-// in the APKs, so THIRD-PARTY-NOTICES.md names them. Locales whose `moreLinkText` is code rather than a string (35 of
-// them) aren't read here (#3191).
+// in the APKs, so THIRD-PARTY-NOTICES.md names them.
 //
 // Touches: reads the harness's pinned frontend (tools/vitro-parity/frontend_pin.py fetches it into
 // ~/.cache/glassworks-perf on first use) as text, without running it, and writes
@@ -51,6 +51,43 @@ const word = (seg, key, allowFunction = false) => {
   if (!allowFunction && new RegExp(`[{,]${key}[:(]`).test(seg)) throw new Error(`${key} isn't a plain string in ${seg.slice(0, 40)}…`);
   return undefined;
 };
+const moreLinkTemplate = (seg) => {
+  const m = seg.match(/[{,]moreLinkText:([a-zA-Z_$][\w$]*)=>(?:(`(?:\\.|[^`\\])*`)|([^,}]+))/);
+  if (!m) {
+    if (/[{,]moreLinkText[:(]/.test(seg) && !/[{,]moreLinkText:"/.test(seg)) {
+      throw new Error(`moreLinkText isn't a plain string or simple arrow template in ${seg.slice(0, 60)}…`);
+    }
+    return undefined;
+  }
+  const [, param, rawTmpl, expr] = m;
+  // Template literal: e=>`+${e}개 더보기`
+  if (rawTmpl !== undefined) {
+    const inner = rawTmpl.slice(1, -1);
+    const out = inner.replace(`\${${param}}`, '{n}');
+    if (out === inner || out.includes('${')) throw new Error(`unexpected template ${rawTmpl}`);
+    return out;
+  }
+  // String concatenation: e=>"+ weitere "+e or e=>"+"+e+" بیشتر" (tokenize so '+' inside quotes is kept)
+  const parts = [];
+  let cursor = 0;
+  let seenParam = false;
+  const tok = /\s*(?:"((?:\\.|[^"\\])*)"|([a-zA-Z_$][\w$]*))\s*/y;
+  while (cursor < expr.length) {
+    tok.lastIndex = cursor;
+    const t = tok.exec(expr);
+    if (!t) throw new Error(`unexpected moreLinkText token at ${expr.slice(cursor)} in ${expr}`);
+    if (t[1] !== undefined) parts.push(JSON.parse(`"${t[1]}"`));
+    else if (t[2] === param) { seenParam = true; parts.push('{n}'); }
+    else throw new Error(`unexpected identifier ${t[2]} in ${expr}`);
+    cursor = tok.lastIndex;
+    if (cursor < expr.length) {
+      if (expr[cursor] !== '+') throw new Error(`expected '+' at ${expr.slice(cursor)} in ${expr}`);
+      cursor++;
+    }
+  }
+  if (!seenParam) throw new Error(`missing count param ${param} in ${expr}`);
+  return parts.join('');
+};
 const locales = {};
 for (let i = 0; i < starts.length; i++) {
   const seg = js.slice(starts[i].at, starts[i + 1]?.at ?? js.length);
@@ -59,6 +96,8 @@ for (let i = 0; i < starts.length; i++) {
     const v = word(seg, key, allowFunction);
     if (v !== undefined) entry[name] = v;
   }
+  const mt = moreLinkTemplate(seg);
+  if (mt !== undefined) entry.moreLinkTemplate = mt;
   locales[starts[i].code] = entry; // a later locale with the same code wins, as in FullCalendar's map
 }
 const en = locales.en;
@@ -66,6 +105,9 @@ if (en?.allDay !== 'All-day' || en?.noEvents !== 'No events to display' || en?.m
   throw new Error(`FullCalendar's English base: ${JSON.stringify(en)}`);
 }
 if (locales.he?.moreLink !== 'נוספים') throw new Error(`Hebrew: ${JSON.stringify(locales.he)}`);
+if (locales.de?.moreLinkTemplate !== '+ weitere {n}') throw new Error(`German: ${JSON.stringify(locales.de)}`);
+if (locales.fa?.moreLinkTemplate !== '+{n} بیشتر') throw new Error(`Persian: ${JSON.stringify(locales.fa)}`);
+if (locales.ko?.moreLinkTemplate !== '+{n}개 더보기') throw new Error(`Korean: ${JSON.stringify(locales.ko)}`);
 if (locales.de?.noEvents !== 'Keine Ereignisse anzuzeigen') throw new Error(`German: ${JSON.stringify(locales.de)}`);
 
 const sorted = Object.fromEntries(Object.keys(locales).sort().map((k) => [k, locales[k]]));
