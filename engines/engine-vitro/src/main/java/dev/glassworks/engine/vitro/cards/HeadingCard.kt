@@ -630,16 +630,34 @@ internal object HeadingCardSpec : CardSpec(
     gridDefaults = { HaGridSize(null, null) },
 )
 
-/** The custom property [name] a card_mod sets on the card's own `ha-card` (or `:host`), its `!important` dropped; null when none does. */
+/**
+ * The custom property [name] a card_mod sets on the card's own `ha-card`, else on its `:host`, as the CSS cascade picks
+ * it (#3231 review): of one element's declarations `!important` beats normal, then the later one wins. A `:host` value
+ * only reaches `ha-card` by inheritance, so any `ha-card` declaration of its own beats it, whatever its importance. The
+ * winner's `!important` is dropped; null when neither sets it.
+ */
 internal fun cardModVar(raw: org.json.JSONObject, vars: Map<String, String>, name: String): String? {
     val css = ThemeResolver.cardStyle(raw, vars) ?: return null
-    var found: String? = null
+    // Per element (0: ha-card, 1: :host): the winning value so far and whether it was !important.
+    val value = arrayOfNulls<String>(2)
+    val important = BooleanArray(2)
+    val bang = Regex("!\\s*important\\s*$", RegexOption.IGNORE_CASE)
     ThemeResolver.forEachRule(css) { selector, text, from, until ->
-        if (ThemeResolver.selectorList(selector).none { it.trim() == "ha-card" || it.trim() == ":host" }) return@forEachRule
+        val selectors = ThemeResolver.selectorList(selector).map { it.trim() }
+        val element = when {
+            "ha-card" in selectors -> 0
+            ":host" in selectors -> 1
+            else -> return@forEachRule
+        }
         for (d in ThemeResolver.splitDeclarations(text.substring(from, until))) {
             val colon = d.indexOf(':')
-            if (colon > 0 && d.substring(0, colon).trim() == "--$name") found = d.substring(colon + 1).replace("!important", "").trim()
+            if (colon <= 0 || d.substring(0, colon).trim() != "--$name") continue
+            val declared = d.substring(colon + 1).trim()
+            val isImportant = bang.containsMatchIn(declared)
+            if (important[element] && !isImportant) continue
+            value[element] = bang.replace(declared, "").trim()
+            important[element] = isImportant
         }
     }
-    return found?.takeIf { it.isNotEmpty() }
+    return (value[0] ?: value[1])?.takeIf { it.isNotEmpty() }
 }
