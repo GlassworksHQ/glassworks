@@ -40,7 +40,7 @@ interface MdExactHeight {
     val exactHeightPx: Float
 }
 
-/** An `<hr>`: exactly its borders (and CSS height) tall, [exactHeightPx] unrounded, [px] the whole device px it's laid out at. */
+/** An `<hr>`: exactly its borders (whole device px, as GeckoView snaps them) and CSS height tall, [exactHeightPx]. */
 internal class MdRuleView(context: Context, override val exactHeightPx: Float) : View(context), MdExactHeight {
     private val px = Math.round(exactHeightPx).coerceAtLeast(if (exactHeightPx > 0f) 1 else 0)
 

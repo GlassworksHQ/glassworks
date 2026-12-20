@@ -9,10 +9,12 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.roundToInt
@@ -25,13 +27,15 @@ import kotlin.math.roundToInt
  * Markdown); the `"ha-markdown$"` sheet styles the rendered elements. Templates in the content and in either sheet
  * re-render the card when they change. `text_only: true` drops the card surface and pads `2px 4px`, like HA.
  */
-class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
+class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, MeasuresFromOriginY {
     private val column: LinearLayout
     private var hostInsetsPx = 0f
 
     /**
-     * The card's exact height: its Markdown's, as its root column stacks it ([MdColumn], #2647), and its paddings, into
-     * the next card (#2912). None with a header, a failure, or a slot that stretched the card past its content.
+     * The card's exact height, into the next card (#2912): a single paragraph's, as its root column stacks it
+     * ([MdColumn], #2647), and the card's paddings. None with a header, a failure, a slot that stretched the card past
+     * its content, or more than one block: a masonry column then lays its earlier cards out again for each chunk of a
+     * sliced build (MasonrySlicesTest), so a card of several blocks hands on whole px, as on main.
      */
     override val exactHeightPx: Float
         get() {
@@ -39,6 +43,9 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             // A stretched slot owns its height. The content's fraction no longer applies.
             if (column.measuredHeight + paddingTop + paddingBottom != measuredHeight) return Float.NaN
             val root = body.getChildAt(0) as? MdColumn ?: return Float.NaN
+            val block = root.getChildAt(0)?.takeIf { root.childCount == 1 } ?: return Float.NaN
+            // A paragraph: its line, or a box of one line of its own height (a box can impose one, or nest blocks).
+            if (block !is TextView && (block !is MdBox || block.childCount != 1 || block.cssHeight != null || block.getChildAt(0) !is TextView)) return Float.NaN
             val content = root.stack.exactHeight
             if (content.isNaN()) return Float.NaN
             return paddingTop + paddingBottom + hostInsetsPx + content

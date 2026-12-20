@@ -213,9 +213,9 @@ class MarkdownBlockStackTest {
             setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(exactHeightPx))
     }
 
-    @Test fun aCardOfOneBlockSnapsFromItsCellsFractionAsACardOfTwoDoes() {
+    @Test fun aCardOfOneBlockSnapsFromItsCellsFraction() {
         // Under a 0.6 px block in a stack, a card's exact top is 0.6, drawn at 1: its first baseline 0.6 + 23.8 = 24.4
-        // past its content's top, 23 under the drawn one, whether it holds one block or two (Grok, Codacy #3235).
+        // past its content's top, 23 under the drawn one (Grok, Codacy #3235).
         fun firstBaseline(md: String): Int {
             val stack = ExactStackColumn(activity)
             stack.addView(Above(activity, 0.6f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -229,10 +229,10 @@ class MarkdownBlockStackTest {
             val root = all(card).filterIsInstance<MdColumn>().single()
             return baselines(card).first().second - top(card, root)
         }
-        val one = firstBaseline("Kitchen")
-        val two = firstBaseline("Kitchen\n\nHall")
-        assertEquals(two, one)
-        assertEquals(23, one)
+        assertEquals(23, firstBaseline("Kitchen"))
+        // A card of several blocks reports no exact height, so the stack places it at whole px and gives it no fraction
+        // (#3007): its lines snap from its drawn top, a px under GeckoView's (#3244).
+        assertEquals(24, firstBaseline("Kitchen\n\nHall"))
     }
 
     @Test fun aCardInAGridSnapsFromItsCellsFractionInTheMeasureThatCounts() {
@@ -251,7 +251,8 @@ class MarkdownBlockStackTest {
                 return baselines(card).first().second - top(card, root)
             }
             assertEquals("stretch $stretch: one block", 23, firstBaseline("Kitchen"))
-            assertEquals("stretch $stretch: two blocks", 23, firstBaseline("Kitchen\n\nHall"))
+            // Several blocks report no exact height: the grid gives the card no fraction past its exact rows (#3244).
+            assertEquals("stretch $stretch: two blocks", 24, firstBaseline("Kitchen\n\nHall"))
         }
     }
 

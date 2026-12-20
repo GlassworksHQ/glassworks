@@ -360,7 +360,16 @@ internal class HaGridLayout(
             else ExactOrigin.fraction(fy + paddingTop + if (exactRows) rowExact[r] else (rowTop[r] - paddingTop).toDouble())
             if (lp.originFractionY != f) {
                 lp.originFractionY = f
-                ExactOrigin.relayout(getChildAt(i))
+                val child = getChildAt(i)
+                ExactOrigin.relayout(child)
+                // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now: a cell
+                // whose height holds (a full row, masonry) isn't below.
+                if (readsFractionInMeasure(child)) {
+                    val ws = if (lp.naturalWidthSpec != 0) lp.naturalWidthSpec else MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
+                    guard(child, "measure") { child.measure(ws, lp.fixedHeight?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
+                        ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
+                    if (lp.fixedHeight == null) lp.naturalHeight = child.measuredHeight
+                }
             }
         }
         if (stretch) {

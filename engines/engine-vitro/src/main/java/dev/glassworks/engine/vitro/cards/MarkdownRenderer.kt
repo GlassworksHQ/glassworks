@@ -1004,8 +1004,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 Built(it, m[0], m[2], m[3], m[1], shrinks = !full)
             }
             node.tag == "hr" -> {
-                val h = (s.borderWidth[0] + s.borderWidth[2] + (s.height?.value ?: 0f))
-                val v = MdRuleView(ctx.context, h * dp).apply {
+                // Its borders as GeckoView lays them out, whole device px each ([CardSurface.borderPx]), and its height.
+                val h = CardSurface.borderPx(s.borderWidth[0], dp) + CardSurface.borderPx(s.borderWidth[2], dp) + (s.height?.value ?: 0f) * dp
+                val v = MdRuleView(ctx.context, h).apply {
                     setBackgroundColor(s.borderColor[0])
                     tag = RULE_TAG
                     alpha = s.opacity

@@ -174,3 +174,21 @@ interface ExactHeight {
         }
     }
 }
+
+/**
+ * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it measures, not only as it lays out: a Markdown card,
+ * whose lines snap from it (#3235). A parent that gives it a new fraction after measuring it measures it again
+ * ([readsFractionInMeasure]); others it leaves to their layout, as before.
+ */
+interface MeasuresFromOriginY
+
+/** Whether [view], or the one view inside its single-child wrappers, is a [MeasuresFromOriginY]. */
+internal fun readsFractionInMeasure(view: View): Boolean {
+    var v: View = view
+    while (true) {
+        if (v is MeasuresFromOriginY) return true
+        val g = v as? ViewGroup ?: return false
+        if (g.childCount != 1) return false
+        v = g.getChildAt(0)
+    }
+}
