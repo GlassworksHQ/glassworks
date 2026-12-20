@@ -35,12 +35,13 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   if (X1I_APP.admin) {
     const owner = await p.run(`dpm set-device-owner ${X1I_APP.admin}`);
     const first = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? '';
-    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (owner.code === 0 && !/Exception|Error|Not allowed/i.test(owner.out)) {
       r.detail('device owner: ok');
     } else {
-      const policy = (await p.run('dumpsys device_policy')).out;
-      if (new RegExp(`Device Owner:[ \\t]*\\r?\\n[ \\t]*admin=ComponentInfo\\{${esc(X1I_APP.admin)}\\}`).test(policy)) {
+      const lines = (await p.run('dumpsys device_policy')).out.split(/\r?\n/);
+      const wantAdmin = `admin=ComponentInfo{${X1I_APP.admin}}`;
+      const alreadyOwner = lines.some((l, idx) => l.trim() === 'Device Owner:' && lines[idx + 1]?.trim() === wantAdmin);
+      if (alreadyOwner) {
         r.detail('device owner: already set');
       } else {
         r.detail(`device owner failed: ${first(owner.out) || `exit ${owner.code}`}; ensuring active admin`);

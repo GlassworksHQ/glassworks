@@ -31,7 +31,7 @@ class RelayDefinition(
 
     override val switch = PaneSwitch(
         file, KEY_ENABLED, default = true, title = { TITLE },
-        detail = { T(if (hasButtons) "relay.detail" else "relay.detail.no_buttons") },
+        detail = { if (hasButtons) T("relay.detail") else T("relay.detail.no_buttons") },
         objectId = "relay_pane", entityName = "Relay pane", icon = "mdi:electric-switch", inSetup = true,
         offNote = { if (hasButtons) OFF_NOTE else OFF_NOTE_NO_BUTTONS },
     )

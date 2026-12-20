@@ -24,6 +24,7 @@ import dev.glassworks.frame.RootUpdates
 import dev.glassworks.frame.TimeZoneAgent
 import dev.glassworks.update.UpdateHelper
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 interface X1iProps {
@@ -35,7 +36,9 @@ interface X1iProps {
 object ShellProps : X1iProps {
     override fun get(name: String): String = try {
         Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as? String ?: ""
-    } catch (_: Exception) {
+    } catch (_: ReflectiveOperationException) {
+        run("getprop", name)
+    } catch (_: SecurityException) {
         run("getprop", name)
     }
 
@@ -46,8 +49,15 @@ object ShellProps : X1iProps {
         val out = p.inputStream.bufferedReader().readText().trim()
         p.waitFor(3, TimeUnit.SECONDS)
         out
-    } catch (e: Exception) {
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        Log.w(ShellyX1iAgent.TAG, "${cmd.first()} interrupted: ${e.message}")
+        ""
+    } catch (e: IOException) {
         Log.w(ShellyX1iAgent.TAG, "${cmd.first()} failed: ${e.message}")
+        ""
+    } catch (e: SecurityException) {
+        Log.w(ShellyX1iAgent.TAG, "${cmd.first()} denied: ${e.message}")
         ""
     }
 }

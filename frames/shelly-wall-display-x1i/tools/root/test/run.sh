@@ -18,13 +18,29 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fail=0
 pass=0
 assert_eq() {
-  if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "  PASS: $3"
-  else fail=$((fail+1)); echo "  FAIL: $3 (got '$1', want '$2')" >&2; fi
+  if [ "$1" = "$2" ]; then
+    pass=$((pass + 1))
+    echo "  PASS: $3"
+  else
+    fail=$((fail + 1))
+    echo "  FAIL: $3 (got '$1', want '$2')" >&2
+  fi
+}
+
+check() {
+  desc="$1"; shift
+  if "$@"; then
+    pass=$((pass + 1))
+    echo "  PASS: $desc"
+  else
+    fail=$((fail + 1))
+    echo "  FAIL: $desc" >&2
+  fi
 }
 
 # 1. Syntax check all scripts under POSIX shell
 for s in "$FRAME_AGENT/glassworks_shelly_stargate_lib.sh" "$ROOT/glassworks_frame.sh" "$ROOT/glassworks_agent.sh"; do
-  "$SH" -n "$s" && { pass=$((pass+1)); echo "  PASS: syntax $(basename "$s")"; } || { fail=$((fail+1)); echo "  FAIL: syntax $s" >&2; }
+  check "syntax $(basename "$s")" "$SH" -n "$s"
 done
 
 # 2. Verify frame_boot clears Stargate owner XML, preserves Glassworks owner XML, and masks /system/etc/stargate
@@ -70,15 +86,22 @@ MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
   ' _ "$ROOT/glassworks_frame.sh" > "$T/out.txt"
 
 assert_eq "$(cat "$T/out.txt")" "FRAME_ID=shelly-wall-display-x1i PKG=dev.glassworks.shelly_x1i" "frame config loaded"
-grep -qx '<root />' "$SYS/device_owner_2.xml" && { pass=$((pass+1)); echo "  PASS: stargate device_owner_2.xml cleared to placeholder"; } || { fail=$((fail+1)); echo "  FAIL: device_owner_2.xml not cleared" >&2; }
-grep -qx '<admins />' "$SYS/device_admins.xml" && { pass=$((pass+1)); echo "  PASS: stargate device_admins.xml cleared to placeholder"; } || { fail=$((fail+1)); echo "  FAIL: device_admins.xml not cleared" >&2; }
-[ -f "$RUN/stargate-etc/other.txt" ] && [ ! -e "$RUN/stargate-etc/device_owner_2.xml" ] && { pass=$((pass+1)); echo "  PASS: stargate templates masked while keeping unrelated files"; } || { fail=$((fail+1)); echo "  FAIL: stargate template mask" >&2; }
-grep -q 'cloud.shelly.stargate' "$RUN/dpm" && { pass=$((pass+1)); echo "  PASS: dpm wrapper guards against cloud.shelly.stargate"; } || { fail=$((fail+1)); echo "  FAIL: dpm wrapper" >&2; }
+check "stargate device_owner_2.xml cleared to placeholder" grep -qx '<root />' "$SYS/device_owner_2.xml"
+check "stargate device_admins.xml cleared to placeholder" grep -qx '<admins />' "$SYS/device_admins.xml"
+check "stargate templates masked while keeping unrelated files" test -f "$RUN/stargate-etc/other.txt" -a ! -e "$RUN/stargate-etc/device_owner_2.xml"
+check "dpm wrapper guards against cloud.shelly.stargate" grep -q 'cloud.shelly.stargate' "$RUN/dpm"
 
-# 3. Verify Glassworks' own device_owner_2.xml is NEVER cleared
+# 3. Verify Glassworks' own device_owner_2.xml and mixed device_admins.xml are NEVER clobbered
 cat > "$SYS/device_owner_2.xml" <<'XML'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <root><device-owner package="dev.glassworks.shelly_x1i" /></root>
+XML
+cat > "$SYS/device_admins.xml" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<admins>
+<admin name="cloud.shelly.stargate/x" />
+<admin name="com.example.other/Admin" />
+</admins>
 XML
 mkdir -p "$T/app-data"
 MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
@@ -86,7 +109,8 @@ MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
   GW_SYSTEM_DIR="$SYS" GW_RUN="$RUN" GWA_DIR="$STATE" \
   GW_APP_DATA="$T/app-data" GW_MOUNTS="$T/empty-mounts" \
   "$SH" -c '. "$1"; say() { :; }; frame_boot_late' _ "$ROOT/glassworks_frame.sh"
-grep -q 'dev.glassworks.shelly_x1i' "$SYS/device_owner_2.xml" && { pass=$((pass+1)); echo "  PASS: Glassworks device_owner_2.xml preserved"; } || { fail=$((fail+1)); echo "  FAIL: Glassworks owner clobbered" >&2; }
+check "Glassworks device_owner_2.xml preserved" grep -q 'dev.glassworks.shelly_x1i' "$SYS/device_owner_2.xml"
+check "mixed device_admins.xml preserves unrelated admin" grep -q 'com.example.other/Admin' "$SYS/device_admins.xml"
 
 echo "X1i root tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

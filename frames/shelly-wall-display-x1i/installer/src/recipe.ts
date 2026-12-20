@@ -100,7 +100,8 @@ export function x1iRecipe(o: X1iRecipeOptions = {}): Recipe<AssetName, SetUpOpti
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
         bootAnimation: branding && (await has('x1i-bootanimation')) ? await asset('x1i-bootanimation') : undefined,
       });
-      let boot = backup.get('boot')!;
+      let boot = backup.get('boot');
+      if (!boot || boot.length === 0) throw new Error('The boot backup is missing or empty; refusing to patch.');
       if (branding && (await has('x1i-splash'))) {
         boot = await (o.splash ?? replaceBootRsceLogos)(boot, await asset('x1i-splash'));
         log('splash: logo.bmp and logo_kernel.bmp replaced in the boot image\'s resources');
@@ -112,7 +113,11 @@ export function x1iRecipe(o: X1iRecipeOptions = {}): Recipe<AssetName, SetUpOpti
 
     writesBeforeBoot: async () => [],
 
-    writesAfterBoot: async ({ backup }) => [{ part: copyA, data: backup.get(copyA)!, what: 'Putting the stock loader back' }],
+    writesAfterBoot: async ({ backup }) => {
+      const stockCopyA = backup.get(copyA);
+      if (!stockCopyA || stockCopyA.length === 0) throw new Error(`The ${copyA} backup is missing or empty; refusing to restore.`);
+      return [{ part: copyA, data: stockCopyA, what: 'Putting the stock loader back' }];
+    },
 
     async restoreLoader(fb, log) {
       const stock = await fb.readPartition(copyA);

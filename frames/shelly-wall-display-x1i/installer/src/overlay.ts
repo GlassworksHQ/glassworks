@@ -40,7 +40,12 @@ export interface X1iOverlayInputs {
 
 const EM_AARCH64 = 0xb7;
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
-const isArm64Elf = (b: Uint8Array) => b.length >= 20 && text(b.subarray(1, 4)) === 'ELF' && (b[18]! | (b[19]! << 8)) === EM_AARCH64;
+const isArm64Elf = (b: Uint8Array): boolean => {
+  if (b.length < 20 || text(b.subarray(1, 4)) !== 'ELF') return false;
+  const lo = b[18];
+  const hi = b[19];
+  return lo !== undefined && hi !== undefined && (lo | (hi << 8)) === EM_AARCH64;
+};
 
 export function x1iOverlay(i: X1iOverlayInputs): OverlayFile[] {
   if (!/^\s*service\s/m.test(text(i.rc))) throw new Error('glassworks.rc declares no service');

@@ -91,7 +91,7 @@ stargate_owner_clear() {
     if stargate_placeholder "$_sys/device_owner_2.xml" '<root />'; then _sc_what="$_sc_what device_owner_2.xml"
     else _sc_fail="$_sc_fail device_owner_2.xml"; fi
   fi
-  if stargate_named "$_sys/device_admins.xml"; then
+  if stargate_only_admin "$_sys/device_admins.xml"; then
     if stargate_placeholder "$_sys/device_admins.xml" '<admins />'; then _sc_what="$_sc_what device_admins.xml"
     else _sc_fail="$_sc_fail device_admins.xml"; fi
   fi
@@ -392,12 +392,12 @@ stargate_owner_cleanup() {
   _marker="$_dir/stargate_owner_pending"
   _admin="$PKG/dev.glassworks.AdminReceiver"
   _has_sg=0
-  for _f in "$_sys/device_owner_2.xml" "$_sys/device_admins.xml" "$_sys/device_owner_2.xml.bak" \
+  for _f in "$_sys/device_owner_2.xml" "$_sys/device_owner_2.xml.bak" \
     "$_sys/device_owner.xml" "$_sys/device_owner.xml.bak" \
     "$_sys"/users/*/profile_owner.xml "$_sys"/users/*/profile_owner.xml.bak; do
     stargate_named "$_f" && _has_sg=1
   done
-  for _f in "$_sys/users/0/device_policies.xml" "$_sys/users/0/device_policies.xml.tmp" \
+  for _f in "$_sys/device_admins.xml" "$_sys/users/0/device_policies.xml" "$_sys/users/0/device_policies.xml.tmp" \
     "$_sys/device_policies.xml" "$_sys/device_policies.xml.tmp" "$_sys/device_policies.xml.bak"; do
     stargate_only_admin "$_f" && _has_sg=1
   done
@@ -433,15 +433,15 @@ stargate_owner_cleanup() {
   fi
   _granted=0
   if dumpsys device_policy 2>/dev/null | grep -Fq "admin=ComponentInfo{$_admin}"; then
-    _granted=1
+    _granted=2
   elif dpm set-device-owner "$_admin" >/dev/null 2>&1; then
     log -t glassworks_agent "granted Device Owner to $_admin" 2>/dev/null
-    _granted=1
+    _granted=2
   elif dpm set-active-admin "$_admin" >/dev/null 2>&1; then
-    log -t glassworks_agent "set-device-owner failed; granted active admin to $_admin" 2>/dev/null
+    log -t glassworks_agent "set-device-owner failed; granted active admin to $_admin (keeping handoff pending)" 2>/dev/null
     _granted=1
   else
     log -t glassworks_agent "failed to grant Device Owner or active admin to $_admin" 2>/dev/null
   fi
-  [ "$_granted" = 1 ] && [ "$_stargate_disabled" = 1 ] && rm -f "$_marker" 2>/dev/null
+  [ "$_granted" = 2 ] && [ "$_stargate_disabled" = 1 ] && rm -f "$_marker" 2>/dev/null
 }

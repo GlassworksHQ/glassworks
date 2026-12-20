@@ -29,8 +29,10 @@ export const simRecipe: typeof real = {
   patchBoot: async ({ backup, log }) => {
     await wait(900);
     log('- simulated patch (arm64, preinit on cache)');
-    const image = backup.get('boot')!.slice();
-    image[image.length - 1]! ^= 1;
+    const raw = backup.get('boot');
+    if (!raw || raw.length === 0) throw new Error('Simulated boot patch requires a non-empty boot backup');
+    const image = raw.slice();
+    image[image.length - 1] = (image[image.length - 1] ?? 0) ^ 1;
     return image;
   },
   setUp: async (_panel, opts, { step }) => {
