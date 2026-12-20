@@ -501,7 +501,7 @@ class DeviceParityRun {
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),
                     // never settle while the chart/timeline hasn't drawn yet.
                     if (ScreenReadiness.dialogStillPending(
-                            dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs, d.optBoolean("mjpegPending"),
+                            dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs, d.optBoolean("cameraPending"),
                         )
                     ) continue
                     ScreenReadiness.dialogAbortReason(
@@ -809,7 +809,7 @@ class DeviceParityRun {
             fun streamPending(before: JSONObject?, after: JSONObject?, s: Bitmap) =
                 ScreenReadiness.streamPending(before, after, cssPage = engine == "web", width = s.width, height = s.height) { x, y, w, h ->
                     IntArray(w * h).also { s.getPixels(it, 0, w, x, y, w, h) }
-                }.also { unpainted = it && !ScreenReadiness.mjpegPending(before, after) }
+                }.also { unpainted = it && !ScreenReadiness.cameraPending(before, after) }
             var prevRects: List<Int>? = null
             // Whether the screenshot kept as the capture was drawn after a dump that agrees with the one after it, so
             // each card's crop is where its dump says. A Vitro window that stops handing frames to the screen (CI: an
@@ -913,10 +913,10 @@ class DeviceParityRun {
             // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
             if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
             // Check both the last poll on timeout and the frozen capture in case the stream restarted.
-            if (dialogOpen && (pairPending || finalDump.optBoolean("mjpegPending"))) {
+            if (dialogOpen && (pairPending || finalDump.optBoolean("cameraPending"))) {
                 ready = false
-                dialogError = if (unpainted) "$engine: camera dialog's MJPEG frame is decoded but never painted (its box stayed one flat fill on the screen)"
-                    else "$engine: camera dialog has no decoded MJPEG frame for the current source"
+                dialogError = if (unpainted) "$engine: camera dialog's frame is decoded but never painted (its box stayed one flat fill on the screen)"
+                    else "$engine: camera dialog has no decoded frame or its player is still connecting or showing controls"
             }
             if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
             if (stringsError != null) ready = false

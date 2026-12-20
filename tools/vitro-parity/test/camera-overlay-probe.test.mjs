@@ -222,3 +222,17 @@ test("a player whose class has no accessor for the flag is held as before (#3195
   await pageProbe({ freeze: true }, () => []);
   assert.deepEqual([p._controlsVisible, p.rendered], [false, false]);
 });
+
+test('a frozen probe clears an already rendered overlay even when the held getter reads false (#3248)', async () => {
+  const Player = litPlayerClass();
+  const p = new Player();
+  litPage(Player, [p]);
+  await pageProbe({ freeze: true }, () => []);
+  // The previous render still shows Live and fullscreen. Reading the held accessor won't queue a Lit update.
+  p.rendered = true;
+  p.shadowRoot = new Node([]);
+  p.shadowRoot.querySelector = (sel) => sel.includes('.overlay.visible') && p.rendered ? {} : null;
+  assert.equal(p._controlsVisible, false);
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(p.rendered, false);
+});

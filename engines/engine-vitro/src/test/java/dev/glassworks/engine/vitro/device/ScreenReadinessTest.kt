@@ -39,19 +39,19 @@ class ScreenReadinessTest {
     @Test
     fun aCameraWithNoDecodedFrameNeverSettlesOnTheSpinnerOrLateSlotFallback() {
         for (elapsed in listOf(15_500L, 45_000L, 60_000L)) {
-            assertTrue(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = true))
-            assertFalse(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, mjpegPending = false))
+            assertTrue(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, cameraPending = true))
+            assertFalse(ScreenReadiness.dialogStillPending(true, 0, null, elapsed, 60_000, cameraPending = false))
         }
     }
 
     @Test
     fun aStreamRestartEitherSideOfTheScreenshotMakesTheCapturePending() {
-        val ready = JSONObject().put("mjpegPending", false)
-        val waiting = JSONObject().put("mjpegPending", true)
-        assertTrue(ScreenReadiness.mjpegPending(waiting, ready))
-        assertTrue(ScreenReadiness.mjpegPending(ready, waiting))
-        assertFalse(ScreenReadiness.mjpegPending(ready, ready))
-        assertFalse(ScreenReadiness.mjpegPending(JSONObject(), JSONObject()))
+        val ready = JSONObject().put("cameraPending", false)
+        val waiting = JSONObject().put("cameraPending", true)
+        assertTrue(ScreenReadiness.cameraPending(waiting, ready))
+        assertTrue(ScreenReadiness.cameraPending(ready, waiting))
+        assertFalse(ScreenReadiness.cameraPending(ready, ready))
+        assertFalse(ScreenReadiness.cameraPending(JSONObject(), JSONObject()))
     }
 
     /**
@@ -69,7 +69,7 @@ class ScreenReadinessTest {
 
     /** The web probe's dump of the CI miss (run 49950614251, narrow/more-info-camera-still): frame decoded, box in CSS px. */
     private fun decoded(box: String = """{"x":0,"y":116,"w":720,"h":405}""") =
-        JSONObject("""{"mjpegPending":false,"dpr":1.5,"viewX":0,"viewY":0,"mjpegBox":$box}""")
+        JSONObject("""{"cameraPending":false,"dpr":1.5,"viewX":0,"viewY":0,"cameraBox":$box}""")
 
     @Test
     fun aDecodedFrameGeckoViewNeverPaintedKeepsTheCapturePending() {
@@ -84,7 +84,7 @@ class ScreenReadinessTest {
         val still = Shot(1080, 1920, box) { x, y -> 0xFF000000.toInt() or ((40 + y / 6) shl 16) or ((50 + y / 8) shl 8) or (90 + x / 20) }
         assertFalse(ScreenReadiness.streamPending(decoded(), decoded(), cssPage = true, width = still.w, height = still.h, pixels = still.read))
         // Not decoded either side of the screenshot: pending whatever the screen shows, as before.
-        val waiting = JSONObject().put("mjpegPending", true)
+        val waiting = JSONObject().put("cameraPending", true)
         assertTrue(ScreenReadiness.streamPending(waiting, decoded(), cssPage = true, width = still.w, height = still.h, pixels = still.read))
         // METIS's emulator at 10893a3, narrow and compact: decoded, and the image laid out at no size inside the
         // dialog's black box. Nothing of the frame is on the screen, whatever the pixels there are.
@@ -94,7 +94,7 @@ class ScreenReadinessTest {
             ScreenReadiness.streamPending(unlaid, unlaid, cssPage = true, width = still.w, height = still.h, pixels = still.read),
         )
         // No stream on the page (no box): the pixels aren't judged.
-        val none = JSONObject().put("mjpegPending", false)
+        val none = JSONObject().put("cameraPending", false)
         assertFalse(ScreenReadiness.streamPending(none, none, cssPage = true, width = black.w, height = black.h, pixels = black.read))
     }
 

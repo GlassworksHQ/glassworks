@@ -133,6 +133,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (heldPlayers.length) window.__gwOverlayHeld = true;
     for (const p of players) {
       // HA's timer may already have cleared the flag while Lit still has the old class on screen.
+      // A subsequent probe reads false through the held accessor even if Lit last rendered Live and fullscreen.
+      if (p.shadowRoot?.querySelector?.('.overlay.visible')) p.requestUpdate?.();
       try { await p.updateComplete; } catch (e) { /* not HA's player */ }
     }
     // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
@@ -410,16 +412,19 @@ export async function pageProbe(opts, topLevelViewCards) {
   const hass = document.querySelector('home-assistant')?.hass;
   // HA 20261125.1: ha-camera-stream uses MJPEG without STREAM (2). Like computeMJPEGStreamUrl,
   // derive this poll's URL from the current attributes. Keep it in the page, out of the dump.
-  const camera = opts?.moreInfo?.startsWith('camera.') && !opts.moreInfoTab
-    ? hass?.states?.[opts.moreInfo]?.attributes : null;
+  const cameraState = opts?.moreInfo?.startsWith('camera.') && !opts.moreInfoTab
+    ? hass?.states?.[opts.moreInfo] : null;
+  const camera = cameraState?.attributes;
+  const expectedHls = cameraState?.state !== 'unavailable' && (camera?.supported_features & 2)
+    && camera.frontend_stream_type === 'hls';
   const expectedMjpeg = camera?.access_token && !(camera.supported_features & 2)
     ? hass.hassUrl(`/api/camera_proxy_stream/${opts.moreInfo}?token=${camera.access_token}`) : null;
   // A missing dialog must not settle via the zero-slot fallback. fakehome serves unavailable cameras too.
-  let mjpegPending = !!expectedMjpeg;
+  let cameraPending = !!(expectedMjpeg || expectedHls);
   // The stream image's box (CSS px), while there is one to show: decoded is not painted. GeckoView once held a decoded
   // frame and drew its box one black fill for as long as the run looked (CI's narrow/more-info-camera-still, #2846), so
   // the run checks this box's pixels on its screenshot too (ScreenReadiness.streamPending).
-  let mjpegBox = null;
+  let cameraBox = null;
   let dialogSwitchExhausted = false;
   const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
@@ -440,17 +445,35 @@ export async function pageProbe(opts, topLevelViewCards) {
     });
     let owner = opts.dialog.el;
     for (let n = opts.dialog.el; n; n = upComposed(n)) if (n.localName === hostTag) { owner = n; break; }
-    if (expectedMjpeg) {
+    let media;
+    if (expectedHls) {
+      // The poster can look exactly like the fake's HLS frame. HA clears Connecting on loadeddata, separately
+      // from its controls timer. Check this dialog's video and player again on both sides of the screenshot (#3248).
+      const player = all.find((e) => e.localName === 'ha-camera-player' && inHost(e, owner));
+      const hls = all.find((e) => e.localName === 'ha-hls-player' && e.entityid === opts.moreInfo && inHost(e, player));
+      media = hls?.shadowRoot?.querySelector('video');
+      const status = player?._status;
+      cameraPending = !(media?.readyState >= 2 && media.videoWidth > 0 && media.videoHeight > 0 && !media.error
+        && status?.connecting === false && !status.unavailable && !status.disconnected);
+      // A normal poll must let HA show its controls. Only a frozen capture promises they have faded out.
+      if (opts.freeze && !cameraPending) {
+        const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control');
+        cameraPending = [...controls].some((el) => Number(getComputedStyle(el).opacity) > 0);
+      }
+    } else if (expectedMjpeg) {
       const player = all.find((e) => e.localName === 'ha-mjpeg-player' && inHost(e, owner));
       const img = player?.shadowRoot?.querySelector('img#stream');
       // Multipart streams never complete. Like ha-mjpeg-player._checkLoaded, require a decoded
       // frame. The player's request, the image and its decoded response can change at different times.
-      mjpegPending = !(img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
+      cameraPending = !(img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
         && img.currentSrc === img.src && img.src === player.src && img.src === expectedMjpeg);
+      media = img;
+    }
+    if (media) {
       // Any box, one with no area too: a decoded image laid out at no size (HA's player shows it only once it counts
       // it loaded) draws nothing of the frame, which the run must see (METIS, 10893a3 at narrow and compact).
-      const box = img?.getBoundingClientRect?.();
-      if (box) mjpegBox = { x: box.x, y: box.y, w: box.width, h: box.height };
+      const box = media.getBoundingClientRect?.();
+      if (box) cameraBox = { x: box.x, y: box.y, w: box.width, h: box.height };
     }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
@@ -1532,7 +1555,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, mjpegPending, mjpegBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
