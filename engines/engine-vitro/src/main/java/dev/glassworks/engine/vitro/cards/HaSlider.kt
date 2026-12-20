@@ -708,7 +708,7 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
 
     fun draw(
         canvas: Canvas, w: Float, h: Float, fraction: Float?,
-        trackStart: Double = 0.0, exactWidth: Double = Double.NaN,
+        trackStart: Double = 0.0, exactWidth: Double = Double.NaN, thickness: Float = h,
     ) {
         val r = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
@@ -739,7 +739,7 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
         }
         if (fraction != null) {
             // `.slider-track-cursor`: --cursor-size = thickness / 4, left = value · (100% − cursor).
-            val cs = h / 4f
+            val cs = thickness / 4f
             // The tile snaps the white cursor and its centered bar separately from the same CSS box.
             val snap = !exactWidth.isNaN()
             val value = fraction.coerceIn(0f, 1f)

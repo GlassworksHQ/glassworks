@@ -49,6 +49,7 @@ import kotlin.math.roundToInt
 
 private val TileCardView.ctx: VitroCardContext get() = cardContext
 
+internal const val FEATURE_HEIGHT_CSS = 42f
 private const val FEATURE_SIDE_PAD_CSS = 12f
 private const val COVER_BUTTON_GAP_CSS = 12f
 
@@ -102,7 +103,7 @@ internal fun TileCardView.buildFeatures(
         addView(row, LinearLayout.LayoutParams(MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
-    fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(42f)).apply {
+    fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(FEATURE_HEIGHT_CSS)).apply {
         leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         bottomMargin = ctx.px(12f)
@@ -137,7 +138,8 @@ internal fun TileCardView.buildFeatures(
             rootCol.addView(rest[0], featureLp())
         } else if (rest.size >= 2) {
             val colGap = if (ctx.cardLayout == "grid") 8f else 0f
-            val gutterW = ctx.px(colGap + 24f)
+            val gapCss = colGap + 24f
+            val gutterW = ctx.px(gapCss)
             val inset = ctx.px(12f + colGap / 2f)
             val gapBefore = (gutterW - inset).coerceAtLeast(0)
             val dividerColor = borderNeutralQuiet(ctx)
@@ -167,7 +169,7 @@ internal fun TileCardView.buildFeatures(
                         addView(gutter, LinearLayout.LayoutParams(gutterW, MATCH_PARENT))
                         addView(rightWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                     }
-                    inlinePairs += InlineFeaturePair(line, pair[0], gutter, rightWrap, pair[1], dividerW)
+                    inlinePairs += InlineFeaturePair(line, pair[0], gutter, rightWrap, pair[1], dividerW, gapCss * ctx.dp)
                     rootCol.addView(line, featureLp())
                 }
             }
@@ -182,7 +184,9 @@ internal fun TileCardView.buildFeatures(
     } else {
         for (v in built) rootCol.addView(v, featureLp())
     }
-    return TileFeatureViews(rootCol, inlinePairs)
+    val views = TileFeatureViews(rootCol, inlinePairs)
+    if (built.any { it is TileLightColor || (isTile && it is CoverRow) }) featureTracks = views
+    return views
 }
 
 /** Keeps [features] ([buildFeatures]) current with [s], the entity's state. */
@@ -208,16 +212,18 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
     }
 }
 
-/** Full-width rows need the container's final left after the tile aligns its content. */
-internal fun TileCardView.layoutFeatureTracks(container: LinearLayout) {
+/** Snap from the final column origin, after the tile aligns its content. */
+internal fun TileCardView.layoutFeatureTracks(features: TileFeatureViews) {
+    val container = features.rootCol
+    if (container.childCount < 2) return
+    val margin = FEATURE_SIDE_PAD_CSS.toDouble() * ctx.dp + containerMarginPx
+    val cardWidth = ExactOrigin.exactWidthOf(this) ?: width.toFloat()
+    val inset = paddingLeft + margin
+    val start = trackOrigin() + inset - container.left
+    val track = (cardWidth - paddingRight - margin - inset).coerceAtLeast(0.0)
     for (i in 1 until container.childCount) {
         val row = container.getChildAt(i)
-        if (row.visibility == GONE || (row !is CoverRow && row !is TileLightColor)) continue
-        val margin = FEATURE_SIDE_PAD_CSS.toDouble() * ctx.dp + containerMarginPx
-        val cardWidth = ExactOrigin.exactWidthOf(this) ?: width.toFloat()
-        val inset = paddingLeft + margin
-        val start = trackOrigin() + inset - container.left
-        val track = (cardWidth - paddingRight - margin - inset).coerceAtLeast(0.0)
+        if (row.visibility == GONE || (row !is TileLightColor && row !is CoverRow)) continue
         // The column clips the row. Give it the outer edges of the track but keep the fraction inside.
         val near = ExactOrigin.roundHalfUp(start)
         val far = ExactOrigin.roundHalfUp(start + track)
@@ -226,6 +232,26 @@ internal fun TileCardView.layoutFeatureTracks(container: LinearLayout) {
             is CoverRow -> row.layoutButtons(start - near, track)
             is TileLightColor -> row.layoutAxes(start - near, track)
         }
+    }
+    for (pair in features.inlinePairs) pair.layoutColorAxes(start, track)
+}
+
+// The first inline feature stays in its own slot. Below it the grid divides the exact
+// remaining width in half, then takes the divider out of the second column's start.
+private fun InlineFeaturePair.layoutColorAxes(start: Double, track: Double) {
+    if (line.visibility == GONE || (left !is TileLightColor && right !is TileLightColor)) return
+    val both = gutter.visibility != GONE
+    val share = if (both) ((track - gapPx) / 2).coerceAtLeast(0.0) else track
+    val rtl = pageRtl(line)
+    val x = start - line.left
+    if (left is TileLightColor && left.visibility != GONE) {
+        val near = if (rtl) x + track - share else x
+        left.layoutAxes(near - left.left, share)
+    }
+    if (right is TileLightColor && right.visibility != GONE) {
+        val span = if (both) (share - dividerW).coerceAtLeast(0.0) else share
+        val near = if (rtl) x else x + track - span
+        right.layoutAxes(near - rightWrap.left - right.left, span)
     }
 }
 
@@ -751,6 +777,7 @@ internal class InlineFeaturePair(
     val rightWrap: FrameLayout,
     val right: View,
     val dividerW: Int,
+    val gapPx: Float,
 )
 
 /** What [buildFeatures] made: the card's column and any inline 2-column feature rows. */

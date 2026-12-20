@@ -77,10 +77,10 @@ internal class TileLightColor(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    // A full-width feature shares the tile's fractional edges. The preview takes a square and
+    // The feature shares its column's fractional edges. The preview takes a square and
     // a 12 CSS px gap from the track before either axis or its marker is snapped (#2239).
     fun layoutAxes(start: Double, track: Double) {
-        val preview = minOf(height.toDouble(), track)
+        val preview = minOf(FEATURE_HEIGHT_CSS.toDouble() * ctx.dp, track)
         val share = if (childCount == 1) track else (track - preview - 12.0 * ctx.dp).coerceAtLeast(0.0)
         val leftmost = if (pageRtl(this)) childCount - 1 else 0
         for (i in 0 until childCount) {
@@ -136,6 +136,10 @@ internal class TileLightColor(
             exactWidth = span
             invalidate()
         }
+
+        // The first inline slot uses its own measured size (36 or 42 CSS px).
+        private val center get() = trackStart + (if (exactWidth.isNaN()) width.toDouble() else exactWidth) / 2
+        private val thickness get() = if (exactWidth.isNaN()) height.toFloat() else FEATURE_HEIGHT_CSS * ctx.dp
 
         private var reported: Float? = null
         private var value = 0f
@@ -240,7 +244,7 @@ internal class TileLightColor(
                 val fraction = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f)
                 return (if (mirrored) 1f - fraction else fraction) * 100f
             }
-            val offset = if (panning) origin - x else x - width / 2f
+            val offset = if (panning) origin - x else x - center.toFloat()
             return ((start + offset * 360f / trackWidth) % 360f + 360f) % 360f
         }
 
@@ -295,7 +299,7 @@ internal class TileLightColor(
             }
             if (isHue) {
                 val position = if (preview) reportedHue ?: 0f else value
-                translation.setTranslate(w / 2f - position * span / 360f, 0f)
+                translation.setTranslate(center.toFloat() - position * span / 360f, 0f)
             } else {
                 // `linear-gradient(to right, ...)` with no `:dir(rtl)` rule (unlike the colour temperature feature): the
                 // gradient stays white on the left in a right-to-left page; only ha-control-slider's value runs from the
@@ -310,13 +314,10 @@ internal class TileLightColor(
             }
             canvas.drawRoundRect(0f, 0f, w, h, radius, radius, gradient)
             val handle = !preview && reported != null
-            if (window != null && handle) {
-                val center = trackStart + (if (exactWidth.isNaN()) w.toDouble() else exactWidth) / 2
-                window.draw(canvas, center, h)
-            }
+            if (window != null && handle) window.draw(canvas, center, h, thickness)
             val fraction = value / 100f
             val position = if (!handle) null else if (mirrored) 1f - fraction else fraction
-            cursor?.draw(canvas, w, h, position, trackStart, exactWidth)
+            cursor?.draw(canvas, w, h, position, trackStart, exactWidth, thickness)
         }
     }
 
@@ -337,9 +338,9 @@ internal class TileLightColor(
             setShadowLayer(((blur * dp / 2 - 0.5f) / 0.57735f).coerceAtLeast(0.1f), 0f, dp, tint)
         }
 
-        fun draw(canvas: Canvas, center: Double, h: Float) {
-            val left = ExactOrigin.roundHalfUp(center - h / 5.0).toFloat()
-            val right = ExactOrigin.roundHalfUp(center + h / 5.0).toFloat()
+        fun draw(canvas: Canvas, center: Double, h: Float, thickness: Float) {
+            val left = ExactOrigin.roundHalfUp(center - thickness / 5.0).toFloat()
+            val right = ExactOrigin.roundHalfUp(center + thickness / 5.0).toFloat()
             val radius = 8f * dp
             if (!canvas.isHardwareAccelerated || dev.glassworks.platform.Platform.hasHardwareShapeShadows) {
                 outside.reset()

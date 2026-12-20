@@ -55,7 +55,7 @@ class TileLightColorTest {
     private fun tile(
         controls: Any? = null, state: String = "on", mode: String = "hs",
         hs: List<Number>? = listOf(330, 63.5), supported: String = "rgbw", gridColumns: Int? = null,
-        inline: Boolean = false,
+        inline: Boolean = false, pair: Int = 0, template: Boolean = false,
     ): ViewGroup {
         store.putLocal(EntityState(id, state, mapOf(
             "supported_color_modes" to listOf(supported), "color_mode" to mode, "hs_color" to hs,
@@ -69,12 +69,20 @@ class TileLightColorTest {
         )
         val config = JSONObject("""{"type":"tile","entity":"$id","features":[{"type":"light-color"}]}""")
         config.getJSONArray("features").getJSONObject(0).put("controls", controls)
-        if (inline) config.put("features_position", "inline")
+        if (template) config.put("type", TileCardView.MUSHROOM_TEMPLATE).put("primary", "Desk")
+        if (pair != 0) {
+            val features = config.getJSONArray("features")
+            val color = features.getJSONObject(0)
+            val toggle = JSONObject().put("type", "toggle")
+            features.put(0, JSONObject().put("type", "light-brightness"))
+            features.put(if (pair == 1) color else toggle).put(if (pair == 1) toggle else color)
+        }
+        if (inline || pair != 0) config.put("features_position", "inline")
         if (gridColumns != null) {
             ctx.cardLayout = "grid"
             config.put("grid_options", JSONObject().put("columns", gridColumns))
         }
-        val tile = TileCardView(ctx, CardConfig("tile", config))
+        val tile = TileCardView(ctx, CardConfig(config.getString("type"), config))
         return requireNotNull(tile.findViewWithTag<ViewGroup>("tile-feature:light-color")).apply { size() }
     }
 
@@ -189,27 +197,110 @@ class TileLightColorTest {
 
     // GeckoView, 1.5x, tile-color-{hue,hue-saturation,saturation}-on, both themes (#2239).
     // Read the white edges across the middle of the actual feature, in card coordinates.
+    private fun ViewGroup.layOutTile(css: Float, width: Int, origin: Float = 0f): TileCardView {
+        val card = generateSequence<View>(this) { it.parent as? View }.filterIsInstance<TileCardView>().single()
+        card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply {
+            exactWidthCss = css
+            originFraction = origin
+        }
+        card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, width, 300)
+        return card
+    }
+
+    private fun View.leftIn(card: TileCardView) =
+        android.graphics.Rect().also { card.offsetDescendantRectToMyCoords(this, it) }.left
+
+    private fun View.columns(card: TileCardView, range: IntRange, matches: (Int) -> Boolean): List<Int> {
+        val offset = leftIn(card)
+        val pixels = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        draw(Canvas(pixels))
+        return range.filter { it - offset in 0 until width && matches(pixels.getPixel(it - offset, height / 2)) }
+            .also { pixels.recycle() }
+    }
+
+    private fun View.white(card: TileCardView, center: Int) = columns(card, center - 30..center + 30) {
+        minOf(Color.red(it), Color.green(it), Color.blue(it)) > 228
+    }
+
     private fun markerColumns(controls: String): List<List<Int>> =
         listOf(150f to 225, 324f to 486, 497.8f to 747, 672f to 1008).map { (css, width) ->
             val feature = tile(controls, gridColumns = 12, hs = listOf(30, 70))
-            val card = generateSequence<View>(feature) { it.parent as? View }.filterIsInstance<TileCardView>().single()
-            card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = css }
-            card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
-            card.layout(0, 0, width, 180)
+            val card = feature.layOutTile(css, width)
             val axis = feature.getChildAt(0)
-            val offset = android.graphics.Rect().also { card.offsetDescendantRectToMyCoords(axis, it) }.left
-            val pixels = Bitmap.createBitmap(axis.width, axis.height, Bitmap.Config.ARGB_8888)
-            axis.draw(Canvas(pixels))
             val center = if (controls == "saturation") (axis.width * 0.7f).toInt() else axis.width / 2
-            val white = (center - 20..center + 20).filter {
-                val color = pixels.getPixel(it, axis.height / 2)
-                minOf(Color.red(color), Color.green(color), Color.blue(color)) > 228
-            }
-            white.map { it + offset }
+            axis.white(card, axis.leftIn(card) + center)
         }
 
     private fun window(l: Int, r: Int) = listOf(l, l + 1, l + 2, r - 3, r - 2, r - 1)
+
+    @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pairedHueUsesTheGridShareBeforeRoundingAndExcludesTheDivider() {
+        // 746.7 px, inset 17.5, gap 48. The first column gets 331.85 px and the next loses a 1 px border.
+        fun columns(pair: Int, center: Int): List<Int> {
+            val feature = tile(gridColumns = 12, pair = pair)
+            val card = feature.layOutTile(497.8f, 747)
+            return feature.getChildAt(0).white(card, center)
+        }
+        assertEquals(window(171, 196), columns(1, 183))
+        assertEquals(window(551, 576), columns(2, 564))
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        assertEquals(window(551, 576), columns(1, 563))
+        assertEquals(window(170, 196), columns(2, 183))
+    }
+
+    @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun spectrumStraddlesTheSelectedRedAtTheExactWindowCenter() {
+        val feature = tile(gridColumns = 12, hs = listOf(0, 100))
+        val card = feature.layOutTile(324f, 486)
+        val hue = feature.getChildAt(0)
+        // Center 243 lies between the samples at 242.5 and 243.5. Red has equal slopes either side.
+        val left = hue.trackColor(242 - hue.leftIn(card))
+        val right = hue.trackColor(243 - hue.leftIn(card))
+        assertEquals(255, Color.red(left))
+        assertEquals(255, Color.red(right))
+        assertEquals(Color.blue(left), Color.green(right))
+        assertTrue(Color.blue(left) in 1..2)
+    }
+
+    @Test @Config(qualifiers = "420dpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun squarePreviewTakesTheFullFractionalHeightBeforeTheWindowSnaps() {
+        val feature = tile("hue_saturation", gridColumns = 12)
+        val card = feature.layOutTile(324f, 851)
+        // The 42 CSS px square takes 110.25 px. The window center is 354.375, half-width 22.05.
+        assertEquals(709, feature.getChildAt(1).leftIn(card))
+        val white = feature.getChildAt(0).white(card, 354)
+        assertEquals(332, white.first())
+        assertEquals(375, white.last())
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun mushroomTemplateUsesTheSameFractionalTrackAsATile() {
+        val template = tile("hue_saturation", gridColumns = 12, template = true)
+        assertEquals(window(320, 345), template.getChildAt(0).white(template.layOutTile(497.8f, 747), 333))
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun secondTileInAHorizontalStackKeepsItsHalfPixelOrigin() {
+        // 150 CSS px less an 8 px gap leaves two 71 px tiles. The second starts at 118.5 device px.
+        val second = tile()
+        val card = second.layOutTile(71f, 106, -0.5f)
+        assertEquals(window(40, 65), second.getChildAt(0).white(card, 53))
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun saturationBarReachesBothEndsAndMirrorsOnAHebrewPage() {
+        fun bar(value: Int): List<Int> {
+            val feature = tile("saturation", gridColumns = 12, hs = listOf(0, value))
+            val card = feature.layOutTile(324f, 486)
+            return feature.getChildAt(0).columns(card, 18..468) { Color.red(it) < 200 }
+        }
+        assertEquals((22..27).toList(), bar(0))
+        assertEquals((458..463).toList(), bar(100))
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        assertEquals((153..158).toList(), bar(70))
+    }
 
     @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun hueWindowSnapsEachEdgeFromTheExactTrackCenter() {
@@ -237,7 +328,9 @@ class TileLightColorTest {
 
     @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun hueWindowCastsItsShadowOutsideTheSelectedColor() {
-        val hue = tile("hue", hs = listOf(30, 70)).getChildAt(0)
+        val feature = tile("hue", gridColumns = 12, hs = listOf(30, 70))
+        feature.layOutTile(497.8f, 747)
+        val hue = feature.getChildAt(0)
         // Orange has red at full intensity. The dark edge belongs outside the white frame only.
         val pixels = Bitmap.createBitmap(hue.width, hue.height, Bitmap.Config.ARGB_8888)
         hue.draw(Canvas(pixels))
