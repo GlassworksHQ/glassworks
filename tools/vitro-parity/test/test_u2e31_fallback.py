@@ -2,6 +2,7 @@
 most five hops, each https. A fake connection stands in for the network. And its Noto Sans Hebrew (#3086): pinned to
 an AOSP tag, base64 as Gitiles serves it, refused unless its sha256 is the pinned one."""
 import base64
+import http.client
 import os
 import tempfile
 import sys
@@ -21,6 +22,8 @@ class FakeResponse:
         return self._location if name == 'Location' else None
 
     def read(self):
+        if isinstance(self._body, Exception):
+            raise self._body
         return self._body
 
 
@@ -118,6 +121,14 @@ class FetchTest(unittest.TestCase):
             F.fetch(url, connect=net.connect)
         self.assertEqual(len(net.requests), 5)
         self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
+
+    @patch('time.sleep')
+    def test_a_truncated_body_is_discarded_before_retrying(self, sleep):
+        url = 'https://h/font'
+        truncated = FakeResponse(200, body=http.client.IncompleteRead(b'partial'))
+        net = FakeNet({url: [FakeResponse(503), truncated, FakeResponse(200, body=b'complete')]})
+        self.assertEqual(F.fetch(url, connect=net.connect), b'complete')
+        self.assertEqual(sleep.call_args_list, [call(2), call(4)])
 
     @patch('time.sleep')
     def test_a_missing_font_fails_at_once(self, sleep):
