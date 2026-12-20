@@ -1635,8 +1635,10 @@ export async function pageProbe(opts, topLevelViewCards) {
   const iconDpr = window.devicePixelRatio || 1;
   const devBox = (r) => ({ x: r.x * iconDpr, y: r.y * iconDpr, w: r.width * iconDpr, h: r.height * iconDpr });
   const icons = slots.length ? all.filter((e) => e.localName === 'ha-svg-icon' && e.isConnected && visible(e)).map((e) => {
+    // Only the drawn svg's box counts: an icon without one (no path yet) is left out, not stood in for by its host.
     const svg = e.shadowRoot && e.shadowRoot.querySelector('svg');
-    const r = (svg || e).getBoundingClientRect();
+    if (!svg) return null;
+    const r = svg.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return null;
     const owner = ownerSlot(e);
     let holder = null;
@@ -1648,9 +1650,11 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Each slot's switches the same way (#3277): an `ha-switch`'s track (`.switch`) and thumb (`.thumb`) in device px.
   // The Desk plug's toggle sits a device px off Vitro's where its row's top is fractional, as a tile's icon does.
   const switches = slots.length ? all.filter((e) => e.localName === 'ha-switch' && e.isConnected && visible(e)).map((e) => {
+    // The same for a switch: one without its `.switch` track is left out.
     const track = e.shadowRoot && e.shadowRoot.querySelector('.switch');
-    const thumb = track && track.querySelector('.thumb');
-    const r = (track || e).getBoundingClientRect();
+    if (!track) return null;
+    const thumb = track.querySelector('.thumb');
+    const r = track.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return null;
     const owner = ownerSlot(e);
     return { slot: owner >= 0 ? owner : slotOf(r), track: devBox(r), ...(thumb ? { thumb: devBox(thumb.getBoundingClientRect()) } : {}) };
