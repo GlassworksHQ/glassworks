@@ -632,6 +632,19 @@ class ParityWrapTest {
     }
 
     @Test
+    fun atTextRevisionFiveAnEllipsisHaDrawsAndVitroDoesntFails() {
+        // #3165 review: HA's ellipsis cuts a one-line name, Vitro cuts it bare at its box: the "…" is missing in Vitro.
+        val name = label(SENSOR, 150) { isSingleLine = true; ellipsize = null }
+        layout()
+        assertEquals("the setup: Vitro cuts the name bare", null, vitroCut(name, 0))
+        fun cut(cut: Int?) = wraps(measure(5, ha(SENSOR, C14, clipped = true, cut = cut)))
+        val reason = cut(14).single()
+        assertTrue(reason, "line 1's ellipsis" in reason && "in HA, no ellipsis in Vitro" in reason)
+        // Both cut it bare: nothing to compare.
+        assertEquals(emptyList<String>(), cut(null))
+    }
+
+    @Test
     fun atTextRevisionFourAClampsEllipsisIsComparedToACharacter() {
         // #2997: HA's line clamp and Vitro's both show two of three lines and start the second at the same word; where
         // each one's ellipsis cuts the second line is compared, to a character either way.

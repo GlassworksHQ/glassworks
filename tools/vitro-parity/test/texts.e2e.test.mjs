@@ -48,7 +48,8 @@ test("texts: a one-line name an ellipsis cuts records where (#3013)", { skip }, 
   const [a] = await texts(tile(0, LONG), [A]);
   const name = a.find((t) => t.text === LONG);
   assert.equal(name.clipped, true);
-  assert.ok(Number.isInteger(name.cut) && name.cut > 0 && name.cut < LONG.length, `cut ${name.cut}`);
+  // "Living Room Te…": chars 0 to 13 show in the 122 px box at the capture's fonts, so the cut is 14.
+  assert.equal(name.cut, 14, `cut after “${LONG.slice(0, name.cut)}”`);
   assert.equal(name.breaks, undefined);
   // Cut bare, with no ellipsis, a name records none.
   const [b] = await texts(tile(0, LONG).replace('text-overflow:ellipsis', 'text-overflow:clip'), [A]);
