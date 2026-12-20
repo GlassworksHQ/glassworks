@@ -174,9 +174,15 @@ internal class ClippedNameText(context: Context, private val density: Float) : G
 
     override fun drawnSpan(offset: Int): Pair<Float, Float>? = bareCut()?.drawnSpan(offset)
 
+    /** The direction [bare] was laid out in: a page that turns right to left (its language changed) lays it out again. */
+    private var bareRtl = false
+
     private fun bareCut(): GeckoBareCut? {
         val box = clipCss ?: return null
-        return bare ?: GeckoBareCut(text, paint, 0, Math.round(box * density), density).also { bare = it }
+        val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
+        bare?.takeIf { bareRtl == rtl }?.let { return it }
+        bareRtl = rtl
+        return GeckoBareCut(text, paint, 0, Math.round(box * density), density, rtl, boxRight = box * density).also { bare = it }
     }
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {

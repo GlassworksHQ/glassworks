@@ -204,7 +204,7 @@ object VitroDump {
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
-                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.clipLeft, it.top, it.clipLeft + it.clipWidth, it.top + it.clipHeight),
+                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.clipLeft, it.clipTop, it.clipLeft + it.clipWidth, it.clipTop + it.clipHeight),
                         it.exact?.clipRightPx, it.exact, lineShift = it.lineShift) }
                 else -> emptyList()
             }
@@ -304,10 +304,7 @@ object VitroDump {
                 // holds the leading too (a 22.4 px line of 14 px text is 33.6 device px; its glyph box is 26): a box
                 // that tall takes in whatever sits under the text, and the weight gate counts that as ink (#1116).
                 val baseline = oy + shift + layout.getLineBaseline(line)
-                val r = Rect(
-                    lineLeft.toInt(), kotlin.math.floor(baseline - kotlin.math.ceil(-fm.ascent)).toInt(),
-                    kotlin.math.ceil(lineRight).toInt(), kotlin.math.ceil(baseline + kotlin.math.ceil(fm.descent)).toInt(),
-                )
+                val r = RunBox.glyphs(lineLeft, lineRight, baseline, fm, d.paint, text, start, end)
                 box = box?.apply { union(r) } ?: r
                 lineHeight = bottom - top
             }
