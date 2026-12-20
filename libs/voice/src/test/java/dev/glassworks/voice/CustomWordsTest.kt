@@ -125,6 +125,9 @@ class CustomWordsTest {
     /** A rename the file system refuses: of a model moved aside back into place, while set. */
     @Volatile private var putBackFails = false
 
+    /** A model moved aside that can't be read (an I/O error), while set. */
+    @Volatile private var asideUnreadable = false
+
     private fun words() = CustomWords(
         dir, prefs,
         fetch = { asked: URL, _: Attempt ->
@@ -141,6 +144,7 @@ class CustomWordsTest {
         },
         validate = { f, m -> loaded += m.id; if (notAModel) throw IllegalArgumentException("input [1, 3]") },
         rename = { from, to -> !(putBackFails && from.name.endsWith(".old")) && from.renameTo(to) },
+        hash = { f -> if (asideUnreadable && f.name.endsWith(".old")) throw IOException("I/O error") else ModelFetcher.sha256(f) },
     ).also { w -> w.onChanged = { changes += it } }
 
     private val changes = CopyOnWriteArrayList<Boolean>()
@@ -494,7 +498,7 @@ class CustomWordsTest {
         idle(w)
         assertEquals(CustomFailure.Download(ModelFailure.Storage), w.problem!!.failure)
         assertEquals("the record still names the first model", before, w.word)
-        assertFalse("its file couldn't be put back", w.modelFile(before).exists())
+        assertFalse("its file couldn't be put back", w.modelFile(before).readBytes().contentEquals(model))
         val kept = dir.listFiles { f -> f.name.endsWith(".old") }!!.single()
         assertTrue("the first model is kept aside", kept.readBytes().contentEquals(model))
         // Once the file system lets it, the next add puts it back.
@@ -504,6 +508,61 @@ class CustomWordsTest {
         idle(w)
         assertTrue(w.modelFile(before).readBytes().contentEquals(model))
         assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
+    @Test fun aModelAsideThatCantBeReadIsKept() {
+        // Unread, it may be the word's only copy: it stays until it can be checked, then goes back.
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val word = w.word!!
+        val aside = File(dir, "killed.old")
+        assertTrue(w.modelFile(word).renameTo(aside))
+        asideUnreadable = true
+        w.add("http://homeassistant.local:8123/local/words/offline.json")
+        idle(w)
+        assertTrue("kept while it can't be read", aside.isFile)
+        asideUnreadable = false
+        w.add("http://homeassistant.local:8123/local/words/offline.json")
+        idle(w)
+        assertTrue(w.modelFile(word).readBytes().contentEquals(model))
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
+    @Test fun ofTwoModelsAsideTheWordsGoesBackAndTheOtherGoes() {
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val word = w.word!!
+        assertTrue(w.modelFile(word).renameTo(File(dir, "a.old")))
+        File(dir, "b.old").writeBytes(ByteArray(50_000) { 7 })
+        w.add("http://homeassistant.local:8123/local/words/offline.json")
+        idle(w)
+        assertTrue(w.modelFile(word).readBytes().contentEquals(model))
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
+    @Test fun theEngineLoadsTheModelAKilledAddLeftAside() {
+        // Killed mid-replace, then the panel starts again: the engine puts the word's model back before it loads it.
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val word = w.word!!
+        assertTrue(w.modelFile(word).renameTo(File(dir, "killed.old")))
+        val engine = VoiceEngine(
+            RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = Files.createTempDirectory("models").toFile(), customWords = w),
+            "custom_hey_computer", onActiveWordChanged = {},
+        )
+        engine.start(muted = true)
+        val until = System.currentTimeMillis() + 5_000
+        while (!w.modelFile(word).isFile && engine.readiness !is VoiceReadiness.ModelFailed && System.currentTimeMillis() < until) Thread.sleep(10)
+        val state = engine.readiness
+        engine.stop()
+        assertTrue("the model is back", w.modelFile(word).readBytes().contentEquals(model))
+        assertFalse(state.toString(), state is VoiceReadiness.ModelFailed && state.failure == ModelFailure.Missing)
     }
 
     @Test fun anAddSweepsWhatAKilledOneLeft() {

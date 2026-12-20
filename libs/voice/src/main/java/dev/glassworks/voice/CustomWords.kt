@@ -203,6 +203,7 @@ public class CustomWords internal constructor(
     private val fetch: (URL, Attempt) -> Fetch,
     private val validate: (File, MicroModel) -> Unit,
     private val rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
+    private val hash: (File) -> String = { ModelFetcher.sha256(it) },
 ) {
     /** The word's record in [prefs] and its model in [dir] (`custom/` in the models directory). */
     public constructor(dir: File, prefs: SharedPreferences) : this(dir, prefs, { url, attempt -> httpFetch(url, attempt) }, { file, model -> loadOnce(file, model) })
@@ -424,11 +425,12 @@ public class CustomWords internal constructor(
                 throw ModelDownloadException("cannot rename ${part.name}", ModelFailure.Storage)
             }
             if (!prefs.edit().putString(KEY, w.toJson()).commit()) {
-                if (!target.delete()) VoiceLog.w("Custom wake word: the new model couldn't be deleted after its record failed to save")
-                putBack(aside, target)
+                // The old model back over the new one, which isn't deleted first; with no old one, the new one goes.
+                if (aside != null) putBack(aside, target)
+                else if (!target.delete()) VoiceLog.w("Custom wake word: the new model couldn't be deleted after its record failed to save")
                 throw ModelDownloadException("cannot save the word", ModelFailure.Storage)
             }
-            if (aside != null && !aside.delete()) VoiceLog.w("Custom wake word: the replaced model ${aside.name} is left; the next add sweeps it")
+            if (aside != null && !aside.delete()) VoiceLog.w("Custom wake word: the replaced model ${aside.name} is left; the next add or load tidies it (recover)")
             cachedJson = null
             cachedWord = null
             working = null
@@ -440,36 +442,47 @@ public class CustomWords internal constructor(
 
     /**
      * Tidies the models moved aside (`.old`) that an add killed or failed mid-[commit] left: the one the record still names
-     * (its hash) goes back in place when its file is missing or isn't it, so the word runs again; any other goes. Never by
-     * age: a model moved aside keeps its own, and it can be the only copy of the confirmed word. At each add, and before
-     * the engine loads the word ([VoiceEngine]).
+     * (its hash) goes back in place when its file is missing or isn't it, so the word runs again; one that is verifiably
+     * another goes. Never by age: a model moved aside keeps its own, and it can be the only copy of the confirmed word; and
+     * never one that couldn't be read, which may be that copy. At each add, and before the engine loads the word
+     * ([VoiceEngine]).
+     *
+     * With nothing aside it only lists the folder. The hashing (up to 8 MB a file) is done outside [lock], so [word],
+     * [add] and [remove] don't wait on it; what it found is acted on under the lock only if the record is still the one
+     * hashed against and the file still there, so a commit or a remove in between wins and the next call sees the rest.
      */
-    internal fun recover(): Unit = synchronized(lock) {
-        val asides = dir.listFiles { f -> f.name.endsWith(".old") } ?: return
-        if (asides.isEmpty()) return
+    internal fun recover() {
+        val asides = dir.listFiles { f -> f.name.endsWith(".old") }
+        if (asides.isNullOrEmpty()) return
         val w = word
         val target = w?.let { modelFile(it) }
-        for (old in asides) {
-            val needed = w != null && target != null && runCatching { ModelFetcher.sha256(old) }.getOrNull() == w.model.sha256 &&
-                (!target.isFile || runCatching { ModelFetcher.sha256(target) }.getOrNull() != w.model.sha256)
-            when {
-                !needed -> if (!old.delete()) VoiceLog.w("Custom wake word: ${old.name} couldn't be deleted")
-                target != null && (!target.exists() || target.delete()) && rename(old, target) -> VoiceLog.w("Custom wake word: put its model back from ${old.name}")
-                // Kept: it's still the word's only good copy.
-                else -> VoiceLog.w("Custom wake word: its model is ${old.name} and couldn't be put back yet")
+        val hashes = asides.map { it to runCatching { hash(it) }.getOrNull() }
+        val targetGood = w != null && target != null && target.isFile && runCatching { hash(target) }.getOrNull() == w.model.sha256
+        synchronized(lock) {
+            if (word != w) return
+            for ((old, sha) in hashes) {
+                if (!old.exists()) continue
+                when {
+                    sha == null -> VoiceLog.w("Custom wake word: ${old.name} couldn't be read; kept, as it may be the word's model")
+                    w == null || sha != w.model.sha256 || targetGood -> if (!old.delete()) VoiceLog.w("Custom wake word: ${old.name} couldn't be deleted")
+                    // Over the file in place, which isn't deleted first: if the rename fails, what's there stays.
+                    target != null && rename(old, target) -> VoiceLog.w("Custom wake word: put its model back from ${old.name}")
+                    else -> VoiceLog.w("Custom wake word: its model is ${old.name} and couldn't be put back yet")
+                }
             }
         }
     }
 
     /**
-     * Puts the model moved [aside] back as [target], after a step of [commit] failed. If it can't be, the record still
-     * names the old model, whose file is now missing or another's: the engine refuses it (its hash, [VoiceEngine]) and
-     * says the model is missing, so nothing unchecked runs, and the log says what was left. [recover] puts it back later.
+     * Puts the model moved [aside] back as [target], after a step of [commit] failed: renamed over it, never deleting it
+     * first. If it can't be, the record still names the old model, whose file is now missing or another's: the engine
+     * refuses it (its hash, [VoiceEngine]), so nothing unchecked runs, the log says what was left, and [recover] puts it
+     * back at the next add or load.
      */
     private fun putBack(aside: File?, target: File) {
         if (aside == null || rename(aside, target)) return
         VoiceLog.w("Custom wake word: the previous model couldn't be put back; it is ${aside.name}, and ${target.name} " +
-            (if (target.exists()) "is the new download" else "is missing") + ", so the engine won't load the word until it is added again")
+            (if (target.exists()) "is the new download" else "is missing") + ", so the engine won't load the word until it's put back")
     }
 
     /** Where it is saved, and how one is named. */
