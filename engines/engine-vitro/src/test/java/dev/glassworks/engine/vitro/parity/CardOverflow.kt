@@ -221,29 +221,43 @@ internal object CardOverflow {
                 n++
             }
         }
-        // Whether the run's far end at row [r], [k] px out (in the next cell) is part of a surface there that runs on past it,
-        // deeper into that cell than [k] on a row more than [BAND] past [low] to [high], the rows of the shape that crosses
-        // the gap: the other card's own (a tile's border round its corner into the tile's fill, on down its cell). The
-        // surface is what's off the background past [RIM] and within [NeighbourSpill.EDGE_INK] of the far end's color,
-        // 8-connected, in the next cell: a 1 px #343434 border and the #1c1c1c fill it bounds are one, under the ink
-        // threshold both. A pill of this card's ends within the rows it crosses on, a card's fill under it isn't its color,
-        // and an outline of this card's that crosses twice turns back within the depth it reached.
+        // Whether the run's far end at row [r], [k] px out (in the next cell) borders the other card's own surface there: a
+        // step at the far end to a region a little off the run's color, past [RIM] and within [NeighbourSpill.EDGE_INK]
+        // (a tile's #1c1c1c fill under its #343434 border), that runs on, 8-connected in the next cell and off the
+        // background past [RIM], to a row more than [BAND] outside [low] to [high], the rows of the shape that crosses
+        // the gap, at least as deep as [k] (round the tile's corner, or down its straight edge, #3205). The step keeps a
+        // pill of this card's that runs on into a tile of its own color this card's: nothing at its far end says where
+        // the pill ends and the tile starts. A card's fill under a pill of another color isn't a step, a pill ends
+        // within the rows it crosses on, and one that ends over a surface reaching past it on its own row ends there.
         fun runsOnPast(r: Int, k: Int, low: Int, high: Int): Boolean {
             val end = at(w, h, cell, side, lo + r, k).takeIf { it >= 0 }?.let { px[it] } ?: return false
+            fun inNext(rr: Int, kk: Int) = rr in 0 until rows && gaps[rr] != Int.MAX_VALUE && kk >= gaps[rr] && diff(rr, kk) > RIM
+            // Past the far end on its own row, a step to another surface: the run ended on top of it (a grey pill over a
+            // dark tile that reaches deeper), so where it ends is the run's own, and the row stays this card's.
+            if (inNext(r, k + 1) && NeighbourSpill.channelDiff(px[at(w, h, cell, side, lo + r, k + 1)], end) > RIM) return false
             val visited = HashSet<Long>()
             val todo = ArrayDeque<Long>()
+            var surface = 0
+            for (dr in -1..1) for (dk in -1..1) {
+                val rr = r + dr; val kk = k + dk
+                if (!inNext(rr, kk)) continue
+                val c = px[at(w, h, cell, side, lo + rr, kk)]
+                val step = NeighbourSpill.channelDiff(c, end)
+                if (step <= RIM || step > NeighbourSpill.EDGE_INK) continue
+                surface = c
+                if (visited.add(rr.toLong() shl 32 or kk.toLong())) todo.addLast(rr.toLong() shl 32 or kk.toLong())
+            }
+            if (todo.isEmpty()) return false
             fun push(rr: Int, kk: Int) {
-                if (rr !in 0 until rows || gaps[rr] == Int.MAX_VALUE || kk < gaps[rr] || diff(rr, kk) <= RIM) return
-                val i = at(w, h, cell, side, lo + rr, kk)
-                if (i < 0 || NeighbourSpill.channelDiff(px[i], end) > NeighbourSpill.EDGE_INK) return
+                if (!inNext(rr, kk)) return
+                if (NeighbourSpill.channelDiff(px[at(w, h, cell, side, lo + rr, kk)], surface) > NeighbourSpill.EDGE_INK) return
                 val key = rr.toLong() shl 32 or kk.toLong()
                 if (visited.add(key)) todo.addLast(key)
             }
-            push(r, k)
             while (todo.isNotEmpty() && visited.size <= RUN_ON_LIMIT) {
                 val key = todo.removeFirst()
                 val rr = (key shr 32).toInt(); val kk = key.toInt()
-                if ((rr < low - BAND || rr > high + BAND) && kk > k) return true
+                if ((rr < low - BAND || rr > high + BAND) && kk >= k) return true
                 for (dr in -1..1) for (dk in -1..1) if (dr != 0 || dk != 0) push(rr + dr, kk + dk)
             }
             return false
