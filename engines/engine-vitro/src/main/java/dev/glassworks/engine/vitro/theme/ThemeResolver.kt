@@ -203,6 +203,7 @@ data class ResolvedTheme(
      * which a value that isn't a color takes too. Parsed once per theme. [name] must have a default.
      */
     fun color(name: String): Int = colors.getOrPut(name) {
+        if (name == "primary-text-color") return@getOrPut primaryTextColor
         val own = vars[name]
         (if (own != null) ThemeResolver.parseColor(if ("var(" in own) ThemeResolver.resolveValue(own, vars, 0) else own) else haDeclared(name))
             ?: requireNotNull(ThemeDefaults.color(name, dark)) { "No default for --$name" }
@@ -590,7 +591,14 @@ object ThemeResolver {
             if (k !in invalid) resolved[k] = resolveValue(raw[k].orEmpty(), scope, 0)
         }
 
-        // A value that isn't a color takes HA's default ([ThemeDefaults]).
+        // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
+        // An existing value like "banana" instead invalidates color after substitution. The root has no parent
+        // to inherit from, so it takes the initial black even on a dark card. Keep the variable itself intact.
+        val primaryText = when (val value = resolved["primary-text-color"]) {
+            null -> if (dark) 0xFFE1E1E1.toInt() else 0xFF212121.toInt()
+            else -> CssColors.parse(value) ?: android.graphics.Color.BLACK
+        }
+        // Other unparseable colors take HA's default ([ThemeDefaults]).
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
         val cardMod = parseCardMod(resolved)
@@ -623,7 +631,7 @@ object ThemeResolver {
             backgroundColor = bg,
             secondaryBackgroundColor = parseColor(resolved["secondary-background-color"]) ?: bg,
             cardBackgroundColor = cardBg,
-            primaryTextColor = colorOf("primary-text-color"),
+            primaryTextColor = primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),
             dividerColor = parseColor(resolved["divider-color"]) ?: borderColor,
