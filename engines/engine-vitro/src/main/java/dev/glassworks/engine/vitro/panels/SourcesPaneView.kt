@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.baselineAt
-import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -27,8 +26,10 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.ui.Inter
 
 /**
@@ -187,7 +188,7 @@ internal class SourcesPaneView(
 
     /** `.header`: the active chip and, with a count, `mdi:filter-variant-remove`, 16 px inside. */
     private fun header(label: String): View {
-        val row = LinearLayout(ctx.context).apply {
+        val row = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // Center in the space above the divider, snapping half-pixel tops up as Gecko does.
@@ -232,7 +233,7 @@ internal class SourcesPaneView(
                 setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
                 minimumHeight = ctx.px(92f)
             }
-            val text = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+            val text = recorderText(ctx, 14f, theme.secondaryTextColor).apply {
                 text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
                 gravity = Gravity.CENTER
             }
@@ -257,7 +258,10 @@ internal class SourcesPaneView(
             setOnClickListener { v -> if (!disabled) onAddTarget(v) }
         }
         control(add)
-        picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(12f) })
+        picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
+            topMargin = ctx.px(12f)
+            gravity = if (rtlByHand(picker)) Gravity.RIGHT else Gravity.START
+        })
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // A divider over the filter column. An open list fills the remaining height.
         val column = LinearLayout(context).apply { orientation = VERTICAL }
@@ -295,7 +299,7 @@ internal class SourcesPaneView(
             clipToOutline = true
         }
         // The group's summary: `--ha-color-surface-low`, 4 px 8 px inside, the chevron first, a bold label.
-        val summary = LinearLayout(ctx.context).apply {
+        val summary = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
@@ -311,7 +315,7 @@ internal class SourcesPaneView(
         val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-down", theme.secondaryTextColor) }
         chevron.rotation = if (entitiesOpen) 180f else 0f
         summary.addView(chevron, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-        val heading = cssText(ctx, 14f, theme.primaryTextColor, 700).apply {
+        val heading = recorderText(ctx, 14f, theme.primaryTextColor, 700).apply {
             text = HaText.ui("ui.components.target-picker.type.entities") +
                 if (entitiesOpen) "" else " (${ids.size})"
         }
@@ -338,7 +342,7 @@ internal class SourcesPaneView(
         val (primary, context) = pickerDisplay(id)
         val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context
         val texts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-        val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
+        val name = recorderText(ctx, 14f, theme.primaryTextColor).apply {
             text = primary
             cssNoOptionalLigatures()
             maxLines = 1
@@ -347,14 +351,14 @@ internal class SourcesPaneView(
         texts.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val support = secondary?.let { value ->
             val tint = if (notFound) theme.color("ha-color-on-warning-normal") else theme.secondaryTextColor
-            cssText(ctx, 12f, tint).apply {
+            recorderText(ctx, 12f, tint).apply {
                 text = value
                 maxLines = 1
                 lineBox(ctx, this, 12f, 1.6f, gecko = true)
                 texts.addView(this, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         }
-        val row = (if (support == null) LinearLayout(ctx.context) else TwoLineSourceRow(name, support)).apply {
+        val row = (if (support == null) MirrorLinearLayout(ctx.context) else TwoLineSourceRow(name, support)).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val inset = if (support == null) 0 else ctx.px(12f)
@@ -377,7 +381,7 @@ internal class SourcesPaneView(
      * the two lines take 62.4 device px together, where rounding each one separately gives 34 + 29.
      */
     private inner class TwoLineSourceRow(private val name: TextView, private val support: TextView) :
-        LinearLayout(ctx.context), FractionalHeight {
+        MirrorLinearLayout(ctx.context), FractionalHeight {
         private val dp = ctx.dp
         private val first = GeckoSnap.lineAu(name.paint, dp)
         private val second = GeckoSnap.lineAu(support.paint, dp)
@@ -428,7 +432,7 @@ internal class SourcesPaneView(
 
     /** A filter's closed `ha-expansion-panel` (`left-chevron`): 48 px, 8 px in, the chevron, a medium label. */
     private fun filterHeader(label: String, count: Int, kind: RecorderFilterView.Kind): View {
-        val row = LinearLayout(ctx.context).apply {
+        val row = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
@@ -449,7 +453,7 @@ internal class SourcesPaneView(
         val chevron = if (filterState?.kind == kind) "mdi:chevron-up" else "mdi:chevron-down"
         row.addView(MdiIconView(ctx.context).apply { setIcon(chevron, theme.primaryTextColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-        val text = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
+        val text = recorderText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
         lineBox(ctx, text, 14f, 1.6f, gecko = true)
         row.addView(text, sourceLabelParams(text))
         if (count > 0) {
