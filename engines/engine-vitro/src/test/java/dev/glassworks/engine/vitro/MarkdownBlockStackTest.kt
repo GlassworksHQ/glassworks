@@ -434,7 +434,7 @@ class MarkdownBlockStackTest {
         // fractions again until none changes, so the last card's is its exact top's, however long the chain (#3235 review).
         for (stretch in listOf(true, false)) {
             val cards = List(5) { FractionTall(activity) }
-            val grid = HaGridLayout(activity, 1, 0, 0, stretch).apply {
+            val grid: HaGridLayout = HaGridLayout(activity, 1, 0, 0, stretch).apply {
                 addView(Resizable(activity, 0.6f), HaGridLayout.LayoutParams(1))
                 cards.forEach { addView(it, HaGridLayout.LayoutParams(1)) }
                 measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
@@ -446,10 +446,38 @@ class MarkdownBlockStackTest {
                     (c.layoutParams as HaGridLayout.LayoutParams).originFractionY, 0.001f)
                 top += c.exactHeightPx
             }
-            assertTrue(grid.measuredHeight > 200)
+            assertEquals("stretch $stretch: the grid ends at the last card's exact bottom", top.toFloat(), grid.exactHeightPx, 0.001f)
         }
     }
 
+    /** [cards] under a 0.6 px heading in [column], measured once: each card's fraction against its exact top. */
+    private fun chainIn(column: ViewGroup, cards: List<FractionTall>) {
+        column.addView(Resizable(activity, 0.6f))
+        cards.forEach { column.addView(it) }
+        column.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        column.layout(0, 0, column.measuredWidth, column.measuredHeight)
+        var top = 0.6
+        for ((n, c) in cards.withIndex()) {
+            assertEquals("${column.javaClass.simpleName}: card ${n + 1}'s fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(top),
+                (c.layoutParams as dev.glassworks.engine.vitro.ui.ExactOrigin.CarrierY).originFractionY, 0.001f)
+            top += c.exactHeightPx
+        }
+    }
+
+    @Test fun aChainOfCardsInAStackSettlesInOneMeasure() {
+        // A vertical stack gives its cards their fractions until none changes, as a grid does (#3235 review).
+        chainIn(ExactStackColumn(activity), List(5) { FractionTall(activity) })
+    }
+
+    @Test fun aChainOfSectionsInASidebarSettlesInOneMeasure() {
+        // And so does a sections sidebar (#3235 review).
+        chainIn(dev.glassworks.engine.vitro.ui.SidebarColumn(activity, 0), List(5) { FractionTall(activity) })
+    }
+
+    /**
+     * Not the loop's regression guard: a one-block card's exact height doesn't follow its fraction, so these settle in two
+     * passes and pass on a loop capped at three too. [aChainOfCardsThatMoveTheCardsUnderThemSettles] is the guard.
+     */
     @Test fun fourMarkdownCardsUnderAFractionalHeadingEachSnapFromTheirOwnTop() {
         // Four one-block cards, each a px shorter for its fraction than from a whole top: the last one's fraction is its
         // exact top's, and its lines are where a card built under that top draws them (#3235 review).
