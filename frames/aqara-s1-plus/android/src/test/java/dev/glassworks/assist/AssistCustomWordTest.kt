@@ -36,7 +36,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -70,7 +69,7 @@ class AssistCustomWordTest {
         prefs.micMuted = false
         file.edit().remove(CustomWords.KEY).commit()
         File(VoiceConfig.defaultModelsDir(app), "custom").deleteRecursively()
-        server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = Executors.newCachedThreadPool()
             createContext("/hey.json") { ex -> val b = manifest.toByteArray(); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) } }
             // A slow model: 10 kB, then it waits for the test, so the page can be read halfway.

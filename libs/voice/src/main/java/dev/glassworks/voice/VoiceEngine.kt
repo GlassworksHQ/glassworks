@@ -336,11 +336,8 @@ public class VoiceEngine internal constructor(
     private fun loadCustom(word: CustomWord): WakeDetector {
         val words = config.customWords ?: throw ModelsMissingException("Custom wake words are off")
         val file = words.modelFile(word)
-        if (!file.isFile) throw ModelsMissingException("Wake word model missing: $file")
-        if (ModelFetcher.sha256(file) != word.model.sha256) {
-            throw ModelsMissingException("$file doesn't match the hash taken when it was added", ModelFailure.CheckFailed)
-        }
-        return MicroWakeWord.load(file, word.model)
+        // The hash is taken of the bytes TensorFlow Lite gets, so a file replaced after the check isn't loaded unchecked.
+        return MicroWakeWord.load(file, word.model, sha256 = word.model.sha256)
     }
 
     private fun loadLegacy(file: String): WakeDetector = try {

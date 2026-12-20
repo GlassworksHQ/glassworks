@@ -1,6 +1,7 @@
 package dev.glassworks.voice
 
 import android.app.Application
+import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,6 +14,7 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -92,6 +94,9 @@ class CustomManifestTest {
         assertNull(CustomWord.fromJson("not json"))
         assertNull(CustomWord.fromJson(null))
         assertNull(CustomWord.fromJson("{}"))
+        // The id names the model file: only the one its phrase makes is taken, so a damaged one can't leave custom/.
+        assertNull(CustomWord.fromJson(w.copy(model = w.model.copy(id = "../x")).toJson()))
+        assertNull(CustomWord.fromJson(w.copy(model = w.model.copy(id = "custom_other")).toJson()))
     }
 }
 
@@ -100,8 +105,12 @@ class CustomManifestTest {
 @Config(sdk = [34], application = Application::class)
 class CustomWordsTest {
     private val dir: File = Files.createTempDirectory("custom").toFile()
-    private val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("custom-test-${System.nanoTime()}", 0)
+    private val prefs = SavingCanFail(RuntimeEnvironment.getApplication().getSharedPreferences("custom-test-${System.nanoTime()}", 0))
     private val model = ByteArray(40_000) { (it * 31).toByte() }
+    /** The size the server says for a body: its own by default. */
+    private var says: (ByteArray) -> Long = { it.size.toLong() }
+    /** Where an address's answer comes from after a redirect: the address itself by default. */
+    private val moved = HashMap<String, String>()
     private val files = HashMap<String, ByteArray>()
     private val gate = CountDownLatch(1)
     private var hold = false
@@ -110,7 +119,8 @@ class CustomWordsTest {
 
     private fun words() = CustomWords(
         dir, prefs,
-        fetch = { url: URL ->
+        fetch = { asked: URL ->
+            val url = URL(moved[asked.toString()] ?: asked.toString())
             val body = files[url.toString()] ?: throw dev.glassworks.voice.HttpStatusException(404)
             // A slow server: holds the model's bytes until the test lets go, so progress can be seen.
             val stream = if (hold && url.path.endsWith(".tflite")) object : ByteArrayInputStream(body) {
@@ -119,7 +129,7 @@ class CustomWordsTest {
                     return super.read(b, off, minOf(len, 10_000))
                 }
             } else ByteArrayInputStream(body)
-            Fetch(stream, body.size.toLong())
+            Fetch(stream, says(body), url)
         },
         validate = { f, m -> loaded += m.id; if (notAModel) throw IllegalArgumentException("input [1, 3]") },
     ).also { w -> w.onChanged = { changes += it } }
@@ -316,6 +326,126 @@ class CustomWordsTest {
         assertNull(w.word)
     }
 
+    @Test fun aModelsSizeIsCountedNotTakenFromTheServer() {
+        // No size, then a size smaller than what comes: the cap holds on the bytes themselves.
+        for (said in listOf(-1L, 100L)) {
+            serve(bytes = ByteArray(ModelFetcher.MAX_BYTES.toInt() + 1))
+            says = { said }
+            val w = words()
+            w.add(url)
+            idle(w)
+            assertEquals("said $said", CustomFailure.Download(ModelFailure.CheckFailed), w.problem!!.failure)
+            assertTrue("said $said", dir.list().isNullOrEmpty())
+        }
+    }
+
+    @Test fun aManifestOverItsCapIsRefused() {
+        serve(MANIFEST + " ".repeat(CustomWords.MAX_MANIFEST_BYTES))
+        val w = words()
+        w.add(url)
+        idle(w)
+        assertEquals(CustomFailure.Manifest(ManifestProblem.NotJson), w.problem!!.failure)
+    }
+
+    @Test fun aRelativeModelIsFoundNextToWhereTheManifestEndedUp() {
+        val there = "http://homeassistant.local:8123/moved/hey_computer.json"
+        moved[url] = there
+        files[there] = MANIFEST.toByteArray()
+        files["http://homeassistant.local:8123/moved/hey_computer.tflite"] = model
+        val w = words()
+        w.add(url)
+        idle(w)
+        assertNull(w.problem)
+        assertEquals("the address added is the one kept", url, w.word!!.url)
+    }
+
+    @Test fun aReplacementThatFailsItsCheckLeavesTheFirst() {
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val before = w.word!!
+        serve(MANIFEST.replace("Hey Computer", "Hallo Welt"), ByteArray(50_000) { 7 })
+        notAModel = true
+        w.add(url)
+        idle(w)
+        assertEquals(CustomFailure.NotAModel, w.problem!!.failure)
+        assertEquals(before, w.word)
+        assertTrue(w.modelFile(before).readBytes().contentEquals(model))
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
+    @Test fun theSamePhraseAgainReplacesItsModel() {
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val other = ByteArray(50_000) { 7 }
+        serve(bytes = other)
+        w.add(url)
+        idle(w)
+        assertEquals(sha(other), w.word!!.model.sha256)
+        assertTrue(w.modelFile(w.word!!).readBytes().contentEquals(other))
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+        assertTrue("another model under the same id is a changed word", changes.last())
+    }
+
+    @Test fun theSamePhraseAgainThatCantBeSavedKeepsTheFirstModel() {
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val before = w.word!!
+        serve(bytes = ByteArray(50_000) { 7 })
+        prefs.failing = true
+        w.add(url)
+        idle(w)
+        assertEquals(CustomFailure.Download(ModelFailure.Storage), w.problem!!.failure)
+        assertEquals("the record still says the first model", before, w.word)
+        assertTrue("and the first model is still its file", w.modelFile(before).readBytes().contentEquals(model))
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
+    @Test fun stoppingClosesTheDownloadThatIsWaiting() {
+        val closed = CountDownLatch(1)
+        val w = CustomWords(dir, prefs, fetch = { u ->
+            if (u.path.endsWith(".json")) Fetch(ByteArrayInputStream(MANIFEST.toByteArray()), -1, u)
+            // A server that sends nothing more: only closing the connection ends the read.
+            else Fetch(object : java.io.InputStream() {
+                override fun read(): Int = throw IOException(if (closed.await(10, TimeUnit.SECONDS)) "Socket closed" else "timed out")
+            }, -1, u) { closed.countDown() }
+        }, validate = { _, _ -> })
+        w.add(url)
+        val until = System.currentTimeMillis() + 5_000
+        while (w.progress?.stage != CustomProgress.Stage.Model && System.currentTimeMillis() < until) Thread.sleep(5)
+        w.remove()
+        assertTrue("the connection is closed at once", closed.await(1, TimeUnit.SECONDS))
+        Thread.sleep(100)
+        assertNull(w.progress)
+        assertNull("a stopped try isn't a failure", w.problem)
+    }
+
+    @Test fun aFailureKeepsOnlyTheHostOfAnAddressInItsMessageAndTheLog() {
+        val secret = "http://homeassistant.local:8123/local/words/s3cr3t-path/hey.json?token=abc123"
+        val log = java.io.ByteArrayOutputStream()
+        val out = System.out
+        System.setOut(java.io.PrintStream(log, true))
+        try {
+            val w = CustomWords(dir, prefs, fetch = { throw IOException("Unable to fetch $secret") }, validate = { _, _ -> })
+            w.add(url)
+            idle(w)
+            val until = System.currentTimeMillis() + 2_000
+            while ("failed" !in log.toString() && System.currentTimeMillis() < until) Thread.sleep(10)
+            val message = w.problem!!.message
+            for (text in listOf(message, log.toString())) {
+                assertFalse(text, "s3cr3t-path" in text || "abc123" in text)
+                assertTrue(text, "homeassistant.local" in text)
+            }
+        } finally {
+            System.setOut(out)
+        }
+    }
+
     @Test fun aDamagedFileIsNotLoadedByTheEngine() {
         serve()
         val w = words()
@@ -405,5 +535,79 @@ class CustomWordCatalogTest {
         assertTrue("without its record it can only be a file", WakeWords.parse("custom_hey_computer") is WakeWord.Legacy)
         assertEquals("Hey Computer", WakeWords.parse("custom_hey_computer", word)!!.phrase)
         assertTrue(WakeWords.parse("hey_jarvis", word) is WakeWord.Micro)
+    }
+}
+
+/** Preferences whose saves fail while [failing]: a full disk, for the step after the model is in place. */
+private class SavingCanFail(private val prefs: SharedPreferences) : SharedPreferences by prefs {
+    @Volatile var failing = false
+
+    override fun edit(): SharedPreferences.Editor {
+        val e = prefs.edit()
+        return object : SharedPreferences.Editor by e {
+            override fun putString(key: String?, value: String?): SharedPreferences.Editor = apply { e.putString(key, value) }
+            override fun remove(key: String?): SharedPreferences.Editor = apply { e.remove(key) }
+            override fun commit(): Boolean = !failing && e.commit()
+        }
+    }
+}
+
+/** Following redirects by hand: each address is checked as the first was, and every connection is let go of. */
+class CustomFetchTest {
+    private val opened = ArrayList<FakeConnection>()
+    private val answers = HashMap<String, Triple<Int, Map<String, String>, ByteArray>>()
+
+    private inner class FakeConnection(url: URL) : HttpURLConnection(url) {
+        var disconnected = false
+        private val answer get() = answers[url.toString()] ?: Triple(404, emptyMap(), ByteArray(0))
+        override fun connect() {}
+        override fun usingProxy() = false
+        override fun disconnect() { disconnected = true }
+        override fun getResponseCode() = answer.first
+        override fun getHeaderField(name: String?) = answer.second[name]
+        override fun getInputStream(): java.io.InputStream = ByteArrayInputStream(answer.third)
+    }
+
+    private fun fetch(url: String) = CustomWords.httpFetch(URL(url)) { u -> FakeConnection(u).also { opened += it } }
+    private fun refused(url: String) = runCatching { fetch(url) }.exceptionOrNull() as IOException
+
+    @Test fun followsARedirectAndSaysWhereItEnded() {
+        answers["http://homeassistant.local:8123/w.json"] = Triple(302, mapOf("Location" to "/moved/w.json"), ByteArray(0))
+        answers["http://homeassistant.local:8123/moved/w.json"] = Triple(200, mapOf("Content-Length" to "3"), "abc".toByteArray())
+        val got = fetch("http://homeassistant.local:8123/w.json")
+        assertEquals("http://homeassistant.local:8123/moved/w.json", got.url.toString())
+        assertEquals(3L, got.length)
+        assertEquals("abc", got.stream.readBytes().decodeToString())
+        assertTrue("the redirect's connection is let go of", opened[0].disconnected)
+        assertFalse(opened[1].disconnected)
+        got.close()
+        assertTrue(opened[1].disconnected)
+    }
+
+    @Test fun noSizeIsMinusOne() {
+        answers["https://example.org/w.json"] = Triple(200, emptyMap(), "abc".toByteArray())
+        assertEquals(-1L, fetch("https://example.org/w.json").length)
+    }
+
+    @Test fun aRedirectOutOfTheWebOrDownToHttpIsRefused() {
+        answers["https://example.org/w.json"] = Triple(301, mapOf("Location" to "file:///sdcard/w.json"), ByteArray(0))
+        assertEquals(ModelFailure.Http(301), modelFailureOf(refused("https://example.org/w.json")))
+        answers["https://example.org/w.json"] = Triple(307, mapOf("Location" to "http://example.org/w.json"), ByteArray(0))
+        assertEquals(ModelFailure.Http(307), modelFailureOf(refused("https://example.org/w.json")))
+        answers["https://example.org/w.json"] = Triple(302, emptyMap(), ByteArray(0))
+        assertEquals(ModelFailure.Http(302), modelFailureOf(refused("https://example.org/w.json")))
+        assertTrue(opened.all { it.disconnected })
+    }
+
+    @Test fun anEndlessRedirectStops() {
+        answers["https://example.org/w.json"] = Triple(302, mapOf("Location" to "/w.json"), ByteArray(0))
+        assertEquals(ModelFailure.Http(302), modelFailureOf(refused("https://example.org/w.json")))
+        assertEquals(CustomWords.MAX_REDIRECTS + 1, opened.size)
+        assertTrue(opened.all { it.disconnected })
+    }
+
+    @Test fun anAnswerOtherThanOkIsLetGoOf() {
+        assertEquals(ModelFailure.Http(404), modelFailureOf(refused("https://example.org/w.json")))
+        assertTrue(opened.single().disconnected)
     }
 }

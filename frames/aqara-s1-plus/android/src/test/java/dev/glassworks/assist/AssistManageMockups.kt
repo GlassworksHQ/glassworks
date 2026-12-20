@@ -29,7 +29,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -59,7 +58,7 @@ class AssistManageMockups {
         val model = ByteArray(64_000) { (it * 7).toByte() }
         val manifest = """{"type":"micro","wake_word":"Hey Computer","model":"hey_computer.tflite","trained_languages":["de","en"],"version":2,
             "micro":{"probability_cutoff":0.93,"sliding_window_size":7,"feature_step_size":10}}"""
-        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = Executors.newCachedThreadPool()
             createContext("/hey_computer.json") { ex -> val b = manifest.toByteArray(); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) } }
             createContext("/hey_computer.tflite") { ex ->

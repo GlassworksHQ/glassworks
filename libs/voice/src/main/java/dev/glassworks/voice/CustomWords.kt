@@ -4,9 +4,11 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.MalformedURLException
 import java.net.URL
 import java.util.UUID
@@ -46,7 +48,8 @@ public data class CustomWord(
                     url = o.getString("url"),
                     model = MicroModel(o.getString("id"), o.getString("phrase"), o.getString("sha256"), o.getDouble("cutoff").toFloat(), o.getInt("window")),
                     languages = languages,
-                ).takeIf { it.model.id.isNotEmpty() && it.model.window >= 1 }
+                // Only the id its phrase makes: it names the model file, so a damaged one can't point outside `custom/`.
+                ).takeIf { it.model.id == CustomWords.idFor(it.model.phrase) && it.model.window >= 1 }
             } catch (_: JSONException) {
                 null
             }
@@ -144,8 +147,15 @@ internal class ParsedManifest(val model: URL, val phrase: String, val cutoff: Fl
 /** A manifest that isn't one this panel takes. */
 internal class ManifestException(val problem: ManifestProblem, message: String) : Exception(message)
 
-/** An open download: its bytes, and their number when the server said it (-1 otherwise). */
-internal class Fetch(val stream: InputStream, val length: Long)
+/**
+ * An open download: its bytes, their number when the server said it (-1 otherwise), the address it came from after any
+ * redirects, and how to let go of its connection. [close] can come from another thread, to stop a read that is waiting.
+ */
+internal class Fetch(val stream: InputStream, val length: Long, val url: URL, private val release: () -> Unit = {}) : Closeable {
+    override fun close() {
+        try { stream.close() } catch (_: IOException) { } finally { release() }
+    }
+}
 
 /**
  * The one custom wake word a panel can have: a microWakeWord model added by the address of its manifest (the `.json`
@@ -172,7 +182,7 @@ public class CustomWords internal constructor(
     public constructor(dir: File, prefs: SharedPreferences) : this(dir, prefs, { httpFetch(it) }, { file, model -> loadOnce(file, model) })
 
     /**
-     * Called after a change: the progress moved, a try failed, or the word changed. [wordChanged]: the word is
+     * Called after a change: the progress moved, a try failed, or the word changed. `wordChanged`: the word is
      * another one than before, or gone, so Home Assistant should read the wake words again. Any thread.
      */
     @Volatile public var onChanged: ((wordChanged: Boolean) -> Unit)? = null
@@ -181,6 +191,7 @@ public class CustomWords internal constructor(
     private val generation = AtomicInteger()
     @Volatile private var working: CustomProgress? = null
     @Volatile private var failed: CustomProblem? = null
+    private var open: Fetch? = null
     private var cachedJson: String? = null
     private var cachedWord: CustomWord? = null
     private var lastTick = 0L
@@ -212,18 +223,19 @@ public class CustomWords internal constructor(
     public fun add(address: String) {
         val text = address.trim()
         if (text.isEmpty()) return remove()
-        val mine = synchronized(lock) {
+        val (mine, stopped) = synchronized(lock) {
             failed = null
             working = CustomProgress(CustomProgress.Stage.Manifest, text, 0, null)
-            generation.incrementAndGet()
+            generation.incrementAndGet() to takeOpen()
         }
+        stopped?.close()
         notifyChanged(false)
         Thread({ run(mine, text) }, "custom-wake-word").apply { isDaemon = true; start() }
     }
 
     /** Removes the word and its model, and stops an add that is running. */
     public fun remove() {
-        val had = synchronized(lock) {
+        val (had, stopped) = synchronized(lock) {
             generation.incrementAndGet()
             working = null
             failed = null
@@ -231,11 +243,15 @@ public class CustomWords internal constructor(
             prefs.edit().remove(KEY).apply()
             cachedJson = null
             cachedWord = null
-            w
+            w to takeOpen()
         }
+        stopped?.close()
         if (had != null) modelFile(had).delete()
         notifyChanged(had != null)
     }
+
+    /** The download that is open, to be closed outside the lock: closing it ends a read that is waiting. Under [lock]. */
+    private fun takeOpen(): Fetch? = open.also { open = null }
 
     private fun notifyChanged(wordChanged: Boolean) {
         try { onChanged?.invoke(wordChanged) } catch (e: Exception) { VoiceLog.w("custom wake word listener failed", e) }
@@ -251,7 +267,8 @@ public class CustomWords internal constructor(
         var problem: CustomProblem? = null
         try {
             val manifestUrl = address(text)
-            val manifest = ParsedManifest.of(manifestUrl, readManifest(mine, manifestUrl))
+            val (manifestText, manifestAt) = readManifest(mine, manifestUrl)
+            val manifest = ParsedManifest.of(manifestAt, manifestText)
             val id = idFor(manifest.phrase)
             val sha = download(mine, text, manifest.model, part)
             update(mine, CustomProgress(CustomProgress.Stage.Checking, text, part.length(), part.length()), force = true)
@@ -269,75 +286,83 @@ public class CustomWords internal constructor(
             problem = CustomProblem(text, CustomFailure.NotAModel, e.message ?: "not a model")
         } catch (e: IOException) {
             problem = CustomProblem(text, CustomFailure.Download(modelFailureOf(e)), e.message ?: e.toString())
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Anything else, errors included (a method an old Android lacks): the try ends, so the page stops waiting for it.
             problem = CustomProblem(text, CustomFailure.Download(ModelFailure.Storage), e.message ?: e.toString())
         } finally {
             part.delete()
         }
         if (problem != null) {
+            val shown = problem.copy(message = redact(problem.message))
             synchronized(lock) {
                 if (!current(mine)) return
                 working = null
-                failed = problem
+                failed = shown
             }
-            VoiceLog.w("Custom wake word from ${hostOf(text)} failed: ${problem.message}")
+            VoiceLog.w("Custom wake word from ${hostOf(text)} failed (${kindOf(shown.failure)}): ${shown.message}")
             notifyChanged(false)
         }
     }
 
     private fun address(text: String): URL {
         val url = try { URL(text) } catch (e: MalformedURLException) { throw ManifestException(ManifestProblem.Address, "not an address") }
-        if (url.protocol != "http" && url.protocol != "https" || url.host.isNullOrEmpty()) throw ManifestException(ManifestProblem.Address, "not an http(s) address")
+        if (!isWeb(url)) throw ManifestException(ManifestProblem.Address, "not an http(s) address")
         return url
     }
 
-    private fun readManifest(mine: Int, url: URL): String {
+    /** Opens [url] as this run's download, so an [add] or [remove] that stops the run closes it, and hands it to [read]. */
+    private fun <T> opened(mine: Int, url: URL, read: (Fetch) -> T): T {
         val got = try { fetch(url) } catch (e: IOException) { throw e as? ModelDownloadException ?: ModelDownloadException(e.message ?: e.toString(), modelFailureOf(e), e) }
-        got.stream.use { input ->
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(8 * 1024)
-            while (true) {
-                ensureCurrent(mine)
-                val n = try { input.read(buf) } catch (e: IOException) { throw ModelDownloadException(e.message ?: e.toString(), modelFailureOf(e), e) }
-                if (n < 0) break
-                out.write(buf, 0, n)
-                if (out.size() > MAX_MANIFEST_BYTES) throw ManifestException(ManifestProblem.NotJson, "the manifest is larger than $MAX_MANIFEST_BYTES bytes")
-            }
-            return out.toString("UTF-8")
+        try {
+            synchronized(lock) { ensureCurrent(mine); open = got }
+            return read(got)
+        } finally {
+            synchronized(lock) { if (open === got) open = null }
+            got.close()
         }
+    }
+
+    /** The manifest's text, and the address it came from after any redirects. */
+    private fun readManifest(mine: Int, url: URL): Pair<String, URL> = opened(mine, url) { got ->
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        while (true) {
+            val n = try { got.stream.read(buf) } catch (e: IOException) { throw ModelDownloadException(e.message ?: e.toString(), modelFailureOf(e), e) }
+            ensureCurrent(mine)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > MAX_MANIFEST_BYTES) throw ManifestException(ManifestProblem.NotJson, "the manifest is larger than $MAX_MANIFEST_BYTES bytes")
+        }
+        out.toString("UTF-8") to got.url
     }
 
     /** Downloads [model] into [part] with progress, and returns its SHA-256. */
     private fun download(mine: Int, text: String, model: URL, part: File): String {
         if (!dir.isDirectory && !dir.mkdirs()) throw ModelDownloadException("cannot create $dir", ModelFailure.Storage)
         update(mine, CustomProgress(CustomProgress.Stage.Model, text, 0, null), force = true)
-        val got = try { fetch(model) } catch (e: IOException) { throw e as? ModelDownloadException ?: ModelDownloadException(e.message ?: e.toString(), modelFailureOf(e), e) }
-        got.stream.use { input ->
+        opened(mine, model) { got ->
             val total = got.length.takeIf { it > 0 }
             if (total != null && total > ModelFetcher.MAX_BYTES) throw ModelDownloadException("${hostOf(model.toString())} sent a model larger than expected", ModelFailure.CheckFailed)
             update(mine, CustomProgress(CustomProgress.Stage.Model, text, 0, total), force = true)
-            val md = java.security.MessageDigest.getInstance("SHA-256")
             val out = try { part.outputStream() } catch (e: IOException) { throw ModelDownloadException(e.message ?: e.toString(), ModelFailure.Storage, e) }
             out.use {
                 val buf = ByteArray(16 * 1024)
                 var done = 0L
                 while (true) {
+                    val n = try { got.stream.read(buf) } catch (e: IOException) { throw ModelDownloadException(e.message ?: e.toString(), modelFailureOf(e), e) }
                     ensureCurrent(mine)
-                    val n = try { input.read(buf) } catch (e: IOException) { throw ModelDownloadException(e.message ?: e.toString(), modelFailureOf(e), e) }
                     if (n < 0) break
                     done += n
+                    // Counted, not taken from the header: a server can say less than it sends, or nothing.
                     if (done > ModelFetcher.MAX_BYTES) throw ModelDownloadException("${hostOf(model.toString())} sent a model larger than expected", ModelFailure.CheckFailed)
-                    md.update(buf, 0, n)
                     try { out.write(buf, 0, n) } catch (e: IOException) { throw ModelDownloadException(e.message ?: e.toString(), ModelFailure.Storage, e) }
                     update(mine, CustomProgress(CustomProgress.Stage.Model, text, done, total), force = false)
                 }
             }
         }
         if (part.length() < 8) throw ModelDownloadException("${hostOf(model.toString())} sent an empty model", ModelFailure.CheckFailed)
-        return md(part)
+        return ModelFetcher.sha256(part)
     }
-
-    private fun md(f: File): String = ModelFetcher.sha256(f)
 
     /** Publishes [next] while this run is current. Progress ticks come at most every 250 ms; a stage change always does. */
     private fun update(mine: Int, next: CustomProgress, force: Boolean) {
@@ -351,19 +376,29 @@ public class CustomWords internal constructor(
         notifyChanged(false)
     }
 
-    /** Moves the checked model to its place and records the word, unless another add or a remove came first. */
+    /**
+     * Moves the checked model to its place and records the word, unless another add or a remove came first. A model of the
+     * same id (the same phrase) is moved aside first and only deleted once the word is saved: if a step fails, it is put
+     * back, so the record and the file still match.
+     */
     private fun commit(mine: Int, part: File, w: CustomWord) {
         val before: CustomWord?
         synchronized(lock) {
             ensureCurrent(mine)
             before = word
             val target = modelFile(w)
-            if (target.exists() && !target.delete()) throw ModelDownloadException("cannot replace $target", ModelFailure.Storage)
-            if (!part.renameTo(target)) throw ModelDownloadException("cannot rename $part", ModelFailure.Storage)
+            val aside = if (target.exists()) File(dir, "${UUID.randomUUID()}.old") else null
+            if (aside != null && !target.renameTo(aside)) throw ModelDownloadException("cannot move ${target.name} aside", ModelFailure.Storage)
+            if (!part.renameTo(target)) {
+                aside?.renameTo(target)
+                throw ModelDownloadException("cannot rename ${part.name}", ModelFailure.Storage)
+            }
             if (!prefs.edit().putString(KEY, w.toJson()).commit()) {
                 target.delete()
+                aside?.renameTo(target)
                 throw ModelDownloadException("cannot save the word", ModelFailure.Storage)
             }
+            aside?.delete()
             cachedJson = null
             cachedWord = null
             working = null
@@ -390,13 +425,58 @@ public class CustomWords internal constructor(
         /** Only the host of [address], for the log: an address can carry a token in its path or query. */
         internal fun hostOf(address: String): String = runCatching { URL(address).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "(not an address)"
 
-        internal fun httpFetch(url: URL): Fetch {
-            val c = url.openConnection() as java.net.HttpURLConnection
-            c.connectTimeout = 15_000
-            c.readTimeout = 30_000
-            c.instanceFollowRedirects = true
-            if (c.responseCode != 200) throw HttpStatusException(c.responseCode)
-            return Fetch(c.inputStream, c.contentLengthLong)
+        /** [text] with every address in it cut to its host: an exception's message can carry a token in a path or query. */
+        internal fun redact(text: String): String = ADDRESS_IN_TEXT.replace(text) { "<${hostOf(it.value)}>" }
+
+        private val ADDRESS_IN_TEXT = Regex("""[A-Za-z][A-Za-z0-9+.-]*://[^\s'"<>]+""")
+
+        /** Whether [url] is an `http://` or `https://` address with a host. */
+        internal fun isWeb(url: URL): Boolean = (url.protocol == "http" || url.protocol == "https") && !url.host.isNullOrEmpty()
+
+        internal const val MAX_REDIRECTS = 5
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+
+        /**
+         * Opens [url], following up to [MAX_REDIRECTS] redirects itself, so each address it goes to is checked as the first
+         * was: `http://` or `https://` with a host, and never from `https://` down to `http://`. The [Fetch] says where it ended,
+         * which a manifest's relative `model` is resolved against.
+         */
+        internal fun httpFetch(url: URL, open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }): Fetch {
+            var at = url
+            var last = 0
+            repeat(MAX_REDIRECTS + 1) {
+                val c = open(at)
+                val location = try {
+                    c.connectTimeout = 15_000
+                    c.readTimeout = 30_000
+                    c.instanceFollowRedirects = false
+                    last = c.responseCode
+                    if (last !in REDIRECTS) {
+                        if (last != 200) throw HttpStatusException(last)
+                        // The header itself: getContentLengthLong is API 24, and the library runs from 23.
+                        val length = c.getHeaderField("Content-Length")?.trim()?.toLongOrNull() ?: -1L
+                        return Fetch(c.inputStream, length, at) { c.disconnect() }
+                    }
+                    c.getHeaderField("Location")
+                } catch (e: Throwable) {
+                    c.disconnect()
+                    throw e
+                }
+                c.disconnect()
+                val next = location?.let { runCatching { URL(at, it) }.getOrNull() }
+                if (next == null || !isWeb(next) || at.protocol == "https" && next.protocol == "http") {
+                    throw ModelDownloadException("${hostOf(at.toString())} redirected to an address this panel doesn't follow", ModelFailure.Http(last))
+                }
+                at = next
+            }
+            throw ModelDownloadException("${hostOf(url.toString())} redirected more than $MAX_REDIRECTS times", ModelFailure.Http(last))
+        }
+
+        /** What kind of failure [f] is, for the log: no address or message in it. */
+        internal fun kindOf(f: CustomFailure): String = when (f) {
+            is CustomFailure.Download -> f.failure.toString()
+            is CustomFailure.Manifest -> "manifest: ${f.problem}"
+            CustomFailure.NotAModel -> "not a model"
         }
 
         /** Loads [file] as [model] once, to see that TensorFlow Lite takes it as a microWakeWord model. */
@@ -421,7 +501,7 @@ internal fun ParsedManifest.Companion.of(manifest: URL, text: String): ParsedMan
     if (file.isEmpty()) throw ManifestException(ManifestProblem.NoModel, "no model")
     // Next to the manifest, as ESPHome resolves it, or a full address.
     val modelUrl = try { URL(manifest, file) } catch (e: MalformedURLException) { throw ManifestException(ManifestProblem.NoModel, "model isn't an address") }
-    if (modelUrl.protocol != "http" && modelUrl.protocol != "https" || modelUrl.host.isNullOrEmpty()) throw ManifestException(ManifestProblem.NoModel, "model isn't an http(s) address")
+    if (!CustomWords.isWeb(modelUrl)) throw ManifestException(ManifestProblem.NoModel, "model isn't an http(s) address")
     val cutoff = micro.optDouble("probability_cutoff", Double.NaN)
     if (cutoff.isNaN() || cutoff <= 0.0 || cutoff > 1.0) throw ManifestException(ManifestProblem.Cutoff, "probability_cutoff is ${micro.opt("probability_cutoff")}")
     val window = micro.optInt("sliding_window_size", -1)

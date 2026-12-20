@@ -90,11 +90,22 @@ internal class MicroWakeWord private constructor(
 ) : WakeDetector {
 
     companion object {
+        /**
+         * Loads [file] as [model]. With [sha256], the bytes as mapped must have that hash: the check and the load read the
+         * same bytes, so a file replaced in between is refused, never loaded unchecked.
+         */
         @Throws(ModelsMissingException::class, WakeEngineException::class)
-        fun load(file: File, model: MicroModel): MicroWakeWord {
+        fun load(file: File, model: MicroModel, sha256: String? = null): MicroWakeWord {
             if (!file.isFile) throw ModelsMissingException("Wake word model missing: $file")
+            val buf = try {
+                FileInputStream(file).use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.channel.size()) }
+            } catch (e: Throwable) {
+                throw WakeEngineException("Failed to load $file: ${e.message}", e)
+            }
+            if (sha256 != null && ModelFetcher.sha256(buf.duplicate()) != sha256) {
+                throw ModelsMissingException("$file doesn't match the hash taken when it was added", ModelFailure.CheckFailed)
+            }
             val interpreter = try {
-                val buf = FileInputStream(file).use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, file.length()) }
                 Interpreter(buf, Interpreter.Options().setNumThreads(1))
             } catch (e: Throwable) {
                 throw WakeEngineException("Failed to load $file: ${e.message}", e)

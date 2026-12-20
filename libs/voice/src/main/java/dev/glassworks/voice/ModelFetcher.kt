@@ -71,6 +71,10 @@ internal class ModelFetcher(
             while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
             md.digest().joinToString("") { "%02x".format(it) }
         }
+
+        /** The SHA-256 of [bytes]' remaining bytes, as [sha256] of a file gives it. Reads [bytes] to its end. */
+        fun sha256(bytes: java.nio.ByteBuffer): String =
+            MessageDigest.getInstance("SHA-256").apply { update(bytes) }.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Files of this fetcher's set that are absent or don't match their hash. */
