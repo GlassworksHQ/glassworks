@@ -138,10 +138,12 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             addView(stepper("mdi:plus", plusLabel, +1))
         }
 
-    private val modeRow = MirrorLinearLayout(ctx.context).apply {
+    private val modeRow = GapRow(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         // mushroom-button-group uses justify-content: flex-end (button-group.ts:35): right in LTR, mirrored to left in RTL (#3198).
-        gravity = Gravity.END
+        // Use GapRow so addCell registers flexBasis/gapBefore and horizontal mode buttons shrink at w150 instead of clipping;
+        // keep CENTER_VERTICAL so buttons don't shift up inside a taller row.
+        gravity = Gravity.CENTER_VERTICAL or Gravity.END
     }
     private val modeButtons = LinkedHashMap<String, FrameLayout>()
     private val switchButtons = LinkedHashMap<String, View>()
@@ -149,7 +151,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     init {
         row.addView(tempControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
         row.addView(rangeControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
-        row.addView(modeRow, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
+        row.addView(modeRow, LinearLayout.LayoutParams(0, ctx.px(controlHeight), 1f))
         CONTROL_ICONS.forEach { (c, icon) ->
             val b = mushroomButton(icon, if (c == "temperature_control") "Temperature" else "HVAC modes") {
                 activeControl = c

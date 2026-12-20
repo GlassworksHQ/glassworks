@@ -226,9 +226,23 @@ class MushroomClimateRtlTest {
         val enCool = enViews.first { it.contentDescription == "cool" }
         val enOff = enViews.first { it.contentDescription == "off" }
         val enRow = enHeat.parent as View
+        assertEquals("horizontal modeRow height matches controlHeight (36 CSS px = 54 px at hdpi)", 54, enRow.height)
         assertEquals("mode button keeps controlHeight (36 CSS px = 54 px at hdpi)", 54, enHeat.width)
+        assertEquals("mode button matches controlHeight vertically (54 px, not 63 px)", 54, enHeat.height)
+        assertEquals("mode button sits centered at top of 54 px row", 0, enHeat.top)
         assertTrue("English order heat < cool < off", x(enHeat) < x(enCool) && x(enCool) < x(enOff))
         assertEquals("English horizontal modeRow packs flush right", enRow.width, enOff.right)
+
+        // Narrow w150 (225 px at 1.5x): GapRow shrinks all three mode buttons to fit without clipping heat/cool.
+        val narrowViews = all(show(horizontalModesCard(), widthPx = 225))
+        val nHeat = narrowViews.first { it.contentDescription == "heat" }
+        val nCool = narrowViews.first { it.contentDescription == "cool" }
+        val nOff = narrowViews.first { it.contentDescription == "off" }
+        val nRow = nHeat.parent as View
+        assertTrue("w150 mode buttons shrink below 54 px (got ${nHeat.width})", nHeat.width in 15..53)
+        assertTrue("w150 heat button stays inside modeRow (left=${nHeat.left})", nHeat.left >= 0)
+        assertTrue("w150 cool stays right of heat", nCool.left > nHeat.right)
+        assertTrue("w150 off stays flush inside modeRow (${nOff.right} vs ${nRow.width})", nOff.right <= nRow.width)
 
         // Hebrew on panel without supportsRtl: [off, cool, heat] packed flush against the left edge of modeRow.
         hebrew()
