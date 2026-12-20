@@ -1,10 +1,13 @@
 package dev.glassworks.setup
 
+import dev.glassworks.i18n.Catalog
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("onboarding")
 
 /**
  * Setup's Panes step without its screen: the cards, which are on, and Continue. One per process
@@ -97,7 +100,7 @@ class PanesStep(
                 }
                 // A worker that never starts is a card that failed, and gives back its count (CodeRabbit on #699).
                 try { start(work, "glassworks-setup-pane-$i") } catch (e: Throwable) {
-                    results[i] = "couldn't start (${e.message ?: e::class.java.simpleName})"
+                    results[i] = T("onboarding.panes.couldnt_start", "error" to (e.message ?: e::class.java.simpleName))
                     finish()
                     done[i].countDown()
                 }
@@ -108,7 +111,7 @@ class PanesStep(
             val problems = panes.indices.mapNotNull { i ->
                 val title = panes[i].choice.title
                 when {
-                    !ended[i] -> "$title didn't respond in time."
+                    !ended[i] -> T("onboarding.panes.no_answer", "pane" to title)
                     results[i] != null -> "$title: ${results[i]}"
                     else -> null
                 }
@@ -131,6 +134,6 @@ class PanesStep(
     companion object {
         /** How long Continue waits for every card in all. Kiln's `panes.set` waits 35 s for the reply. */
         const val BUDGET_MS = 30_000L
-        const val BUSY = "The panel is setting up its panes already. Try again in a moment."
+        val BUSY: String get() = T("onboarding.panes.busy")
     }
 }

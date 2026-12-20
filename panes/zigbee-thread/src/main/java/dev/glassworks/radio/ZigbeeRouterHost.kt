@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
 interface RouterHost {
     /** One line for the `Radio status` sensor. */
     val status: String
+    val panelStatus: () -> String get() = { status }
     fun start()
     fun stop()
     fun requestJoin()
@@ -44,7 +45,13 @@ class ZigbeeRouterHost(
 ) : RouterHost {
     enum class State { STARTING, NOT_JOINED, HOLDS_COORDINATOR, JOINING, JOINED, ERROR, STOPPED }
 
-    data class Snapshot(val state: State, val detail: String)
+    data class Snapshot(val state: State, val detail: String, private val display: (() -> String)? = null) {
+        fun panelText(): String = display?.invoke() ?: when (state) {
+            State.STOPPED -> radioText("radio.hostStopped")
+            State.ERROR -> radioText("radio.hostError", "reason" to detail)
+            else -> detail
+        }
+    }
 
     companion object {
         const val MANUFACTURER = "Glassworks"
@@ -76,6 +83,7 @@ class ZigbeeRouterHost(
     private val snap = AtomicReference(Snapshot(State.STOPPED, "not running"))
     val snapshot: Snapshot get() = snap.get()
     override val status: String get() = snapshot.let { statusText(it) }
+    override val panelStatus: () -> String get() = snapshot::panelText
 
     @Volatile private var running = false
     @Volatile private var pending: String? = null // "join" | "leave"
@@ -112,9 +120,14 @@ class ZigbeeRouterHost(
     /** Leave the current network (zigbeed forgets it). */
     override fun requestLeave() { pending = "leave" }
 
-    private fun set(s: State, detail: String) {
-        val n = Snapshot(s, detail)
-        if (snap.getAndSet(n) != n) { log("router: ${s.name.lowercase()}: $detail"); onStatus(statusText(n)) }
+    private fun set(s: State, detail: String, display: (() -> String)? = null) {
+        val n = Snapshot(s, detail, display)
+        val previous = snap.getAndSet(n)
+        if (previous.state != s || previous.detail != detail) { log("router: ${s.name.lowercase()}: $detail"); onStatus(statusText(n)) }
+    }
+
+    private fun joined(channel: Int) {
+        set(State.JOINED, describe(channel)) { radioText("radio.onChannel", "channel" to channel) }
     }
 
     /** Shown after "ok Zigbee router: " in the `Radio status` sensor. */
@@ -134,7 +147,7 @@ class ZigbeeRouterHost(
         var backoff = 2_000L
         while (running) {
             try {
-                set(State.STARTING, "connecting to zigbeed")
+                set(State.STARTING, "connecting to zigbeed") { radioText("radio.connectDaemon") }
                 session()
                 backoff = 2_000L
             } catch (e: InterruptedException) {
@@ -155,7 +168,7 @@ class ZigbeeRouterHost(
         val ezsp = EzspClient(l, log)
         ezsp.onCallback = ::callback
         stackUp = false; children = 0; replies.clear()
-        set(State.STARTING, "resetting zigbeed")
+        set(State.STARTING, "resetting zigbeed") { radioText("radio.resetDaemon") }
         initStack(l, ezsp)
 
         val init = ezsp.command(Ezsp.NETWORK_INIT, Ezsp.Writer().u16(0).build())[0].toInt() and 0xFF
@@ -164,16 +177,16 @@ class ZigbeeRouterHost(
                 waitFor(ezsp, 15_000) { stackUp }
                 val (nodeType, params) = networkParameters(ezsp)
                 if (nodeType == Ezsp.ROUTER) {
-                    set(State.JOINED, describe(params.radioChannel))
+                    joined(params.radioChannel)
                 } else {
                     // A coordinator (ZHA's) network: don't run it from here. Reset brings the stack
                     // down again without touching the NVM.
                     initStack(l, ezsp)
                     set(State.HOLDS_COORDINATOR, "the radio holds a Zigbee coordinator network (from coordinator mode). " +
-                        "Joining as a router replaces it; open permit-join in ZHA, then press Join.")
+                        "Joining as a router replaces it; open permit-join in ZHA, then press Join.") { radioText("radio.holdsNetwork") }
                 }
             }
-            Ezsp.NOT_JOINED -> set(State.NOT_JOINED, "open permit-join in ZHA, then press Join")
+            Ezsp.NOT_JOINED -> set(State.NOT_JOINED, "open permit-join in ZHA, then press Join") { radioText("radio.permitJoin") }
             else -> throw EzspException("networkInit: ${Ezsp.statusName(init)}")
         }
 
@@ -265,17 +278,17 @@ class ZigbeeRouterHost(
     }
 
     private fun leave(ezsp: EzspClient) {
-        if (leaveCurrent(ezsp)) set(State.NOT_JOINED, "left the network; open permit-join in ZHA, then press Join")
+        if (leaveCurrent(ezsp)) set(State.NOT_JOINED, "left the network; open permit-join in ZHA, then press Join") { radioText("radio.leftNetwork") }
         else set(State.ERROR, "couldn't leave the network")
     }
 
     private fun join(ezsp: EzspClient) {
-        set(State.JOINING, "leaving the current network")
+        set(State.JOINING, "leaving the current network") { radioText("radio.leavingNetwork") }
         if (!leaveCurrent(ezsp)) { set(State.ERROR, "couldn't leave the current network"); return }
         val sec = ezsp.command(Ezsp.SET_INITIAL_SECURITY_STATE, Ezsp.joinSecurityState())[0].toInt() and 0xFF
         if (sec != Ezsp.SUCCESS) { set(State.ERROR, "setInitialSecurityState: ${Ezsp.statusName(sec)}"); return }
 
-        set(State.JOINING, "scanning for a network that allows joining")
+        set(State.JOINING, "scanning for a network that allows joining") { radioText("radio.scanning") }
         found.clear(); scanDone = null
         val scan = Ezsp.Writer().u8(1 /* active */).u32(Ezsp.ALL_CHANNELS).u8(SCAN_DURATION).build()
         val st = ezsp.command(Ezsp.START_SCAN, scan)[0].toInt() and 0xFF
@@ -286,8 +299,9 @@ class ZigbeeRouterHost(
         log("router: scan found ${found.distinctBy { it.extendedPanId.toList() }.size} network(s), ${candidates.size} allowing joins")
         val target = candidates.maxByOrNull { it.rssi }
         if (target == null) {
-            set(State.NOT_JOINED, "no Zigbee network allows joining right now (${found.distinctBy { it.extendedPanId.toList() }.size} seen); " +
-                "open permit-join in ZHA, then press Join again")
+            val seen = found.distinctBy { it.extendedPanId.toList() }.size
+            set(State.NOT_JOINED, "no Zigbee network allows joining right now ($seen seen); " +
+                "open permit-join in ZHA, then press Join again") { radioText("radio.noOpenNetwork", "count" to seen) }
             return
         }
         if (candidates.size > 1) log("router: ${candidates.size} networks allow joining; taking the strongest (${describe(target.channel)})")
@@ -295,7 +309,8 @@ class ZigbeeRouterHost(
             set(State.NOT_JOINED, "dry run: would join the network on ${describe(target.channel)}")
             return
         }
-        set(State.JOINING, "joining the network on ${describe(target.channel)}")
+        val channel = target.channel
+        set(State.JOINING, "joining the network on ${describe(channel)}") { radioText("radio.joinChannel", "channel" to channel) }
         stackStatus = -1
         val params = Ezsp.NetworkParameters(
             extendedPanId = target.extendedPanId, panId = target.panId, radioTxPower = TX_POWER_DBM,
@@ -306,15 +321,18 @@ class ZigbeeRouterHost(
         if (js != Ezsp.SUCCESS) { set(State.ERROR, "joinNetwork: ${Ezsp.statusName(js)}"); return }
         waitFor(ezsp, JOIN_TIMEOUT_MS) { stackUp || (stackStatus != -1 && stackStatus != Ezsp.NETWORK_UP) }
         if (!stackUp) {
-            set(State.NOT_JOINED, "join failed (${if (stackStatus == -1) "timeout" else Ezsp.statusName(stackStatus)}); " +
-                "check that permit-join is open in ZHA, then press Join again")
+            val reason = if (stackStatus == -1) null else Ezsp.statusName(stackStatus)
+            set(State.NOT_JOINED, "join failed (${reason ?: "timeout"}); " +
+                "check that permit-join is open in ZHA, then press Join again") {
+                radioText("radio.joinFailed", "reason" to (reason ?: radioText("radio.joinTimeout")))
+            }
             return
         }
         // Zigbee 3.0: replace the well-known TC link key with a unique one (ZHA's trust center allows
         // legacy devices that skip this, so a failure isn't fatal).
         runCatching { ezsp.command(Ezsp.UPDATE_TC_LINK_KEY, byteArrayOf(5)) }.onFailure { log("router: updateTcLinkKey: $it") }
         val (_, p) = networkParameters(ezsp)
-        set(State.JOINED, describe(p.radioChannel))
+        joined(p.radioChannel)
     }
 
     // ------------------------------------------------------------------ callbacks
@@ -329,7 +347,7 @@ class ZigbeeRouterHost(
                     Ezsp.NETWORK_DOWN -> {
                         val was = stackUp
                         stackUp = false
-                        if (was && snapshot.state == State.JOINED && !leaving) set(State.JOINED, "network down, the stack is rejoining")
+                        if (was && snapshot.state == State.JOINED && !leaving) set(State.JOINED, "network down, the stack is rejoining") { radioText("radio.rejoining") }
                     }
                 }
                 log("router: stack status ${Ezsp.statusName(s)}")

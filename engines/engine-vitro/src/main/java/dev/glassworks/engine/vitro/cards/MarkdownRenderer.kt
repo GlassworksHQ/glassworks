@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -589,6 +590,8 @@ class CssLineBoxSpan(
  * padding adds to them) and draws its background, radius and borders.
  */
 class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
+    /** A single paragraph's vertical padding, borders and collapsed margins before pixel rounding. */
+    internal var verticalInsetsPx = 0f
     var cssWidth: CssLen? = null
     var cssHeight: CssLen? = null
     var cssMaxWidth: CssLen? = null
@@ -1199,6 +1202,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             lp.topMargin = (b.top * dp).roundToInt()
             lp.bottomMargin = (b.bottom * dp).roundToInt()
+            if (b.view is MdBox) b.view.verticalInsetsPx += (b.top + b.bottom) * dp
             lp.leftMargin = (b.left.takeIf { !it.isNaN() } ?: 0f).let { (it * dp).roundToInt() }
             lp.rightMargin = (b.right.takeIf { !it.isNaN() } ?: 0f).let { (it * dp).roundToInt() }
             if (b.shrinks) {
@@ -1295,6 +1299,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             ((s.padding[1] + border[1]) * dp).roundToInt(),
             ((s.padding[2] + border[2]) * dp).roundToInt(),
         )
+        box.verticalInsetsPx = (s.padding[0] + border[0] + s.padding[2] + border[2]) * dp
         box.cssWidth = s.width
         box.cssHeight = s.height
         box.cssMaxWidth = s.maxWidth
@@ -1704,7 +1709,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return metricsCache.getOrPut(key) {
             metricsPaint.cssTypeface = tf
             metricsPaint.textSize = px
-            val fm = metricsPaint.fontMetrics
+            val fm = metricsPaint.primaryMetrics()
             floatArrayOf(-fm.ascent, fm.descent, fm.leading)
         }
     }
@@ -1728,7 +1733,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             if (Platform.hasFallbackLineSpacing) Api28.noFallbackSpacing(this)
             if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
             val p = TextPaint().apply { cssTypeface = tf; textSize = s.fontSize * dp }
-            val fm = p.fontMetrics
+            val fm = p.primaryMetrics()
             val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, p.textSize, tf) else null
             val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
             val above = normal?.get(1) ?: CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp)

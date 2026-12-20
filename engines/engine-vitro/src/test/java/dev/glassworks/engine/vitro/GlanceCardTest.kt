@@ -8,13 +8,17 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -28,6 +32,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * The glance card's content and lines as GeckoView draws them at 1.5x (the device parity run's web dump, frontend
@@ -41,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 class GlanceCardTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
-    private fun context(): VitroCardContext {
+    private fun context(fontScale: Float = 1f): VitroCardContext {
         val store = EntityStore()
         store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen Pendant")))
         store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio Heater")))
@@ -50,7 +55,7 @@ class GlanceCardTest {
             context = activity,
             haBase = FakeHaServer.BASE,
             store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale),
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> },
@@ -61,8 +66,15 @@ class GlanceCardTest {
         )
     }
 
-    private fun glance(extra: String = "", entities: String = """["light.kitchen", "switch.patio"]""", cssWidth: Int = 324, ctx: VitroCardContext = context()): GlanceCardView {
+    private fun glance(
+        extra: String = "",
+        entities: String = """["light.kitchen", "switch.patio"]""",
+        cssWidth: Int = 324,
+        ctx: VitroCardContext = context(),
+        originY: Float? = null,
+    ): GlanceCardView {
         val card = GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": $entities $extra}""")))
+        if (originY != null) card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { originFractionY = originY }
         val dp = activity.resources.displayMetrics.density
         card.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
@@ -79,6 +91,171 @@ class GlanceCardTest {
     }
 
     @Test
+    fun aStackKeepsTheTitleFractionThroughTheGlanceStateBaseline() {
+        // x-census-horizontal-stack-of-vertical-stacks (#2912). At w150 Humidity wraps to seven lines,
+        // Boost to five. GeckoView keeps the name and the state on independent baselines.
+        fun baselines(title: String, width: Int): List<Int> {
+            val ctx = context()
+            val css = "ha-card { border-left: 4px solid orange; padding: 4px 12px; font-size: 13px; font-weight: bold; margin-bottom: 0; }"
+            val config = LovelaceParser.parseCard(JSONObject().put("type", "markdown").put("content", "**$title**")
+                .put("card_mod", JSONObject().put("style", css)))
+            val header = MarkdownCardView(ctx, config).apply { applyCardMod(config) }
+            val card = glance(ctx = ctx)
+            val stack = ExactStackColumn(activity).apply {
+                addView(header, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 12 })
+            }
+            stack.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            stack.layout(0, 0, width, stack.measuredHeight)
+            return listOf(card.top) + texts(card).take(2).map {
+                val rect = android.graphics.Rect()
+                stack.offsetDescendantRectToMyCoords(it, rect)
+                rect.top + it.baseline
+            }
+        }
+        // The GeckoView strips in run 50549685471 put the states at 272 for one title line,
+        // 459 for seven and 396 for five. These are device px from the stack's top.
+        for (width in listOf(237, 367, 498)) {
+            assertEquals(listOf(105, 154, 272), baselines("Humidity", width))
+        }
+        assertEquals(listOf(292, 341, 459), baselines("Humidity", 107))
+        assertEquals(listOf(230, 279, 396), baselines("Boost", 106))
+    }
+
+    @Test
+    fun aStandaloneGlanceKeepsItsFractionalHeaderAboveTheState() {
+        // w324 s-glance-title-living-room, run 50549685471: the ink ends at 251 (baseline 252).
+        fun baseline(fraction: Float): Int {
+            val card = glance(""", "title": "Living Room"""", originY = fraction)
+            val state = texts(card).first { it.text.toString() == "On" }
+            val rect = android.graphics.Rect()
+            card.offsetDescendantRectToMyCoords(state, rect)
+            return rect.top + state.baseline
+        }
+        assertEquals(252, baseline(0f))
+        // A grid cell at y=99.6 starts 0.4 px above its rounded origin. Its baseline rounds down.
+        assertEquals(251, baseline(-0.4f))
+    }
+
+    private fun measuredParagraph(): MarkdownCardView {
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"markdown","text_only":true,"content":"Hello"}"""))
+        val card = MarkdownCardView(context(), config)
+        card.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertTrue(card.exactHeightPx.isFinite())
+        return card
+    }
+
+    @Test
+    fun stretchedMarkdownDoesNotPassItsParagraphFractionToTheNextCard() {
+        val card = measuredParagraph()
+        val width = View.MeasureSpec.makeMeasureSpec(card.measuredWidth, View.MeasureSpec.EXACTLY)
+        card.measure(width, View.MeasureSpec.makeMeasureSpec(card.measuredHeight + 1, View.MeasureSpec.EXACTLY))
+        assertTrue(card.exactHeightPx.isNaN())
+    }
+
+    @Test
+    fun failedMarkdownDoesNotReportTheHeightOfItsOldParagraph() {
+        val card = measuredParagraph()
+        card.fail("draw", IllegalStateException("failed paragraph"))
+        ShadowLooper.idleMainLooper()
+        assertTrue(card.exactHeightPx.isNaN())
+    }
+
+    @Test
+    fun twoGlanceHeadersCarryTheirFractionIntoTheFollowingCard() {
+        // glance-stack-fractional-heights: two 202.4 px cards, each followed by a 12 px gap.
+        val hall = glance(""", "title": "Hall", "show_icon": false""")
+        val loft = glance(""", "title": "Loft", "show_icon": false""")
+        val desk = glance()
+        val cards = listOf(hall, loft, desk)
+        stackCards(cards, gap = 12)
+        assertEquals(listOf(0, 214, 429), cards.map { it.top })
+        // Loft starts at 214.4 px. Its title baseline at 214.4 + 1 + 30 + 34.1 snaps to 280.
+        val title = texts(loft).first { it.text.toString() == "Loft" }
+        val titleBox = android.graphics.Rect()
+        (loft.parent as ViewGroup).offsetDescendantRectToMyCoords(title, titleBox)
+        assertEquals(280, titleBox.top + title.baseline)
+        // The icon starts at 428.8 + 1 + 24 + 33.6 + 24 = 511.4.
+        val iconBox = android.graphics.Rect()
+        (desk.parent as ViewGroup).offsetDescendantRectToMyCoords(icons(desk).first(), iconBox)
+        assertEquals(511, iconBox.top)
+    }
+
+    @Test
+    fun aGlanceNameSnapsFromTheExactTopOfItsCard() {
+        val first = glance(""", "show_name": false""")
+        val next = glance()
+        stackCards(listOf(first, next))
+        val name = texts(next).first()
+        val box = android.graphics.Rect()
+        (next.parent as ViewGroup).offsetDescendantRectToMyCoords(name, box)
+        // The first card ends at 167.6. The name's baseline is 1 + 24 + 23.8 px below it.
+        assertEquals(216, box.top + name.baseline)
+    }
+
+    @Test
+    fun aScaledGlanceReservesItsFullNameAndStateLines() {
+        val card = glance(ctx = context(fontScale = 1.25f))
+        // Two 28 CSS px lines, a 56 px badge and 32 px of padding and margins.
+        assertEquals(216, card.content())
+        assertEquals(listOf(42, 42), texts(card).take(2).map { it.height })
+    }
+
+    @Test
+    @Config(qualifiers = "220dpi")
+    fun fractionalGlanceIconAndNameSnapOnTheSameGrid() {
+        // 7.05 CSS px is 9.69375 device px. The cell starts 0.30625 px above its rounded top.
+        val card = glance(originY = -0.30625f)
+        val name = texts(card).first()
+        val box = android.graphics.Rect()
+        card.offsetDescendantRectToMyCoords(name, box)
+        val baseline = box.top + name.baseline
+        box.setEmpty()
+        card.offsetDescendantRectToMyCoords(icons(card).first(), box)
+        // The icon's 16 + 22.4 + 16 CSS px put it just below 74.5 px. At 44 app units per
+        // device px it lands on the half, so its top rounds to 75 inside the 1 px border.
+        assertEquals(listOf(45, 76), listOf(baseline, box.top))
+    }
+
+    @Test
+    @Config(qualifiers = "220dpi")
+    fun fractionalGlancePaddingCarriesIntoTheNextCard() {
+        val cards = List(4) { glance() }
+        stackCards(cards)
+        // 132.8 CSS px inside the border, including the 5.5 device px below the last row.
+        val step = 132.8f * 1.375f + cards.first().run { paddingTop + paddingBottom }
+        assertEquals(cards.indices.map { Math.round(it * step) }, cards.map { it.top })
+    }
+
+    @Test
+    @Config(qualifiers = "220dpi")
+    fun fractionalMarkdownPaddingAndMarginsCarryIntoTheNextCard() {
+        val ctx = context()
+        fun checkCards(css: String, height: Float) {
+            val config = LovelaceParser.parseCard(JSONObject().put("type", "markdown").put("text_only", true)
+                .put("content", "Hello").put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", css))))
+            val cards = List(4) { MarkdownCardView(ctx, config) }
+            stackCards(cards)
+            assertEquals(cards.indices.map { Math.round(it * height * 1.375f) }, cards.map { it.top })
+            assertEquals(height * 1.375f, cards.first().exactHeightPx, 0.001f)
+        }
+        // 22.4 CSS px of text and 2 px of host padding on each side.
+        checkCards("", 26.4f)
+        checkCards("ha-markdown-element p { padding-top: 1px; margin-bottom: 1px !important; }", 28.4f)
+    }
+
+    private fun stackCards(cards: List<View>, gap: Int = 0, width: Int = 500) {
+        val stack = ExactStackColumn(activity)
+        for ((index, card) in cards.withIndex()) {
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            if (index > 0) lp.topMargin = gap
+            stack.addView(card, lp)
+        }
+        stack.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        stack.layout(0, 0, width, stack.measuredHeight)
+    }
+
+    @Test
     fun aGlanceCardIsAsTallAsGeckoViewDrawsIt() {
         assertEquals(1.5f, activity.resources.displayMetrics.density)
         // 24 + 33.6 + 84 + 33.6 + 18 + 6: lines of 34 and 33, not 34 each.
@@ -87,6 +264,40 @@ class GlanceCardTest {
         assertEquals(166, glance(""", "show_name": false""").content())
         // Without the icon: 24 + 33.6 + 33.6 + 18 + 6.
         assertEquals(115, glance(""", "show_icon": false""").content())
+    }
+
+    private fun livingRoomBaselines(card: GlanceCardView, root: ViewGroup = card): List<Int> {
+        val title = texts(card).first { it.text.toString() == "Living Room" }
+        val box = android.graphics.Rect()
+        root.offsetDescendantRectToMyCoords(title, box)
+        return (0 until title.lineCount).map { box.top + title.paddingTop + title.layout.getLineBaseline(it) }
+    }
+
+    @Test
+    fun wrappedTitleSnapsEachLineFromTheExactStackTop() {
+        val hall = glance(""", "title": "Hall", "show_icon": false""", cssWidth = 150)
+        val room = glance(""", "title": "Living Room"""", cssWidth = 150)
+        stackCards(listOf(hall, room), gap = 12, width = 225)
+        // The first card and gap take 214.4 px. The baselines are at 279.5 and 322.7.
+        assertEquals(214, room.top)
+        assertEquals(listOf(280, 323), livingRoomBaselines(room, room.parent as ViewGroup))
+    }
+
+    @Test
+    fun fractionalTitleCanMoveOnlyItsSecondLine() {
+        // At 0.2 px the baselines are 65.3 and 108.5. Moving the whole title cannot give a 44 px gap.
+        val room = glance(""", "title": "Living Room"""", cssWidth = 150, originY = 0.2f)
+        assertEquals(listOf(65, 109), livingRoomBaselines(room))
+    }
+
+    @Test
+    fun livingRoomTitleUsesGeckosBaselineAtEveryDeviceWidth() {
+        // s-glance-title-living-room at hdpi. The first baseline is 1 px of border + 30 px of
+        // padding + 34.1 px of ascent and half-leading. The wrapped line starts 43.2 px later.
+        for (width in listOf(150, 324, 498, 672)) {
+            val card = glance(""", "title": "Living Room"""", cssWidth = width)
+            assertEquals("w$width", if (width == 150) listOf(65, 108) else listOf(65), livingRoomBaselines(card))
+        }
     }
 
     @Test

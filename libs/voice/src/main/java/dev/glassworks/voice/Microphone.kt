@@ -41,7 +41,8 @@ internal class Microphone(
     companion object {
         const val RATE = 16_000
         private val readers = AtomicInteger()
-        val released: Boolean get() = readers.get() == 0
+        /** No reader thread of any instance is still running, an engine being replaced included. */
+        val allReleased: Boolean get() = readers.get() == 0
 
         @SuppressLint("MissingPermission") // loop() checks [allowed] first.
         private fun recorder(source: Int, bufBytes: Int) =
@@ -53,25 +54,42 @@ internal class Microphone(
 
     private val running = AtomicBoolean(false)
     private var thread: Thread? = null
+    val stopping: Boolean get() = !running.get()
+
+    /** If the driver throws on release, refuse handoffs until process restart rather than risk two owners. */
+    @Volatile var released = false
+        private set
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
+        released = false
         readers.incrementAndGet()
         thread = Thread({
-            try { loop() } finally {
+            try {
+                loop()
+                released = true
+            } finally {
                 readers.decrementAndGet()
                 onExit()
             }
         }, "voice-mic").apply { start() }
     }
 
-    fun stop() {
-        if (!running.compareAndSet(true, false)) return
-        thread?.let {
-            it.interrupt()
-            it.join(2_000)
+    /** False while a device read still holds the recorder. Only a finished thread has released it. */
+    fun stop(): Boolean {
+        val reader = thread ?: return true
+        // After a timeout, retries only check completion. Don't block the voice executor for another join.
+        if (!running.getAndSet(false)) return released
+        reader.interrupt()
+        if (reader !== Thread.currentThread()) {
+            try {
+                reader.join(2_000)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
         }
-        thread = null
+        return released
     }
 
     private fun open(): AudioRecord? {
@@ -111,7 +129,7 @@ internal class Microphone(
             val rec = if (allowed()) open() else null
             if (rec == null) {
                 if (running.get()) onOpenFailed()
-                sleepQuietly(5_000)
+                if (running.get()) sleepQuietly(5_000)
                 continue
             }
             try {

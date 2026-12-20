@@ -1,5 +1,6 @@
 package dev.glassworks.provisioning
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import android.content.ComponentName
 import dev.glassworks.improv.*
@@ -25,7 +26,10 @@ import dev.glassworks.glassworks
 import dev.glassworks.setup.ImprovFacts
 import dev.glassworks.setup.InstallerWifi
 import dev.glassworks.setup.WifiStep
+import dev.glassworks.setup.WifiWords
 import java.lang.ref.WeakReference
+
+private val T = Catalog("provisioning")
 
 /**
  * Improv Wi-Fi via BLE provisioning mode (see docs/onboarding.md, step 6).
@@ -95,7 +99,8 @@ object ImprovController {
     val setupFacts: ImprovFacts
         get() {
             val s = session
-            if (!initialized || s == null) return ImprovFacts(startError = startError, expired = expired)
+            // A start that failed without the adapter's own reason is said in the panel's words, when shown.
+            if (!initialized || s == null) return ImprovFacts(startError = startError ?: if (didntStart) T("provisioning.improv.didnt_start") else null, expired = expired)
             return ImprovFacts(
                 running = true,
                 advertising = advertising,
@@ -105,6 +110,7 @@ object ImprovController {
                 ssid = connectingSsid,
                 progress = progress,
                 failure = failure,
+                failureRestored = failureRestored,
                 needsApproval = !wifi.legacyApiAllowed,
             )
         }
@@ -119,6 +125,8 @@ object ImprovController {
     private var connectingSsid = ""
     private var progress: String? = null
     private var failure: String? = null
+    /** The network the last failed join went back to, if it did: said apart from [failure], in the panel's words. */
+    private var failureRestored: String? = null
     private var provisionedUrl: String? = null
     private var lastNear = false
     private var resumed: WeakReference<Activity>? = null
@@ -127,6 +135,8 @@ object ImprovController {
     private val clients = HashSet<String>()
     /** Why the last start failed / advertising stopped by itself; cleared by the next start. */
     private var startError: String? = null
+    /** The last start failed with no reason of the adapter's: the setup screen says "Bluetooth didn't start". */
+    private var didntStart = false
     /** The last Bluetooth setup window closed on its timeout (cleared on next start or explicit stop). */
     private var expired = false
     /** The Wi-Fi attempt in flight belongs to the installer (progress goes there), not to Improv. */
@@ -222,16 +232,17 @@ object ImprovController {
         val server = ble ?: ImprovBleServer(app, main, bleListener).also { ble = it }
         val s = ImprovSelfAuth.session(effects, input)
         session = s
-        reason = why; auto = isAuto; failure = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
-        startError = null; expired = false; advertising = false; clients.clear()
+        reason = why; auto = isAuto; failure = null; failureRestored = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
+        startError = null; didntStart = false; expired = false; advertising = false; clients.clear()
         windowEndsAt = now + WINDOW_MS
         s.start(requireAuthorization = !selfAuth, now = now)
         if (!server.start(s.state, s.capabilities)) {
             session = null
             overlay.hide()
             status = "failed to start"
-            if (startError == null) startError = "Bluetooth didn't start"
-            Log.w(TAG, "Improv didn't start: $startError ($why)")
+            // The setup screen says it in the panel's words ([setupFacts]); the log stays English.
+            if (startError == null) didntStart = true
+            Log.w(TAG, "Improv didn't start: ${startError ?: "Bluetooth didn't start"} ($why)")
             notifyHost()
             return
         }
@@ -268,6 +279,7 @@ object ImprovController {
         val s = session ?: return
         Log.i(TAG, "authorized by $source")
         failure = null
+        failureRestored = null
         s.authorize(SystemClock.elapsedRealtime())
     }
 
@@ -322,9 +334,8 @@ object ImprovController {
                 InstallerWifi(ssid, InstallerWifi.Phase.CONNECTED, o.ip)
             }
             is WifiProvisioner.Outcome.Failed -> {
-                val why = o.reason + (o.restored?.let { ". Back on $it" } ?: "")
                 Log.i(TAG, "installer Wi-Fi: joining the chosen network failed: $o")
-                InstallerWifi(ssid, InstallerWifi.Phase.FAILED, why)
+                InstallerWifi(ssid, InstallerWifi.Phase.FAILED, o.reason, o.restored)
             }
         }
         if (seq != installerSeq) return // superseded by a newer request: that one is on screen
@@ -405,6 +416,7 @@ object ImprovController {
             connectingSsid = ssid
             joinPath.sent(ImprovDone.Via.BLUETOOTH, ssid)
             failure = null
+            failureRestored = null
             progress = null
             installerJoining = false
             app.glassworks.setupHotspot?.configured()
@@ -430,7 +442,8 @@ object ImprovController {
                 s.onWifiResult(true, provisionedUrl, now)
             }
             is WifiProvisioner.Outcome.Failed -> {
-                failure = o.reason + (o.restored?.let { ". Back on $it" } ?: "")
+                failure = o.reason
+                failureRestored = o.restored
                 joinPath.failed(ImprovDone.Via.BLUETOOTH)
                 Log.w(TAG, "connect failed: $o")
                 s.onWifiResult(false, null, now)
@@ -586,35 +599,32 @@ object ImprovController {
         val m = when (s.state) {
             // Without touch nothing here can allow it while online (ImprovSelfAuth): no buttons, and the way that works.
             ImprovState.AUTHORIZATION_REQUIRED -> if (input == Input.NONE) ImprovOverlay.Model(
-                label = "Wi-Fi setup · Bluetooth",
-                title = "Bluetooth setup can't be allowed here",
-                body = "This panel has no touchscreen. Change its Wi-Fi with Kiln on a computer, over USB.",
+                label = T("provisioning.improv.label"),
+                title = T("provisioning.improv.no_touch.title"),
+                body = T("provisioning.improv.no_touch.body"),
             ) else ImprovOverlay.Model(
-                label = "Wi-Fi setup · Bluetooth",
-                title = "Allow Wi-Fi setup over Bluetooth?",
-                body = (if (auto) "This panel isn't connected to Wi-Fi. " else "") +
-                    "Home Assistant (Settings → Devices & services) or improv-wifi.com can send Wi-Fi settings over Bluetooth. " +
-                    "Tap Allow only if you're setting up this panel now.",
-                primary = "Allow" to { authorize("button") },
-                secondary = "Not now" to { stop("dismissed on panel") },
+                label = T("provisioning.improv.label"),
+                title = T("provisioning.improv.ask.title"),
+                body = if (auto) T("provisioning.improv.ask.body_offline") else T("provisioning.improv.ask.body"),
+                primary = T("provisioning.improv.allow") to { authorize("button") },
+                secondary = T("provisioning.improv.not_now") to { stop("dismissed on panel") },
             )
             ImprovState.AUTHORIZED -> {
                 val left = ((s.authorizedUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 999) / 1000
                 val fail = failure
                 ImprovOverlay.Model(
-                    label = "Wi-Fi setup · allowed for ${left / 60}:${"%02d".format(left % 60)}",
-                    title = if (fail != null) "Couldn't connect to $connectingSsid" else "Ready for Wi-Fi details",
-                    body = if (fail != null) WifiStep.failureText(fail) else
-                        "Enter your Wi-Fi network and password in Home Assistant." +
-                            if (!wifi.legacyApiAllowed) " You'll then be asked to approve the network in a notification." else "",
-                    secondary = ("Stop" to { stop("stopped on panel") }).takeIf { input == Input.TOUCH },
+                    label = T("provisioning.improv.allowed_for", "time" to "${left / 60}:${"%02d".format(left % 60)}"),
+                    title = if (fail != null) T("provisioning.improv.failed", "network" to connectingSsid) else T("provisioning.improv.ready"),
+                    body = if (fail != null) WifiStep.failureText(fail, failureRestored)
+                        else if (!wifi.legacyApiAllowed) T("provisioning.improv.ready.body_approve") else T("provisioning.improv.ready.body"),
+                    secondary = (T("provisioning.improv.stop") to { stop("stopped on panel") }).takeIf { input == Input.TOUCH },
                     accent = if (fail != null) ImprovOverlay.ROSE else ImprovOverlay.SKY,
                 )
             }
             ImprovState.PROVISIONING -> ImprovOverlay.Model(
-                label = "Wi-Fi setup",
-                title = "Connecting to $connectingSsid…",
-                body = progress ?: "This can take up to a minute.",
+                label = T("provisioning.improv.label.connecting"),
+                title = T("provisioning.improv.connecting", "network" to connectingSsid),
+                body = progress?.let(WifiWords::progress) ?: T("provisioning.improv.connecting.body"),
                 accent = ImprovOverlay.AMBER,
                 busy = true,
             )
@@ -622,7 +632,7 @@ object ImprovController {
                 val c = joinPath.card(provisionedUrl)
                 ImprovOverlay.Model(
                     label = c.label, title = c.title, body = c.body,
-                    primary = ("Done" to { overlay.hide() }).takeIf { input == Input.TOUCH },
+                    primary = (T("provisioning.improv.done") to { overlay.hide() }).takeIf { input == Input.TOUCH },
                     accent = ImprovOverlay.GREEN,
                     mark = c.mark,
                 )

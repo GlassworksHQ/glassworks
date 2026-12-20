@@ -4,48 +4,50 @@
 
 package dev.glassworks.manage
 
+import android.app.Application
+import dev.glassworks.KioskPrefs
 import dev.glassworks.pane.SettingsItem
-import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.settingsOrder
+import dev.glassworks.settings.MenuFixture
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.VitroDrawingMockup
-import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.ui.Mockup
 import java.io.File
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /**
- * The Manage page's Labs and Overview while Vitro draws the dashboard (maintainer, 2026-11-28): before (as `main` draws
- * them: the switch alone, and the Engine tile's version) and after (how Vitro draws the view on screen, its cards in
- * browser views and why, each view; the tile says how and opens Labs). Writes HTML, rendered with headless Chrome.
- * Illustrative values only. Skipped unless asked:
+ * The dashboard switch, live Vitro details and Overview tile. Illustrative values only.
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*VitroDrawingManageMockups*' -Ps1MockupDir=<dir>
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class VitroDrawingManageMockups {
-    private val name = "Vitro 0.0.1 (experimental)"
-
-    private fun write(file: String, path: String, after: Boolean) {
+    @Test fun mockups() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         val f = ManageFixture()
-        val drawing = if (after) VitroDrawingMockup.drawing else null
-        val labs = SettingsSection(CoreSettings.LABS, CoreSettings.LABS_TITLE, listOf(
-            SettingsItem.Note { CoreSettings.LABS_NOTE },
-            SettingsItem.Switch(CoreSettings.VITRO_TITLE, CoreSettings.VITRO_DETAIL, { true }, restartsApp = true) { _, d -> d(null) },
-        ) + VitroDrawingRows.items { drawing })
+        val drawing = VitroDrawingMockup.drawing
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication()).apply {
+            urlSetting = "http://homeassistant.local:8123/lovelace/panel"
+            vitroEnabled = true
+        }
+        val core = CoreSettings(
+            prefs, "1.2", status = { "" }, deviceSettings = null, licences = SettingsItem.Link("", "") {},
+            hardware = MenuFixture.S1_HARDWARE, drawing = { drawing },
+        )
         f.status = f.status.copy(
-            tiles = f.status.tiles.map { if (it.label == "Engine") AppManage.engineTile(name, drawing = drawing) else it },
-            sections = f.status.sections + labs,
+            tiles = f.status.tiles.map { if (it.label == "Engine") AppManage.engineTile("Vitro 0.0.1 (Beta)", drawing = drawing) else it },
+            sections = settingsOrder(core.sections(), f.status.sections.filter { it.id == "radio" }),
         )
         val b = f.Browser()
         b.signInWithHa()
         val out = File(Mockup.dir!!, "manage").apply { mkdirs() }
-        File(out, "$file.html").writeBytes(b.get(path).body)
-    }
-
-    @Test fun mockups() {
-        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
-        write("vitro-labs-before", "/${CoreSettings.LABS}", after = false)
-        write("vitro-labs-after", "/${CoreSettings.LABS}", after = true)
-        write("vitro-overview-before", "/", after = false)
-        write("vitro-overview-after", "/", after = true)
+        for ((file, path) in mapOf("dashboard" to "/dashboard", "details" to "/vitro", "overview" to "/")) {
+            File(out, "vitro-$file.html").writeBytes(b.get(path).body)
+        }
     }
 }

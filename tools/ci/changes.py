@@ -40,7 +40,7 @@ ANDROID_CODE = ('libs', 'core', 'pane-api', 'engines', 'panes', 'build-logic',
 MODULES = '{' + ','.join(ANDROID) + '}'
 
 # What the release APKs take in from outside the modules: the licence assets and the notices check.
-APK_INPUTS = ('THIRD-PARTY-NOTICES.md', 'LICENSE', 'LICENSES')
+APK_INPUTS = ('THIRD-PARTY-NOTICES.md', 'LICENSE', 'LICENSES', 'shards/catalog.json')
 
 # What the unit tests read from the repo beyond the modules: Test.readsRepoFiles in
 # build-logic/src/main/kotlin/glassworks.android.gradle.kts, plus debloat.sh (BootRestTest).
@@ -52,6 +52,7 @@ TEST_INPUTS = APK_INPUTS + (
     'frames/aqara-s1-plus/tools/debloat/debloat.sh', 'frames/generic-android/installer/src/devices.ts',
     'frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh',  # CaptivePortalTest: the portal's ports are the helper's
     '**/sh/edm/**',
+    'tools/i18n/message-vectors.json',  # MessageTest: the formatter cases the web's passes too
 )
 
 # Clarity's tests: tools/perf, and the frames' budgets and published grades they read.
@@ -146,8 +147,13 @@ RULES = {
     'avtransport': Rule('app-apk: DLNA renderer interop (async_upnp_client)', when=('libs/avtransport', 'build-logic', '!**/*.md')),
     'libs_api23': Rule('libs-api23: lint at minSdk 23', when=LIBS_CODE),
     'api23': Rule('api23', when=ANDROID_CODE + ('tools/legacy',)),
+    # shards/hello: the shard template, which libs-publish builds against the shard libraries from mavenLocal (#940).
     'libs_publish': Rule('libs-publish', when=LIBS_CODE + APK_INPUTS + (
-        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh')),
+        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards')),
+    # The intercom shard (#940): its native build (cached on its own inputs) and the shard on the shard libraries.
+    'intercom': Rule("intercom: the intercom shard's native build and tests", when=(
+        'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
+        '!**/*.md', '!libs/*/src/{test,androidTest}/**')),
     'wake_word': Rule('wake-word', when=(
         'libs/voice', 'libs/esphome-api', 'build-logic', 'tools/voice',
         '!**/*.md', '!libs/esphome-api/src/{test,androidTest}/**')),
@@ -184,6 +190,8 @@ RULES = {
         # list's rules, the gates it scores with, the neighbours' spill it masks (NeighbourSpill) and the overflow it
         # measures (CardOverflow).
         'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,CardOverflow,ParityGates,ParityDiff,IslandFrames}.kt')),
+    # The Immich client against real servers (#940): the library, its contract setup, and the Photos shard that uses it.
+    'immich_contract': Rule('immich-contract', when=('libs/immich', 'shards/photos', '!**/*.md')),
     'nspanel_radio': Rule('nspanel-radio', when=(
         'frames/sonoff-nspanel-pro-120/tools/radio', 'frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh',
         'kiln/assets.lock.json')),
@@ -202,7 +210,10 @@ RULES = {
         '!**/*.md', '!**/src/test/**', '!**/src/androidTest/**',
     ) + APK_INPUTS + (
         'frames/generic-android/budgets.json', 'tools/size', 'tools/legacy/apk-icons.py',
-        'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh')),
+        'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh', 'tools/release/check_shard_dex.py',
+        # The official shards the Play bundle carries compiled in (#2483), and its native and size check.
+        'shards/photos/src/main', 'shards/intercom/src/main', 'shards/intercom/native', 'tools/release/check_play_natives.py',
+        'tools/release/check_jni_names.py')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
         'branding/sonoff-nspanel-pro-120', 'frames/sonoff-nspanel-pro-120/design/frame.json',

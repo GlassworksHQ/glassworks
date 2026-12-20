@@ -5,7 +5,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-sdk tools:overrideLibrary="dev.glassworks.engine.gecko,org.mozilla.geckoview,dev.glassworks.core,dev.glassworks.paneapi" />
+    <uses-sdk tools:overrideLibrary="dev.glassworks.engine.gecko,org.mozilla.geckoview,dev.glassworks.core,dev.glassworks.shard,dev.glassworks.paneapi" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

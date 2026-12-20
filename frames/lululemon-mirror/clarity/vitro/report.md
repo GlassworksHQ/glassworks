@@ -1,6 +1,6 @@
 # Clarity report: lululemon-mirror
 
-unknown mirror, Android 6.0.1 (API 23), arm64-v8a, 4 cores, 930 MB RAM, app 1.0.0-33a683a, measured on Vitro (Settings → Labs).
+unknown mirror, Android 6.0.1 (API 23), arm64-v8a, 4 cores, 930 MB RAM, app 1.0.0-33a683a, measured on Vitro (Settings → Home Assistant & dashboard).
 
 Compile state: Android didn't say (no dexopt state Clarity reads; Android 6 compiles an app in full when it installs).
 

@@ -1,5 +1,6 @@
 // kiln-core's FlowUi, as wizard actions. The engine calls these; the reducer turns them into screens.
 import type { AskKind, FlowUi } from '@glassworks/kiln-core';
+import { kilnText as t } from '../i18n/kiln';
 import type { Action } from './state';
 
 const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
@@ -62,7 +63,7 @@ export class AskBridge {
       },
       (e: unknown) => {
         if (this.pending !== p) return; // a stale picker, from an ask that was called off
-        this.dispatch({ type: 'ask-error', error: notPicked(e) ? 'No device was selected. Click the button again to open the list.' : String((e as Error)?.message ?? e) });
+        this.dispatch({ type: 'ask-error', error: notPicked(e) ? t('ask.notPicked') : String((e as Error)?.message ?? e) });
       },
     );
   }
@@ -70,7 +71,7 @@ export class AskBridge {
 
 /** The person said Not now to a connect ask (AskBridge.decline). */
 export class Declined extends Error {
-  constructor() { super('Not connected yet. When it\'s plugged in and running, click Try again.'); this.name = 'Declined'; }
+  constructor() { super(t('ask.declined')); this.name = 'Declined'; }
 }
 
 const stamp = () => new Date().toTimeString().slice(0, 8);

@@ -87,7 +87,7 @@ What works today:
   presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`), bezel LEDs (`gpio147`–`150`), latching relay
   (`relay1`), root side ([`tools/root/`](tools/root)), early Rockchip RSCE boot splash, and 1280 × 800 boot animation
   all run on real hardware.
-- **Vitro, the native dashboard renderer** (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)). 🧪 Experimental · off
+- **Vitro, the native dashboard renderer** (*Settings → Home Assistant & dashboard*, [Try Vitro](../../docs/vitro.md)). Beta · off
   by default; turns itself off if the app keeps crashing right after it starts.
 
 Still to confirm: wired wall-switch polarity (`event5` open vs. closed).

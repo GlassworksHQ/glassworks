@@ -1,0 +1,4 @@
+{
+  "name": "Time zone",
+  "does": "Mantiene il fuso orario che Aqara reimposta a ogni avvio."
+}

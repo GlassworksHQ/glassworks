@@ -1,5 +1,6 @@
 package dev.glassworks.radio.ui
 
+import dev.glassworks.radio.radioText
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -42,13 +43,13 @@ class RadioTechPicker(
 
     private val g = Glass(context)
 
-    private class Tech(val name: String, val line: String, val hue: Int, val glyph: RoleStyle.Glyph, val roles: List<Pair<RadioMode, String>>)
+    private class Tech(val name: String, val line: () -> String, val hue: Int, val glyph: RoleStyle.Glyph, val roles: List<Pair<RadioMode, () -> String>>)
 
     private fun techs(supportedModes: Set<RadioMode>) = listOf(
-        Tech("Zigbee", if (RadioMode.ZIGBEE_ROUTER in supportedModes) "For ZHA or Zigbee2MQTT" else "For ZHA (EZSP over TCP)", RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
-            listOf(RadioMode.ZIGBEE_TCP to "Coordinator", RadioMode.ZIGBEE_ROUTER to "Repeater").filter { it.first in supportedModes }),
-        Tech("Thread", "For Matter over Thread", RoleStyle.THREAD, RoleStyle.Glyph.GLOBE,
-            listOf(RadioMode.THREAD to "Border router", RadioMode.THREAD_ROUTER to "Repeater").filter { it.first in supportedModes }),
+        Tech("Zigbee", { if (RadioMode.ZIGBEE_ROUTER in supportedModes) radioText("radio.zigbeeFor") else radioText("radio.zhaTcpFor") }, RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
+            listOf(RadioMode.ZIGBEE_TCP to { radioText("radio.coordChip") }, RadioMode.ZIGBEE_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in supportedModes }),
+        Tech("Thread", { radioText("radio.threadFor") }, RoleStyle.THREAD, RoleStyle.Glyph.GLOBE,
+            listOf(RadioMode.THREAD to { radioText("radio.borderChip") }, RadioMode.THREAD_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in supportedModes }),
     ).filter { it.roles.isNotEmpty() }
 
     private inner class Card(val tech: Tech) {
@@ -62,15 +63,14 @@ class RadioTechPicker(
             addView(statusText)
         }
         val name = g.text(20f).apply { text = tech.name }
-        val line = g.text(14f, Glass.MU).apply { text = tech.line }
+        val line = g.text(14f, Glass.MU)
         val segments = tech.roles.map { (m, label) ->
             m to TextView(context).apply {
-                text = label; textSize = 13.5f; gravity = Gravity.CENTER
+                text = label(); textSize = 13.5f; gravity = Gravity.CENTER
                 typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f)
                 setPadding(g.px(6f), g.px(8f), g.px(6f), g.px(8f))
                 isClickable = true
                 setOnClickListener { pick(m) }
-                contentDescription = "${tech.name} $label"
             }
         }
         val roles = LinearLayout(context).apply {
@@ -115,7 +115,11 @@ class RadioTechPicker(
             val s = status.takeIf { lit }
             statusRow.visibility = if (s == null) View.GONE else View.VISIBLE
             s?.let { (words, color) -> statusText.text = words; statusText.setTextColor(color); dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } }
-            segments.forEach { (m, v) ->
+            line.text = tech.line()
+            segments.forEachIndexed { index, (m, v) ->
+                val label = tech.roles[index].second()
+                v.text = label
+                v.contentDescription = "${tech.name} $label"
                 val on = m == chosen
                 v.setTextColor(if (on) Glass.BG else if (lit) Glass.TX else Glass.FA)
                 v.background = if (on) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Glass.SKY, Glass.VIOLET)).apply { cornerRadius = 999f } else null
@@ -175,7 +179,7 @@ class RadioTechPicker(
         alpha = if (enabled) 1f else 0.55f
     }
 
-    private fun rebind() = cards.forEach { it.bind() }
+    internal fun rebind() = cards.forEach { it.bind() }
 
     /** A card's edge: sky to violet when lit (on), a hairline when not. */
     private class Lit(context: Context) : FrameLayout(context) {

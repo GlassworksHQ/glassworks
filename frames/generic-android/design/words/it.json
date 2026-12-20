@@ -1,0 +1,71 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Connetti"
+        },
+        {
+          "title": "Installa"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Dal tablet"
+  },
+  "device": {
+    "name": "Dispositivo Android",
+    "short": "tablet",
+    "the": "il tablet",
+    "app": "Glassworks for Android",
+    "needs": {
+      "release": "Android 8",
+      "local": "Android 6"
+    },
+    "off": {
+      "title": "Kiln non supporta ancora l’installazione sui dispositivi Android"
+    },
+    "connect": {
+      "title": "Collegati al tablet",
+      "body": "Collegalo a questo computer con il debug USB attivo."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfono",
+        "without": "Assist non sarà in grado di sentirti"
+      },
+      "camera": {
+        "name": "Fotocamera",
+        "without": "il modulo della fotocamera non riceverà immagini"
+      },
+      "secure-settings": {
+        "name": "Posizione automatica",
+        "without": "il proxy Bluetooth non può attivare automaticamente la posizione"
+      },
+      "overlay": {
+        "name": "Mostra sopra altre app",
+        "without": "i codici di associazione non potranno apparire sopra le altre app"
+      },
+      "device-admin": {
+        "name": "Spegni lo schermo",
+        "without": "Glassworks non può spegnere lo schermo automaticamente"
+      }
+    },
+    "theForms": {
+      "di": "del tablet",
+      "a": "al tablet",
+      "da": "dal tablet",
+      "in": "nel tablet",
+      "su": "sul tablet"
+    }
+  },
+  "picker": {
+    "needs": [
+      "Il cavo USB del tablet",
+      "Debug USB sul tablet: Kiln ti mostra come attivarlo"
+    ],
+    "wayBack": "Niente sul tablet viene sostituito. Annulla rimuove l’app."
+  }
+}

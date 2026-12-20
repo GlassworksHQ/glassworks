@@ -126,6 +126,12 @@ class FallbackLineBoxTest {
         assertEquals("an image within the ascent", baseline, drawnBaseline(icon))
     }
 
+    @Test fun shiftingTheBaselineAboveOrBelowTheFontSizesTheLine() {
+        ctx("he")
+        assertEquals("superscript raises the ascent", 0, line(android.text.style.SuperscriptSpan()).lineBoxShiftPx)
+        assertEquals("subscript lowers the descent", 0, line(android.text.style.SubscriptSpan()).lineBoxShiftPx)
+    }
+
     @Test fun overlappingSizesAreMeasuredTogether() {
         ctx("he")
         val view = line(null)

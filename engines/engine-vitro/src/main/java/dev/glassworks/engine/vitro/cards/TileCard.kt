@@ -186,6 +186,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
     private var tileContainer: LinearLayout? = null
+    internal val containerMarginPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
 
     /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
     private var mushroomColumn: View? = null
@@ -244,7 +245,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, ctx.theme.cardBorderWidthDp, 10f, titleView, stateView)
         }
         spillIcon()
-        tileContainer?.let { snapTileState(it) }
+        tileContainer?.let { snapTileState(it); it.layoutCoverRows() }
         if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
         val row = mushroom?.row ?: return
         val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return
@@ -330,7 +331,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         (tileContainer ?: mushroom?.row)?.let { container ->
             // ha-tile-container.ts:118 and Mushroom 5's template-card.ts both subtract the CSS border
             // from the painted (floored) border. At 1.5x the box extends half a pixel past each edge.
-            val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+            val over = containerMarginPx
             val near = kotlin.math.floor(over + 0.5f).toInt()
             val far = -kotlin.math.floor(-over + 0.5f).toInt()
             val lp = container.layoutParams as MarginLayoutParams
@@ -399,7 +400,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val card = GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
         // Inside the card's padding (a card-mod `padding` on ha-card: the container sits in it, `padding: 8px 14px`
         // on `mushroom-template-picture`).
-        val delta = card - paddingLeft - paddingRight - 2 * drawnBorderPx + 2 * ctx.theme.cardBorderWidthDp * ctx.dp - container.measuredWidth
+        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - container.measuredWidth
         var changed = false
         for (t in texts) {
             if (t !is GeckoCutText) continue

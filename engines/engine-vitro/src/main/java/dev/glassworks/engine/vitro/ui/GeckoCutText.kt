@@ -393,6 +393,18 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         remember(widthMeasureSpec, measureCut(box, limit, widthMeasureSpec, heightMeasureSpec))
     }
 
+    private var fallbackPaint: TextPaint? = null
+
+    /** The cut measures plain characters, outside Layout's span processing. Match the run it will draw. */
+    private fun cutPaint(): TextPaint {
+        val t = text
+        if (t !is Spanned || t.getSpans(0, t.length, ElegantRun::class.java).isEmpty()) return paint
+        return (fallbackPaint ?: TextPaint().also { fallbackPaint = it }).apply {
+            set(this@GeckoCutText.paint)
+            isElegantTextHeight = true
+        }
+    }
+
     /**
      * What the view shows of [shown] in [box]: what Android's own layout ([layoutWidth] px wide, its line [lineWidth])
      * kept ([android]), but cut at [exactBox] where that is narrower than the layout, and [NativeCut]'s answer at the
@@ -400,13 +412,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * keeps one visible character before the "…" or none (the "…" or a bare clip).
      */
     private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int, lineWidth: Float): Int {
-        if (exactEllipsis && android != GeckoTextCut.WHOLE) return GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
+        if (exactEllipsis && android != GeckoTextCut.WHOLE) return GeckoTextCut.keep(shown, cutPaint(), box, resources.displayMetrics.density)
         val exact = exactBox
-        if (exact != null && exact < layoutWidth) return NativeCut.keep(shown, paint, box)
+        if (exact != null && exact < layoutWidth) return NativeCut.keep(shown, cutPaint(), box)
         if (android == GeckoTextCut.WHOLE) {
-            return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, paint, box) else android
+            return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, cutPaint(), box) else android
         }
-        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1) return NativeCut.keep(shown, paint, box)
+        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1) return NativeCut.keep(shown, cutPaint(), box)
         return android
     }
 
@@ -592,7 +604,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             val w = Layout.getDesiredWidth(whole, paint)
             // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
             if (abs(w - box) < NativeCut.FIT_EDGE_PX) {
-                if (NativeCut.keep(whole, paint, box, w) != GeckoTextCut.WHOLE) return false
+                if (NativeCut.keep(whole, cutPaint(), box, w) != GeckoTextCut.WHOLE) return false
             } else if (ceil(w.toDouble()) > box) return false
         }
         uncut(cut.inner)
@@ -646,14 +658,14 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         val shown = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         var keep = when {
             box == null -> GeckoTextCut.WHOLE
-            exactEllipsis -> GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
-            else -> NativeCut.keep(shown, paint, box)
+            exactEllipsis -> GeckoTextCut.keep(shown, cutPaint(), box, resources.displayMetrics.density)
+            else -> NativeCut.keep(shown, cutPaint(), box)
         }
         if (!cutFromRight && afterInline && box != null && keep == GeckoTextCut.CLIP) keep = inlineKeep(shown, box)
         // In RTL the first logical letter can be wider or narrower than the
         // rightmost glyph. Only the full-line fit is independent of that order.
         val rtl = if (cutFromRight && box != null && keep != GeckoTextCut.WHOLE) {
-            val prefix = GeckoTextCut.rtlPrefix(shown, paint, box, resources.displayMetrics.density)
+            val prefix = GeckoTextCut.rtlPrefix(shown, cutPaint(), box, resources.displayMetrics.density)
             if (prefix.isEmpty() && afterInline) {
                 // An icon already supplies visible content. Keep its following spaces and marker if they fit.
                 keep = inlineKeep(shown, box)
@@ -668,7 +680,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         // edge, so it keeps the clusters that fit from the left, for a Hebrew name its last letters.
         val ltr = if (rtl == null && !rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown) && !pageRtl(this)) {
             val bareKeep = if (afterInline) inlineKeep(shown, box) else GeckoTextCut.CLIP
-            val cut = GeckoTextCut.ltrCut(own(inner)?.getTransformation(text, this) ?: text, paint, box, resources.displayMetrics.density, keep, bareKeep)
+            val cut = GeckoTextCut.ltrCut(own(inner)?.getTransformation(text, this) ?: text, cutPaint(), box, resources.displayMetrics.density, keep, bareKeep)
             keep = cut.first
             cut.second
         } else null
@@ -721,8 +733,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
             // No visual cluster fits with a marker. Clip the original line on
-            // the left, even when an English word starts the RTL paragraph.
-            if (keep == GeckoTextCut.CLIP && rtl != null && !t.startsWith('\u200f')) return SpannableStringBuilder("\u200f").append(t)
+            // the left; add RLM only when the text isn't already RTL (letterSpacing widens a redundant U+200F).
+            if (keep == GeckoTextCut.CLIP && rtl != null && !t.startsWith('\u200f') &&
+                (view == null || directionMark(view, rtl = true, text = t) != null)) {
+                return SpannableStringBuilder("\u200f").append(t)
+            }
             if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
             // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
             // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
@@ -730,6 +745,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
                 rtl != null -> SpannableStringBuilder("\u200f$rtl").also { wholeSpans(t, it) }
                 ltr != null -> SpannableStringBuilder("\u200e$ltr").also { wholeSpans(t, it) }
                 else -> SpannableStringBuilder(t, 0, keep)
+            }
+            if ((rtl != null || ltr != null) && t is Spanned && t.getSpans(0, t.length, ElegantRun::class.java).isNotEmpty()) {
+                prefix.applyElegantRuns()
             }
             return prefix.append(GeckoTextCut.ELLIPSIS).apply {
                 setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

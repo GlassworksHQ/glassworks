@@ -192,6 +192,57 @@ rebuilds all five, compares their hashes with the pins and keeps the matching fi
 pre-release can carry exactly the files CI checked. Frame releases download and verify the pinned files before signing.
 Local builds use `frames/sonoff-nspanel-pro-120/tools/radio/out/`. SONOFF's NCP stays on the panel.
 
+## 3d. The shard signing key (once)
+
+Shards Glassworks publishes itself are signed with **Glassworks' shard key**, and panels mark them "From Glassworks" ([design](design/shards/README.md#publishing-official-shards)). Shard authors use their own keys; this one is Glassworks' alone. It's a hybrid Ed25519 + SLH-DSA-SHA2-128s pair in the shard format's text file (`GLASSWORKS-SHARD-KEY 1`, then one line per private key), the same kind of file the `dev.glassworks.shard` plugin makes for authors. It is separate from the APK and frame bundle keys on purpose.
+
+Done once, on the maintainer's machine. The key never enters the repo or a Gradle cache:
+
+```sh
+# 1. Make the key. The plugin makes a key at GLASSWORKS_SHARD_KEY when nothing is there (outside the project only),
+#    signs the hello shard with it and prints its fingerprint.
+./gradlew publishToMavenLocal
+GLASSWORKS_SHARD_KEY=~/secure/glassworks-shard-signing.key ./gradlew -p shards/hello -Pglassworks.mavenLocal assemble
+chmod 600 ~/secure/glassworks-shard-signing.key
+
+# 2. Its public half: the key line of the package it just signed, "<ed25519 hex> <slh-dsa hex>". Add it to
+#    OfficialShards.KEYS (core/src/withShards/java/dev/glassworks/shards/OfficialShards.kt) as
+#    key(ed25519 = "<first half>", slhDsa = "<second half>") in a pull request; panels trust it from that release,
+#    and shard-sign.yml looks for both halves written that way.
+unzip -p shards/hello/build/outputs/shard/hello-1.0.0.gwp SIGNATURE | sed -n 's/^key //p'
+
+# 3. The secret, in its own environment so only shard-sign.yml's job reads it. Create the environment first
+#    (Settings -> Environments -> New environment: shard-signing), with a required reviewer and
+#    "Deployment branches: Selected branches" set to main only. Then:
+gh secret set SHARD_SIGNING_KEY --env shard-signing --repo GlassworksHQ/glassworks < ~/secure/glassworks-shard-signing.key
+```
+
+- **Back it up** like the bundle keys (Bitwarden, "Glassworks shard signing key"). Keep no repository-level `SHARD_SIGNING_KEY`: other jobs would then see it.
+- **Signing** a shard: Actions → *Sign a shard* → the folder under `shards/` (e.g. `hello`), from `main`. The job waits for the environment's reviewer, then builds and signs the shard. It refuses a package whose key isn't in `OfficialShards.KEYS`, and uploads the `.gwp` as an artifact. Until step 3 is done it stops at once with "secret SHARD_SIGNING_KEY is not set".
+- **Losing it** means Glassworks' shards can't be updated in place. Panels pin a shard to its first key, so each panel removes the shard and installs the one signed with a new key. **If it leaks**, someone could publish shards panels mark "From Glassworks". Rotate the key, add the new public half, and say so in the release notes; the old line can't be taken back from panels already released.
+
+## 3e. Official shards
+
+The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. So a shard reaches panels with an app release, in this order:
+
+1. **The shard's code is on `main`**, with its version raised in `shards/<id>/build.gradle.kts` only. Its catalog entry keeps the released version and its pin, so an app released in the meantime still offers that one. `tools/release/check_shard_catalog.py` allows the Gradle build to be ahead of a released entry, never behind, and compares `uses` only when the versions match. An entry that was never released (`gwp: null`) must be the shard's own version.
+2. **Sign it:** Actions → *Sign a shard* → `<id>`, from `main` (3d). The run's artifact is the signed `<id>-<version>.gwp`. The catalog pins this artifact's bytes, never a rebuild's.
+3. **Publish it** on its own release, tagged `shards/<id>/v<version>`, never marked latest:
+
+   ```sh
+   gh run download <run id> --repo GlassworksHQ/glassworks --name shard-<id>
+   git tag shards/<id>/v<version> <the signed commit> && git push origin shards/<id>/v<version>
+   gh release create shards/<id>/v<version> <id>-<version>.gwp --verify-tag --latest=false \
+     --title "<Name> shard <version>" --notes "Installs from Manage and the panel's Shards page."
+   sha256sum <id>-<version>.gwp; stat -c %s <id>-<version>.gwp
+   ```
+
+   **`--latest=false` matters:** panels up to 0.4.3 read `releases/latest` for their own update, which must stay the S1 app's release. On GitHub's web page, untick "Set as the latest release".
+4. **Pin it:** a PR moves the entry's `version` (and whatever else changed with it, such as `uses`, `requires` or `abis`) and its `gwp` together, setting `gwp` to `{"url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/<id>/v<version>/<id>-<version>.gwp", "sha256": "<hex>", "size": <bytes>}`. Run `python3 tools/release/check_shard_catalog.py --release` on it: it downloads each released `.gwp` and checks its size and SHA-256, that its manifest says what the entry says, and that its SIGNATURE names the entry's key, one of `OfficialShards.KEYS`.
+5. **Release the app** (below). The Release workflow's plan job runs the same `--release` check before any build, and also fails if a shard release has become the repo's latest. An app is never built with a catalog its releases don't match.
+
+An entry whose `gwp` is still `null` ships, but GitHub builds don't offer it for install.
+
 ## Release
 
 One button releases everything: **Actions → Release → Run workflow**, on `main`, with a version. That is the only
@@ -640,7 +691,29 @@ with `gh workflow run play-sync.yml --ref main`.
   back uses, so the Play manifest sets `android:enableOnBackInvokedCallback="false"`. On large screens Android 16
   also ignores a requested orientation; the generic app follows the device's rotation, so nothing changes there.
 
-PR CI (`size-generic`) builds the bundle and checks its id, target, ABIs and that none of those permissions are in it.
+- **Shrunk and obfuscated by R8** (#2287), as Play asks: `isMinifyEnabled` with AGP's optimize rules,
+  `proguard-rules.pro` (every class keeps its package) and each library's own `consumer-rules.pro` for what it reaches
+  by name. The bundle carries R8's mapping (`BUNDLE-METADATA/…/proguard.map`), and Play reads it from there to
+  deobfuscate crash reports. The mapping says nothing the public source doesn't, so it rides along in the bundle and in
+  the workflow's artifact. The GitHub and legacy builds aren't shrunk.
+
+PR CI (`size-generic`) builds the bundle and checks its id, target, ABIs and that none of those permissions are in it,
+that R8 ran, that no class landed in the package with no name and that Vitro's code stayed in Vitro's classes
+(`tools/release/r8-mapping.py`).
+
+**Before the first upload built with R8, once, on a real Android device.** R8's mistakes show up at run time, and an
+emulator couldn't cover everything (#2287). Install that bundle with bundletool, sign in and check what reaches code by
+name:
+
+```sh
+java -jar bundletool.jar build-apks --bundle=glassworks-play-<version>.aab --output=play.apks --connected-device
+java -jar bundletool.jar install-apks --apks=play.apks
+```
+
+- say the wake word ("Hey Jarvis") and hear Assist answer;
+- open a camera card that plays over WebRTC;
+- with Bluetooth LE on, see the Bluetooth proxy pane offered;
+- watch a markdown card whose text changes (an entity in it) update in place, on Vitro.
 
 **Signing.** Play App Signing: Play signs what it serves with its own key. The bundle is signed with Glassworks'
 release key (`GENERIC_*`) as the upload key. The two ids keep a Play install and a GitHub one apart either way.
@@ -878,7 +951,9 @@ pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#
 ## Libraries
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
-`esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). Each has its own semver version, in `version=` in
+`esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). The shard libraries (#940),
+`zip-listing` (a jar), `shard-sdk` and `shard-sdk-testing` (AARs), `shard-format` (a jar) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
+marker), and the Photos shard's Immich client, `immich` (a jar), are set up the same way but not released yet. Each has its own semver version, in `version=` in
 `libs/<name>/gradle.properties`, and its own `libs/<name>/CHANGELOG.md`, apart from the app's. Each
 release ships the jar or AAR, a sources jar, a KDoc jar (Dokka), the POM (MIT, the GlassworksHQ org as
 developer) and a `.asc` signature for each. The licence is in the jar as `META-INF/LICENSE`. Their
@@ -957,7 +1032,22 @@ check skips any other tag (`Releases.tagVersion`). So a library tag never makes 
    `releases/latest`, which must stay the S1 app's release.
 
 Release `esphome-api` before `esphome-api-android`, `sendspin` and `voice`: the workflow refuses a library whose
-`dev.glassworks` dependency isn't on Maven Central yet. Once a few releases have gone out cleanly,
+`dev.glassworks` dependency isn't on Maven Central yet, or isn't the artifact it was built against: a dependency whose
+sources, API dump, build file, `gradle.properties` or consumer rules changed since its tag, directly or through another
+`dev.glassworks` library it uses (`tools/release/check-lib-deps.py`), means release that one again first.
+
+**The shard libraries, at 1.2** (#2366), go out in this order, each tag after the one before is on Central:
+
+1. `esphome-api`, a new minor version: `shard-sdk` exposes its entities, and it has changed since 0.2.0.
+2. `zip-listing`, which `shard-format` reads packages with.
+3. `shard-format`.
+4. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
+5. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
+6. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
+   (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
+
+Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the
+`-Pglassworks.mavenLocal` steps there. Once a few releases have gone out cleanly,
 set `MANUAL_PUBLISH: 'false'`. The workflow then publishes the deployment itself and makes the
 GitHub release public.
 
@@ -970,8 +1060,9 @@ The job runs in the `maven-central` environment, which deploys only from `libs/*
    or if `CHANGELOG.md` has no section for it.
 2. Runs the library's tests (`./gradlew :<name>:test`).
 3. Publishes it to mavenLocal unsigned and checks the files with
-   `tools/release/check-lib-artifact.sh`: the jar or AAR, sources, KDoc, POM and licence, and no
-   class under the old `sh.edm` packages.
+   `tools/release/check-lib-artifact.sh`: the jar or AAR, sources, KDoc, POM and licence, a Gradle plugin's marker,
+   and no class under the old `sh.edm` packages. It also checks that each `dev.glassworks` dependency in the POM is
+   released, as the code this library was built against (`tools/release/check-lib-deps.py`), and is on Central.
 4. Signs it and uploads it to the Central Portal (`publishToMavenCentral`). It then polls the Portal
    for up to 60 minutes until the deployment is validated, and fails if the Portal refuses it. (The
    plugin validates only deployments it publishes itself.)

@@ -1,0 +1,14 @@
+{
+  "name": "Notifications",
+  "does": "Wyświetla na dashboardzie powiadomienia z Home Assistant z obrazem, przyciskami i dźwiękiem.",
+  "blueprints": [
+    {
+      "file": "blueprints/doorbell-panels.yaml",
+      "summary": "Gdy ktoś zadzwoni do drzwi, panele dzwonią i pokazują widok drzwi oraz obraz z kamery."
+    },
+    {
+      "file": "blueprints/ask-panels.yaml",
+      "summary": "Wyświetla na panelach pytanie z przyciskami. Każdy przycisk uruchamia wybrany przez ciebie skrypt."
+    }
+  ]
+}

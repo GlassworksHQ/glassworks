@@ -79,9 +79,13 @@ open class RepoTree(findRoot: () -> File) {
         return found
     }
 
-    /** Kotlin and Java sources under `src/main` of [inModules], at least [atLeast] of them. */
-    fun code(atLeast: Int, inModules: List<File> = modules): List<File> =
-        sources(atLeast, inModules = inModules) { it.extension == "kt" || it.extension == "java" }
+    /** Scan both Core variants, and the shard host they share (#2483), as well as main. The minimum still applies to main alone. */
+    fun code(atLeast: Int, inModules: List<File> = modules): List<File> {
+        fun codeIn(sourceSet: String, minimum: Int) = sources(minimum, sourceSet, inModules) {
+            it.extension == "kt" || it.extension == "java"
+        }
+        return (codeIn("main", atLeast) + codeIn("play", 0) + codeIn("withShards", 0) + codeIn("shardHost", 0)).sortedBy { rel(it) }
+    }
 
     /**
      * [f]'s path inside its source root: `dev/glassworks/platform/Platform.kt` for

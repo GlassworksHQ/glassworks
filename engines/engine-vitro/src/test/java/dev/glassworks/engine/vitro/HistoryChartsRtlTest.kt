@@ -1,0 +1,242 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PathMeasure
+import android.graphics.RectF
+import dev.glassworks.engine.vitro.cards.ChartLine
+import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.HaLineChart
+import dev.glassworks.engine.vitro.cards.HaTimelineChart
+import dev.glassworks.engine.vitro.cards.LineChartSpec
+import dev.glassworks.engine.vitro.cards.TimelineRow
+import dev.glassworks.engine.vitro.cards.TimelineState
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+/**
+ * In RTL HA languages (Hebrew), `state-history-chart-line` and `state-history-chart-timeline` place the y-axis on the
+ * right and swap the grid's left/right margins (`computeRTL`, HA frontend 20261125.5), while keeping the time x-axis
+ * running left to right and leaving `statistics-chart` (`containLabel = true`) on the left (#3216).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HistoryChartsRtlTest {
+    private val tz = TimeZone.getDefault()
+    private val start = 1_794_470_400_000L
+    private val end = start + 12 * 3_600_000L
+
+    @Before
+    fun chicago() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    @After
+    fun restore() {
+        HaLocale.set(FrontendLocale(), notify = false)
+        TimeZone.setDefault(tz)
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
+
+    // The canvas fills its rounded CSS width, clipped at its snapped edges. Read back the painted
+    // columns, including the column past the container that a left-aligned canvas can occupy.
+    private fun canvasInk(widthPx: Int, boxCss: Float = widthPx / 1.5f, insetCss: Float = 0f): IntRange {
+        val ctx = chartTestContext(end)
+        val chart = ChartView(ctx.context, 1.5f)
+        val grid = HaGridLayout(ctx.context, 12, 12, 12, stretch = true)
+        grid.addView(chart, HaGridLayout.LayoutParams(12).apply { exactWidthCss = boxCss })
+        chart.setScene { w -> ChartScene().apply { rect(ChartScene.Rect(RectF(0f, 0f, w - insetCss, 8f), Color.WHITE)) } }
+        chart.layout(0, 0, widthPx, 12)
+        val bitmap = Bitmap.createBitmap(widthPx + 2, 12, Bitmap.Config.ARGB_8888)
+        chart.draw(Canvas(bitmap))
+        val ink = (0 until bitmap.width).filter { Color.alpha(bitmap.getPixel(it, 4)) > 0 }
+        return ink.first()..ink.last()
+    }
+
+    @Test
+    fun rtlCanvasSnapsItsHalfPixelLeftEdgeTowardTheRight() {
+        // w150, w324, w672 at hdpi. At w672 a 639 CSS px canvas starts at -0.5 and ends at 958.
+        hebrew()
+        for (width in listOf(175, 436, 958)) assertEquals(0 until width, canvasInk(width))
+    }
+
+    @Test
+    fun rtlPlotKeepsItsScaleInsideTheClip() {
+        hebrew()
+        // A point 11 CSS px from the end of the 639 px canvas lands at (639 - 11) * 1.5 = 942.
+        assertEquals(0 until 942, canvasInk(958, insetCss = 11f))
+    }
+
+    @Test
+    fun rtlCanvasLeavesTheExtraColumnAtTheLeftOfAFractionalCell() {
+        // w498: the grid cell is 497.8 CSS px. After padding and border, its 464 px canvas is
+        // 696 device px wide in a 697 px box. The split lines and series start one column later.
+        hebrew()
+        assertEquals(1..696, canvasInk(697, 497.8f - 50f / 1.5f))
+    }
+
+    @Test
+    fun ltrCanvasStillStartsAtTheLeftAndRoundsItsRightEdgeUp() {
+        HaLocale.set(FrontendLocale(), notify = false)
+        assertEquals(0..958, canvasInk(958))
+        assertEquals(0..695, canvasInk(697, 497.8f - 50f / 1.5f))
+    }
+
+    private fun lineSpec(containLabel: Boolean = false): LineChartSpec {
+        val line = ChartLine(
+            doubleArrayOf(start.toDouble(), (start + 6 * 3_600_000L).toDouble(), end.toDouble()),
+            doubleArrayOf(1013.0, 1018.0, 1015.0),
+            Color.BLUE,
+            1.5f,
+            step = true,
+        )
+        return LineChartSpec(listOf(line), start, end, "hPa", 233f, containLabel = containLabel)
+    }
+
+    private fun horizontalBounds(scene: ChartScene): Pair<Float, Float> {
+        val pts = scene.strokes.first().path.approximate(0.5f)
+        val xs = (pts.indices step 3).map { pts[it + 1] }
+        return xs.minOrNull()!! to xs.maxOrNull()!!
+    }
+
+    @Test
+    fun hebrewLineChartMovesYAxisAndTicksToRightAndKeepsTimeLeftToRight() {
+        val ctx = chartTestContext(end)
+        val width = 466f
+        val spec = lineSpec()
+
+        HaLocale.set(FrontendLocale(), notify = false)
+        val ltr = HaLineChart.scene(spec, width, ctx)
+        val (ltrLeft, ltrRight) = horizontalBounds(ltr)
+        val ltrLabels = ltr.texts.filter { it.align == Paint.Align.RIGHT }
+        assertTrue("LTR value labels sit left of plot", ltrLabels.isNotEmpty() && ltrLabels.all { it.x < ltrLeft })
+        assertTrue("LTR leaves y-axis room on left (left=$ltrLeft, right=${width - ltrRight})", ltrLeft > 25f && ltrLeft > width - ltrRight)
+
+        hebrew()
+        val rtl = HaLineChart.scene(spec, width, ctx)
+        val (rtlLeft, rtlRight) = horizontalBounds(rtl)
+        val rtlUnit = rtl.texts.single { it.text == "hPa" }
+        val rtlLabels = rtl.texts.filter { it.text != "hPa" && it.align == Paint.Align.LEFT }
+        assertTrue("RTL puts y-axis room on right (left=$rtlLeft, right=${width - rtlRight})", width - rtlRight > 30f && width - rtlRight > rtlLeft && rtlLeft < 20f)
+        assertTrue("RTL value labels sit right of plot (right=$rtlRight, labels=${rtlLabels.map { it.x }})", rtlLabels.isNotEmpty() && rtlLabels.all { it.x > rtlRight })
+        assertEquals("RTL unit name stays left-aligned at grid.right", Paint.Align.LEFT, rtlUnit.align)
+        assertEquals("RTL unit name starts at grid.right", rtlRight, rtlUnit.x, 0.5f)
+
+        // The first contour is a value tick. It extends out from the axis toward the label.
+        val tick = PathMeasure(rtl.strokes[1].path, false)
+        val point = FloatArray(2)
+        assertTrue(tick.getPosTan(0f, point, null))
+        assertEquals(rtlUnit.x, point[0], 0.01f)
+        assertTrue(tick.getPosTan(tick.length, point, null))
+        assertEquals(rtlUnit.x + 5f, point[0], 0.01f)
+        assertTrue(rtlLabels.all { it.x == rtlUnit.x + 5f })
+
+        // X-axis time still runs left to right: the line's first sample is at the plot's left edge.
+        val rtlPath = rtl.strokes.single { it.color == Color.BLUE }.path.approximate(0.5f)
+        assertEquals("time x-axis starts on the left", rtlLeft, rtlPath[1], 1f)
+    }
+
+    @Test
+    fun hebrewHistoryFitsALongUnitWithoutChangingTheSharedTickPadding() {
+        hebrew()
+        val until = 1_794_499_680_000L
+        val since = until - 24 * 3_600_000L
+        val ctx = chartTestContext(until)
+        val line = ChartLine(doubleArrayOf(since.toDouble(), until.toDouble()), doubleArrayOf(1.0, 8.0), Color.BLUE)
+        fun axisX(unit: String, padding: Float = 0f): Float {
+            val spec = LineChartSpec(listOf(line), since, until, unit, 233f, containLabel = false, paddingYAxis = padding)
+            assertEquals("the tick formatter sees only single digits", 25f, HaLineChart.yAxis(spec).third, 0.01f)
+            val scene = HaLineChart.scene(spec, 466f, ctx)
+            val name = scene.texts.single { it.text == unit }
+            assertEquals("the plot ends at the unit", horizontalBounds(scene).second, name.x, 0.5f)
+            return name.x
+        }
+
+        // HA 20261125.5 keeps the initial 25 px for W. ECharts fits longer names 3 px inside the canvas.
+        assertEquals(441f, axisX("W"), 0.01f)
+        assertEquals(416f, axisX("µg/m³", padding = 50f), 0.01f)
+        // Even an oversized unit leaves a quarter of the configured 440 px plot, starting at x=1.
+        assertEquals(111f, axisX("W".repeat(40)), 0.01f)
+        for (unit in listOf("µg/m³", "kWh", "m³/h")) {
+            assertEquals(unit, 463f, axisX(unit) + ChartView.width(unit), 0.01f)
+        }
+    }
+
+    @Test
+    fun statisticsChartStaysOnLeftInHebrew() {
+        hebrew()
+        val ctx = chartTestContext(end)
+        val width = 466f
+        val scene = HaLineChart.scene(lineSpec(containLabel = true), width, ctx)
+        val (left, right) = horizontalBounds(scene)
+        val labels = scene.texts.filter { it.align == Paint.Align.RIGHT }
+        assertTrue("statistics-chart keeps y-axis on left in Hebrew (left=$left, right=${width - right})", left > 30f && left > width - right)
+        assertTrue("statistics-chart value labels stay left of plot", labels.isNotEmpty() && labels.all { it.x < left })
+        val unit = scene.texts.single { it.text == "hPa" }
+        assertEquals("statistics-chart keeps unit at grid.left", left, unit.x, 0.5f)
+    }
+
+    @Test
+    fun aStandaloneHebrewTimelineKeepsTheInsideLabelMarginWithinTheChart() {
+        hebrew()
+        val until = 1_794_499_680_000L
+        val since = until - 24 * 3_600_000L
+        val ctx = chartTestContext(until)
+        val row = TimelineRow("binary_sensor.office", "תפוסה", listOf(TimelineState("off", "Off", since.toDouble())))
+        fun timeline(names: Boolean) = HaTimelineChart.scene(
+            listOf(row), emptyMap(), since, until, 0f, 466f, ctx, showNames = names, insideLabels = true,
+        )
+        // ECharts 6.1.0 in HA 2026.12.2 reports x=1, width=462 on this 466 CSS px chart, even with grid.right=0.
+        val chart = timeline(true)
+        assertEquals(463f, chart.texts.single { it.text == row.name }.x, 0.01f)
+        assertEquals(463f, chart.rects.last().rect.right, 0.01f)
+        assertEquals(466f, timeline(false).rects.last().rect.right, 0.01f)
+    }
+
+    @Test
+    fun hebrewTimelineChartMirrorsSideAndInsideEntityLabels() {
+        hebrew()
+        val ctx = chartTestContext(end)
+        val width = 466f
+        val row = TimelineRow(
+            "sensor.door",
+            "Front door",
+            listOf(
+                TimelineState("on", "Open", start.toDouble()),
+                TimelineState("off", "Closed", (start + 6 * 3_600_000L).toDouble()),
+            ),
+        )
+        val side = HaTimelineChart.scene(listOf(row), mapOf("sensor.door" to "דלת"), start, end, 40f, width, ctx, showNames = true, insideLabels = false)
+        val sideName = side.texts.single { it.text == "דלת" }
+        assertEquals("RTL side name aligns LEFT against grid.right + 5", Paint.Align.LEFT, sideName.align)
+        assertEquals("side name starts 5 px inside the shared 40 px margin", width - 40f + 5f, sideName.x, 0.01f)
+
+        val inside = HaTimelineChart.scene(listOf(row), mapOf("sensor.door" to "דלת"), start, end, 40f, width, ctx, showNames = true, insideLabels = true)
+        val insideName = inside.texts.single { it.text == "דלת" }
+        assertEquals("RTL inside label aligns RIGHT against grid.right", Paint.Align.RIGHT, insideName.align)
+        assertEquals("inside name ends at the shared plot edge", width - 40f, insideName.x, 0.01f)
+    }
+}
