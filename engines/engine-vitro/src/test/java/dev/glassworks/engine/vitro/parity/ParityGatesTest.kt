@@ -147,6 +147,19 @@ class ParityGatesTest {
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
         ParityGates.Run(visible, text, lines, null, 14.0, 400)
 
+    /**
+     * A bidi control in one engine's text isn't drawn: HA's Hebrew number format puts an LRM before a negative number
+     * ("\u200e-19.4 °C" in GeckoView's legend), and a page-direction mark can lead Vitro's. The device report pairs the
+     * runs without them, as the host's does (#3220), and an extra Vitro run's character offsets stay its shown text's.
+     */
+    @Test
+    fun aDirectionMarkIsntPartOfWhatsPaired() {
+        val pair = ParityGates.matchTexts(listOf(run("\u200e-19.4 °C")), listOf(run("-19.4 °C"))).single()
+        assertTrue(pair.problems.toString(), pair.vitro != null && pair.problems.isEmpty())
+        val marked = ParityGates.matchTexts(listOf(run("Freezer")), listOf(run("\u200fFreezer"))).single()
+        assertTrue(marked.problems.toString(), marked.vitro != null && marked.problems.isEmpty())
+    }
+
     @Test
     fun visibleTextMustMatchExactly() {
         val same = ParityGates.matchTexts(listOf(run("Desk Lamp")), listOf(run("Desk Lamp")))
