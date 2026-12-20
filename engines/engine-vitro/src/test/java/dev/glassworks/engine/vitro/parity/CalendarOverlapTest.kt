@@ -71,14 +71,10 @@ class CalendarOverlapTest {
         assertEquals(22, mismatch.second!!.let { it.top + it.height })
     }
 
-    @Test fun keepTheLinksFaintEdgeJustOutsideTheDayBox() = touchingDay(48)
-
-    @Test fun aBrightDayTouchingTheLinkFromAboveOrBelowLeavesItsMassIntact() = touchingDay(112)
-
-    private fun touchingDay(lastPixel: Int) {
+    @Test fun keepTheLinksBrightStrokeAndFaintEdgeWhenTheDayTouchesFromEitherSide() {
         val w = 19
         val h = 30
-        for (above in listOf(false, true)) {
+        for (above in listOf(true, false)) {
             fun row(y: Int) = if (above) h - 1 - y else y
             val link = intArrayOf(0, row(if (above) 20 else 0), w, 21)
             val day = intArrayOf(5, row(if (above) 29 else 12), 10, 18)
@@ -88,8 +84,10 @@ class CalendarOverlapTest {
                 otherBoxes = listOf(ParityGates.Neighbour(day, grey(225))), minGapPx = 3.0,
             )!!
             for (y in 5..10) for (x in listOf(2, 11)) image[row(y) * w + x] = grey(126)
-            // At 48 the last pixel clears only the link's own cut. At 112 both masks touch.
-            image[row(11) * w + 11] = grey(lastPixel)
+            // The bright stroke touches the day in both masks. Its faint edge clears only
+            // the link's own cut and must survive even though it touches the day diagonally.
+            image[row(11) * w + 11] = grey(112)
+            image[row(11) * w + 10] = grey(48)
             val clean = profile()
             for (y in 12..25) image[row(y) * w + 11] = grey(225)
             assertEquals("day above=$above", clean, profile())
