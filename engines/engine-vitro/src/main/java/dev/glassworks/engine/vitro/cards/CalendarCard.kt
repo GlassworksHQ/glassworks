@@ -774,10 +774,11 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     p.measure(MeasureSpec.makeMeasureSpec(right.roundToInt() - left.roundToInt(), MeasureSpec.EXACTLY), exact(barCss))
                 }
             }
-            val more = FullCalendarLocale.of(HaLocale.current.language).moreLink
+            val moreWords = FullCalendarLocale.of(HaLocale.current.language)
             moreLinks.forEachIndexed { i, m ->
                 m ?: return@forEachIndexed
-                val text = if (micro) "+${hiddenCount(i)}" else "+${hiddenCount(i)} $more"
+                val n = hiddenCount(i)
+                val text = if (micro) "+$n" else moreWords.moreLinkText(n)
                 if (m.text.toString() != text) m.text = text
                 // The link's text: 11 px on a 12 px line narrow, 12 on 16 wide (the classic theme's xxs and small text).
                 m.textSize = textSize
