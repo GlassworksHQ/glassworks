@@ -52,6 +52,7 @@ class VideoController(
     private val listener = object : VideoEngine.Listener {
         override fun changed(s: VideoEngine.Snapshot) = onEngine(s)
         override fun failed(message: String, detail: String) = onFailed(message, detail)
+        override fun failed(problem: VideoProblem, detail: String) = onFailed(problem.english, detail, problem)
     }
 
     init { main { if (!closed) engine.listener = listener } }
@@ -207,10 +208,10 @@ class VideoController(
         ))
     }
 
-    private fun onFailed(message: String, detail: String) {
+    private fun onFailed(message: String, detail: String, problem: VideoProblem? = null) {
         if (state.item == null) return
         engine.stop()
-        set(state.copy(phase = Phase.ERROR, stalled = false, error = message, errorDetail = detail))
+        set(state.copy(phase = Phase.ERROR, stalled = false, error = message, errorDetail = detail, problem = problem))
         val gen = state.generation
         cancelError()
         cancelErrorClose = schedule(ERROR_CLOSE_MS) { if (state.phase == Phase.ERROR && state.generation == gen) closeNow() }

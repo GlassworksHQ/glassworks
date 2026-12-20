@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
+import android.text.Spanned
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -372,11 +374,37 @@ internal class LogbookListLines(
     /** `.body`'s 1 px border as Gecko draws it: whole device px, at least one. */
     private fun borderAu(dp: Float) = if (border) GeckoSnap.perPx(dp) * maxOf(1, dp.toInt()) else 0
 
+    private var wrappedBaselineAu: Int? = null
+
+    /**
+     * Moving the whole value to the first baseline can put the next one a pixel low. In w150
+     * logbook-list-devices the two lines of “Locked” land 33 px apart even though each is 33.6 px
+     * tall. Keep the first baseline's fraction when the span stacks the remaining lines.
+     */
+    private fun snapWrappedValue(firstAu: Int, lineAu: Int, dp: Float) {
+        if (value.lineCount <= 1 || wrappedBaselineAu == firstAu) return
+        wrappedBaselineAu = firstAu
+        val per = GeckoSnap.perPx(dp).toFloat()
+        val above = firstAu / per
+        val run = CssLineBoxSpan.Run(0, 0, above, lineAu / per - above)
+        val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = above)
+        value.text = SpannableString(value.text.toString()).apply {
+            setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        }
+        // setText can clear a wrap-content layout. The column reads the line count again in
+        // this pass, so rebuild the layout at the same width before it measures the next row.
+        fun fixed(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        value.measure(fixed(value.width), fixed(value.height))
+    }
+
     /** Each line on Gecko's baseline and the chevron on Gecko's px, in [row] whose exact top is [topAu] under its px. */
     fun place(row: View, topAu: Int, dp: Float) {
         val track = trackAu(dp)
         // Each glyph sits in its line by the font it's drawn in (its paint), the line being the one drawn.
-        val primary = GeckoSnap.snap(topAu + PAD_AU + GeckoSnap.baselineInLine(subject.paint, lineAu(PRIMARY_CSS, LINE_HEIGHT, dp), dp), dp)
+        val line = lineAu(PRIMARY_CSS, LINE_HEIGHT, dp)
+        val first = topAu + GeckoSnap.baselineInLine(subject.paint, line, dp)
+        snapWrappedValue(first, line, dp)
+        val primary = GeckoSnap.snap(PAD_AU + first, dp)
         subject.baselineIn(row, primary)
         value.baselineIn(row, primary)
         val secondaryTop = topAu + secondaryTopAu
@@ -416,14 +444,13 @@ internal class LogbookListLines(
  * three-line value is 101.8 device px with its border, and rows of 102 or 100.8 each added a pixel when they were whole,
  * so three rows put the next day's header 3 px low. Its [originOffset] is the card's title lines' remainder: the header
  * is whole px of lines (43 for a 43.2 px title line), where Gecko's stack of them is not, so a card with a two-line title
- * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row's height is fixed.
+ * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row includes the border in its
+ * height but centers the chevron above it (#3122).
  */
-internal class LogbookList(context: Context) : FractionalColumn(context) {
-    override fun exact(c: View): (() -> Float)? = if (c is LogbookRow && c.line == null) null else super.exact(c)
-}
+internal class LogbookList(context: Context) : FractionalColumn(context)
 
 /**
- * One `ha-logbook-entry`'s row: its height is its inline line's ([LogbookInlineLine]), unrounded; a listed row's is fixed.
+ * One `ha-logbook-entry`'s row takes its unrounded height from [LogbookInlineLine] or [LogbookListLines].
  * A flex row: the glyph on the right in a right-to-left page ([MirrorLinearLayout], #3104).
  */
 internal class LogbookRow(context: Context, private val fontScale: Float) : MirrorLinearLayout(context), FractionalHeight {
@@ -443,7 +470,7 @@ internal class LogbookRow(context: Context, private val fontScale: Float) : Mirr
     var bodyContent: android.widget.LinearLayout? = null
     var bodyBorderCss: Float = 0f
 
-    /** A narrow list row's lines, when the row reports its exact height and puts them on Gecko's px from its exact top (#3038). */
+    /** A card or narrow panel list row places its lines from its exact top (#3038, #3122). */
     var listLines: LogbookListLines? = null
 
     // Reused across layout passes to collect visible TextView children and their line counts once.

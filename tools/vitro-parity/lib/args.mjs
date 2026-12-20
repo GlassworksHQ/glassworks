@@ -251,8 +251,8 @@ export function refSource(fake) {
  * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
  * scrollbars and a CJK font, as a panel draws. 3: the same checks plus Android Roboto leading on normal lines.
  * 4: keep revision 3's leading and aliases, and use fractional text advances (#2640).
- * 5: revision 4, with Hebrew drawn in Android's Noto Sans Hebrew, as a panel draws it (#3086). A page with no Hebrew
- * draws as in 4.
+ * 5: revision 4 with Android's Noto Sans Hebrew (#3086) and Noto Sans Thai (#3144) selected by weight.
+ * Thai coverage starts at 5. No earlier reference uses Thai.
  */
 export const CAPTURE_ENV = 5;
 export const DEFAULT_CAPTURE_ENV = CAPTURE_ENV;
@@ -294,7 +294,8 @@ export function captureGroups({ cases, allFrames, revisionOf, args }) {
     if (!groups.has(revision)) groups.set(revision, []);
     groups.get(revision).push(c);
   }
-  return groups;
+  // Launch the newest revision first. Its Hebrew and Thai font checks must pass before an older group writes files.
+  return new Map([...groups].sort(([a], [b]) => b - a));
 }
 
 /**
@@ -358,9 +359,10 @@ export function oracleStamp(oraclePatch, oraclePatchSha256) {
  * line height for it (`lh`, CSS px); 3 (#2987) adds, on a wrapped text an ancestor cuts vertically, how many of its
  * lines show (`shown`, from its first to the last that shows), so a text without it shows its last line; 4 (#2997)
  * adds, where a line clamp's ellipsis cuts the last of them, where (`cut`), so a text with the count and no cut has no
- * ellipsis.
+ * ellipsis; 5 (#3013) adds `cut` on a one-line text an ellipsis cuts across (a tile's nowrap `.primary`), so a one-line
+ * text HA cuts with no cut has no ellipsis.
  */
-export const TEXT_REV = 4;
+export const TEXT_REV = 5;
 
 /** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
 export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV, oraclePatch, oraclePatchSha256 }) {

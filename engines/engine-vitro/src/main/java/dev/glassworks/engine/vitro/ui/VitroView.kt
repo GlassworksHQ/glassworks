@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Region
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
@@ -47,26 +48,7 @@ import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.ui.Inter
-
-/** Snapshot of Vitro's rendering telemetry for the currently active view. */
-data class VitroMetrics(
-    val viewTitle: String = "",
-    val viewType: String = "",
-    val buildTimeMs: Long = 0L,
-    val nativeCoreCards: Int = 0,
-    val nativeHacsCards: Int = 0,
-    val webIslandCards: Int = 0,
-    val subscribedEntities: Int = 0,
-    val cacheHit: Boolean = false,
-    /** Every card in the view that falls back to an island, with why (`CompatChecker`). */
-    val islands: List<String> = emptyList(),
-    /** The view's place in its dashboard; -1 before a view is built. */
-    val viewIndex: Int = -1,
-    /** Every card in the view that runs in an island page, `iframe` cards too, with where and why (Settings → Labs). */
-    val islandCards: List<CardInBrowser> = emptyList(),
-)
 
 /**
  * Root native Android dashboard view for Vitro.
@@ -88,8 +70,14 @@ class VitroView(
     /** Internal so VitroViewBuilders.kt and VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal fun px(v: Float) = (v * dp).toInt()
 
+    private val surfaces = DashboardSurfaces()
+    private val shell = object : LinearLayout(context) {
+        init { orientation = VERTICAL }
 
-    private val shell = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        // A surface in the overlay above the dashboard doesn't need a walk through the cards below it.
+        override fun gatherTransparentRegion(region: Region?): Boolean =
+            surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
+    }
 
     /**
      * The theme's backdrop when it is a picture (gradients, layers, an image): its own view under everything, on a
@@ -445,6 +433,16 @@ class VitroView(
         addView(sidebar, LayoutParams(MATCH_PARENT, MATCH_PARENT, android.view.Gravity.START))
         addView(toasts, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
+
+    /** Remember surfaces in the requesting branch while Android propagates the request up to the window. */
+    override fun requestTransparentRegion(child: View?) {
+        surfaces.requested(child)
+        super.requestTransparentRegion(child)
+    }
+
+    /** Android keeps asking after a surface leaves. An empty region then needs no dashboard walk. */
+    override fun gatherTransparentRegion(region: Region?): Boolean =
+        surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
 
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

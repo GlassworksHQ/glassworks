@@ -71,11 +71,14 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
             null
         }
         val sideViews = ArrayList<HaGridLayout>()
+        // Built first, but numbered after the main grid in CardRouter.viewRoots.
+        var cardOffset = view.sections.sumOf { it.cards.size }
         SidebarColumn(context, px(rowGap)).apply {
             for ((i, sec) in sb.sections.withIndex()) {
                 // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
                 // and hidden with the sidebar: its pinned cards leave the overlay with it.
-                val inner = buildSection(sec, ctx, 1, sideSlices?.get(i), sideSteps, outerVisibility = sb.visibility)
+                val inner = buildSection(sec, ctx, 1, cardOffset, sideSlices?.get(i), sideSteps, outerVisibility = sb.visibility)
+                cardOffset += sec.cards.size
                 wrapConditions(sec.visibility, inner, ctx, contentShown = { !sectionContentHidden(sec, inner) }, onRecheck = { r -> inner.onChildVisibilityChanged = { snap -> r(snap) } })
                 addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 sideViews += inner
@@ -235,7 +238,9 @@ internal fun VitroView.buildViewHeader(view: ViewConfig, ctx: VitroCardContext, 
         val condensed = vars["ha-line-height-condensed"]?.trim()?.toFloatOrNull() ?: 1.2f
         FrameLayout(context).apply {
             minimumHeight = px(xl * condensed + 4f)
-            addView(wrapVisibility(card, buildCard(card, cardCtx, false), cardCtx), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val headingCard = wrapVisibility(card, buildCard(card, cardCtx, false), cardCtx)
+            clarity?.cardBuilt(scheduler.buildingIndex, view.allSections.sumOf { it.cards.size }, card, headingCard)
+            addView(headingCard, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
     }
     // `--badges-aligmnent`: flex-start, center in the centered layout, flex-end beside the card in the responsive row.

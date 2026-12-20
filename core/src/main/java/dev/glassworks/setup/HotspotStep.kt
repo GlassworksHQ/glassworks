@@ -4,8 +4,11 @@
 
 package dev.glassworks.setup
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.HotspotFailure
 import dev.glassworks.setup.SetupHotspotPolicy.Stop
+
+private val T = Catalog("onboarding")
 
 /**
  * What the setup screen's Wi-Fi step shows about the setup hotspot (#197), decided here in plain Kotlin so a test
@@ -16,10 +19,19 @@ object HotspotStep {
     enum class Tone { MUTED, AMBER, ROSE }
 
     /** The one action. [OPEN] asks for the hotspot, [ALLOW] asks Android for the permission first. */
-    enum class Action(val label: String) {
-        OPEN("Set up from a phone"), ALLOW("Allow"), STOP("Close setup Wi-Fi"), RETRY("Try again"),
+    enum class Action {
+        OPEN, ALLOW, STOP, RETRY,
         /** The radio is off and the panel can't turn it on: Android's Wi-Fi panel or settings. */
-        WIFI_SETTINGS("Turn on Wi-Fi"),
+        WIFI_SETTINGS;
+
+        /** Its button's words, in the panel's language. */
+        val label: String get() = when (this) {
+            OPEN -> T("onboarding.hotspot.action.open")
+            ALLOW -> T("onboarding.hotspot.action.allow")
+            STOP -> T("onboarding.hotspot.action.stop")
+            RETRY -> T("onboarding.hotspot.action.retry")
+            WIFI_SETTINGS -> T("onboarding.hotspot.action.wifi_settings")
+        }
     }
 
     /**
@@ -48,54 +60,54 @@ object HotspotStep {
     fun card(view: SetupHotspot.View, permission: HotspotPermission.Step, setupUrl: String?, asked: Boolean = false): Card = when (view) {
         is SetupHotspot.View.On -> if (view.phone && setupUrl != null) Card(
             label = label(view),
-            title = "Open the setup page",
+            title = T("onboarding.hotspot.page.title"),
             // The address on its own line, as on the join card; the network stays written for a second phone.
-            body = "Scan with your phone, or open\n$setupUrl\nWi-Fi “${view.network.ssid}”\nPassword ${view.network.passphrase}",
+            body = T("onboarding.hotspot.page.body", "url" to setupUrl, "ssid" to view.network.ssid, "password" to view.network.passphrase),
             qr = setupUrl,
             action = Action.STOP,
         ) else Card(
             label = label(view),
-            title = "Join the panel's Wi-Fi",
+            title = T("onboarding.hotspot.join.title"),
             // Short lines that fit beside the QR code; the address alone on one, as Android would break it at a dot.
-            body = "Scan with your phone, then open\n" + (setupUrl ?: "the address that shows here") +
-                "\nWi-Fi “${view.network.ssid}”\nPassword ${view.network.passphrase}",
+            body = if (setupUrl != null) T("onboarding.hotspot.join.body", "url" to setupUrl, "ssid" to view.network.ssid, "password" to view.network.passphrase)
+                else T("onboarding.hotspot.join.body_no_url", "ssid" to view.network.ssid, "password" to view.network.passphrase),
             qr = view.network.qrText(),
             action = Action.STOP,
         )
         SetupHotspot.View.Starting -> Card(
-            title = "Starting setup Wi-Fi…",
-            body = "Join this temporary network from your phone to send your home Wi-Fi. A QR code will appear in a few seconds.",
-            waiting = "Scanning nearby Wi-Fi networks…",
+            title = T("onboarding.hotspot.starting.title"),
+            body = T("onboarding.hotspot.starting.body"),
+            waiting = T("onboarding.hotspot.starting.scanning"),
             action = Action.STOP,
         )
         is SetupHotspot.View.Off -> when {
             permission is HotspotPermission.Step.Blocked -> Card(status = permission.why, tone = Tone.ROSE)
             permission is HotspotPermission.Step.Explain -> Card(status = permission.why, tone = Tone.AMBER, action = Action.ALLOW)
             asked && view.error != null && view.error != HotspotFailure.NO_PERMISSION -> Card(
-                title = "Couldn't start setup Wi-Fi",
-                status = if (view.error == HotspotFailure.FAILED) "Android didn't say why." else view.error.text,
+                title = T("onboarding.hotspot.failed.title"),
+                status = if (view.error == HotspotFailure.FAILED) T("onboarding.hotspot.failed.unknown") else view.error.text,
                 tone = Tone.ROSE,
                 action = if (view.error == HotspotFailure.WIFI_OFF) Action.WIFI_SETTINGS else Action.RETRY,
             )
             view.error == HotspotFailure.WIFI_OFF -> Card(status = view.error.text, tone = Tone.ROSE, action = Action.WIFI_SETTINGS)
             view.error != null && view.error != HotspotFailure.NO_PERMISSION -> Card(status = view.error.text, tone = Tone.ROSE, action = Action.RETRY)
             view.stopped == Stop.ANDROID -> Card(
-                status = "Android closed the setup Wi-Fi because no device joined. It will reopen if Wi-Fi stays disconnected.",
+                status = T("onboarding.hotspot.closed_by_android"),
                 action = Action.OPEN,
             )
             view.stopped == Stop.TIMED_OUT -> Card(
-                status = "The setup Wi-Fi closed after 15 minutes. The panel is checking for your Wi-Fi again.", action = Action.OPEN,
+                status = T("onboarding.hotspot.timed_out"), action = Action.OPEN,
             )
             else -> Card(action = Action.OPEN)
         }
     }
 
     // "within": Android may close it sooner when nobody joins (10 minutes on the S1's Android 10).
-    private fun label(on: SetupHotspot.View.On) = "Wi-Fi · closes within ${minutes(on.leftMs)}"
+    private fun label(on: SetupHotspot.View.On) = T("onboarding.hotspot.closes", "count" to wholeMinutes(on.leftMs))
+
+    /** Whole minutes, in words ("1 minute"): see [wholeMinutes]. */
+    fun minutes(ms: Long): String = T("onboarding.hotspot.minutes", "count" to wholeMinutes(ms))
 
     /** Whole minutes, rounded up: the screen refreshes every 2 s, so seconds would flicker. */
-    fun minutes(ms: Long): String {
-        val m = ((ms.coerceAtLeast(0) + 59_999) / 60_000).coerceAtLeast(1)
-        return if (m == 1L) "1 minute" else "$m minutes"
-    }
+    private fun wholeMinutes(ms: Long) = ((ms.coerceAtLeast(0) + 59_999) / 60_000).coerceAtLeast(1)
 }

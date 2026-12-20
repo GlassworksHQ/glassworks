@@ -139,8 +139,8 @@ export default async function VitroPage() {
 
       <section id="try" className={s.try} aria-labelledby="try-heading">
         <div>
-          <h2 id="try-heading">Try Vitro in Labs.</h2>
-          <p>Vitro is experimental and off by default. Your dashboard stays in Home Assistant, so you can switch back to the browser at any time.</p>
+          <h2 id="try-heading">Try Vitro Beta.</h2>
+          <p>Choose Browser or Vitro during setup. Browser is the default. Your dashboard stays in Home Assistant, so you can switch back to the browser at any time.</p>
           <div className={s.links}>
             {androidInstall && (
               <a href={androidInstall.href} className={s.install}><KilnGlyph /> Install on Android ↗</a>
@@ -151,7 +151,7 @@ export default async function VitroPage() {
         <ol>
           <li><h3>Check your cards</h3><p>See which cards run natively in the <a href="#vitro-check">dashboard checker</a>.</p></li>
           <li><h3>Install or update Glassworks</h3><p>Get the <Link href="/frames/generic-android">Android app</Link> or use <a href={KILN}>Kiln</a> for wall panels.</p></li>
-          <li><h3>Turn on Vitro renderer</h3><p>Open <b>Settings → Labs</b> on your device or its Manage page. Enable <b>Vitro renderer</b> and tap <b>Restart now</b>.</p></li>
+          <li><h3>Turn on Vitro</h3><p>Open <b>Home Assistant &amp; dashboard</b> in Settings or on the Manage page. Enable <b>Vitro (Beta)</b> and tap <b>Restart now</b>.</p></li>
         </ol>
       </section>
 

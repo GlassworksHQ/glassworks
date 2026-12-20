@@ -33,6 +33,7 @@ interface FrameSink {
 
     /** The camera stopped delivering (closed by another app, disconnected, an error). No frames follow. */
     fun lost(why: String)
+    fun lost(why: String, display: () -> String) = lost(why)
 }
 
 /** The camera, as presence sees it. The frame's implementation picks the camera and the size. */
@@ -71,6 +72,11 @@ class CameraPresence(
 ) : PresenceSource {
     init { require(fps > 0f) { "fps must be positive" } }
 
+    // Keep the log diagnostic and its panel wording together, even across a language change.
+    private class Issue(val why: String, val display: () -> String)
+    @Volatile private var issue: Issue? = null
+    internal fun detail(why: String): String = issue?.takeIf { it.why == why }?.display?.invoke() ?: why
+
     // One lock for the sessions and the detector. Readings are posted while it is held, so they reach
     // the main thread in the order the state changed. The detector is cheap (a 48x27 grid).
     private val lock = Any()
@@ -87,7 +93,8 @@ class CameraPresence(
         val h = try {
             camera.open(fps, s)
         } catch (e: Exception) {
-            s.fail("couldn't open the camera: ${e.javaClass.simpleName}")
+            val reason = e.javaClass.simpleName
+            s.fail("couldn't open the camera: $reason") { cameraText("camera.problem.open", "reason" to reason) }
             return
         }
         s.attach(h)
@@ -159,22 +166,28 @@ class CameraPresence(
             watch()
         }
 
-        override fun lost(why: String) = fail("the camera stopped: $why")
-
-        /** Far, and why, once until a frame is seen again. */
-        fun fail(why: String) = synchronized(lock) {
-            if (closed) return
-            failLocked(why)
+        override fun lost(why: String) = lost(why) { why }
+        override fun lost(why: String, display: () -> String) = fail("the camera stopped: $why") {
+            cameraText("camera.problem.stopped", "reason" to display())
         }
 
-        private fun failLocked(why: String) {
+        /** Far, and why, once until a frame is seen again. */
+        fun fail(why: String, display: () -> String) = synchronized(lock) {
+            if (closed) return
+            failLocked(Issue(why, display))
+        }
+
+        private fun failLocked(problem: Issue) {
             detector.reset()
             tellMotion()
             val first = !failing
             failing = true
             post {
                 if (!isOpen()) return@post
-                if (first) onProblem(why)
+                if (first) {
+                    issue = problem
+                    onProblem(problem.why)
+                }
                 onReading(false, -1f)
             }
         }
@@ -184,7 +197,7 @@ class CameraPresence(
             if (closed) return
             val now = clock()
             if (deadline.left(now) > 0) { watch(); return }
-            failLocked(deadline.why(now))
+            failLocked(Issue(deadline.why(now), deadline.detail(now)))
         }
 
         private fun isOpen() = synchronized(lock) { !closed }
@@ -218,7 +231,7 @@ class CameraPresence(
          */
         const val FIRST_FRAME_MS = 10_000L
 
-        const val NO_RANGE = "The camera has no range setting"
+        val NO_RANGE: String get() = cameraText("camera.range.none")
     }
 }
 
@@ -245,6 +258,13 @@ internal class FrameDeadline(
      * followed by silence is still caught [silentMs] after it, not when the grace would have run out.
      */
     fun nextCheck(now: Long) = minOf(left(now), silentMs)
+
+    /** Freeze the timing, but look up the message when the panel draws it. */
+    fun detail(now: Long): () -> String {
+        val seconds = (now - markMs) / 1000
+        return if (framed) ({ cameraText("camera.problem.silence", "seconds" to seconds) })
+        else ({ cameraText("camera.problem.first", "seconds" to seconds) })
+    }
 
     /** The silence, in words, for the log and Home Assistant. */
     fun why(now: Long): String {

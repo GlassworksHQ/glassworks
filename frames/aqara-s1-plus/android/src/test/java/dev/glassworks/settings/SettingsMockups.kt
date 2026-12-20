@@ -141,7 +141,7 @@ class SettingsMockups {
         Mockup.assertFits("sound", o)
         o.previewSection(CoreSettings.SECURITY)
         Mockup.assertFits("security", o)
-        o.previewSection(CoreSettings.LABS)
+        o.previewSection(CoreSettings.SECURITY)
         o.previewRestart()
         Mockup.assertFits("restart", o)
         o.previewSection("radio")
@@ -200,25 +200,21 @@ class SettingsMockups {
         shot("settings-20-diagnostics", menu(radioRunning = true), "diagnostics")
         // Notifications at their default, as on a panel that never touched the switch (on since 2026-11-20).
         shot("settings-21-notifications", menu(radioRunning = true), "notifications")
-        // Labs: experimental features, Vitro off (the default), then just turned on: the change waits for a restart.
-        shot("settings-22-labs", menu(radioRunning = true), CoreSettings.LABS)
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = true
-        shot("settings-22b-labs-vitro-restart", menu(radioRunning = true), CoreSettings.LABS) { it.previewRestart() }
+        shot("settings-22b-vitro-restart", menu(radioRunning = true), "dashboard") { it.previewRestart() }
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = false
-        // The app turned Vitro off after it crashed twice at start (VitroSentinel): Labs says why.
+        // The app turned Vitro off after it crashed twice at startup.
         KioskPrefs(RuntimeEnvironment.getApplication()).turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 0L)
-        shot("settings-22c-labs-vitro-turned-off", menu(radioRunning = true), CoreSettings.LABS)
+        shot("settings-22c-vitro-turned-off", menu(radioRunning = true), "dashboard")
         KioskPrefs(RuntimeEnvironment.getApplication()).run { vitroEnabled = true; vitroEnabled = false } // its record goes
         // Turned off after three crashes in Vitro, each within ten minutes of a start (a card's timer that throws).
         KioskPrefs(RuntimeEnvironment.getApplication()).turnVitroOffAfterLateCrashes("ClassCastException in WeatherCardView.showMetric", 0L)
-        shot("settings-22c2-labs-vitro-turned-off-late", menu(radioRunning = true), CoreSettings.LABS)
+        shot("settings-22c2-vitro-turned-off-late", menu(radioRunning = true), "dashboard")
         KioskPrefs(RuntimeEnvironment.getApplication()).run { vitroEnabled = true; vitroEnabled = false }
-        // Vitro draws the dashboard: Labs says how it draws the view on screen, its cards in browser views and why, and
-        // each view. The before is the same state without the rows (22d-before), as main draws it.
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = true
-        shot("settings-22d-labs-vitro-drawing-before", menu(radioRunning = true), CoreSettings.LABS)
-        shot("settings-22d-labs-vitro-drawing", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.LABS)
-        shot("settings-22e-labs-vitro-drawing-scrolled", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.LABS) { o ->
+        shot("settings-22d-vitro-enabled", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), "dashboard")
+        shot("settings-22d-vitro-drawing", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.VITRO_DETAILS)
+        shot("settings-22e-vitro-drawing-scrolled", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.VITRO_DETAILS) { o ->
             Mockup.layout(o)
             o.previewScrollTo(Mockup.label(o, "Cameras"), alignBottom = true)
         }

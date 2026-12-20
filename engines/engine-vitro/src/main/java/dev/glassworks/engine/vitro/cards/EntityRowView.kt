@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.needsElegantFace
 
 /**
  * A plain entities-card row, `hui-generic-entity-row` with a toggle or its state at the end, as one view: it draws the
@@ -61,9 +62,7 @@ internal class EntityRowView(
     private val stateAlignStart: Boolean = false,
     private val badgeInsetAu: Int = SpecialRows.badgeIconInsetAu(paint, ctx.dp),
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
-    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density) {
-        dev.glassworks.engine.vitro.ui.pageRtl(this)
-    }
+    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density)
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
     private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
@@ -141,8 +140,8 @@ internal class EntityRowView(
     internal val nameSqueezed: Boolean get() = squeezed
 
     /**
-     * A text the row draws: its words, its layout, where the layout sits in the row, px, and the box it's clipped to from
-     * there, [clipWidth] x [clipHeight] ([RowText.draw]) (tests, the parity harness).
+     * A text the row draws: its words, its layout, where the layout sits in the row, px, and the clip used by
+     * [drawRowLine] or [RowText.drawLines] (tests, the parity harness).
      */
     internal class DrawnText(
         val text: CharSequence, val layout: Layout, val left: Int, val top: Int, val paint: TextPaint,
@@ -159,6 +158,7 @@ internal class EntityRowView(
         val exact: ExactTextClip? = null,
         /** Where the clip starts, px: [left], but for a name squeezed right to left, clipped left of its layout's start. */
         val clipLeft: Int = left,
+        val clipTop: Int = top,
     )
 
     /** The name and the state as drawn, once laid out. */
@@ -166,13 +166,15 @@ internal class EntityRowView(
         if (placedFor != width) place(width)
         return listOfNotNull(
             name.laidOut()?.let {
-                DrawnText(name.text, it, nameOrigin, nameTop, it.paint, nameShown, nameHeight,
+                val full = it.usesRowClip
+                DrawnText(name.text, it, nameOrigin, nameTop, it.paint, nameShown, if (full) height else nameHeight,
                     exact = if (squeezed && nameClipLeft == nameLeft) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null,
-                    clipLeft = nameClipLeft)
+                    clipLeft = nameClipLeft, clipTop = if (full) 0 else nameTop)
             },
             if (!showingSwitch) state?.laidOut()?.let { l ->
                 val shift = if (stateWraps) state.lineShift(stateLinePx()) else { _: Int -> 0f }
-                DrawnText(state.text, l, endLeft, endTop, l.paint, endWidth, endHeight, shift)
+                val full = !stateWraps && l.usesRowClip
+                DrawnText(state.text, l, endLeft, endTop, l.paint, endWidth, if (full) height else endHeight, shift, clipTop = if (full) 0 else endTop)
             } else null,
         )
     }
@@ -476,9 +478,9 @@ internal class EntityRowView(
         iconTop = (h - iconSize) / 2
         pictureTop = iconTop - (minRowHeight - iconSize) / 2
         nameHeight = minOf(name.height(dir), textCap)
-        nameTop = (h - nameHeight) / 2
+        nameTop = name.centeredTop(h, nameHeight, dir)
         endHeight = if (showingSwitch) switch!!.measuredHeight else minOf(endHeight(), textCap)
-        endTop = (h - endHeight) / 2
+        endTop = if (showingSwitch || stateWraps || state == null) (h - endHeight) / 2 else state.centeredTop(h, endHeight, stateDir())
         exactAu?.let { e ->
             // In a card's column: the name and a one-line state on the baseline Gecko snaps from the row's unrounded
             // top ([placeAt]), as `EntityRowLayout` puts its TextViews.
@@ -501,8 +503,11 @@ internal class EntityRowView(
     override fun onDraw(canvas: Canvas) {
         if (placedFor != width) place(width)
         drawIcon(canvas)
-        name.draw(canvas, nameOrigin, nameTop, nameShown, nameHeight, nameClipLeft)
-        if (!showingSwitch) state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight) }
+        name.laidOut()?.drawRowLine(canvas, nameOrigin, nameTop, nameShown, nameHeight, height, nameClipLeft)
+        if (!showingSwitch) state?.let {
+            if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx())
+            else it.laidOut()?.drawRowLine(canvas, endLeft, endTop, endWidth, endHeight, height)
+        }
     }
 
     /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box, or the 40 px entity picture. */
@@ -525,9 +530,7 @@ internal class EntityRowView(
      * Android's own ellipsis ([NativeCut]) and laid out as one boring line of the kept characters and the "…".
      */
     private class RowText(
-        val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float = 1f,
-        /** Whether the page reads right to left: its names keep their logical cut ([RowTextCut.applies]). */
-        private val pageRtl: () -> Boolean = { false },
+        private val primary: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float = 1f,
     ) {
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
@@ -542,6 +545,10 @@ internal class EntityRowView(
                 BoringLayout.make(text, paint, width, alignment, m, false, null, 0, true)
         }
 
+        private var elegant: TextPaint? = null
+        private var primaryMetrics: Paint.FontMetricsInt? = null
+        var paint: TextPaint = primary
+            private set
         var text: CharSequence = ""
             private set
 
@@ -573,6 +580,13 @@ internal class EntityRowView(
         fun set(t: CharSequence): Boolean {
             if (TextUtils.equals(text, t)) return false
             text = t
+            // The base paint is shared across rows. Give only a run that needs different shaping its own copy.
+            paint = if (t.needsElegantFace()) {
+                (elegant ?: TextPaint().also { elegant = it }).apply {
+                    set(primary)
+                    isElegantTextHeight = true
+                }
+            } else primary
             relayoutText()
             desired = -1
             minContent = -1
@@ -587,6 +601,8 @@ internal class EntityRowView(
         /** The width [kept] was found for, or -1. */
         private var keptFor = -1
         private var kept = GeckoTextCut.WHOLE
+        private var prefixRtl: Boolean? = null
+        private var keptPrefix: String? = null
 
         /** [text]'s width in [paint], spans left out, once per text (NaN until asked). */
         private var plain = Float.NaN
@@ -612,7 +628,17 @@ internal class EntityRowView(
             if (keptFor == width) return kept
             kept = NativeCut.keep(text, paint, width.toFloat(), plainWidth())
             keptFor = width
+            prefixRtl = null
             return kept
+        }
+
+        /** The squeeze check and layout share the visual cut, including a bare clip (null). */
+        private fun visualPrefix(rtl: Boolean): String? {
+            if (prefixRtl != rtl) {
+                keptPrefix = RowTextCut.prefix(text, paint, keptFor, density, rtl)
+                prefixRtl = rtl
+            }
+            return keptPrefix
         }
 
         private fun relayoutText() {
@@ -687,6 +713,13 @@ internal class EntityRowView(
             return probe(dir).getLineTop(1)
         }
 
+        /** Center the primary line, leaving the full fallback layout available for drawing descenders. */
+        fun centeredTop(h: Int, box: Int, dir: TextDirectionHeuristic): Int {
+            if (paint === primary) return (h - box) / 2
+            val fm = primaryMetrics ?: primary.fontMetricsInt.also { primaryMetrics = it }
+            return (h - (fm.descent - fm.ascent)) / 2 - fm.ascent - baseline(dir)
+        }
+
         fun baseline(dir: TextDirectionHeuristic): Int {
             layout?.takeIf { laidDir === dir }?.let { return it.getLineBaseline(0) }
             boring(dir)?.let { return -it.ascent }
@@ -726,15 +759,17 @@ internal class EntityRowView(
         }
 
         /**
-         * The line cut [width] px wide ([cutKeep]), when it's left to right and boring: the whole text where it fits by
-         * its float width (Android's ceiled one may not), else the characters Android's ellipsis keeps and the "…", on one
-         * line that isn't ellipsized again. Null for Android's own layout: right to left, not boring, or no character
-         * kept (the row then draws the name [squeezes]).
+         * Lay out the visual cut or a simple left-to-right line once, without another Android ellipsis.
+         * Null leaves the layout to Android, including the unbounded line of a squeezed name.
          */
         private fun cutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
-            if (dir.isRtl(text, 0, text.length)) return null
             val keep = cutKeep(width)
-            if (RowTextCut.applies(text, keep, dir, pageRtl())) return RowTextCut.prefix(text, paint, width, density, keep)?.let { RowTextCut.layout(it, paint, width, alignment, dir) }
+            val rtl = RowTextCut.fromRight(dir)
+            if (RowTextCut.applies(text, keep, dir)) {
+                val prefix = visualPrefix(rtl) ?: return null
+                return RowTextCut.layout(prefix, paint, width, alignment, if (rtl) TextDirectionHeuristics.RTL else dir)
+            }
+            if (dir.isRtl(text, 0, text.length)) return null
             if (keep == GeckoTextCut.CLIP) return null
             if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) return RowTextCut.layout(text.subSequence(0, keep), paint, width, alignment, dir)
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
@@ -747,7 +782,8 @@ internal class EntityRowView(
         /** Whether the row clips its name bare ([squeezes]): no character fits before the "…" in [width] px ([RowTextCut]). */
         fun cutsBare(width: Int, dir: TextDirectionHeuristic): Boolean {
             val keep = cutKeep(width)
-            return if (RowTextCut.applies(text, keep, dir, pageRtl())) RowTextCut.prefix(text, paint, width, density, keep) == null else keep == GeckoTextCut.CLIP
+            val rtl = RowTextCut.fromRight(dir)
+            return if (RowTextCut.applies(text, keep, dir)) visualPrefix(rtl) == null else keep == GeckoTextCut.CLIP
         }
 
         /**
@@ -777,19 +813,6 @@ internal class EntityRowView(
             val l = layout ?: return { 0f }
             val extra = pitch - (l.getLineBottom(0) - l.getLineTop(0))
             return { i -> (i + 0.5f) * extra }
-        }
-
-        /**
-         * Draws the line at ([left], [top]), clipped to [width] x [height] from [clipLeft], as a TextView clips to itself;
-         * [clipLeft] is [left] but for a name squeezed right to left.
-         */
-        fun draw(canvas: Canvas, left: Int, top: Int, width: Int, height: Int, clipLeft: Int = left) {
-            val l = layout ?: return
-            canvas.save()
-            canvas.clipRect(clipLeft, top, clipLeft + width, top + height)
-            canvas.translate(left.toFloat(), top.toFloat())
-            l.draw(canvas)
-            canvas.restore()
         }
     }
 
@@ -854,21 +877,8 @@ internal class EntityRowView(
             val sp = ctx.scaledSp(14f)
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            isElegantTextHeight = false
             color = ctx.theme.primaryTextColor
         }
-    }
-}
-
-/** This builder with fallback line spacing where Android has it, as a TextView lays text out (API 28). */
-internal fun StaticLayout.Builder.withFallbackSpacing(): StaticLayout.Builder =
-    apply { if (Platform.hasFallbackLineSpacing) FallbackSpacingApi28.on(this) }
-
-/**
- * Android 9's fallback line spacing call, in a class of its own: Android 8's verifier can't find it, and one inline
- * would leave the method that makes it uncompiled there, so a row's text would be laid out in the interpreter (#3059).
- */
-private object FallbackSpacingApi28 {
-    fun on(builder: StaticLayout.Builder) {
-        builder.setUseLineSpacingFromFallbacks(true)
     }
 }

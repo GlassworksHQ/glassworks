@@ -88,8 +88,8 @@ class NotificationsHub {
     fun openList() { onOpenList?.invoke() }
 
     companion object {
-        const val TEST_TITLE = "Test notification"
-        const val TEST_MESSAGE = "This is how a notification from Home Assistant looks on this panel."
+        val TEST_TITLE: String get() = notificationText("notifications.testTitle")
+        val TEST_MESSAGE: String get() = notificationText("notifications.testMessage")
         /** Its button reports `test_ok`, so an automation can be tried with it too. */
         const val TEST_DATA = """{"tag":"glassworks_test","actions":[{"action":"test_ok","title":"OK"}]}"""
     }

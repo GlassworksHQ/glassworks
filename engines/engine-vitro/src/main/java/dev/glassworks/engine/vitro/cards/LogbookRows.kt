@@ -41,11 +41,6 @@ internal class LogbookRows(
     private val layout: Layout,
     /** `show-cause`: a list row's cause on a line of its own (the panel's), not a badge beside the time. */
     private val showCause: Boolean = false,
-    /**
-     * A list row reports its exact height and puts its lines on GeckoView's px from its exact top ([LogbookListLines]):
-     * the Activity panel's narrow list, which stacks its items from their exact tops (#3038).
-     */
-    private val exactListRows: Boolean = false,
 ) {
     /** HA's `EntryLayout`: `timeline` on a wide panel, `list` on a narrow one or a card, `inline` for a card's one entity. */
     enum class Layout { INLINE, LIST, TIMELINE }
@@ -118,7 +113,7 @@ internal class LogbookRows(
             row.line = line as? FractionalHeight
             body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
-            body.addView(listContent(e, value, detail, row.takeIf { exactListRows }, lastOfDay), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            body.addView(listContent(e, value, detail, row, lastOfDay), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         // In both layouts the trailing block can run past the chevron and into the row's 16 px end
         // padding. Only the card's scroller clips it (ha-logbook-entry.ts, .trailing).
@@ -138,9 +133,9 @@ internal class LogbookRows(
      * A list row (`_renderList`, `.entry.layout-list .content`): 8 px above and below, 4 px between its lines. The first,
      * its subject (500, cut short with an ellipsis) and its value (end-aligned, at most 60 %); the second, at 12 px in the
      * secondary color, its context (`entityDisplay`'s secondary, cut short) and, at its end, the cause's 20 px badge and
-     * the time chip. Then the 24 px chevron, 8 px on, in the middle. An [exact] row gets its lines ([LogbookRow.listLines]).
+     * the time chip. Then the 24 px chevron, 8 px on, in the middle. [row] stacks them via [LogbookRow.listLines].
      */
-    private fun listContent(e: LogbookEntry, value: String, detail: HaLogbook.NameDetail, exact: LogbookRow?, lastOfDay: Boolean): View {
+    private fun listContent(e: LogbookEntry, value: String, detail: HaLogbook.NameDetail, row: LogbookRow, lastOfDay: Boolean): View {
         val id = e.entityId
         val s = id?.let { ctx.store[it] }
         // `computeLogbookItem`: `entityDisplay` with the entity's state, else the row's own name; `_entityName` then
@@ -202,7 +197,7 @@ internal class LogbookRows(
             causeView?.let { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) }) }
         }
         val chevron = MdiIconView(ctx.context).apply { setIcon(nextChevron(this), ctx.theme.secondaryTextColor) }
-        exact?.listLines = LogbookListLines(subjectView, valueView, context, badge, time, causeView, chevron, border = !lastOfDay, ctx.theme.fontScale)
+        row.listLines = LogbookListLines(subjectView, valueView, context, badge, time, causeView, chevron, border = !lastOfDay, ctx.theme.fontScale)
         return MirrorLinearLayout(ctx.context).apply {
             clipChildren = false
             orientation = LinearLayout.HORIZONTAL

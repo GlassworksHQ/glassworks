@@ -17,6 +17,9 @@ import dev.glassworks.sendspin.SendspinPlayer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
+/** The music the panel plays itself, by name among the panel's players ([dev.glassworks.pane.PanelSignals]). */
+private const val MUSIC_PLAYER = "music"
+
 /**
  * The music pane (docs/sendspin.md): a Sendspin player for Music Assistant and an AirPlay receiver, each with
  * its own switch, while the pane's switch is on. Its id stays `sendspin` (#1493). [haBase] is the Home Assistant
@@ -196,11 +199,15 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         if (prefs.sendspin) player.start()
         if (prefs.airplay) airplay.start()
         hub.attach(nowPlaying)
+        hub.addListener(signalPlayers)
+        dev.glassworks.pane.PanelSignals.addPlayer(MUSIC_PLAYER, musicPlaying)
     }
 
     // client/goodbye's reason: the person turned the player off, or the panel is stopping.
     override fun stop() = onWork {
         running = false
+        dev.glassworks.pane.PanelSignals.removePlayer(MUSIC_PLAYER, musicPlaying)
+        hub.removeListener(signalPlayers)
         hub.detach(nowPlaying)
         synchronized(speaker) { lastPlayed.forget() }
         player.stop(if (prefs.enabled) "shutdown" else "user_request")
@@ -248,6 +255,22 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
             else -> now
         }
     }
+
+    /** What plays, for a shard (#2489): the music, without its cover or position. */
+    private val musicPlaying = dev.glassworks.pane.PanelSignals.Player {
+        val now = nowPlaying()
+        dev.glassworks.pane.PanelSignals.Playing(
+            when {
+                now.source == null -> dev.glassworks.pane.PanelSignals.Playing.State.IDLE
+                now.playing -> dev.glassworks.pane.PanelSignals.Playing.State.PLAYING
+                else -> dev.glassworks.pane.PanelSignals.Playing.State.PAUSED
+            },
+            now.title, now.artist, now.album,
+        )
+    }
+
+    /** What the halo hears, a shard hears too: only when one listens ([dev.glassworks.pane.PanelSignals.playerChanged]). */
+    private val signalPlayers: () -> Unit = { dev.glassworks.pane.PanelSignals.playerChanged() }
 
     /** Runs [block] on the pane's thread and waits for it, so start and stop keep their order with the switches'. */
     private fun onWork(block: () -> Unit) {

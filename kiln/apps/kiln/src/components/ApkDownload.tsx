@@ -1,4 +1,5 @@
 'use client';
+import { useKilnT } from '../i18n/kiln';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Installer } from '@glassworks/frames/catalog';
@@ -6,10 +7,10 @@ import { download, loadRelease, type Release } from '../device/onDevice/model';
 import s from './ApkDownload.module.css';
 
 const builds = [
-  { line: 'generic', abi: 'arm64-v8a', label: 'Android 8+ · 64-bit' },
-  { line: 'generic', abi: 'armeabi-v7a', label: 'Android 8+ · 32-bit' },
-  { line: 'legacy', abi: 'arm64-v8a', label: 'Android 6–7 · 64-bit' },
-  { line: 'legacy', abi: 'armeabi-v7a', label: 'Android 6–7 · 32-bit' },
+  { line: 'generic', abi: 'arm64-v8a', android: 'Android 8+', bits: 64 },
+  { line: 'generic', abi: 'armeabi-v7a', android: 'Android 8+', bits: 32 },
+  { line: 'legacy', abi: 'arm64-v8a', android: 'Android 6–7', bits: 64 },
+  { line: 'legacy', abi: 'armeabi-v7a', android: 'Android 6–7', bits: 32 },
 ] as const;
 
 export function ApkDownload({ lines, load = loadRelease, primary = true, detectHref }: {
@@ -18,6 +19,7 @@ export function ApkDownload({ lines, load = loadRelease, primary = true, detectH
   lines: NonNullable<Installer['onDevice']>['lines'];
   load?: (line: string) => Promise<Release>;
 }) {
+  const t = useKilnT();
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ line: string; release: Release }>();
@@ -34,24 +36,24 @@ export function ApkDownload({ lines, load = loadRelease, primary = true, detectH
   return (
     <div className={s.download}>
       <div className={s.title}>
-        <strong>Glassworks for Android</strong>
-        <span aria-live="polite">{file ? `v${file.version} · No USB needed` : !release ? 'Checking release…' :
-          release.state === 'error' ? 'Couldn’t load release' : 'Build unavailable'}</span>
-        {detectHref && <Link href={detectHref} className="link">Check this device →</Link>}
+        <strong>{t('apk.android')}</strong>
+        <span aria-live="polite">{file ? t('apk.version', { version: file.version }) : !release ? t('apk.checking') :
+          release.state === 'error' ? t('apk.failed') : t('apk.unavailable')}</span>
+        {detectHref && <Link href={detectHref} className="link">{t('apk.detect')}</Link>}
       </div>
-      <select aria-label="Android APK build" value={index} onChange={(e) => { setIndex(Number(e.target.value)); }}>
-        {builds.map((b, i) => <option value={i} key={b.label}>{b.label}</option>)}
+      <select aria-label={t('apk.select')} value={index} onChange={(e) => { setIndex(Number(e.target.value)); }}>
+        {builds.map((b, i) => <option value={i} key={b.line + b.abi}>{t('apk.build', { android: b.android, bits: b.bits })}</option>)}
       </select>
       {file ? (
         <a className={action} href={file.href} download={file.name}>
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
           </svg>
-          Download APK
+          {t('apk.download')}
         </a>
       ) : (
         <button type="button" className={action} disabled={!release} onClick={() => { setResult(undefined); setAttempt((v) => v + 1); }}>
-          {release ? 'Check again' : 'Download APK'}
+          {release ? t('apk.retry') : t('apk.download')}
         </button>
       )}
     </div>

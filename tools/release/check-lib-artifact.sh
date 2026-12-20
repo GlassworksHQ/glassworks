@@ -66,4 +66,21 @@ for id in "${extra_ids[@]+"${extra_ids[@]}"}"; do
   grep -qF "<name>$id</name>" <<<"$pom" || fail "the POM's licenses lack $id (extraLicenses)"
 done
 if grep -q '<email>' <<<"$pom"; then fail "the POM names an email: developers are the org only"; fi
-echo "$name $v: jar, sources, KDoc, POM and licence look right"
+
+# A Gradle plugin also ships a marker per plugin id, <id>:<id>.gradle.plugin, so `plugins { id("<id>") }` finds it
+# (shard-gradle-plugin: dev.glassworks.shard). Central checks its POM like any other, and it must point at this jar.
+markers=""
+if grep -q 'java-gradle-plugin' "$repo/libs/$name/build.gradle.kts"; then
+  for id in $(sed -n 's/^ *id = "\([a-z0-9.-]*\)"$/\1/p' "$repo/libs/$name/build.gradle.kts"); do
+    mpom="$m2/$(tr . / <<<"$id")/$id.gradle.plugin/$v/$id.gradle.plugin-$v.pom"
+    [ -f "$mpom" ] || fail "no plugin marker for $id at $mpom"
+    marker=$(cat "$mpom")
+    for want in "<groupId>$id</groupId>" "<artifactId>$id.gradle.plugin</artifactId>" '<description>' '<name>MIT</name>' \
+        '<url>https://github.com/GlassworksHQ</url>' '<connection>scm:git:' "<artifactId>$name</artifactId>"; do
+      grep -qF "$want" <<<"$marker" || fail "the $id plugin marker's POM lacks $want"
+    done
+    markers="$markers, the $id marker"
+  done
+  [ -n "$markers" ] || fail "a Gradle plugin with no plugin id found in libs/$name/build.gradle.kts"
+fi
+echo "$name $v: jar, sources, KDoc, POM and licence${markers} look right"

@@ -2,12 +2,15 @@ package dev.glassworks.s1.base
 
 import dev.glassworks.frame.Capability
 import android.content.SharedPreferences
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.IntentExtra
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+
+private val T = Catalog("wallbase")
 
 /** The wall base ([WallBasePane]) for the whole process: its on/off and adb extras (frames/aqara-s1-plus/research/bases.md). */
 class WallBaseDefinition(file: SharedPreferences) : PaneDefinition {
@@ -17,9 +20,9 @@ class WallBaseDefinition(file: SharedPreferences) : PaneDefinition {
     private val prefs = WallBasePrefs(file)
 
     override val switch = PaneSwitch(
-        file, WallBasePrefs.KEY_ENABLED, default = true, title = "Wall base", detail = "The S1's wired base",
-        objectId = "wall_base", icon = "mdi:light-switch", inSetup = true,
-        offNote = "The wall base is off. The panel closes its port, and the base's relays and buttons are unavailable in Home Assistant until you turn it on.",
+        file, WallBasePrefs.KEY_ENABLED, default = true, title = { T("wallbase.title") }, detail = { T("wallbase.detail") },
+        objectId = "wall_base", entityName = "Wall base", icon = "mdi:light-switch", inSetup = true,
+        offNote = { T("wallbase.off_note") },
     )
 
     /**
@@ -36,20 +39,20 @@ class WallBaseDefinition(file: SharedPreferences) : PaneDefinition {
         )
         val items = if (layout == null || !layout.attached) listOfNotNull(
             status,
-            SettingsItem.Native("wall-base-none", "What a wall base adds", twin = { WallBasePage.noBase() }) { host -> NoBaseView(host.context) },
+            SettingsItem.Native("wall-base-none", T("wallbase.none.native"), twin = { WallBasePage.noBase() }) { host -> NoBaseView(host.context) },
         ) else listOfNotNull(
             status,
             SettingsItem.Tiles(4) { p.tracker.current()?.takeIf { it.attached }?.let { l -> WallBasePage.strip(l, p.tracker.firmware(), p.tracker.protection(), p.tracker.power()) }.orEmpty() },
             // A view per base and pane: another base or a new device run makes its own.
             if (layout.kind == BaseKind.SWITCH && layout.channels.isNotEmpty()) {
-                SettingsItem.Native("wall-base-relays-${System.identityHashCode(p)}-${layout.channels}", "Relays and buttons",
+                SettingsItem.Native("wall-base-relays-${System.identityHashCode(p)}-${layout.channels}", WallBasePage.RELAYS,
                     twin = { WallBasePage.relays(layout.channels, { p.tracker.relay(it) }, p::lastPress, p::setRelay) }) { host -> RelaysView(host.context, p, layout.channels) }
             } else null,
         )
         // A mounted base's tiles and cards cover its entities, energy too: it stays hidden until #216 settles
         // its unit. Aqara's cloud (Block Aqara cloud and the daemon's state) is on the frame's Device page.
         val covers = if (layout == null || !layout.attached) emptySet() else BaseEntities.objectIds(layout).toSet()
-        return listOf(SettingsSection(id, "Wall base", items, covers = covers))
+        return listOf(SettingsSection(id, T("wallbase.title"), items, covers = covers))
     }
 
     override val extras = listOf(

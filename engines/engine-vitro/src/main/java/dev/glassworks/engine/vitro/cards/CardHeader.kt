@@ -116,13 +116,20 @@ internal class CardHeaderRow(
     fun titleLinesRemainder(linePx: Float): Float = if (title.height == 0) 0f else title.lineCount * linePx - title.height
 
     /**
-     * The link's top in the title's first line box, px. The chevron (`ha-icon-next`, an `ha-svg-icon`) is an inline box
+     * The link's top in the title, in device px. The chevron (`ha-icon-next`, an `ha-svg-icon`) is an inline box
      * with `vertical-align: middle` in the link's line, which is the title's: its middle sits half the font's x-height
      * above the baseline. For HA's 24 px Roboto in a 28.8 px line that's 4.3 px down, where centering the 24 px icon in
      * the line puts it at 2.4 px, a device pixel or two high.
      */
     private fun linkTopInLine(): Float {
-        val baseline = title.baseline.takeIf { it >= 0 } ?: return (firstLine - linkSize) / 2f
+        // The logbook centers the link's line among the title lines. Its SVG still sits on that
+        // line's x-height, so centering the bare icon puts it 4 px high at hdpi (#3122).
+        val baseline = if (centerLink) {
+            val paint = title.paint
+            val fm = paint.fontMetrics
+            val line = 1.2f * paint.textSize
+            (title.lineCount - 1) * line / 2f + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, paint.textSize, line)
+        } else title.baseline.takeIf { it >= 0 }?.toFloat() ?: return (firstLine - linkSize) / 2f
         val x = android.graphics.Path().also { title.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
         val bounds = android.graphics.RectF().also { @Suppress("DEPRECATION") x.computeBounds(it, true) }
         return baseline + bounds.top / 2f - linkSize / 2f
@@ -169,7 +176,7 @@ internal class CardHeaderRow(
         fun x(start: Int, width: Int) = if (rtl) w - start - width else start
         title.layout(x(paddingLeft, titleWidth), paddingTop, x(paddingLeft, titleWidth) + titleWidth, paddingTop + title.measuredHeight)
         val linkStart = if (linkInRow) w - paddingRight - linkSize else paddingLeft + titleWidth
-        val top = paddingTop + if (centerLink) (title.measuredHeight - linkSize) / 2 else Math.round(linkTopInLine())
+        val top = paddingTop + Math.round(linkTopInLine())
         link.layout(x(linkStart, linkSize), top, x(linkStart, linkSize) + linkSize, top + linkSize)
     }
 }

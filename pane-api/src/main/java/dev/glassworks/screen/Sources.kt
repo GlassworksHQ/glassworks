@@ -80,4 +80,12 @@ interface ScreenSettings {
      * on approach, so a screen Home Assistant turned off stays off (#601). The settings' wake switch shows this too.
      */
     val approachWakes: Boolean get() = screenMode == "presence" && wakeOnApproach
+
+    /**
+     * Whether the screen is off because someone turned it off (Home Assistant, an intent, the screen key), kept across
+     * the app's restarts: a shard's wake stays refused until something else wakes it (#2489). None kept by default.
+     */
+    var screenOffByRequest: Boolean
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") v) {}
 }

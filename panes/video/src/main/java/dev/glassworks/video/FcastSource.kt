@@ -48,7 +48,10 @@ class FcastSource(
         val announced: Boolean = true,
         val senders: Int = 0,
         val problem: String? = null,
-    )
+        val failedPort: Int? = null,
+    ) {
+        val displayProblem: String? get() = failedPort?.let { videoText("video.port", "port" to it) } ?: problem
+    }
 
     @Volatile var status = Status(false); private set
 
@@ -79,7 +82,7 @@ class FcastSource(
         } catch (e: Exception) { // IOException (the port is taken), or a SecurityException without the network permission
             Log.w(TAG, "FCast: the receiver didn't start", e)
             receiver.stop()
-            synchronized(lock) { if (run === r) { run = null; status = Status(false, problem = "couldn't open port $port") } }
+            synchronized(lock) { if (run === r) { run = null; status = Status(false, problem = "couldn't open port $port", failedPort = port) } }
             onChanged()
             return
         }

@@ -10,6 +10,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
 import android.util.Log
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.PlatformApi
 import dev.glassworks.update.SilentUpdates
@@ -25,6 +26,8 @@ import java.util.concurrent.TimeUnit
 import dev.glassworks.Glassworks
 import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.friendlyName
+
+private val T = Catalog("update")
 
 /**
  * App updates from GitHub Releases, shown and installed through Home Assistant's update entity
@@ -150,12 +153,12 @@ class UpdateManager(
     fun installFrame(done: (String?) -> Unit) {
         val f = frame
         val installer = frameInstaller
-        if (f == null || installer == null) return done(runtime.frame.frameRelease?.install ?: FrameUpdateModel.NOT_HERE)
-        if (f.busy || frameQueued.get()) return done(FrameUpdateModel.ALREADY)
+        if (f == null || installer == null) return done(runtime.frame.frameRelease?.install ?: FrameUpdateModel.NOT_HERE.shown)
+        if (f.busy || frameQueued.get()) return done(FrameUpdateModel.ALREADY.shown)
         // Refused here, not queued: the app update holds the update thread, and a frame install waiting behind it would
         // start on its own minutes later, or never (the app update restarts the app).
         if (appBusy()) return refused(f.begin(SystemClock.elapsedRealtime(), FrameInstaller.APP_BUSY), done)
-        if (!frameQueued.compareAndSet(false, true)) return done(FrameUpdateModel.ALREADY)
+        if (!frameQueued.compareAndSet(false, true)) return done(FrameUpdateModel.ALREADY.shown)
         val request = FrameRequest(done)
         frameRequests.add(request)
         val queued = !stopped && runCatching {
@@ -201,7 +204,7 @@ class UpdateManager(
 
     private fun refused(begin: FrameUpdateModel.Begin, done: (String?) -> Unit) {
         onChange()
-        done((begin as? FrameUpdateModel.Begin.Refused)?.reason)
+        done((begin as? FrameUpdateModel.Begin.Refused)?.why?.shown)
     }
 
     /** HA's update entity command (`UpdateCommand`: 1 install, 2 check). */
@@ -749,7 +752,8 @@ class UpdateManager(
         /** PackageInstaller where Android asks for a tap ([silentUpdates] says no, and why). */
         const val CONFIRM_NOTE = "Installing asks for confirmation on the screen."
         /** The app's card when its Install comes while a frame update installs. */
-        const val STOPPED = "The update service isn't running."
+        /** The answer to the Device page's Install while the service is stopped: the panel's words. */
+        val STOPPED: String get() = T("update.service.stopped")
         const val FRAME_BUSY = "Not installed: a frame update is installing. Try again once the panel has restarted."
         /** PackageInstaller where Android lets the app install without a tap, unless it asks after all. */
         const val NO_TAP_NOTE = "Installs without a tap, unless Android asks for one on the screen."

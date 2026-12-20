@@ -5,6 +5,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { exportAdbKey, loadOrCreateAdbKey, type ExportedAdbKey, type KeyStorage } from '@glassworks/adb';
 import { copy } from './copy';
+import { useKilnT } from '../i18n/kiln';
+import { rich } from '../i18n/rich';
 import s from './AdbKeyDialog.module.css';
 
 function saveBlob(name: string, blob: Blob) {
@@ -36,6 +38,7 @@ type View =
   | { kind: 'error'; message: string };
 
 function AdbKeySheet({ storage, download = saveBlob, copyText = copy }: AdbKeyControlProps) {
+  const t = useKilnT();
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [copied, setCopied] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -54,7 +57,7 @@ function AdbKeySheet({ storage, download = saveBlob, copyText = copy }: AdbKeyCo
     try {
       await loadOrCreateAdbKey(storage);
       const key = await exportAdbKey(storage);
-      setView(key ? { kind: 'ready', key } : { kind: 'error', message: 'Key was created but could not be read back.' });
+      setView(key ? { kind: 'ready', key } : { kind: 'error', message: t('adbKey.unreadable') });
     } catch (e: unknown) {
       setView({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -71,27 +74,23 @@ function AdbKeySheet({ storage, download = saveBlob, copyText = copy }: AdbKeyCo
 
   return (
     <>
-      <Dialog.Title asChild><h3>Browser ADB key</h3></Dialog.Title>
-      <Dialog.Description>
-        Kiln keeps one RSA key in this browser&apos;s storage so panels you set up trust this browser over ADB.
-      </Dialog.Description>
+      <Dialog.Title asChild><h3>{t('adbKey.title')}</h3></Dialog.Title>
+      <Dialog.Description>{t('adbKey.lede')}</Dialog.Description>
 
-      {view.kind === 'loading' && <p className="small">Reading key from this browser…</p>}
+      {view.kind === 'loading' && <p className="small">{t('adbKey.reading')}</p>}
 
       {view.kind === 'error' && (
-        <p className="small" role="alert">Couldn&apos;t read this browser&apos;s ADB key ({view.message}).</p>
+        <p className="small" role="alert">{t('adbKey.error', { message: view.message })}</p>
       )}
 
       {view.kind === 'empty' && (
         <>
-          <p className={s.warn}>
-            This browser hasn&apos;t created an ADB key yet. Kiln creates one automatically the first time you set up a panel, or you can create one now to save a copy.
-          </p>
+          <p className={s.warn}>{t('adbKey.empty')}</p>
           <div className={s.foot}>
             <button type="button" className="btn ember" disabled={creating} onClick={() => void onCreate()}>
-              {creating ? 'Creating…' : 'Create ADB key'}
+              {creating ? t('adbKey.creating') : t('adbKey.create')}
             </button>
-            <Dialog.Close className="link">Close</Dialog.Close>
+            <Dialog.Close className="link">{t('common.close')}</Dialog.Close>
           </div>
         </>
       )}
@@ -99,47 +98,45 @@ function AdbKeySheet({ storage, download = saveBlob, copyText = copy }: AdbKeyCo
       {view.kind === 'ready' && (
         <>
           <div className={s.section}>
-            <span className={s.sectionTitle}>Public key (adbkey.pub)</span>
+            <span className={s.sectionTitle}>{t('adbKey.public', { file: 'adbkey.pub' })}</span>
             <pre className={s.pubBox}>{view.key.publicKey}</pre>
             <div className={s.actions}>
               <button type="button" className="btn ghost sm" onClick={() => void onCopy(view.key.publicKey)}>
-                {copied ? 'Copied' : 'Copy public key'}
+                {copied ? t('adbKey.copied') : t('adbKey.copy')}
               </button>
               <button
                 type="button"
                 className="btn ghost sm"
                 onClick={() => { download('adbkey.pub', new Blob([`${view.key.publicKey}\n`], { type: 'text/plain' })); }}
               >
-                Download adbkey.pub
+                {t('adbKey.download', { file: 'adbkey.pub' })}
               </button>
             </div>
           </div>
 
           <div className={s.section}>
-            <span className={s.sectionTitle}>Private key (adbkey)</span>
-            <p className={s.warn}>
-              Keep <code>adbkey</code> private. Anyone with this file can connect over ADB to panels that trust this browser. Store it securely and never include it in a support report.
-            </p>
+            <span className={s.sectionTitle}>{t('adbKey.private', { file: 'adbkey' })}</span>
+            <p className={s.warn}>{rich(t, 'adbKey.keepPrivate', { file: <code>adbkey</code> })}</p>
             <div className={s.actions}>
               <button
                 type="button"
                 className="btn ghost sm"
                 onClick={() => { download('adbkey', new Blob([view.key.privateKeyPem], { type: 'application/x-pem-file' })); }}
               >
-                Download adbkey
+                {t('adbKey.download', { file: 'adbkey' })}
               </button>
             </div>
           </div>
 
           <div className={s.foot}>
-            <Dialog.Close className="btn ghost sm">Close</Dialog.Close>
+            <Dialog.Close className="btn ghost sm">{t('common.close')}</Dialog.Close>
           </div>
         </>
       )}
 
       {(view.kind === 'loading' || view.kind === 'error') && (
         <div className={s.foot}>
-          <Dialog.Close className="btn ghost sm">Close</Dialog.Close>
+          <Dialog.Close className="btn ghost sm">{t('common.close')}</Dialog.Close>
         </div>
       )}
     </>
@@ -148,10 +145,11 @@ function AdbKeySheet({ storage, download = saveBlob, copyText = copy }: AdbKeyCo
 
 /** Quiet "ADB key" link and the dialog it opens to copy or download this browser's `adbkey.pub` and `adbkey`. */
 export function AdbKeyControl(props: AdbKeyControlProps) {
+  const t = useKilnT();
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger className={`link ${s.trigger}`}><KeyGlyph />ADB key</Dialog.Trigger>
+      <Dialog.Trigger className={`link ${s.trigger}`}><KeyGlyph />{t('adbKey.link')}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className="sheet report">

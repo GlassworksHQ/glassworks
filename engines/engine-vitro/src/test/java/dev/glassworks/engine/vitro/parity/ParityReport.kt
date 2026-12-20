@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.graphics.Bitmap
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.text.InputType
@@ -281,7 +282,11 @@ object ParityCompare {
             for (k in idx until minOf(idx + len, c.size)) c[k] = true
         }
         val references = ref.texts
-        val needles = references.map { it.text.replace(Regex("[\\s\\u00A0]+"), " ").trim() }
+        // A bidi control in HA's text (a Hebrew number format's mark before a negative number) isn't what either engine
+        // draws: left out of HA's text as the reader leaves it out of Vitro's ([VitroRender.texts]).
+        val needles = references.map { r ->
+            r.text.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
+        }
         val copies = repeatedCopies(render, haSlots, references, needles, vitroTexts)
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
@@ -344,7 +349,11 @@ object ParityCompare {
             } else null
             // #2589: on every text HA doesn't cut across (an elided match gets here only where HA clamps it as well).
             val clipTo = render.slotViews.getOrNull(t.slot)
-            val wrap = if (haCut) null else wrapCheck(ref, references, t, vt, idx, needle, render.density) { line -> lineShows(render, vt, line, slotAt, clipTo) }
+            // #3013: a one-line text HA cuts across is compared where an ellipsis cuts it, on both sides, as a clamp's last
+            // line is: HA cutting a name at "Living Room Tem…" and Vitro at "Living Ro…" passed while only noted.
+            val wrap = if (!haCut) wrapCheck(ref, references, t, vt, idx, needle, render.density) { line -> lineShows(render, vt, line, slotAt, clipTo) }
+                else if (t.breaks == null && t.shown == null && ref.textRev >= ParityReference.TEXT_REV_ONE_LINE_CUT) ellipsisDiff(vt, idx, needle, 1, t.cut)
+                else null
             // HA's box is its whole text's. Where Vitro elides a clamp HA makes too, its range ends at the clamp: HA's
             // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
             // counts them (#2987).

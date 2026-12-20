@@ -61,7 +61,10 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color`. */
     TIMELINE_THEME_COLORS(2026, 12),
 
-    /** A cover without a position keeps its open button; doors and gates get door and gate icons; an awning opens down. */
+    /**
+     * Covers without a position keep their open button. Doors and gates get distinct icons, awnings open down,
+     * and cover row buttons honor the entity's custom tilt endpoints.
+     */
     COVER_BUTTONS(2026, 12),
 
     /** `--state-cover-active-color` is blue; before, purple. */

@@ -4,7 +4,7 @@ description: >-
   Audit and rewrite a Home Assistant Lovelace dashboard (including full-screen
   custom JS panel cards, HACS cards, and complex card-mod layouts) into a
   Vitro-native YAML dashboard and theme, aiming for no card that needs GeckoView.
-  Vitro is an experimental Labs engine, so verify the result on the panel. Use when the user asks to convert, migrate, or rebuild a dashboard to
+  Vitro is in beta, so verify the result on the panel. Use when the user asks to convert, migrate, or rebuild a dashboard to
   be Vitro-native, remove GeckoView triggers, or reduce panel RAM usage while
   keeping the same look and layout.
 ---
@@ -26,7 +26,7 @@ A built-in card Vitro draws natively never goes to an island, because the island
 
 So before rewriting a dashboard the user never customized, check it on the panel first (step 5): it may already have no Tier 3 views. The auditor and the site checker can't see generated cards. They refuse a dashboard-level `strategy:`, and they report a view-level `strategy:` as `TIER 3 [HA FRONTEND]`, also for `original-states`, which the engine generates. Only the panel's report is right for these.
 
-Use this workflow to rewrite an existing dashboard into a **Vitro-native** dashboard and theme that keeps the same visual layout, aesthetic, entities, and actions, with the goal of **zero Tier 3 triggers**. Vitro is an experimental engine (Settings → Labs), and the auditor and the site checker follow its routing rules but can't promise how a given panel draws: a clean audit means the dashboard should stay native, and the panel check in step 5 is what confirms it.
+Use this workflow to rewrite an existing dashboard into a **Vitro-native** dashboard and theme that keeps the same visual layout, aesthetic, entities, and actions, with the goal of **zero Tier 3 triggers**. Vitro is in beta, and the auditor and the site checker follow its routing rules but can't promise how a given panel draws: a clean audit means the dashboard should stay native, and the panel check in step 5 is what confirms it.
 
 Sometimes those goals conflict. A custom JS panel can do something no native card does (a drawn animation, its own interactions, a layout no grid reproduces). When no supported card can faithfully replace part of it, say so to the user: name what would be lost and let them choose between dropping that behavior and keeping that one card as a Tier 3 island. Don't remove the island silently and don't claim the rewrite is faithful.
 
@@ -44,7 +44,7 @@ python3 .agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py p
 
 The auditor routes cards the way the engine does and prints every view with its counts, each `TIER 3 [GECKOVIEW]` card and `TIER 3 [HA FRONTEND]` view with the reason, and a `WARN` line for each card-mod part Vitro leaves out. It exits `0` only when it finds **zero Tier 3 triggers**.
 
-Its card-mod check is coarse: it flags selectors that reach inside a card, pseudo-elements, keyframes and unknown sheet paths, but not each CSS property. For the property-level verdict, paste the dashboard into the site's checker at <https://www.glassworks.dev/blueprints#vitro-check> (it runs in the browser and uses the engine's full rules), or read the panel's own report. With Vitro on, **Settings → Labs** on the panel (or **Labs** on its Manage page) shows who draws the view on screen and each view's verdict (**Native**, a count of browser views, or **Home Assistant's frontend**) with the reason, and logcat's `Glassworks.Vitro` tag logs one `Island <where>: <why>` line per fallback.
+Its card-mod check is coarse: it flags selectors that reach inside a card, pseudo-elements, keyframes and unknown sheet paths, but not each CSS property. For the property-level verdict, paste the dashboard into the site's checker at <https://www.glassworks.dev/blueprints#vitro-check> (it runs in the browser and uses the engine's full rules), or read the panel's own report. With Vitro on, **Settings → Home Assistant & dashboard → Vitro details** on the panel (or **Vitro details** on its Manage page) shows who draws the view on screen and each view's verdict (**Native**, a count of browser views, or **Home Assistant's frontend**) with the reason, and logcat's `Glassworks.Vitro` tag logs one `Island <where>: <why>` line per fallback.
 
 ### 2. Inspect any custom JS cards being replaced
 
@@ -85,7 +85,7 @@ Confirm:
 
 ### 5. Visually verify
 
-If a device or emulator is available, open the rewritten dashboard in Glassworks with Vitro enabled and check it. Turn Vitro on under `Settings → Labs → Vitro renderer` (on the panel or on its Manage page) and tap **Restart now**, or start the app with the developer extra `--ez vitro true`, which restarts it at once. Then check:
+If a device or emulator is available, open the rewritten dashboard in Glassworks with Vitro enabled and check it. Turn Vitro on under `Settings → Home Assistant & dashboard → Vitro (Beta)` (on the panel or on its Manage page) and tap **Restart now**, or start the app with the developer extra `--ez vitro true`, which restarts it at once. Then check:
 - Visual parity against the original dashboard at the target frame's real aspect ratio (portrait for mirrors, 2:1 `1440×720` for S1 Plus, 16:10 for docked tablets).
-- **Settings → Labs** says **Native** for every view (or the Manage page's **Engine** tile says **All native** for the view on screen). Labs lists subviews and views hidden from the panel's user only while they're on screen, so open each of those too.
+- **Settings → Home Assistant & dashboard → Vitro details** says **Native** for every view (or the Manage page's **Engine** tile says **All native** for the view on screen). Vitro details lists subviews and views hidden from the panel's user only while they're on screen, so open each of those too.
 - `adb shell ps -A | grep -E 'sh\.edm\.s1kiosk|dev\.glassworks\.(generic_android|shelly_xl)'` (the S1 app's id, the generic app's, which its legacy build extends with `.legacy`, or the Shelly Wall Display XL app's) shows the app's main process first; then read the rest: **no GeckoView content process (`:sandboxed_tab…`, or `:tab<n>` on the legacy build) and no `:gpu` process** may be running. On Android 6 and 7, use plain `ps`.

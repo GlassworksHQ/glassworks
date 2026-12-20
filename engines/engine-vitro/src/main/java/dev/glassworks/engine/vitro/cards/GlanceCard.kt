@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -13,6 +15,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -21,6 +24,7 @@ import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.haWarningColor
@@ -40,8 +44,22 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
+private const val GRID_BOTTOM_CSS = 4f
+private const val TITLE_SIZE_CSS = 24f
+private const val TITLE_TOP_CSS = 20f
+private const val TITLE_LINE_HEIGHT = 1.2f
+
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
-class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
+    private val grid: GlanceGrid
+    private val titleText = config.title
+    private val header: TextView?
+    private val titleBaselineAu: Int
+    private var wrappedOffsetAu = 0
+
+    override val exactHeightPx: Float
+        get() = paddingTop + grid.rowsEnd + GRID_BOTTOM_CSS * ctx.dp + paddingBottom
+
     /**
      * hui-glance-card (frontend 20261028.5): ha-card's `.card-header` (20 / 16 / 24 px padding, a 24 px title on
      * 28.8 px lines that wraps, as a block does), then items in a `0 16px 4px` box (16 px on top without a header),
@@ -50,32 +68,36 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
      */
     init {
         val root = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        val title = config.title
         // A word of the title wider than the card stays whole and runs past the title's box ([CssBlockText]).
-        val header = title?.let {
-            cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+        header = titleText?.let {
+            cssBlockText(ctx, TITLE_SIZE_CSS, ctx.theme.primaryTextColor).apply {
                 text = it
                 setCssLetterSpacing(-0.012f)
-                setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-                lineBox(ctx, this, 24f, 1.2f)
-                // GeckoView draws Arabic in Android's elegant Noto Naskh Arabic, whose glyphs sit lower on the baseline
-                // than the compact "UI" face a TextView picks: an Arabic title drew 6 device px high (#3096). Latin and
-                // Hebrew have one face each, and the line's metrics (Roboto's) don't change.
-                isElegantTextHeight = true
+                setPadding(ctx.px(16f), ctx.px(TITLE_TOP_CSS), ctx.px(16f), ctx.px(24f))
+                lineBox(ctx, this, TITLE_SIZE_CSS, TITLE_LINE_HEIGHT, gecko = true)
             }
         }
-        if (header != null) root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (header != null) {
+            val line = GeckoSnap.au(header.textSize * TITLE_LINE_HEIGHT, ctx.dp)
+            titleBaselineAu = GeckoSnap.baselineInLine(header.paint, line, ctx.dp)
+            root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            titleBaselineAu = 0
+        }
         val showName = config.raw.optBoolean("show_name", true)
         val showState = config.raw.optBoolean("show_state", true)
         val showIcon = config.raw.optBoolean("show_icon", true)
         // Where the grid starts in the browser, device px under the card's content top: under the header's exact
         // height (its lines are 28.8 px, scaled by the theme's font scale as [lineBox] scales them), or under the 16 px
         // `.no-header` padding.
-        val grid = GlanceGrid(ctx, showName, showIcon, showState) {
-            if (header != null) (20f + 24f + 28.8f * ctx.theme.fontScale * header.lineCount.coerceAtLeast(1)) * ctx.dp else 16f * ctx.dp
+        grid = GlanceGrid(ctx, showName, showIcon, showState) {
+            if (header == null) 16f * ctx.dp else {
+                val line = TITLE_SIZE_CSS * TITLE_LINE_HEIGHT * ctx.theme.fontScale
+                (TITLE_TOP_CSS + 24f + line * header.lineCount.coerceAtLeast(1)) * ctx.dp
+            }
         }.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(4f))
+            setPadding(ctx.px(16f), if (header == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(GRID_BOTTOM_CSS))
             // An item narrower than its 24 px icon (two columns of a 150 px stack, #2206) lets the icon out on both
             // sides, centered, as `.entity` (no overflow of its own) does in HA: into the next item and the padding.
             clipChildren = false
@@ -87,7 +109,6 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val cardColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         val entities = config.entities().filter { it.isEntity }
         val cols = config.raw.optInt("columns", minOf(entities.size.coerceAtLeast(1), 5)).coerceIn(1, 6)
-        val line = (22.4f * ctx.dp).roundToInt()
 
         entities.chunked(cols).forEach { chunk ->
             // `.entities` is a flex row: from the right in a right-to-left page (#3104).
@@ -112,6 +133,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val icon = MdiIconView(ctx.context)
                 val name = GlanceLine(ctx)
                 val state = GlanceLine(ctx)
+                val line = name.lineHeightPx.roundToInt()
                 if (showName) cell.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, line))
                 if (showIcon) cell.addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
                     topMargin = ctx.px(16f); bottomMargin = ctx.px(16f)
@@ -192,6 +214,40 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         }
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        val title = header ?: return
+        val dp = ctx.dp
+        val start = GeckoSnap.au(ExactOrigin.ofY(this) + TITLE_TOP_CSS * dp, dp)
+        if (title.lineCount == 1) {
+            title.baselineAt(GeckoSnap.snap(start + titleBaselineAu, dp))
+        } else {
+            snapWrappedTitle(title, start - title.paddingTop * GeckoSnap.perPx(dp))
+        }
+    }
+
+    /**
+     * A stack can put the title 0.2 px below its view's padding. Then the first baseline stays
+     * at 65 and the next snaps to 109. Keep the fraction in the span so each line rounds once.
+     */
+    private fun snapWrappedTitle(title: TextView, offsetAu: Int) {
+        if (wrappedOffsetAu == offsetAu) return
+        wrappedOffsetAu = offsetAu
+        val per = GeckoSnap.perPx(ctx.dp).toFloat()
+        val first = (titleBaselineAu + offsetAu) / per
+        val line = GeckoSnap.au(title.textSize * TITLE_LINE_HEIGHT, ctx.dp) / per
+        val run = CssLineBoxSpan.Run(0, 0, first, line - first)
+        val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = first)
+        // Start from the original title. CssBlockText may have inserted breaks or direction marks.
+        title.text = SpannableString(titleText).apply {
+            setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        }
+        // setText can discard the layout. Refit it at the offered width, even when a long word
+        // made the previous view wider than its parent.
+        fun fixed(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        title.measure(fixed((title.parent as View).width), fixed(title.height))
+    }
 }
 
 /**
@@ -208,13 +264,18 @@ internal class GlanceGrid(
     private val start: () -> Float,
 ) : LinearLayout(ctx.context) {
     /** One item: its layout params in its row, and the views it shows. A [warned] item lays itself out. */
-    class Cell(val lp: LinearLayout.LayoutParams, val name: View?, val icon: View?, val state: View?) {
+    class Cell(val lp: LinearLayout.LayoutParams, val name: GlanceLine?, val icon: View?, val state: GlanceLine?) {
         var warned = false
+        var nameTop = 0f
+        var iconTop = 0f
+        var stateTop = 0f
         /** The item's share of its row (`calc(100% / columns)`), which [lp] gives up while a warning in the row sets exact widths. */
         val weight = lp.weight
     }
 
     val cells = ArrayList<Cell>()
+    var rowsEnd = Float.NaN
+        private set
 
     /** How many measures have shared the row into [columns] (a test proves a relayout ran them, #2933 review). */
     internal var columnPasses = 0
@@ -242,10 +303,13 @@ internal class GlanceGrid(
      * at the box's right; a LinearLayout's whole-px columns put the box up to half a px off (census w150: 887.25 where
      * Vitro's view starts at 887). Each text gets the box's width ([GeckoCutText.exactBox], which cuts it), how far its
      * exact left is from where it's laid out ([GeckoCutText.textOriginPx]) and the exact right to clip at. Layout only:
-     * the draw moves and clips the line; no allocation, no measuring.
+     * the draw moves and clips the line without remeasuring it.
      */
     private fun alignText() {
         val card = rowGeometry() ?: return
+        val dp = ctx.dp
+        val fraction = ExactOrigin.ofY(card)
+        var above = Int.MIN_VALUE
         for (c in cells) {
             if (c.warned) continue
             val line = c.name ?: c.icon ?: c.state ?: continue
@@ -257,6 +321,12 @@ internal class GlanceGrid(
             val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
             place(c.name, card, cardOrigin + boxLeft, box)
             place(c.state, card, cardOrigin + boxLeft, box)
+            // Snap each baseline from its own exact top. The name and state share a face and size.
+            val text = c.name ?: c.state ?: continue
+            if (above == Int.MIN_VALUE) above = GeckoSnap.baselineInLine(text.paint, GeckoSnap.lineAu(text.paint, dp), dp)
+            val origin = card.paddingTop - GeckoSnap.topIn(cell, card)
+            c.name?.baselineAt(origin + GeckoSnap.snap(GeckoSnap.au(fraction + c.nameTop, dp) + above, dp))
+            c.state?.baselineAt(origin + GeckoSnap.snap(GeckoSnap.au(fraction + c.stateTop, dp) + above, dp))
         }
     }
 
@@ -332,7 +402,9 @@ internal class GlanceGrid(
      */
     private fun snapIcons() {
         val card = rowGeometry() ?: return
-        val icon24 = 24f * ctx.dp
+        val dp = ctx.dp
+        val icon24 = 24f * dp
+        val fraction = ExactOrigin.ofY(card)
         for (c in cells) {
             val icon = c.icon ?: continue
             if (c.warned) continue
@@ -346,8 +418,11 @@ internal class GlanceGrid(
                 laidOut += v.left
                 v = v.parent as? View ?: break
             }
-            val delta = ExactOrigin.snap(cardOrigin, exact.toDouble()) - laidOut
-            if (delta != 0) icon.layout(icon.left + delta, icon.top, icon.right + delta, icon.bottom)
+            val dx = ExactOrigin.snap(cardOrigin, exact.toDouble()) - laidOut
+            // Use the same app-unit grid as the baselines, even where a device px is 44 app units (220 dpi).
+            val top = GeckoSnap.snap(GeckoSnap.au(fraction + c.iconTop, dp), dp)
+            val dy = card.paddingTop + top - GeckoSnap.topIn(icon, card)
+            if (dx != 0 || dy != 0) icon.layout(icon.left + dx, icon.top + dy, icon.right + dx, icon.bottom + dy)
         }
     }
 
@@ -387,8 +462,8 @@ internal class GlanceGrid(
                 }
                 // Once laid out, a text's box comes from the card's exact width ([alignText]): set here again at each
                 // measure, it would go back and forth with the layout's and ask for a layout every pass (#2933 review).
-                (c.name as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
-                (c.state as? GeckoCutText)?.let { if (!it.clipAtExactBox) it.exactBox = box }
+                c.name?.let { if (!it.clipAtExactBox) it.exactBox = box }
+                c.state?.let { if (!it.clipAtExactBox) it.exactBox = box }
                 if (exact) {
                     c.lp.width = (Math.round(to) - Math.round(from) - c.lp.leftMargin - c.lp.rightMargin).coerceAtLeast(0)
                     c.lp.weight = 0f
@@ -402,7 +477,8 @@ internal class GlanceGrid(
 
     private fun place() {
         val dp = ctx.dp
-        val line = 22.4f * dp
+        val first = cells.firstOrNull()
+        val line = (first?.name ?: first?.state)?.lineHeightPx ?: 0f
         var y = start()
         for (r in 0 until childCount) {
             val row = getChildAt(r) as? ViewGroup ?: continue
@@ -446,12 +522,16 @@ internal class GlanceGrid(
                     it.height = px(iconEnd) - px(iconTop)
                     it.bottomMargin = px(badgeEnd) - px(iconEnd)
                 }
+                c.nameTop = y
+                c.iconTop = iconTop
+                c.stateTop = badgeEnd
                 (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(stateEnd) - px(badgeEnd)
                 c.lp.bottomMargin = px(end) - px(stateEnd)
             }
             // A row of warnings only: each 8 px all round its name, its 24 px icon and its entity id, no margin.
             y = y + rowHeight
         }
+        rowsEnd = y
     }
 }
 
@@ -484,6 +564,9 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         squeeze(false)
     }
 
+    // Reserve the same scaled line box used to compute the baseline, down to Gecko's app unit.
+    val lineHeightPx = GeckoSnap.lineAu(paint, ctx.dp).toFloat() / GeckoSnap.perPx(ctx.dp)
+
     private fun squeeze(on: Boolean) {
         squeezed = on
         ellipsize = if (on) null else TextUtils.TruncateAt.END
@@ -500,7 +583,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         val box = exactBox ?: (width - compoundPaddingLeft - compoundPaddingRight).toFloat()
         // Android's own cut ([NativeCut]) at that box: which characters stay may be a character or two off Gecko's.
         val keep = if (text.isEmpty() || box <= 0f) GeckoTextCut.WHOLE else keepAt(box)
-        val on = text.isNotEmpty() && (box <= 0f || layoutDirection != LAYOUT_DIRECTION_RTL && keep == GeckoTextCut.CLIP)
+        val on = text.isNotEmpty() && (box <= 0f || !pageRtl(this) && keep == GeckoTextCut.CLIP)
         val over = text.isNotEmpty() && box > 0f && keep != GeckoTextCut.WHOLE
         if (over != overflows) {
             overflows = over
