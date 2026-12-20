@@ -49,7 +49,8 @@ public data class CustomWord(
                     model = MicroModel(o.getString("id"), o.getString("phrase"), o.getString("sha256"), o.getDouble("cutoff").toFloat(), o.getInt("window")),
                     languages = languages,
                 // Only the id its phrase makes: it names the model file, so a damaged one can't point outside `custom/`.
-                ).takeIf { it.model.id == CustomWords.idFor(it.model.phrase) && it.model.window >= 1 }
+                // The bounds a manifest is held to: a damaged window would size the detector's buffer.
+                ).takeIf { it.model.id == CustomWords.idFor(it.model.phrase) && it.model.window in 1..CustomWords.MAX_WINDOW && it.model.cutoff > 0f && it.model.cutoff <= 1f }
             } catch (_: JSONException) {
                 null
             }
@@ -139,6 +140,30 @@ public data class CustomProblem(
     public val message: String,
 )
 
+/**
+ * One try's connection, so stopping the try lets go of it at once: while it connects, between redirects, and as it
+ * reads. The try gives it each connection as it opens one ([hold]).
+ */
+internal class Attempt {
+    private var stopped = false
+    private var release: (() -> Unit)? = null
+
+    /** Holds [next] as the connection to let go of. If the try is stopped already, lets go of it now and ends the try. */
+    fun hold(next: () -> Unit) {
+        val now = synchronized(this) { release = next; stopped }
+        if (now) {
+            next()
+            throw CancellationException()
+        }
+    }
+
+    /** Stops the try: lets go of the connection it holds, and of any it opens from now on. */
+    fun stop() {
+        val r = synchronized(this) { stopped = true; release }
+        r?.invoke()
+    }
+}
+
 /** The values of a manifest that [CustomWords] uses, with the model's address. */
 internal class ParsedManifest(val model: URL, val phrase: String, val cutoff: Float, val window: Int, val languages: List<String>) {
     companion object
@@ -175,11 +200,11 @@ internal class Fetch(val stream: InputStream, val length: Long, val url: URL, pr
 public class CustomWords internal constructor(
     private val dir: File,
     private val prefs: SharedPreferences,
-    private val fetch: (URL) -> Fetch,
+    private val fetch: (URL, Attempt) -> Fetch,
     private val validate: (File, MicroModel) -> Unit,
 ) {
     /** The word's record in [prefs] and its model in [dir] (`custom/` in the models directory). */
-    public constructor(dir: File, prefs: SharedPreferences) : this(dir, prefs, { httpFetch(it) }, { file, model -> loadOnce(file, model) })
+    public constructor(dir: File, prefs: SharedPreferences) : this(dir, prefs, { url, attempt -> httpFetch(url, attempt) }, { file, model -> loadOnce(file, model) })
 
     /**
      * Called after a change: the progress moved, a try failed, or the word changed. `wordChanged`: the word is
@@ -191,7 +216,7 @@ public class CustomWords internal constructor(
     private val generation = AtomicInteger()
     @Volatile private var working: CustomProgress? = null
     @Volatile private var failed: CustomProblem? = null
-    private var open: Fetch? = null
+    private var attempt = Attempt()
     private var cachedJson: String? = null
     private var cachedWord: CustomWord? = null
     private var lastTick = 0L
@@ -223,14 +248,15 @@ public class CustomWords internal constructor(
     public fun add(address: String) {
         val text = address.trim()
         if (text.isEmpty()) return remove()
+        val next = Attempt()
         val (mine, stopped) = synchronized(lock) {
             failed = null
             working = CustomProgress(CustomProgress.Stage.Manifest, text, 0, null)
-            generation.incrementAndGet() to takeOpen()
+            generation.incrementAndGet() to attempt.also { attempt = next }
         }
-        stopped?.close()
+        stopped.stop()
         notifyChanged(false)
-        Thread({ run(mine, text) }, "custom-wake-word").apply { isDaemon = true; start() }
+        Thread({ run(mine, next, text) }, "custom-wake-word").apply { isDaemon = true; start() }
     }
 
     /** Removes the word and its model, and stops an add that is running. */
@@ -243,15 +269,13 @@ public class CustomWords internal constructor(
             prefs.edit().remove(KEY).apply()
             cachedJson = null
             cachedWord = null
-            w to takeOpen()
+            // Under the lock, as [commit] writes: an add of the same phrase can't have its new model deleted here.
+            if (w != null) modelFile(w).delete()
+            w to attempt.also { attempt = Attempt() }
         }
-        stopped?.close()
-        if (had != null) modelFile(had).delete()
+        stopped.stop()
         notifyChanged(had != null)
     }
-
-    /** The download that is open, to be closed outside the lock: closing it ends a read that is waiting. Under [lock]. */
-    private fun takeOpen(): Fetch? = open.also { open = null }
 
     private fun notifyChanged(wordChanged: Boolean) {
         try { onChanged?.invoke(wordChanged) } catch (e: Exception) { VoiceLog.w("custom wake word listener failed", e) }
@@ -262,15 +286,16 @@ public class CustomWords internal constructor(
 
     private fun ensureCurrent(mine: Int) { if (!current(mine)) throw CancellationException() }
 
-    private fun run(mine: Int, text: String) {
+    private fun run(mine: Int, a: Attempt, text: String) {
+        ModelFetcher.sweep(dir)
         val part = File(dir, "${UUID.randomUUID()}.part")
         var problem: CustomProblem? = null
         try {
             val manifestUrl = address(text)
-            val (manifestText, manifestAt) = readManifest(mine, manifestUrl)
+            val (manifestText, manifestAt) = readManifest(mine, a, manifestUrl)
             val manifest = ParsedManifest.of(manifestAt, manifestText)
             val id = idFor(manifest.phrase)
-            val sha = download(mine, text, manifest.model, part)
+            val sha = download(mine, a, text, manifest.model, part)
             update(mine, CustomProgress(CustomProgress.Stage.Checking, text, part.length(), part.length()), force = true)
             val model = MicroModel(id, manifest.phrase, sha, manifest.cutoff, manifest.window)
             try { validate(part, model) } catch (e: Throwable) {
@@ -310,20 +335,23 @@ public class CustomWords internal constructor(
         return url
     }
 
-    /** Opens [url] as this run's download, so an [add] or [remove] that stops the run closes it, and hands it to [read]. */
-    private fun <T> opened(mine: Int, url: URL, read: (Fetch) -> T): T {
-        val got = try { fetch(url) } catch (e: IOException) { throw e as? ModelDownloadException ?: ModelDownloadException(e.message ?: e.toString(), modelFailureOf(e), e) }
+    /**
+     * Opens [url] for this run's try [a], and hands it to [read]. An [add] or [remove] that stops the run lets go of the
+     * connection at once ([Attempt.stop]): while it connects, between redirects, and as it reads.
+     */
+    private fun <T> opened(mine: Int, a: Attempt, url: URL, read: (Fetch) -> T): T {
+        ensureCurrent(mine)
+        val got = try { fetch(url, a) } catch (e: IOException) { throw e as? ModelDownloadException ?: ModelDownloadException(e.message ?: e.toString(), modelFailureOf(e), e) }
         try {
-            synchronized(lock) { ensureCurrent(mine); open = got }
+            a.hold { got.close() }
             return read(got)
         } finally {
-            synchronized(lock) { if (open === got) open = null }
             got.close()
         }
     }
 
     /** The manifest's text, and the address it came from after any redirects. */
-    private fun readManifest(mine: Int, url: URL): Pair<String, URL> = opened(mine, url) { got ->
+    private fun readManifest(mine: Int, a: Attempt, url: URL): Pair<String, URL> = opened(mine, a, url) { got ->
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(8 * 1024)
         while (true) {
@@ -337,10 +365,10 @@ public class CustomWords internal constructor(
     }
 
     /** Downloads [model] into [part] with progress, and returns its SHA-256. */
-    private fun download(mine: Int, text: String, model: URL, part: File): String {
+    private fun download(mine: Int, a: Attempt, text: String, model: URL, part: File): String {
         if (!dir.isDirectory && !dir.mkdirs()) throw ModelDownloadException("cannot create $dir", ModelFailure.Storage)
         update(mine, CustomProgress(CustomProgress.Stage.Model, text, 0, null), force = true)
-        opened(mine, model) { got ->
+        opened(mine, a, model) { got ->
             val total = got.length.takeIf { it > 0 }
             if (total != null && total > ModelFetcher.MAX_BYTES) throw ModelDownloadException("${hostOf(model.toString())} sent a model larger than expected", ModelFailure.CheckFailed)
             update(mine, CustomProgress(CustomProgress.Stage.Model, text, 0, total), force = true)
@@ -390,22 +418,33 @@ public class CustomWords internal constructor(
             val aside = if (target.exists()) File(dir, "${UUID.randomUUID()}.old") else null
             if (aside != null && !target.renameTo(aside)) throw ModelDownloadException("cannot move ${target.name} aside", ModelFailure.Storage)
             if (!part.renameTo(target)) {
-                aside?.renameTo(target)
+                putBack(aside, target)
                 throw ModelDownloadException("cannot rename ${part.name}", ModelFailure.Storage)
             }
             if (!prefs.edit().putString(KEY, w.toJson()).commit()) {
-                target.delete()
-                aside?.renameTo(target)
+                if (!target.delete()) VoiceLog.w("Custom wake word: the new model couldn't be deleted after its record failed to save")
+                putBack(aside, target)
                 throw ModelDownloadException("cannot save the word", ModelFailure.Storage)
             }
-            aside?.delete()
+            if (aside != null && !aside.delete()) VoiceLog.w("Custom wake word: the replaced model ${aside.name} is left; the next add sweeps it")
             cachedJson = null
             cachedWord = null
             working = null
             failed = null
+            if (before != null && before.model.id != w.model.id) modelFile(before).delete()
         }
-        if (before != null && before.model.id != w.model.id) modelFile(before).delete()
         notifyChanged(before != w)
+    }
+
+    /**
+     * Puts the model moved [aside] back as [target], after a step of [commit] failed. If it can't be, the record still
+     * names the old model, whose file is now missing or another's: the engine refuses it (its hash, [VoiceEngine]) and
+     * says the model is missing, so nothing unchecked runs, and the log says what was left.
+     */
+    private fun putBack(aside: File?, target: File) {
+        if (aside == null || aside.renameTo(target)) return
+        VoiceLog.w("Custom wake word: the previous model couldn't be put back; it is ${aside.name}, and ${target.name} " +
+            (if (target.exists()) "is the new download" else "is missing") + ", so the engine won't load the word until it is added again")
     }
 
     /** Where it is saved, and how one is named. */
@@ -421,6 +460,9 @@ public class CustomWords internal constructor(
         }
 
         internal const val MAX_MANIFEST_BYTES = 64 * 1024
+
+        /** The largest `sliding_window_size` taken, in a manifest or a stored word. */
+        internal const val MAX_WINDOW = 50
 
         /** Only the host of [address], for the log: an address can carry a token in its path or query. */
         internal fun hostOf(address: String): String = runCatching { URL(address).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: "(not an address)"
@@ -441,11 +483,13 @@ public class CustomWords internal constructor(
          * was: `http://` or `https://` with a host, and never from `https://` down to `http://`. The [Fetch] says where it ended,
          * which a manifest's relative `model` is resolved against.
          */
-        internal fun httpFetch(url: URL, open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }): Fetch {
+        internal fun httpFetch(url: URL, attempt: Attempt = Attempt(), open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }): Fetch {
             var at = url
             var last = 0
             repeat(MAX_REDIRECTS + 1) {
                 val c = open(at)
+                // Held before it connects: a stopped try lets go of it while it connects, too.
+                attempt.hold { c.disconnect() }
                 val location = try {
                     c.connectTimeout = 15_000
                     c.readTimeout = 30_000
@@ -505,7 +549,7 @@ internal fun ParsedManifest.Companion.of(manifest: URL, text: String): ParsedMan
     val cutoff = micro.optDouble("probability_cutoff", Double.NaN)
     if (cutoff.isNaN() || cutoff <= 0.0 || cutoff > 1.0) throw ManifestException(ManifestProblem.Cutoff, "probability_cutoff is ${micro.opt("probability_cutoff")}")
     val window = micro.optInt("sliding_window_size", -1)
-    if (window !in 1..50) throw ManifestException(ManifestProblem.Window, "sliding_window_size is ${micro.opt("sliding_window_size")}")
+    if (window !in 1..CustomWords.MAX_WINDOW) throw ManifestException(ManifestProblem.Window, "sliding_window_size is ${micro.opt("sliding_window_size")}")
     val languages = o.optJSONArray("trained_languages")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).trim().ifEmpty { null } } }.orEmpty().ifEmpty { listOf("en") }
     return ParsedManifest(modelUrl, phrase, cutoff.toFloat(), window, languages)
 }

@@ -21,6 +21,7 @@ import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val MANIFEST = """{
   "type": "micro", "wake_word": "Hey Computer", "author": "Someone", "model": "hey_computer.tflite",
@@ -94,6 +95,10 @@ class CustomManifestTest {
         assertNull(CustomWord.fromJson("not json"))
         assertNull(CustomWord.fromJson(null))
         assertNull(CustomWord.fromJson("{}"))
+        // A manifest's bounds hold for a stored word too: a damaged window would size the detector's buffer.
+        for (bad in listOf(w.model.copy(window = 51), w.model.copy(window = 2_000_000_000), w.model.copy(cutoff = 0f), w.model.copy(cutoff = 1.5f))) {
+            assertNull(bad.toString(), CustomWord.fromJson(w.copy(model = bad).toJson()))
+        }
         // The id names the model file: only the one its phrase makes is taken, so a damaged one can't leave custom/.
         assertNull(CustomWord.fromJson(w.copy(model = w.model.copy(id = "../x")).toJson()))
         assertNull(CustomWord.fromJson(w.copy(model = w.model.copy(id = "custom_other")).toJson()))
@@ -119,7 +124,7 @@ class CustomWordsTest {
 
     private fun words() = CustomWords(
         dir, prefs,
-        fetch = { asked: URL ->
+        fetch = { asked: URL, _: Attempt ->
             val url = URL(moved[asked.toString()] ?: asked.toString())
             val body = files[url.toString()] ?: throw dev.glassworks.voice.HttpStatusException(404)
             // A slow server: holds the model's bytes until the test lets go, so progress can be seen.
@@ -251,7 +256,7 @@ class CustomWordsTest {
     }
 
     @Test fun aServerThatCantBeReachedIsOffline() {
-        val w = CustomWords(dir, prefs, fetch = { throw java.net.UnknownHostException("homeassistant.local") }, validate = { _, _ -> })
+        val w = CustomWords(dir, prefs, fetch = { _, _ -> throw java.net.UnknownHostException("homeassistant.local") }, validate = { _, _ -> })
         w.add(url)
         idle(w)
         assertEquals(CustomFailure.Download(ModelFailure.Offline), w.problem!!.failure)
@@ -408,7 +413,7 @@ class CustomWordsTest {
 
     @Test fun stoppingClosesTheDownloadThatIsWaiting() {
         val closed = CountDownLatch(1)
-        val w = CustomWords(dir, prefs, fetch = { u ->
+        val w = CustomWords(dir, prefs, fetch = { u, _ ->
             if (u.path.endsWith(".json")) Fetch(ByteArrayInputStream(MANIFEST.toByteArray()), -1, u)
             // A server that sends nothing more: only closing the connection ends the read.
             else Fetch(object : java.io.InputStream() {
@@ -425,13 +430,54 @@ class CustomWordsTest {
         assertNull("a stopped try isn't a failure", w.problem)
     }
 
+    @Test fun stoppingLetsGoOfAConnectionStillConnecting() {
+        // A server that never finishes connecting: a remove, or another add, lets go of it at once, not after the timeout.
+        for (stop in listOf<(CustomWords) -> Unit>({ it.remove() }, { it.add("http://homeassistant.local:8123/local/words/other.json") })) {
+            val released = CountDownLatch(1)
+            val first = AtomicBoolean(true)
+            val w = CustomWords(dir, prefs, fetch = { u, a ->
+                if (!first.getAndSet(false)) throw dev.glassworks.voice.HttpStatusException(404)
+                a.hold { released.countDown() }
+                if (released.await(10, TimeUnit.SECONDS)) throw java.net.SocketException("Socket closed") else throw java.net.SocketTimeoutException("connect timed out")
+            }, validate = { _, _ -> })
+            w.add(url)
+            val until = System.currentTimeMillis() + 2_000
+            while (first.get() && System.currentTimeMillis() < until) Thread.sleep(5)
+            stop(w)
+            assertTrue("the connection is let go of at once", released.await(1, TimeUnit.SECONDS))
+            idle(w)
+            assertTrue("the stopped try leaves no problem of its own", w.problem == null || w.problem!!.url != url)
+        }
+    }
+
+    @Test fun anErrorEndsTheTryToo() {
+        // Not only exceptions: a method an old Android lacks throws an Error, and the page must stop waiting.
+        val w = CustomWords(dir, prefs, fetch = { _, _ -> throw NoSuchMethodError("getContentLengthLong") }, validate = { _, _ -> })
+        w.add(url)
+        idle(w)
+        assertNull(w.progress)
+        assertEquals(CustomFailure.Download(ModelFailure.Storage), w.problem!!.failure)
+    }
+
+    @Test fun anAddSweepsWhatAKilledOneLeft() {
+        val old = File(dir, "x.old").apply { writeText("model"); setLastModified(System.currentTimeMillis() - 3_600_000) }
+        val part = File(dir, "y.part").apply { writeText("half"); setLastModified(System.currentTimeMillis() - 3_600_000) }
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        assertFalse(old.exists())
+        assertFalse(part.exists())
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
     @Test fun aFailureKeepsOnlyTheHostOfAnAddressInItsMessageAndTheLog() {
         val secret = "http://homeassistant.local:8123/local/words/s3cr3t-path/hey.json?token=abc123"
         val log = java.io.ByteArrayOutputStream()
         val out = System.out
         System.setOut(java.io.PrintStream(log, true))
         try {
-            val w = CustomWords(dir, prefs, fetch = { throw IOException("Unable to fetch $secret") }, validate = { _, _ -> })
+            val w = CustomWords(dir, prefs, fetch = { _, _ -> throw IOException("Unable to fetch $secret") }, validate = { _, _ -> })
             w.add(url)
             idle(w)
             val until = System.currentTimeMillis() + 2_000
@@ -587,6 +633,23 @@ class CustomFetchTest {
     @Test fun noSizeIsMinusOne() {
         answers["https://example.org/w.json"] = Triple(200, emptyMap(), "abc".toByteArray())
         assertEquals(-1L, fetch("https://example.org/w.json").length)
+        answers["https://example.org/w.json"] = Triple(200, mapOf("Content-Length" to "lots"), "abc".toByteArray())
+        assertEquals("a size that isn't a number is none", -1L, fetch("https://example.org/w.json").length)
+    }
+
+    @Test fun upToHttpsAndARelativeLocationAreFollowed() {
+        answers["http://homeassistant.local:8123/local/w.json"] = Triple(301, mapOf("Location" to "https://homeassistant.local/local/w.json"), ByteArray(0))
+        answers["https://homeassistant.local/local/w.json"] = Triple(302, mapOf("Location" to "moved/w.json"), ByteArray(0))
+        answers["https://homeassistant.local/local/moved/w.json"] = Triple(200, emptyMap(), "abc".toByteArray())
+        assertEquals("https://homeassistant.local/local/moved/w.json", fetch("http://homeassistant.local:8123/local/w.json").url.toString())
+    }
+
+    @Test fun aStoppedTryOpensNothingMore() {
+        val attempt = Attempt().apply { stop() }
+        answers["https://example.org/w.json"] = Triple(200, emptyMap(), "abc".toByteArray())
+        assertTrue(runCatching { CustomWords.httpFetch(URL("https://example.org/w.json"), attempt) { u -> FakeConnection(u).also { opened += it } } }
+            .exceptionOrNull() is java.util.concurrent.CancellationException)
+        assertTrue("let go of before it connects", opened.single().disconnected)
     }
 
     @Test fun aRedirectOutOfTheWebOrDownToHttpIsRefused() {
