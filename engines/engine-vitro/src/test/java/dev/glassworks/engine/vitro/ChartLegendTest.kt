@@ -144,6 +144,36 @@ class ChartLegendTest {
         }
     }
 
+    /**
+     * Laid out right to left by Android itself (an app that declares `supportsRtl`, a view under an RTL parent), the
+     * legend still wraps from the right: it places its rows by hand, which Android's direction doesn't flip, so it reads
+     * the page's direction ([pageRtl][dev.glassworks.engine.vitro.ui.pageRtl]), not only a right-to-left language's.
+     */
+    @Test
+    fun aLegendLaidOutRightToLeftByAndroidStillRunsFromTheRight() {
+        val ctx = ctx()
+        val activity = ctx.context as Activity
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val legend = ChartLegendView(ctx)
+            legend.setItems(listOf("A", "B", "C").map { LegendItem("sensor.$it", it, 0xFF4269D0.toInt(), "1 °C") })
+            val host = android.widget.FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            activity.setContentView(host)
+            host.addView(legend)
+            legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(466 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+            assertEquals("Android lays it out right to left", View.LAYOUT_DIRECTION_RTL, legend.layoutDirection)
+            fun entry(name: String) = (0 until legend.childCount).map { legend.getChildAt(it) }.filterIsInstance<LinearLayout>()
+                .first { e -> (0 until e.childCount).any { (e.getChildAt(it) as? TextView)?.text?.toString() == name } }
+            val (a, b, c) = listOf("A", "B", "C").map(::entry)
+            assertEquals("one row", listOf(a.top, a.top), listOf(b.top, c.top))
+            assertTrue("A right of B right of C (${a.left}, ${b.left}, ${c.left})", a.left > b.left && b.left > c.left)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
     @Test
     fun aLegendThatFitsHasNoChip() {
         val ctx = ctx()
