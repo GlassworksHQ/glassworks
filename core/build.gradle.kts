@@ -98,7 +98,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Audio playback (TTS, announcements, media player): streams over HTTP in-process, avoiding the
     // vendor CedarX HTTP stack. Same version GeckoView already ships.
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

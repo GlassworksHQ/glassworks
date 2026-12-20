@@ -50,7 +50,6 @@ import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.dashboard.StableChange
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.assist.Chimes
-import dev.glassworks.assist.ExoAudioPlayer
 import dev.glassworks.assist.TtsPlayer
 
 /**
@@ -214,17 +213,6 @@ class PanelDevice(
     val nodeName: String? get() = if (::identity.isInitialized) identity.name else null
     private lateinit var entities: List<ApiEntity>
     private lateinit var coreEntities: List<ApiEntity>
-    private val voicePlayer = ExoAudioPlayer(context, "voice", AudioAttributes.USAGE_ASSISTANT)
-    private val mediaPlayer = ExoAudioPlayer(context, "media", AudioAttributes.USAGE_MEDIA)
-
-    /** Home Assistant's media player on the panel, for a shard ([PanelSignals]): it plays a URL, so no track text. */
-    private val speakerPlaying = PanelSignals.Player {
-        PanelSignals.Playing(when {
-            mediaPlayer.isPlaying -> PanelSignals.Playing.State.PLAYING
-            mediaPlayer.isPaused -> PanelSignals.Playing.State.PAUSED
-            else -> PanelSignals.Playing.State.IDLE
-        })
-    }
     private var chimePlayer: TtsPlayer? = null
     /** The master volume: Home Assistant's *Speaker* volume and mute set it, whichever panes are on. */
     private val volume = runtime.volume(ctx)
@@ -293,9 +281,6 @@ class PanelDevice(
         exec.shutdownNow()
         mdns.stop()
         synchronized(lifecycle) { server.also { server = null } }?.stop()
-        PanelSignals.removePlayer(SPEAKER_PLAYER, speakerPlaying)
-        voicePlayer.release()
-        mediaPlayer.release()
         chimePlayer?.release()
         releaseLocks()
         // Passed on only now, so no step of the shutdown above is cut short by it.
@@ -334,16 +319,6 @@ class PanelDevice(
         if (!unlessStopped { initEntities(id); acquireLocks() }) return
         applyVolume()
         if (!unlessStopped { volume.onChange = volumeListener }) return
-        mediaPlayer.onStateChanged = {
-            exec.execute { server?.publishStates() }
-            PanelSignals.playerChanged()
-        }
-        // Under the lifecycle lock: a stop that already ran never leaves it registered, released.
-        if (!unlessStopped { PanelSignals.addPlayer(SPEAKER_PLAYER, speakerPlaying) }) return
-        voicePlayer.onStateChanged = {
-            host?.onVoicePlaying?.invoke(voicePlayer.isPlaying)
-            exec.execute { server?.publishStates() }
-        }
 
         for ((pane, s) in switches) EspHomeLog.i("Pane $pane ${if (s.on) "on" else "off"}")
         panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) { pane.start(); started += pane.id } } }
@@ -643,8 +618,6 @@ class PanelDevice(
 
     private inner class Host(override val paneContext: PaneContext, override val cantRun: Set<String>) : DeviceHost {
         override val exec get() = this@PanelDevice.exec
-        override val voicePlayer get() = this@PanelDevice.voicePlayer
-        override val mediaPlayer get() = this@PanelDevice.mediaPlayer
         override val announcing get() = this@PanelDevice.announcing
         override fun chimes() = this@PanelDevice.chimes()
         override fun silenceChimes() { synchronized(this@PanelDevice) { chimePlayer }?.cancel() }
@@ -794,30 +767,6 @@ class PanelDevice(
             disabledByDefault = true, get = { prefs.hideHeader },
             set = { v -> toActivity { putExtra("hide_header", v); putExtra("hide_sidebar", v) } },
         ),
-        // --- audio
-        MediaPlayerEntity(
-            "speaker", "Speaker", "mdi:speaker",
-            // mp3 for everything: HA's ffmpeg proxy converts media/announcements, and the assist
-            // satellite asks the TTS engine for this format (assist_satellite.py _update_tts_format).
-            formats = listOf("mp3" to 0, "mp3" to 1),
-            featureFlags = MediaPlayerEntity.FEATURE_PAUSE or MediaPlayerEntity.FEATURE_VOLUME_SET or
-                MediaPlayerEntity.FEATURE_VOLUME_MUTE or MediaPlayerEntity.FEATURE_PLAY_MEDIA or
-                MediaPlayerEntity.FEATURE_VOLUME_STEP or MediaPlayerEntity.FEATURE_STOP or
-                MediaPlayerEntity.FEATURE_PLAY or MediaPlayerEntity.FEATURE_BROWSE_MEDIA or
-                MediaPlayerEntity.FEATURE_MEDIA_ANNOUNCE,
-            get = {
-                MediaPlayerStateData(
-                    state = when {
-                        mediaPlayer.isPlaying || (announcing && voicePlayer.isPlaying) -> MediaState.PLAYING
-                        mediaPlayer.isPaused -> MediaState.PAUSED
-                        else -> MediaState.IDLE
-                    },
-                    volume = volume.level,
-                    muted = volume.muted,
-                )
-            },
-            handle = ::onMediaCommand,
-        ),
         // --- diagnostics
         TextSensorEntity("ip_address", "IP address", "mdi:ip-network", EntityCategory.DIAGNOSTIC, get = ::ipAddress),
         TextSensorEntity(
@@ -842,44 +791,7 @@ class PanelDevice(
         ).apply { authOnly = true },
     )
 
-    private fun onMediaCommand(c: MediaPlayerCommandData) {
-        c.volume?.let { volume.set(it) }
-        c.mediaUrl?.takeIf { it.isNotEmpty() }?.let { raw ->
-            val url = resolveUrl(raw)
-            when {
-                c.announcement -> announce(url)
-                c.command == MediaCommand.ENQUEUE -> mediaPlayer.enqueue(url)
-                else -> mediaPlayer.play(listOf(url)) { exec.execute { server?.publishStates() } }
-            }
-            return
-        }
-        when (c.command) {
-            MediaCommand.PLAY -> mediaPlayer.resume()
-            MediaCommand.PAUSE -> mediaPlayer.pause()
-            MediaCommand.STOP, MediaCommand.CLEAR_PLAYLIST -> mediaPlayer.stop()
-            MediaCommand.TOGGLE -> if (mediaPlayer.isPlaying) mediaPlayer.pause() else mediaPlayer.resume()
-            MediaCommand.MUTE -> volume.mute(true)
-            MediaCommand.UNMUTE -> volume.mute(false)
-            MediaCommand.VOLUME_UP -> volume.step(up = true)
-            MediaCommand.VOLUME_DOWN -> volume.step(up = false)
-        }
-    }
-
-    /** media_player announce: pause music, play on the voice channel, resume. */
-    private fun announce(url: String) {
-        val resume = mediaPlayer.isPlaying
-        if (resume) mediaPlayer.pause()
-        announcing = true
-        emit(PanelEvent.SpeakerClaimed(true))
-        voicePlayer.play(listOf(url)) {
-            announcing = false
-            emit(PanelEvent.SpeakerClaimed(false))
-            if (resume) mediaPlayer.resume()
-            exec.execute { server?.publishStates() }
-        }
-    }
-
-    /**
+/**
      * Android's media volume is the master ([volume]): the players play at full under it. Only where the device keeps
      * its volume fixed do they scale themselves ([dev.glassworks.audio.MasterVolume.gain]): the voice and media
      * players, the chimes and notification sounds, and the panes' own players ([PanelEvent.VolumeGain]). The
@@ -887,8 +799,6 @@ class PanelDevice(
      */
     private fun applyVolume() {
         val g = volume.gain
-        voicePlayer.setVolume(g)
-        mediaPlayer.setVolume(g)
         synchronized(this) { chimePlayer }?.setVolume(g)
         emit(PanelEvent.VolumeGain(g, if (volume.muted) 0f else volume.level))
     }

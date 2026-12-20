@@ -1,7 +1,6 @@
 package dev.glassworks.device
 
 import dev.glassworks.pane.PaneContext
-import dev.glassworks.assist.ExoAudioPlayer
 import dev.glassworks.assist.TtsPlayer
 import java.util.concurrent.ScheduledExecutorService
 
@@ -19,12 +18,6 @@ interface DeviceHost {
 
     /** The ids of the panes the frame can't run ([dev.glassworks.pane.CantRun]): the device drops them after the app builds them. */
     val cantRun: Set<String>
-
-    /** The speaker's player for the assistant's replies and Home Assistant's announcements. */
-    val voicePlayer: ExoAudioPlayer
-
-    /** The speaker's player for music and other media. */
-    val mediaPlayer: ExoAudioPlayer
 
     /** An announcement plays on [voicePlayer] now. */
     val announcing: Boolean
