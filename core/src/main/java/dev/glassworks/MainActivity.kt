@@ -1882,7 +1882,6 @@ open class MainActivity : Activity() {
         private const val TAG = "Glassworks"
         private const val REQ_STARTUP = 1
         private const val REQ_GECKO = 2
-        private const val REQ_HOTSPOT = 3
         private const val RETRY_MS = 10_000L
         /** The connecting screen waits this long after the page loaded for the page to say it's drawn. Public for tests. */
         const val READY_FALLBACK_MS = 15_000L

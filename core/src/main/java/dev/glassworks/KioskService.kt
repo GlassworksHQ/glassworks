@@ -249,7 +249,6 @@ open class KioskService : Service() {
         ?: applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.sym_def_app_icon
 
     companion object {
-        private const val HOTSPOT_TAG = "Glassworks.Hotspot"
         private const val WIFI_TAG = "Glassworks.Wifi"
         private const val PANEL_CODE_STAY_ON = "panel_code"
         private const val CHANNEL = "kiosk"

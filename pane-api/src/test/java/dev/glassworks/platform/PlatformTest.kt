@@ -77,18 +77,8 @@ class PlatformTest {
     }
 
     @Test
-    fun `the setup hotspot - hidden API below Android 8, then local-only, and the permission each needs`() {
-        for (level in 21..40) {
-            assertEquals("kind at API $level", if (level >= 26) HotspotKind.LOCAL_ONLY else HotspotKind.HIDDEN_AP, PlatformApi(level).hotspotKind)
-            val permission = when {
-                level >= 33 -> android.Manifest.permission.NEARBY_WIFI_DEVICES
-                level >= 26 -> android.Manifest.permission.ACCESS_FINE_LOCATION
-                else -> null
-            }
-            assertEquals("permission at API $level", permission, PlatformApi(level).hotspotPermission)
-            assertEquals("location on at API $level", level in 26..32, PlatformApi(level).hotspotNeedsLocationOn)
-            assertEquals("an app turns Wi-Fi on at API $level", level < 29, PlatformApi(level).appCanEnableWifi)
-        }
+    fun `an app turns Wi-Fi on only below Android 10`() {
+        for (level in 21..40) assertEquals("an app turns Wi-Fi on at API $level", level < 29, PlatformApi(level).appCanEnableWifi)
     }
 
     /** #1930: from Android 13 notifications are off until the app asks for them, and Samsung's screen wakes need them. */

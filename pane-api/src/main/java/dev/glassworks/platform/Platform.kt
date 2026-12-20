@@ -327,24 +327,6 @@ open class PlatformApi(
     val hasBootCount: Boolean get() = apiLevel >= 24
 
     /**
-     * How an ordinary app opens a Wi-Fi hotspot for setup (#197). From Android 8, the public
-     * `WifiManager.startLocalOnlyHotspot`. Below it there is none, and the hidden `setWifiApEnabled`
-     * (reflection, no hidden-API blocks before Android 9) is the way.
-     */
-    val hotspotKind: HotspotKind get() = if (apiLevel >= 26) HotspotKind.LOCAL_ONLY else HotspotKind.HIDDEN_AP
-
-    /**
-     * The runtime permission a setup hotspot needs, or null for none. From Android 13 (for apps targeting
-     * it), `NEARBY_WIFI_DEVICES`. Android 8 to 12 ask for fine location instead. The hidden API below
-     * Android 8 needs only install-time permissions.
-     */
-    val hotspotPermission: String? get() = when {
-        apiLevel >= 33 -> Manifest.permission.NEARBY_WIFI_DEVICES
-        apiLevel >= 26 -> Manifest.permission.ACCESS_FINE_LOCATION
-        else -> null
-    }
-
-    /**
      * The runtime permission an app needs to post notifications, or null for none (#1930). From Android 13 (for apps
      * targeting it), `POST_NOTIFICATIONS`: off until the app asks and the person allows it. Below it notifications are
      * on unless the person turns them off.
@@ -357,9 +339,6 @@ open class PlatformApi(
      */
     fun notificationsAllowed(context: Context): Boolean = apiLevel < 24 ||
         runCatching { context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false }.getOrDefault(true)
-
-    /** A local-only hotspot refuses to start while location is off (Android 8 to 12). From 13 the nearby permission replaces it. */
-    val hotspotNeedsLocationOn: Boolean get() = apiLevel in 26..32
 
     /**
      * An app may turn the Wi-Fi radio on (`WifiManager.setWifiEnabled`). From Android 10, for apps targeting it,
@@ -630,15 +609,6 @@ open class PlatformApi(
             .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
             .toBundle()
     }
-}
-
-/** The ways an ordinary app opens a Wi-Fi hotspot ([PlatformApi.hotspotKind]). */
-enum class HotspotKind {
-    /** `WifiManager.startLocalOnlyHotspot`: Android names the network and picks its key. */
-    LOCAL_ONLY,
-
-    /** The hidden `WifiManager.setWifiApEnabled`: the app names the network, and must put back what it changed. */
-    HIDDEN_AP,
 }
 
 /** The queries for the Android this app runs on. */
