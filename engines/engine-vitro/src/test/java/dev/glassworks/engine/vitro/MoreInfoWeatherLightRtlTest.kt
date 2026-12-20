@@ -112,7 +112,8 @@ class MoreInfoWeatherLightRtlTest {
     fun aFlingCannotUndoTheRightEdgeAfterTheForecastResizes() {
         ctx("he")
         val scroll = ForecastFadeBox(activity)
-        val content = View(activity)
+        // HorizontalScrollView measures its child with an unbounded width.
+        val content = View(activity).apply { minimumWidth = 900 }
         scroll.addView(content, 900, 100)
         fun layout(width: Int) {
             scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
