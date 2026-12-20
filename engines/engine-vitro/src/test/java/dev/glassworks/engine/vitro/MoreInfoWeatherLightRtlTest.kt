@@ -136,7 +136,9 @@ class MoreInfoWeatherLightRtlTest {
         parent.addView(button)
         parent.addView(row, 300, 100)
         activity.setContentView(parent)
-        assertTrue(button.requestFocus())
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(button.requestFocusFromTouch())
+        assertTrue("keyboard navigation", !row.isInTouchMode)
         row.scrollTo(520, 0)
         row.resize(500)
         repeat(4) { row.frame() }
