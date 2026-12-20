@@ -6,6 +6,7 @@ import os
 import tempfile
 import sys
 import unittest
+from unittest.mock import call, patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -38,7 +39,12 @@ class FakeNet:
                 self.key = f'https://{host}{path}'
 
             def getresponse(self):
-                return net.routes.get(self.key, FakeResponse(404))
+                reply = net.routes.get(self.key, FakeResponse(404))
+                if isinstance(reply, list):
+                    reply = reply.pop(0)
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
 
             def close(self):
                 pass
@@ -92,6 +98,34 @@ class FetchTest(unittest.TestCase):
             F.fetch('https://h/a', connect=FakeNet({'https://h/a': FakeResponse(302)}).connect)
         with self.assertRaisesRegex(F.DownloadError, 'HTTP 404'):
             F.fetch('https://h/missing', connect=FakeNet({}).connect)
+
+    @patch('time.sleep')
+    def test_gitiles_recovers_after_two_unavailable_responses(self, sleep):
+        url = F.HEBREW_URL.format(style='Bold')
+        net = FakeNet({url: [FakeResponse(503), FakeResponse(503), FakeResponse(200, body=b'ok')]})
+        self.assertEqual(F.fetch(url, connect=net.connect), b'ok')
+        self.assertEqual(len(net.requests), 3)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+
+    @patch('time.sleep')
+    def test_timeout_and_reset_share_the_retry_budget_with_server_errors(self, sleep):
+        url = 'https://h/font'
+        net = FakeNet({
+            url: [TimeoutError(), FakeResponse(302, '/asset')],
+            'https://h/asset': [ConnectionResetError(), FakeResponse(502), FakeResponse(503)],
+        })
+        with self.assertRaisesRegex(F.DownloadError, 'HTTP 503'):
+            F.fetch(url, connect=net.connect)
+        self.assertEqual(len(net.requests), 5)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
+
+    @patch('time.sleep')
+    def test_a_missing_font_fails_at_once(self, sleep):
+        net = FakeNet({})
+        with self.assertRaisesRegex(F.DownloadError, 'HTTP 404'):
+            F.fetch('https://h/missing', connect=net.connect)
+        self.assertEqual(len(net.requests), 1)
+        sleep.assert_not_called()
 
     def test_the_pinned_url_is_https(self):
         self.assertTrue(F.ROBOTO_URL.startswith('https://'))

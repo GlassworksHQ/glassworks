@@ -463,6 +463,15 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: fonts-noto-cjk
+      # The builder contains the pinned SHA-256s and verifies the restored inputs on every run.
+      - name: Cache the capture fonts and Roboto archive
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ runner.temp }}/u2e31/fonts
+            ${{ runner.temp }}/u2e31/roboto-android-2.138.zip
+          key: vitro-capture-fonts-${{ hashFiles('tools/vitro-parity/u2e31_fallback.py') }}
       # And "⸱" (U+2E31, Mushroom's joiner) by weight, as a panel's GeckoView draws it from Android's Roboto (#2907):
       # the fallback a capture host builds, from the same script (Roboto 2.138 by sha256, cut down to that glyph,
       # family Noto), for the next step only. It also installs Android 10's Noto Sans Hebrew (#3086), by sha256.
