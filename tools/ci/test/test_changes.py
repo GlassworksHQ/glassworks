@@ -18,6 +18,29 @@ def running(*files, deleted=()):
 
 
 class PrTypes(unittest.TestCase):
+    def test_shard_hosts_and_hello_run_their_ci_checks(self):
+        self.assertIn('app_others', running('core/src/withShards/java/dev/glassworks/shards/ShardOverlays.kt'))
+        self.assertIn('libs_publish', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
+        for library in ('shard-sdk', 'voice'):
+            jobs = running(f'libs/{library}/src/main/kotlin/Example.kt')
+            self.assertTrue({'app_others', 'libs_publish'} <= jobs)
+
+    def test_the_intercom_shard_runs_its_native_build_only_when_it_or_the_shard_libraries_change(self):
+        self.assertIn('intercom', running('shards/intercom/native/jni/intercom.c'))
+        self.assertIn('intercom', running('shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/Calls.kt'))
+        self.assertIn('intercom', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
+        self.assertNotIn('intercom', running('shards/intercom/README.md'))
+        self.assertNotIn('intercom', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
+        self.assertNotIn('intercom', running('core/src/withShards/java/dev/glassworks/shards/ShardPane.kt'))
+
+    def test_the_immich_contract_runs_only_when_the_client_or_the_photos_shard_changes(self):
+        self.assertIn('immich_contract', running('libs/immich/src/main/kotlin/dev/glassworks/immich/ImmichClient.kt'))
+        self.assertIn('immich_contract', running('libs/immich/contract/setup.py'))
+        self.assertIn('immich_contract', running('shards/photos/src/main/kotlin/dev/glassworks/shard/photos/PhotosShard.kt'))
+        self.assertNotIn('immich_contract', running('libs/immich/README.md'))
+        self.assertNotIn('immich_contract', running('shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/Calls.kt'))
+        self.assertNotIn('immich_contract', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
+
     def test_docs_markdown_runs_the_unit_tests_that_read_docs_and_the_site_only(self):
         # Docs/changelog PRs run only app-tests-others (+ app gate) and site: never Vitro's 6 runners or kiosk.
         self.assertEqual(running('docs/esphome.md'), {'app', 'app_others', 'site'})

@@ -22,11 +22,26 @@ class FullCalendarLocaleTest {
 
     @Test
     fun germanAndFrenchAreTranslated() {
-        assertEquals(FullCalendarLocale.Words("Ganztägig", "Keine Ereignisse anzuzeigen"), FullCalendarLocale.of("de"))
+        assertEquals(FullCalendarLocale.Words("Ganztägig", "Keine Ereignisse anzuzeigen", moreLinkTemplate = "+ weitere {n}"), FullCalendarLocale.of("de"))
         // French's "Toute la\njournée" is two lines in the week grid; the list's time cell runs it on one.
         assertEquals(FullCalendarLocale.Words("Toute la journée", "Aucun évènement à afficher", "en plus"), FullCalendarLocale.of("fr"))
         assertEquals("נוספים", FullCalendarLocale.of("he").moreLink)
         assertEquals("أخرى", FullCalendarLocale.of("ar").moreLink)
+    }
+
+    @Test
+    fun functionMoreLinkLocalesFormatCountFromTemplates() {
+        assertEquals("+ weitere 2", FullCalendarLocale.of("de").moreLinkText(2))
+        assertEquals("+2 بیشتر", FullCalendarLocale.of("fa").moreLinkText(2))
+        assertEquals("他 2 件", FullCalendarLocale.of("ja").moreLinkText(2))
+        assertEquals("mais +2", FullCalendarLocale.of("pt-BR").moreLinkText(2))
+        assertEquals("+2개 더보기", FullCalendarLocale.of("ko").moreLinkText(2))
+        assertEquals("+ ещё 2", FullCalendarLocale.of("ru").moreLinkText(2))
+        assertEquals("+ще 2...", FullCalendarLocale.of("uk").moreLinkText(2))
+        assertEquals("+2 أخرى", FullCalendarLocale.of("ar").moreLinkText(2))
+        assertEquals("+2 więcej", FullCalendarLocale.of("pl").moreLinkText(2))
+        assertEquals("+2 נוספים", FullCalendarLocale.of("he").moreLinkText(2))
+        assertEquals("+2 more", FullCalendarLocale.of("en").moreLinkText(2))
     }
 
     @Test

@@ -118,6 +118,9 @@ object HaLocale {
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
 
+    /** How many listeners hear it: tests. */
+    internal val listenerCount: Int get() = listeners.size
+
     /** Back to the browser's defaults: a new connection, or tests. */
     fun reset() {
         zoneLock.locked { deviceZone = null }
@@ -143,6 +146,12 @@ object HaLocale {
 
     /** True once the profile has set the language; until then it is the browser's. */
     @Volatile private var languageFromProfile = false
+
+    /**
+     * The language the HA user's profile set, once it has (a frontend language: "de", "pt-BR"), else null: until then
+     * [current]'s is the browser's. The panel's own words follow it (VitroEngine.watchLanguage).
+     */
+    val profileLanguage: String? get() = if (languageFromProfile) current.language else null
 
     /**
      * HA's frontend told which languages it has ([HaFrontend.languages]): a language still the browser's is matched

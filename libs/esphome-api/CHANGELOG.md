@@ -8,6 +8,7 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
+- **A host can run an action's handler itself.** `ApiAction.invoke(call)` runs it as a call from Home Assistant would, so a host can publish its own action in front of another's (Glassworks does, to keep every shard's action auth-only). Additive: a minor version when it's next released.
 - **Date entities.** `DateEntity` is a calendar date Home Assistant reads and sets, such as a vacation start. Return a `DateData` with named year, month, and day fields, or null for unknown.
 - **Action and argument descriptions and examples.** `ApiAction.description` and `ActionArg.description` / `ActionArg.example` are sent in the action list (ESPHome's fields 5, 3 and 4), so Home Assistant's action picker shows them. ESPHome has no action-level example field, so none is sent.
 - **Text sensors can report a device class.** `TextSensorEntity(deviceClass = "timestamp")` or `"date"` tells Home Assistant to read the text as that value (ESPHome's `device_class`, list field 8).

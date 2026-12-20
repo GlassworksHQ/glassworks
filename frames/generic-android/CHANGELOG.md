@@ -13,11 +13,20 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ### Added
 
+- **Shard settings can pick Home Assistant entities, hold lists, colors and times of day, and show some settings only when another says so (developer preview).** On the panel and in Manage (#2491).
+- **Install the official Photos and Intercom shards from the Shards page, on the panel or in Manage (GitHub version).** Under Add a shard, Glassworks downloads each one from GitHub, checks it's exactly the copy this version expects, and installs it turned off. A shard your device can't run says why.
+- **Each shard says how it's doing under its name on the Shards page, on the panel and in Manage.** Photos says where its photos come from or why Immich can't be used; Intercom whether it's connected to your SIP server or ready for calls between panels.
+- **The Google Play version comes with the official Photos and Intercom shards built in.** Turn each one on or off under Shards, on the panel or in Manage; they update with the app. It can't install other shards: that's the GitHub version.
+- **Install shards (beta) on Android 8 and later, in the GitHub version.** Sign in to Manage as a Home Assistant administrator to install add-ons from people you trust. Upload a `.gwp` or paste a link, check who published it, their key and what it uses, then type the code the panel shows. Turn it on under Shards on the panel or in Manage. The Photos shard can show a clock over pictures from the panel or Home Assistant while the screen is idle.
+- **Camera, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
+- **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
 - **Every panel’s Screen, Camera and Notifications pages offer their Home Assistant blueprints,** not just the Aqara S1’s. (#2832)
 - **Holding the Home Assistant title or menu button in Vitro’s sidebar opens Home Assistant’s sidebar editor,** as it does in Home Assistant. Closing the editor returns you to the same page. (#2833)
 
 ### Changed
 
+- **Choose Vitro (Beta) and a dashboard during setup.** The panel and Manage show how the opening view should render, Vitro moves out of Labs into Home Assistant & dashboard, and compatible official shards have illustrated cards and install enabled after confirmation.
+- **The latest Kiln and setup instructions, the screen wake warning and the GitHub link in About now follow your language.**
 - **Vitro dashboards open faster on slower panels.** The app compiles the libraries that Vitro’s cards and cameras use ahead of time, and the video player no longer keeps a hidden video surface when nothing plays. On an NSPanel Pro 120, the heavy reference dashboard’s median open went from 12.5 s to 7.3 s. (#3057, #3077)
 - **Vitro draws one-line text a little faster.** Names, labels and states no longer measure their text twice; they look the same. (#3081)
 - **Panels return to the saved dashboard when the screen times out.** To keep a subview or a page opened by Home Assistant on screen, turn off **Return to dashboard when idle** in Screen settings. (#3145)
@@ -25,6 +34,8 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ### Fixed
 
+- **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
+- **Home Assistant's volume up and down move the same share of the range on every device,** about a fifteenth, instead of one step of Android's media volume (1% on some tablets) or a tenth where the volume is fixed (#2462).
 - **Vitro’s Shortcut cards keep their default label and icon when you leave those options blank.** An empty description no longer shows “null”.
 - **Vitro’s Clock and Date cards use your Home Assistant preferences when you leave the time zone or clock format blank.** A blank Date title also keeps the same spacing as in Home Assistant.
 - **Vitro’s code prompts have more room.** Lock and alarm dialogs now match Home Assistant’s header height, Code label size and keypad spacing.

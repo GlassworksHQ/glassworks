@@ -91,12 +91,51 @@ class MasterVolumeTest {
         assertEquals(2 / 15f, volume.level, 0.001f)
     }
 
-    @Test fun stepsAreTheStreamsSteps() {
+    @Test fun onA15StepStreamAStepIsOneOfItsSteps() {
         volume.step(up = true)
         assertEquals(11, stream.at)
+        volume.step(up = false)
+        volume.step(up = false)
+        assertEquals(9, stream.at)
         stream.at = 0
         volume.step(up = false)
         assertEquals(0, stream.at)
+        assertEquals(0f, volume.level, 0f)
+    }
+
+    @Test fun onA100StepStreamAStepIsAFifteenthNotOnePercent() {
+        stream.max = 100
+        stream.at = 50
+        volume.step(up = true)
+        assertEquals("100 / 15 rounds to 7", 57, stream.at)
+        assertEquals(0.57f, volume.level, 0.001f)
+        volume.step(up = false)
+        volume.step(up = false)
+        assertEquals(43, stream.at)
+        stream.at = 96
+        volume.step(up = true)
+        assertEquals("stops at the top", 100, stream.at)
+        stream.at = 3
+        volume.step(up = false)
+        assertEquals("and at the bottom", 0, stream.at)
+    }
+
+    @Test fun onAShortStreamAStepIsStillOneStep() {
+        stream.max = 7
+        stream.at = 3
+        volume.step(up = true)
+        assertEquals("7 / 15 rounds to 0: at least one", 4, stream.at)
+        volume.step(up = false)
+        assertEquals(3, stream.at)
+    }
+
+    @Test fun whereTheVolumeIsFixedAStepIsAFifteenthOfTheLevel() {
+        stream.fixed = true
+        volume.set(0.5f)
+        volume.step(up = true)
+        assertEquals(0.5f + 1f / 15, volume.level, 0.001f)
+        volume.set(0.02f)
+        volume.step(up = false)
         assertEquals(0f, volume.level, 0f)
     }
 

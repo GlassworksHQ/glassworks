@@ -7,9 +7,12 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.provider.Settings
 import android.util.Log
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.screen.LightSource
 import dev.glassworks.screen.PresenceSource
 import kotlin.math.abs
+
+private val T = Catalog("s1")
 
 private const val TAG = "Glassworks.Screen"
 
@@ -28,8 +31,8 @@ class Vi5300Presence(
 
         /** Lumi's threshold table (index -> decimetres), from com.lumi.systemmanager Monitor.java. */
         val RANGE_DM = intArrayOf(0, 1, 2, 4, 6, 8, 10, 12, 15, 20, 25)
-        const val NO_RANGE = "The sensor's range didn't change: the app needs the permission to write secure settings (frames/aqara-s1-plus/docs/sensors.md)."
-        const val NOT_WRITTEN = "The sensor's range didn't change: Android didn't save the setting. Try again."
+        val NO_RANGE: String get() = T("s1.sensors.no_range")
+        val NOT_WRITTEN: String get() = T("s1.sensors.not_written")
     }
 
     private var registered: SensorEventListener? = null

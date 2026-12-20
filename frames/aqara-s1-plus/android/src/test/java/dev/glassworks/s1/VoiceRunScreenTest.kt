@@ -3,16 +3,24 @@ package dev.glassworks.s1
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.KioskPrefs
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
+import dev.glassworks.TimerBoard
+import dev.glassworks.TimerOverlay
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.pane.SettingsSection
+import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.voice.VoiceEvent
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +44,7 @@ class VoiceRunScreenTest {
     private val app = RuntimeEnvironment.getApplication()
     private val runtime get() = app.glassworksRuntime
     private var overlays: List<PaneOverlay> = emptyList()
+    private lateinit var menu: KioskSettingsOverlay
 
     @Before fun setUp() {
         ShadowChoreographer.setPaused(true)
@@ -43,6 +52,9 @@ class VoiceRunScreenTest {
     }
 
     @After fun tearDown() {
+        TimerBoard.dismissFinished()
+        TimerBoard.update(emptyList())
+        runtime.voiceCancel = null
         overlays.forEach { it.destroy() }
         runtime.screen.stop()
         ShadowChoreographer.setPaused(false)
@@ -70,16 +82,18 @@ class VoiceRunScreenTest {
         }
         PanePrefs(app).voice.overlay = overlay
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        menu = KioskSettingsOverlay(activity)
         val main = Handler(Looper.getMainLooper())
         val parts = runtime.app as S1Panes
         overlays = parts.overlays(runtime, object : OverlayHost {
             override val activity = activity
             override fun openInPage(url: String?) {}
-            override fun hideMenu() {}
+            override fun hideMenu() = menu.hide()
             override fun post(block: () -> Unit) { main.post(block) }
         })
         val root = FrameLayout(activity)
         overlays.forEach { root.addView(it.view, it.layoutParams) }
+        root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         activity.setContentView(root, ViewGroup.LayoutParams(-1, -1))
         runtime.screen.start(app)
         ShadowLog.clear()
@@ -89,6 +103,95 @@ class VoiceRunScreenTest {
 
     /** The idle sleeps the screen policy logged so far. */
     private fun idleSleeps() = ShadowLog.getLogsForTag("Glassworks.Screen").count { it.msg.startsWith("sleep (idle ${IDLE_S}s)") }
+
+    private fun openSettings() {
+        menu.show(KioskSettingsOverlay.Model(listOf(SettingsSection("screen", "Screen", emptyList())), "1.2.0"))
+        advance(300)
+        assertTrue(menu.isShowing)
+    }
+
+    /** Dispatch through the window so a menu still covering the layer would take the tap. */
+    private fun tapCenter() {
+        val activity = menu.context as Activity
+        val decor = activity.window.decorView
+        // Let the menu's fade finish on the paused choreographer before sending the touch.
+        repeat(20) { advance(16) }
+        assertFalse("the menu still intercepts taps", menu.isShown)
+        assertTrue("the window is laid out", decor.width > 0 && decor.height > 0)
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(now, now, action, decor.width / 2f, decor.height / 2f, 0)
+            try { activity.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        advance(50)
+    }
+
+    @Test fun aRingingTimerClosesSettingsOnceAndTakesTheTap() {
+        panel(KioskPrefs.ASSIST_ORB)
+        val timer = overlays.map { it.view }.filterIsInstance<TimerOverlay>().single()
+        openSettings()
+        TimerBoard.update(listOf(TimerBoard.Entry("tea", "Tea", 60, 5, true)))
+        timer.refresh()
+        assertTrue("a countdown stays behind Settings", menu.isShowing)
+        TimerBoard.finished("Tea")
+        TimerBoard.update(emptyList())
+        timer.refresh()
+        advance(500)
+        assertFalse(menu.isShowing)
+        assertTrue(TimerBoard.done.isNotEmpty())
+        tapCenter()
+        assertTrue(TimerBoard.done.isEmpty())
+
+        openSettings()
+        TimerBoard.finished("Toast")
+        timer.refresh()
+        assertFalse(menu.isShowing)
+        openSettings()
+        TimerBoard.finished("Coffee")
+        timer.refresh()
+        advance(1_100)
+        assertTrue("the same done screen updated", menu.isShowing)
+    }
+
+    @Test fun theOrbClosesSettingsOnceAndTakesTheTap() = voiceReveal(KioskPrefs.ASSIST_ORB)
+
+    @Test fun theEdgeGlowClosesSettingsOnceAndTakesTheTap() = voiceReveal(KioskPrefs.ASSIST_GLOW)
+
+    private fun voiceReveal(look: String) {
+        val parts = panel(look)
+        var cancelled = false
+        runtime.voiceCancel = { cancelled = true }
+        openSettings()
+        parts.onVoiceEvent(runtime, VoiceEvent.WakeDetected)
+        advance(500)
+        assertFalse(menu.isShowing)
+        openSettings()
+        parts.onVoiceEvent(runtime, VoiceEvent.Listening)
+        advance(300)
+        assertTrue(menu.isShowing)
+        menu.hide()
+        advance(500)
+        tapCenter()
+        assertTrue(cancelled)
+    }
+
+    @Test fun aRunWithNoVisibleLayerLeavesSettingsOpen() {
+        val parts = panel(KioskPrefs.ASSIST_ORB, overlay = false)
+        openSettings()
+        parts.onVoiceEvent(runtime, VoiceEvent.Listening)
+        advance(300)
+        assertTrue(menu.isShowing)
+    }
+
+    @Test fun changingTheAssistLookDoesNotRevealTheSameRunAgain() {
+        val parts = panel(KioskPrefs.ASSIST_ORB)
+        parts.onVoiceEvent(runtime, VoiceEvent.Listening)
+        openSettings()
+        KioskPrefs(app).assistLook = KioskPrefs.ASSIST_GLOW
+        parts.onVoiceEvent(runtime, VoiceEvent.Thinking)
+        advance(300)
+        assertTrue(menu.isShowing)
+    }
 
     /**
      * Runs [events] (each followed by twice the idle timeout with no other voice event), then Idle, and checks the

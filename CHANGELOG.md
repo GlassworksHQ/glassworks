@@ -10,11 +10,32 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Added
 
+- **Shards (beta): install add-ons from people you trust on the Manage page.** The Photos shard can show a clock over pictures from Home Assistant or an Immich album while the screen is idle. Upload a `.gwp` or paste a link, check who published it, their key and what it uses, then type the code the panel shows. Shards install turned off; the panel's settings and Manage both have a Shards page to turn each on or off or remove it, and a shard installed from a link offers its updates there. Installing needs a Home Assistant administrator signed in on Manage. Shards Glassworks publishes itself show **From Glassworks**, checked against its signing key; one that only claims to be from Glassworks is marked as not signed by it. The first official shard is the **Intercom (beta)**: panels call each other out of the box, encrypted, with no server to set up (they find each other on the network or through Home Assistant, or you pair two by hand), and the panel rings, answers and places SIP calls with a door station or phone system too, with the call's volume on the panel's own volume and − / + on the call, and Home Assistant sees the call, who rang and a ring event, and can call another panel by its name or an extension, answer and hang up through the panel's ESPHome device ([its README](shards/intercom/README.md)).
+- **See who's at the door during an Intercom call.** The panel can receive H.264 video from a compatible SIP door station. It sends audio only.
+- **Each shard says how it's doing under its name on the Shards page, on the panel and in Manage.** Photos says where its photos come from or why Immich can't be used; Intercom whether it's connected to your SIP server or ready for calls between panels.
+- **Install the official Photos and Intercom shards from the Shards page, on the panel or in Manage.** Under Add a shard, Glassworks downloads each one from GitHub, checks it's exactly the copy this version expects, and installs it turned off. A shard your panel can't run says why.
+- **Shard SDK (developer preview): developers can build and sign shards.** See [Writing a shard](docs/shards-authoring.md).
+- **Shards can use the panel's camera, on panels that have one.** A shard that declares the camera can analyze its frames while it holds it; the camera pane's presence, stills and stream keep working and share the same frames. It's off while the camera's privacy switch is on, and the privacy indicator shows while a shard uses it.
+- **Shard settings can pick Home Assistant entities, hold lists, colors and times of day, and show some settings only when another says so (developer preview).** On the panel and in Manage; a shard's button can also say how its work is going on its row (#2491).
+- **Shards can follow the panel's screen, presence, voice, keys, dashboard view and player, and wake the screen, show a dashboard view or start a voice turn.** Only the panel's own screen moves, never Home Assistant's state: a shard can't wake a screen Home Assistant turned off, or act while setup, the settings menu or a card is in front.
+- **Shards can ship their own images, sounds and data, up to 16 MB (developer preview).** Put them in `src/main/shard/assets` and read them with `ShardContext.assets`; the panel checks every path before it installs one (#2490).
+- **The panel, Kiln and the setup page now have draft translations in French, Spanish, Italian and Brazilian Portuguese.**
+- **Camera, Zigbee and Thread, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
+- **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
+- **Dutch, Polish and Swedish drafts for the panel, Kiln and the /setup page.** Draft translations, reviewed once; corrections are welcome.
+- **The panel's own screens can show German (a draft translation): setup, the sign-in and Thread pages, the Device page, updates and overlays, in the Home Assistant profile's language or Android's. What it sends to Home Assistant stays English.**
 - **Every panel’s Screen, Camera and Notifications pages offer their Home Assistant blueprints,** not just the Aqara S1’s. (#2832)
 - **Holding the Home Assistant title or menu button in Vitro’s sidebar opens Home Assistant’s sidebar editor,** as it does in Home Assistant. Closing the editor returns you to the same page. (#2833)
 
 ### Changed
 
+- **Choose Vitro (Beta) and a dashboard during setup.** Kiln and the panel show how the opening view should render, Vitro moves out of Labs into Home Assistant & dashboard, and compatible official shards can be installed and enabled in one step.
+- **With the next S1 Plus frame bundle, Frame loader progress, errors and recovery steps follow your panel’s language in Settings and Manage.**
+- **The Frame loader row on the S1 Plus Device page now follows your panel’s language, including in Manage.**
+- **The latest Kiln and setup instructions, the screen wake warning and the GitHub link in About now follow your language.**
+- **Kiln now shows translated recovery steps, USB instructions, timing and undo options for each device.**
+- **Kiln now uses German device names with the right grammatical case throughout setup.**
+- **More of the panel follows your language, with draft German: pane states and messages, the S1's Device page, time zone picker and wall base, and the Manage page's Log sources.** What Home Assistant sees stays English.
 - **Device pages no longer show the “How complete” rating or checklist.** Feature support, installation details and Clarity reports remain available.
 - **Vitro dashboards open faster on slower panels.** The app compiles the libraries that Vitro’s cards and cameras use ahead of time, and the video player no longer keeps a hidden video surface when nothing plays. On an NSPanel Pro 120, the heavy reference dashboard’s median open went from 12.5 s to 7.3 s. (#3057, #3077)
 - **Vitro draws one-line text a little faster.** Names, labels and states no longer measure their text twice; they look the same. (#3081)
@@ -22,6 +43,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 
+- **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
+- **On a small screen, the first-boot Wi-Fi card scrolls instead of squeezing its buttons.** A longer translation or a bigger font size no longer shrinks Allow to a thin bar or cuts off the hint under the card.
+- **Settings sliders keep their names whole on a narrow screen.** When a name and its value don't fit on one row, the value moves under the name instead of breaking a word (German's "Erfassungsbereich").
 - **The Radio page closes outdated backup questions and shows switch errors right away.** After a restart, Cancel leaves the switch waiting so you can pick a role.
 - **Vitro’s Shortcut cards keep their default label and icon when you leave those options blank.** An empty description no longer shows “null”.
 - **Vitro’s Clock and Date cards use your Home Assistant preferences when you leave the time zone or clock format blank.** A blank Date title also keeps the same spacing as in Home Assistant.

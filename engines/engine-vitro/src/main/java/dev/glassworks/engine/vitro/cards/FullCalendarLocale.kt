@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 import java.util.Locale
 
@@ -25,7 +26,11 @@ import java.util.Locale
  */
 object FullCalendarLocale {
     /** The words as the list view and month overflow links show them. */
-    data class Words(val allDay: String, val noEvents: String, val moreLink: String = "more")
+    data class Words(val allDay: String, val noEvents: String, val moreLink: String = "more", val moreLinkTemplate: String? = null) {
+        /** Formats FullCalendar's month-view overflow link for [count] hidden events. */
+        fun moreLinkText(count: Int): String =
+            moreLinkTemplate?.replace("{n}", count.toString()) ?: "+$count $moreLink"
+    }
 
     private const val RESOURCE = "/dev/glassworks/engine/vitro/calendar/fullcalendar-locales.json"
 
@@ -63,7 +68,8 @@ object FullCalendarLocale {
             (raw?.optString(key)?.takeIf { it.isNotEmpty() } ?: en?.optString(key)?.takeIf { it.isNotEmpty() } ?: fallback)
                 .replace(WHITESPACE, " ")
         val more = word("moreLink", "more")
-        return Words(word("allDay", "All-day"), word("noEvents", "No events to display"), more)
+        val moreTemplate = raw?.text("moreLinkTemplate")
+        return Words(word("allDay", "All-day"), word("noEvents", "No events to display"), more, moreTemplate)
     }
 
     private val WHITESPACE = Regex("\\s+")

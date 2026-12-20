@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -453,8 +454,9 @@ class VitroClarity internal constructor(
                 cv.height > 0 && r.top < vp.bottom && r.bottom > vp.top
             }
             onScreenCount = shown.size
-            val nCfg = cfg?.views?.getOrNull(view.currentViewIndex)?.cards?.size ?: 0
-            val head = (0 until minOf(nCfg, headCards)).map { rendered(cards[it]?.second) }
+            // Look up the configured slots in draw order. A missing slot still waits for its chunk,
+            // even if the neighboring section has already supplied a card farther down the list.
+            val head = (0 until headCards).map { rendered(cards[it]?.second) }
             st = ClarityStats.usableStep(
                 ClarityStats.Look(
                     launch = cfg == null || view.statusShowing || !view.currentViewOnScreen,
@@ -545,7 +547,8 @@ class VitroClarity internal constructor(
             val vp = viewport()
             val d = density()
             val scroll = view.currentScroll()
-            val nCards = view.dashboard?.views?.getOrNull(view.currentViewIndex)?.cards?.size ?: 0
+            val cfg = view.dashboard?.views?.getOrNull(view.currentViewIndex)
+            val nCards = if (cfg?.isSectionsLayout == true) CardRouter.viewRoots(cfg).size else cfg?.cards?.size ?: 0
             JSONObject().put("nodes", countViews(view)).put("cards", nCards).put("cards_rendered", currentCards().values.count { rendered(it.second) })
                 .put("css", JSONArray().put((vp.width() / d).roundToInt()).put((vp.height() / d).roundToInt()))
                 .put("dpr", d)

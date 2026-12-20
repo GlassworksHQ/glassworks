@@ -35,9 +35,12 @@ for (agp in listOf("com.android.library", "com.android.application")) {
 // A library published to Maven builds in DISABLE mode instead (DefaultImpls, no bridges either), which its users
 // compiled against: set in the root build.gradle.kts, and here too. The mode is read when the task runs, after every
 // plugin is applied, so it doesn't depend on when the publishing plugin comes in.
+// shard-sdk, published, builds in NO_COMPATIBILITY mode all the same (its gradle.properties: glassworks.jvmDefault=
+// no-compatibility), as the root build.gradle.kts explains.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
     compilerOptions.jvmDefault.set(provider {
-        if (pluginManager.hasPlugin("com.vanniktech.maven.publish")) org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.DISABLE
+        if (findProperty("glassworks.jvmDefault") == "no-compatibility") org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY
+        else if (pluginManager.hasPlugin("com.vanniktech.maven.publish")) org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.DISABLE
         else org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY
     })
 }
@@ -67,6 +70,9 @@ if (!library) {
             filter.isFailOnNoMatchingTests = false
         }
         (project.findProperty("s1RegenGolden") as String?)?.let { systemProperty("s1.regenGolden", it) }
+        // -Ps1MockupLang=<tag> and -Ps1MockupFontScale=<scale> draw the mock-ups in that language and font size (#2130).
+        (project.findProperty("s1MockupLang") as String?)?.let { systemProperty("s1.mockupLang", it) }
+        (project.findProperty("s1MockupFontScale") as String?)?.let { systemProperty("s1.mockupFontScale", it) }
         // :engine-vitro declares its exact external test inputs in engines/engine-vitro/build.gradle.kts so
         // unrelated docs, changelog, frame, or pane changes never bust its Gradle build cache.
         if (project.path != ":engine-vitro") {
@@ -122,6 +128,7 @@ fun Test.readsRepoFiles(repo: File) {
         "frames/aqara-s1-plus/tools/bracket/base_emulator.py", "build.gradle.kts",
         "build-logic/src/main/kotlin/glassworks.android.gradle.kts", // LegacyTestAppManifestTest: the default minSdk
         "frames/generic-android/installer/src/devices.ts", // GenericAndroidKnownTest: Kiln's models with a frame
+        "tools/i18n/message-vectors.json", // MessageTest (pane-api): the cases the web's formatter passes too
     )
     // Only :glassworks-core and :pane-camera read Markdown/docs/changelog; keeping them off :kiosk and other
     // modules lets docs-only PRs hit the Gradle build cache for every unaffected module.

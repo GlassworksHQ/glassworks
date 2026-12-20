@@ -235,4 +235,77 @@ class VitroDumpTest {
             dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
         }
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+    fun rtlMushroomMediaHorizontalW150ReadsSecondaryMem() {
+        val prev = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            dev.glassworks.engine.vitro.data.HaLocale.set(
+                dev.glassworks.engine.vitro.data.FrontendLocale(language = "he", timeFormat = "24"),
+                notify = false,
+            )
+            Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+                val store = EntityStore().apply {
+                    putLocal(
+                        dev.glassworks.engine.vitro.data.EntityState(
+                            "media_player.living_room_speaker", "idle",
+                            mapOf(
+                                "volume_level" to 0.31,
+                                "is_volume_muted" to false,
+                                "media_content_type" to "music",
+                                "device_class" to "speaker",
+                                "friendly_name" to "Living Room Speaker",
+                                "supported_features" to 8323007,
+                            ),
+                        ),
+                    )
+                }
+                val view = VitroView(activity.get(), store, 0xFF000000.toInt())
+                view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+                activity.get().setContentView(view)
+                view.holdFirstBuildForStatesMs = 0
+                val dashboard = """{"views":[{"type":"sections","sections":[{"type":"grid","cards":[
+                    {"type":"custom:mushroom-media-player-card","entity":"media_player.living_room_speaker",
+                     "layout":"horizontal","show_volume_level":true,"volume_controls":["volume_set","volume_mute"]}
+                ]}]}]}"""
+                view.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+                ShadowLooper.idleMainLooper()
+                val card = VitroDump.all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView>().single()
+                val primary = VitroDump.all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Living Room Speaker" }
+                val tv = VitroDump.all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString().contains("Idle") }
+                tv.text = "מצב סרק ⸱ 31%"
+                val host = android.widget.FrameLayout(activity.get())
+                (card.parent as? android.view.ViewGroup)?.removeView(card)
+                activity.get().setContentView(host)
+                host.addView(card, android.widget.FrameLayout.LayoutParams(225, 84))
+                ShadowLooper.idleMainLooper()
+                tv.text = "מצב סרק ⸱ 31%"
+                host.measure(MeasureSpec.makeMeasureSpec(225, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(84, MeasureSpec.EXACTLY))
+                host.layout(0, 0, 225, 84)
+                val bmp = android.graphics.Bitmap.createBitmap(225, 84, android.graphics.Bitmap.Config.ARGB_8888)
+                host.draw(android.graphics.Canvas(bmp))
+                // Hebrew text already starts RTL, so bare-cut CLIP must not prepend a redundant U+200F (letterSpacing widens it by ~0.6 px).
+                assertFalse("Hebrew secondary must not prepend redundant U+200F", tv.layout.text.startsWith('\u200f'))
+                // English title in Hebrew RTL still needs U+200F to clip from the left.
+                assertTrue("English primary in RTL still gets U+200F", primary.layout.text.startsWith('\u200f'))
+                val l = tv.layout
+                val at = IntArray(2).also { tv.getLocationOnScreen(it) }
+                val clip = dev.glassworks.engine.vitro.device.SlotClip.visibleRect(tv, card)!!
+                val contentW = tv.width - tv.compoundPaddingLeft - tv.compoundPaddingRight
+                // Android aligns a right-to-left unbounded line to the right edge of its content box when scrolling.
+                val scrollX = if (tv.scrollX != 0) tv.scrollX else (l.width - contentW).coerceAtLeast(0)
+                val ox = (at[0] + tv.totalPaddingLeft - scrollX).toFloat()
+                // Without the redundant U+200F, 'מ' sits at the right edge so its midpoint stays within SLACK of clip.left.
+                val mem = ShownChars.span(l, 0, 0, ox, at[0].toFloat(), tv as? dev.glassworks.engine.vitro.ui.ExactTextClip)
+                val edges = ShownChars.Edges(clip.left, clip.right, null)
+                assertTrue("expected 'מ' ($mem, mid=${(mem.first + mem.second) / 2f}) to show in $clip (scrollX=$scrollX)", edges.shows(mem.first, mem.second))
+                assertFalse("expected 'מ' to sit on the edge (inner empty)", edges.sure(mem.first, mem.second))
+                assertTrue("expected 'מ' in outer", edges.may(mem.first, mem.second))
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
+        }
+    }
 }

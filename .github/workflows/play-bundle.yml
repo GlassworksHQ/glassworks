@@ -179,8 +179,24 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
+
+      # The official shards compiled in (#2483): the Intercom shard's native libraries, built from the release's own
+      # sources by its pinned, hash-checked script, before the bundle. No cache: a release bundle builds from scratch.
+      - name: Ninja, for the Intercom shard's native libraries
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ninja-build
+      - name: The Intercom shard's native libraries
+        env:
+          JOBS: '4'
+        run: |
+          if [ -f build-src/shards/intercom/native/build.sh ] && [ -f build-src/core/src/play/java/dev/glassworks/shards/BuiltInShards.kt ]; then
+            (cd build-src && ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a)
+          else
+            echo "generic-android-v$VERSION has no built-in shards (before #2483): nothing to build"
+          fi
 
       - name: Release keystore
         env:
