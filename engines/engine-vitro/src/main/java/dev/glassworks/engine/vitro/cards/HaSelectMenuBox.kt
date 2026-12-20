@@ -6,9 +6,16 @@ package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
+import android.widget.PopupWindow
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
 
 /**
@@ -20,11 +27,45 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
  * holds one), whose `:host` is `position: relative` (`src/components/ha-svg-icon.ts`): positioned too and later in tree
  * order, they paint over the fill at full color (device parity run: HA's arrow at 225, Vitro's at 194 under the fill).
  * [fill] draws the same way here: over the children, then the icons ([MdiIconView]) over it; the ripple (the
- * foreground) still draws over all of them.
+ * foreground) still draws over all of them. A tap lists the options in HA's `ha-dropdown` ([showOptions]).
  */
 internal open class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
     /** True while [dispatchDraw] draws the children under the fill, which leaves the icons for after it. */
     private var underFill = false
+    private var openMenu: PopupWindow? = null
+
+    /**
+     * `ha-control-select-menu`'s `ha-dropdown` (20261125.5): [options] (value, label) in a menu centred under the box,
+     * at least as wide as it ([HaDropdown] with `placement="bottom"`). The menu takes the page's direction, and the
+     * [selected] option is highlighted. A tap closes the menu and hands the option's value to [pick]. Android's
+     * PopupMenu can't run right to left in an app without `supportsRtl` (#3276).
+     */
+    protected fun showOptions(theme: ResolvedTheme, options: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) {
+        if (openMenu != null || options.isEmpty() || !isAttachedToWindow) return
+        lateinit var window: PopupWindow
+        val menu = HaDropdown(this, theme, centred = true) { window.dismiss() }
+        for ((value, label) in options) {
+            menu.addOption(label, value == selected).setOnClickListener {
+                window.dismiss()
+                pick(value)
+            }
+        }
+        window = PopupWindow(menu, MATCH_PARENT, MATCH_PARENT, true).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setOnDismissListener {
+                openMenu = null
+                menu.restoreTrigger()
+            }
+        }
+        openMenu = window
+        window.showAtLocation(this, Gravity.NO_GRAVITY, 0, 0)
+        menu.focusFirstRow()
+    }
+
+    override fun onDetachedFromWindow() {
+        openMenu?.dismiss()
+        super.onDetachedFromWindow()
+    }
 
     override fun dispatchDraw(canvas: Canvas) {
         underFill = true

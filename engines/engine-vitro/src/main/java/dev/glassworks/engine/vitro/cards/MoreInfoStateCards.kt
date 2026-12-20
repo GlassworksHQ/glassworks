@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -407,22 +406,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         }
 
         private fun open() {
-            if (options.isEmpty()) return
-            val shown = options.toList()
-            runCatching {
-                PopupMenu(ctx.context, this).apply {
-                    shown.forEachIndexed { i, (v, l) ->
-                        menu.add(0, i, i, l).apply {
-                            isCheckable = true
-                            isChecked = v == selected
-                        }
-                    }
-                    setOnMenuItemClickListener { item ->
-                        sheetGuarded("action") { shown.getOrNull(item.itemId)?.first?.let { EntityRowControls.choose(ctx, entityId, it) } }
-                        true
-                    }
-                }.show()
-            }
+            // The options as the menu shows them: a pick means what the user saw, even if a bind changes them meanwhile.
+            // The menu is a window of its own: its pick runs outside the sheet's touch dispatch.
+            showOptions(theme, options.toList(), selected) { v -> sheetGuarded("action") { EntityRowControls.choose(ctx, entityId, v) } }
         }
     }
 

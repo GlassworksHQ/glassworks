@@ -59,11 +59,14 @@ internal class HeaderMenu(private val owner: VitroView) {
 }
 
 /** HA's bottom-end ha-dropdown (20261125.1), shared by the dashboard and More Info.
- * Web Awesome shifts the menu away from the viewport edge by at least 10 CSS px. */
+ * Web Awesome shifts the menu away from the viewport edge by at least 10 CSS px.
+ * [centred] is `ha-control-select-menu`'s `placement="bottom"` (20261125.5): the menu is centred under the trigger
+ * and at least as wide as it (`min-width: var(--control-select-menu-width)`), in either direction. */
 internal class HaDropdown(
     private val anchor: View,
     private val theme: ResolvedTheme,
     initialHost: View? = null,
+    private val centred: Boolean = false,
     private val close: () -> Unit,
 ) : ViewGroup(anchor.context) {
     private val dp = resources.displayMetrics.density
@@ -94,6 +97,7 @@ internal class HaDropdown(
     private val trigger = IntArray(2)
     private val inset = px(10f)
     private var endInset = 0
+    private var anchorLeft = 0
     private var menuTop = 0
     private var anchorTree: ViewTreeObserver? = null
     private val followTrigger = ViewTreeObserver.OnGlobalLayoutListener {
@@ -130,8 +134,9 @@ internal class HaDropdown(
         val left = trigger[0] - origin[0]
         val end = (if (pageRtl(this)) left else layer.width - left - anchor.width).coerceAtLeast(inset)
         val bottom = trigger[1] - origin[1] + anchor.height
-        if (end == endInset && bottom == menuTop) return false
+        if (end == endInset && left == anchorLeft && bottom == menuTop) return false
         endInset = end
+        anchorLeft = left
         menuTop = bottom
         return true
     }
@@ -140,10 +145,30 @@ internal class HaDropdown(
         updatePlacement()
         // The full-window layer's origin is final only at layout. Size the scrollable menu to the remaining space.
         fun atMost(size: Int) = MeasureSpec.makeMeasureSpec(size.coerceAtLeast(0), MeasureSpec.AT_MOST)
-        surface.measure(atMost(width - endInset - inset), atMost(height - menuTop - inset))
         val rtl = pageRtl(this)
-        val x = if (rtl) endInset else width - endInset - surface.measuredWidth
-        surface.layout(x, menuTop, x + surface.measuredWidth, menuTop + surface.measuredHeight)
+        val below = height - menuTop - inset
+        var up = false
+        val x = if (centred) {
+            val room = width - 2 * inset
+            val least = minOf(anchor.width, room)
+            fun measure(tall: Int) {
+                surface.measure(atMost(room), atMost(tall))
+                if (surface.measuredWidth < least) surface.measure(MeasureSpec.makeMeasureSpec(least, MeasureSpec.EXACTLY), atMost(tall))
+            }
+            // wa-popup's `flip` with `flip-fallback-strategy="best-fit"`: a menu that doesn't fit below the trigger opens
+            // above it when there's more room there; then `auto-size="vertical"` fits it to that side, 10 px from the edge.
+            measure(height - 2 * inset)
+            val above = menuTop - anchor.height - inset
+            up = surface.measuredHeight > below && above > below
+            measure(if (up) above else below)
+            // Web Awesome's shift keeps the centred menu 10 px inside either edge.
+            (anchorLeft + (anchor.width - surface.measuredWidth) / 2).coerceAtMost(width - inset - surface.measuredWidth).coerceAtLeast(inset)
+        } else {
+            surface.measure(atMost(width - endInset - inset), atMost(below))
+            if (rtl) endInset else width - endInset - surface.measuredWidth
+        }
+        val y = if (up) menuTop - anchor.height - surface.measuredHeight else menuTop
+        surface.layout(x, y, x + surface.measuredWidth, y + surface.measuredHeight)
         val shift = labelInset()
         for (label in labels) label.translationX = if (rtl) -shift else shift
     }
@@ -176,54 +201,83 @@ internal class HaDropdown(
     }
 
     fun addItem(icon: String, label: String): View {
-        val item = LinearLayout(context).apply {
-            contentDescription = label
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(size), 0, px(size), 0)
-            isFocusable = true
-            applyHaRipple(this, 4f * dp, theme.dark)
-            // ha-dropdown-item :focus-visible paints the outline outside the row.
-            onFocusChangeListener = View.OnFocusChangeListener { row, focused ->
-                if (focused) {
-                    row.foreground = null
-                    val ring = px(2f)
-                    row.background = InsetDrawable(GradientDrawable().apply {
-                        // GradientDrawable measures the radius to the stroke center.
-                        cornerRadius = 4f * dp + ring / 2f
-                        setColor(theme.color("ha-color-fill-neutral-normal-resting"))
-                        setStroke(ring, theme.color("ha-color-focus"))
-                    }, -ring)
-                } else {
-                    row.isFocusableInTouchMode = false
-                    row.background = null
-                    applyHaRipple(row, 4f * dp, theme.dark)
-                }
-                // InsetDrawable reports the outline as negative padding. Keep the 1em item inset.
-                row.setPadding(px(size), 0, px(size), 0)
-            }
-        }
+        val item = row(label, null)
         // #icon ::slotted(*) has margin-inline-end: .75em. HA 20261125.1 leaves
         // --wa-font-size-smaller unset, so the slotted SVG inherits the item size.
         item.addView(MdiIconView(context).apply { setIcon("mdi:" + icon, iconColor) },
             LinearLayout.LayoutParams(px(24f), px(24f)).apply { marginEnd = px(size * .75f) })
-        item.addView(TextView(context).apply {
+        item.addView(label(label, 400, theme.primaryTextColor, item).apply {
             labels.add(this)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-            text = label
-            textSize = size
-            cssTypeface = VitroFonts.typeface(context, 400, textSize / dp, fontFamily = VitroFonts.familyFor(theme))
-            setTextColor(theme.primaryTextColor)
-            // Gecko centers the CSS line box before snapping the baseline.
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                val fm = paint.fontMetrics
-                val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, textSize, item.height.toFloat())
-                translationY = (above.roundToInt() - baseline - top).toFloat()
-            }
         })
         rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
         return item
+    }
+
+    /**
+     * One of `ha-control-select-menu`'s options (20261125.5): an `ha-dropdown-item` with only its label, which takes
+     * the page's direction. On a right-to-left page it sits at the right and reads as an RTL paragraph, so "2. Cotton"
+     * shows as "Cotton .2" (#3276). The [selected] one is `:host([selected])`: medium weight in `--primary-color` on
+     * `--ha-color-fill-primary-quiet-resting`. HA doesn't add a check mark.
+     */
+    fun addOption(label: String, selected: Boolean): View {
+        val item = row(label, if (selected) theme.color("ha-color-fill-primary-quiet-resting") else null)
+        item.isSelected = selected
+        // Android lays the row out left to right on a panel (no supportsRtl), so the page's inline start is put by hand.
+        if (pageRtl(this)) item.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+        item.addView(label(label, if (selected) 500 else 400, if (selected) theme.primaryColor else theme.primaryTextColor, item).apply {
+            maxLines = 1
+            transformationMethod = PageParagraph
+        })
+        rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
+        return item
+    }
+
+    /** An `ha-dropdown-item`: 1em inline padding, [fill] (a selected item's) under the ripple, and the focus ring. */
+    private fun row(label: String, fill: Int?) = LinearLayout(context).apply {
+        contentDescription = label
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(size), 0, px(size), 0)
+        isFocusable = true
+        val rest = {
+            background = fill?.let { GradientDrawable().apply { cornerRadius = 4f * dp; setColor(it) } }
+            applyHaRipple(this, 4f * dp, theme.dark)
+        }
+        rest()
+        // ha-dropdown-item :focus-visible paints the outline outside the row. A selected item keeps its fill
+        // (`:host([selected])` comes after Web Awesome's `:host(:focus-visible)`).
+        onFocusChangeListener = View.OnFocusChangeListener { row, focused ->
+            if (focused) {
+                row.foreground = null
+                val ring = px(2f)
+                row.background = InsetDrawable(GradientDrawable().apply {
+                    // GradientDrawable measures the radius to the stroke center.
+                    cornerRadius = 4f * dp + ring / 2f
+                    setColor(fill ?: theme.color("ha-color-fill-neutral-normal-resting"))
+                    setStroke(ring, theme.color("ha-color-focus"))
+                }, -ring)
+            } else {
+                row.isFocusableInTouchMode = false
+                rest()
+            }
+            // InsetDrawable reports the outline as negative padding. Keep the 1em item inset.
+            row.setPadding(px(size), 0, px(size), 0)
+        }
+    }
+
+    private fun label(text: String, weight: Int, color: Int, item: View) = TextView(context).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        ellipsize = TextUtils.TruncateAt.END
+        this.text = text
+        textSize = size
+        cssTypeface = VitroFonts.typeface(context, weight, textSize / dp, fontFamily = VitroFonts.familyFor(theme))
+        setTextColor(color)
+        // Gecko centers the CSS line box before snapping the baseline.
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val fm = paint.fontMetrics
+            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, textSize, item.height.toFloat())
+            translationY = (above.roundToInt() - baseline - top).toFloat()
+        }
     }
 
     fun focusFirst(triggerColor: Int) {
@@ -234,7 +288,11 @@ internal class HaDropdown(
             // Drawable alpha would modulate 255 down to 25 instead of the CSS 26.
             setColor(withAlpha(triggerColor, .1f))
         }
-        // Focus only the initial row in touch mode. Other rows must act on the first tap.
+        focusFirstRow()
+    }
+
+    /** wa-dropdown's showMenu focuses its first item. Only that row is focusable in touch mode: the others must act on the first tap. */
+    fun focusFirstRow() {
         (rows.getChildAt(0)?.takeIf { it.isEnabled } ?: this).apply {
             isFocusableInTouchMode = true
             requestFocus()
