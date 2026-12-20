@@ -25,7 +25,7 @@ import android.widget.TextView
  * from them at every measure. Stretched to a height (a sections cell as tall as its row), it holds the same cards, so it
  * reports the same exact height: a parent compares it with the stack's own height ([ExactHeight.of]).
  */
-internal open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight, MeasuresFromOriginY {
+internal open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight, HandsOnOriginY {
     /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]). */
     class CardParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
         override var originFractionY = 0f
@@ -51,6 +51,14 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     final override var mainHeightPx: Int = -1
         private set
 
+    override var fractionOnly = false
+
+    // Measured again only for a new fraction: a card that doesn't read it keeps the measure it had in this pass.
+    override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+        if (fractionOnly && !readsFractionInMeasure(child)) return
+        super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // A new fraction measures its card again, so its height follows it in this pass.
@@ -60,6 +68,7 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
         exactHeightPx = if (extra.isNaN()) Float.NaN else (content + extra).toFloat()
         mainHeightPx = -1
         // Stretched, it's the height it's given, as on main.
+        fractionOnly = false
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         val whole = measuredHeight
         val grow = ExactHeight.grownBy(this, ExactOrigin.ofY(this))

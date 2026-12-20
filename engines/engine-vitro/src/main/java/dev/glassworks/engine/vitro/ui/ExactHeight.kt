@@ -177,19 +177,31 @@ interface ExactHeight {
 
 /**
  * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it measures, not only as it lays out: a Markdown card,
- * whose lines snap from it (#3235), and a grid or a stack, which hands it on to the cards in it as it measures. A parent
- * that gives it a new fraction after measuring it measures it again ([readsFractionInMeasure]); others it leaves to
- * their layout, as before.
+ * whose lines snap from it (#3235), and a grid or a stack ([HandsOnOriginY]). A parent that gives a cell a new fraction
+ * after measuring it measures it again when one is in it ([readsFractionInMeasure]); others it leaves to their layout,
+ * as before.
  */
 interface MeasuresFromOriginY
 
-/** Whether [view], or the one view inside its single-child wrappers, is a [MeasuresFromOriginY]. */
+/**
+ * A grid or a stack: it hands its fraction on to the cards in it as it measures, laying out again only those whose own
+ * fraction changes. A new fraction forces it alone ([ExactOrigin.relayoutY]), so its other cards keep their measure.
+ */
+interface HandsOnOriginY : MeasuresFromOriginY {
+    /**
+     * Set when it's measured again in the same pass only for a new fraction ([ExactOrigin.relayoutY]): what's in it was
+     * measured already in this pass, so it measures again only what reads the fraction. Its next measure clears it.
+     */
+    var fractionOnly: Boolean
+}
+
+/**
+ * Whether [view] or anything in it reads its fraction as it measures: a Markdown card beside another in a horizontal
+ * stack, in a grid card, or in a titled host (#3235 review). A grid or a stack in it answers for what's in it. Layout only.
+ */
 internal fun readsFractionInMeasure(view: View): Boolean {
-    var v: View = view
-    while (true) {
-        if (v is MeasuresFromOriginY) return true
-        val g = v as? ViewGroup ?: return false
-        if (g.childCount != 1) return false
-        v = g.getChildAt(0)
-    }
+    if (view is MeasuresFromOriginY) return true
+    val g = view as? ViewGroup ?: return false
+    for (i in 0 until g.childCount) if (readsFractionInMeasure(g.getChildAt(i))) return true
+    return false
 }

@@ -125,6 +125,16 @@ internal object ExactOrigin {
     }
 
     /**
+     * [relayout] for a new vertical fraction, down to the grids and stacks in [v] ([HandsOnOriginY]): each measures
+     * again and lays out only the cards whose own fraction it changes, so the rest of a section keeps its measure.
+     */
+    fun relayoutY(v: View) {
+        v.forceLayout()
+        if (v is HandsOnOriginY) { v.fractionOnly = true; return }
+        if (v is ViewGroup) for (i in 0 until v.childCount) relayoutY(v.getChildAt(i))
+    }
+
+    /**
      * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
      * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
      * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between

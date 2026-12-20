@@ -41,7 +41,7 @@ internal class HaGridLayout(
     private val colGap: Int,
     private val rowGap: Int,
     private val stretch: Boolean,
-) : ViewGroup(context), CullableContainer, ExactHeight, MeasuresFromOriginY {
+) : ViewGroup(context), CullableContainer, ExactHeight, HandsOnOriginY {
     /**
      * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]). Its rows' edges
      * are then each its exact position rounded, as GeckoView draws them (#3005). When every card in it is a known whole
@@ -143,6 +143,8 @@ internal class HaGridLayout(
 
     /** The rows before the first one a card reporting no exact height sets: only these are exact (#3007). */
     private var exactPrefix = 0
+    private var prefixEnd = 0.0
+    override var fractionOnly = false
 
     /** The items (by index) that report no exact height, gathered as the grid measures them; kept to allocate once. */
     private val unreported = ArrayList<Int>()
@@ -260,6 +262,7 @@ internal class HaGridLayout(
         val trackCss = (trackAu / 60.0).toFloat()
         trackPx = trackAu / 60.0 * density
         val origin = ExactOrigin.of(this).toDouble()
+        val only = fractionOnly.also { fractionOnly = false }
         val n = childCount
         val shown = (0 until n).filter { getChildAt(it).visibility != GONE }
         val spans = shown.map { span(getChildAt(it)) to rowSpan(getChildAt(it)) }
@@ -292,7 +295,7 @@ internal class HaGridLayout(
             }
             ExactOrigin.place(this, child, cellStart(col, span))
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
-            val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {
+            val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && (!child.isLayoutRequested || only && !readsFractionInMeasure(child))) {
                 // Unchanged since it was measured at this width: its height then. A stretched child measured again
                 // without a height took it from the measure cache, and its layout measured it again for real.
                 lp.naturalHeight
@@ -341,6 +344,7 @@ internal class HaGridLayout(
                 rowHeight[r] = ExactOrigin.snap(fy, at + exact[r]) - top
                 at += exact[r] + if (r < exact.lastIndex) rowGap else 0
             }
+            prefixEnd = at
             if (exactPrefix == rowCount) {
                 mainHeightPx = y + paddingBottom
                 y = paddingTop + ExactOrigin.snap(fy, at)
@@ -351,19 +355,17 @@ internal class HaGridLayout(
             // it still starts at its exact top (#2475).
             exactHeightPx = (y + paddingBottom).toFloat()
         }
-        // Each cell's exact-top fraction, which a grid in it rounds its own rows from (none past the exact rows). A new
-        // one lays it out again.
+        // Each cell's exact-top fraction (exact rows, and the next one drawn at its exact top rounded, #3235): a new one lays it out again.
         for (i in shown) {
             val lp = getChildAt(i).layoutParams as? LayoutParams ?: continue
             val r = rowOf[i]
-            val f = if (r >= exactPrefix) 0f
-            else ExactOrigin.fraction(fy + paddingTop + if (exactRows) rowExact[r] else (rowTop[r] - paddingTop).toDouble())
+            val top = if (exactRows && r < exactPrefix) rowExact[r] else if (exactRows) prefixEnd else (rowTop[r] - paddingTop).toDouble()
+            val f = if (r > exactPrefix || paddingTop + ExactOrigin.snap(fy, top) != rowTop[r]) 0f else ExactOrigin.fraction(fy + paddingTop + top)
             if (lp.originFractionY != f) {
                 lp.originFractionY = f
                 val child = getChildAt(i)
-                ExactOrigin.relayout(child)
-                // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now: a cell
-                // whose height holds (a full row, masonry) isn't below.
+                ExactOrigin.relayoutY(child)
+                // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now.
                 if (readsFractionInMeasure(child)) {
                     val ws = if (lp.naturalWidthSpec != 0) lp.naturalWidthSpec else MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
                     guard(child, "measure") { child.measure(ws, lp.fixedHeight?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
