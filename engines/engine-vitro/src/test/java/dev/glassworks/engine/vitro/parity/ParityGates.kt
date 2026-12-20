@@ -242,9 +242,12 @@ object ParityGates {
      * ink row in the image (px; -1 with no ink). [columns] holds each column's share of the mass from first ink
      * to last when [rowProblems] asks for the distribution.
      */
-    data class Profile(val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList()) {
+    data class Profile(
+        val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList(),
+        private val weightWidth: Double = width.toDouble(),
+    ) {
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
-        val weight: Double get() = if (width == 0) 0.0 else mass / width
+        val weight: Double get() = if (weightWidth == 0.0) 0.0 else mass / weightWidth
     }
 
     /**
@@ -315,6 +318,7 @@ object ParityGates {
         if (peak < NO_INK) return Profile(0.0, 0, 0)
         val columns = if (withColumns) DoubleArray(x1 - x0) else null
         var mass = 0.0
+        var left = 0.0; var right = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
         for (y in y0 until y1) for (x in x0 until x1) {
@@ -322,11 +326,17 @@ object ParityGates {
             if (c < INK_CUT) continue
             mass += c
             if (columns != null) columns[x - x0] += c
+            if (x <= minX) left = if (x < minX) c else max(left, c)
+            if (x >= maxX) right = if (x > maxX) c else max(right, c)
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
         if (maxX < 0) return Profile(0.0, 0, 0)
         val shares = if (columns == null) emptyList() else (minX..maxX).map { columns[it - x0] / mass }
-        return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY, shares)
+        // An antialiased edge crossing INK_CUT adds a whole column to the bounds, even for a faint tip.
+        // Count each edge by its strongest coverage for weight only. Keep the pixel bounds for width and shape.
+        val width = maxX - minX + 1
+        val weightWidth = if (width == 1) 1.0 else width - 2 + left + right
+        return Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
     }
 
     /** Cumulative ink share inside each column, interpolating across its width. */

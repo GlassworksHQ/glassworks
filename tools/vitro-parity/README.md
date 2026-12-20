@@ -645,6 +645,8 @@ An island that shows one flat fill inside after its 40 s wait counts as never dr
 
 A card in an island (a `WebIslandCardView`) is drawn by its own web page inside Vitro, so its texts aren't Vitro's views: its text gates are skipped and the report says so.
 
+For stroke weight, each of the two outer ink columns contributes its strongest pixel’s coverage to the width. A faint tip can cross the cutoff in one rendering and add a whole column to a short run’s bounds. Counting that fraction keeps the weight measurement stable. The width gate still uses the full pixel bounds.
+
 Weight and width are read in the same box on both sides. A run's box is Gecko's range rect, the font's ascent and descent around the baseline. A one-line run whose `line-height` is at most 0.9 of that (a clock's digits and seconds, the calendar's "+N") is weighed in its line box instead, about the same middle: the web probe cuts its box so, and Vitro's dump gives such a run a `weighBox` (`RunBox`), while its `box` keeps the whole glyphs for the ink and shape gates to leave out. A view placed by its baseline on a CSS line it doesn't lay out itself says how tall that line is (`CssLineHeight`).
 
 ### The gate: `device-known.json`
