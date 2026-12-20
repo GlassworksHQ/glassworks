@@ -315,7 +315,8 @@ class MarkdownBlockStackTest {
     /** A card [h] px tall, its whole height exact, with nothing that reads its fraction: it counts how often it's measured. */
     private fun plainCard(h: Int) = object : dev.glassworks.engine.vitro.ui.CardSurface(testContext(activity, theme = testTheme(true))), ExactHeight {
         init { addView(View(activity), LayoutParams(LayoutParams.MATCH_PARENT, h)) }
-        override val exactHeightPx get() = measuredHeight.toFloat()
+        // Its own height, as a card reports it: not the height a stretched row gives it.
+        override val exactHeightPx get() = (paddingTop + getChildAt(0).measuredHeight + paddingBottom).toFloat()
     }
 
     /**
@@ -414,7 +415,67 @@ class MarkdownBlockStackTest {
             assertEquals("stretch $stretch: the second card's fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(exactTop),
                 (second.layoutParams as HaGridLayout.LayoutParams).originFractionY, 0.001f)
             assertEquals("stretch $stretch: at the first's bottom", first.bottom, second.top)
-            assertTrue(grid.measuredHeight > 0)
+            assertEquals("stretch $stretch: the grid ends at the second card's bottom", second.bottom, grid.measuredHeight)
+        }
+    }
+
+    /** A card whose exact height follows its own fraction, 40.6 px less it: each new fraction moves every card under it. */
+    private class FractionTall(context: android.content.Context) : View(context), ExactHeight, dev.glassworks.engine.vitro.ui.MeasuresFromOriginY {
+        override var exactHeightPx = 40.6f
+            private set
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            exactHeightPx = 40.6f - dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(this)
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(exactHeightPx))
+        }
+    }
+
+    @Test fun aChainOfCardsThatMoveTheCardsUnderThemSettles() {
+        // Under a 0.6 px heading, each card's new fraction changes its height and so every top under it: the grid gives
+        // fractions again until none changes, so the last card's is its exact top's, however long the chain (#3235 review).
+        for (stretch in listOf(true, false)) {
+            val cards = List(5) { FractionTall(activity) }
+            val grid = HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                addView(Resizable(activity, 0.6f), HaGridLayout.LayoutParams(1))
+                cards.forEach { addView(it, HaGridLayout.LayoutParams(1)) }
+                measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                layout(0, 0, measuredWidth, measuredHeight)
+            }
+            var top = 0.6
+            for ((n, c) in cards.withIndex()) {
+                assertEquals("stretch $stretch: card ${n + 1}'s fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(top),
+                    (c.layoutParams as HaGridLayout.LayoutParams).originFractionY, 0.001f)
+                top += c.exactHeightPx
+            }
+            assertTrue(grid.measuredHeight > 200)
+        }
+    }
+
+    @Test fun fourMarkdownCardsUnderAFractionalHeadingEachSnapFromTheirOwnTop() {
+        // Four one-block cards, each a px shorter for its fraction than from a whole top: the last one's fraction is its
+        // exact top's, and its lines are where a card built under that top draws them (#3235 review).
+        for (stretch in listOf(true, false)) {
+            val cards = List(4) { markdownCard("Kitchen") }
+            HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                addView(Resizable(activity, 0.6f), HaGridLayout.LayoutParams(1))
+                cards.forEach { addView(it, HaGridLayout.LayoutParams(1)) }
+                measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                layout(0, 0, measuredWidth, measuredHeight)
+            }
+            fun alone(top: Float): MarkdownCardView = markdownCard("Kitchen").also { c ->
+                HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                    addView(Resizable(activity, top), HaGridLayout.LayoutParams(1))
+                    addView(c, HaGridLayout.LayoutParams(1))
+                    measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                    layout(0, 0, measuredWidth, measuredHeight)
+                }
+            }
+            assertNotEquals("stretch $stretch: the first card measured to another height for its fraction", alone(1f).height, cards[0].height)
+            val lastTop = 0.6 + cards.dropLast(1).sumOf { it.exactHeightPx.toDouble() }
+            val last = cards.last()
+            assertEquals("stretch $stretch: the last card's fraction", dev.glassworks.engine.vitro.ui.ExactOrigin.fraction(lastTop),
+                (last.layoutParams as HaGridLayout.LayoutParams).originFractionY, 0.001f)
+            fun firstBaseline(card: MarkdownCardView) = baselines(card).first().second - top(card, all(card).filterIsInstance<MdColumn>().single())
+            assertEquals("stretch $stretch: the last card's lines", firstBaseline(alone(lastTop.toFloat())), firstBaseline(last))
         }
     }
 
