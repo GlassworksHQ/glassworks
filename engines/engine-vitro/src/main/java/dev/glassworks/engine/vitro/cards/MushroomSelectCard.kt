@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
@@ -96,7 +95,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private val current = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply {
         setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
         // `.select-anchor { text-align: left }` is physical: the value stays on the left next to the arrow in RTL.
-        if (rtlByHand(this)) gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+        gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
     }
     private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
     private val dropdown = object : HaSelectMenuBox(ctx.context, GradientDrawable().apply {
