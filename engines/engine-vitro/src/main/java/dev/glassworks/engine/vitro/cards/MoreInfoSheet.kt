@@ -283,12 +283,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         buildBody()
         afterBuildForTests?.invoke()
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
-        // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
+        // breadcrumb's alignment and weight update then, rather than waiting for the entity's next state.
         unwatchUser?.invoke()
         unwatchUser = ctx.watchToken {
             ctx.main.post {
                 if (!dismissed) guarded("update") {
-                    header.applyBreadcrumbWeight()
+                    header.applyBreadcrumbStyle()
                     breadcrumbWeight = header.breadcrumbWeight
                 }
             }
