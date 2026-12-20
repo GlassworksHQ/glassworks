@@ -10,6 +10,8 @@ sys.path.insert(0, str(HERE.parent))
 import check  # noqa: E402
 
 REPO = HERE.parents[2]
+# A frozen copy of the old nine-language table: test data for the checker's translation rules. The shipped table is English only.
+FIXTURE_LANGUAGES = HERE / 'languages.fixture.json'
 
 
 def write(root: Path, path: str, content) -> Path:
@@ -26,7 +28,7 @@ class Repo:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         write(self.root, 'pane-api/src/main/resources/dev/glassworks/i18n/languages.json',
-              check.LANGUAGES.read_text(encoding='utf-8'))
+              FIXTURE_LANGUAGES.read_text(encoding='utf-8'))
         write(self.root, 'panes/demo/build.gradle.kts', '')
         cat = 'panes/demo/src/main/resources/dev/glassworks/i18n/demo'
         write(self.root, f'{cat}/en.json', en)
@@ -310,7 +312,7 @@ class Loaders(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             catalogs = check.WEB_DEFAULT[0]
-            languages = check.load_languages()
+            languages = check.load_languages(FIXTURE_LANGUAGES)
             for ns in ('kiln', 'setup'):
                 write(root, f'{catalogs}/{ns}/en.json', {})
             write(root, f'{catalogs}/kiln/pt-BR.json', {})
@@ -391,7 +393,7 @@ class Ratchet(unittest.TestCase):
             root = Path(d)
             write(root, 'panes/demo/build.gradle.kts', '')
             write(root, 'panes/demo/src/main/java/A.kt', 'val a = "Hide timers"\n')
-            write(root, 'pane-api/src/main/resources/dev/glassworks/i18n/languages.json', check.LANGUAGES.read_text(encoding='utf-8'))
+            write(root, 'pane-api/src/main/resources/dev/glassworks/i18n/languages.json', FIXTURE_LANGUAGES.read_text(encoding='utf-8'))
             base = write(root, 'tools/i18n/ratchet.json', {'panes/demo': 0})
             import io
             from contextlib import redirect_stdout

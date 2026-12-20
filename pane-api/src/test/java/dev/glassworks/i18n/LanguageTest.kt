@@ -24,24 +24,6 @@ class LanguageTest {
     }
 
     @Test
-    fun androidBeforeSignInThenTheProfile() {
-        assertEquals("sv", Language.current)
-        Language.setProfile("de")
-        assertEquals("de", Language.current)
-        Language.setProfile(null) // signed out
-        assertEquals("sv", Language.current)
-    }
-
-    @Test
-    fun aProfileLanguageGlassworksLacksFallsToAndroidThenEnglish() {
-        Language.setProfile("fi")
-        assertEquals("sv", Language.current)
-        Language.android = { Locale.JAPANESE }
-        Language.refresh()
-        assertEquals("en", Language.current)
-    }
-
-    @Test
     fun byTagThenByLanguage() {
         val have = listOf("en", "de", "pt-BR", "fr")
         assertEquals("de", Language.pick(listOf("ja", "de-CH", "fr"), have))
@@ -61,16 +43,4 @@ class LanguageTest {
         assertEquals("en", Language.tagOf(Locale.ROOT))
     }
 
-    @Test
-    fun oneSignalPerChangeAndNoneWithout() {
-        assertEquals("sv", Language.current)
-        Language.setProfile("de")
-        Language.setProfile("de")
-        Language.setProfile("de-AT") // still German
-        assertEquals(1, changes)
-        Language.setProfile("fr")
-        assertEquals(2, changes)
-        Language.refresh()
-        assertEquals(2, changes)
-    }
 }
