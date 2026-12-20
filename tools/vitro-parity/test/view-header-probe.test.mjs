@@ -4,7 +4,7 @@
 // and badges-only headers emit neither.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageProbe } from '../lib/devicepage.mjs';
+import { captureFlags, pageProbe } from '../lib/devicepage.mjs';
 
 class FakeNode {
   constructor(children = []) {
@@ -125,4 +125,24 @@ test('pageProbe aligns hui-view-header heading to whole device pixels under opts
   assert.equal(res.slots[0].type, 'hui-markdown-card');
   assert.ok(Math.abs(res.slots[0].y * 1.5 - Math.round(res.slots[0].y * 1.5)) < 0.02, `header y should snap to whole device px, got ${res.slots[0].y}`);
   assert.ok(typeof headingDiv.style.top === 'string' && headingDiv.style.top.length > 0, 'heading div should receive relative alignment offset');
+});
+
+test('whole views freeze with their fractional heading position intact (#3264)', async () => {
+  const { headingDiv } = setupSectionsView({ headerRect: { x: 32, y: 24.4, width: 700, height: 36 } });
+  const flags = captureFlags({ freeze: true }, { view_config: { type: 'sections' } });
+  assert.equal(flags.freeze, true);
+  const res = await pageProbe(flags, null);
+  assert.equal(res.alignedCards, 0);
+  assert.equal(res.slots[0].y, 24.4);
+  assert.equal(headingDiv.style.top, undefined);
+});
+
+test('only frozen card batches request alignment, including a single isolated card', () => {
+  const card = { card: { type: 'tile' } };
+  assert.deepEqual(captureFlags({}, card), { freeze: false, align: false });
+  assert.deepEqual(captureFlags({ freeze: true }, card), { freeze: true, align: true });
+  for (const c of [{ view_config: { cards: [] } }, { panel: 'history' }, { chrome: {} }]) {
+    assert.deepEqual(captureFlags({ freeze: true }, c), { freeze: true, align: false });
+  }
+  assert.equal(captureFlags({ freeze: true, toast: true }, card).align, false);
 });

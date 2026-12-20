@@ -384,14 +384,6 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (hasInput(e.card_mod_input) && !e._rendered_styles && !e._styles && !Object.keys(e.card_mod_children || {}).length) cardModPending++;
     }
   }
-  // Every card at a whole device pixel (`align`, the device run's captures). Gecko snaps what a card draws to device
-  // pixels where it lands on the page, so a card whose cell sits at y + 0.6 device px draws its icon or label a pixel
-  // off from the same card at a whole pixel, where Vitro's views always sit (a Mushroom chip's icon at the card's top
-  // + 14 instead of + 15). Where a card lands on a dashboard is arbitrary, and the crop that compares it is rounded to
-  // a whole pixel, so each cell is moved to its nearest whole device pixel with `position: relative` offsets: they
-  // move the card's paint and nothing else's layout (HA's grid `.card` is relative already). Each call takes the cell
-  // from where it is now, so a layout that changed is aligned again (the run probes before and after every
-  // screenshot, and keeps one only when they agree).
   const findViewHeaderHeading = () => {
     const vh = all.find((e) => e.localName === 'hui-view-header');
     const heading = vh && vh.shadowRoot && vh.shadowRoot.querySelector('.heading');
@@ -401,6 +393,9 @@ export async function pageProbe(opts, topLevelViewCards) {
     const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
     return { heading, inner };
   };
+  // In a batch of isolated cards, a neighbor's height can move a label or icon by a device pixel
+  // inside the rounded crop. Align each cell's paint without changing the layout. Recheck the offsets
+  // on every probe in case a card above changed height. Whole views keep their own layout (#3264).
   let alignedCards = 0;
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
@@ -3009,6 +3004,13 @@ export function probeSource(topLevelViewCards) {
     r.hasRestyled = h.restyled;
     return r;
   }`;
+}
+
+// Whole views exercise the placement of each card by the cards above it. Keep those fractions
+// even for Sections views, which have the same DOM as the harness grid for isolated cards.
+export function captureFlags(request, firstCase) {
+  const freeze = !!request.freeze;
+  return { freeze, align: freeze && !firstCase?.view_config && !firstCase?.panel && !firstCase?.chrome && !request.toast };
 }
 
 /**

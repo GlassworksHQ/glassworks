@@ -590,11 +590,11 @@ A native panel case (`panel`: `/history?...`, `/logbook?...`) runs on the device
 
 A case with its own stylesheets (`resources`) gets them the way a panel does: the fake lists them as Lovelace resources (`lovelace/resources`, after the community cards) while its screen draws, and serves the files from the corpus's `fixtures/` at `/local/vitro-harness-fixtures/`. HA's page adds each sheet as its `loadLovelaceResources` does, and Vitro loads the fonts they declare. The stylesheets are part of the screen's batch key, so only cases with the same ones share it.
 
-### Every card at a whole device pixel
+### Card positions in device captures
 
-Before each screenshot, the capture moves every card on HA's page to the nearest whole device pixel (`align` in `lib/devicepage.mjs`, which `device.mjs` sends with every capture probe). The offset is less than a device pixel. It's an inline `position: relative` offset on the card's grid cell (HA's `.card`, already relative) or on a masonry view's card. That moves where the card paints and leaves every other box where it was.
+For a whole dashboard view (`view_config`), the capture keeps the positions Home Assistant laid out. The cards above a label can put it at a fractional device pixel. GeckoView uses that fraction when it snaps the label to the screen. Moving the card first would change the reference by a pixel. This applies to Sections views too.
 
-Why: GeckoView snaps what it draws to device pixels where it lands on the page. A card whose cell sits at y + 0.6 device px (the canvas is at density 1.5, and the cards above it can be any height) draws its icon or label a pixel off from the same card at a whole pixel. Vitro's views always sit at whole pixels. The comparison crops each side at its card's box, rounded to a whole pixel, so the content that snapped the other way showed up as a difference in Vitro.
+For isolated cards, the harness packs unrelated cases together. Before each screenshot it moves each grid cell to the nearest whole device pixel (`align` in `lib/devicepage.mjs`). The inline `position: relative` offset changes where the card paints and leaves the surrounding layout alone. This keeps the card's icons and labels in the same place inside its rounded crop, regardless of which cases precede it in the batch.
 
 The full `exp/vitro` push run of 2026-12-01 (5,110 compared cards) shows it. In 2,016 of them the web card's y was fractional (in steps of 0.025 device px, Gecko's 1/60 CSS px at 1.5). The x was whole in every card, since the widths and gaps are whole on this canvas.
 
@@ -605,7 +605,7 @@ The full `exp/vitro` push run of 2026-12-01 (5,110 compared cards) shows it. In 
 | `markdown-cardmod-has` | none | w324, w672 (y + 0.65) failed, ink 25–29%; w150, w498 (y + 0.375, 0.725) matched |
 | `ha2611-sensor-graph-quiet` | none | w324, w672 (y + 0.7) failed, ink 27–37%; w150, w498 (y + 0.55, 0.45) matched |
 
-Not every fraction fails. Whether it does depends on where each element inside the card lands, as each one snaps to its own position. But every card that differed only by its position matched at a whole pixel. On an emulator, seven of these cases (28 cards) were drawn twice on one screen. Without the alignment, 8 cards sat at y + 0.2 or 0.8, and `ha2611-sensor-graph-quiet` at w498 failed with 29.7% ink. With it, all 28 sat at whole pixels, the same 8 were the ones moved, and that card drew ink 0. Every card matched. A fair comparison needs both sides at a whole pixel, since where a card lands on a dashboard is arbitrary.
+Not every fraction fails. Whether it does depends on where each element inside the card lands, as each one snaps to its own position. But every card that differed only by its position matched at a whole pixel. On an emulator, seven of these cases (28 cards) were drawn twice on one screen. Without the alignment, 8 cards sat at y + 0.2 or 0.8, and `ha2611-sensor-graph-quiet` at w498 failed with 29.7% ink. With it, all 28 sat at whole pixels, the same 8 were the ones moved, and that card drew ink 0. Every card matched. The isolated cases then compare the same way in any batch.
 
 How the offset holds: the probe runs before and after every screenshot, and the run keeps a screenshot only when both probes agree on where the cards are and the screenshot matches the one before it. A card moved by the probe before a screenshot changes that screenshot, so the run waits for the next ones. Each probe takes each card from where it is at that moment, so a layout that changes later (an island growing above) is aligned again. A card pinned out of the flow (card-mod's `position: fixed`) or given an offset by its own styles isn't moved.
 

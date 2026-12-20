@@ -2,7 +2,7 @@
 // clamped lines included. Needs Chromium, so it runs only with GW_VITRO_DEVICEPAGE_E2E=1 (CI's Node step skips it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { probeSource } from '../lib/devicepage.mjs';
+import { captureFlags, probeSource } from '../lib/devicepage.mjs';
 import { topLevelViewCards } from '../lib/slots.mjs';
 
 const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
@@ -773,6 +773,26 @@ test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", 
   }
 });
 
+test('whole masonry and sidebar captures keep their actual card origins (#3264)', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ deviceScaleFactor: 1.5 });
+  const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+  for (const type of ['masonry', 'sidebar']) {
+    await page.setContent(`<style>body{margin:0}hui-${type}-view{display:block}hui-card{display:block;height:71.75px}</style>
+      <hui-${type}-view><hui-card>Heading</hui-card><hui-card>Kitchen</hui-card></hui-${type}-view>`);
+    const before = await probe({});
+    assert.equal(before.slots[1].y * 1.5, 107.625);
+    const flags = captureFlags({ freeze: true }, { view_config: { type } });
+    for (let i = 0; i < 2; i++) {
+      const shot = await probe(flags);
+      assert.equal(shot.alignedCards, 0, type);
+      assert.deepEqual(shot.slots, before.slots);
+    }
+  }
+});
+
 test('align: every card moved to a whole device pixel, and nothing else', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -784,7 +804,7 @@ test('align: every card moved to a whole device pixel, and nothing else', { skip
       document.querySelectorAll('hui-grid-section').forEach((sec, i) => {
         const root = sec.attachShadow({ mode: 'open' });
         root.innerHTML = `<style>.card{position:relative;display:block}</style><div class="container"><div style="height:${i ? 7.9 : 0}px"></div>
-          <div class="card"><hui-card><x-card style="display:block;height:${i ? 40.2 : 55.4}px"></x-card></hui-card></div></div>`;
+          <div class="card"><hui-card><x-card style="display:block;height:${i ? 40.2 : 55.4}px">Kitchen</x-card></hui-card></div></div>`;
       });
     });
     const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
@@ -795,7 +815,11 @@ test('align: every card moved to a whole device pixel, and nothing else', { skip
     assert.ok(before.slots.every((s) => frac(s.y) > 0.01), `fractional before: ${before.slots.map((s) => s.y * 1.5)}`);
     assert.equal(before.alignedCards, 0, 'no align, nothing moved');
     const heights = before.slots.map((s) => s.h);
-    const after = await probe({ align: true });
+    // Both screens use Sections. Only the harness grid packs unrelated cards into these cells.
+    const whole = await probe(captureFlags({ freeze: true }, { view_config: { type: 'sections' } }));
+    assert.equal(whole.alignedCards, 0);
+    assert.deepEqual(whole.slots, before.slots);
+    const after = await probe(captureFlags({ freeze: true }, { card: { type: 'tile' } }));
     assert.ok(after.slots.every((s) => frac(s.y) < 0.02 && frac(s.x) < 0.02), `whole after: ${after.slots.map((s) => s.y * 1.5)}`);
     assert.equal(after.alignedCards, 2);
     // Under a device pixel each, the cards' sizes as they were, and the second section where it was: the offsets move
@@ -805,8 +829,10 @@ test('align: every card moved to a whole device pixel, and nothing else', { skip
     const spacer = await page.evaluate(() => document.querySelectorAll('hui-grid-section')[1].getBoundingClientRect().y);
     assert.equal(spacer, before.slots[0].y + heights[0]);
     // Probed again: already whole, nothing moves; then a layout above changes, and the next probe aligns again.
-    const again = await probe({ align: true });
+    const isolated = await page.screenshot();
+    const again = await probe({ freeze: true, align: true });
     assert.deepEqual(again.slots.map((s) => s.y), after.slots.map((s) => s.y));
+    assert.ok(isolated.equals(await page.screenshot()), 'repeated isolated captures are identical');
     await page.evaluate(() => { document.querySelector('div').style.height = '11.1px'; });
     const moved = await probe({ align: true });
     assert.ok(moved.slots.every((s) => frac(s.y) < 0.02), `whole after a change: ${moved.slots.map((s) => s.y * 1.5)}`);
