@@ -64,6 +64,71 @@ class ShownCharsSpanTest {
         }
     }
 
+    /**
+     * The API 29 image's ICU 63: a grapheme is a char and the marks (and joiners) after it, so it breaks a conjunct
+     * after its virama, and before a mark its Unicode 11 doesn't know (Telugu's nukta). This test's Robolectric ICU
+     * already joins a conjunct as Unicode 15.1 does, so it stands in for the device's.
+     */
+    private fun icu63(text: String): (Int) -> Int = { from ->
+        var i = from + Character.charCount(text.codePointAt(from))
+        while (i < text.length && (text[i] == '\u200D' || text[i] == '\u200C' || Character.getType(text[i]).let {
+                it == Character.NON_SPACING_MARK.toInt() || it == Character.COMBINING_SPACING_MARK.toInt()
+            })) i++
+        i
+    }
+
+    private fun units(text: String, offset: Int, end: Int, icu: Boolean = false) =
+        (if (icu) ShownChars.Graphemes(text) else ShownChars.Graphemes(text, icu63(text))).units(offset, end)
+
+    /**
+     * A conjunct (consonant, virama, consonant) is one grapheme, as the web's Intl.Segmenter reads it (Unicode 15.1),
+     * though the API 29 image's ICU 63 breaks after the virama (#3157). API 34's ICU 72 joins it, as CLDR's rule does.
+     */
+    @Test
+    fun aConjunctIsOneGraphemeAsOnTheWeb() {
+        for (icu in listOf(false, true)) {
+            val on = if (icu) "this ICU" else "ICU 63"
+            assertEquals("क्ष on $on", 3, units("क्ष", 0, 3, icu))
+            // कक्षा: क, then क्षा, its vowel sign included.
+            assertEquals("कक्षा on $on", 4, units("कक्षा", 1, 5, icu))
+            // A nukta between the consonant and its virama: क़्ष.
+            assertEquals("nukta on $on", 4, units("क\u093C\u094Dष", 0, 4, icu))
+            assertEquals("ক্ষ on $on", 3, units("ক্ষ", 0, 3, icu))
+            // A joiner after the virama keeps it a conjunct.
+            assertEquals("ZWJ on $on", 4, units("क्\u200Dष", 0, 4, icu))
+            // Telugu's nukta, which ICU 63 doesn't know: క఼్ష.
+            assertEquals("Telugu nukta on $on", 4, units("క\u0C3C\u0C4Dష", 0, 4, icu))
+            // A combining accent (InCB=Extend) between: क्́ष.
+            assertEquals("accent on $on", 4, units("क्\u0301ष", 0, 4, icu))
+            // A supplementary character before or after the cluster is a grapheme of its own.
+            assertEquals("emoji before on $on", 3, units("\uD83D\uDE00क्ष", 2, 5, icu))
+            assertEquals("emoji after on $on", 3, units("क्ष\uD83D\uDE00", 0, 5, icu))
+            // Never through a run's end, the clip's ellipsis or the next line.
+            assertEquals("end on $on", 2, units("क्ष", 0, 2, icu))
+        }
+    }
+
+    /**
+     * Where Unicode 15.1 joins nothing, neither does the device: Tamil's virama, a virama before a space or a
+     * non-joiner, one that ends the text, and two consonants with no virama between them (#3157).
+     */
+    @Test
+    fun aViramaThatJoinsNothingOnTheWebJoinsNothingHere() {
+        for (icu in listOf(false, true)) {
+            assertEquals("कष", 1, units("कष", 0, 2, icu))
+            assertEquals("க்ஷ", 2, units("க்ஷ", 0, 3, icu))
+            assertEquals("space", 2, units("क् ष", 0, 4, icu))
+            // A non-joiner after the virama asks for no conjunct: क्‌ then ष.
+            assertEquals("ZWNJ", 3, units("क्\u200Cष", 0, 4, icu))
+            // A vowel sign isn't InCB=Extend, though a non-spacing mark: कु्ष is कु् then ष.
+            assertEquals("vowel sign", 3, units("कु्ष", 0, 4, icu))
+            // A supplementary character after the virama ends the cluster: क्😀ष.
+            assertEquals("emoji between", 2, units("क्\uD83D\uDE00ष", 0, 5, icu))
+            // A virama that ends the text: कक् is क then क्.
+            assertEquals("trailing virama", 2, units("कक्", 1, 3, icu))
+        }
+    }
+
     @Test
     fun aPairOnARightToLeftLineIsMeasuredWhole() {
         val text = "אבג \uD83D\uDCA1 דהו"

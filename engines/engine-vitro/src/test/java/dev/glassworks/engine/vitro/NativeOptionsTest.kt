@@ -322,8 +322,8 @@ class NativeOptionsTest {
         val reasons = NativeOptions.cardReasons("tile", card)
         assertTrue(reasons.toString(), reasons.size >= 3)
         for (r in reasons) for (secret in listOf("secret", "example.test", "token", "{{")) assertFalse(r, secret in r)
-        val rows = NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": ["cover.secret_door"]}"""))
-        assertTrue(rows.toString(), rows.single().contains("`cover` entity") && "secret" !in rows.single())
+        val rows = NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": ["valve.secret_valve"]}"""))
+        assertTrue(rows.toString(), rows.single().contains("`valve` entity") && "secret" !in rows.single())
     }
 
     @Test

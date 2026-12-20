@@ -18,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -772,9 +773,56 @@ class ParityWrapTest {
         measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))
     }
 
+    /**
+     * HA's Hebrew number format puts a left-to-right mark before a negative number ("\u200e-19.4 °C"), and Vitro's text
+     * holds it too. Neither engine draws it: the reader leaves bidi controls out of Vitro's text, and of HA's, so the run
+     * is found (#3027).
+     */
+    @Test
+    fun aDirectionMarkInHasTextIsntPartOfWhatsMatched() {
+        val text = "\u200e-19.4 °C"
+        label(text, 300)
+        layout()
+        val over = measure(3, ha(text, C14)).over(Threshold())
+        assertFalse(over.toString(), over.any { "not found" in it || "doesn't show" in it })
+    }
+
     /** Where Vitro's layout of [tv] cuts line [line] with an ellipsis, an offset into its own text; null where it doesn't. */
     private fun vitroCut(tv: TextView, line: Int): Int? =
         tv.layout.takeIf { it.getEllipsisCount(line) > 0 }?.let { it.getLineStart(line) + it.getEllipsisStart(line) }
+
+    @Test
+    fun atTextRevisionFiveAOneLineEllipsisIsComparedToACharacter() {
+        // #3013: HA cuts a one-line name with `text-overflow: ellipsis` (a tile's `.primary`), Vitro ellipsizes it too;
+        // where each one's ellipsis cuts it is compared, to a character either way, as a clamp's last line is.
+        val name = label(SENSOR, 150) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        layout()
+        val at = checkNotNull(vitroCut(name, 0)) { "the setup: Vitro elides the name" }
+        fun cut(rev: Int, cut: Int?) = wraps(measure(rev, ha(SENSOR, C14, clipped = true, cut = cut)))
+        for (off in -1..1) assertEquals("HA's ellipsis $off from Vitro's", emptyList<String>(), cut(5, at + off))
+        for (off in listOf(-2, 2)) {
+            val reason = cut(5, at + off).single()
+            assertTrue(reason, "line 1's ellipsis" in reason && SENSOR.substring(0, at + off).takeLast(8) + "” in HA" in reason)
+        }
+        // HA cuts it bare at revision 5 (an overflow clip, no ellipsis): Vitro's ellipsis is one HA doesn't draw.
+        assertTrue("no ellipsis in HA" in cut(5, null).single())
+        // Before revision 5 a one-line record has no cut, so it isn't compared.
+        assertEquals(emptyList<String>(), cut(4, at - 5))
+        assertEquals(emptyList<String>(), cut(4, null))
+    }
+
+    @Test
+    fun atTextRevisionFiveAnEllipsisHaDrawsAndVitroDoesntFails() {
+        // #3165 review: HA's ellipsis cuts a one-line name, Vitro cuts it bare at its box: the "…" is missing in Vitro.
+        val name = label(SENSOR, 150) { isSingleLine = true; ellipsize = null }
+        layout()
+        assertEquals("the setup: Vitro cuts the name bare", null, vitroCut(name, 0))
+        fun cut(cut: Int?) = wraps(measure(5, ha(SENSOR, C14, clipped = true, cut = cut)))
+        val reason = cut(14).single()
+        assertTrue(reason, "line 1's ellipsis" in reason && "in HA, no ellipsis in Vitro" in reason)
+        // Both cut it bare: nothing to compare.
+        assertEquals(emptyList<String>(), cut(null))
+    }
 
     @Test
     fun atTextRevisionFourAClampsEllipsisIsComparedToACharacter() {

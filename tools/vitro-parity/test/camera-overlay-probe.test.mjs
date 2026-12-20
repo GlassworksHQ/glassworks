@@ -129,3 +129,96 @@ test("a capture's probe answers only once HA has drawn the hidden overlay: it wa
   await probe;
   assert.deepEqual([p.rendered, answered], [false, true]);
 });
+
+for (const timerFired of [false, true]) {
+  const when = timerFired ? 'while HA is already hiding the overlay' : 'while the overlay is visible';
+  test(`the first frozen Talk probe finishes both fades ${when} (#3195)`, async () => {
+    const p = player();
+    page([p]);
+    // The timer can clear the flag before Lit has removed .visible from the rendered overlay.
+    if (timerFired) p._hideControls();
+    // Only after Lit renders do the badge and fullscreen button start fading out.
+    const opacity = { badge: 1, fullscreen: 1 };
+    p.shadowRoot = new Node([]);
+    p.shadowRoot.getAnimations = () => p.rendered ? [] : Object.keys(opacity).map((key) => ({
+      effect: { getComputedTiming: () => ({ iterations: 1 }) },
+      finish() { opacity[key] = 0; },
+    }));
+    await pageProbe({ freeze: true }, () => []);
+    assert.deepEqual(opacity, { badge: 0, fullscreen: 0 });
+    p.statusChanged({ type: 'web_rtc', connecting: false });
+    await p.updateComplete;
+    assert.equal(p.rendered, false, 'the overlay stays hidden on connection until the screenshot');
+    await pageProbe({}, () => []);
+    p.statusChanged({ type: 'hls', connecting: false });
+    await p.updateComplete;
+    assert.equal(p.rendered, true, 'HA can show the overlay after capture');
+  });
+}
+
+/**
+ * HA's `ha-camera-player` as Lit builds it (frontend 20261125.5): `_controlsVisible` is the class's accessor on its
+ * prototype, set in the constructor (the overlay up), and the template's `@focusin=${this._showControls}` keeps the
+ * function it read at the player's last render until it renders again. A class each, so each test holds its own.
+ */
+function litPlayerClass() {
+  return class LitPlayer extends El {
+    constructor(visible = true) {
+      super('ha-camera-player');
+      this.pending = false;
+      this._showControls = () => { this._controlsVisible = true; };
+      this._controlsVisible = visible;
+      this.render();
+    }
+    get _controlsVisible() { return this.__visible; }
+    set _controlsVisible(v) { this.__visible = v; this.pending = true; }
+    _hideControls() { this._controlsVisible = false; }
+    requestUpdate() { this.pending = true; }
+    render() { this.pending = false; this.focusin = this._showControls; this.rendered = this._controlsVisible; }
+    get updateComplete() { return Promise.resolve().then(() => { if (this.pending) this.render(); return true; }); }
+  };
+}
+
+function litPage(Player, players) {
+  page(players);
+  globalThis.customElements = { get: (name) => (name === 'ha-camera-player' ? Player : true) };
+  globalThis.window.__gwHeldPlayers = undefined;
+  globalThis.window.__gwOverlayHeld = undefined;
+}
+
+test("a focus in a player HA had already hidden doesn't bring its overlay back during a capture (#3195)", async () => {
+  const Player = litPlayerClass();
+  // HA's timer hid it before the probe: its last render bound HA's own _showControls to focusin.
+  const p = new Player(false);
+  litPage(Player, [p]);
+  await pageProbe({ freeze: true }, () => []);
+  p.focusin();
+  await p.updateComplete;
+  assert.equal(p.rendered, false);
+  // After the capture HA's own is bound again: a focus shows the overlay, as on any page.
+  await pageProbe({}, () => []);
+  await p.updateComplete;
+  p.focusin();
+  await p.updateComplete;
+  assert.equal(p.rendered, true);
+});
+
+test("a player HA makes during a capture comes up with its overlay hidden, and has HA's state after it (#3195)", async () => {
+  const Player = litPlayerClass();
+  const first = new Player(true);
+  litPage(Player, [first]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.equal(first.rendered, false);
+  // HA's dialog draws a new player between the probe and the screenshot: its constructor puts the overlay up.
+  const made = new Player(true);
+  assert.equal(made.rendered, false);
+  await pageProbe({}, () => []);
+  assert.equal(made._controlsVisible, true);
+});
+
+test("a player whose class has no accessor for the flag is held as before (#3195)", async () => {
+  const p = player(true);
+  litPage(class extends El {}, [p]);
+  await pageProbe({ freeze: true }, () => []);
+  assert.deepEqual([p._controlsVisible, p.rendered], [false, false]);
+});

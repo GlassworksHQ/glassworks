@@ -799,7 +799,8 @@ class HacsParityWaveTest {
     fun aSqueezedCoverRowKeepsTheNamesFirstLetterAndSpacedButtons() {
         // HA in a 244 px entities card: the name's box shrinks to its padding, the three buttons (a space apart) run
         // past the row, and Chrome still draws the first letter in the 8 px end padding.
-        val st = store(entity("cover.kitchen_blind", "open", "friendly_name" to "Kitchen Blind"))
+        // Open, stop and close (1 + 8 + 2): HA's ha-cover-controls shows the three buttons a cover supports.
+        val st = store(entity("cover.kitchen_blind", "open", "friendly_name" to "Kitchen Blind", "supported_features" to 11))
         val v = dev.glassworks.engine.vitro.cards.EntitiesCardView(context(st), card("""{"type": "entities", "entities": ["cover.kitchen_blind"]}"""))
         val dp = activity.resources.displayMetrics.density
         fun lay(w: Int) {
@@ -813,8 +814,10 @@ class HacsParityWaveTest {
         lay(208)
         assertEquals(8f, name.width / dp, 0.5f)
         assertNull("drawn whole, clipped", name.ellipsize)
-        val buttons = v.all().filter { it.contentDescription in setOf("Open", "Stop", "Close") }
-        assertEquals(3, buttons.size)
+        // HA's own labels for them (ui.card.cover.*), in the order the row draws them.
+        val labels = listOf("open_cover", "stop_cover", "close_cover").map { dev.glassworks.engine.vitro.data.HaText.ui("ui.card.cover.$it") }
+        val buttons = labels.map { l -> v.all().single { it.contentDescription == l } }
+        assertTrue("all three shown", buttons.all { it.visibility == View.VISIBLE })
         assertEquals("a space apart", 48f + name.paint.measureText(" ") / dp, (buttons[1].left - buttons[0].left) / dp, 1f)
         // With room, the usual ellipsis.
         lay(400)
