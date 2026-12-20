@@ -314,7 +314,7 @@ internal object GeckoTextCut {
     private data class MeasureKey(
         val text: String, val typeface: Typeface?, val textSize: Float, val letterSpacing: Float, val features: String?,
         val scaleX: Float, val flags: Int, val hinting: Int, val locales: String, val variations: String?,
-        val wordSpacing: Float, val au: Int,
+        val wordSpacing: Float, val elegant: Boolean, val au: Int,
     ) {
         companion object {
             fun of(p: Paint, au: Int, text: String) = MeasureKey(
@@ -322,7 +322,7 @@ internal object GeckoTextCut {
                 if (Platform.hasLocaleList) Api24.locales(p) else p.textLocale.toString(),
                 if (Platform.hasPaintFontVariations) Api26.variations(p) else null,
                 if (Platform.hasPaintWordSpacing) Api29.wordSpacing(p) else 0f,
-                au,
+                p.isElegantTextHeight, au,
             )
         }
     }

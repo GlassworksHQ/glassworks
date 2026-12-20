@@ -543,6 +543,7 @@ internal class EntityRowView(
                 BoringLayout.make(text, paint, width, alignment, m, false, null, 0, true)
         }
 
+        private var elegant: TextPaint? = null
         var paint: TextPaint = primary
             private set
         var text: CharSequence = ""
@@ -577,7 +578,12 @@ internal class EntityRowView(
             if (TextUtils.equals(text, t)) return false
             text = t
             // The base paint is shared across rows. Give only a run that needs different shaping its own copy.
-            paint = if (t.needsElegantFace()) TextPaint().apply { set(primary); isElegantTextHeight = true } else primary
+            paint = if (t.needsElegantFace()) {
+                (elegant ?: TextPaint().also { elegant = it }).apply {
+                    set(primary)
+                    isElegantTextHeight = true
+                }
+            } else primary
             relayoutText()
             desired = -1
             minContent = -1

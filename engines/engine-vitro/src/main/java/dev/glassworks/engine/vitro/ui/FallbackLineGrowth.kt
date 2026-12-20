@@ -18,7 +18,7 @@ import android.widget.TextView
  * keeps a line box on the first available font's metrics, whatever face draws its glyphs (#3072). Not with font
  * padding, or with a line height span that sets the line itself. Nor with a span that may size the line itself (an
  * image, a larger size, another face: any [MetricAffectingSpan] on the first line, [ReplacementSpan]s included, but the
- * ellipsis's own run, [GeckoMarkerRun], and a [ScaleXSpan], which change no line's height): GeckoView sizes such a line from that inline box too, so it isn't
+ * ellipsis marker, a horizontal scale and the fallback face selector, which change no line's height): GeckoView sizes such a line from that inline box too, so it isn't
  * centered on the view's font (#3102). Read only when [GeckoCutText.lineBoxShiftPx] lays a new line out, never per
  * frame.
  */
@@ -28,7 +28,10 @@ internal fun fallbackGrew(l: Layout, view: TextView): Boolean {
     // Only the first line's spans: one on a later line doesn't size this one. A horizontal scale sizes no line.
     val end = l.getLineEnd(0)
     if (t is Spanned && t.getSpans(0, end, LineHeightSpan::class.java).isNotEmpty()) return false
-    if (t is Spanned && t.getSpans(0, end, MetricAffectingSpan::class.java).any { it !is GeckoMarkerRun && it !is ScaleXSpan }) return false
+    if (t is Spanned && t.getSpans(0, end, MetricAffectingSpan::class.java).any { it.sizesLine() }) return false
     val own = Paint.FontMetricsInt().also { view.paint.getFontMetricsInt(it) }
     return l.getLineAscent(0) < own.ascent || l.getLineDescent(0) > own.descent
 }
+
+/** These spans affect shaping without introducing their own CSS inline box. */
+internal fun MetricAffectingSpan.sizesLine(): Boolean = this !is GeckoMarkerRun && this !is ScaleXSpan && this !is ElegantRun

@@ -9,10 +9,13 @@ import android.content.ContextWrapper
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.InputFilter
+import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.fonts.CssFontFaces
 import dev.glassworks.engine.vitro.fonts.WebFonts
@@ -290,43 +293,71 @@ class VitroFontContext(base: Context, val fontFamily: String) : ContextWrapper(b
  */
 const val CSS_TEXT_FLAGS = Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG
 
-/**
- * Android's elegant fallback faces sit on GeckoView's baselines (#3133). Setting the flag on the base paint
- * would replace even Inter's and web fonts' metrics with fixed numbers, including the padding of Latin lines.
- * Apply it to the shaping run instead, for both measurement and drawing. Plain labels keep their original
- * CharSequence and BoringLayout. A filter also sees later state updates without making the text editable.
- */
-private class ElegantRun : MetricAffectingSpan() {
+/** Both halves of the run must use the same face, including its fractional advances. */
+internal class ElegantRun : MetricAffectingSpan() {
     override fun updateMeasureState(p: TextPaint) { p.isElegantTextHeight = true }
     override fun updateDrawState(p: TextPaint) { p.isElegantTextHeight = true }
 }
 
 // Arabic, Indic scripts, Thai, Lao, Myanmar and Khmer have UI variants in Android's fallback list.
+private fun Char.needsElegantFace(): Boolean = when (code) {
+    in 0x0600..0x06ff, in 0x0750..0x077f, in 0x0870..0x0eff, in 0x1000..0x109f,
+    in 0x1780..0x17ff, in 0xa9e0..0xa9ff, in 0xaa60..0xaa7f, in 0xfb50..0xfdff, in 0xfe70..0xfefc -> true
+    else -> false
+}
+
 internal fun CharSequence.needsElegantFace(start: Int = 0, end: Int = length): Boolean {
-    for (i in start until end) {
-        when (this[i].code) {
-            in 0x0600..0x06ff, in 0x0750..0x077f, in 0x0870..0x0eff, in 0x1000..0x109f,
-            in 0x1780..0x17ff, in 0xa9e0..0xa9ff, in 0xaa60..0xaa7f, in 0xfb50..0xfdff, in 0xfe70..0xfefc -> return true
-        }
-    }
+    for (i in start until end) if (this[i].needsElegantFace()) return true
     return false
+}
+
+/**
+ * Android substitutes fixed metrics for an elegant run, even inside an Inter or web-font label. Use the
+ * layout's original paint for the line box. A CSS line-height span or a sized inline box owns its metrics.
+ */
+private object PrimaryLineMetrics : LineHeightSpan.WithDensity {
+    override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, v: Int, fm: Paint.FontMetricsInt) = Unit
+
+    override fun chooseHeight(
+        text: CharSequence, start: Int, end: Int, spanstartv: Int, v: Int, fm: Paint.FontMetricsInt, paint: TextPaint,
+    ) {
+        if (text !is Spanned || text.getSpans(start, end, ElegantRun::class.java).isEmpty()) return
+        if (text.getSpans(start, end, MetricAffectingSpan::class.java).any { it.sizesLine() }) return
+        paint.getFontMetricsInt(fm)
+    }
+}
+
+/** A visual bidi cut rebuilds the visible prefix. Shape its script runs again at their new positions. */
+internal fun Spannable.applyElegantRuns() {
+    if (!needsElegantFace()) return
+    getSpans(0, length, ElegantRun::class.java).forEach { removeSpan(it) }
+    var i = 0
+    while (i < length) {
+        if (!this[i].needsElegantFace()) {
+            i++
+            continue
+        }
+        val start = i++
+        while (i < length && (this[i].needsElegantFace() || this[i] == '\u200c' || this[i] == '\u200d')) i++
+        setSpan(ElegantRun(), start, i, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    // Android orders higher priorities first. Any explicit CSS line box applied later wins.
+    if (getSpans(0, length, LineHeightSpan::class.java).isEmpty()) {
+        setSpan(PrimaryLineMetrics, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or Spanned.SPAN_PRIORITY)
+    }
 }
 
 private val elegantFallback = InputFilter { source, start, end, _, _, _ ->
     if (!source.needsElegantFace(start, end)) return@InputFilter null
-    if (source is Spanned && source.getSpans(start, end, ElegantRun::class.java).any {
-            source.getSpanStart(it) <= start && source.getSpanEnd(it) >= end
-        }) return@InputFilter null
-    SpannableString(source.subSequence(start, end)).apply {
-        setSpan(ElegantRun(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    }
+    SpannableString(source.subSequence(start, end)).apply { applyElegantRuns() }
 }
 
 /** Text drawn as a browser draws it ([CSS_TEXT_FLAGS], no hinting). Idempotent. */
 fun TextView.setCssText() {
     if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
     if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
-    if (elegantFallback !in filters) {
+    // An editor owns the IME's composing spans. Replacing its input would discard them on each keystroke.
+    if (this !is EditText && !onCheckIsTextEditor() && elegantFallback !in filters) {
         filters += elegantFallback
         val current = text
         if (current.needsElegantFace()) text = current
@@ -335,14 +366,21 @@ fun TextView.setCssText() {
 
 /** Canvas text shapes and draws with the same fallback. Read line metrics with [primaryMetrics]. */
 fun Paint.setCssText() {
-    hinting = Paint.HINTING_OFF
-    flags = flags or CSS_TEXT_FLAGS
+    setCssFlags()
     isElegantTextHeight = true
 }
 
+private fun Paint.setCssFlags() {
+    hinting = Paint.HINTING_OFF
+    flags = flags or CSS_TEXT_FLAGS
+}
+
 /** The primary face's metrics before Android substitutes its fixed elegant metrics. */
-internal fun Paint.primaryMetrics(out: Paint.FontMetrics = Paint.FontMetrics()): Paint.FontMetrics {
-    val primary = if (isElegantTextHeight) Paint(this).apply { isElegantTextHeight = false } else this
+internal fun Paint.primaryMetrics(out: Paint.FontMetrics = Paint.FontMetrics(), scratch: Paint? = null): Paint.FontMetrics {
+    val primary = if (isElegantTextHeight) (scratch ?: Paint()).apply {
+        set(this@primaryMetrics)
+        isElegantTextHeight = false
+    } else this
     primary.getFontMetrics(out)
     return out
 }
@@ -464,7 +502,7 @@ private fun cssOwnFeatures(settings: String?): String? =
 
 /** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
 fun Paint.setCssLetterSpacing(em: Float) {
-    setCssText()
+    setCssFlags()
     letterSpacing = em
     val features = cssFontFeatures(fontFeatureSettings, em)
     if (features != fontFeatureSettings) fontFeatureSettings = features

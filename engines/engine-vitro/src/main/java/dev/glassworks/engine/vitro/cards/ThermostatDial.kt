@@ -301,6 +301,7 @@ internal class ThermostatDialView(
     private val highWhole = NumberText()
     private val highDec = NumberText()
     private val fmBuf = Paint.FontMetrics()
+    private val metricsPaint = Paint()
     private val thermometer: Path by lazy { MdiIcons.pathFor(if (humidifier) "mdi:water-percent" else "mdi:thermometer") }
     private val pt = FloatArray(2)
 
@@ -915,7 +916,7 @@ internal class ThermostatDialView(
 
     /** The baseline of [p]'s text in a CSS line box of [lineH] px at [top]: Blink's half-leading. */
     private fun lineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.primaryMetrics(fmBuf)
+        p.primaryMetrics(fmBuf, metricsPaint)
         val a = -fmBuf.ascent
         val d = fmBuf.descent
         return top + (lineH - (a + d)) / 2f + a
@@ -929,7 +930,7 @@ internal class ThermostatDialView(
      * with Blink's split (#2235). Its unit and the state keep [lineBaseline]: they match.
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.primaryMetrics(fmBuf)
+        p.primaryMetrics(fmBuf, metricsPaint)
         return top + CssLineBoxSpan.geckoAbove(-fmBuf.ascent, fmBuf.descent, p.textSize, lineH)
     }
 
