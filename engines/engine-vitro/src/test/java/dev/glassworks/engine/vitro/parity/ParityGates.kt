@@ -307,7 +307,8 @@ object ParityGates {
      * (d) it does not overlap horizontally (with 1 px of slack) the column span of that anchor ink, keeping a
      *     run's own colons, i/j dots, accents, ÷ dots, underlines, and split digit tops even inside a neighbour's box.
      * When a component sits between the target's strokes on the same rows, (c) and (d) cannot separate
-     * them. Require a dimmer component with a stroke continuing into the same neighbour (#3236).
+     * them. Require a dimmer component confined to the half facing that neighbour, with a connected
+     * stroke across the line boundary (#3236).
      */
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
@@ -345,7 +346,8 @@ object ParityGates {
             dropForeignComponents(on, boxW, boxH, x0, y0, otherBoxes, minGapPx) { x, y ->
                 // Only disown ink too faint to be the target at full strength. A descender of our
                 // own can cross the line too. Use the same contrast ratio as the color check above.
-                y in 0 until h && abs(luma(px[y * w + x]) - bg) / (255.0 * peak) in INK_CUT..(1.0 / INK_OVER)
+                x in 0 until w && y in 0 until h &&
+                    abs(luma(px[y * w + x]) - bg) / (255.0 * peak) in INK_CUT..(1.0 / INK_OVER)
             }
         }
         val columns = if (withColumns) DoubleArray(boxW) else null
@@ -424,18 +426,30 @@ object ParityGates {
             // rows to the usual gap test, even if its box clips a pixel from another line.
             if (cand.minX <= anchorMinX || cand.maxX >= anchorMaxX) return false
             if (anchors.none { cand.minY <= it.maxY && it.minY <= cand.maxY }) return false
+            // A thin glyph can be faint throughout. Keep it if it reaches the middle of our line,
+            // even if a descender extends past the edge. The flood fill already connected the
+            // component inside the box, so its height gives the depth on this side of the edge.
+            if (cand.maxY - cand.minY + 1 !in depth..(boxH / 2)) return false
             if (!cand.pixels.all { dimInkAt(x0 + it % boxW, y0 + it / boxW) }) return false
             val end = y0 + edge + step * depth
-            if (otherBoxes.none { ob ->
-                    x0 + cand.minX >= ob[0] && x0 + cand.maxX < ob[0] + ob[2] &&
-                        y0 + cand.minY >= ob[1] && y0 + cand.maxY < ob[1] + ob[3] && end in ob[1] until ob[1] + ob[3]
-                }) return false
-            return cand.pixels.any { i ->
-                i / boxW == edge && (1..depth).all { d ->
-                    val insideY = edge - step * (d - 1)
-                    insideY in 0 until boxH && on[insideY * boxW + i % boxW] &&
-                        dimInkAt(x0 + i % boxW, y0 + edge + step * d)
+            return otherBoxes.any { ob ->
+                val xs = ob[0] until ob[0] + ob[2]
+                val ys = ob[1] until ob[1] + ob[3]
+                if (x0 + cand.minX !in xs || x0 + cand.maxX !in xs ||
+                    y0 + cand.minY !in ys || y0 + cand.maxY !in ys || end !in ys
+                ) return@any false
+                // Follow all reachable columns one row at a time, including diagonal steps.
+                var columns = cand.pixels.filter { it / boxW == edge }.map { x0 + it % boxW }.toSet()
+                for (d in 1..depth) {
+                    val y = y0 + edge + step * d
+                    val next = mutableSetOf<Int>()
+                    for (x in columns) for (nx in x - 1..x + 1) {
+                        if (nx in xs && dimInkAt(nx, y)) next.add(nx)
+                    }
+                    if (next.isEmpty()) return@any false
+                    columns = next
                 }
+                true
             }
         }
         for (cand in inside) {

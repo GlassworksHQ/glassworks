@@ -180,8 +180,46 @@ class ParityGatesTest {
             // A second box alone proves nothing. The stroke must cross the edge inside that same box.
             assertTrue(profile(image, intArrayOf(5, 8, 10, 13)).mass > expected.mass)
             image[21 * w + 11] = grey(28)
+            if (bar == 21) {
+                // The crossbar still joins the stem diagonally on both sides of the missing pixel.
+                assertEquals(expected, profile(image))
+                for (x in listOf(10, 12)) image[21 * w + x] = grey(28)
+            }
             assertTrue("keep a detached mark that stops at the edge", profile(image).mass > expected.mass)
         }
+    }
+
+    private fun crossingInk(start: Int, column: (Int) -> Int, mask: Boolean = true, gap: Int = -1): ParityGates.Profile {
+        val w = 25
+        val image = IntArray(w * 30) { grey(28) }
+        for (y in 4..14) for (x in listOf(1, 2, 22, 23)) image[y * w + x] = grey(225)
+        for (y in start..23) if (y != gap) image[y * w + column(y)] = grey(111)
+        val neighbour = intArrayOf(4, 6, 17, 24)
+        return ParityGates.inkProfile(
+            image, w, 30, intArrayOf(0, 0, w, 21), grey(225), withColumns = true,
+            otherBoxes = if (mask) listOf(neighbour) else emptyList(), minGapPx = 3.0,
+        )!!
+    }
+
+    @Test
+    fun aDiagonalStrokeContinuesAcrossTheEdgeInEightConnectedSteps() {
+        val clean = crossingInk(24, { 0 })
+        val diagonal = { y: Int -> y - 6 }
+        assertEquals(clean, crossingInk(11, diagonal))
+        assertEquals(clean, crossingInk(11, { y -> 24 - diagonal(y) }))
+        assertTrue(crossingInk(11, diagonal, gap = 22).mass > clean.mass)
+        // A diagonal that exits the neighbouring box cannot establish ownership.
+        assertTrue(crossingInk(11, { y -> y - 2 }).mass > clean.mass)
+    }
+
+    @Test
+    fun aThinTargetGlyphKeepsItsFaintDescenderInsideTheNeighbourBox() {
+        // A partially covered stem spans the target's middle. Its lower end crosses the line
+        // exactly like a neighbouring digit. Contrast alone cannot tell them apart.
+        val stem = { _: Int -> 12 }
+        val original = crossingInk(7, stem, mask = false)
+        assertEquals(original, crossingInk(7, stem))
+        assertEquals(crossingInk(10, stem, mask = false), crossingInk(10, stem))
     }
 
     @Test
