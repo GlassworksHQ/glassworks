@@ -668,7 +668,7 @@ class CardOverflowTest {
 
     /**
      * HA's shape touches the owner's cell 1 px out; Vitro's starts 2 px out, with a 1 px mark of the owner's on its edge
-     * before it, rows 60 to 70 (Codacy on #3139). Every component in the band of a row followed on the other screen is
+     * before it, all on row 65 (Codacy on #3139). Every component in the band of a row followed on the other screen is
      * followed: the mark, and the shape after it. Stopping at the first, the mark, read Vitro's shape as nothing.
      */
     @Test
@@ -677,7 +677,7 @@ class CardOverflowTest {
             val x = i % w; val y = i / w
             val k = x - (owner[0] + owner[2])
             when {
-                y in 60..70 && (k in from until from + 20 || mark && k == 0) -> pill
+                y == 65 && (k in from until from + 20 || mark && k == 0) -> pill
                 cells(owner, victim)(x, y) -> card
                 else -> bg
             }
