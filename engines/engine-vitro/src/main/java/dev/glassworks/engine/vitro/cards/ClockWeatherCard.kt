@@ -28,9 +28,11 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.errorCardContent
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.max
@@ -508,7 +510,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private val calendar = iconLine("mdi:calendar", 400)
         private fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
         private val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
-        private val r3 = row(Gravity.CENTER_HORIZONTAL)
+        // The date's flex row: its calendar icon on the right in a right-to-left page (#3112).
+        private val r3 = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL }
 
         init {
             clipChildren = false
@@ -572,7 +575,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val h = b - t
             val w = r - l
             // The grid's columns run from inline-start: mirrored under RTL.
-            fun x(start: Int, width: Int) = if (layoutDirection == LAYOUT_DIRECTION_RTL) w - start - width else start
+            fun x(start: Int, width: Int) = if (pageRtl(this)) w - start - width else start
             val ix = x(iconX, headerIcon.measuredWidth)
             headerIcon.layout(ix, (h - headerIcon.measuredHeight) / 2, ix + headerIcon.measuredWidth, (h + headerIcon.measuredHeight) / 2)
             val dy = (h - details.measuredHeight) / 2
@@ -623,15 +626,16 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
             val h = b - t
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             fun place(v: View, x: Int) {
                 val left = if (rtl) w - x - v.measuredWidth else x
                 val top = (h - v.measuredHeight) / 2
                 v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
             }
             place(icon, 0)
-            place(value, icon.measuredWidth + tempGap)
-            place(unit, icon.measuredWidth + tempGap + value.measuredWidth)
+            // The number and its unit read "12°C" either way: right to left, the unit is the nearer the icon (#3112).
+            place(value, icon.measuredWidth + tempGap + if (rtl) unit.measuredWidth else 0)
+            place(unit, icon.measuredWidth + tempGap + if (rtl) 0 else value.measuredWidth)
             // The spacer takes what's left: the condition ends at the row's end.
             val tempEnd = icon.measuredWidth + tempGap + value.measuredWidth + unit.measuredWidth
             place(conditionView, max(tempEnd + condGap, w - conditionView.measuredWidth))
@@ -658,7 +662,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val spare = max(0, (r - l) - total)
             val step = if (childCount > 1) spare.toFloat() / (childCount - 1) else 0f
             var x = 0f
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 val left = if (rtl) (r - l) - x.roundToInt() - c.measuredWidth else x.roundToInt()
