@@ -1065,7 +1065,7 @@ class VitroView(
         // keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
         if (view.type == "panel" && view.cards.isNotEmpty()) {
             val card = view.cards.first()
-            val built = buildCard(card, ctx, fillViewport = true)
+            val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
             val wrapped = wrapVisibility(card, built, ctx)
             // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
             // card's conditions the card inside it, so returning to the view can't undo a hidden card.

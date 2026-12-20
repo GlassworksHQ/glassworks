@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,6 +105,53 @@ class IslandBackdropTest {
         assertEquals(0, page.top)
         assertEquals(island.width, page.width)
         assertEquals("as tall as the page", page.height, island.height)
+    }
+
+    private fun panelIslandStyles(wrapped: Boolean, square: String = "0"): List<String> {
+        val stack = """{"type":"vertical-stack","cards":[{"type":"custom:acme-lock-card","entity":"lock.front_door"}]}"""
+        val root = if (wrapped) """{"type":"custom:mod-card","card":$stack}""" else stack
+        val view = VitroView(activity, EntityStore(), Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(islandServer = this@IslandBackdropTest.islands, openIslandPage = { RecordingPage(activity) })
+            val page = ThemeCatalog.ThemeDefinition(mapOf(
+                "ha-card-border-width" to "2px",
+                "ha-card-border-radius" to "8px",
+                "ha-card-box-shadow" to "0px 2px 6px #000",
+                "ha-border-radius-square" to square,
+                "corner" to "2px",
+            ))
+            setThemes(ThemeCatalog(defaultTheme = "Page", themes = mapOf("Page" to page)))
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[$root]}]}""")), null)
+        }
+        activity.setContentView(view)
+        idle()
+        // Check both the page's first paint and the CSS the bridge sends on connect.
+        return listOf(slot().html.substringAfter(":root {").substringBefore("}"), themeCssSent())
+    }
+
+    @Test fun theIslandInsideAModCardInheritsThePanelShape() {
+        for (css in panelIslandStyles(wrapped = true)) {
+            assertTrue(css.contains("--ha-card-border-width: 0;"))
+            assertTrue(css.contains("--ha-card-border-radius: 0;"))
+            assertTrue(css.contains("--ha-card-box-shadow: none;"))
+        }
+    }
+
+    @Test fun thePanelIslandUsesTheSameCalculatedRadiusAsNativeCards() {
+        for (css in panelIslandStyles(wrapped = true, square = "calc(var(--corner) + 4px)")) {
+            assertTrue(css.contains("--ha-card-border-radius: 6.0px;"))
+        }
+    }
+
+    @Test fun theIslandInsideADirectPanelStackKeepsTheUsualShape() {
+        for (css in panelIslandStyles(wrapped = false)) {
+            assertTrue(css.contains("--ha-card-border-width: 2px;"))
+            assertTrue(css.contains("--ha-card-border-radius: 8px;"))
+            assertTrue(css.contains("--ha-card-box-shadow: 0px 2px 6px #000;"))
+            assertFalse(css.contains("--ha-card-border-width: 0;"))
+            assertFalse(css.contains("--ha-card-border-radius: 0;"))
+            assertFalse(css.contains("--ha-card-box-shadow: none;"))
+        }
     }
 
     @Test
