@@ -176,6 +176,23 @@ class SetupPhoneTest {
         assertEquals(rect(card("Voice")).top, rect(card("Music")).top)
     }
 
+    /**
+     * A 720x720 square touch panel (Shelly Wall Display X1i at 240 dpi -> w480dp h408dp after Android's system bars)
+     * uses the compact stacked layout even though Android reports land with screenHeightDp < screenWidthDp.
+     */
+    @Test
+    @Config(qualifiers = "w480dp-h408dp-land-hdpi")
+    fun squarePanelUsesCompactStackedLayout() {
+        val s = screen(steps[3].first, 720, 720) // Scan to sign in (with QR code)
+        assertEquals(LinearLayout.HORIZONTAL, views(s).filterIsInstance<GroupedRail>().single().orientation)
+        val title = heading(s, steps[3].second)
+        assertFalse("title cut short", cut(title))
+        assertTrue("title stays wide beside the QR (${title.width}px)", title.width > 300)
+        assertEquals(30f, title.textSize / s.resources.displayMetrics.scaledDensity, 0.01f)
+        val qr = views(s).filterIsInstance<android.widget.ImageView>().single { it.isShown }
+        assertTrue("QR code is completely visible without scrolling: ${rect(qr)}", whole(qr) && rect(s).contains(rect(qr)))
+    }
+
     /** The S1's own size is no phone: its steps in a column, its heading at full size, no scroll around the card's text. */
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")

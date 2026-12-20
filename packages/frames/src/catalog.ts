@@ -26,6 +26,9 @@ import mirrorV11Installer from '../../../frames/lululemon-mirror-1.1/design/inst
 import mirrorV11Render from '../../../frames/lululemon-mirror-1.1/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
+import shellyX1i from '../../../frames/shelly-wall-display-x1i/design/frame.json';
+import shellyX1iInstaller from '../../../frames/shelly-wall-display-x1i/design/installer.json';
+import shellyX1iRender from '../../../frames/shelly-wall-display-x1i/design/render.webp';
 import shellyXlClarity from '../../../frames/shelly-wall-display-xl/clarity/clarity.json';
 import shellyXlVitroClarity from '../../../frames/shelly-wall-display-xl/clarity/vitro/clarity.json';
 import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
@@ -35,7 +38,7 @@ import nspanelPro120 from '../../../frames/sonoff-nspanel-pro-120/design/frame.j
 import nspanelPro120Installer from '../../../frames/sonoff-nspanel-pro-120/design/installer.json';
 import nspanelPro120Render from '../../../frames/sonoff-nspanel-pro-120/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl, nspanelPro120, mirrorV11] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl, shellyX1i, nspanelPro120, mirrorV11] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -59,6 +62,7 @@ export const RENDERS: Record<string, string> = {
   [pixelTablet.id]: url(pixelTabletRender),
   [galaxyTabA2016.id]: url(galaxyTabA2016Render),
   [shellyXl.id]: url(shellyXlRender),
+  [shellyX1i.id]: url(shellyX1iRender),
   [nspanelPro120.id]: url(nspanelPro120Render),
 };
 
@@ -220,11 +224,12 @@ export const INSTALLERS: Record<string, Installer> = {
   [mirrorV11.id]: installer(mirrorV11Installer),
   [genericAndroid.id]: installer(genericAndroidInstaller),
   [shellyXl.id]: installer(shellyXlInstaller),
+  [shellyX1i.id]: installer(shellyX1iInstaller),
   [nspanelPro120.id]: installer(nspanelPro120Installer),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, nspanelPro120.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, nspanelPro120.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));
@@ -256,6 +261,7 @@ const byId = (id: string, hasGlassworks: boolean): DetectedFrame | undefined => 
 const dedicatedApps = new Map([
   ['sh.edm.s1kiosk', s1Plus.id],
   [shellyXl.release.lines['shelly-wall-display-xl'].package, shellyXl.id],
+  [shellyX1i.app.id, shellyX1i.id],
   [nspanelPro120.app.id, nspanelPro120.id],
 ]);
 

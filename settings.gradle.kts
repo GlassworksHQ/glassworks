@@ -112,3 +112,6 @@ include(":shelly-xl")
 project(":shelly-xl").projectDir = file("frames/shelly-wall-display-xl/android")
 include(":pane-xl-relay")
 project(":pane-xl-relay").projectDir = file("frames/shelly-wall-display-xl/panes/relay")
+// The Shelly Wall Display X1i (frames/shelly-wall-display-x1i): its app, sharing :pane-xl-relay.
+include(":shelly-x1i")
+project(":shelly-x1i").projectDir = file("frames/shelly-wall-display-x1i/android")

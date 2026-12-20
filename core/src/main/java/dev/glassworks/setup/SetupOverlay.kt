@@ -476,9 +476,10 @@ class SetupOverlay(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val c = resources.configuration
-        // The keyboard can leave less height than width while entering the dashboard address.
-        // Keep the step strip above the field until the screen itself turns.
-        val narrowTouch = input == Input.TOUCH && c.screenWidthDp in 1 until 600 && c.screenHeightDp > c.screenWidthDp
+        // Narrow touch screens (< 600 dp wide, e.g. 500x889 dp NSPanel Pro 120 or 480x408 dp Shelly X1i where
+        // Android subtracts system bars from a 480x480 dp square display) cannot fit the two-column landscape layout,
+        // so keep the step strip across the top and stack text over the QR code.
+        val narrowTouch = input == Input.TOUCH && c.screenWidthDp in 1 until 600
         val upright = narrowTouch || MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
         val small = narrowTouch || minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP
         if (small != compact) { compact = small; arrange(upright) }
@@ -492,8 +493,9 @@ class SetupOverlay(
      */
     private fun arrange(upright: Boolean) {
         val k = compact
-        // Portrait panels have room to keep the panel's footer clear of the navigation bar.
-        val tall = upright && resources.configuration.screenWidthDp >= COMPACT_DP
+        // Tall portrait panels have room to keep the panel's footer clear of the navigation bar; square panels don't.
+        val tall = upright && resources.configuration.screenWidthDp >= COMPACT_DP &&
+            resources.configuration.screenHeightDp > resources.configuration.screenWidthDp
         if (k) {
             wizard.setPadding(px(16f), px(if (upright) 18f else 14f), px(16f), px(if (tall) 40f else 16f))
             card.setPadding(px(22f), px(20f), px(20f), px(if (tall) 30f else 16f))
@@ -509,7 +511,9 @@ class SetupOverlay(
         railRows.gapDp = if (k) 2f else 4f
         railBeside.width = px(if (k) 176f else 227f)
         railBeside.marginEnd = px(if (k) 16f else 26f)
-        qrBeside.width = px(if (k) 180f else 238f)
+        val squareCard = k && resources.configuration.screenWidthDp >= 440 && resources.configuration.screenHeightDp < 540
+        qrBeside.width = px(if (squareCard) 156f else if (k) 180f else 238f)
+        qrBeside.marginStart = px(if (squareCard) 14f else 26f)
         // The card's text in its scroll on a phone, straight in the card on a panel.
         val inScroll = textAndQr.parent === cardScroll
         if (k != inScroll) {
@@ -555,28 +559,32 @@ class SetupOverlay(
     }
 
     /**
-     * The same card, stacked when [on] (#412): the rail over the card, and in the card the text over the QR code. The
-     * rail's stack art stays out, so the QR code keeps its full size. Landscape keeps its own layout params, untouched.
+     * The same card, stacked when [on] (#412): the rail over the card, and in the card the text over the QR code
+     * (except on a short square screen like the 480x408 dp X1i, where the QR stays beside the text inside the full-width
+     * card so the entire code stays scannable without scrolling). Landscape keeps its own layout params, untouched.
      */
     private fun stack(on: Boolean) {
-        val below = on && qrGlow.visibility == View.VISIBLE
+        val qrInCardRow = on && compact && resources.configuration.screenWidthDp >= 440 && resources.configuration.screenHeightDp < 540
+        val stackQr = on && !qrInCardRow
+        val below = stackQr && qrGlow.visibility == View.VISIBLE
         if (on == portrait && below == qrBelow) return
         portrait = on
         qrBelow = below
         // A phone held upright: the rows across the top, under the brand.
         railStrip(on && compact)
         wizard.orientation = if (on) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        textAndQr.orientation = wizard.orientation
-        rail.layoutParams = if (on) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(26f) } else railBeside
+        textAndQr.orientation = if (stackQr) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        val railGap = if (compact && resources.configuration.screenHeightDp <= resources.configuration.screenWidthDp) 14f else 26f
+        rail.layoutParams = if (on) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(railGap) } else railBeside
         card.layoutParams = if (on) LinearLayout.LayoutParams(-1, 0, 1f) else cardBeside
         column.layoutParams = when {
-            !on -> columnBeside
+            !stackQr -> columnBeside
             below -> LinearLayout.LayoutParams(-1, -2)
             else -> LinearLayout.LayoutParams(-1, 0, 1f)
         }
         // A gap between the text and the code, and between the code and the buttons (#422's portrait tablet). On a
         // phone the card scrolls, so the code takes its own size rather than the room left.
-        qrGlow.layoutParams = if (on) LinearLayout.LayoutParams(-1, if (compact) -2 else 0, if (compact) 0f else 1f).apply { topMargin = px(TIGHT_GAP_DP); bottomMargin = px(TIGHT_GAP_DP) } else qrBeside
+        qrGlow.layoutParams = if (stackQr) LinearLayout.LayoutParams(-1, if (compact) -2 else 0, if (compact) 0f else 1f).apply { topMargin = px(TIGHT_GAP_DP); bottomMargin = px(TIGHT_GAP_DP) } else qrBeside
         // A plain View measured to wrap takes all the room it may: the spacers go, or the rail fills the screen and
         // the text the card.
         railSpacer.visibility = if (on) View.GONE else View.VISIBLE
