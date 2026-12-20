@@ -82,7 +82,7 @@ class GlassworksRuntime(
         masterVolume ?: dev.glassworks.audio.MasterVolume.of(context).also { masterVolume = it }
     }
 
-    override val extensions: PanelExtensions? = panelExtensions(this)
+    override val extensions: PanelExtensions? = null
 
     /**
      * The app's panes in the order the settings list them, with the frame's among them, made once. A pane the

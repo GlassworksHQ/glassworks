@@ -46,7 +46,6 @@ class ManageApi(
 ) {
     fun handle(req: HttpRequest): HttpResponse {
         if (req.method == "OPTIONS") return HttpResponse(204, cors(req), ByteArray(0))
-        if (req.method == "POST" && refusesShardPost(req.path)) return shardsUnavailable(req)
         if (req.path == HELLO && req.method == "GET") return json(req, 200, JSONObject().put("api", VERSION).put("glassworks", true).put("model", host.model))
         if (req.path != SETTINGS) return json(req, 404, JSONObject().put("problem", manageText("manage.error.notFound")))
         if (req.method != "GET" && req.method != "POST") return json(req, 405, JSONObject().put("problem", manageText("manage.error.notAllowed")))
@@ -64,12 +63,8 @@ class ManageApi(
         return if (req.method == "GET") json(req, 200, settings(host.status())) else change(req, user, "api:" + SessionStore.hash(token!!))
     }
 
-    private fun shardsUnavailable(req: HttpRequest) =
-        json(req, 403, JSONObject().put("problem", manageText("manage.shards.unavailable")))
-
     private fun change(req: HttpRequest, user: HaUser, owner: String): HttpResponse {
         val f = req.form
-        if (f["section"] == SHARDS_PAGE && refusesShardPost("/$SHARDS_PAGE")) return shardsUnavailable(req)
         val section = host.status().copySections().firstOrNull { it.id == f["section"] }
         // By its copy key, the same on every panel (`key`); or, asked for by its titles in this panel's language, by its
         // path (`path`). Each is looked for in its own space: a title path never stands for another item's key.

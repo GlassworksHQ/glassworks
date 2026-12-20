@@ -3,13 +3,5 @@
      Only the shell holds DUMP, so no app can send to it. ShardDebugHookTest keeps it out of release builds. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <receiver
-            android:name="dev.glassworks.shards.ShardDebugReceiver"
-            android:exported="true"
-            android:permission="android.permission.DUMP">
-            <intent-filter>
-                <action android:name="dev.glassworks.debug.SHARD" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

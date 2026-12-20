@@ -1,9 +1,0 @@
-{
-  "hello.wave": "Wave",
-  "hello.greeting.title": "Greeting",
-  "hello.greeting.detail": "What the panel shows when Home Assistant presses Wave.",
-  "hello.greeting.default": "Hello from Glassworks!",
-  "hello.done": "Got it",
-  "hello.waves": "{count, plural, =0 {No waves yet} one {Waved once} other {Waved # times}}",
-  "hello.view": "The dashboard shows {path}"
-}

@@ -75,7 +75,7 @@ class ManageServer(
      * `streamed`): a shard's upload, which [handle] checks before reading a byte of it.
      */
     fun streams(req: HttpRequest): Boolean = req.method == "POST" &&
-        (refusesShardPost(req.path) || req.path == shards?.uploadPath)
+        req.path == shards?.uploadPath
 
     /** A Home Assistant token another panel's page brings, checked with this panel's own Home Assistant (#466). */
     /**
@@ -322,9 +322,6 @@ class ManageServer(
         // First, for the QR pages too: a page on another site whose name resolves here (DNS rebinding) mustn't start or
         // finish the panel's sign-in either. Every QR code names the panel by one of its own addresses.
         if (!hostAllowed(req.headers["host"], ownHosts())) return HttpResponse.text(400, manageText("manage.error.address"))
-        if (req.method == "POST" && refusesShardPost(req.path) && !req.path.startsWith(ManageApi.PREFIX)) {
-            return HttpResponse.text(403, manageText("manage.shards.unavailable"))
-        }
         if (req.path in qrPaths) return qrPage(req)
         // Before setup, / is the QR sign-in, except for a browser already signed in to Manage (with the code).
         if (req.path == "/" && !setUp() && sessions.lookup(req.cookies[SESSION], haBase()) == null) return qrPage(req)
