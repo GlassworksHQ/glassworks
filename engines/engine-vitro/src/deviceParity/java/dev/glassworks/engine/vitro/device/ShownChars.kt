@@ -6,8 +6,10 @@ package dev.glassworks.engine.vitro.device
 
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Build
 import android.text.Layout
 import dev.glassworks.engine.vitro.ui.ExactTextClip
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
@@ -29,7 +31,7 @@ internal object ShownChars {
     /**
      * Where the char at [offset] of [layout]'s [line] starts and ends on screen, left to right: where [exact] says the
      * view draws it ([viewLeft] + its x; its visual span first, ExactTextClip.drawnSpan), else where the layout places
-     * it from [originX].
+     * it from [originX]. Measure all [count] UTF-16 units of the grapheme together, including at a wrapped line end.
      *
      * On a [bidi] line (a right-to-left paragraph, or right-to-left letters in it) a char's edges aren't the carets of
      * its offset and the next: a right-to-left char's next caret is its left edge, the line's last char is its leftmost
@@ -40,22 +42,32 @@ internal object ShownChars {
      */
     fun span(
         layout: Layout, line: Int, offset: Int, originX: Float, viewLeft: Float, exact: ExactTextClip?,
-        bidi: Boolean = bidi(layout, line),
+        bidi: Boolean = bidi(layout, line), count: Int = 1,
     ): Pair<Float, Float> {
-        exact?.drawnSpan(offset)?.let { (l, r) -> return viewLeft + l to viewLeft + r }
+        val next = offset + count
+        exact?.drawnSpan(offset)?.let { (l, r) ->
+            var left = l
+            var right = r
+            for (i in offset + 1 until next) {
+                val span = exact.drawnSpan(i) ?: continue
+                left = min(left, span.first)
+                right = max(right, span.second)
+            }
+            return viewLeft + left to viewLeft + right
+        }
         val end = layout.getLineEnd(line)
         val gx0 = exact?.drawnX(offset)
-        val gx1 = exact?.drawnX(offset + 1)
+        val gx1 = exact?.drawnX(next)
         if (bidi && gx0 == null) {
             // A wrapped line's last char: a highlight to the next line's start is one of two lines, which Android fills
             // out to the paragraph's edge. It is read from its own caret and advance instead, on its own line.
-            if (offset + 1 >= end && line < layout.lineCount - 1) {
+            if (next >= end && line < layout.lineCount - 1) {
                 val x = originX + layout.getPrimaryHorizontal(offset)
-                val w = Layout.getDesiredWidth(layout.text, offset, offset + 1, layout.paint)
+                val w = Layout.getDesiredWidth(layout.text, offset, next, layout.paint)
                 return if (layout.isRtlCharAt(offset)) x - w to x else x to x + w
             }
             val path = Path()
-            layout.getSelectionPath(offset, offset + 1, path)
+            layout.getSelectionPath(offset, next, path)
             val r = RectF()
             path.computeBounds(r, true)
             if (r.right > r.left) return originX + r.left to originX + r.right
@@ -65,8 +77,20 @@ internal object ShownChars {
         }
         val x0 = if (gx0 != null) viewLeft + gx0 else originX + layout.getPrimaryHorizontal(offset)
         val x1 = if (gx0 != null && gx1 != null) viewLeft + gx1
-            else if (offset + 1 < end) originX + layout.getPrimaryHorizontal(offset + 1) else originX + layout.getLineRight(line)
+            else if (next < end) originX + layout.getPrimaryHorizontal(next) else originX + layout.getLineRight(line)
         return min(x0, x1) to max(x0, x1)
+    }
+
+    /** One iterator per run. A clip keeps or drops the entire flag, joined emoji or accented letter (#3135). */
+    class Graphemes(text: CharSequence) {
+        private val following: (Int) -> Int = if (Build.VERSION.SDK_INT >= 24) {
+            android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+        } else {
+            java.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+        }
+
+        /** Never read through an ellipsis or into the next line. */
+        fun units(offset: Int, end: Int): Int = min(following(offset), end) - offset
     }
 
     /** Whether [line] of [layout] is laid out right to left, or holds a right-to-left char ([span]). */
@@ -91,14 +115,21 @@ internal object ShownChars {
      * to 112 where the web's is 110.5 to 111.5, so a "d" at 111.9 in Vitro passed against one at 110.7 on the web (#3089).
      * What [shows] keeps its slack, so a char Vitro shows under it, up to half a px past the clip, is on the edge.
      */
-    class Edges(private val clipLeft: Int, clipRight: Int, exactRight: Float?) {
+    class Edges(private val clipLeft: Int, clipRight: Int, exactRight: Float?, ownRight: Boolean = true) {
         val right = rightEdge(clipRight, exactRight)
 
         /**
-         * The band's right edge: the nearer of the exact edge and the whole-px clip's own. An ancestor that clips the
-         * view short of its exact edge cuts it there, not at the slack [right] gives it.
+         * The band's right edge: the exact edge, while the right clip is the view's own and that edge rounded (within
+         * [SLACK] of it: a name's box at 143.3 is clipped at 143, and its band stays on 143.3, #3113). Otherwise the
+         * nearer of the exact edge and the clip's: an ancestor that clips the view further in ([ownRight] false) cuts it
+         * at its own edge, however near the view's exact one it is (an ancestor at 143 under a view edge at 143.3 has
+         * its band on 143, #3124 review).
          */
-        private val bandRight = min(exactRight ?: Float.MAX_VALUE, clipRight.toFloat())
+        private val bandRight = when {
+            exactRight == null -> clipRight.toFloat()
+            ownRight && exactRight <= clipRight + SLACK -> exactRight
+            else -> min(exactRight, clipRight.toFloat())
+        }
 
         fun shows(l: Float, r: Float): Boolean = shows(l, r, clipLeft, right)
 

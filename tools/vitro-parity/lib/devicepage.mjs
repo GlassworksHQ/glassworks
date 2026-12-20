@@ -637,6 +637,23 @@ export async function pageProbe(opts, topLevelViewCards) {
   };
   const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
     : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
+  // Like ShownChars.Graphemes, read one box per grapheme. The browser can give each UTF-16 unit a separate
+  // range, repeat the whole glyph or leave a zero-width caret at its edge (#3135).
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  const clusterBox = (rects, start, end) => {
+    let box = rects[start];
+    for (let i = start + 1; i < end; i++) {
+      const r = rects[i];
+      if (!r) continue;
+      if (!box) { box = r; continue; }
+      const left = Math.min(box.left, r.left);
+      const right = Math.max(box.right, r.right);
+      const top = Math.min(box.top, r.top);
+      const bottom = Math.max(box.bottom, r.bottom);
+      box = { left, right, top, bottom, width: right - left, height: bottom - top };
+    }
+    return box;
+  };
   // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
   // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
   // that isn't inline; a flex item such as that span is blockified) and reaches only the text its first letter is in.
@@ -755,8 +772,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
     // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
     const read = (nodes) => {
-      // Character by character, with the line each sits on.
-      const chars = [];
+      const whole = nodes.map((nd) => nd.textContent).join('');
+      const rects = [];
       const range = document.createRange();
       for (const nd of nodes) {
         const rawNd = nd.textContent;
@@ -765,31 +782,23 @@ export async function pageProbe(opts, topLevelViewCards) {
           range.setEnd(nd, i + 1);
           const rs = range.getClientRects();
           const r = rs.length ? rs[0] : null;
-          chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
+          rects.push(r && r.width + r.height > 0 ? r : null);
         }
       }
-      const lineTops = [];
-      const lineOf = (r) => {
-        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
-        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
-        return k;
-      };
-      for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
       // Each character as drawn: its `text-transform` and its `::first-letter` one (`letter`), by where it sits in the
       // whole text, not in what shows of it. A "kitchen" that capitalize draws "Kitchen", scrolled past its "K", shows
-      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF is two of
-      // `chars`, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
+      // "itchen", where capitalizing what shows read "Itchen" (#3089). By code point: a letter past U+FFFF takes two
+      // UTF-16 units, the first drawing it and the second nothing. Upper and lower case come from the whole text, each code
       // point taking as many of its characters as it takes alone (casing with no locale changes no code point's length
       // by its context), so a Greek word's last sigma stays "ς" next to an "İ" that lowercases to two ("ß" to "SS").
       const tt = st.textTransform;
-      const whole = chars.map((c) => c.ch).join('');
       const cps = [];
       for (let i = 0; i < whole.length;) {
         const cp = String.fromCodePoint(whole.codePointAt(i));
         cps.push([i, cp]);
         i += cp.length;
       }
-      const drawn = chars.map(() => '');
+      const drawn = rects.map(() => '');
       const cases = tt === 'uppercase' ? (t) => t.toUpperCase() : tt === 'lowercase' ? (t) => t.toLowerCase() : null;
       if (cases) {
         const cased = cases(whole);
@@ -804,7 +813,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       const first = letter ? cps.find(([, cp]) => /[\p{L}\p{N}]/u.test(cp)) : null;
       if (first) drawn[first[0]] = letter === 'lowercase' ? first[1].toLowerCase() : first[1].toUpperCase();
-      chars.forEach((c, i) => { c.drawn = drawn[i]; });
+      const lineTops = [];
+      const lineOf = (r) => {
+        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
+        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
+        return k;
+      };
+      const chars = [];
+      for (const { segment, index } of graphemes.segment(whole)) {
+        const end = index + segment.length;
+        const r = clusterBox(rects, index, end);
+        chars.push({ ch: segment, drawn: segment.length === 1 ? drawn[index] : drawn.slice(index, end).join(''), r, line: r ? lineOf(r) : -1 });
+      }
       const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const rank = new Map(order.map((k, i) => [k, i]));
       for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
@@ -955,7 +975,9 @@ export async function pageProbe(opts, topLevelViewCards) {
           if (!(inX && y >= clip.t && y <= clip.b)) continue;
           if (c.line !== last && last >= 0) s2 += '\n';
           last = c.line;
-          s2 += c.drawn;
+          // A collapsed "\n" (or tab) in `white-space: normal` text is drawn as a space, on the line it sits on: only a
+          // new line of boxes starts a line here (#3113).
+          s2 += /\s/.test(c.ch) ? ' ' : c.drawn;
         }
         return s2.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
       };

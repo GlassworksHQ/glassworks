@@ -240,9 +240,11 @@ object VitroDump {
         val ox = at[0] + d.originX
         // A fractional edge is where the text is cut, with no slack: the half px allowed for a whole-px clip stands for
         // the fraction it can't hold (Gecko's box ends between pixels), which this one holds (ShownChars).
-        val edges = ShownChars.Edges(clip.left, clip.right, d.exactRight?.let { at[0] + it })
+        // The right clip is the view's own (its exact edge rounded) unless an ancestor cuts further in.
+        val edges = ShownChars.Edges(clip.left, clip.right, d.exactRight?.let { at[0] + it }, ownRight = clip.right == at[0] + d.clip.right)
         val oy = at[1] + d.originY
         val read = Lines()
+        val graphemes = ShownChars.Graphemes(text)
         var ellipsized = false
         var box: Rect? = null
         var lineHeight = 0f
@@ -277,15 +279,17 @@ object VitroDump {
                     continue
                 }
                 val ch = text[o]
+                val n = graphemes.units(o, if (es != null && es > o) min(end, es) else end)
+                val chars = text.subSequence(o, o + n)
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
-                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi)
+                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi, count = n)
                 if (edges.shows(l, r)) {
-                    sb.append(ch)
+                    sb.append(chars)
                     if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
-                if (edges.sure(l, r)) sbIn.append(ch)
-                if (edges.may(l, r)) sbOut.append(ch)
-                o++
+                if (edges.sure(l, r)) sbIn.append(chars)
+                if (edges.may(l, r)) sbOut.append(chars)
+                o += n
             }
             if (!read.add(sb, sbIn, sbOut)) continue
             if (lineRight > lineLeft) {

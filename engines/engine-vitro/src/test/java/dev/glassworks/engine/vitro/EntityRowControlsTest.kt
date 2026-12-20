@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.EntityRowControls
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -130,6 +131,29 @@ class EntityRowControlsTest {
         assertEquals("input_number.volume", calls[0].third!!.getString("entity_id"))
         assertEquals(60L, calls[0].third!!.get("value"))
         assertTrue("the row didn't open more-info", moreInfo.isEmpty())
+    }
+
+    @Test fun draggingLeftRaisesTheValueOnAHebrewPage() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            put("input_number.volume", "35", "min" to 0, "max" to 100, "step" to 5, "mode" to "slider")
+            val card = entities("\"input_number.volume\"")
+            layout(card, 500)
+            val slider = all(card).filterIsInstance<EntityRowControls.HaRowSlider>().single { shown(it, card) }
+            val inset = 8 * activity.resources.displayMetrics.density
+            val quarter = (slider.width - 2 * inset) / 4
+            touch(slider, MotionEvent.ACTION_DOWN, inset + 3 * quarter)
+            assertEquals(25.0, slider.value, 0.0)
+            touch(slider, MotionEvent.ACTION_MOVE, inset + quarter)
+            assertEquals(75.0, slider.value, 0.0)
+            assertTrue(calls.isEmpty())
+            touch(slider, MotionEvent.ACTION_UP, inset + quarter)
+            idle()
+            assertEquals(75.0, calls.single().third!!.getDouble("value"), 0.0)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test fun aNumberSliderKeepsDecimalStepsAndANumberWithoutAValueShowsADash() {

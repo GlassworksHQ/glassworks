@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.GlanceLine
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -123,6 +125,143 @@ class DashboardRtlMirrorTest {
         val state = all(card).filterIsInstance<TextView>().first { it.text.toString().contains("21") }
         // HA's line inherits `direction: rtl`: "21.5 °C" reads from the right, as "C° 21.5", against the box's right.
         assertEquals("${state.text}: a right-to-left paragraph", Layout.DIR_RIGHT_TO_LEFT, state.layout.getParagraphDirection(0))
+    }
+
+    /** Android's END ellipsis hides the wrong side of an embedded left-to-right run (#3111). */
+    private fun visible(layout: Layout) = layout.text.toString().filterNot { it in "\u200e\u200f\ufeff" }
+
+    @Test fun aNarrowHebrewTileKeepsTheEndOfItsEnglishName() {
+        hebrew()
+        val raw = JSONObject("""{"type":"tile","entity":"light.salon_lamp","name":"Kitchen ceiling light"}""")
+        val tile = show(TileCardView(ctx(store(lamp())), CardConfig("tile", raw)), 225)
+        val name = all(tile).filterIsInstance<TextView>().first { it.text.toString() == "Kitchen ceiling light" }
+        val shown = visible(name.layout)
+        assertTrue(shown, shown.endsWith("light…") && !shown.contains("Kitchen"))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, name.layout.getParagraphDirection(0))
+    }
+
+    @Test fun aShortFinalLetterFitsTheRowEvenWhenTheFirstLetterDoesNot() {
+        hebrew()
+        val raw = JSONObject("""{"type":"entities","entities":[{"entity":"light.salon_lamp","name":"Kitchen ceiling light"}]}""")
+        val card = show(EntitiesCardView(ctx(store(lamp())), LovelaceParser.parseCard(raw)), 225)
+        val row = all(card).filterIsInstance<EntityRowView>().single()
+        val line = row.drawnTexts().first().layout
+        assertEquals("t…", visible(line))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, line.getParagraphDirection(0))
+    }
+
+    private fun narrowHeader(title: String, withIcon: Boolean): GeckoCutText {
+        hebrew()
+        val raw = JSONObject("""{"type":"entities","entities":["light.salon_lamp"]}""")
+            .put("title", title).put("show_header_toggle", withIcon)
+        if (withIcon) raw.put("icon", "mdi:lightbulb")
+        val card = show(EntitiesCardView(ctx(store(lamp())), LovelaceParser.parseCard(raw)), 225)
+        return all(card).filterIsInstance<GeckoCutText>().first { it.text.toString().trim() == title }
+    }
+
+    @Test fun theIconLeavesRoomForJustTheEllipsisInAnRtlHeader() {
+        val title = narrowHeader("Kitchen", withIcon = true)
+        assertEquals("…", visible(title.layout).trimStart())
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, title.layout.getParagraphDirection(0))
+    }
+
+    @Test fun aHebrewOnlyHeaderKeepsItsFirstLetters() {
+        val original = "מנורת התקרה במטבח"
+        val title = narrowHeader(original, withIcon = false)
+        val shown = visible(title.layout)
+        assertTrue(shown, shown.endsWith("…") && shown.length > 1 && original.startsWith(shown.dropLast(1)))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, title.layout.getParagraphDirection(0))
+    }
+
+    @Test fun aCutRtlMenuValueKeepsItsWholeLineStyle() {
+        hebrew()
+        val color = android.text.style.ForegroundColorSpan(android.graphics.Color.RED)
+        val value = GeckoCutText(activity).apply {
+            rtlEllipsis = true
+            exactEllipsis = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 14f
+            text = android.text.SpannableString("Kitchen ceiling light").apply {
+                setSpan(color, 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        show(value, 135)
+        val line = value.layout.text as android.text.Spanned
+        assertTrue(visible(value.layout), visible(value.layout).endsWith("light…"))
+        assertEquals(0, line.getSpanStart(color))
+        assertEquals(line.length - 1, line.getSpanEnd(color))
+    }
+
+    @Test fun aNativeRtlParagraphAlsoKeepsTheVisualRightEnd() {
+        hebrew()
+        val label = object : GeckoCutText(activity) {
+            override fun getLayoutDirection() = LAYOUT_DIRECTION_RTL
+        }.apply {
+            layoutParams = FrameLayout.LayoutParams(135, ViewGroup.LayoutParams.WRAP_CONTENT)
+            pageParagraph = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 14f
+            text = "Kitchen ceiling light"
+        }
+        label.measure(View.MeasureSpec.makeMeasureSpec(135, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        label.layout(0, 0, 135, label.measuredHeight)
+        val shown = visible(label.layout)
+        assertTrue(shown, shown.endsWith("light…") && !shown.contains("Kitchen"))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, label.layout.getParagraphDirection(0))
+    }
+
+    private fun secondaryLabel(): TextView {
+        val raw = JSONObject("""{"type":"entities","entities":[{"entity":"switch.coffee_maker","secondary_info":"entity-id"}]}""")
+        val coffee = EntityState("switch.coffee_maker", "off", mapOf("friendly_name" to "מכונת קפה"))
+        val card = show(EntitiesCardView(ctx(store(coffee)), LovelaceParser.parseCard(raw)), 225)
+        return all(card).filterIsInstance<TextView>().first { it.text.toString() == "switch.coffee_maker" }
+    }
+
+    @Test fun theSameSecondaryLineFollowsAnEnglishToHebrewSwitch() {
+        val id = secondaryLabel()
+        assertEquals(Layout.DIR_LEFT_TO_RIGHT, id.layout.getParagraphDirection(0))
+        hebrew()
+        id.requestLayout()
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        assertEquals("r…", visible(id.layout))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, id.layout.getParagraphDirection(0))
+        english()
+        id.requestLayout()
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        assertEquals(Layout.DIR_LEFT_TO_RIGHT, id.layout.getParagraphDirection(0))
+    }
+
+    @Test fun theSecondaryLineKeepsTheRightEndOfAnEntityId() {
+        hebrew()
+        val id = secondaryLabel()
+        assertEquals("r…", visible(id.layout))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, id.layout.getParagraphDirection(0))
+    }
+
+    @Test fun aFractionalGlanceColumnKeepsTheMarkerOnTheFirstLine() {
+        hebrew()
+        // First of four columns in a 150 CSS px card. Android gives the 31.75 px box only 31 whole px.
+        val state = GlanceLine(ctx(store())).apply {
+            exactBox = 31.75f
+            text = "21.4\u00a0°C"
+        }
+        show(state, 31)
+        val layout = state.layout
+        assertEquals(".4…", visible(layout))
+        assertEquals("the ellipsis fits on the visible line", layout.text.length, layout.getLineEnd(0))
+    }
+
+    @Test fun aGlanceStateKeepsItsRightmostDigitOrPercentSign() {
+        hebrew()
+        for ((text, end) in listOf("21.4 °C" to "4", "47%" to "%", "10:08" to ":08")) {
+            val v = GlanceLine(ctx(store())).apply { this.text = text }
+            val width = kotlin.math.ceil(v.paint.measureText("$end…")).toInt() + 1
+            show(v, width)
+            assertEquals(text, "$end…", visible(v.layout))
+            assertEquals(Layout.DIR_RIGHT_TO_LEFT, v.layout.getParagraphDirection(0))
+        }
     }
 
     private fun row(widthPx: Int = 480): EntityRowView {

@@ -499,6 +499,28 @@ object FrontendUrls {
         }
     }
 
+    /** Home accepts any view of a dashboard saved without a view. Idle returns to its starting view. */
+    fun shouldReturnOnIdle(url: String?, dashboard: String, firstView: String? = null): Boolean {
+        val origin = url?.let(::originOf) ?: return false
+        if (origin != originOf(dashboard)) return false
+        val view = viewPath(url)
+        val start = viewPath(dashboard)
+        if (view.firstOrNull() == "auth" || view == start) return false
+        if (start.size < 2 && firstView != null && originOf(firstView) == origin) {
+            val first = viewPath(firstView)
+            if (first != start && (start.isEmpty() || first.firstOrNull() == start.first())) {
+                return view != first && !(first.size == 1 && view == first + "0")
+            }
+        }
+        return when (start.size) {
+            0 -> view != listOf("home") && view != listOf("lovelace") && view != listOf("lovelace", "0")
+            1 -> view != start + "0"
+            else -> true
+        }
+    }
+
+    private fun viewPath(url: String) = segments(url).map { android.net.Uri.decode(it) }
+
     /** [url]'s path, as its segments: after the authority, before any query or fragment. */
     private fun segments(url: String): List<String> {
         val rest = url.trim().substringAfter("://", "")

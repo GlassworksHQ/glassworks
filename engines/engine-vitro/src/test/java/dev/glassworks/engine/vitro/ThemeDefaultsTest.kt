@@ -70,29 +70,160 @@ class ThemeDefaultsTest {
         assertEquals(0xFF2244AA.toInt(), theme("""{"ha-color-primary-40": "#2244aa"}""").color("ha-color-on-primary-normal"))
     }
 
+    // Pinned HA frontend, an entities card with the user theme applied to the page (#3093).
     @Test
-    fun aValueThatIsNotAColorTakesHasDefault() {
+    fun aNonColorPrimaryTextValueUsesTheInitialPageColor() {
+        for (dark in listOf(false, true)) {
+            val t = theme("""{"primary-text-color":"banana"}""", dark)
+            assertEquals(0xFF000000.toInt(), t.primaryTextColor)
+            assertEquals(t.primaryTextColor, t.color("primary-text-color"))
+            assertEquals("banana", t.vars["primary-text-color"])
+        }
+    }
+
+    @Test
+    fun aCyclicPrimaryTextValueUsesThePageVariableFallback() {
+        for (dark in listOf(false, true)) {
+            val t = theme("""{"primary-text-color":"var(--loop)", "loop":"var(--primary-text-color)"}""", dark)
+            assertEquals(if (dark) 0xFFE1E1E1.toInt() else 0xFF212121.toInt(), t.primaryTextColor)
+            assertEquals(t.primaryTextColor, t.color("primary-text-color"))
+            assertTrue("primary-text-color" !in t.vars)
+        }
+    }
+
+    @Test
+    fun aValidPrimaryTextValueCanBeANamedCssColorOrAVarFallback() {
+        val t = theme("""{"primary-text-color":"var(--missing, rebeccapurple)"}""")
+        assertEquals(0xFF663399.toInt(), t.primaryTextColor)
+        assertEquals(t.primaryTextColor, t.color("primary-text-color"))
+    }
+
+    @Test
+    fun aColorFunctionOutsideTheParserKeepsTheDarkPageDefault() {
+        for (value in listOf("rgb(50 90 170)", "rgb(225 225 225 / .87)", "hsl(0 0% 88%)", "light-dark(white, black)")) {
+            val t = theme("""{"primary-text-color":"$value"}""", dark = true)
+            assertEquals(value, 0xFFE1E1E1.toInt(), t.primaryTextColor)
+            assertEquals(value, t.primaryTextColor, t.color("primary-text-color"))
+        }
+    }
+
+    @Test
+    fun rejectedPageDeclarationsLeaveTheStockColorInPlace() {
+        for (value in listOf("", "#e1e1e1 !important", "red; blue", "red]", "rgb(1,2,3")) {
+            for (dark in listOf(false, true)) {
+                val t = theme("""{"primary-text-color":"$value"}""", dark)
+                assertEquals(value, haDefault(dark).primaryTextColor, t.primaryTextColor)
+                assertTrue(value, "primary-text-color" !in t.themeDeclared)
+            }
+        }
+    }
+
+    @Test
+    fun aRejectedVariableIsMissingDuringSubstitution() {
+        for (value in listOf("", "#e1e1e1 !important")) {
+            val t = theme("""{"x":"$value","primary-text-color":"var(--x)"}""", dark = true)
+            assertEquals(value, 0xFFE1E1E1.toInt(), t.primaryTextColor)
+            val fallback = theme("""{"x":"$value","primary-text-color":"var(--x, #123456)"}""", dark = true)
+            assertEquals(value, 0xFF123456.toInt(), fallback.primaryTextColor)
+        }
+    }
+
+    @Test
+    fun nestedAndQuotedPunctuationStillBelongsToTheTheme() {
+        for (value in listOf("url(data:image/png;base64,AA)", "'!;]'", "[a;b]", "{a: b !important;}", "red /* ! */")) {
+            assertEquals(value, theme("""{"x":"$value"}""").themeDeclared["x"])
+        }
+    }
+
+    @Test
+    fun cssWideKeywordsTakeThePageFallback() {
+        for (value in listOf("initial", "inherit", "unset")) {
+            for (dark in listOf(false, true)) {
+                val t = theme("""{"primary-text-color":"$value"}""", dark)
+                assertEquals(value, if (dark) 0xFFE1E1E1.toInt() else 0xFF212121.toInt(), t.primaryTextColor)
+            }
+        }
+    }
+
+    @Test
+    fun otherUnparseableThemeColorsKeepTheirDefaults() {
         val t = theme(
-            """{"primary-text-color": "banana", "secondary-text-color": "12px", "disabled-text-color": "nope",
+            """{"secondary-text-color": "12px", "disabled-text-color": "nope",
                |"primary-color": "var(--nowhere)", "card-background-color": "#zzz", "error-color": "banana"}""".trimMargin(),
         )
-        assertEquals(0xFF141414.toInt(), t.primaryTextColor)
         assertEquals(0xFF5E5E5E.toInt(), t.secondaryTextColor)
         assertEquals(0xFFBDBDBD.toInt(), t.disabledTextColor)
         assertEquals(0xFF009AC7.toInt(), t.primaryColor)
         assertEquals(0xFFFFFFFF.toInt(), t.cardBackgroundColor)
         assertEquals(0xFFDB4437.toInt(), t.color("error-color"))
-        val dark = theme("""{"primary-text-color": "banana", "disabled-text-color": "nope"}""", dark = true)
-        assertEquals(0xFFE1E1E1.toInt(), dark.primaryTextColor)
+        val dark = theme("""{"disabled-text-color": "nope"}""", dark = true)
         assertEquals(0xFF6F6F6F.toInt(), dark.disabledTextColor)
     }
 
     @Test
+    fun aNameWithNoDefaultIsTransparentNotAnError() {
+        // An undefined `var()` leaves a background transparent; Vitro no longer throws while building the card (#3093).
+        assertEquals(android.graphics.Color.TRANSPARENT, ThemeResolver.resolve(ThemeCatalog(), false).color("no-such-color"))
+    }
+
+    @Test
+    fun vitrosOwnNamesAreOnesHasPageDoesntDeclare() {
+        // A name HA declares takes HA's value ([HaRootVars]): one listed as Vitro's own would hide a wrong value (#3093).
+        for (dark in listOf(false, true)) {
+            val declared = HaRootVars.of(dark).keys
+            for (name in ThemeDefaults.ownNames) assertTrue("--$name is Vitro's own (dark=$dark)", name !in declared)
+        }
+    }
+
+    private fun sources() = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
+
+    @Test
+    fun everyIndirectColorReadHasAKnownSource() {
+        // Count by file and receiver so even another call through the same helper needs its names checked below.
+        val indirect = Regex("""(?:\b(\w+)\s*)?\.\s*color\s*\((?!\s*"[a-z0-9_-]+"\s*[,)])""")
+        val calls = sources().flatMap { file ->
+            indirect.findAll(file.readText()).map { file.name + "/" + it.groupValues[1] }
+        }.groupingBy { it }.eachCount()
+        val known = mapOf(
+            "CameraStreamInfo.kt/theme" to 1, "CardSurface.kt/theme" to 1, "ErrorCard.kt/theme" to 1,
+            "HaButton.kt/theme" to 1, "HaHistory.kt/theme" to 1, "HaSwitchView.kt/theme" to 1,
+            "HomeAdminCards.kt/theme" to 1, "ThemeResolver.kt/ThemeDefaults" to 2,
+            // The card CSS parser and the graph's series colors have the same method name.
+            "BarCard.kt/ButtonCardCss" to 2, "CustomButtonCard.kt/ButtonCardCss" to 1,
+            "MiniGraphCompat.kt/ButtonCardCss" to 2, "MiniGraphCard.kt/ButtonCardCss" to 1,
+            "MoreInfoScrim.kt/ButtonCardCss" to 1, "MiniGraphCard.kt/colors" to 6,
+        )
+        assertEquals("Cover new indirect reads in everyColorVitroReadsHasADefault", known, calls)
+    }
+
+    @Test
     fun everyColorVitroReadsHasADefault() {
-        val read = Regex("""\b(?:theme|t)\.color\("([a-z0-9_-]+)"\)""")
-        val names = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
-            .flatMap { f -> read.findAll(f.readText()).map { it.groupValues[1] } }
+        // Literal calls, including activeColor's bare calls in ThemeResolver, and the names that reach
+        // `color()` through a variable (#3093): HaSwitchView's `pick(var, token)`, HaButton's `v(name)`, the history
+        // card's `ModeConfig` colors, the admin cards' `Kind` and the error card's `HaErrorSeverity` colors.
+        val reads = listOf(
+            Regex("""\.\s*color\s*\(\s*"([a-z0-9_-]+)"\s*[,)]"""),
+            Regex("""\bcolorOf\("([a-z0-9_-]+)"\)"""),
+            Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"\)"""),
+            Regex("""\bModeConfig\("[^"]*",\s*"[^"]*",\s*"([a-z0-9_-]+)""""),
+            Regex("""^\s*[A-Z_]+\("[^"]*",\s*"mdi:[^"]*",\s*"([a-z0-9_-]+-color)"""", RegexOption.MULTILINE),
+            Regex("""^\s*[A-Z_]+\("mdi:[^"]*",\s*"([a-z0-9_-]+-color)"\)""", RegexOption.MULTILINE),
+        )
+        // A bare `color("…")` is the theme's only where these files define it so (BubbleCard's reads the card's own).
+        val bare = Regex("""(?<![.\w])color\("([a-z0-9_-]+)"\)""")
+        val themeColorFiles = setOf("CameraStreamInfo.kt", "DashboardHeader.kt", "ThemeResolver.kt")
+        // HaButton's `v(name)` is the theme's color (VitroCardBuilder's `v` reads a card variable).
+        val themeV = Regex("""\bv\("([a-z0-9_-]+)"\)""")
+        val names = sources()
+            .flatMap { f ->
+                val text = f.readText()
+                val all = reads + (if (f.name in themeColorFiles) listOf(bare) else emptyList()) + (if (f.name == "HaButton.kt") listOf(themeV) else emptyList())
+                all.asSequence().flatMap { r -> r.findAll(text).map { it.groupValues[1] } }
+            }
             .toSortedSet()
+        for (indirect in listOf("ha-color-fill-disabled-quiet-resting", "state-climate-heat-color", "info-color", "error-color", "card-background-color", "state-person-home-color")) {
+            assertTrue("the scan finds $indirect", indirect in names)
+        }
         assertTrue("the scan finds the reads", names.size > 40)
         for (name in names) for (dark in listOf(false, true)) {
             assertNotNull("--$name has a default (dark=$dark)", ThemeDefaults.color(name, dark))
