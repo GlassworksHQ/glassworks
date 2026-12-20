@@ -329,24 +329,43 @@ object ParityGates {
         return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY, shares)
     }
 
+    /** Cumulative ink share inside each column, interpolating across its width. */
+    private class InkCdf(private val columns: List<Double>) {
+        private val prefix = columns.runningFold(0.0) { total, share -> total + share }
+
+        fun at(fraction: Double): Double {
+            val x = fraction * columns.size
+            val column = x.toInt()
+            return prefix[column] + (x - column) * columns[column]
+        }
+    }
+
     /**
-     * Mean distance in device px that ink would have to move along a line to match the other line (#3141).
-     * At each column boundary the difference in cumulative shares must cross that boundary (1D earth mover's
-     * distance). Center the ink extents first so padding or moving a whole run doesn't count. A different
-     * weight alone doesn't count either. A modifier changing ends moves the rest of the word by several px
-     * even when the reader reports the same string and both runs have the same width, weight and height.
+     * Horizontal ink movement in device px (#3141). Sample both cumulative distributions at the same
+     * fractions of their ink extents. On the average width, a half-pixel step gives both runs the same
+     * center even for odd width differences. Uniform stretching belongs to the separate width gate.
+     *
+     * Integrating the absolute difference gives the 1D earth mover's distance. Take the worst window
+     * two glyph heights wide so a local swap can't disappear in a long label. Divide by the window's
+     * share of the line length to express movement at the line's average ink density.
      */
     internal fun horizontalDistance(a: Profile, b: Profile): Double {
-        val width = max(a.width, b.width)
-        val leftA = (width - a.width) / 2
-        val leftB = (width - b.width) / 2
-        var balance = 0.0
-        var distance = 0.0
-        for (x in 0 until width) {
-            balance += a.columns.getOrElse(x - leftA) { 0.0 } - b.columns.getOrElse(x - leftB) { 0.0 }
-            distance += abs(balance)
+        val left = InkCdf(a.columns)
+        val right = InkCdf(b.columns)
+        val steps = a.width + b.width
+        val window = min(steps, 4 * max(a.height, b.height))
+        val gaps = DoubleArray(window)
+        var sum = 0.0
+        var worst = 0.0
+        for (step in 0 until steps) {
+            val fraction = (step + 0.5) / steps
+            val gap = abs(left.at(fraction) - right.at(fraction))
+            val index = step % window
+            sum += gap - gaps[index]
+            gaps[index] = gap
+            worst = max(worst, sum)
         }
-        return distance
+        return worst * 0.5 * steps / window
     }
 
     /**
@@ -376,7 +395,7 @@ object ParityGates {
         if (max(abs(top), abs(bottom)) <= MAX_TEXT_ROWS_CSS * density) {
             val distance = horizontalDistance(pw, pv)
             if (distance <= MAX_TEXT_ROWS_CSS * density) return@mapNotNull null
-            return@mapNotNull "different horizontal ink distribution: “${norm(p.web.visible).take(40)}” mean shift ${(distance * 10).roundToInt() / 10.0} device px"
+            return@mapNotNull "different horizontal ink distribution: “${norm(p.web.visible).take(40)}” peak local shift ${(distance * 10).roundToInt() / 10.0} device px"
         }
         fun signed(n: Int) = if (n > 0) "+$n" else "$n"
         "drawn on other rows: “${norm(p.web.visible).take(40)}” ink top ${signed(top)}, bottom ${signed(bottom)} device px against the web's"
