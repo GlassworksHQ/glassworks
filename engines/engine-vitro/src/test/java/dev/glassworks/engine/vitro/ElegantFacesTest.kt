@@ -184,6 +184,7 @@ class ElegantFacesTest {
 
     @Test fun aCutArabicMenuStillShapesTheVisibleRun() {
         val menu = cutTextView(testContext(activity), 14f, android.graphics.Color.WHITE, Inter.REGULAR) as GeckoCutText
+        menu.layoutParams = android.view.ViewGroup.LayoutParams(120, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         menu.rtlEllipsis = true
         menu.maxLines = 1
         menu.ellipsize = android.text.TextUtils.TruncateAt.END
