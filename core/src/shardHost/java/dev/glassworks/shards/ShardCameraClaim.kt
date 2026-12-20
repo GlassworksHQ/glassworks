@@ -236,12 +236,16 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
         }
 
         private fun markFramesChangedLocked(lost: Boolean): Long {
-            framesLost = lost
             if (lost) {
+                framesLost = true
                 leaving?.close()
                 leaving = null
-            } else if (analyzer != null && leaving == null) {
-                leaving = shared?.leaving()
+                // The indicator is off now: a frame waiting for the analyzer never reaches it (#3250 review).
+                worker.clear()
+            } else {
+                // The indicator first: if it can't come back, frames stay lost and the next one tries again.
+                if (analyzer != null && leaving == null) leaving = shared?.leaving()
+                framesLost = false
             }
             return ++statusVersion
         }
@@ -356,8 +360,10 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                         pendingSink = null
                     }
                     try {
+                        // Still the current sink's, with frames not lost: a frame taken just before lost() isn't analyzed
+                        // with the indicator off (#3250 review).
                         val a = synchronized(this@ShardCameraClaim) {
-                            if (b != null && currentSink === s) analyzer else null
+                            if (b != null && currentSink === s && !framesLost) analyzer else null
                         }
                         if (a != null && b != null) guard { a.analyze(b.view) }
                     } finally {
