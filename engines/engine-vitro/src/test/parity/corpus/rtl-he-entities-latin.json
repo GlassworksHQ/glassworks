@@ -1,0 +1,81 @@
+{
+ "title": "HA 2026.12, Hebrew profile. The English header, row names and secondary entity ID keep their rightmost letters on a narrow card (#3111).",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Kitchen ceiling light",
+  "entities": [
+   "light.kitchen_ceiling",
+   "sensor.kitchen_temperature",
+   {
+    "entity": "switch.coffee_maker",
+    "secondary_info": "entity-id"
+   }
+  ]
+ },
+ "expect": {
+  "light.kitchen_ceiling": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 77,
+     "friendly_name": "Kitchen ceiling light",
+     "supported_features": 0
+    }
+   },
+   "sensor.kitchen_temperature": {
+    "state": "21.5",
+    "last_changed": "-12m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Kitchen temperature sensor"
+    }
+   },
+   "switch.coffee_maker": {
+    "state": "off",
+    "last_changed": "-45m",
+    "attributes": {
+     "friendly_name": "מכונת קפה"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "template",
+    "en": "Kitchen ceiling light"
+   },
+   {
+    "ei": "sensor.kitchen_temperature",
+    "pl": "template",
+    "dp": 1,
+    "en": "Kitchen temperature sensor"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "demo",
+    "en": "מכונת קפה"
+   }
+  ]
+ }
+}

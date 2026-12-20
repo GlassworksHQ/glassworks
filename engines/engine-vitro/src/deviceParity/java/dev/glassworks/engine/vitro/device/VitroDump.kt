@@ -244,6 +244,7 @@ object VitroDump {
         val edges = ShownChars.Edges(clip.left, clip.right, d.exactRight?.let { at[0] + it }, ownRight = clip.right == at[0] + d.clip.right)
         val oy = at[1] + d.originY
         val read = Lines()
+        val graphemes = ShownChars.Graphemes(text)
         var ellipsized = false
         var box: Rect? = null
         var lineHeight = 0f
@@ -278,8 +279,7 @@ object VitroDump {
                     continue
                 }
                 val ch = text[o]
-                // A surrogate pair is one char, read whole (ShownChars.units).
-                val n = ShownChars.units(text, o, if (es != null && es > o) min(end, es) else end)
+                val n = graphemes.units(o, if (es != null && es > o) min(end, es) else end)
                 val chars = text.subSequence(o, o + n)
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
                 val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi, count = n)

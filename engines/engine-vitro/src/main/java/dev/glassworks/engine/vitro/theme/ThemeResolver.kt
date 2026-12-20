@@ -200,12 +200,15 @@ data class ResolvedTheme(
     /**
      * The theme's `--<name>` as a color: the theme's own value, else HA's declaration of it ([HaRootVars]) through the
      * theme's variables (`var(--ha-color-neutral-60)` takes the theme's neutral 60), else HA's value ([ThemeDefaults]),
-     * which a value that isn't a color takes too. Parsed once per theme. [name] must have a default.
+     * which a value that isn't a color takes too. Parsed once per theme. If a name has no default, return transparent
+     * so the card can still render (#3093). This matches an unset background. Text and icons need a real default,
+     * so ThemeDefaultsTest checks literal names and known indirect reads.
      */
     fun color(name: String): Int = colors.getOrPut(name) {
+        if (name == "primary-text-color") return@getOrPut primaryTextColor
         val own = vars[name]
         (if (own != null) ThemeResolver.parseColor(if ("var(" in own) ThemeResolver.resolveValue(own, vars, 0) else own) else haDeclared(name))
-            ?: requireNotNull(ThemeDefaults.color(name, dark)) { "No default for --$name" }
+            ?: ThemeDefaults.color(name, dark) ?: android.graphics.Color.TRANSPARENT
     }
 
     private fun haDeclared(name: String): Int? {
@@ -364,6 +367,9 @@ object ThemeResolver {
     private val URL_PATTERN = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
     private val LINEAR_GRADIENT_PATTERN = Regex("""linear-gradient\(\s*(?:([\d.]+)deg\s*,)?\s*(.+)\)""", RegexOption.IGNORE_CASE)
     private val RADIAL_GRADIENT_PATTERN = Regex("""radial-gradient\(\s*(.+)\)""", RegexOption.IGNORE_CASE)
+    // HA's var(--primary-text-color, …) fallback on the root differs from the light theme's own color.
+    private const val PAGE_TEXT_LIGHT = 0xFF212121.toInt()
+    private const val PAGE_TEXT_DARK = 0xFFE1E1E1.toInt()
     private const val HA_DEFAULT_FONT_SIZE_PX = 14f
     private const val MIN_FONT_SCALE = 0.7f
     private const val MAX_FONT_SCALE = 2.2f
@@ -462,6 +468,26 @@ object ThemeResolver {
         return quoted
     }
 
+    /** Reject a value before substitution when style.setProperty would leave the theme variable unset. */
+    private fun acceptsThemeValue(value: String): Boolean {
+        if (value.isEmpty()) return false
+        if (value.none { it in "!;()[]{}" }) return true
+        val css = stripCssComments(value)
+        val quoted = quotedChars(css)
+        val closing = ArrayDeque<Char>()
+        for (i in css.indices) {
+            if (quoted[i]) continue
+            when (val c = css[i]) {
+                '!', ';' -> if (closing.isEmpty()) return false
+                '(' -> closing.addLast(')')
+                '[' -> closing.addLast(']')
+                '{' -> closing.addLast('}')
+                ')', ']', '}' -> if (closing.removeLastOrNull() != c) return false
+            }
+        }
+        return closing.isEmpty()
+    }
+
     /** A rule body split into declarations at each `;` outside quoted text and parentheses (`url(data:…;base64,…)`). */
     internal fun splitDeclarations(body: String): List<String> {
         val quoted = quotedChars(body)
@@ -549,28 +575,22 @@ object ThemeResolver {
         // apply_themes_on_element.ts:64-69 reserves "default" for the stock theme.
         val definition = if (pickedName == "default") null else catalog.themes[pickedName]
         val themeVars = definition?.let { it.base + if (dark) it.dark else it.light }.orEmpty()
+            .filter { (name, value) -> name.startsWith("card-mod-") || acceptsThemeValue(value) }
         if (pickedName == "default" || definition != null) {
             catalog.profile?.let { declared.putAll(HaPalette.userRules(it, themeVars, dark, pickedName == "default")) }
         }
-        definition?.let { def ->
+        if (definition != null) {
             // HA 2026.12: a custom theme that sets primary-color and no palette gets its own primary palette
             // (HaPalette), set with the theme as HA's applyThemesOnElement sets it; its own keys, applied next, still win.
             if (HaRelease.has(HaChange.THEME_PRIMARY_PALETTE, catalog.haVersion)) {
                 declared.putAll(HaPalette.rulesFor(themeVars, dark, ::parseColor))
             }
-            declared.putAll(def.base)
-            declared.putAll(if (dark) def.dark else def.light)
+            declared.putAll(themeVars)
         }
         val derived = derivedRgb(declared)
         raw.putAll(declared)
         raw.putAll(derived)
         val themeDeclared: Map<String, String> = release + declared + derived
-
-        val themeVarNames = LinkedHashSet<String>()
-        definition?.let { def ->
-            themeVarNames += def.base.keys
-            themeVarNames += if (dark) def.dark.keys else def.light.keys
-        }
 
         // Names in a reference cycle are invalid, as in CSS, and so is a name whose value needs an invalid or missing
         // one with no fallback (`b: var(--a)` with `a` in a cycle): left out of the scope, so a `var()` of one takes
@@ -590,7 +610,21 @@ object ThemeResolver {
             if (k !in invalid) resolved[k] = resolveValue(raw[k].orEmpty(), scope, 0)
         }
 
-        // A value that isn't a color takes HA's default ([ThemeDefaults]).
+        // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
+        // An existing value like "banana" instead invalidates color after substitution. The root has no parent
+        // to inherit from, so it takes the initial black even on a dark card. Keep the variable itself intact.
+        val pageFallback = if (dark) PAGE_TEXT_DARK else PAGE_TEXT_LIGHT
+        val value = resolved["primary-text-color"]?.trim()?.lowercase(Locale.ROOT)
+        val primaryText = when {
+            value == null || value in CSS_WIDE_KEYWORDS -> pageFallback
+            // A function outside Vitro's parser can still be a valid color in HA.
+            else -> CssColors.parse(value) ?: if (COLOR_FUNCTION.containsMatchIn(value) || value == "currentcolor") {
+                ThemeDefaults.color("primary-text-color", dark)!!
+            } else {
+                android.graphics.Color.BLACK
+            }
+        }
+        // Other unparseable colors take HA's default ([ThemeDefaults]).
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
         val cardMod = parseCardMod(resolved)
@@ -623,7 +657,7 @@ object ThemeResolver {
             backgroundColor = bg,
             secondaryBackgroundColor = parseColor(resolved["secondary-background-color"]) ?: bg,
             cardBackgroundColor = cardBg,
-            primaryTextColor = colorOf("primary-text-color"),
+            primaryTextColor = primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),
             dividerColor = parseColor(resolved["divider-color"]) ?: borderColor,
@@ -638,7 +672,7 @@ object ThemeResolver {
             cardElevationDp = parseBoxShadowElevationDp(resolved["ha-card-box-shadow"]),
             cardGapDp = cardGap,
             viewPaddingDp = viewPad,
-            themeVarNames = themeVarNames,
+            themeVarNames = themeVars.keys,
             themeDeclared = themeDeclared,
             fontScale = parseFontScale(resolved),
         )
@@ -1026,7 +1060,7 @@ object ThemeResolver {
 
     /** A length: a zero may drop its unit (`0`, `0.0`, `.0`), any other needs one. */
     private val BORDER_LENGTH = Regex("""0*\.?0+|\d*\.?\d+(?:px|r?em|pt|pc|cm|mm|in|q|vh|vw|vmin|vmax|ch|ex)""")
-    private val COLOR_FUNCTION = Regex("""^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(""")
+    private val COLOR_FUNCTION = Regex("""^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(""")
     private val IDENT = Regex("""-?[a-z_][a-z0-9_-]*""")
 
     /** One declaration of [name] in a theme's card-mod CSS, its value with any `!important` kept. */
