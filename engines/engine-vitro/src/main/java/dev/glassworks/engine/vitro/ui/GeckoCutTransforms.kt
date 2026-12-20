@@ -15,6 +15,7 @@ import android.view.View
 /** Narrow helpers keeping [Cut] and [Directed] private to this file. */
 internal object GeckoCutTransforms {
     fun isCut(method: TransformationMethod?): Boolean = method is Cut
+    fun isRtlCut(method: TransformationMethod?): Boolean = (method as? Cut)?.rtl != null
     fun cutInner(method: TransformationMethod?): TransformationMethod? = (method as? Cut)?.inner
     fun unwrapCut(method: TransformationMethod?): TransformationMethod? = if (method is Cut) method.inner else method
     fun cutMatches(

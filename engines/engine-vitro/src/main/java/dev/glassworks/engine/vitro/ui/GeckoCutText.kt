@@ -362,7 +362,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         direct()
         if (!clip && memoHit(widthMeasureSpec)) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            if (memoGecko) keepWholeWidth(memoWants, limit(widthMeasureSpec), widthMeasureSpec)
+            if (memoGecko) keepWholeWidth(memoWants, limit(widthMeasureSpec), widthMeasureSpec, heightMeasureSpec)
             return
         }
         memoValid = false
@@ -577,15 +577,19 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         val inner = GeckoCutTransforms.cutInner(transformationMethod)
         val whole = inner?.getTransformation(text, this) ?: text
         val wants = ceil(Layout.getDesiredWidth(whole, paint).toDouble()).toInt() + compoundPaddingLeft + compoundPaddingRight
-        keepWholeWidth(wants, limit, widthMeasureSpec)
+        keepWholeWidth(wants, limit, widthMeasureSpec, heightMeasureSpec)
         return wants
     }
 
     /** [measureCut]'s width: the whole text's ([wants]) up to [limit], never under what TextView measured. */
-    private fun keepWholeWidth(wants: Int, limit: Int?, widthMeasureSpec: Int) {
+    private fun keepWholeWidth(wants: Int, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (wants < 0 || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return
         val w = max(measuredWidth, min(max(wants, suggestedMinimumWidth), limit ?: Int.MAX_VALUE))
-        if (w != measuredWidth) setMeasuredDimension(w, measuredHeight)
+        if (w == measuredWidth) return
+        // Widening alone leaves the cut layout narrower than the view, so right-aligned RTL cuts sit left (#3112).
+        if (!rtlEllipsis && cutFromRight && GeckoCutTransforms.isRtlCut(transformationMethod)) {
+            super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
+        } else setMeasuredDimension(w, measuredHeight)
     }
 
     /**

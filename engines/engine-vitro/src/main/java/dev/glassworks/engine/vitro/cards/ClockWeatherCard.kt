@@ -26,11 +26,15 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.errorCardContent
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.max
@@ -92,11 +96,64 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * a scrolled strip keeps its place and a drag isn't cut off.
      */
     private val stripRow by lazy { SpaceBetween() }
-    private val stripScroll by lazy {
-        HorizontalScrollView(ctx.context).apply {
+    private val stripScroll by lazy { RtlStripScroll() }
+
+    /** Keeps an overflowing RTL strip anchored at its right edge initially and across refills/resizes (#3112). */
+    private inner class RtlStripScroll : HorizontalScrollView(ctx.context) {
+        private var rtlAnchored = false
+        private var rightOffset = 0
+        private var syncing = false
+        private var lastMax = -1
+        private var lastWidth = -1
+
+        init {
             isHorizontalScrollBarEnabled = false
             isFillViewport = true
             addView(stripRow, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+
+        private fun maxScroll(): Int = (stripRow.width - (width - paddingLeft - paddingRight)).coerceAtLeast(0)
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            if (!syncing && rtlAnchored && rtlByHand(this)) {
+                rightOffset = (maxScroll() - l).coerceAtLeast(0)
+            }
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val prevScrollX = scrollX
+            // HorizontalScrollView.onLayout can clamp scrollX during resize; ignore that clamp as user scrolling.
+            syncing = true
+            try { super.onLayout(changed, l, t, r, b) } finally { syncing = false }
+            if (!rtlByHand(this)) {
+                rtlAnchored = false
+                rightOffset = 0
+                lastMax = -1
+                lastWidth = -1
+                return
+            }
+            val max = maxScroll()
+            if (!rtlAnchored) {
+                rtlAnchored = true
+                rightOffset = 0
+            }
+            val target = (max - rightOffset).coerceIn(0, max)
+            val geometryChanged = max != lastMax || width != lastWidth || scrollX != prevScrollX || scrollX != target
+            lastMax = max
+            lastWidth = width
+            if (geometryChanged) {
+                syncing = true
+                try {
+                    if (scrollX != target) scrollTo(target, scrollY)
+                    // Stop any running OverScroller on resize/clamp: Android 12+ can absorb fling(0) during an edge
+                    // stretch. Two zero-delta calls hit abortAnimation() unconditionally.
+                    smoothScrollBy(0, 0)
+                    smoothScrollBy(0, 0)
+                } finally {
+                    syncing = false
+                }
+            }
         }
     }
     /** What the strip and the list last drew, to leave them be when a render computes the same again. */
@@ -130,7 +187,11 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         temperatureUnitView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         conditionView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         // Every header segment is `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`: "10:…", "Nove…".
-        timeView = segment(rem * 4).apply { ellipsize = TextUtils.TruncateAt.END }
+        // On a right-to-left page, digits-only time must still follow the page direction so it cuts from the left (":08…").
+        timeView = segment(rem * 4).apply {
+            ellipsize = TextUtils.TruncateAt.END
+            (this as? GeckoCutText)?.pageParagraph = true
+        }
         dateView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         header = if (model.headerHide) null else HeaderGrid().also { content.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         if (!model.stripHide) content.addView(stripSection, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -421,9 +482,15 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun stripItem(item: ClockWeatherCardModel.StripItem, first: Boolean, last: Boolean): View = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        minimumWidth = ctx.px(40f) + (if (first) 0 else ctx.px(7f)) + (if (last) 0 else ctx.px(7f))
-        // `padding: 4px 7px`, none at the inline start of the first and the inline end of the last (logical sides).
-        setPaddingRelative(if (first) 0 else ctx.px(7f), ctx.px(4f), if (last) 0 else ctx.px(7f), ctx.px(4f))
+        // `padding: 4px 7px` around a 40 px icon (54 CSS px = 81 px at 1.5x). Rounding the 14 px total instead of
+        // truncating each 7 px side avoids an 80 px pitch that drifts 1 px per item in `w324/rtl-he-clock-weather`.
+        val halfPad = ctx.px(7f)
+        val otherPad = (14f * ctx.dp).roundToInt() - halfPad
+        val padStart = if (first) 0 else halfPad
+        val padEnd = if (last) 0 else otherPad
+        minimumWidth = ((40f + (if (first) 0f else 7f) + (if (last) 0f else 7f)) * ctx.dp).roundToInt()
+        if (rtlByHand(this@ClockWeatherCardView)) setPadding(padEnd, ctx.px(4f), padStart, ctx.px(4f))
+        else setPaddingRelative(padStart, ctx.px(4f), padEnd, ctx.px(4f))
         // `.time`: 0.8em at 70 %, at most 5em wide, cut with an ellipsis. Every child is its own width, centered
         // (`align-items: center`): a vertical LinearLayout leaves a match-parent child out of its own width and then
         // fits it to the others', which cut "11:00 AM" to "11:00 …" and the "C" off a daily strip's "14.7°C".
@@ -459,7 +526,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         if (item.hasAttribute) {
             val size = rem * 0.72f
             val color = model.stripAttributeColor ?: text
-            val row = LinearLayout(ctx.context).apply {
+            val row = MirrorLinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 alpha = 0.65f
@@ -508,7 +575,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private val calendar = iconLine("mdi:calendar", 400)
         private fun row(gravity: Int) = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity or Gravity.CENTER_VERTICAL }
         private val r2 = row(Gravity.CENTER_HORIZONTAL).apply { addView(timeView) }
-        private val r3 = row(Gravity.CENTER_HORIZONTAL)
+        // The date's flex row: its calendar icon on the right in a right-to-left page (#3112).
+        private val r3 = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL }
 
         init {
             clipChildren = false
@@ -534,6 +602,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val cqi = w / ctx.dp / 100f
             val size = min(rem * 4, 24 * cqi)
+            // Cut RTL time (":08…") stays flush with the details box's right edge; uncut time is centered by r2.
+            val tg = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+            if (timeView.gravity != tg) timeView.gravity = tg
             if (size != timeSize) {
                 timeSize = size
                 clockSize = size
@@ -572,7 +643,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val h = b - t
             val w = r - l
             // The grid's columns run from inline-start: mirrored under RTL.
-            fun x(start: Int, width: Int) = if (layoutDirection == LAYOUT_DIRECTION_RTL) w - start - width else start
+            fun x(start: Int, width: Int) = if (pageRtl(this)) w - start - width else start
             val ix = x(iconX, headerIcon.measuredWidth)
             headerIcon.layout(ix, (h - headerIcon.measuredHeight) / 2, ix + headerIcon.measuredWidth, (h + headerIcon.measuredHeight) / 2)
             val dy = (h - details.measuredHeight) / 2
@@ -623,15 +694,16 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
             val h = b - t
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             fun place(v: View, x: Int) {
                 val left = if (rtl) w - x - v.measuredWidth else x
                 val top = (h - v.measuredHeight) / 2
                 v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
             }
             place(icon, 0)
-            place(value, icon.measuredWidth + tempGap)
-            place(unit, icon.measuredWidth + tempGap + value.measuredWidth)
+            // The number and its unit read "12°C" either way: right to left, the unit is the nearer the icon (#3112).
+            place(value, icon.measuredWidth + tempGap + if (rtl) unit.measuredWidth else 0)
+            place(unit, icon.measuredWidth + tempGap + if (rtl) 0 else value.measuredWidth)
             // The spacer takes what's left: the condition ends at the row's end.
             val tempEnd = icon.measuredWidth + tempGap + value.measuredWidth + unit.measuredWidth
             place(conditionView, max(tempEnd + condGap, w - conditionView.measuredWidth))
@@ -642,11 +714,35 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** `.strip { display: flex; justify-content: space-between }`: spread over the width, or side by side to scroll. */
     private inner class SpaceBetween : ViewGroup(ctx.context) {
+        private fun exactWidth(i: Int): Float {
+            val v = getChildAt(i)
+            if (v !is ViewGroup) return v.measuredWidth.toFloat()
+            val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(ctx.dp)
+            var inner = 40f * ctx.dp
+            for (j in 0 until v.childCount) {
+                val c = v.getChildAt(j)
+                val w = if (c is TextView) {
+                    val raw = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(c.text, c.paint, au).sum().toFloat() / au
+                    if (c.maxWidth in 1 until Int.MAX_VALUE) min(raw, c.maxWidth.toFloat()) else raw
+                } else {
+                    c.measuredWidth.toFloat()
+                }
+                inner = max(inner, w)
+            }
+            return inner + (if (i == 0) 0f else 7f * ctx.dp) + (if (i == childCount - 1) 0f else 7f * ctx.dp)
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            var total = 0
+            var exactTotal = 0f
             var h = 0
-            for (i in 0 until childCount) getChildAt(i).let { it.measure(unspecified, unspecified); total += it.measuredWidth; h = max(h, it.measuredHeight) }
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                c.measure(unspecified, unspecified)
+                exactTotal += exactWidth(i)
+                h = max(h, c.measuredHeight)
+            }
+            val total = exactTotal.roundToInt()
             // The items' own width, unless asked EXACTLY: the scroll view filling its viewport (`isFillViewport`) measures
             // again at its width when the items are narrower. Its parent's width is the last layout's, stale while a card resizes.
             val avail = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0
@@ -654,16 +750,21 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val total = (0 until childCount).sumOf { getChildAt(it).measuredWidth }
-            val spare = max(0, (r - l) - total)
-            val step = if (childCount > 1) spare.toFloat() / (childCount - 1) else 0f
+            val widths = FloatArray(childCount) { exactWidth(it) }
+            val spare = max(0f, (r - l) - widths.sum())
+            val step = if (childCount > 1) spare / (childCount - 1) else 0f
             var x = 0f
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                val left = if (rtl) (r - l) - x.roundToInt() - c.measuredWidth else x.roundToInt()
+                val padStart = if (i == 0) 0f else 7f * ctx.dp
+                val padEnd = if (i == childCount - 1) 0f else 7f * ctx.dp
+                val content = widths[i] - padStart - padEnd
+                // Center each item's drawn content on its unrounded CSS content center (stripItem pads 10/11 at 1.5x).
+                val center = if (rtl) (r - l) - (x + padStart + content / 2f) else x + padStart + content / 2f
+                val left = (center - (c.paddingLeft + (c.measuredWidth - c.paddingLeft - c.paddingRight) / 2f)).roundToInt()
                 c.layout(left, 0, left + c.measuredWidth, c.measuredHeight)
-                x += c.measuredWidth + step
+                x += widths[i] + step
             }
         }
     }
