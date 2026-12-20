@@ -10,7 +10,9 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSwitchView
@@ -226,7 +228,32 @@ class MoreInfoStateRowsTest {
             val unit = shown.single { it.text.toString() == "°C" }
             assertEquals(Layout.DIR_LEFT_TO_RIGHT, digits.layout.getParagraphDirection(0))
             assertEquals(direction, unit.layout.getParagraphDirection(0))
-            assertTrue("unit at inline end", if (rtl) unit.right <= digits.left else digits.right <= unit.left)
+            assertEquals(View.LAYOUT_DIRECTION_LTR, digits.layoutDirection)
+            val gap = if (rtl) digits.left + digits.layout.getLineLeft(0) - digits.scrollX - unit.right
+                else unit.left - (digits.left + digits.layout.getLineRight(0) - digits.scrollX)
+            assertEquals("digits next to their unit", 0f, gap, 1f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewEntitiesNumberBoxStillPlacesItsUnitAfterTheDigits() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            val state = EntityState("input_number.target", "21.5", mapOf(
+                "mode" to "box", "min" to 5, "max" to 30, "step" to 0.5, "unit_of_measurement" to "°C",
+            ))
+            val card = EntitiesCardView(context(store(state)), LovelaceParser.parseCard(
+                JSONObject("""{"type":"entities","entities":["input_number.target"]}"""),
+            ))
+            activity.setContentView(card)
+            idle()
+            val input = all(card).filterIsInstance<EditText>().single()
+            val unit = all(card).filterIsInstance<TextView>().single { it.text.toString() == "°C" }
+            assertEquals(unit.left.toFloat(), input.left + input.layout.getLineRight(0) - input.scrollX, 1f)
+        } finally {
+            HaLocale.set(previous, notify = false)
         }
     }
 

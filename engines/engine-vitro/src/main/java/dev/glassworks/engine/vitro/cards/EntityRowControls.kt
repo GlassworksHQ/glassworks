@@ -1016,7 +1016,9 @@ internal object EntityRowControls {
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             includeFontPadding = false
             setTextColor(ctx.theme.primaryTextColor)
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            // More Info mirrors the unit slot. The entities row keeps its field and unit in LTR order.
+            val edge = if (rowContentWidth == null && pageRtl(this)) Gravity.LEFT else Gravity.END
+            gravity = edge or Gravity.CENTER_VERTICAL
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
             imeOptions = EditorInfo.IME_ACTION_DONE
