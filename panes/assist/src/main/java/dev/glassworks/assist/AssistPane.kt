@@ -9,8 +9,10 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import dev.glassworks.voice.CustomWords
 import dev.glassworks.voice.VoiceConfig
 import dev.glassworks.voice.VoiceEvent
+import dev.glassworks.voice.WakeWords
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -21,12 +23,14 @@ import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.NumberEntity
 import dev.glassworks.esphome.SwitchEntity
+import dev.glassworks.esphome.TextEntity
 import dev.glassworks.esphome.TextSensorEntity
 import dev.glassworks.voice.VoiceAssistantController
 import dev.glassworks.voice.ShareableVoiceInput
 import dev.glassworks.voice.VoiceInput
 import dev.glassworks.voice.VoiceReadiness
 import dev.glassworks.device.UrlPlayer
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -162,7 +166,62 @@ class AssistPane(
             "voice_status", "Voice status", "mdi:microphone-message", EntityCategory.DIAGNOSTIC,
             get = { VoiceStatus.entity(readiness) },
         ),
+        // One microWakeWord manifest address (#2528): setting it downloads the model and offers the word in Home Assistant's
+        // wake word select; clearing it removes the word. Its progress and status are on the Manage page. Home Assistant's
+        // text entity holds 255 characters at most: a longer address is added on the Manage page, and reads unknown here.
+        TextEntity(
+            "custom_wake_word_url", name = "Custom wake word URL", icon = "mdi:link-variant", category = EntityCategory.CONFIG,
+            disabledByDefault = true, maxLength = 255,
+            get = { customWords.requestedUrl.takeIf { it.length <= 255 } },
+            set = { addCustomWord(it) },
+        ),
     )
+
+    /**
+     * The custom wake word: a microWakeWord manifest address added on the Manage page or through Home Assistant's
+     * `custom_wake_word_url`. It lives with the pane, so it can be added while voice is off; the engine offers it and loads it
+     * through [VoiceConfig.customWords]. Its model is in `custom/` of the models directory, its record in [prefs].
+     */
+    val customWords: CustomWords by lazy {
+        CustomWords(File(VoiceConfig.defaultModelsDir(ctx.context), "custom"), ctx.prefs(id)).also { it.onChanged = ::customWordChanged }
+    }
+
+    /** Adds the word at [address], or removes it for an empty one. Downloads in the background ([CustomWords.add]). */
+    fun addCustomWord(address: String) = customWords.add(address)
+
+    /** Removes the word and its model. */
+    fun removeCustomWord() = customWords.remove()
+
+    /**
+     * Whether the wake word [id] is the custom word's, added by URL, so it follows that word: not an official word, and not
+     * a legacy openWakeWord file of that name on the panel (`<id>.tflite` in the models directory), which is never replaced
+     * or removed here (#3217 review). The select offers only the words the panel has, so any other `custom_` id was the
+     * URL word's.
+     */
+    private fun followsCustomWord(id: String): Boolean = id.startsWith(CUSTOM_PREFIX) && WakeWords.MICRO.none { it.id == id } &&
+        !File(VoiceConfig.defaultModelsDir(ctx.context), "$id.tflite").isFile
+
+    /**
+     * The download moved, or the word changed (any thread). A new word, or one gone, makes Home Assistant read the wake words
+     * again, as [useWakeWord] does. The word in use that was replaced or removed follows: another model under the same id
+     * loads at once; a new phrase takes over from the old; with none left the panel goes back to [WakeWords.DEFAULT], so
+     * the select never holds a word the panel can't offer.
+     */
+    private fun customWordChanged(wordChanged: Boolean) {
+        ctx.publishStates()
+        if (!wordChanged) return
+        val word = customWords.word
+        val active = prefs.wakeWord
+        val custom = followsCustomWord(active)
+        when {
+            custom && word == null -> useWakeWord(WakeWords.DEFAULT)
+            custom && word != null && word.model.id != active -> useWakeWord(word.model.id)
+            else -> {
+                if (custom) { input?.retryNow(); input?.threshold = prefs.threshold }
+                ctx.entitiesChanged()
+            }
+        }
+    }
 
     /** Whether the wake word can listen, and if not why, as the engine last said; null while voice is off. */
     @Volatile var readiness: VoiceReadiness? = null
@@ -253,7 +312,13 @@ class AssistPane(
     }
 
     @Synchronized override fun start() {
-        val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain)
+        // The panel stopped between the word's record and its selection (#3217): the selection follows the record as
+        // [customWordChanged] would have, to the new phrase's id, or to the default when no word is left.
+        if (followsCustomWord(prefs.wakeWord)) {
+            val now = customWords.word?.model?.id ?: WakeWords.DEFAULT
+            if (now != prefs.wakeWord) prefs.wakeWord = now
+        }
+        val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain, customWords = customWords)
         val engine = createInput(cfg, prefs.wakeWord) { id -> prefs.wakeWord = id }
         engine.onError = { msg -> dispatch(VoiceEvent.Error(msg, local = true)) }
         engine.onMicLevel = { VoiceLevels.mic = it }
@@ -368,6 +433,9 @@ class AssistPane(
 
     companion object {
         const val IDLE = "Idle"
+
+        /** What every custom wake word id starts with ([CustomWords.idFor]). */
+        private const val CUSTOM_PREFIX = "custom_"
 
         /** How long after the panel's pick Home Assistant's reads still count ([useWakeWord]). Public for tests. */
         const val REREAD_WINDOW_MS = 30_000L

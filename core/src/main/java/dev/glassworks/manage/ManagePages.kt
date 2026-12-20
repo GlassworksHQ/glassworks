@@ -189,6 +189,7 @@ ${foot(viewer)}"""
             sec == null -> null
             DockRow.shownIn(sec.items) -> LIVE_DOCK
             sec.id == CoreSettings.VITRO_DETAILS -> LIVE_DASHBOARD
+            liveTiles(sec.items) -> LIVE_DOWNLOAD
             else -> null
         }
         val live = follows != null
@@ -662,6 +663,11 @@ label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:va
         const val LIVE_PARAM = "live"
         val LIVE_DOCK: String get() = manageText("manage.live.dock")
         val LIVE_DASHBOARD: String get() = manageText("manage.live.dashboard")
+        val LIVE_DOWNLOAD: String get() = manageText("manage.live.download")
+
+        /** Whether [items], or a group in them, show tiles of a job in progress ([SettingsItem.Tiles.live]). */
+        fun liveTiles(items: List<SettingsItem>): Boolean =
+            items.any { (it is SettingsItem.Tiles && it.live) || (it is SettingsItem.Group && liveTiles(it.items)) }
         fun liveOn(follows: String) = manageText("manage.live.on", "LIVE_RELOAD_S" to LIVE_RELOAD_S, "follows" to follows)
         fun livePaused(follows: String) = manageText("manage.live.paused", "follows" to follows)
         val SIGNED_IN_WITH_CODE: String get() = manageText("manage.nav.code")
@@ -721,7 +727,7 @@ nav{display:flex;flex-direction:column;gap:2px;flex:1}nav h3{margin:20px 12px 6p
 a.tile{text-decoration:none}a.tile:hover{background:var(--hover)}.tile small{color:var(--muted);font-size:14px}.tile b{display:flex;align-items:center;gap:10px;font-weight:400;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tile span{color:var(--muted);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list{padding:8px 28px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
 .row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:64px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
-.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:17px}.row span{display:block;color:var(--muted);font-size:15px}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
+.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:17px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
 .row form{margin:0}.me{display:inline!important;color:var(--ok-ink)!important;font-size:inherit!important}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}
 .chip{display:inline-flex;align-items:center;gap:${Tokens.Chip.GAP}px;padding:${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_END}px ${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_START}px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);font-size:${Tokens.Chip.TEXT}px;line-height:1.35;color:var(--muted);white-space:nowrap;flex:none}

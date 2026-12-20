@@ -118,6 +118,7 @@
   "manage.ha.notAdded": "Not added yet",
   "manage.live.dashboard": "the dashboard",
   "manage.live.dock": "the dock",
+  "manage.live.download": "the download",
   "manage.live.on": "This page reloads every {LIVE_RELOAD_S} seconds to follow {follows}.",
   "manage.live.pause": "Pause",
   "manage.live.paused": "Paused: this page doesn't follow {follows} until you resume it.",

@@ -24,6 +24,7 @@ kiosk|camera_use|String|null
 kiosk|corner_hint_armed|Boolean|false
 kiosk|corner_hint_checked|Boolean|false
 kiosk|corner_hint_done|Boolean|false
+kiosk|custom_word|String|null
 kiosk|dashboards|String|""
 kiosk|device_mac|String|""
 kiosk|diagnostics_enabled|Boolean|true

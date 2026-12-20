@@ -18,7 +18,7 @@ public data class MicroModel(
     public val window: Int,
 )
 
-/** A wake word Home Assistant can pick. Its [id] is what the wake word select stores. */
+/** A wake word Home Assistant can pick. Its [id] is what the wake word select stores. Official, [WakeWord.Custom] or legacy. */
 public sealed interface WakeWord {
     /** What Home Assistant's wake word select stores. */
     public val id: String
@@ -33,6 +33,18 @@ public sealed interface WakeWord {
     ) : WakeWord {
         override val id: String get() = model.id
         override val phrase: String get() = model.phrase
+    }
+
+    /**
+     * The microWakeWord model somebody added by a manifest URL ([CustomWords]). Its [id] starts with `custom_`,
+     * so it never matches an official one.
+     */
+    public data class Custom(
+        /** The word, its model's address and the values of its manifest. */
+        public val word: CustomWord,
+    ) : WakeWord {
+        override val id: String get() = word.model.id
+        override val phrase: String get() = word.model.phrase
     }
 
     /**
@@ -62,10 +74,16 @@ public object WakeWords {
     /** The word a new panel listens for, the same as before microWakeWord. */
     public const val DEFAULT: String = "hey_jarvis"
 
-    /** The wake word for a stored [id]; null for "" (no wake word). */
-    public fun parse(id: String): WakeWord? {
+    /**
+     * The wake word for a stored [id]; null for "" (no wake word). [custom] is the word added by URL, if any ([CustomWords.word]):
+     * its id is [WakeWord.Custom], not an openWakeWord file.
+     */
+    @JvmOverloads
+    public fun parse(id: String, custom: CustomWord? = null): WakeWord? {
         if (id.isEmpty()) return null
-        return MICRO.firstOrNull { it.id == id }?.let { WakeWord.Micro(it) } ?: WakeWord.Legacy(id)
+        return MICRO.firstOrNull { it.id == id }?.let { WakeWord.Micro(it) }
+            ?: custom?.takeIf { it.model.id == id }?.let { WakeWord.Custom(it) }
+            ?: WakeWord.Legacy(id)
     }
 
     /**

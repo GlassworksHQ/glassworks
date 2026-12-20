@@ -1,6 +1,7 @@
 package dev.glassworks.assist
 
 import dev.glassworks.assist.VoiceTexts.assistText
+import dev.glassworks.voice.CustomWord
 import dev.glassworks.voice.VoiceReadiness
 import dev.glassworks.voice.WakeWord
 import dev.glassworks.voice.WakeWords
@@ -25,6 +26,8 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
 
     private val prefs = VoicePrefs(file)
 
+    private fun done(d: (String?) -> Unit) = d(null)
+
     // PanelDevice starts and stops the assistant live, and gives Home Assistant its voice features again.
     override val switch = PaneSwitch(
         file, VoicePrefs.KEY_ENABLED, default = true,
@@ -42,7 +45,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         val p = running as? AssistPane ?: return emptyList()
         fun done(d: (String?) -> Unit) = d(null)
         // Its controls cover the pane's entities; a new one would be listed after them.
-        val covers = setOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status")
+        val covers = setOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url")
         // Built with the page: a failure the engine retries offers Try again (#458).
         val tryAgain = if (VoiceStatus.retries(p.readiness)) {
             SettingsItem.Action(assistText("assist.model"), { VoiceStatus.retryLine(p.readiness, p.clock()) }, assistText("assist.retry")) { d -> p.retryNow(); d(null) }.keyed("Wake word model")
@@ -51,20 +54,21 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
             val w = prefs.wakeWord
             val r = p.readiness
             if (VoiceStatus.problem(r)) PaneState(PaneState.Kind.PROBLEM, "${VoiceStatus.display(r)} · Assist")
-            else PaneState(PaneState.Kind.RUNNING, if (w.isEmpty()) assistText("assist.noWord") else assistText("assist.word", "word" to (WakeWords.parse(w)?.phrase ?: w)))
+            else PaneState(PaneState.Kind.RUNNING, if (w.isEmpty()) assistText("assist.noWord") else assistText("assist.word", "word" to (prefs.parsedWord()?.phrase ?: w)))
         }, items = listOf(
             SettingsItem.Status(
-                text = { VoiceStatus.line(p.readiness, prefs.micMuted, prefs.wakeWord, p.clock()) },
+                text = { VoiceStatus.line(p.readiness, prefs.micMuted, prefs.wakeWord, p.clock(), prefs.customWord) },
                 ok = { !prefs.micMuted && prefs.wakeWord.isNotEmpty() && p.readiness.let { it == null || it == VoiceReadiness.Ready } },
                 problem = { VoiceStatus.problem(p.readiness) },
             ),
             SettingsItem.Group(assistText("assist.listening"), listOfNotNull(
                 tryAgain,
-                SettingsItem.Choice(assistText("assist.wakeWord"), { prefs.wakeWord }, { wakeWords(prefs.wakeWord) }) { v, d -> p.useWakeWord(v); done(d) }.keyed("Wake word"),
+                SettingsItem.Choice(assistText("assist.wakeWord"), { prefs.wakeWord }, { wakeWords(prefs.wakeWord, prefs.customWord) }) { v, d -> p.useWakeWord(v); done(d) }.keyed("Wake word"),
                 SettingsItem.Slider(assistText("assist.threshold"), { prefs.threshold }, 0.1f, 0.99f, 0.01f, { v ->
                     String.format(Locale.ROOT, "%.2f", v) + if (kotlin.math.abs(v - prefs.defaultThreshold) < 0.005f) assistText("assist.default") else ""
                 }) { v, d -> prefs.threshold = v; done(d) }.keyed("Threshold"),
             )).keyed("Listening"),
+            customWordGroup(p),
             SettingsItem.Group(assistText("assist.microphone"), listOf(
                 SettingsItem.Switch(assistText("assist.mute"), assistText("assist.muteDetail"), { prefs.micMuted }) { v, d -> prefs.micMuted = v; done(d) }.keyed("Mute microphone"),
                 SettingsItem.Slider(assistText("assist.gain"), { prefs.micGain }, 0.5f, 4f, 0.1f, { String.format(Locale.ROOT, "%.1f×", it) }) { v, d -> prefs.micGain = v; done(d) }.keyed("Mic gain"),
@@ -83,18 +87,64 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         )))
     }
 
+    /**
+     * The custom wake word (#2528): one microWakeWord manifest address, its download shown as it runs, the word once it is
+     * on the panel, and why a try failed. The status line is read again while the page is open; the bar is built only
+     * while a download runs, and the Manage page reloads itself then ([SettingsItem.Tiles.live]).
+     */
+    private fun customWordGroup(p: AssistPane): SettingsItem {
+        val words = p.customWords
+        val progress = words.progress
+        val word = { words.word }
+        val problem = { words.problem }
+        return SettingsItem.Group(assistText("assist.custom.title"), listOfNotNull(
+            SettingsItem.Text(
+                assistText("assist.custom.address"), assistText("assist.custom.hint"), SettingsItem.TextKind.ADDRESS,
+                value = { words.requestedUrl },
+            ) { v, d -> p.addCustomWord(v); done(d) }.keyed("custom-word-address"),
+            SettingsItem.Info(
+                title = { assistText("assist.custom.state") },
+                detail = { CustomWordStatus.line(word(), words.progress, problem()) },
+                fixable = { problem() != null },
+            ).keyed("custom-word-status"),
+            if (progress == null) null else SettingsItem.Tiles(1, live = true) {
+                val now = words.progress
+                if (now == null) emptyList() else listOf(SettingsItem.Tile(
+                    name = assistText("assist.custom.title"), value = now.fraction?.let { (it * 100).toInt().toString() } ?: "…",
+                    unit = if (now.fraction != null) "%" else "",
+                    detail = CustomWordStatus.progress(now), meter = now.fraction,
+                ))
+            }.keyed("custom-word-progress"),
+            word()?.let { w ->
+                SettingsItem.Info(title = { assistText("assist.custom.hash") }, detail = { word()?.model?.sha256 ?: w.model.sha256 }).keyed("custom-word-hash")
+            },
+            problem()?.let { pr ->
+                SettingsItem.Action(assistText("assist.custom.again"), { problem()?.url ?: pr.url }, assistText("assist.retry")) { d -> p.addCustomWord(problem()?.url ?: pr.url); done(d) }
+                    .keyed("custom-word-again")
+            },
+            if (word() == null && problem() == null) null else SettingsItem.Action(
+                assistText("assist.custom.removeTitle"), { word()?.model?.phrase.orEmpty() }, assistText("assist.custom.remove"),
+                confirm = word()?.let { SettingsItem.Confirm(assistText("assist.custom.removeAsk", "word" to it.model.phrase), assistText("assist.custom.removeDetail"), assistText("assist.custom.remove")) },
+            ) { d -> p.removeCustomWord(); done(d) }.keyed("custom-word-remove"),
+        )).keyed("custom-word")
+    }
+
     companion object {
         /** The line under the heading. */
-        fun status(muted: Boolean, wakeWord: String): String = when {
+        fun status(muted: Boolean, wakeWord: String, custom: CustomWord? = null): String = when {
             muted -> assistText("assist.muted")
             wakeWord.isEmpty() -> assistText("assist.noWakeWord")
-            else -> assistText("assist.listeningFor", "word" to WakeWords.parse(wakeWord)?.phrase.toString())
+            else -> assistText("assist.listeningFor", "word" to WakeWords.parse(wakeWord, custom)?.phrase.toString())
         }
 
-        /** The words the panel has, then no wake word; a word only openWakeWord has stays while it is the one in use. */
-        fun wakeWords(current: String): List<Pair<String, String>> =
+        /**
+         * The words the panel has, the custom one after the official ones, then no wake word; a word only openWakeWord has
+         * stays while it is the one in use.
+         */
+        fun wakeWords(current: String, custom: CustomWord? = null): List<Pair<String, String>> =
             WakeWords.MICRO.map { it.id to it.phrase } +
-                listOfNotNull((WakeWords.parse(current) as? WakeWord.Legacy)?.let { it.id to "${it.phrase} (openWakeWord)" }) +
+                listOfNotNull(custom?.let { it.model.id to it.model.phrase }) +
+                listOfNotNull((WakeWords.parse(current, custom) as? WakeWord.Legacy)?.let { it.id to "${it.phrase} (openWakeWord)" }) +
                 ("" to assistText("assist.noSelection"))
 
         /** `None`, or `2 · Pasta, 6 min left`: how many, and the first one's name and time left. */

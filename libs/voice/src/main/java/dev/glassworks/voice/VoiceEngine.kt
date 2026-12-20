@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  * the controller is idle and after the refractory period.
  *
  * Also the [WakeWordCatalog] behind Home Assistant's wake word select: the microWakeWord models
- * ([WakeWords.MICRO], fetched on first use into `micro/`), then, as a legacy fallback for one
+ * ([WakeWords.MICRO], fetched on first use into `micro/`), the word added by URL ([VoiceConfig.customWords]), then, as a legacy fallback for one
  * release, every openWakeWord `*.tflite` already in the models dir except the shared
  * melspectrogram/embedding models. The active word id is persisted by the caller through
  * [onActiveWordChanged].
@@ -58,7 +58,7 @@ public class VoiceEngine internal constructor(
         this(context, config, initialWord, onActiveWordChanged, loadDetector = null)
 
     /** A loaded model and the word it detects. */
-    private class Loaded(val id: String, val phrase: String, val detector: WakeDetector)
+    private class Loaded(val id: String, val phrase: String, val detector: WakeDetector, val version: String = "")
 
     @Volatile override var controller: VoiceAssistantController? = null
     @Volatile override var threshold: Float = config.threshold
@@ -72,6 +72,7 @@ public class VoiceEngine internal constructor(
     private val load: (WakeWord) -> WakeDetector = loadDetector ?: { word ->
         when (word) {
             is WakeWord.Micro -> loadMicro(word.model)
+            is WakeWord.Custom -> loadCustom(word.word)
             is WakeWord.Legacy -> loadLegacy("${word.id}.tflite")
         }
     }
@@ -172,10 +173,14 @@ public class VoiceEngine internal constructor(
 
     // ------------------------------------------------------------------ WakeWordCatalog
 
-    override fun available(): List<WakeWordInfo> =
-        WakeWords.MICRO.map { WakeWordInfo(it.id, it.phrase) } +
+    override fun available(): List<WakeWordInfo> {
+        val custom = config.customWords?.word
+        return WakeWords.MICRO.map { WakeWordInfo(it.id, it.phrase) } +
+            listOfNotNull(custom?.let { WakeWordInfo(it.model.id, it.model.phrase, it.languages) }) +
             legacyFiles().map { WakeWord.Legacy(TfliteWakeWord.modelName(it.name)) }
+                .filter { it.id != custom?.model?.id }
                 .map { WakeWordInfo(it.id, "${it.phrase} (openWakeWord)") }
+    }
 
     override fun activeIds(): List<String> = if (activeWord.isEmpty()) emptyList() else listOf(activeWord)
 
@@ -263,14 +268,15 @@ public class VoiceEngine internal constructor(
      */
     private fun loadModel(showStarting: Boolean = false) {
         val id = activeWord
-        val word = WakeWords.parse(id)
+        val word = WakeWords.parse(id, config.customWords?.word)
         if (word == null) {
             clear()
             setModel(VoiceReadiness.Ready)
             VoiceLog.i("No wake word selected; wake word detection off")
             return
         }
-        if (loaded?.id == id) {
+        // A custom word added again under the same id is another model: it loads afresh.
+        if (loaded?.id == id && loaded?.version == versionOf(word)) {
             // Back to the word that still listens, while another was loading (it showed Starting).
             failures = 0
             setModel(VoiceReadiness.Ready)
@@ -280,12 +286,12 @@ public class VoiceEngine internal constructor(
         // Every load, even one that finds its model and downloads nothing.
         ModelFetcher.sweep(if (word is WakeWord.Micro) microDir else modelsDir)
         val failed: Pair<String, (Long) -> VoiceReadiness> = try {
-            val next = Loaded(id, word.phrase, load(word))
+            val next = Loaded(id, word.phrase, load(word), versionOf(word))
             if (!install(next)) { closeQuietly(next); return }
             lastError = null
             failures = 0
             setModel(VoiceReadiness.Ready)
-            val engine = if (word is WakeWord.Micro) "microWakeWord" else "openWakeWord"
+            val engine = if (word is WakeWord.Legacy) "openWakeWord" else "microWakeWord"
             VoiceLog.i("Wake word '$id' ('${word.phrase}', $engine) loaded; threshold $threshold")
             return
         } catch (e: ModelsMissingException) {
@@ -319,6 +325,23 @@ public class VoiceEngine internal constructor(
             }
         }
         return MicroWakeWord.load(File(microDir, file), model)
+    }
+
+    /** What tells one model of a word from another: a custom word's hash. */
+    private fun versionOf(word: WakeWord): String = versionOfWord(word)
+
+    /**
+     * A word added by URL: its model is on the panel already, from when it was added, and loads only while it
+     * still matches the hash taken then. There is nowhere to fetch it from again: the address may serve another
+     * model by now, and the person confirmed this one.
+     */
+    private fun loadCustom(word: CustomWord): WakeDetector {
+        val words = config.customWords ?: throw ModelsMissingException("Custom wake words are off")
+        // A model a killed add left aside goes back first, if it's this word's.
+        words.recover()
+        val file = words.modelFile(word)
+        // The hash is taken of the bytes TensorFlow Lite gets, so a file replaced after the check isn't loaded unchecked.
+        return MicroWakeWord.load(file, word.model, sha256 = word.model.sha256)
     }
 
     private fun loadLegacy(file: String): WakeDetector = try {
@@ -493,3 +516,10 @@ public class VoiceEngine internal constructor(
 
 /** Failed microphone reads in a row, with no frame between, that make it [VoiceReadiness.MicrophoneUnavailable]. */
 private const val MIC_READ_FAILURES = 3
+
+/**
+ * What tells one model of a word from another: a custom word's hash, and the cutoff and window its detector runs with, so
+ * a manifest that changes only those loads the word again (#3217 review).
+ */
+internal fun versionOfWord(word: WakeWord): String =
+    (word as? WakeWord.Custom)?.word?.model?.let { "${it.sha256}:${it.cutoff}:${it.window}" }.orEmpty()

@@ -7,6 +7,13 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **A custom microWakeWord word from a manifest URL.** `CustomWords.add(url)` reads an ESPHome `micro_wake_word` manifest
+  (`version: 2`), downloads the model it names in the background, checks it loads, and only then replaces the word it had;
+  `progress`, `problem` and `onChanged` report where it is and why a try failed. The model's SHA-256 is taken at the download
+  and the engine loads the file only while it matches. Pass it as `VoiceConfig.customWords`: `VoiceEngine` offers the word
+  after the official ones (`WakeWord.Custom`, `WakeWords.parse(id, custom)`).
+
 ### Changed
 - **The licence texts moved to a folder of their own.** The AAR's Apache-2.0 and BSD-3-Clause texts and its NOTICE
   are now in `META-INF/dev.glassworks/voice/` instead of at the top of `META-INF/`, as every Glassworks library's are,
