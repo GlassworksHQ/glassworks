@@ -20,13 +20,14 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** hui-cover-entity-row chooses by button features alone, unlike the sliders in More Info. */
 internal class CoverRowButtons(
     private val ctx: VitroCardContext,
     private val entityId: String,
     row: EntityRowLayout,
-    gap: Int,
+    gap: Float,
 ) {
     private val open = Button("open")
     private val stop = Button("stop")
@@ -34,13 +35,21 @@ internal class CoverRowButtons(
     private var mode = CoverMode.POSITION
 
     init {
-        // HA has a space between inline buttons and a −.57em end margin. The row mirrors the three slots.
-        val size = ctx.px(48f)
-        for (button in listOf(open, stop, close)) {
-            row.addView(button, LinearLayout.LayoutParams(size, size).apply {
-                if (button !== open) marginStart = gap
-                if (button === close) marginEnd = -ctx.px(8f)
+        // HA separates 48 CSS px slots with inline spaces and hangs the last one 8 CSS px past the end.
+        // Snap both edges from that same end so rounding a slot never shifts its neighbours. The row
+        // mirrors the resulting bounds together, including any invisible buttons.
+        val size = 48f * ctx.dp
+        val slots = listOf(open, stop, close)
+        var previousEnd = 0
+        slots.forEachIndexed { index, button ->
+            val distance = (slots.lastIndex - index) * (size + gap) - 8f * ctx.dp
+            val start = (distance + size).roundToInt()
+            val end = distance.roundToInt()
+            row.addView(button, LinearLayout.LayoutParams(start - end, size.roundToInt()).apply {
+                if (index > 0) marginStart = previousEnd - start
+                if (index == slots.lastIndex) marginEnd = end
             })
+            previousEnd = end
         }
     }
 

@@ -9,8 +9,11 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -60,6 +63,32 @@ class CoverEntityRowTest {
         fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
         return all(card).filter { it.isClickable && it.contentDescription != null && it is ViewGroup &&
             it.childCount == 1 && it.getChildAt(0) is MdiIconView }.also { assertEquals(3, it.size) }
+    }
+
+    @Test
+    @Config(qualifiers = "215dpi")
+    fun fractionalSlotsSnapTheirEdgesFromTheRowEndInBothDirections() {
+        state(3, "closed")
+        try {
+            for (rtl in listOf(false, true)) {
+                HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+                val controls = buttons()
+                val row = controls.first().parent as EntityRowLayout
+                val dp = row.resources.displayMetrics.density
+                assertEquals(64.5f, 48f * dp, 0.001f)
+                val gap = row.name!!.paint.measureText(" ")
+                val edge = if (rtl) row.paddingLeft else row.width - row.paddingRight
+                controls.forEachIndexed { index, button ->
+                    val distance = (2 - index) * (48f * dp + gap) - 8f * dp
+                    val near = if (rtl) button.left - edge else edge - button.right
+                    val far = if (rtl) button.right - edge else edge - button.left
+                    assertEquals("near edge $index, rtl=$rtl", distance, near.toFloat(), 0.5f)
+                    assertEquals("far edge $index, rtl=$rtl", distance + 48f * dp, far.toFloat(), 0.5f)
+                }
+            }
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
     }
 
     @Test fun anOpenOnlyCoverOffersOneActionAndDisablesItAtTheEndpoint() {
