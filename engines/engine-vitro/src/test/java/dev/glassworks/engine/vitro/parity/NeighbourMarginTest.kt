@@ -21,8 +21,6 @@ import org.junit.Test
 class NeighbourMarginTest {
     private val density = 1.5f
     private val m = (8 * density).toInt()
-    private val pad = (NeighbourSpill.PAD_CSS * density).toInt()
-    private val grow = (2 * density).toInt()
     private val w = 225 + 2 * m
     private val h = 90 + 2 * m
 
@@ -52,9 +50,13 @@ class NeighbourMarginTest {
     private fun ink(a: IntArray, b: IntArray, masks: List<IntArray>) =
         ParityGates.inkShare(a, b, differs(a, b), ParityGates.boxMask(masks, w, h, 1.0, 1.0)).share
 
-    /** [NeighbourSpill.entering] on a crop alone: none of its px are the card's own, and edge ink is another card's. */
-    private fun entering(a: IntArray, b: IntArray, packed: Boolean = true) =
-        NeighbourSpill.entering(a, b, w, h, m, pad, grow, packed, own = CardOverflowTest.NOBODY, foreign = CardOverflowTest.ANYONE)
+    /**
+     * [NeighbourSpill.entering] on a crop alone: none of its px are the card's own, and the neighbour's reach holds its
+     * pill's px in each image ([a], [b]), as [CardOverflow] gives them on a whole screen.
+     */
+    private fun entering(a: IntArray, b: IntArray, packed: Boolean = true, color: Int = pill) =
+        NeighbourSpill.entering(w, h, packed, own = CardOverflowTest.NOBODY,
+            foreign = CardOverflowTest.ownedWhere(listOf(a, b).map { img -> { x: Int, y: Int -> img[y * w + x] == color } }))
 
     @Test
     fun aNeighboursOverflowComingIntoTheCropDoesNotDecideTheCard() {
@@ -64,10 +66,9 @@ class NeighbourMarginTest {
         // Before: the pill's ends failed the card's shape and ink.
         assertTrue(ParityGates.worstSsim(web, vitro, w, h, density).ssim < ParityGates.MIN_SSIM)
         assertTrue(ink(web, vitro, emptyList()) > ParityGates.MAX_INK_SHARE)
-        // The rows the pill comes in on, from the crop's edge to the pill's end and a pad past it, left out: the card
-        // passes.
+        // The pill's px, in either image, left out of both: the card passes.
         val masks = entering(web, vitro)
-        assertEquals(listOf(listOf(0, 30 - grow, 15 + pad, 36 + 2 * grow)), masks.map { it.toList() })
+        assertEquals(listOf(listOf(0, 30, 15, 36)), masks.map { it.toList() })
         assertTrue(ParityGates.worstSsim(web, vitro, w, h, density, masks).ssim >= ParityGates.MIN_SSIM)
         assertEquals(0.0, ink(web, vitro, masks), 0.0)
     }
@@ -76,7 +77,7 @@ class NeighbourMarginTest {
     fun anOverflowFromTheRightComesInFromTheRightEdge() {
         val web = pixels(pillEnd = 6, pillFromRight = true)
         val vitro = pixels(pillEnd = 15, pillFromRight = true)
-        assertEquals(listOf(listOf(w - 15 - pad, 30 - grow, 15 + pad, 36 + 2 * grow)), entering(web, vitro).map { it.toList() })
+        assertEquals(listOf(listOf(w - 15, 30, 15, 36)), entering(web, vitro).map { it.toList() })
     }
 
     @Test
@@ -108,25 +109,12 @@ class NeighbourMarginTest {
     }
 
     @Test
-    fun aGradientBackgroundIsNotInk() {
-        // The glass theme's background is a gradient: down the crop's left edge it runs from #101010 to #707070, with
-        // nothing coming in. Against one color for the whole frame, most of that edge read as ink and was masked.
-        fun gradient() = IntArray(w * h) { i ->
-            val x = i % w; val y = i / w
-            val v = 0x10 + 0x60 * y / (h - 1)
-            if (x in m until w - m && y in m until h - m) card else (0xFF shl 24) or (v shl 16) or (v shl 8) or v
-        }
-        assertEquals(emptyList<List<Int>>(), entering(gradient(), gradient()).map { it.toList() })
-    }
-
-    @Test
-    fun anOverflowReachingPastThePadIsMaskedToItsEnd() {
-        // Vitro's pill comes 50 px in, 38 px into the cell, past the pad: the mask follows it to its end and past it by
-        // the pad, so none of it decides the card.
+    fun anOverflowFarIntoTheCellIsMaskedToItsEnd() {
+        // Vitro's pill comes 50 px in, 38 px into the cell: the mask follows it to its end, so none of it decides the card.
         val web = pixels(pillEnd = 6)
         val vitro = pixels(pillEnd = 50)
         val masks = entering(web, vitro)
-        assertEquals(listOf(listOf(0, 30 - grow, 50 + pad, 36 + 2 * grow)), masks.map { it.toList() })
+        assertEquals(listOf(listOf(0, 30, 50, 36)), masks.map { it.toList() })
         assertTrue(ParityGates.worstSsim(web, vitro, w, h, density, masks).ssim >= ParityGates.MIN_SSIM)
     }
 
@@ -135,7 +123,7 @@ class NeighbourMarginTest {
         // The neighbour's pill comes in over a label of the card's, with no text of the neighbour's in the crop, so no
         // text band covers it (CodeRabbit on #3078): the label's weight and width would read the pill's pixels.
         val outside = NeighbourSpill.leftOut(emptyList(), entering(pixels(pillEnd = 6), pixels(pillEnd = 15)), w, h)
-        assertTrue(outside.under(intArrayOf(20, 34, 40, 14)))
+        assertTrue(outside.under(intArrayOf(4, 34, 40, 14)))
         // A label below the pill's rows is weighed.
         assertFalse(outside.under(intArrayOf(20, 80, 40, 14)))
     }
@@ -143,64 +131,68 @@ class NeighbourMarginTest {
     /**
      * What [NeighbourSpill.entering] leaves out of the owner's crop on [CardOverflowTest.touching]'s screens, the
      * owner's bar starting at [barStart]: px the owner's reach holds are its own, px the victim's holds are another
-     * card's.
+     * card's, each card measured on both screens ([CardOverflow.measurePair]). Screen px, [x], [y], to the crop's.
      */
-    private fun ownerMasks(barStart: Int): List<List<Int>> {
+    private fun ownerMasks(barStart: Int): List<IntArray> {
         val owner = intArrayOf(30, 40, 225, 90)
         val victim = intArrayOf(291, 40, 225, 90)
         val sw = 600
         val sh = 200
         val screens = listOf(265, 275).map { CardOverflowTest.touching(sw, sh, owner, victim, it, barStart) }
-        fun reaches(cell: IntArray, other: IntArray) = screens.map { px ->
-            CardOverflow.measure(px, sw, sh, cell, listOf(other)).let { reach -> { x: Int, y: Int -> reach.owns(owner[0] - m + x, owner[1] - m + y) } }
-        }
-        val (web, vitro) = screens.map { px -> IntArray(w * h) { i -> px[(owner[1] - m + i / w) * sw + owner[0] - m + i % w] } }
-        return NeighbourSpill.entering(web, vitro, w, h, m, pad, grow, packed = true, own = reaches(owner, victim), foreign = reaches(victim, owner))
-            .map { it.toList() }
+        fun reaches(cell: IntArray, other: IntArray) =
+            CardOverflow.measurePair(CardOverflow.Screen(screens[0], sw, sh, cell, listOf(other)), CardOverflow.Screen(screens[1], sw, sh, cell, listOf(other))).toList()
+        val own = reaches(owner, victim).map { r -> { x: Int, y: Int -> r.owns(owner[0] - m + x, owner[1] - m + y) } }
+        val foreign = reaches(victim, owner).map { NeighbourSpill.foreign(listOf(it), owner[0] - m, owner[1] - m) }
+        return NeighbourSpill.entering(w, h, packed = true, own = own, foreign = foreign)
+    }
+
+    /** Whether any of [masks] covers the owner's screen px ([x], [y]), the owner at (30, 40). */
+    private fun covers(masks: List<IntArray>, x: Int, y: Int): Boolean {
+        val cx = x - (30 - m); val cy = y - (40 - m)
+        return masks.any { r -> cx in r[0] until r[0] + r[2] && cy in r[1] until r[1] + r[3] }
     }
 
     /**
      * The in-house review's case on #3078 ([CardOverflowTest.touching]), the owner's crop: the victim's pill comes in on
      * its right edge (rows 60 to 70), and right under it the card's own bar runs out across that edge in Vitro (rows 71
-     * to 100). Only the pill's rows are left out, out to where the pill ends and the pad past it. The bar's rows are the
-     * card's own, and stay in.
+     * to 100). Only the pill's px and its rim are left out. The bar is the card's own, and stays in.
      */
     @Test
     fun theCardsOwnBarUnderANeighboursPillStaysInTheCrop() {
         val masks = ownerMasks(barStart = 250)
-        // Screen rows 60 to 70 are the crop's 32 to 42; the pill reaches 17 px in from the edge.
-        assertEquals(listOf(listOf(w - 17 - pad, 32 - grow, 17 + pad, 11 + 2 * grow)), masks)
+        assertTrue(covers(masks, 260, 65))
+        assertTrue(covers(masks, 251, 65))
+        assertFalse(covers(masks, 260, 71))
+        assertFalse(covers(masks, 260, 80))
+        // Nothing past the pill and its rim: rows 59 to 71, from x 249.
+        assertTrue(masks.all { r -> r[1] >= 59 - (40 - m) && r[1] + r[3] <= 72 - (40 - m) && r[0] >= 249 - (30 - m) })
         // A label on the bar's rows is weighed.
-        assertFalse(NeighbourSpill.leftOut(emptyList(), masks.map { it.toIntArray() }, w, h).under(intArrayOf(w - 40, 50, 30, 14)))
+        assertFalse(NeighbourSpill.leftOut(emptyList(), masks, w, h).under(intArrayOf(w - 40, 50, 30, 14)))
     }
 
     /**
-     * The same with the owner's bar starting at x 30, across its whole cell (in-house review of 8fc40d5). How deep the
-     * mask runs comes from the pill's rows only, and stops at the card's own px: the bar's rows in the grow window
-     * reached 237 px, and the mask ran across the whole crop, over the card's own icon there.
+     * The same with the owner's bar starting at x 30, across its whole cell (in-house review of 8fc40d5). The mask is the
+     * pill's px only: the bar's rows in the grow window reached 237 px, and the mask ran across the whole crop.
      */
     @Test
     fun theCardsOwnRowsDontSetHowDeepTheMaskRuns() {
-        assertEquals(listOf(listOf(w - 17 - pad, 32 - grow, 17 + pad, 11 + 2 * grow)), ownerMasks(barStart = 30))
+        val masks = ownerMasks(barStart = 30)
+        assertTrue(covers(masks, 260, 65))
+        assertFalse(covers(masks, 200, 72))
+        assertTrue(masks.all { r -> r[0] >= 249 - (30 - m) })
     }
 
     /**
-     * The card is a brown alert card, and a neighbour's grey pill runs in at its left edge and on under it (a w150 alarm
-     * panel beside an alert card, on #3078's run). The card's own fill isn't the pill: the mask stops where the pill
-     * does, the margin and the pad. Read as ink, the fill took the mask across the whole crop.
+     * The report pairs each slot with its other screen's slot: the same section's, in order ([NeighbourSpill.pairSlots]).
+     * A slot with no section reads as section 0, as the report's units read it; a section with more slots on one side
+     * pairs as many as both have.
      */
     @Test
-    fun theCardsOwnFillIsNotIncomingInk() {
-        val brown = 0xFF614E16.toInt()
-        val px = IntArray(w * h) { i ->
-            val x = i % w; val y = i / w
-            when {
-                x in m until w - m && y in m until h - m -> brown
-                y in 30 until 66 && x < m -> 0xFF9E9E9E.toInt()
-                else -> bg
-            }
-        }
-        assertEquals(listOf(listOf(0, 30 - grow, m + pad, 36 + 2 * grow)), entering(px, px).map { it.toList() })
+    fun slotsArePairedBySectionInOrder() {
+        fun slots(vararg sections: Int?) = sections.map { s -> org.json.JSONObject().apply { if (s != null) put("section", s) } }
+        val web = slots(1, 0, 1, null, 2)
+        val vitro = slots(0, 1, 1, 2, 2, 0)
+        assertEquals(mapOf(1 to 0, 3 to 5, 0 to 1, 2 to 2, 4 to 3), NeighbourSpill.pairSlots(web, vitro))
     }
 
     @Test

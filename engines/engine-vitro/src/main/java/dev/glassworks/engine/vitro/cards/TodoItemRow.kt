@@ -12,9 +12,40 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.view.View
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
+
+/** One item of a `todo.*` list, as `todo/item/subscribe` sends it. */
+/** [pending]: added here and not yet listed by Home Assistant (its [uid] is made up; a real one can look alike). */
+/** [due]: a date (`2026-11-26`) or a date and time; [description] as HA keeps it. */
+data class TodoItem(
+    val uid: String,
+    val summary: String,
+    val completed: Boolean,
+    val pending: Boolean = false,
+    val due: String? = null,
+    val description: String? = null,
+)
+
+internal const val TODO_LIST_TOP = 8f
+
+/** HA's empty paragraph sets the origin of the completed rows below it. */
+internal fun TextView.emptyTodoMessage(ctx: VitroCardContext, modern: Boolean): TextView = apply {
+    text = HaText.ui("ui.panel.lovelace.cards.todo-list.no_unchecked_items")
+    if (modern) {
+        // HA's p.empty has a 1em margin above and below, and 16px 32px padding.
+        val inset = 16f + 14f * ctx.theme.fontScale
+        val topAfterListPadding = inset - TODO_LIST_TOP
+        setPadding(ctx.px(32f), ctx.px(topAfterListPadding), ctx.px(32f), ctx.px(inset))
+        cssWrap()
+        lineBox(ctx, this, 14f, 1.6f, cumulative = true, gecko = true)
+    } else {
+        setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
+    }
+}
 
 /**
  * Both the section title and the item contents are centered before GeckoView snaps to pixels. The row is a flex row:
