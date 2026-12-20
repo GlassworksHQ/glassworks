@@ -479,7 +479,12 @@ class ChartScene {
     class Stroke(val path: Path, val color: Int, val width: Float, val clip: RectF?)
     class Fill(val path: Path, val color: Int, val clip: RectF?)
     class Rect(val rect: RectF, val color: Int)
-    class Text(val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean, val size: Float = 12f, val maxWidth: Float = 0f)
+    class Text(
+        val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
+        val size: Float = 12f, val maxWidth: Float = 0f,
+        // A paragraph mark used by Canvas belongs in the raster cache key, but not in TalkBack's text.
+        val canvasText: String = text,
+    )
 
     val strokes = ArrayList<Stroke>()
     val fills = ArrayList<Fill>()
@@ -542,7 +547,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
         val size: Float, val maxWidth: Float, val sx: Float, val sy: Float,
     ) {
-        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.text, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, sx, sy)
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.canvasText, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, sx, sy)
     }
 
     /** How many labels [rasterize] drew (tests). */
@@ -782,7 +787,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
-        var text = t.text
+        var text = t.canvasText
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
         if (text.isEmpty()) return null
         val by = baselineY(t.cy, t.size, density)
@@ -859,7 +864,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
-        var text = t.text
+        var text = t.canvasText
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
         canvas.drawText(text, t.x, baselineY(t.cy, t.size, density), textPaint)
     }

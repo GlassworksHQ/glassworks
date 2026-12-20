@@ -149,6 +149,26 @@ class MoreInfoRtlMirrorTest {
         }
     }
 
+    @Test fun selectBadgeKeepsItsIconInsetFromTheInlineStart() {
+        // At 1.5× the 580 CSS px dialog leaves 798 px for the row. GeckoView puts the spare
+        // pixel of the 55 px badge after the 36 px icon, on the left in Hebrew (b564 and b565).
+        for (domain in listOf("select", "input_select")) {
+            for (lang in listOf("en", "he")) {
+                val c = ctx(lang)
+                val row = MoreInfoStateCard(c, "$domain.program")
+                row.bind(EntityState("$domain.program", "Cotton", mapOf("options" to listOf("Cotton"))))
+                for ((width, inset) in listOf(496 to 8, 798 to 9, 496 to 8)) {
+                    layout(row, width, c.px(48f))
+                    val line = row.getChildAt(0) as ViewGroup
+                    val badge = line.getChildAt(0) as ViewGroup
+                    val icon = badge.getChildAt(0)
+                    val left = leftIn(icon, line)
+                    assertEquals("$domain $lang at $width", inset, if (lang == "he") width - left - icon.width else left)
+                }
+            }
+        }
+    }
+
     @Test fun headerMirrorsCloseAndHistoryInRtlWithoutSupportsRtl() {
         val rtl = MoreInfoSheetHeader(ctx("he"), wideHeader = true, isShowingHistory = { false }, onClose = {}, onHistory = {})
         assertEquals(View.LAYOUT_DIRECTION_LTR, rtl.bar.layoutDirection)

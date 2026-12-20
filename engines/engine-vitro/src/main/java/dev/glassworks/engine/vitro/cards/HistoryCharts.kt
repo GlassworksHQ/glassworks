@@ -13,6 +13,7 @@ import android.graphics.RectF
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.needsRtlMark
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -512,7 +513,9 @@ object HaTimelineChart {
                 val label = seg.label.replace("\n", " ")
                 if (ChartView.measure(label) < r.width() - 8f) {
                     val fg = if (HaGraphColors.luminosity(color) > 0.5) Color.BLACK else Color.WHITE
-                    s.text(ChartScene.Text(label, r.left + 4f, cy, Paint.Align.LEFT, fg, false))
+                    // HA's canvas inherits the page direction even though the label stays anchored on the left.
+                    val shown = if (rtl && needsRtlMark(label)) "\u200F$label" else label
+                    s.text(ChartScene.Text(label, r.left + 4f, cy, Paint.Align.LEFT, fg, false, canvasText = shown))
                 }
             }
             val name = names[row.entityId] ?: row.name
