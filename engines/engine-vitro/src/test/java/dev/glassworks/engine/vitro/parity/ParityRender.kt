@@ -257,9 +257,11 @@ class VitroRender(
     }
 
     /**
-     * What [vt]'s ancestors up to [clipTo] let show of it, in [root]'s px: a parent that clips its children cuts at its
-     * bounds, and one with clip bounds at those, whether it clips its children or not (Markdown's MdBox clips
-     * `overflow: hidden` that way, #2987). Null where none cuts.
+     * What [vt]'s ancestors up to [clipTo] let show of it, in [root]'s px: a parent that clips its children cuts each
+     * child at the child's own bounds, the text's view first, and one with clip bounds at those, whether it clips its
+     * children or not (Markdown's MdBox clips `overflow: hidden` that way, #2987). Null where none cuts. Cut at the
+     * parent's bounds instead, a date card's text its flex column shrinks below its lines kept a third line its own box
+     * hides (#3025).
      */
     private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
         var clip: RectF? = null
@@ -269,8 +271,11 @@ class VitroRender(
         var child: View = vt.view
         while (child !== clipTo) {
             val p = child.parent as? android.view.ViewGroup ?: break
+            if (p.clipChildren) {
+                val (cx, cy) = ParityViews.offsetIn(root, child)
+                cut(cx, cy, cx + child.width, cy + child.height)
+            }
             val (px, py) = ParityViews.offsetIn(root, p)
-            if (p.clipChildren) cut(px, py, px + p.width, py + p.height)
             p.clipBounds?.let { c -> cut(px + c.left, py + c.top, px + c.right, py + c.bottom) }
             child = p
         }
