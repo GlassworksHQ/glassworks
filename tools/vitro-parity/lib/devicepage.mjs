@@ -278,6 +278,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   // captured empty and collapsed while light DOM held "Run", `hasUpdated`/`isUpdatePending` stayed settled). Counted in
   // `updating` too so DeviceParityRun's existing `webFlagsPending` gate waits for it without Kotlin changes.
   const defaultSlot = (root) => (root ? [...root.querySelectorAll('slot')].find((s) => !s.getAttribute?.('name')) || null : null);
+  const px = (v) => parseFloat(v) || 0;
+  // Intersect the visible area with this ancestor's padding box on each axis it clips.
+  const clipOverflow = (clip, e, es) => {
+    if ((es.overflowX === 'visible' && es.overflowY === 'visible') || es.display === 'inline' || es.display === 'contents') return null;
+    const er = e.getBoundingClientRect();
+    const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
+    if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
+    if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
+    return c;
+  };
   const isHiddenInTree = (el) => {
     for (let n = el; n; n = ((typeof ShadowRoot !== 'undefined' && n instanceof ShadowRoot) || n.nodeType === 11) ? n.host : n.parentNode) {
       if (n.nodeType !== 1) continue;
@@ -516,12 +526,15 @@ export async function pageProbe(opts, topLevelViewCards) {
     // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
     // when there's no spinner yet. Both a loaded snapshot and a final camera placeholder remove it.
     if (cameraDialog && !cameraWait && all.some((e) => {
-      if (e.localName !== 'hui-image' || e.cameraImage !== opts.moreInfo || e.cameraView === 'live'
+      if (e.localName !== 'hui-image' || !e.cameraImage || e.cameraView === 'live'
         || inHost(e, owner) || !e.shadowRoot?.querySelector('.progress-container') || isHiddenInTree(e)) return false;
       const b = e.getBoundingClientRect();
-      const left = Math.max(0, b.left); const right = Math.min(innerWidth, b.right);
-      const top = Math.max(0, b.top); const bottom = Math.min(innerHeight, b.bottom);
-      return left < right && top < bottom && (left < r.left || top < r.top || right > r.right || bottom > r.bottom);
+      const clip = { l: Math.max(0, b.left), r: Math.min(innerWidth, b.right), t: Math.max(0, b.top), b: Math.min(innerHeight, b.bottom) };
+      // A lazy image outside its scrollport can keep the progress container indefinitely.
+      for (let n = e.assignedSlot || upComposed(e); n; n = n.assignedSlot || upComposed(n)) {
+        if (n.nodeType === 1) clipOverflow(clip, n, getComputedStyle(n));
+      }
+      return clip.l < clip.r && clip.t < clip.b && (clip.l < r.left || clip.t < r.top || clip.r > r.right || clip.b > r.bottom);
     })) cameraWait = 'waiting for a dashboard camera snapshot';
     if (media) {
       // Any box, one with no area too: a decoded image laid out at no size (HA's player shows it only once it counts
@@ -651,7 +664,6 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
 
   const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
-  const px = (v) => parseFloat(v) || 0;
   // A CSS color as {r, g, b, a}, or null for one that isn't rgb()/rgba() (Gecko and Blink give computed colors so).
   const rgba = (c) => {
     const m = /^rgba?\(([^)]*)\)$/.exec(String(c).trim());
@@ -953,11 +965,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
       // have no `:host { display }`), whose state and button run on past the card's padding: GeckoView draws "Unavailable"
       // and "Activate" whole there, where a clip at that edge would read "Unavaila" and "Activa".
-      if ((es.overflowX !== 'visible' || es.overflowY !== 'visible') && es.display !== 'inline' && es.display !== 'contents') {
-        const er = e.getBoundingClientRect();
-        const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
-        if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
-        if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
+      const c = clipOverflow(clip, e, es);
+      if (c) {
         const lines = !/(flex|grid)$/.test(es.display) && (!/-webkit-(inline-)?box$/.test(es.display) || lc > 0);
         if (own && lines && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
           // A box that can scroll sideways cuts only past one device pixel (TextOverflow.cpp's scroll snapping

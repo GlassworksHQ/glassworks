@@ -515,7 +515,7 @@ for (const passive of [false, true]) {
       const { stream, video } = playingVideo();
       const probe = streamFixture(dialog, 'hls', [stream]);
       const first = snapshotCard({ x: 250, y: 25, width: 300, height: 160 });
-      const second = snapshotCard({ x: 550, y: 25, width: 280, height: 160 });
+      const second = snapshotCard({ x: 550, y: 25, width: 280, height: 160 }, 'camera.garage');
       body.children.push(first, second);
       assert.equal((await probe(false, passive)).cameraWait, 'waiting for a presented frame');
       video.present();
@@ -530,7 +530,26 @@ for (const passive of [false, true]) {
     }));
 }
 
-test('unseen snapshots, live players and settled placeholders cannot hold the camera dialog', () =>
+test('a camera snapshot waits only where its scrollport exposes it outside the dialog', () =>
+  withDialogProbe(async (dialog, body) => {
+    const { stream, video } = playingVideo();
+    const probe = streamFixture(dialog, 'hls', [stream]);
+    const card = snapshotCard({ x: 250, y: 25, width: 300, height: 160 });
+    const rect = { x: 250, y: 200, width: 300, height: 300 };
+    const scroller = makeEl('div', { rect, shadow: makeShadow([card]) });
+    body.children.push(scroller);
+    const style = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = (el) => el === scroller ? { ...style(el), overflowY: 'auto', borderTopWidth: '2px' } : style(el);
+    await probe();
+    video.present();
+    assert.equal((await probe(true)).cameraPending, false, 'scrolled out of view');
+    rect.y = 38;
+    assert.equal((await probe(true)).cameraPending, false, 'the dialog covers the entire visible part');
+    rect.y = 37;
+    assert.equal((await probe(true)).cameraPending, true, 'one pixel above the dialog is visible');
+  }));
+
+test('unseen snapshots, ordinary images, live players and settled placeholders cannot hold the camera dialog', () =>
   withDialogProbe(async (dialog, body) => {
     const { stream, video } = playingVideo();
     const probe = streamFixture(dialog, 'hls', [stream]);
@@ -543,7 +562,7 @@ test('unseen snapshots, live players and settled placeholders cannot hold the ca
     live.cameraView = 'live';
     const unavailable = snapshotCard();
     unavailable.shadowRoot = makeShadow([makeEl('ha-camera-placeholder')]);
-    body.children.push(unavailable, hidden, live, snapshotCard(undefined, 'camera.other'),
+    body.children.push(unavailable, hidden, live, snapshotCard(undefined, null),
       snapshotCard({ x: 260, y: 60, width: 200, height: 200 }),
       snapshotCard({ x: 10, y: 720, width: 200, height: 200 }),
       snapshotCard({ x: 10, y: 10, width: 0, height: 200 }));
