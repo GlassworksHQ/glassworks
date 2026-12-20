@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -246,7 +247,9 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
         // Seeking, the bar shows the position under the finger, 4 px taller (`.progress-bar.seeking`).
         val at = seeking ?: fraction
         val bh = if (seeking != null) h + 4f * ctx.dp else h
-        canvas.drawRect(0f, bottom - bh, w * at.coerceIn(0f, 1f), bottom, paint)
+        val fw = w * at.coerceIn(0f, 1f)
+        if (pageRtl(this)) canvas.drawRect(w - fw, bottom - bh, w, bottom, paint)
+        else canvas.drawRect(0f, bottom - bh, fw, bottom, paint)
         canvas.restore()
     }
 

@@ -48,7 +48,16 @@ class MushroomMediaPlayerNarrowTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
-    @Before fun icons() = MdiIcons.init(activity)
+    /**
+     * The official catalog, loaded before any card is built. [MdiIcons.init] parses it on a background thread, and until
+     * it's in, an icon draws the built-in stand-in, whose speaker's ink ends a column further right: each width built
+     * before the catalog landed read +1 at the right edge (CI, 2026-12-20: #3221 at all four widths, #3178 at three,
+     * #3161 at two). [MdiIcons.catalogSize] waits for it, as [MushroomButtonIconTest] does (#1882).
+     */
+    @Before fun icons() {
+        MdiIcons.init(activity)
+        assertTrue("the official MDI catalog loaded", MdiIcons.catalogSize() > 0)
+    }
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,

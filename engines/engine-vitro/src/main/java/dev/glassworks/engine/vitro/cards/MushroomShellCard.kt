@@ -21,7 +21,10 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -176,6 +179,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
                 secondary.gravity = Gravity.CENTER
                 (primary as? GeckoCutText)?.centreExactly = true
                 (secondary as? GeckoCutText)?.centreExactly = true
+            } else if (rtlByHand(primary)) {
+                primary.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+                secondary.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
             }
             addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -183,7 +189,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // mushroom-state-item: the shape and the info. With `layout: horizontal` it and the actions are flex: 1
         // halves of the row, so a long title truncates at the middle as in HA. `layout: vertical` stacks the shape
         // over the info (`.container.vertical { flex-direction: column }`), both centered, `--spacing` apart.
-        val stateItem = LinearLayout(ctx.context).apply {
+        val stateItem = MirrorLinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             clipChildren = false
             // Its own end padding (horizontal) mustn't cut the badge either.
@@ -192,7 +198,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // `icon_type: none`: mushroom-state-item draws no icon box.
             if (appearance.iconType != "none") {
                 // The shape, and Mushroom's badge on its top right (16 px, 3 px past the shape's edge).
-                addView(FrameLayout(ctx.context).apply {
+                addView(MirrorFrameLayout(ctx.context).apply {
                     clipChildren = false
                     clipToPadding = false
                     addView(shape, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -212,7 +218,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // info box in a 400 px card).
             if (horizontal) setPadding(ctx.px(10f), 0, ctx.px(10f), 0)
         }
-        val header = LinearLayout(ctx.context).apply {
+        val header = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // mushroom-badge-icon sits 3 px past the shape (`top: -3px; right: -3px`), into this padding: drawn there,

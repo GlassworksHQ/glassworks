@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.needsElegantFace
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import kotlin.math.roundToInt
@@ -129,6 +130,21 @@ internal class EntityRowLayout(
     private val badgeInsetAu: Int,
 ) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
+
+    /** Give a one-line fallback run room for descenders below the primary font box. Ordinary names
+     * keep their natural height so LinearLayout centers them like the single-view row. */
+    fun bindName(view: TextView, label: CharSequence) {
+        if (TextUtils.equals(view.text, label)) return
+        if (view === name) {
+            val tall = label.needsElegantFace()
+            val target = if (tall) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+            if (view.layoutParams.height != target) {
+                view.gravity = if (tall) Gravity.CENTER_VERTICAL else Gravity.TOP
+                view.layoutParams = view.layoutParams.apply { height = target }
+            }
+        }
+        view.text = label
+    }
 
     /** The toggle's touch target, a little larger than it ([SwitchTouchTarget]). */
     private val switchTarget = SwitchTouchTarget()

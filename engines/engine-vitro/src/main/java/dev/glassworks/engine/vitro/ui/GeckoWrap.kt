@@ -9,6 +9,7 @@ import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextDirectionHeuristics
+import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.AlignmentSpan
 import android.widget.TextView
@@ -330,6 +331,39 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         }
     }
 
+    private fun wrappedLines(box: Float): List<GeckoWrap.Shown> {
+        val text = wholeText
+        val run = (text as? Spanned)?.getSpans(0, text.length, ElegantRun::class.java)?.firstOrNull()
+        val measure = if (run == null) paint else TextPaint().apply {
+            set(paint)
+            run.updateMeasureState(this)
+        }
+        val lines = GeckoWrap.show(text, measure, box, resources.displayMetrics.density, clampLines, preLine, nowrap, breakWord)
+        if (run == null) return lines
+        return lines.map { line ->
+            if (!line.cut || !GeckoTextCut.hasRtl(line.text)) line else fitMarker(line, measure, box)
+        }
+    }
+
+    /** A joined Arabic letter may widen when it becomes final. Check the actual prefix and separate
+     * marker run so Android cannot wrap the marker onto an extra line after Gecko's clamp. */
+    private fun fitMarker(line: GeckoWrap.Shown, measure: TextPaint, box: Float): GeckoWrap.Shown {
+        val shown = SpannableStringBuilder(line.text)
+        shown.setSpan(GeckoMarkerRun(), shown.length - 1, shown.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (Layout.getDesiredWidth(shown, measure) <= box) return line
+        val boundaries = java.text.BreakIterator.getCharacterInstance()
+        boundaries.setText(line.text)
+        do {
+            val end = shown.length - 1
+            if (end == 0) break
+            var start = boundaries.preceding(end)
+            // Removing a word's last remaining letter can expose a space. Trim it as the initial clamp does.
+            while (start > 0 && shown[start - 1].isWhitespace()) start = boundaries.preceding(start)
+            shown.delete(start, end)
+        } while (Layout.getDesiredWidth(shown, measure) > box)
+        return line.copy(text = shown.toString())
+    }
+
     private fun show(box: Float) {
         val p = paint
         if (madeValid && box == madeBox && p.textSize == madeSize && p.typeface === madeTypeface &&
@@ -346,7 +380,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         madeBreakWord = breakWord
         madeCenter = centerLines
         madeWhole = wholeText
-        val lines = GeckoWrap.show(wholeText, p, box, resources.displayMetrics.density, clampLines, preLine, nowrap, breakWord)
+        val lines = wrappedLines(box)
         // The same lines as shown (a new width they still fit the same way): the text, and its layout pass, stay.
         if (lines == shownLines && centerLines == shownCenter) return
         val built = SpannableStringBuilder()

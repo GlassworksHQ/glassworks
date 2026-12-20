@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Build
+import android.text.StaticLayout
+import android.text.TextPaint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,6 +49,7 @@ class PlatformTest {
         Triple("hasPaintWordSpacing", 29) { it.hasPaintWordSpacing },
         Triple("hasDoubleRoundRect", 29) { it.hasDoubleRoundRect },
         Triple("hasFrameCommitCallbacks", 29) { it.hasFrameCommitCallbacks },
+        Triple("hasFallbackLineSpacing", 28) { it.hasFallbackLineSpacing },
         Triple("hasBoringFallbackLineSpacing", 33) { it.hasBoringFallbackLineSpacing },
         Triple("hasTypefaceBuilder", 26) { it.hasTypefaceBuilder },
         Triple("hasFocusableAuto", 26) { it.hasFocusableAuto },
@@ -123,6 +126,12 @@ class PlatformTest {
 @Config(sdk = [34], application = Application::class)
 class PlatformOnDeviceTest {
     @Test
+    fun `a layout includes fallback font spacing on Android 14`() {
+        val builder = StaticLayout.Builder.obtain("abc", 0, 3, TextPaint(), 200)
+        assertTrue(Platform.withFallbackSpacing(builder).build().isFallbackLineSpacingEnabled)
+    }
+
+    @Test
     fun `Platform answers for the running Android`() {
         assertEquals(Build.VERSION.SDK_INT, Platform.apiLevel)
         assertEquals(34, Platform.apiLevel)
@@ -146,6 +155,14 @@ class PlatformOnDeviceTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23], application = Application::class)
 class PlatformApi23Test {
+    @Test
+    fun `fallback spacing leaves the Android 6 layout builder usable`() {
+        val builder = StaticLayout.Builder.obtain("abc", 0, 3, TextPaint(), 200).setMaxLines(1)
+        val layout = Platform.withFallbackSpacing(builder).build()
+        assertEquals("abc", layout.text.toString())
+        assertEquals(1, layout.lineCount)
+    }
+
     @Test
     fun `a variable font keeps its default face on Android 6`() {
         assertEquals(null, Platform.typefaceAtWeight(java.io.File("variable.ttf"), 500, false))

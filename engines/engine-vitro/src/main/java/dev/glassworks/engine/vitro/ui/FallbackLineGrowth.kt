@@ -11,6 +11,7 @@ import android.text.TextPaint
 import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.ReplacementSpan
+import android.text.style.ScaleXSpan
 import android.widget.TextView
 
 /**
@@ -46,7 +47,7 @@ private fun Spanned.tallerRun(start: Int, end: Int, base: TextPaint, own: Paint.
     val paint = TextPaint().apply { set(base) }
     var replacement: ReplacementSpan? = null
     for (span in spans) {
-        if (getSpanStart(span) == getSpanEnd(span)) continue
+        if (!span.sizesLine() || getSpanStart(span) == getSpanEnd(span)) continue
         if (span is ReplacementSpan) replacement = span else span.updateMeasureState(paint)
     }
     val metrics = paint.fontMetricsInt
@@ -54,3 +55,6 @@ private fun Spanned.tallerRun(start: Int, end: Int, base: TextPaint, own: Paint.
     return metrics.ascent + minOf(0, paint.baselineShift) < own.ascent ||
         metrics.descent + maxOf(0, paint.baselineShift) > own.descent
 }
+
+/** These spans affect shaping without introducing their own CSS inline box. */
+internal fun MetricAffectingSpan.sizesLine(): Boolean = this !is GeckoMarkerRun && this !is ScaleXSpan && this !is ElegantRun

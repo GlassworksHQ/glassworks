@@ -902,9 +902,9 @@ class MiniMediaPlayerCardTest {
     }
 
     @Test
-    fun aRightToLeftPageSendsTheViewToHasFrontend() {
-        // mini-media-player mirrors itself in a right-to-left language (main.ts:405-411); Vitro draws it left to right
-        // only, so such a page goes to HA's frontend.
+    fun aRightToLeftPageRendersNativelyWithoutHandoff() {
+        // mini-media-player mirrors itself in a right-to-left language (main.ts:405-411); Vitro now renders it natively
+        // in RTL (#3108), so neither an RTL nor an LTR page is handed off to HA's frontend.
         val reasons = ArrayList<String>()
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store(entity("playing", *playing)), theme = ThemeResolver.resolve(ThemeCatalog(), true),
@@ -917,11 +917,11 @@ class MiniMediaPlayerCardTest {
         v.layoutDirection = View.LAYOUT_DIRECTION_RTL
         activity.setContentView(v)
         ShadowLooper.idleMainLooper()
-        assertEquals(1, reasons.size)
+        assertTrue(reasons.isEmpty())
         val ltr = MiniMediaPlayerCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"}""")))
         activity.setContentView(ltr)
         ShadowLooper.idleMainLooper()
-        assertEquals(1, reasons.size)
+        assertTrue(reasons.isEmpty())
     }
 
     @Test

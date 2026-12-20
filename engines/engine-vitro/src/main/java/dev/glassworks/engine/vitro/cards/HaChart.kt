@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import android.content.Context
@@ -778,7 +779,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val by = baselineY(t.cy, t.size, density)
         val width = textPaint.measureText(text)
         val start = when (t.align) { Paint.Align.CENTER -> t.x - width / 2f; Paint.Align.RIGHT -> t.x - width; else -> t.x }
-        val fm = textPaint.fontMetrics
+        val fm = textPaint.primaryMetrics()
         // Room for overhangs past the advances (an italic or a "j"'s hook) and for the filter's neighbor on each side.
         val pad = 2 + ceil(t.size * density * 0.25f).toInt()
         val x0 = floor(start * density).toInt() - pad

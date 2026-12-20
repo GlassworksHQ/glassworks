@@ -1,0 +1,42 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): Mushroom select card. HA puts the icon on the right and the dropdown arrow on the left, with the value next to the arrow (#3107)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-select-card",
+  "entity": "input_select.blind_position"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "input_select.blind_position": {
+    "state": "open",
+    "last_changed": "-239m",
+    "attributes": {
+     "options": [
+      "open",
+      "closed"
+     ],
+     "editable": true,
+     "icon": "mdi:blinds",
+     "friendly_name": "Blind Position"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_select.blind_position",
+    "pl": "input_select",
+    "en": "Blind Position"
+   }
+  ]
+ }
+}
