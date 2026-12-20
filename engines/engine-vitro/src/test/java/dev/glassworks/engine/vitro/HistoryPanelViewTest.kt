@@ -1586,6 +1586,34 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun missingSourcesStackTheirTwoLinesAtGeckoBaselines() {
+        val ids = listOf("sensor.missing_meter", "sensor.missing_lamp", "sensor.missing_door")
+        val view = panel("/history?entity_id=${ids.joinToString("%2C")}&$range", wide = true)
+        store.markSnapshot(emptySet())
+        idle()
+        layout(view)
+        val labels = all(pane(view)).filterIsInstance<TextView>().toList()
+        val names = ids.map { id -> labels.single { it.text.toString() == id } }
+        val warnings = labels.filter { it.text.toString() == HaText.ui("ui.components.target-picker.entity_not_found") }
+        val rows = names.map { it.parent.parent as ViewGroup }
+        val group = rows.first().parent as ViewGroup
+        fun baseline(label: TextView): Int {
+            val rect = android.graphics.Rect()
+            group.offsetDescendantRectToMyCoords(label, rect)
+            return rect.top + label.baseline - rows.first().top
+        }
+        // wide/history-panel-no-results: GeckoView puts the baselines 42 and 72 px down the first
+        // row. The next row starts 65.6 CSS px (98.4 device px) later, before snapping.
+        assertEquals(listOf(98, 99, 98), rows.map { it.height })
+        assertEquals(listOf(42, 140, 239), names.map(::baseline))
+        assertEquals(listOf(72, 170, 269), warnings.map(::baseline))
+        fun childTops(index: Int) = rows.map { it.top - rows.first().top + it.getChildAt(index).top }
+        assertEquals("entity icons", listOf(31, 130, 228), childTops(0))
+        assertEquals("remove buttons", listOf(25, 124, 222), childTops(2))
+    }
+
+    @Test
     fun wideATargetHaHasNoneOfReadsEntityNotFound() {
         val missing = "sensor.missing_meter"
         val view = panel("/history?entity_id=$missing&$range", wide = true)
