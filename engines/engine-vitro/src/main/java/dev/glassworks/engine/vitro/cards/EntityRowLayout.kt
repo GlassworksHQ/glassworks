@@ -50,7 +50,7 @@ internal class TwoLineLabels(
         val content = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(0)
         val shown = content + endPad
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         for ((v, box) in listOf(first to shown, second to content)) {
             val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
             if (v is GeckoCutText) {
@@ -307,7 +307,7 @@ internal class EntityRowLayout(
     private fun squeezeName() {
         val n = name ?: return
         val boxWidth = n.width
-        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
+        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, pageRtl(this))
         if (n is GeckoCutText) {
             if (squeezed) {
                 n.clip = true

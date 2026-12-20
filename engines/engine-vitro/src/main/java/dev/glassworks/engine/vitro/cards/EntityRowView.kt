@@ -526,7 +526,7 @@ internal class EntityRowView(
      */
     private class RowText(
         val paint: TextPaint, var alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float = 1f,
-        /** Whether the page reads right to left: its names keep their logical cut ([RowTextCut.applies]). */
+        /** Whether to keep clusters from the right when a name overflows. */
         private val pageRtl: () -> Boolean = { false },
     ) {
         /**
@@ -726,15 +726,17 @@ internal class EntityRowView(
         }
 
         /**
-         * The line cut [width] px wide ([cutKeep]), when it's left to right and boring: the whole text where it fits by
-         * its float width (Android's ceiled one may not), else the characters Android's ellipsis keeps and the "…", on one
-         * line that isn't ellipsized again. Null for Android's own layout: right to left, not boring, or no character
-         * kept (the row then draws the name [squeezes]).
+         * Lay out the visual cut or a simple left-to-right line once, without another Android ellipsis.
+         * Null leaves the layout to Android, including the unbounded line of a squeezed name.
          */
         private fun cutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
-            if (dir.isRtl(text, 0, text.length)) return null
             val keep = cutKeep(width)
-            if (RowTextCut.applies(text, keep, dir, pageRtl())) return RowTextCut.prefix(text, paint, width, density, keep)?.let { RowTextCut.layout(it, paint, width, alignment, dir) }
+            val rtl = pageRtl()
+            if (RowTextCut.applies(text, keep, dir, rtl)) {
+                val prefix = RowTextCut.prefix(text, paint, width, density, rtl) ?: return null
+                return RowTextCut.layout(prefix, paint, width, alignment, if (rtl) TextDirectionHeuristics.RTL else dir)
+            }
+            if (dir.isRtl(text, 0, text.length)) return null
             if (keep == GeckoTextCut.CLIP) return null
             if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) return RowTextCut.layout(text.subSequence(0, keep), paint, width, alignment, dir)
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
@@ -747,7 +749,8 @@ internal class EntityRowView(
         /** Whether the row clips its name bare ([squeezes]): no character fits before the "…" in [width] px ([RowTextCut]). */
         fun cutsBare(width: Int, dir: TextDirectionHeuristic): Boolean {
             val keep = cutKeep(width)
-            return if (RowTextCut.applies(text, keep, dir, pageRtl())) RowTextCut.prefix(text, paint, width, density, keep) == null else keep == GeckoTextCut.CLIP
+            val rtl = pageRtl()
+            return if (RowTextCut.applies(text, keep, dir, rtl)) RowTextCut.prefix(text, paint, width, density, rtl) == null else keep == GeckoTextCut.CLIP
         }
 
         /**
