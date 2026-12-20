@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -35,6 +36,8 @@ import java.util.Locale
  * buttons are as tall as the content box.
  */
 internal class MushroomInputNumberLayout(context: Context, private val valueBasis: Int) : ViewGroup(context) {
+    private val exactCentre = dev.glassworks.engine.vitro.ui.GeckoTextCentre()
+
     // `overflow: hidden` clips at the box's edge, not inside its 6 px padding: an overflowing − and + show to the edge
     // (device run: m-mushroom-climate-climate-heat-cool at 150 px, the glyphs cut at the box as GeckoView cuts them).
     init { clipToPadding = false }
@@ -69,6 +72,26 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
         val tx = x + Math.floorDiv(box - value.measuredWidth + 1, 2)
         val ty = paddingTop + Math.floorDiv(innerH - value.measuredHeight + 1, 2)
         value.layout(tx, ty, tx + value.measuredWidth, ty + value.measuredHeight)
+        // Center the exact text advance like GeckoView instead of rounding ceil(advance) half up (#3003).
+        val tv = value as? TextView
+        value.translationX = if (tv != null && tv.text.isNotEmpty()) {
+            val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
+            val advance = GeckoTextCut.advances(tv.text, tv.paint, au).sum().toFloat() / au
+            if (advance <= box) {
+                val l = tv.layout
+                val spacing = tv.paint.letterSpacing * tv.textSize
+                val rtl = l != null && l.lineCount == 1 && l.getParagraphDirection(0) == android.text.Layout.DIR_RIGHT_TO_LEFT
+                val androidStart = tv.compoundPaddingLeft + if (l != null && l.lineCount == 1 &&
+                    dev.glassworks.engine.vitro.ui.GeckoTextCentre.isHorizontallyCentred(tv.gravity, tv.layoutDirection)
+                ) {
+                    exactCentre.androidCentredLeft(l, tv.text, tv.width - tv.compoundPaddingLeft - tv.compoundPaddingRight, tv.paint, resources.displayMetrics.density)
+                } else {
+                    spacing / 2f
+                }
+                val geckoStart = x + (box - advance) / 2f + if (rtl) spacing else 0f
+                geckoStart - (tx + androidStart)
+            } else 0f
+        } else 0f
         x += box
         plus.layout(x, paddingTop, x + plus.measuredWidth, paddingTop + plus.measuredHeight)
         // This ViewGroup places children left-to-right itself; mirror unconditionally on RTL pages (#3164).

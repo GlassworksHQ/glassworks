@@ -2,15 +2,12 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Rect
 import android.text.Layout
-import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.method.SingleLineTransformationMethod
 import android.text.method.TransformationMethod
-import android.text.style.MetricAffectingSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
@@ -97,10 +94,12 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * box at a whole px): GeckoView draws the line from the box's exact left, glyphs at fractional positions (#2933).
      * Set by the layout that knows the box ([dev.glassworks.engine.vitro.cards.GlanceGrid]); draw only.
      */
-    var textOriginPx: Float = 0f
+    private var originPx: Float = 0f
+    var textOriginPx: Float
+        get() = originPx
         set(v) {
-            if (field == v) return
-            field = v
+            if (originPx == v) return
+            originPx = v
             invalidate()
         }
 
@@ -114,6 +113,16 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             field = v
             invalidate()
         }
+
+    /** Draw a single horizontally centered line at GeckoView's exact center ([GeckoTextCentre], #3003). */
+    var centreExactly: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (!v && !rtlEllipsis) textOriginPx = 0f
+            requestLayout()
+        }
+    private val exactCentre = GeckoTextCentre()
 
     /** Where this view draws its line from, in its own px: its content left, moved by [textOriginPx] (#2933). */
     fun drawLeftPx(): Float = compoundPaddingLeft.toFloat()
@@ -150,7 +159,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             if (field == v) return
             field = v
             if (v) {
-                (transformationMethod as? Cut)?.let { transformationMethod = it.inner }
+                if (GeckoCutTransforms.isCut(transformationMethod)) transformationMethod = GeckoCutTransforms.cutInner(transformationMethod)
                 gecko = false
             } else if (clipScrolling) {
                 setHorizontallyScrolling(false)
@@ -230,12 +239,12 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     private fun direct() {
         val mark = wantedMark()
         val current = transformationMethod
-        val cut = current as? Cut
-        val under = if (cut != null) cut.inner else current
-        if ((under as? Directed)?.mark == mark) return
+        val cut = GeckoCutTransforms.isCut(current)
+        val under = if (cut) GeckoCutTransforms.cutInner(current) else current
+        if (GeckoCutTransforms.directedMark(under) == mark) return
         val own = own(under)
-        val next = if (mark == null) own else Directed(own, mark)
-        if (cut != null) uncut(next) else transformationMethod = next
+        val next = if (mark == null) own else GeckoCutTransforms.directed(own, mark)
+        if (cut) uncut(next) else transformationMethod = next
     }
 
     /** The specs of the last measure, laid out or not. */
@@ -434,6 +443,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * TextView's own clip is its content box in whole px ([GeckoTextCut.clipEdge]).
      */
     override fun onDraw(canvas: Canvas) {
+        syncCentreOrigin()
         if (clipAtExactBox || textOriginPx != 0f) {
             // The line from its box's exact left, clipped at its exact edges (#2933): GeckoView's box, to a fraction of a px.
             val save = canvas.save()
@@ -564,7 +574,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         apply(box, limit)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return -1
-        val inner = (transformationMethod as? Cut)?.inner
+        val inner = GeckoCutTransforms.cutInner(transformationMethod)
         val whole = inner?.getTransformation(text, this) ?: text
         val wants = ceil(Layout.getDesiredWidth(whole, paint).toDouble()).toInt() + compoundPaddingLeft + compoundPaddingRight
         keepWholeWidth(wants, limit, widthMeasureSpec)
@@ -597,9 +607,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * rounded up, as BoringLayout rounds it). It then shows the whole text with its END ellipsis back, as it was set.
      */
     private fun fitsAgain(box: Float?): Boolean {
-        val cut = transformationMethod as? Cut ?: return false
+        if (!GeckoCutTransforms.isCut(transformationMethod)) return false
+        val inner = GeckoCutTransforms.cutInner(transformationMethod)
         // A right-to-left cut is measured without its mark ([needsRtlMark], #2292); any other text's counts it.
-        val whole = (if (cutFromRight) own(cut.inner) else cut.inner)?.getTransformation(text, this) ?: text
+        val whole = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         if (box != null) {
             val w = Layout.getDesiredWidth(whole, paint)
             // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
@@ -607,7 +618,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
                 if (NativeCut.keep(whole, cutPaint(), box, w) != GeckoTextCut.WHOLE) return false
             } else if (ceil(w.toDouble()) > box) return false
         }
-        uncut(cut.inner)
+        uncut(inner)
         return true
     }
 
@@ -622,14 +633,26 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     }
 
     /** The caller's transformation under [method]: [method] without the mark [Directed] put over it. */
-    private fun own(method: TransformationMethod?): TransformationMethod? = if (method is Directed) method.inner else method
+    private fun own(method: TransformationMethod?): TransformationMethod? = GeckoCutTransforms.unwrapDirected(method)
+
+    /** Recomputes [textOriginPx] lazily for [centreExactly] (reusing [exactCentre]) without invalidating inside draw. */
+    protected fun syncCentreOrigin() {
+        if (!centreExactly || rtlEllipsis) return
+        originPx = if (GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) {
+            exactCentre.offset(layout, text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
+        } else 0f
+    }
 
     /** A right-to-left menu's line drawn from where Gecko draws it ([rtlLeftOrigin], #2292). */
     private fun updateRtlLeftOrigin() {
-        if (rtlEllipsis) layout?.let { textOriginPx = rtlLeftOrigin(it, gravity, paint.letterSpacing * textSize) }
+        if (rtlEllipsis) { layout?.let { textOriginPx = rtlLeftOrigin(it, gravity, paint.letterSpacing * textSize) }; return }
+        if (!centreExactly) return
+        textOriginPx = if (GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) {
+            exactCentre.offset(layout, text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
+        } else 0f
     }
 
-    private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || transformationMethod is Cut)
+    private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || GeckoCutTransforms.isCut(transformationMethod))
 
     /** What Android's own layout kept: [GeckoTextCut.WHOLE] when it isn't ellipsized, else the chars before "…". */
     private fun androidKeep(): Int {
@@ -654,7 +677,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /** Shows the cut for a [box] px wide content box ([NativeCut]): [Cut] over the view's own transformation. */
     private fun apply(box: Float?, limit: Int?) {
         val current = transformationMethod
-        val inner = if (current is Cut) current.inner else current
+        val inner = GeckoCutTransforms.unwrapCut(current)
         val shown = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         var keep = when {
             box == null -> GeckoTextCut.WHOLE
@@ -686,9 +709,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         } else null
         val keepA = if (rtl != null) normal.ascent else 0
         val keepD = if (rtl != null) normal.descent else 0
-        if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl || current.ltr != ltr ||
-            current.keepAscent != keepA || current.keepDescent != keepD) {
-            transformationMethod = Cut(inner, keep, rtl, ltr, keepA, keepD)
+        if (!GeckoCutTransforms.cutMatches(current, keep, inner, rtl, ltr, keepA, keepD)) {
+            transformationMethod = GeckoCutTransforms.cut(inner, keep, rtl, ltr, keepA, keepD)
         }
         if (ellipsize != null) ellipsize = null
         // Keep a fitting RTL cut at its real right edge. Android otherwise lays it out at 2^20 px,
@@ -718,79 +740,4 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         /** Px a pair's kerning has to move the "…" to count (the paints are linear, so a pair without one measures to the float). */
         const val KERN_EPSILON = 0.05f
     }
-
-
-    /**
-     * The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation; or, in a menu
-     * that reads right to left ([rtl]) or a left-to-right line with right-to-left text ([ltr]), the clusters Gecko keeps
-     * from the visual start ([GeckoTextCut.rtlPrefix], [GeckoTextCut.ltrPrefix]). A right-to-left cut keeps the full text's
-     * fallback ascent and descent ([keepAscent], [keepDescent]) when it leaves only Latin glyphs (#2292).
-     */
-    private class Cut(
-        val inner: TransformationMethod?, val keep: Int, val rtl: String?, val ltr: String? = null,
-        val keepAscent: Int = 0, val keepDescent: Int = 0,
-    ) : TransformationMethod {
-        override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
-            val t = inner?.getTransformation(source, view) ?: source ?: return null
-            // No visual cluster fits with a marker. Clip the original line on
-            // the left; add RLM only when the text isn't already RTL (letterSpacing widens a redundant U+200F).
-            if (keep == GeckoTextCut.CLIP && rtl != null && !t.startsWith('\u200f') &&
-                (view == null || directionMark(view, rtl = true, text = t) != null)) {
-                return SpannableStringBuilder("\u200f").append(t)
-            }
-            if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
-            // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
-            // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
-            val prefix = when {
-                rtl != null -> SpannableStringBuilder("\u200f$rtl").also { wholeSpans(t, it) }
-                ltr != null -> SpannableStringBuilder("\u200e$ltr").also { wholeSpans(t, it) }
-                else -> SpannableStringBuilder(t, 0, keep)
-            }
-            if ((rtl != null || ltr != null) && t is Spanned && t.getSpans(0, t.length, ElegantRun::class.java).isNotEmpty()) {
-                prefix.applyElegantRuns()
-            }
-            return prefix.append(GeckoTextCut.ELLIPSIS).apply {
-                setSpan(GeckoMarkerRun(), length - 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                // Keep the hidden fallback font's ascent/descent when an RTL cut leaves only Latin glyphs (#2292).
-                if (keepAscent > 0 || keepDescent > 0) {
-                    setSpan(KeepLineMetricsSpan(keepAscent, keepDescent), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-                }
-            }
-        }
-
-        override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
-            inner?.onFocusChanged(view, sourceText, focused, direction, previouslyFocusedRect)
-        }
-
-        /** [t]'s spans over all of it (a chart legend's line box), over all of [cut], which keeps letters from its runs. */
-        private fun wholeSpans(t: CharSequence, cut: SpannableStringBuilder) {
-            if (t !is Spanned) return
-            for (s in t.getSpans(0, t.length, Any::class.java)) {
-                if (t.getSpanStart(s) == 0 && t.getSpanEnd(s) == t.length) cut.setSpan(s, 0, cut.length, t.getSpanFlags(s))
-            }
-        }
-    }
-
-    /** The text behind [mark], a zero-width direction mark the paragraph takes, over [inner]'s transformation. */
-    private class Directed(val inner: TransformationMethod?, val mark: Char) : TransformationMethod {
-        override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
-            val t = inner?.getTransformation(source, view) ?: source ?: return null
-            // A text without spans stays a String: the cheaper layout, and the one a caller's own mark would get.
-            return if (t is Spanned) SpannableStringBuilder(t).insert(0, mark.toString()) else mark + t.toString()
-        }
-
-        override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
-            inner?.onFocusChanged(view, sourceText, focused, direction, previouslyFocusedRect)
-        }
-    }
-}
-
-/**
- * Changes nothing about the text; its edges end a shaping run, which keeps the glyphs on either side from kerning. Put on
- * a cut text's "…", it's shaped as Gecko's marker is, a run of its own after the last kept glyph ([GeckoCutText],
- * [GeckoWrapText]).
- */
-internal class GeckoMarkerRun : MetricAffectingSpan() {
-    override fun updateMeasureState(textPaint: TextPaint) {}
-    override fun updateDrawState(textPaint: TextPaint) {}
 }
