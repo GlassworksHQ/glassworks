@@ -18,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -770,6 +771,20 @@ class ParityWrapTest {
         tv.rotationX = 0f
         tv.rotation = 180f
         measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))
+    }
+
+    /**
+     * HA's Hebrew number format puts a left-to-right mark before a negative number ("\u200e-19.4 °C"), and Vitro's text
+     * holds it too. Neither engine draws it: the reader leaves bidi controls out of Vitro's text, and of HA's, so the run
+     * is found (#3027).
+     */
+    @Test
+    fun aDirectionMarkInHasTextIsntPartOfWhatsMatched() {
+        val text = "\u200e-19.4 °C"
+        label(text, 300)
+        layout()
+        val over = measure(3, ha(text, C14)).over(Threshold())
+        assertFalse(over.toString(), over.any { "not found" in it || "doesn't show" in it })
     }
 
     /** Where Vitro's layout of [tv] cuts line [line] with an ellipsis, an offset into its own text; null where it doesn't. */

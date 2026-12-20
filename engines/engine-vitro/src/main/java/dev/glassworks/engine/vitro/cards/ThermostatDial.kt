@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
@@ -300,6 +301,7 @@ internal class ThermostatDialView(
     private val highWhole = NumberText()
     private val highDec = NumberText()
     private val fmBuf = Paint.FontMetrics()
+    private val metricsPaint = Paint()
     private val thermometer: Path by lazy { MdiIcons.pathFor(if (humidifier) "mdi:water-percent" else "mdi:thermometer") }
     private val pt = FloatArray(2)
 
@@ -922,7 +924,7 @@ internal class ThermostatDialView(
 
     /** The baseline of [p]'s text in a CSS line box of [lineH] px at [top]: Blink's half-leading. */
     private fun lineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.getFontMetrics(fmBuf)
+        p.primaryMetrics(fmBuf, metricsPaint)
         val a = -fmBuf.ascent
         val d = fmBuf.descent
         return top + (lineH - (a + d)) / 2f + a
@@ -937,7 +939,7 @@ internal class ThermostatDialView(
      * bottom unit keep [lineBaseline].
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.getFontMetrics(fmBuf)
+        p.primaryMetrics(fmBuf, metricsPaint)
         return top + CssLineBoxSpan.geckoAbove(-fmBuf.ascent, fmBuf.descent, p.textSize, lineH)
     }
 

@@ -4,6 +4,15 @@
 
 package dev.glassworks.engine.vitro.device
 
+import android.graphics.Paint
+import android.graphics.Rect
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
+import android.text.style.ReplacementSpan
+import dev.glassworks.engine.vitro.ui.needsElegantFace
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -21,6 +30,45 @@ import kotlin.math.roundToInt
  * the seconds' 0.4) set the run's peak, and the same strokes weighed 12% light (#1347).
  */
 internal object RunBox {
+    /**
+     * The primary ascent and descent miss ink from elegant fallback fonts (#3133). Include only the
+     * extra rows reached by those glyphs, at the actual baseline. Keep the visible horizontal range.
+     */
+    fun glyphs(
+        left: Float, right: Float, baseline: Float, fm: Paint.FontMetrics, paint: TextPaint, text: CharSequence, start: Int, end: Int,
+    ): Rect {
+        val box = Rect(left.toInt(), floor(baseline - ceil(-fm.ascent)).toInt(), ceil(right).toInt(), ceil(baseline + ceil(fm.descent)).toInt())
+        if (!text.needsElegantFace(start, end)) return box
+        val styled = text as? Spanned
+        var i = start
+        val ink = Rect()
+        while (i < end) {
+            val next = styled?.nextSpanTransition(i, end, MetricAffectingSpan::class.java) ?: end
+            if (text.needsElegantFace(i, next)) {
+                val spans = styled?.getSpans(i, next, MetricAffectingSpan::class.java).orEmpty()
+                val run = fallbackPaint(paint, spans)
+                if (run != null) {
+                    val part = text.subSequence(i, next).toString()
+                    run.getTextBounds(part, 0, part.length, ink)
+                    val y = baseline + run.baselineShift
+                    box.top = minOf(box.top, floor(y + ink.top).toInt())
+                    box.bottom = maxOf(box.bottom, ceil(y + ink.bottom).toInt())
+                }
+            }
+            i = next
+        }
+        return box
+    }
+
+    /** A replacement draws its own content. Its placeholder has no glyphs to measure. */
+    private fun fallbackPaint(base: TextPaint, spans: Array<out MetricAffectingSpan>): TextPaint? {
+        if (spans.any { it is ReplacementSpan }) return null
+        if (spans.isEmpty()) return base.takeIf { it.isElegantTextHeight }
+        val run = TextPaint().apply { set(base) }
+        spans.forEach { it.updateMeasureState(run) }
+        return run.takeIf { it.isElegantTextHeight }
+    }
+
     /** A line box at most this share of the glyph box and of the font size is the one a run is weighed in (`lib/devicepage.mjs`). */
     const val CUT = 0.9f
 

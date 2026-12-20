@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
 /**
@@ -89,7 +90,7 @@ internal class CalendarTimedEvent(
         val dp = ctx.dp
         val w = r - l
         val h = b - t
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         fun place(v: View, x: Float, y: Int) {
             val left = (if (rtl) w - x - v.measuredWidth else x).roundToInt()
             v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)

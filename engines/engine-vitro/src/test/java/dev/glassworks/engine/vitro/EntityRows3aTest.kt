@@ -712,7 +712,7 @@ class EntityRows3aTest {
     }
 
     @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {
-        for (domain in listOf("cover.blind", "climate.hall", "media_player.tv", "input_datetime.alarm", "input_text.note")) {
+        for (domain in listOf("valve.garden", "climate.hall", "media_player.tv", "input_datetime.alarm", "input_text.note")) {
             val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["$domain"]}]}"""))
             assertNotNull("$domain stays out of scope (falls back)", WebFallback.viewReason(view))
         }
