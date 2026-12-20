@@ -242,9 +242,38 @@ class ShardCameraClaimTest {
         assertEquals("indicator stays off", 0, camera.leavingOpen)
         assertEquals("take sink stays open", listOf(ShardCameraClaim.TAKE_FPS), camera.sinks.map { it.first })
         camera.send(frame(4))
-        Thread.sleep(150)
+        a.awaitAnalyzed(5_000)
         assertEquals("frames on take sink must not reach a failed initial analyzer", emptyList<Int>(), widths.toList())
         assertEquals(0, camera.leavingOpen)
+        a.release()
+    }
+
+    @Test fun aFrameWaitingForTheAnalyzerIsDroppedWhenFramesAreLost() {
+        // Privacy goes on while the analyzer is busy with one frame and the next waits behind it: the indicator goes off,
+        // and the waiting frame never reaches the shard (#3250 review).
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        assertTrue(a.take())
+        val sink = camera.sinks.single().second
+        val analyzed = CopyOnWriteArrayList<Int>()
+        val busy = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        a.analyze(ShardCameraClaim.TAKE_FPS) { f ->
+            analyzed += f.width
+            if (f.width == 2) {
+                busy.countDown()
+                go.await(5, TimeUnit.SECONDS)
+            }
+        }
+        camera.send(frame(2))
+        assertTrue(busy.await(5, TimeUnit.SECONDS))
+        camera.send(frame(3))
+        sink.lost()
+        assertEquals(0, camera.leavingOpen)
+        go.countDown()
+        a.awaitAnalyzed(5_000)
+        assertEquals("only the frame analyzed before the camera was lost", listOf(2), analyzed.toList())
         a.release()
     }
 

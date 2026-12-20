@@ -246,6 +246,9 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             return ++statusVersion
         }
 
+        /** Tests: waits up to [waitMs] until no frame is waiting for the analyzer and none is being analyzed. */
+        internal fun awaitAnalyzed(waitMs: Long) = worker.awaitDrained(waitMs)
+
         private fun deliverStatus(seq: Long, lost: Boolean) {
             // Serialized on statusLock (never held inside ShardCameraClaim) so replaced-sink callbacks can't reorder.
             synchronized(statusLock) {
@@ -303,6 +306,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             fun clear() = synchronized(lock) {
                 pending = null
                 pendingSink = null
+                lock.notifyAll()
             }
 
             /** Ends the thread once any analysis under way is done. */
@@ -311,6 +315,16 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 pending = null
                 pendingSink = null
                 lock.notifyAll()
+            }
+
+            /** Waits up to [waitMs] until no frame waits and none is analyzed (tests). */
+            fun awaitDrained(waitMs: Long) = synchronized(lock) {
+                val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
+                while (busy || pending != null) {
+                    val left = TimeUnit.NANOSECONDS.toMillis(until - System.nanoTime())
+                    if (left <= 0) return@synchronized
+                    try { lock.wait(left) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); return@synchronized }
+                }
             }
 
             /** Waits up to [waitMs] for an analysis under way, unless called from the analyzer itself. */
