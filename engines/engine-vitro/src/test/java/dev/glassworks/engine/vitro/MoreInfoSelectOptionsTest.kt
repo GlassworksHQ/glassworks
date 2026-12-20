@@ -274,7 +274,8 @@ class MoreInfoSelectOptionsTest {
             assertEquals(i == 1, node.isSelected)
             assertEquals(i == 1, node.collectionItemInfo.isSelected)
         }
-        // The D-pad moves from option to option.
+        // The D-pad (which takes the window out of touch mode) moves from option to option.
+        touchMode(rows[0], false)
         assertEquals(rows[1], rows[0].focusSearch(View.FOCUS_DOWN))
         assertEquals(rows[1], rows[2].focusSearch(View.FOCUS_UP))
         popup.dismiss()
