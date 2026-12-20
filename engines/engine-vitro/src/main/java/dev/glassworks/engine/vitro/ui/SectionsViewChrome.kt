@@ -319,7 +319,8 @@ internal class ViewHeaderLayout(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val shownNow = order
-        if (row && shownNow.size == 2) {
+        val asRow = row && shownNow.size == 2
+        if (asRow) {
             val h = b - t
             // align-items: flex-end, or flex-start with the badges on top.
             fun top(c: View) = if (badgesTop) 0 else h - c.measuredHeight
@@ -334,8 +335,9 @@ internal class ViewHeaderLayout(
                 y += c.measuredHeight + gapV
             }
         }
-        // `.layout`'s flex row and column start at the inline start: the right, in a right-to-left page.
-        if (pageRtl(this)) mirrorChildrenNow(this)
+        // `.layout`'s flex row and column start at the inline start: the right, in a right-to-left page. A centered
+        // column stays put: CSS centers it either way, and mirroring `(w - cw) / 2`, rounded down, moved it 1 px (#3104).
+        if (pageRtl(this) && (asRow || !center)) mirrorChildrenNow(this)
     }
 
     private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)

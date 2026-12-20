@@ -12,6 +12,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 
 /**
@@ -138,7 +139,7 @@ internal class HaButton(
             label.translationX = 0f
             return endRemainder
         }
-        val target = if (layoutDirection == LAYOUT_DIRECTION_RTL) -endRemainder else endRemainder + spare
+        val target = if (pageRtl(this)) -endRemainder else endRemainder + spare
         label.translationX = target - minOf(first, last)
         return endRemainder + spare
     }

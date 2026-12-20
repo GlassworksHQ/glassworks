@@ -23,6 +23,9 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
@@ -141,7 +144,8 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
         val single = sliderFor(null)
         val low = sliderFor(ClimateHandle.LOW)
         val high = sliderFor(ClimateHandle.HIGH)
-        val rangeRow = LinearLayout(ctx.context).apply {
+        // A flex row: the low slider on the right in a right-to-left page (#3104).
+        val rangeRow = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(low, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
             addView(high, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = ctx.px(12f) })
@@ -223,6 +227,8 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
             gravity = Gravity.CENTER
             fontFeatureSettings = "tnum"
             maxLines = 1
+            // The page's paragraph: "C° 21.0" in a right-to-left page.
+            transformationMethod = PageParagraph
         }
         fun stepButton(iconName: String, sign: Int) = CssCenterBox(ctx.context).apply {
             isClickable = true
@@ -238,7 +244,9 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
             setGuardedClickListener { v -> if (v.isEnabled) press(handle, sign) }
         }
         var group: NumberButtons? = null
-        val root = object : FrameLayout(ctx.context) {
+        // ha-control-number-buttons: minus at `inset-inline-start`, plus at the end, so minus on the right in a
+        // right-to-left page (#3104).
+        val root = object : MirrorFrameLayout(ctx.context) {
             override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
                 super.onSizeChanged(w, h, oldw, oldh)
                 val narrow = w <= ctx.px(100f)
@@ -256,7 +264,7 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
     val single = numberButtons(null)
     val low = numberButtons(ClimateHandle.LOW)
     val high = numberButtons(ClimateHandle.HIGH)
-    val rangeRow = LinearLayout(ctx.context).apply {
+    val rangeRow = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         addView(low.root, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         addView(high.root, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = ctx.px(12f) })
@@ -381,6 +389,8 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
         gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
         maxLines = 1
+        // The page's paragraph: the unit on the left in a right-to-left page.
+        transformationMethod = PageParagraph
     }
     var pending: Double? = null
     fun step(sign: Int) {
@@ -405,7 +415,8 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
         )
         setGuardedClickListener { step(sign) }
     }
-    val stepper = LinearLayout(ctx.context).apply {
+    // A flex row: minus on the right in a right-to-left page (#3104).
+    val stepper = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = featureFill(ctx)

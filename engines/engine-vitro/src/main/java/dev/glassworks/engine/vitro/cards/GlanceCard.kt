@@ -37,6 +37,8 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
 class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
@@ -84,7 +86,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val line = (22.4f * ctx.dp).roundToInt()
 
         entities.chunked(cols).forEach { chunk ->
-            val row = LinearLayout(ctx.context).apply {
+            // `.entities` is a flex row: from the right in a right-to-left page (#3104).
+            val row = MirrorLinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 weightSum = cols.toFloat()
                 clipChildren = false
@@ -282,7 +285,7 @@ internal class GlanceGrid(
     private fun columnLeft(row: LinearLayout, cell: View, weight: Float): Float {
         var before = 0f
         for (i in 0 until row.indexOfChild(cell)) before += cellWeight(row.getChildAt(i))
-        val start = if (row.layoutDirection == LAYOUT_DIRECTION_RTL) row.weightSum - before - weight else before
+        val start = if (pageRtl(row)) row.weightSum - before - weight else before
         return rowStart + start * rowExact / row.weightSum
     }
 
@@ -461,6 +464,8 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
     private var overflows = false
 
     init {
+        // A name and a state take the page's paragraph: "C° 21.4" in a right-to-left page.
+        pageParagraph = true
         val scaled = ctx.scaledSp(14f)
         textSize = scaled
         setTextColor(ctx.theme.primaryTextColor)

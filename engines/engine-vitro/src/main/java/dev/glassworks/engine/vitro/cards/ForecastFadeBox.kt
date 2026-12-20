@@ -11,50 +11,20 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
-import android.widget.HorizontalScrollView
-import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 
 /**
  * The weather More Info's `.forecast` ([MoreInfoWeatherView]): a row that scrolls sideways, under its `mask-image`,
- * transparent at its ends and opaque from 5 % to 94 % of its width. In a right-to-left page it opens at its right end.
+ * transparent at its ends and opaque from 5 % to 94 % of its width. In a right-to-left page it opens at its right end
+ * ([PageHorizontalScrollView]).
  */
-internal class ForecastFadeBox(context: Context) : HorizontalScrollView(context) {
+internal class ForecastFadeBox(context: Context) : PageHorizontalScrollView(context) {
     private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private var maskWidth = 0
-
-    /**
-     * In RTL, how far the forecast is scrolled from its right end, px: CSS's `scrollLeft`, which a right-to-left
-     * box counts from its right end, so it opens there and keeps that place when the forecast changes.
-     */
-    private var fromEnd = 0
-    private var laying = false
 
     init {
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
-    }
-
-    private fun maxScroll() = ((getChildAt(0)?.width ?: 0) - width).coerceAtLeast(0)
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        // Only the reader's own scroll moves [fromEnd]: the layout's clamping and this placing keep it, so a narrower
-        // forecast (or the loading one) gives the wider one back its place.
-        laying = true
-        try {
-            super.onLayout(changed, l, t, r, b)
-            if (pageRtl(this)) {
-                val max = maxScroll()
-                val x = max - fromEnd.coerceAtMost(max)
-                if (scrollX != x) scrollTo(x, 0)
-            }
-        } finally {
-            laying = false
-        }
-    }
-
-    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
-        super.onScrollChanged(l, t, oldl, oldt)
-        if (!laying && pageRtl(this)) fromEnd = maxScroll() - l
     }
 
     override fun draw(canvas: Canvas) {
