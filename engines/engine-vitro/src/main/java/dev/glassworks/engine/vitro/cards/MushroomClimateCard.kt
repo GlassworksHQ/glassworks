@@ -19,7 +19,9 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
@@ -68,6 +70,8 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
         value.layout(tx, ty, tx + value.measuredWidth, ty + value.measuredHeight)
         x += box
         plus.layout(x, paddingTop, x + plus.measuredWidth, paddingTop + plus.measuredHeight)
+        // mushroom-input-number is a flex row; mirror − value + to + value − in RTL (#3164).
+        mirrorChildren(this)
     }
 }
 
@@ -92,7 +96,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     private val highValue = mushroomLabel(ctx, 14f, COOL, 700).apply { gravity = Gravity.CENTER }
     // mushroom-button-group (`fill`): the two inputs are `width: 0; flex: 1 1 126px`, so they share the row equally
     // however narrow it is (their minimum width is 0, so the row never scrolls), each cutting what it can't hold.
-    private val rangeControl = LinearLayout(ctx.context).apply {
+    private val rangeControl = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         addView(inputNumber(lowValue, HEAT, "Decrease lower target temperature", "Increase lower target temperature") {
             stepRange(ClimateHandle.LOW, it)
@@ -133,7 +137,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             addView(stepper("mdi:plus", plusLabel, +1))
         }
 
-    private val modeRow = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val modeRow = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
     private val modeButtons = LinkedHashMap<String, FrameLayout>()
     private val switchButtons = LinkedHashMap<String, View>()
 
