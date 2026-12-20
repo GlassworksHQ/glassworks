@@ -635,6 +635,12 @@ object ParityGates {
     private fun norm(s: String) = s.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
 
     /**
+     * Whether [p]'s two sides show the same text as pairing reads it ([norm]: bidi controls and spaces aside), so its
+     * weight and width are judged: a Hebrew legend value with a direction mark on one side is judged too (#3222 review).
+     */
+    fun samePairedText(p: TextPair): Boolean = p.vitro != null && norm(p.web.visible) == norm(p.vitro.visible)
+
+    /**
      * Whether [web] and [vitro] show the same characters but for ones on the clip's edge on both engines (#3079). A char
      * whose middle is within half a device px of the edge it's read against, inside or out, may show or not
      * ([Run.inner], [Run.outer]: ShownChars.EDGE, and the same in the web probe). The engines place a glyph a few

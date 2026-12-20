@@ -591,6 +591,25 @@ class ParityGatesTest {
         assertTrue(pair.problems.toString(), pair.vitro != null && pair.problems.isEmpty())
         val marked = ParityGates.matchTexts(listOf(run("Freezer")), listOf(run("\u200fFreezer"))).single()
         assertTrue(marked.problems.toString(), marked.vitro != null && marked.problems.isEmpty())
+        // An Arabic letter mark, an embedding and an isolate too; a Hebrew name's letters are kept, and still compared.
+        for (web in listOf("\u061CFreezer", "\u202BFreezer\u202C", "\u2067Freezer\u2069")) {
+            val p = ParityGates.matchTexts(listOf(run(web)), listOf(run("Freezer"))).single()
+            assertTrue("$web: ${p.problems}", p.vitro != null && p.problems.isEmpty())
+        }
+        val hebrew = ParityGates.matchTexts(listOf(run("\u2067מקרר\u2069")), listOf(run("מקרר"))).single()
+        assertTrue(hebrew.problems.toString(), hebrew.vitro != null && hebrew.problems.isEmpty())
+        val other = ParityGates.matchTexts(listOf(run("מקרר")), listOf(run("מקר")))
+        assertTrue("a missing Hebrew letter is a difference: $other", other.any { it.problems.isNotEmpty() })
+    }
+
+    @Test
+    fun aPairThatDiffersOnlyByADirectionMarkIsJudgedForWeightAndWidth() {
+        // The device report weighs and measures only pairs with the same text: one with a direction mark on one side is
+        // one, so a too-wide Hebrew legend value can still fail the width gate (#3222 review).
+        val marked = ParityGates.matchTexts(listOf(run("\u200e-19.4 °C")), listOf(run("-19.4 °C"))).single()
+        assertTrue(ParityGates.samePairedText(marked))
+        val cut = ParityGates.matchTexts(listOf(run("10:20 AM…", "10:20 AM UTC")), listOf(run("10:20 A…", "10:20 AM UTC"))).single()
+        assertTrue("a cut isn't the same text", !ParityGates.samePairedText(cut))
     }
 
     @Test

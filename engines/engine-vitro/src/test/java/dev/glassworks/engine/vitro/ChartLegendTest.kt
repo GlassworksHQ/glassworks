@@ -174,6 +174,36 @@ class ChartLegendTest {
         }
     }
 
+    /** Wrapped under Android's own right-to-left direction, each row fills from the right, the second as the first (#3222). */
+    @Test
+    fun aLegendLaidOutRightToLeftByAndroidWrapsEachRowFromTheRight() {
+        val ctx = ctx()
+        val activity = ctx.context as Activity
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val names = (1..6).map { "Room $it temperature" }
+            val legend = ChartLegendView(ctx)
+            legend.setItems(names.mapIndexed { i, n -> LegendItem("sensor.room_$i", n, 0xFF4269D0.toInt(), "21.$i °C") })
+            val host = android.widget.FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            activity.setContentView(host)
+            host.addView(legend)
+            legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(466 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+            fun entry(name: String) = (0 until legend.childCount).map { legend.getChildAt(it) }.filterIsInstance<LinearLayout>()
+                .firstOrNull { e -> e.visibility == View.VISIBLE && (0 until e.childCount).any { (e.getChildAt(it) as? TextView)?.text?.toString() == name } }
+            val shown = names.mapNotNull { n -> entry(n) }
+            val rows = shown.groupBy { it.top }.toSortedMap().values.toList()
+            assertTrue("the entries wrap: ${rows.map { it.size }}", rows.size >= 2 && rows[1].isNotEmpty())
+            for ((n, row) in rows.withIndex()) {
+                val lefts = row.map { it.left }
+                assertTrue("row ${n + 1} runs from the right: $lefts", lefts.zipWithNext().all { (a, b) -> a > b })
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
     @Test
     fun aLegendThatFitsHasNoChip() {
         val ctx = ctx()
