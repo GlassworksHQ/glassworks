@@ -436,7 +436,7 @@ public class CustomWords internal constructor(
                 // A failed commit has changed the value in memory already: the old record goes back with its model.
                 val restore = prefs.edit()
                 if (beforeJson == null) restore.remove(KEY) else restore.putString(KEY, beforeJson)
-                restore.commit()
+                if (!restore.commit()) VoiceLog.w("Custom wake word: the old record couldn't be saved back either; the engine checks the model by its hash")
                 // The old model back over the new one, which isn't deleted first; with no old one, the new one goes.
                 if (aside != null) putBack(aside, target)
                 else if (!target.delete()) VoiceLog.w("Custom wake word: the new model couldn't be deleted after its record failed to save")
@@ -460,8 +460,10 @@ public class CustomWords internal constructor(
      * ([VoiceEngine]).
      *
      * With nothing aside it only lists the folder. The hashing (up to 8 MB a file) is done outside [lock], so [word],
-     * [add] and [remove] don't wait on it; what it found is acted on under the lock only if the record is still the one
-     * hashed against and the file still there, so a commit or a remove in between wins and the next call sees the rest.
+     * [add] and [remove] don't wait on it. What it found is acted on under the lock only if the record is still the one
+     * hashed against, and only on the files hashed that still exist: only a commit or a remove writes the model or the
+     * record, both under the lock, so with the record unchanged the model's hash still holds. A commit or a remove in
+     * between wins, and the next call sees the rest.
      */
     internal fun recover() {
         val asides = dir.listFiles { f -> f.name.endsWith(".old") }
@@ -522,14 +524,24 @@ public class CustomWords internal constructor(
 
         private val ADDRESS_IN_TEXT = Regex("""[A-Za-z][A-Za-z0-9+.-]*://[^\s'"<>]+""")
 
-        private val SECRET_NAME = Regex("token|key|secret|passw|auth|sig", RegexOption.IGNORE_CASE)
+        /** The words of a query name that make it a secret: `access_token`, `X-Amz-Signature`, `apiKey`. */
+        private val SECRET_WORDS = setOf("token", "key", "apikey", "secret", "password", "passwd", "pwd", "auth", "sig", "signature", "jwt", "credential", "credentials")
+
+        private val CAMEL = Regex("([a-z0-9])([A-Z])")
+
+        /** Whether the query name [raw] names a secret: decoded, split into words at `_`, `-`, `.` and camel case. */
+        private fun namesSecret(raw: String): Boolean {
+            val name = try { java.net.URLDecoder.decode(raw, "UTF-8") } catch (_: IllegalArgumentException) { raw }
+            return name.replace(CAMEL, "\$1 \$2").split(' ', '_', '-', '.')
+                .any { it.lowercase() in SECRET_WORDS }
+        }
 
         /**
          * Whether [url] would hand over a secret: a user name or password (never sent, and it would be shown and stored),
          * or a query that names a token, a key or a password over plain `http://`, which anyone on the network can read.
          */
         internal fun leaksSecret(url: URL): Boolean = !url.userInfo.isNullOrEmpty() ||
-            url.protocol == "http" && url.query.orEmpty().split('&').any { SECRET_NAME.containsMatchIn(it.substringBefore('=')) }
+            url.protocol == "http" && url.query.orEmpty().split('&').any { namesSecret(it.substringBefore('=')) }
 
         /** Whether [url] is an `http://` or `https://` address with a host. */
         internal fun isWeb(url: URL): Boolean = (url.protocol == "http" || url.protocol == "https") && !url.host.isNullOrEmpty()

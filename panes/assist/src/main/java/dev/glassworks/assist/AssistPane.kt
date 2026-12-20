@@ -312,8 +312,12 @@ class AssistPane(
     }
 
     @Synchronized override fun start() {
-        // A custom word's selection whose record is gone (the panel stopped between the two): back to the default (#3217).
-        if (followsCustomWord(prefs.wakeWord) && customWords.word?.model?.id != prefs.wakeWord) prefs.wakeWord = WakeWords.DEFAULT
+        // The panel stopped between the word's record and its selection (#3217): the selection follows the record as
+        // [customWordChanged] would have, to the new phrase's id, or to the default when no word is left.
+        if (followsCustomWord(prefs.wakeWord)) {
+            val now = customWords.word?.model?.id ?: WakeWords.DEFAULT
+            if (now != prefs.wakeWord) prefs.wakeWord = now
+        }
         val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain, customWords = customWords)
         val engine = createInput(cfg, prefs.wakeWord) { id -> prefs.wakeWord = id }
         engine.onError = { msg -> dispatch(VoiceEvent.Error(msg, local = true)) }
