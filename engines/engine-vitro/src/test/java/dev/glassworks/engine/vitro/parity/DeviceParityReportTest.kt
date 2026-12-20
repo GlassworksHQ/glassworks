@@ -558,10 +558,12 @@ class DeviceParityReportTest {
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
                             !outside.under(webBox(p.web)) && !outside.under(p.vitro?.let(::vitroBox))
                     }
-                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
+                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns)
                     val leftOut = pairs.filter { it !in weighed }
                     // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
-                    val rows = if (caseTextRows(id)) ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes) else emptyList()
+                    val rows = if (caseTextRows(id)) {
+                        ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
+                    } else emptyList()
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
@@ -734,14 +736,21 @@ class DeviceParityReportTest {
     private fun masonryOff(dump: JSONObject): Int = dump.optJSONArray("masonry")?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("differs") ?: 0 } } ?: 0
 
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
-    private fun profiles(pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float): List<Pair<String, Pair<Double, Double>>> =
+    private fun profiles(
+        pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float,
+        webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>,
+    ): List<Pair<String, Pair<Double, Double>>> =
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
             if (p.problems.isNotEmpty() || p.web.visible.trim() != v.visible.trim()) return@mapNotNull null
             val wb = p.web.weighBox ?: p.web.box ?: return@mapNotNull null
             val vb = v.weighBox ?: v.box ?: return@mapNotNull null
-            val pw = ParityGates.inkProfile(a, aw, ah, wb, p.web.color) ?: return@mapNotNull null
-            val pv = ParityGates.inkProfile(b, bw, bh, vb, v.color) ?: return@mapNotNull null
+            val pw = ParityGates.inkProfile(a, aw, ah, wb, p.web.color,
+                otherBoxes = ParityGates.neighbourBoxes(p.web, webRuns),
+                minGapPx = p.web.size * density * ParityGates.NEIGHBOUR_GAP_EM) ?: return@mapNotNull null
+            val pv = ParityGates.inkProfile(b, bw, bh, vb, v.color,
+                otherBoxes = ParityGates.neighbourBoxes(v, vitroRuns),
+                minGapPx = v.size * density * ParityGates.NEIGHBOUR_GAP_EM) ?: return@mapNotNull null
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
             if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
             // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).
