@@ -11,8 +11,8 @@ import android.text.StaticLayout
 
 /** API-gated layout flags used when matching `BoringLayout` line extent to `Layout.drawText` (#3003). */
 internal object LayoutExtentCompat {
-    private object Api28 {
-        @TargetApi(28)
+    private object Api33 {
+        @TargetApi(33)
         fun matchFallback(builder: StaticLayout.Builder, line: Layout) {
             builder.setUseLineSpacingFromFallbacks(line.isFallbackLineSpacingEnabled)
         }
@@ -32,7 +32,7 @@ internal object LayoutExtentCompat {
         Build.VERSION.SDK_INT >= 35 && Api35.useBoundsForWidth(line)
 
     fun matchFallbackSpacing(builder: StaticLayout.Builder, line: Layout) {
-        if (Build.VERSION.SDK_INT >= 28) Api28.matchFallback(builder, line)
+        if (Build.VERSION.SDK_INT >= 33) Api33.matchFallback(builder, line)
     }
 
     fun disableBoundsForWidth(builder: StaticLayout.Builder) {
