@@ -11,7 +11,9 @@ import android.graphics.fonts.FontStyle
 import android.os.Build
 import dev.glassworks.engine.vitro.fonts.FontFace
 import dev.glassworks.engine.vitro.fonts.Sfnt
+import dev.glassworks.engine.vitro.fonts.SfntUnicodeRange
 import java.io.File
+import java.nio.ByteBuffer
 
 internal class SubsetFont(val face: FontFace, val file: File, val axes: Sfnt.Axes)
 
@@ -24,19 +26,53 @@ internal fun subsetTypeface(
     size: Float,
 ): Typeface? {
     if (Build.VERSION.SDK_INT < 29) return null
-    val families = faces.map { source ->
+    val rawFiles = HashMap<File, ByteArray>()
+    val restrictedCache = HashMap<Pair<File, List<IntRange>>, ByteBuffer?>()
+    val unchangedKeys = HashSet<Pair<File, List<IntRange>>>()
+    val families = faces.mapNotNull { source ->
         val face = source.face
         val effective = if (source.axes.weight && face.autoWeight) weight.coerceIn(1, 1000)
             else weight.coerceIn(face.weightMin, face.weightMax)
-        val font = Font.Builder(source.file).setWeight(effective)
+        // Restrict cmap in memory so the cached file on disk stays untouched and Android skips extra glyphs.
+        // Malformed or unsupported restricted faces (e.g. ttcf) are dropped rather than loaded unrestricted.
+        val font = if (face.unicodeRanges.isEmpty()) {
+            Font.Builder(source.file)
+        } else {
+            val cacheKey = source.file to face.unicodeRanges
+            when {
+                cacheKey in unchangedKeys -> Font.Builder(source.file)
+                cacheKey in restrictedCache -> Font.Builder(restrictedCache[cacheKey]?.duplicate() ?: return@mapNotNull null)
+                else -> {
+                    val raw = rawFiles.getOrPut(source.file) { source.file.readBytes() }
+                    val bytes = SfntUnicodeRange.restrict(raw, face.unicodeRanges)
+                    when {
+                        bytes == null -> {
+                            restrictedCache[cacheKey] = null
+                            return@mapNotNull null
+                        }
+                        bytes === raw -> {
+                            unchangedKeys += cacheKey
+                            Font.Builder(source.file)
+                        }
+                        else -> {
+                            val buf = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
+                            restrictedCache[cacheKey] = buf
+                            Font.Builder(buf.duplicate())
+                        }
+                    }
+                }
+            }
+        }
+        font.setWeight(effective)
             .setSlant(if (face.italic) FontStyle.FONT_SLANT_ITALIC else FontStyle.FONT_SLANT_UPRIGHT)
         val settings = buildList {
             if (source.axes.weight) add("'wght' $effective")
             if (source.axes.opticalSize) add("'opsz' $size")
         }
         if (settings.isNotEmpty()) font.setFontVariationSettings(settings.joinToString(", "))
-        FontFamily.Builder(font.build()).build()
+        runCatching { FontFamily.Builder(font.build()).build() }.getOrNull()
     }
+    if (families.isEmpty()) return null
     val builder = Typeface.CustomFallbackBuilder(families.first())
     for (family in families.drop(1)) builder.addCustomFallback(family)
     val slant = if (italic) FontStyle.FONT_SLANT_ITALIC else FontStyle.FONT_SLANT_UPRIGHT

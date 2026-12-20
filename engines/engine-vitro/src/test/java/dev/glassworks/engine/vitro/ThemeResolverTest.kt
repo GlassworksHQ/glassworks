@@ -839,7 +839,9 @@ class ThemeResolverTest {
         val t = resolveWith(
             """{"primary-color": "#ff5722", "card-mod-card": "ha-card { opacity: 0.9; }", "card-mod-card-yaml": "opacity: 0.9", "multi": "a;b\nc"}""",
         )
-        val css = t.toCssRootBlock()
+        assertFalse("setProperty rejects the unquoted semicolon", t.toCssRootBlock().contains("--multi:"))
+        // Inherited card styles still go through the serializer's escaping, outside the page theme.
+        val css = t.toCssRootBlock(mapOf("multi" to "a;b\nc"))
         assertTrue(css.startsWith(":root {\n"))
         assertTrue(css.endsWith("}\n"))
         assertTrue(css.contains("  --primary-color: #ff5722;\n"))

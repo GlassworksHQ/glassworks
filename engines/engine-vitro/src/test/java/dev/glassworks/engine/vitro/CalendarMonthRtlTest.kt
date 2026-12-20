@@ -174,19 +174,63 @@ class CalendarMonthRtlTest {
         assertTrue("RTL event bar puts start border+text padding on the right (L=${bar.paddingLeft}, R=${bar.paddingRight})",
             bar.paddingRight > bar.paddingLeft)
         assertTrue("event bar is clipped (shorter than its full text width)", bar.width < bar.paint.measureText(bar.text.toString()))
-        // Verify measured width and placed x match the mirrored fractional edges for Tue-Wed (cols 2..3) at 1.5x.
+        // Verify measured width and placed x match the mirrored fractional edges (FullCalendar anchors to o.start with
+        // inset-inline-start: 0 and computeSpanWidth) for Tue-Wed (cols 2..3) at 1.5x.
         val dp = 1.5f
         val weeks = bar.parent as View
         val wPx = weeks.width
         val lineCss = 1f / dp
         val cell = CalendarCardView.cellCss(wPx, dp, 7)
-        val cw = cell * dp
         val barMargin = 1f
         val barCss = 2 * (cell + 1f) - 1f - 2 * barMargin
-        val expectedLeft = wPx - dp * (lineCss + 3 * (cell + lineCss)) - cw + barMargin * dp
-        val expectedRight = expectedLeft + barCss * dp
+        val ltrLeft = dp * (lineCss + 2 * (cell + lineCss)) + barMargin * dp
+        val barPx = barCss * dp
+        val expectedLeft = wPx - ltrLeft - barPx
+        val expectedRight = expectedLeft + barPx
         assertEquals("placed x matches mirrored fractional edge", expectedLeft.roundToInt(), bar.left)
         assertEquals("measured width matches mirrored fractional edges", expectedRight.roundToInt() - expectedLeft.roundToInt(), bar.width)
+    }
+
+    @Test
+    fun hebrewMultiDayBarsMirrorCompleteBoxAtFractionalDensity() {
+        // CodeRabbit r4991828380: a 449 px grid at 1.5x, testing a 2-day run (cols 0..1) and a 7-day run (cols 0..6).
+        hebrew()
+        val store = EntityStore().apply {
+            putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
+        }
+        val events = JSONArray()
+            .put(JSONObject().put("summary", "TwoDay").put("start", "2026-11-15").put("end", "2026-11-17"))
+            .put(JSONObject().put("summary", "SevenDay").put("start", "2026-11-22").put("end", "2026-11-29"))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", events)); ({}) },
+            now = { 1794499680000L },
+        )
+        val raw = JSONObject("""{"type":"calendar","entities":["calendar.family"]}""")
+        // Card border (2 px at 1.5x) + col side padding (2 * 12 px) = 26 px: 449 + 26 = 475 px yields a 449 px grid.
+        val view = show(CalendarCardView(ctx, CardConfig("calendar", raw)), widthPx = 475, heightPx = 900)
+        val dp = 1.5f
+        val lineCss = 1f / dp
+        val twoDay = all(view).filterIsInstance<TextView>().first { it.text.toString() == "TwoDay" }
+        val sevenDay = all(view).filterIsInstance<TextView>().first { it.text.toString() == "SevenDay" }
+        val gridW = (twoDay.parent as View).width
+        assertEquals(449, gridW)
+        val cell = CalendarCardView.cellCss(gridW, dp, 7)
+        val barMargin = 1f
+        val ltrStart = dp * lineCss + barMargin * dp
+        for ((bar, days) in listOf(twoDay to 2, sevenDay to 7)) {
+            val barPx = (days * (cell + 1f) - 1f - 2 * barMargin) * dp
+            val expectedLeft = gridW - ltrStart - barPx
+            val expectedRight = expectedLeft + barPx
+            assertEquals("$days-day bar left at 449px grid", expectedLeft.roundToInt(), bar.left)
+            assertEquals("$days-day bar width at 449px grid", expectedRight.roundToInt() - expectedLeft.roundToInt(), bar.width)
+        }
+        // FullCalendar anchors RTL bars to o.start (inset-inline-start: 0): 7-day ends at x=0 (not +3), 2-day at x=322 (not 323).
+        assertEquals("7-day RTL bar left edge at 449px grid", 0, sevenDay.left)
+        assertEquals("2-day RTL bar left edge at 449px grid", 322, twoDay.left)
     }
 
     @Test

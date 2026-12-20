@@ -95,6 +95,19 @@ class MarkdownInPlaceTest {
     }
 
     @Test
+    fun updatedInlineCodeDrawsItsBackgroundAtTheNewTextPosition() {
+        val (updated, push) = card()
+        push("Light is `on`.")
+        draw(updated)
+        val original = updated.texts().single()
+        push("Kitchen ceiling light is `off`.")
+        assertSame(original, updated.texts().single())
+        val (fresh, first) = card()
+        first("Kitchen ceiling light is `off`.")
+        assertTrue(draw(fresh).contentEquals(draw(updated)))
+    }
+
+    @Test
     fun aChangedStructureIsBuiltAgain() {
         val (view, push) = card()
         push("# 4:57 AM")

@@ -272,7 +272,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         updateFloating()
         followAnswer(entries)
         if (entries.isEmpty()) {
-            list.addView(extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            list.addView(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
                 text = HaText.ui("ui.components.logbook.entries_not_found")
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

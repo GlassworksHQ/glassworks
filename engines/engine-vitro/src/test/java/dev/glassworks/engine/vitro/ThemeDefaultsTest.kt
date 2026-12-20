@@ -70,20 +70,93 @@ class ThemeDefaultsTest {
         assertEquals(0xFF2244AA.toInt(), theme("""{"ha-color-primary-40": "#2244aa"}""").color("ha-color-on-primary-normal"))
     }
 
+    // Pinned HA frontend, an entities card with the user theme applied to the page (#3093).
     @Test
-    fun aValueThatIsNotAColorTakesHasDefault() {
+    fun aNonColorPrimaryTextValueUsesTheInitialPageColor() {
+        for (dark in listOf(false, true)) {
+            val t = theme("""{"primary-text-color":"banana"}""", dark)
+            assertEquals(0xFF000000.toInt(), t.primaryTextColor)
+            assertEquals(t.primaryTextColor, t.color("primary-text-color"))
+            assertEquals("banana", t.vars["primary-text-color"])
+        }
+    }
+
+    @Test
+    fun aCyclicPrimaryTextValueUsesThePageVariableFallback() {
+        for (dark in listOf(false, true)) {
+            val t = theme("""{"primary-text-color":"var(--loop)", "loop":"var(--primary-text-color)"}""", dark)
+            assertEquals(if (dark) 0xFFE1E1E1.toInt() else 0xFF212121.toInt(), t.primaryTextColor)
+            assertEquals(t.primaryTextColor, t.color("primary-text-color"))
+            assertTrue("primary-text-color" !in t.vars)
+        }
+    }
+
+    @Test
+    fun aValidPrimaryTextValueCanBeANamedCssColorOrAVarFallback() {
+        val t = theme("""{"primary-text-color":"var(--missing, rebeccapurple)"}""")
+        assertEquals(0xFF663399.toInt(), t.primaryTextColor)
+        assertEquals(t.primaryTextColor, t.color("primary-text-color"))
+    }
+
+    @Test
+    fun aColorFunctionOutsideTheParserKeepsTheDarkPageDefault() {
+        for (value in listOf("rgb(50 90 170)", "rgb(225 225 225 / .87)", "hsl(0 0% 88%)", "light-dark(white, black)")) {
+            val t = theme("""{"primary-text-color":"$value"}""", dark = true)
+            assertEquals(value, 0xFFE1E1E1.toInt(), t.primaryTextColor)
+            assertEquals(value, t.primaryTextColor, t.color("primary-text-color"))
+        }
+    }
+
+    @Test
+    fun rejectedPageDeclarationsLeaveTheStockColorInPlace() {
+        for (value in listOf("", "#e1e1e1 !important", "red; blue", "red]", "rgb(1,2,3")) {
+            for (dark in listOf(false, true)) {
+                val t = theme("""{"primary-text-color":"$value"}""", dark)
+                assertEquals(value, haDefault(dark).primaryTextColor, t.primaryTextColor)
+                assertTrue(value, "primary-text-color" !in t.themeDeclared)
+            }
+        }
+    }
+
+    @Test
+    fun aRejectedVariableIsMissingDuringSubstitution() {
+        for (value in listOf("", "#e1e1e1 !important")) {
+            val t = theme("""{"x":"$value","primary-text-color":"var(--x)"}""", dark = true)
+            assertEquals(value, 0xFFE1E1E1.toInt(), t.primaryTextColor)
+            val fallback = theme("""{"x":"$value","primary-text-color":"var(--x, #123456)"}""", dark = true)
+            assertEquals(value, 0xFF123456.toInt(), fallback.primaryTextColor)
+        }
+    }
+
+    @Test
+    fun nestedAndQuotedPunctuationStillBelongsToTheTheme() {
+        for (value in listOf("url(data:image/png;base64,AA)", "'!;]'", "[a;b]", "{a: b !important;}", "red /* ! */")) {
+            assertEquals(value, theme("""{"x":"$value"}""").themeDeclared["x"])
+        }
+    }
+
+    @Test
+    fun cssWideKeywordsTakeThePageFallback() {
+        for (value in listOf("initial", "inherit", "unset")) {
+            for (dark in listOf(false, true)) {
+                val t = theme("""{"primary-text-color":"$value"}""", dark)
+                assertEquals(value, if (dark) 0xFFE1E1E1.toInt() else 0xFF212121.toInt(), t.primaryTextColor)
+            }
+        }
+    }
+
+    @Test
+    fun otherUnparseableThemeColorsKeepTheirDefaults() {
         val t = theme(
-            """{"primary-text-color": "banana", "secondary-text-color": "12px", "disabled-text-color": "nope",
+            """{"secondary-text-color": "12px", "disabled-text-color": "nope",
                |"primary-color": "var(--nowhere)", "card-background-color": "#zzz", "error-color": "banana"}""".trimMargin(),
         )
-        assertEquals(0xFF141414.toInt(), t.primaryTextColor)
         assertEquals(0xFF5E5E5E.toInt(), t.secondaryTextColor)
         assertEquals(0xFFBDBDBD.toInt(), t.disabledTextColor)
         assertEquals(0xFF009AC7.toInt(), t.primaryColor)
         assertEquals(0xFFFFFFFF.toInt(), t.cardBackgroundColor)
         assertEquals(0xFFDB4437.toInt(), t.color("error-color"))
-        val dark = theme("""{"primary-text-color": "banana", "disabled-text-color": "nope"}""", dark = true)
-        assertEquals(0xFFE1E1E1.toInt(), dark.primaryTextColor)
+        val dark = theme("""{"disabled-text-color": "nope"}""", dark = true)
         assertEquals(0xFF6F6F6F.toInt(), dark.disabledTextColor)
     }
 
