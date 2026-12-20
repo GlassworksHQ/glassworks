@@ -31,6 +31,17 @@ const OUT = join(ROOT, 'engines/engine-vitro/src/main/resources/dev/glassworks/e
 
 export const EXPECTED_TEMPLATE_COUNT = 35;
 
+const scanDoubleQuoted = (s, start) => {
+  if (s[start] !== '"') return -1;
+  for (let i = start + 1; i < s.length; i++) {
+    if (s[i] === '\\') { i++; continue; }
+    if (s[i] === '"') return i + 1;
+  }
+  return -1;
+};
+
+const isDelim = (ch) => ch === ',' || ch === '}';
+
 export const moreLinkTemplate = (seg) => {
   const first = seg.match(/[{,]moreLinkText([:(])/);
   if (!first) return undefined;
@@ -38,40 +49,58 @@ export const moreLinkTemplate = (seg) => {
     throw new Error(`moreLinkText isn't a plain string or simple arrow template in ${seg.slice(0, 60)}…`);
   }
   const rest = seg.slice(first.index + first[0].length);
-  if (/^"(?:\\.|[^"\\])*"(?=[,}])/.test(rest)) return undefined;
-  const m = rest.match(/^([a-zA-Z_$][\w$]*)=>(?:(`(?:\\.|[^`\\])*`)(?=[,}])|((?:"(?:\\.|[^"\\])*"|[^",}])+)(?=[,}]))/);
-  if (!m) {
+  if (rest[0] === '"') {
+    const end = scanDoubleQuoted(rest, 0);
+    if (end !== -1 && isDelim(rest[end])) return undefined;
     throw new Error(`moreLinkText isn't a plain string or simple arrow template in ${seg.slice(0, 60)}…`);
   }
-  const [, param, rawTmpl, expr] = m;
+  const arrow = rest.match(/^([a-zA-Z_$][\w$]*)=>/);
+  if (!arrow) {
+    throw new Error(`moreLinkText isn't a plain string or simple arrow template in ${seg.slice(0, 60)}…`);
+  }
+  const param = arrow[1];
+  const body = rest.slice(arrow[0].length);
   // Template literal: e=>`+${e}개 더보기` (must end right at `,` or `}`, no escapes, single `${param}`).
-  if (rawTmpl !== undefined) {
-    const inner = rawTmpl.slice(1, -1);
-    if (inner.includes('\\')) throw new Error(`unexpected backslash escape in template ${rawTmpl}`);
+  if (body[0] === '`') {
+    const end = body.indexOf('`', 1);
+    if (end === -1 || !isDelim(body[end + 1])) {
+      throw new Error(`unexpected template expression in ${seg.slice(0, 60)}…`);
+    }
+    const inner = body.slice(1, end);
+    if (inner.includes('\\')) throw new Error(`unexpected backslash escape in template \`${inner}\``);
     const out = inner.replace(`\${${param}}`, '{n}');
-    if (out === inner || out.includes('${')) throw new Error(`unexpected template ${rawTmpl}`);
+    if (out === inner || out.includes('${')) throw new Error(`unexpected template \`${inner}\``);
     return out;
   }
-  if (expr.includes('`')) throw new Error(`unexpected template expression ${expr}`);
-  // String concatenation: e=>"+ weitere "+e or e=>"+"+e+" بیشتر" (tokenize so '+' inside quotes is kept).
+  // String concatenation: e=>"+ weitere "+e or e=>"+"+e+" بیشتر" (scan quotes so '+' and ',' inside strings are kept).
   const parts = [];
   let cursor = 0;
   let seenParam = false;
-  const tok = /\s*(?:"((?:\\.|[^"\\])*)"|([a-zA-Z_$][\w$]*))\s*/y;
-  while (cursor < expr.length) {
-    tok.lastIndex = cursor;
-    const t = tok.exec(expr);
-    if (!t) throw new Error(`unexpected moreLinkText token at ${expr.slice(cursor)} in ${expr}`);
-    if (t[1] !== undefined) parts.push(JSON.parse(`"${t[1]}"`));
-    else if (t[2] === param) { seenParam = true; parts.push('{n}'); }
-    else throw new Error(`unexpected identifier ${t[2]} in ${expr}`);
-    cursor = tok.lastIndex;
-    if (cursor < expr.length) {
-      if (expr[cursor] !== '+') throw new Error(`expected '+' at ${expr.slice(cursor)} in ${expr}`);
-      cursor++;
+  const ident = /[a-zA-Z_$][\w$]*/y;
+  const skipWs = () => { while (cursor < body.length && (body[cursor] === ' ' || body[cursor] === '\t' || body[cursor] === '\n' || body[cursor] === '\r')) cursor++; };
+  while (true) {
+    skipWs();
+    if (cursor >= body.length) throw new Error(`unterminated moreLinkText expression in ${seg.slice(0, 60)}…`);
+    if (body[cursor] === '"') {
+      const end = scanDoubleQuoted(body, cursor);
+      if (end === -1) throw new Error(`unterminated string in ${seg.slice(0, 60)}…`);
+      parts.push(JSON.parse(body.slice(cursor, end)));
+      cursor = end;
+    } else {
+      ident.lastIndex = cursor;
+      const t = ident.exec(body);
+      if (!t) throw new Error(`unexpected moreLinkText token at ${body.slice(cursor, cursor + 20)} in ${seg.slice(0, 60)}…`);
+      if (t[0] !== param) throw new Error(`unexpected identifier ${t[0]} in ${seg.slice(0, 60)}…`);
+      seenParam = true;
+      parts.push('{n}');
+      cursor = ident.lastIndex;
     }
+    skipWs();
+    if (body[cursor] === '+') { cursor++; continue; }
+    if (isDelim(body[cursor])) break;
+    throw new Error(`expected '+', ',' or '}' at ${body.slice(cursor, cursor + 20)} in ${seg.slice(0, 60)}…`);
   }
-  if (!seenParam) throw new Error(`missing count param ${param} in ${expr}`);
+  if (!seenParam) throw new Error(`missing count param ${param} in ${seg.slice(0, 60)}…`);
   return parts.join('');
 };
 
