@@ -307,7 +307,20 @@ export async function pageProbe(opts, topLevelViewCards) {
       const ns = getComputedStyle(n);
       return ns.display !== 'none' && ns.visibility !== 'hidden';
     });
-    if (!defaultLight.length) return false;
+    if (!defaultLight.length) {
+      // HA maps perform-action to hui-call-service-row, a HuiButtonRow. Without action_name it renders
+      // ui.card.service.run. If that translation arrives late, setting the row's plain hass property
+      // doesn't schedule a Lit render. The light DOM stays empty even after localization settles (#3268).
+      const row = e.getRootNode?.().host;
+      if ((row?.localName !== 'hui-call-service-row' && row?.localName !== 'hui-button-row')
+        || !row._config || row._config.action_name || [...e.childNodes].some((n) => n.nodeType === 1)) return false;
+      if (!opts?.freeze && !row.isUpdatePending && !e.__gwRunLabelRefresh && row.hass?.localize?.('ui.card.service.run')) {
+        e.__gwRunLabelRefresh = true;
+        row.requestUpdate();
+      }
+      return true;
+    }
+    if (!opts?.freeze && e.__gwRunLabelRefresh) delete e.__gwRunLabelRefresh;
     if (e.hasUpdated === false) return true;
     const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
     if (rect && (rect.width <= 0 || rect.height <= 0)) return true;
