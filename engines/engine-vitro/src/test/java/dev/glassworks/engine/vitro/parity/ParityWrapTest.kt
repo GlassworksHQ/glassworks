@@ -17,6 +17,7 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -693,6 +694,82 @@ class ParityWrapTest {
         // A box that doesn't clip to its padding shows the third line.
         box.clipToPadding = false
         assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+    }
+
+    @Test
+    fun aLineATextViewsOwnPaddingHidesDoesntShow() {
+        // #3172: TextView.onDraw clips its text to its padded box, though nothing above it clips: the view is its three
+        // lines tall, a line of it bottom padding, so the third line is drawn in the padding, and cut there.
+        val whole = wholeBreaks(SENSOR, 190)
+        val outer = FrameLayout(slot.context).apply { clipChildren = false }
+        val (tv, box) = threeLinesInATwoLineBox(outer)
+        box.layoutParams = FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 }
+        val three = tv.layout.getLineBottom(2)
+        val line = three - tv.layout.getLineBottom(1)
+        tv.setPadding(0, 0, 0, line)
+        tv.layoutParams = FrameLayout.LayoutParams(190, three)
+        layout()
+        assertEquals("the setup: still three lines", 3, tv.lineCount)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        // With no padding the view draws all three.
+        tv.setPadding(0, 0, 0, 0)
+        layout()
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+    }
+
+    @Test
+    fun aMaxLinesTextItsOwnBoxHoldsShowsEveryLine() {
+        // #3186 review: a TextView of at most two lines, not ellipsized, keeps all three in its layout; made as tall as
+        // that layout, it draws the third. Its extended padding (the box's room below two lines) isn't clipped: TextView
+        // is scrolled to its end, as far as its text space, the box less its compound padding, lets it scroll.
+        val whole = wholeBreaks(SENSOR, 190)
+        val outer = FrameLayout(slot.context).apply { clipChildren = false }
+        val (tv, box) = threeLinesInATwoLineBox(outer)
+        box.layoutParams = FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 }
+        tv.maxLines = 2
+        val three = tv.layout.height
+        tv.layoutParams = FrameLayout.LayoutParams(190, three)
+        layout()
+        assertEquals("the setup: three lines laid out", 3, tv.layout.lineCount)
+        assertTrue("the setup: room below two lines", tv.extendedPaddingBottom > tv.compoundPaddingBottom)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+    }
+
+    @Test
+    fun aScaledTextIsCutWhereItsDrawn() {
+        // #3172: the box is two lines tall and its parent clips it there; the text, scaled to half its height from its
+        // top, draws its three lines in a line and a half of it, so all three show.
+        val whole = wholeBreaks(SENSOR, 190)
+        val outer = FrameLayout(slot.context)
+        val (tv, _) = threeLinesInATwoLineBox(outer)
+        tv.pivotX = 0f
+        tv.pivotY = 0f
+        tv.scaleY = 0.5f
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+        // Unscaled, the box hides the third line.
+        tv.scaleY = 1f
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+    }
+
+    @Test
+    fun aTextRotatedOffTheAxesFailsLoudly() {
+        // #3186 (Codacy): a clip rotated by other than a quarter turn isn't a box on the screen, and its bounding box
+        // would count text it hides as shown. The host refuses to judge it instead. A half turn is a box, and judged.
+        val whole = wholeBreaks(SENSOR, 190)
+        val (tv, _) = threeLinesInATwoLineBox(FrameLayout(slot.context))
+        val h = height(tv, 3)
+        tv.rotation = 45f
+        val e = assertThrows(IllegalStateException::class.java) { measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight)) }
+        assertTrue(e.message, "rotated clip not modelled" in e.message.orEmpty())
+        tv.rotation = 0f
+        tv.rotationX = 10f
+        assertThrows(IllegalStateException::class.java) { measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight)) }
+        tv.rotationX = 0f
+        tv.rotation = 180f
+        measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))
     }
 
     /** Where Vitro's layout of [tv] cuts line [line] with an ellipsis, an offset into its own text; null where it doesn't. */

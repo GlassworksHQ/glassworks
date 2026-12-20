@@ -294,7 +294,8 @@ export function captureGroups({ cases, allFrames, revisionOf, args }) {
     if (!groups.has(revision)) groups.set(revision, []);
     groups.get(revision).push(c);
   }
-  return groups;
+  // Launch the newest revision first. Its Hebrew and Thai font checks must pass before an older group writes files.
+  return new Map([...groups].sort(([a], [b]) => b - a));
 }
 
 /**

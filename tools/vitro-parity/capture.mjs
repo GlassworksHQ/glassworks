@@ -1249,7 +1249,7 @@ async function capture() {
   for (const [captureEnv, members] of groups) {
     const browser = await launchForCapture(captureEnv);
     try {
-      await checkCaptureEnv(browser);
+      await checkCaptureEnv(browser, captureEnv);
       for (const frame of frames) await captureFrame(browser, captureEnv, members, frame);
     } finally {
       await browser.close();
