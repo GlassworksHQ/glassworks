@@ -108,6 +108,21 @@ class MarkdownInPlaceTest {
     }
 
     @Test
+    fun updatedTextDoesNotKeepAnOldDirectionMarkOrSpokenLabel() {
+        val (updated, push) = card()
+        push("מטבח")
+        val original = updated.texts().single()
+        assertEquals("מטבח", original.contentDescription)
+        push("סלון")
+        assertSame(original, updated.texts().single())
+        assertEquals("סלון", original.contentDescription)
+        push("Kitchen")
+        assertSame(original, updated.texts().single())
+        assertEquals("Kitchen", original.text.toString())
+        org.junit.Assert.assertNull(original.contentDescription)
+    }
+
+    @Test
     fun aChangedStructureIsBuiltAgain() {
         val (view, push) = card()
         push("# 4:57 AM")

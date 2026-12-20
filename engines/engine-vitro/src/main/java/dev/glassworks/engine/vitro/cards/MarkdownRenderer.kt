@@ -52,6 +52,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** CSS color and opacity helpers shared by the Markdown engine and other cards. */
 object MarkdownInline {
@@ -702,7 +703,7 @@ class MdTableView(
 
     private val ncol = rows.maxOfOrNull { r -> r.sumOf { it.colspan } } ?: 0
     private var colX = IntArray(0)
-    private var colEnd = IntArray(0)
+    private var rightEdge = 0
     private var rowY = IntArray(0)
     private var rowH = IntArray(0)
     private val borderPaint = Paint().apply {
@@ -906,12 +907,13 @@ class MdTableView(
         if (fromMins) tableW = max(tableW, widths.sum() + spacing)
         val xs = FloatArray(ncol)
         colX = IntArray(ncol)
-        colEnd = IntArray(ncol)
+        val rtl = pageRtl(this)
+        val rightColumn = if (rtl) 0 else ncol - 1
         var x = sH
         for (c in 0 until ncol) {
-            xs[c] = x
-            colX[c] = x.roundToInt()
-            colEnd[c] = (x + widths[c]).roundToInt()
+            xs[c] = if (rtl) tableW - x - widths[c] else x
+            colX[c] = xs[c].roundToInt()
+            if (c == rightColumn) rightEdge = (xs[c] + widths[c]).roundToInt()
             x += widths[c] + sH
         }
 
@@ -924,8 +926,9 @@ class MdTableView(
             for (cell in r) {
                 if (c < ncol) {
                     val last = (c + cell.colspan - 1).coerceAtMost(ncol - 1)
-                    val left = xs[c]
-                    val right = xs[last] + widths[last]
+                    val left = xs[if (rtl) last else c]
+                    val end = if (rtl) c else last
+                    val right = xs[end] + widths[end]
                     val pad = padding(cell)
                     val boxLeft = left.roundToInt()
                     val contentLeft = (left + pad[0]).roundToInt()
@@ -1070,7 +1073,7 @@ class MdTableView(
         val h = height.toFloat()
         val bw = collapseWidth.toFloat()
         for (c in 0 until ncol) canvas.drawRect(colX[c] - bw, 0f, colX[c].toFloat(), h, borderPaint)
-        if (ncol > 0) canvas.drawRect(colEnd[ncol - 1].toFloat(), 0f, w, h, borderPaint)
+        if (ncol > 0) canvas.drawRect(rightEdge.toFloat(), 0f, w, h, borderPaint)
         for (ri in rowY.indices) canvas.drawRect(0f, rowY[ri] - bw, w, rowY[ri].toFloat(), borderPaint)
         if (rowY.isNotEmpty()) canvas.drawRect(0f, (rowY.last() + rowH.last()).toFloat(), w, h, borderPaint)
     }
@@ -1105,9 +1108,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      */
     fun render(markdown: String, into: LinearLayout, parentStyle: MdStyle = defaultRootStyle(), sheet: MdSheet = MdSheet.EMPTY, breaks: Boolean = true) {
         val root = MdHtml.fromMarkdown(markdown, breaks)
-        MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars)
+        val rtl = pageRtl(into)
+        MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars, rtl)
         val prev = last
-        if (prev != null && prev.into === into && prev.sheet === sheet && into.childCount > 0 &&
+        if (prev != null && prev.into === into && prev.rtl == rtl && prev.sheet === sheet && into.childCount > 0 &&
             MdTreeCompare.sameStyle(prev.parentStyle, parentStyle) && updateInPlace(prev, root)
         ) {
             prev.root = root
@@ -1127,14 +1131,14 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         } finally {
             recording = null
         }
-        last = Rendered(into, sheet, parentStyle, root, runs)
+        last = Rendered(into, sheet, parentStyle, root, runs, rtl)
     }
 
     /** One inline run as built: its nodes and block (as child-index paths from the root) and the view it made. */
     private class RunRecord(val paths: List<IntArray>, val blockPath: IntArray, val view: View?)
 
     /** The last full render: what [updateInPlace] compares the next one with. */
-    private class Rendered(val into: LinearLayout, val sheet: MdSheet, var parentStyle: MdStyle, var root: MdNode, val runs: List<RunRecord>)
+    private class Rendered(val into: LinearLayout, val sheet: MdSheet, var parentStyle: MdStyle, var root: MdNode, val runs: List<RunRecord>, val rtl: Boolean)
 
     private var last: Rendered? = null
     private var recording: MutableList<RunRecord>? = null
@@ -1147,7 +1151,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      */
     private fun updateInPlace(prev: Rendered, root: MdNode): Boolean {
         if (!MdTreeCompare.sameExceptText(prev.root, root)) return false
-        val updates = ArrayList<Pair<TextView, CharSequence>>()
+        val updates = ArrayList<Pair<TextView, TextView>>()
         for (rec in prev.runs) {
             val oldNodes = rec.paths.map { MdTreeCompare.nodeAt(prev.root, it) ?: return false }
             val newNodes = rec.paths.map { MdTreeCompare.nodeAt(root, it) ?: return false }
@@ -1160,9 +1164,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             // A list item's marker box ([listItem]) stays on the new text's first line.
             fun span(t: CharSequence) = (t as? Spanned)?.getSpans(0, t.length, CssLineBoxSpan::class.java)?.firstOrNull()
             span(old.text)?.firstLine?.let { marker -> span(fresh.text)?.firstLine = marker }
-            updates += old to fresh.text
+            updates += old to fresh
         }
-        for ((view, text) in updates) view.text = text
+        for ((view, fresh) in updates) {
+            view.contentDescription = fresh.contentDescription
+            view.text = fresh.text
+        }
         return true
     }
 
@@ -1209,10 +1216,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
                 lp.gravity = when {
                     b.left.isNaN() && b.right.isNaN() -> Gravity.CENTER_HORIZONTAL
-                    b.left.isNaN() -> Gravity.END
+                    b.left.isNaN() -> Gravity.RIGHT
+                    b.right.isNaN() -> Gravity.LEFT
                     parentAlign == "center" -> Gravity.CENTER_HORIZONTAL
-                    parentAlign == "right" || parentAlign == "end" -> Gravity.END
-                    else -> Gravity.START
+                    parentAlign == "left" -> Gravity.LEFT
+                    parentAlign == "right" -> Gravity.RIGHT
+                    else -> if (pageRtl(box) != (parentAlign == "end")) Gravity.RIGHT else Gravity.LEFT
                 }
             }
             box.addView(b.view, lp)
@@ -1331,19 +1340,18 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
             val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp)
-            frame.addView(symbol, FrameLayout.LayoutParams(symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = -symbol.boxWidth })
+            frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT)
             // The marker's inline box sits on the item's first line, which it can make taller.
             firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
         }
         if (marker != null) {
             val tv = textView(s, selfClips = false, cuts = false)
             val text = SpannableStringBuilder(marker)
+            tv.markdownParagraphs(text, emptyList(), "end")
+            text.setSpan(CssLineBoxSpan(emptyList(), lineBox(s, 0, 0), cumulative = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             tv.text = text
-            tv.gravity = Gravity.END
             val w = (s.fontSize * 2.5f * dp).roundToInt()
-            frame.addView(tv, FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = -w - (s.fontSize * 0.4f * dp).roundToInt()
-            })
+            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, (s.fontSize * 0.4f * dp).roundToInt())
         }
         box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -1832,8 +1840,8 @@ class MdListSymbol(
     override fun onDraw(canvas: Canvas) {
         // The content and this view share the list item's frame; the marker's glyph starts `advance` before it.
         val baseline = (baselineIn(content) ?: return) + content.top - top
-        val origin = width - advance
         val unit = textSizePx / UNITS_PER_EM
+        val origin = if (pageRtl(this)) SPACE_ADVANCE * unit else width - advance
         fun box(l: Float, b: Float, r: Float, t: Float) = oval.set(origin + l * unit, baseline - t * unit, origin + r * unit, baseline - b * unit)
         paint.color = color
         paint.style = Paint.Style.FILL

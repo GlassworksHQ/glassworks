@@ -13,11 +13,14 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.RelativeSizeSpan
+import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MdListSymbol
 import dev.glassworks.engine.vitro.cards.MdSizeSpan
+import dev.glassworks.engine.vitro.cards.MdTableView
 import dev.glassworks.engine.vitro.cards.ownFontLineHeight
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -89,7 +92,7 @@ class PaddedArabicTest {
         assertEquals(label("Kitchen", 1.8f).metrics(), tall.metrics())
     }
 
-    private fun markdownLines(width: Int, content: String? = null): List<TextView> {
+    private fun markdownCard(width: Int, content: String?): MarkdownCardView {
         val file = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/corpus/markdown-inter-arabic-unit.json")
         val json = JSONObject(file.readText()).getJSONObject("card")
         if (content != null) json.put("content", content)
@@ -98,7 +101,69 @@ class PaddedArabicTest {
         card.applyCardMod(config)
         card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
-        return ParityViews.textViews(card).filter { it.text.endsWith("°C") }.toList()
+        return card
+    }
+
+    private fun markdownLines(width: Int, content: String? = null) =
+        ParityViews.textViews(markdownCard(width, content)).filter { it.text.endsWith("°C") }
+
+    private fun onBothPages(check: (MarkdownCardView, Boolean, String) -> Unit) {
+        val original = HaLocale.current
+        try {
+            for (rtl in listOf(false, true)) {
+                HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+                val word = if (rtl) "Kitchen" else "מטבח"
+                val content = listOf("# $word", "- $word", "1. $word", "> $word", "<pre>$word</pre>",
+                    "| $word | $word |\n| --- | --- |\n| $word | $word |").joinToString("\n\n")
+                check(markdownCard(750, content), rtl, word)
+            }
+        } finally {
+            HaLocale.set(original, notify = false)
+        }
+    }
+
+    @Test fun headingsListsQuotesPreAndTableCellsStartAtThePageEdge() = onBothPages { card, rtl, word ->
+        val blocks = ParityViews.textViews(card).filter { word in it.text }
+        assertEquals(9, blocks.size)
+        for (view in blocks) {
+            val layout = view.layout
+            assertEquals(if (rtl) Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT, layout.getParagraphDirection(0))
+            if (rtl) assertEquals(layout.width.toFloat(), layout.getLineRight(0), 1f)
+            else assertEquals(0f, layout.getLineLeft(0), 1f)
+        }
+    }
+
+    @Test fun talkBackReadsTheOriginalWordsWithoutDirectionMarks() = onBothPages { card, _, word ->
+        val title = ParityViews.textViews(card).first()
+        assertEquals(word, title.contentDescription?.toString())
+    }
+
+    @Test fun listMarkersHangInTheIndentBesideTheirText() = onBothPages { card, rtl, word ->
+        val views = ParityViews.textViews(card)
+        val bullet = ParityViews.all(card).filterIsInstance<MdListSymbol>().single()
+        val number = views.single { "1." in it.text }
+        val labels = views.filter { word in it.text }
+        fun left(v: View) = ParityViews.offsetIn(card, v).first
+        for ((marker, label) in listOf(bullet to labels[1], number to labels[2])) {
+            val edge = left(label) + if (rtl) label.width else 0
+            val heading = left(labels.first()) + if (rtl) labels.first().width else 0
+            assertEquals(if (rtl) 60f else -60f, heading - edge, 1f)
+            val gap = if (rtl) left(marker) - edge else edge - left(marker) - marker.width
+            assertTrue("marker gap $gap, rtl=$rtl", gap in 0f..12f)
+        }
+        assertEquals(if (rtl) Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT, number.layout.getParagraphDirection(0))
+        fun baseline(v: TextView) = ParityViews.offsetIn(card, v).second + v.baseline
+        assertEquals(baseline(labels[2]), baseline(number), 1f)
+        if (rtl) assertEquals(0f, number.layout.getLineLeft(0), 1f)
+        else assertEquals(number.width.toFloat(), number.layout.getLineRight(0), 1f)
+    }
+
+    @Test fun theFirstTableColumnAndTheTableStartOnThePageSide() = onBothPages { card, rtl, _ ->
+        val table = ParityViews.all(card).filterIsInstance<MdTableView>().single()
+        assertEquals(rtl, table.getChildAt(0).left > table.getChildAt(1).left)
+        assertEquals(rtl, table.getChildAt(2).left > table.getChildAt(3).left)
+        val parent = table.parent as View
+        assertEquals(0, if (rtl) parent.width - table.right else table.left)
     }
 
     @Test fun markdownUsesThePageDirectionEvenWhenTheFirstStrongLetterIsArabic() {

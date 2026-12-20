@@ -1,0 +1,19 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): Markdown list markers hang beside the first word and table columns start on the right (#3188)",
+ "frames": ["s1"],
+ "card": {
+  "type": "markdown",
+  "content": "- Kitchen\n- סלון\n\n1. Bedroom\n2. חדר\n\n| Room | מצב |\n| --- | --- |\n| Office | דולק |"
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {},
+  "entities": []
+ }
+}

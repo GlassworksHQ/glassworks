@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import android.text.method.TransformationMethod
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.directionMark
@@ -43,6 +44,7 @@ internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: Lis
         val end = TextUtils.indexOf(text, '\n', start).let { if (it < 0) text.length else it }
         val mark = if (end > start) directionMark(this, rtl, text, start, end) else null
         if (mark != null) {
+            if (contentDescription == null) contentDescription = text.toString()
             text.insert(start, mark.toString())
             // Android moves the spans. CSS line boxes keep their own offsets, including those
             // shared with images that may learn their natural size after layout.
@@ -53,6 +55,15 @@ internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: Lis
         }
         start = end + if (mark == null) 1 else 2
     }
+}
+
+/** Hang the outside marker in the list's inline-start padding, beyond its item's text box. */
+internal fun FrameLayout.addMarkdownMarker(marker: View, width: Int, height: Int, gap: Int = 0) {
+    val rtl = pageRtl(this)
+    val side = if (rtl) Gravity.RIGHT else Gravity.LEFT
+    addView(marker, FrameLayout.LayoutParams(width, height, side).apply {
+        if (rtl) rightMargin = -width - gap else leftMargin = -width - gap
+    })
 }
 
 /**
