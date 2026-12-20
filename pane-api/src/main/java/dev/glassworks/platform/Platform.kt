@@ -31,6 +31,7 @@ import android.os.Process
 import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
+import android.text.StaticLayout
 import android.view.View
 import android.view.Window
 import android.view.WindowInsets
@@ -151,8 +152,12 @@ open class PlatformApi(
      */
     val hasHardwareShapeShadows: Boolean get() = apiLevel >= 28
 
-    /** `TextView.setFallbackLineSpacing` exists, so text can keep CSS line boxes exact (Android 9). */
+    /** TextView and StaticLayout can account for fallback fonts when spacing lines (Android 9). */
     val hasFallbackLineSpacing: Boolean get() = apiLevel >= 28
+
+    /** Match TextView's fallback spacing. Earlier releases use the builder's original line metrics. */
+    fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
+        if (hasFallbackLineSpacing) Api28.withFallbackSpacing(builder) else builder
 
     /**
      * A TextView lays out even its "boring" one-line text with fallback fonts' line heights (`BoringLayout.isBoring`
@@ -530,6 +535,9 @@ open class PlatformApi(
     // Their arguments and results are types Android 10 has.
 
     private object Api28 {
+        fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
+            if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true) else builder
+
         fun cutout(insets: WindowInsets): IntArray? {
             if (Build.VERSION.SDK_INT < 28) return null
             val c = insets.displayCutout ?: return null

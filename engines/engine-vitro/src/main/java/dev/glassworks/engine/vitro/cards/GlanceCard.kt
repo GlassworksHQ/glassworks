@@ -80,10 +80,6 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         if (header != null) {
             val line = GeckoSnap.au(header.textSize * TITLE_LINE_HEIGHT, ctx.dp)
             titleBaselineAu = GeckoSnap.baselineInLine(header.paint, line, ctx.dp)
-            // GeckoView draws Arabic in Android's elegant Noto Naskh Arabic, whose glyphs sit lower on the baseline
-            // than the compact "UI" face a TextView picks: an Arabic title drew 6 device px high (#3096). Latin and
-            // Hebrew have one face each, and the line's metrics (Roboto's) don't change.
-            header.isElegantTextHeight = true
             root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
             titleBaselineAu = 0

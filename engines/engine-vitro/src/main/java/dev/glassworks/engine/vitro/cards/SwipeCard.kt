@@ -25,6 +25,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.runGuarded
@@ -74,6 +75,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(14f))
         textAlign = Paint.Align.CENTER
     }
+    private val counterCenter = textPaint.primaryMetrics().let { (it.ascent + it.descent) / 2f }
     private val autoplay = guardedRunnable("tick") { goTo(if (loop || index < pages() - 1) index + 1 else 0, true); scheduleAutoplay() }
     private val reset = guardedRunnable("tick") { goTo(clampIndex(initial), true) }
 
@@ -277,7 +279,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             }
             "fraction" -> {
                 // `1 / 3`, 14 px, on a 16 px line 10 px from the bottom.
-                val baseline = height - 10f * ctx.dp - 16f * ctx.dp / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+                val baseline = height - 10f * ctx.dp - 16f * ctx.dp / 2f - counterCenter
                 canvas.drawText("${index + 1} / $count", width / 2f, baseline, textPaint)
             }
         }
