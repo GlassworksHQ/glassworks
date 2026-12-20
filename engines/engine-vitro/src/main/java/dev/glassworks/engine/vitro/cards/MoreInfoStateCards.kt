@@ -20,6 +20,8 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -30,6 +32,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * The state row of HA's default More Info view (`ha-more-info-info`'s `state-card-content`, frontend 20261125.1) for
@@ -350,8 +353,10 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val h = b - t
             val bt = (h - badge.measuredHeight) / 2
-            badge.layout(0, bt, badge.measuredWidth, bt + badge.measuredHeight)
-            val mx = (r - l) - menu.measuredWidth
+            val rtl = pageRtl(this)
+            val bx = inlineLeft(rtl, r - l, 0, badge.measuredWidth)
+            badge.layout(bx, bt, bx + badge.measuredWidth, bt + badge.measuredHeight)
+            val mx = if (rtl) 0 else r - l - menu.measuredWidth
             menu.layout(mx, 0, mx + menu.measuredWidth, menu.measuredHeight)
         }
     }
@@ -368,7 +373,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         private val value = cssText(ctx, 14f, theme.primaryTextColor).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER_VERTICAL
+            // .select-anchor sets text-align: left even when the option inherits RTL direction.
+            gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+            if (this is GeckoCutText) pageParagraph = true
             setCssLetterSpacing(0.25f / 14f)
         }
         private val arrow = MdiIconView(ctx.context)
@@ -386,6 +393,11 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             applyHaRipple(this, 12f * ctx.dp, theme.dark)
             VitroAccess.role(this, A11yRole.BUTTON)
             setOnGuardedClick { open() }
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
         }
 
         fun bind(s: EntityState?) {
