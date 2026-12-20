@@ -47,6 +47,9 @@ object HaIntl {
         /** `Intl.Locale(...).weekInfo.firstDay % 7`: 0 is Sunday. */
         val firstDay: Int
 
+        /** The locale's calendar system (`"gregory"`, `"persian"`, `"buddhist"`). */
+        val calendar: String get() = "gregory"
+
         /**
          * `Intl.NumberFormat(locale, {minimumFractionDigits, maximumFractionDigits, useGrouping}).format(value)`,
          * rounding half away from zero (`halfExpand`). [negative] carries a negative zero's sign ("-0").

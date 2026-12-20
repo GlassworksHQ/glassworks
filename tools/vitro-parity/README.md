@@ -95,7 +95,7 @@ A fixture uses HA's own shapes, so a new case is mostly copied from another:
 | `todo`, `forecast`, `calendar` | Entity id → items; → `{daily: [...]}`; → events (`summary`, `start`, `end`) |
 | `logbook` | Entries as HA's `logbook/event_stream` sends them, with `when` as a time |
 | `release_notes` | Entity id → an update entity's release notes in Markdown, as `update/release_notes` answers |
-| `user_data` | The signed-in user's frontend profile, by key: `{"language": {"language": "de", "number_format": "decimal_comma", "time_format": "24"}}` (HA's `frontend/get_user_data`, which the page subscribes to). The fake answers translations in that language, with English for every key it lacks, as HA core does (German, French, Hebrew and Russian are in `hacore-<version>.json`: `LANGUAGES` in `hacore.py`). The reference records the profile as `locale`, and Vitro draws the case with it. Without it the user has no profile: English and HA's defaults |
+| `user_data` | The signed-in user's frontend profile, by key: `{"language": {"language": "de", "number_format": "decimal_comma", "time_format": "24"}}` (HA's `frontend/get_user_data`, which the page subscribes to). The fake answers translations in that language, with English for every key it lacks, as HA core does (German, French, Hebrew, Persian and Russian are in `hacore-<version>.json`: `LANGUAGES` in `hacore.py`). The reference records the profile as `locale`, and Vitro draws the case with it. Without it the user has no profile: English and HA's defaults |
 | `admin` | `false` signs the page in as a user who isn't an administrator (the same user, `is_admin` off), for what HA shows such a user: its error and warning cards' icon alone. The reference records it as `user`, and Vitro draws the case for the same user. Without it the user is the home's owner and an administrator |
 | `templates` | Not needed: the fake renders templates itself |
 
@@ -645,6 +645,8 @@ An island that shows one flat fill inside after its 40 s wait counts as never dr
 | Chrome color (`chrome-color`) | Δ 0.05 YIQ | Mean interior RGB colour distance (YIQ, inset 1 px) on colour-checked chrome regions such as a bottom-sheet drag handle, where a 40×4 px bar is too thin for the 16×16 whole-image tile |
 
 A card in an island (a `WebIslandCardView`) is drawn by its own web page inside Vitro, so its texts aren't Vitro's views: its text gates are skipped and the report says so.
+
+For stroke weight, each of the two outer ink columns contributes its strongest pixel’s coverage to the width. A faint tip can cross the cutoff in one rendering and add a whole column to a short run’s bounds. Counting that fraction keeps the weight measurement stable. The width gate still uses the full pixel bounds.
 
 Weight and width are read in the same box on both sides. A run's box is Gecko's range rect, the font's ascent and descent around the baseline. A one-line run whose `line-height` is at most 0.9 of that (a clock's digits and seconds, the calendar's "+N") is weighed in its line box instead, about the same middle: the web probe cuts its box so, and Vitro's dump gives such a run a `weighBox` (`RunBox`), while its `box` keeps the whole glyphs for the ink and shape gates to leave out. A view placed by its baseline on a CSS line it doesn't lay out itself says how tall that line is (`CssLineHeight`).
 
