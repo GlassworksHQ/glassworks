@@ -412,6 +412,11 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
 
 ### Not in the APK
 
+- Vitro’s reference capture downloads **Noto Sans Thai** 1.04 Regular and Bold from
+  [Android 10](https://android.googlesource.com/platform/external/noto-fonts/+/refs/tags/android-10.0.0_r47/other/).
+  Copyright 2011 Google Inc. All Rights Reserved. SIL Open Font License 1.1 (`LICENSES/OFL-1.1.txt`).
+  The capture uses both files unmodified.
+
 - JUnit 4.13.2 (EPL-1.0) and org.json 20250517 (Public Domain) are used only by the unit tests.
 - Bouncy Castle `bcpkix-jdk18on` 1.80 (Bouncy Castle Licence, MIT-style) makes made-up certificates in
   `HttpsTrustTest`, a unit test only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
