@@ -176,7 +176,7 @@ internal class ClippedNameText(context: Context, private val density: Float) : G
 
     private fun bareCut(): GeckoBareCut? {
         val box = clipCss ?: return null
-        return bare ?: GeckoBareCut(text, paint, 0, Math.round(box * density), density).also { bare = it }
+        return bare ?: GeckoBareCut(text, paint, 0, Math.round(box * density), density, rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)).also { bare = it }
     }
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
