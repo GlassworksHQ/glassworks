@@ -53,7 +53,7 @@ android {
     namespace = "dev.glassworks.generic_android"
     defaultConfig {
         // Never sh.edm.s1kiosk: this is another app, with its own data and key.
-        applicationId = "dev.mouldybread.slimpanel"
+        applicationId = "com.tpn.glasshouse"
         // minSdk is glassworks.android's 26 (Android 8.0). API 23 to 25 is the separate legacy build (#198).
         // 35: Android 17 updates an app without a tap only if the new APK targets 35+ (#277).
         targetSdk = 35
@@ -77,6 +77,8 @@ android {
     }
 
     buildTypes {
+        // com.tpn.glasshouse.debug, or ...debug.c<sha> with -PdebugIdCommit=<sha> (an id can't hold a hyphen)
+        debug { applicationIdSuffix = ".debug" + ((findProperty("debugIdCommit") as String?)?.let { ".c$it" } ?: "") }
         release {
             isMinifyEnabled = false
             signingConfig = if (haveReleaseKey) signingConfigs.getByName("release") else null
@@ -168,16 +170,6 @@ dependencies {
     "playImplementation"(project(":engine-gecko"))
     "legacyImplementation"(project(":engine-gecko-legacy"))
     implementation(project(":engine-vitro"))
-    // Vitro's cameras over WebRTC (libs/ha-webrtc on libwebrtc), registered when Vitro is on.
-    implementation(project(":engine-vitro-webrtc"))
-    implementation(project(":pane-assist"))
-    implementation(project(":pane-timers"))
-    implementation(project(":pane-sendspin"))
-    implementation(project(":pane-notifications"))
-    implementation(project(":pane-video"))
-    implementation(project(":pane-bluetooth-proxy"))
-    implementation(project(":pane-camera"))
-    implementation(project(":pane-diagnostics"))
     implementation(project(":esphome-api-android"))
     implementation(project(":improv"))
 

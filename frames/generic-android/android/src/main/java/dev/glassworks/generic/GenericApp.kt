@@ -14,7 +14,6 @@ import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroCompatibility
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.HaToken
-import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
@@ -47,14 +46,14 @@ class GenericApp : Application(), GlassworksApp {
 
     companion object {
         /** The app's name, as it announces itself (AppBuild.product) and as its launcher label says. */
-        const val PRODUCT = "SlimPanel"
+        const val PRODUCT = "GlassHouse"
         const val TAG = "Glassworks"
 
         /**
          * The legacy build's id (#198): Android 6-7 on GeckoView 144, for older tablets and the lululemon Mirror.
          * Its own app next to this one, so neither ever installs over or updates the other.
          */
-        const val LEGACY_APPLICATION_ID = "dev.mouldybread.slimpanel.legacy"
+        const val LEGACY_APPLICATION_ID = "com.tpn.glasshouse.legacy"
 
         /**
          * The Google Play build's id (#1499): the generic app as Play installs and updates it (the `play` build type).
@@ -141,8 +140,6 @@ class GenericApp : Application(), GlassworksApp {
                 generatedBy = PRODUCT,
             )
             if (!vitro) return gecko
-            // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.
-            VitroWebRtc.register()
             return VitroEngine(
                 fallback = gecko,
                 settings = { context -> vitroSettings(context, build, applicationId) },
