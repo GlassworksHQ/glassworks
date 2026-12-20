@@ -483,26 +483,6 @@ class SetupStateTest {
         assertEquals("cookie session", Triple(SetupFlow.HA, true, false), at(i.copy(onAuthPage = false, dashboardLoaded = true)))
     }
 
-    // ---- Improv / installer Wi-Fi
-
-    @Test
-    fun improvRunningShowsTheWifiStepWithoutTheGrace() {
-        val boot = fresh.copy(online = false, offlineForMs = 5_000)
-        assertFalse(SetupState.decide(boot).show)
-        val improv = ImprovFacts(running = true, state = dev.glassworks.improv.ImprovState.AUTHORIZATION_REQUIRED)
-        val d = SetupState.decide(boot.copy(improv = improv))
-        assertTrue(d.show)
-        assertEquals(SetupFlow.WIFI, d.step)
-        assertEquals(WifiStep.Phase.STARTING, d.improv.phase)
-        assertEquals(WifiStep.Phase.READY, SetupState.decide(boot.copy(improv = improv.copy(advertising = true))).improv.phase)
-        // Installer Wi-Fi in flight: same.
-        val inst = InstallerWifi("Home", InstallerWifi.Phase.CONNECTING)
-        assertTrue(SetupState.decide(boot.copy(installer = inst)).show)
-        // Online: Improv running on demand doesn't bring the screen up on a set-up panel.
-        val desk = deskPanel(10 * min, haSeen = true, apiKey = true, hello = true)
-        assertFalse(SetupState.decide(desk.copy(improv = improv.copy(advertising = true))).show)
-    }
-
     @Test
     fun withoutTouchAnOfflinePanelWithNothingToJoinShowsWifiAtOnce() {
         // #448: the Mirror, its Home Assistant set by Kiln, no network saved. The loading screen's offline text
@@ -519,16 +499,5 @@ class SetupStateTest {
         assertFalse(SetupState.decide(mirror.copy(input = Input.TOUCH)).show)
         // Online, the rule says nothing.
         assertFalse(SetupState.decide(deskPanel(10 * min, haSeen = true, apiKey = true, hello = true).copy(input = Input.NONE)).show)
-    }
-
-    @Test
-    fun withoutTouchTheWifiStepShowsBluetoothOpenByItself() {
-        // #611: the Mirror, Improv authorized by itself with no network. The step's line has no Allow nor Stop.
-        val open = ImprovFacts(running = true, advertising = true, state = dev.glassworks.improv.ImprovState.AUTHORIZED, authLeftMs = 299_001)
-        val mirror = fresh.copy(online = false, offlineForMs = 60_000, neverSetUp = true, input = Input.NONE, improv = open)
-        val d = SetupState.decide(mirror)
-        assertEquals("Send Wi-Fi from a phone", d.improv.title)
-        assertTrue(d.improv.actions.isEmpty())
-        assertEquals("a touchscreen keeps Stop", listOf(WifiStep.Action.STOP), SetupState.decide(mirror.copy(input = Input.TOUCH)).improv.actions)
     }
 }

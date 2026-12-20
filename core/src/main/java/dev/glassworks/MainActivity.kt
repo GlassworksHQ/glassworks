@@ -61,7 +61,6 @@ import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.WifiSetupStatus
-import dev.glassworks.setup.WifiStep
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import org.json.JSONObject

@@ -107,8 +107,6 @@ class SetupOverlay(
         val panelIp: String?,
         val signedIn: Boolean,
         val preview: Boolean = false,
-        /** A Wi-Fi join sent from the computer (web installer), if any. */
-        val installer: InstallerWifi? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
         val signinMoved: Boolean = false,
         /** [SetupDecision.haChecking]: Add it says it checks whether Home Assistant knows the panel already (#665). */
