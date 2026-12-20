@@ -138,7 +138,11 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             addView(stepper("mdi:plus", plusLabel, +1))
         }
 
-    private val modeRow = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val modeRow = MirrorLinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        // mushroom-button-group uses justify-content: flex-end (button-group.ts:35): right in LTR, mirrored to left in RTL (#3198).
+        gravity = Gravity.END
+    }
     private val modeButtons = LinkedHashMap<String, FrameLayout>()
     private val switchButtons = LinkedHashMap<String, View>()
 
