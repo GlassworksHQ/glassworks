@@ -117,6 +117,35 @@ class FallbackLineBoxTest {
         assertTrue("the ellipsis's run doesn't", line(dev.glassworks.engine.vitro.ui.GeckoMarkerRun()).lineBoxShiftPx != 0)
     }
 
+    @Test fun aSmallerUnitOrShortImageKeepsTheHebrewBaseline() {
+        ctx("he")
+        val baseline = drawnBaseline(line(null))
+        val unit = line(android.text.style.RelativeSizeSpan(0.7f))
+        val icon = line(android.text.style.ImageSpan(android.graphics.drawable.ColorDrawable(0).apply { setBounds(0, 0, 10, 10) }))
+        assertEquals("a smaller unit", baseline, drawnBaseline(unit))
+        assertEquals("an image within the ascent", baseline, drawnBaseline(icon))
+    }
+
+    @Test fun shiftingTheBaselineAboveOrBelowTheFontSizesTheLine() {
+        ctx("he")
+        assertEquals("superscript raises the ascent", 0, line(android.text.style.SuperscriptSpan()).lineBoxShiftPx)
+        assertEquals("subscript lowers the descent", 0, line(android.text.style.SubscriptSpan()).lineBoxShiftPx)
+    }
+
+    @Test fun overlappingSizesAreMeasuredTogether() {
+        ctx("he")
+        val view = line(null)
+        val text = android.text.SpannableString("מזגן")
+        fun grewWith(scale: Float): Boolean {
+            text.setSpan(android.text.style.RelativeSizeSpan(scale), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, view.paint, 600)
+                .setIncludePad(false).setUseLineSpacingFromFallbacks(true).build()
+            return dev.glassworks.engine.vitro.ui.fallbackGrew(layout, view)
+        }
+        assertFalse("large letter", grewWith(1.5f))
+        assertTrue("its unit span brings it back within the font", grewWith(0.5f))
+    }
+
     /** Only the first line's spans count: a larger letter on a later line, or a horizontal scale, leaves line 0 grown. */
     @Test fun aSpanOffTheFirstLineOrOnlyWideningItLeavesTheFallbackGrowth() {
         ctx("he")

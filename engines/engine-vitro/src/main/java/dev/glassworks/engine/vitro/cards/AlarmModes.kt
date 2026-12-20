@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -19,8 +20,11 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
-import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
+import java.text.BreakIterator
+import java.util.Locale
+import kotlin.math.ceil
 
 /** HA's `ALARM_MODES` (data/alarm_control_panel.ts, frontend 20261125.1): the alarm's modes, as its More Info offers them. */
 internal object AlarmModes {
@@ -87,6 +91,8 @@ internal class AlarmModesSelect(
 
     init {
         orientation = VERTICAL
+        clipChildren = false
+        clipToPadding = false
         background = fill
         val pad = ctx.px(4f)
         setPadding(pad, pad, pad, pad)
@@ -110,27 +116,17 @@ internal class AlarmModesSelect(
         options.clear()
         list.forEachIndexed { i, mode ->
             val icon = MdiIconView(ctx.context)
-            val label = TextView(ctx.context).apply {
-                text = AlarmModes.label(mode)
-                textSize = ctx.scaledSp(14f)
-                cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
-                includeFontPadding = false
-                gravity = Gravity.CENTER
-            }
-            // The label's line: the vertical select sets no `line-height` and the dialog's is `normal`, GeckoView's
-            // (Roboto's, 28 device px for 14 px at 1.5: [CssLineBoxSpan.normalLine]), not 22.4 px (#3098).
-            val fm = label.paint.fontMetrics
-            val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, label.textSize)
-            label.text = android.text.SpannableString(label.text).apply {
-                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            }
+            val label = AlarmModeLabel(ctx, AlarmModes.label(mode))
             val content = LinearLayout(ctx.context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
+                // An unbreakable line can run past both this padding and the select's.
+                clipChildren = false
+                clipToPadding = false
                 setPadding(ctx.px(2f), ctx.px(2f), ctx.px(2f), ctx.px(2f))
                 // `.content > *:not(:last-child) { margin-bottom: 4px }`: 4 px between the icon and its label.
                 addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { bottomMargin = ctx.px(4f) })
-                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, line.roundToInt()))
+                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             }
             // `.option` centers `.content` (flex), and GeckoView draws it on the nearest device px, a half going down;
             // FrameLayout's CENTER drops the half (the label and icon a px high in a 113 px option, #3098).
@@ -141,6 +137,7 @@ internal class AlarmModesSelect(
                     content.offsetTopAndBottom(y - content.top)
                 }
             }.apply {
+                clipChildren = false
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 tag = icon to label
                 applyHaRipple(this, 32f * ctx.dp, ctx.theme.dark)
@@ -171,7 +168,7 @@ internal class AlarmModesSelect(
         val text = if (disabled) lastDisabledColor else ctx.theme.primaryTextColor
         for ((mode, option) in options) {
             @Suppress("UNCHECKED_CAST")
-            val (icon, label) = option.tag as Pair<MdiIconView, TextView>
+            val (icon, label) = option.tag as Pair<MdiIconView, AlarmModeLabel>
             val on = mode == selected
             option.background = if (on) GradientDrawable().apply {
                 cornerRadius = 32f * ctx.dp
@@ -181,6 +178,89 @@ internal class AlarmModesSelect(
             icon.setIcon(AlarmModes.icon(mode), fg)
             label.setTextColor(fg)
             option.isEnabled = !disabled
+        }
+    }
+}
+
+/**
+ * The label keeps the option's content width. A line too wide for that box starts at its inline start,
+ * while shorter lines center in the original box (ha-control-select, #3134).
+ */
+private class AlarmModeLabel(private val ctx: VitroCardContext, private val value: String) : LinearLayout(ctx.context) {
+    private val locale = Locale.forLanguageTag(HaLocale.current.language)
+    private var color = ctx.theme.primaryTextColor
+    private var fittedWidth = -1
+    private val first = line()
+
+    init {
+        orientation = VERTICAL
+        clipChildren = false
+        addView(first)
+    }
+
+    fun setTextColor(fg: Int) {
+        color = fg
+        for (i in 0 until childCount) (getChildAt(i) as TextView).setTextColor(fg)
+    }
+
+    private fun line() = TextView(context).apply {
+        textLocale = locale
+        textSize = ctx.scaledSp(14f)
+        cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, ctx.scaledSp(14f))
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        setTextColor(color)
+        cssWrap()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        if (width != fittedWidth) {
+            fittedWidth = width
+            fit(width)
+        }
+        // The options share a fixed track. Its height must not truncate the last line.
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    }
+
+    private fun fit(width: Int) {
+        if (childCount > 1) removeViews(1, childCount - 1)
+        val paint = first.paint
+        val fm = paint.fontMetrics
+        // The vertical select inherits normal line height (#3098).
+        val (height, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, first.textSize)
+        fun putLine(start: Int, end: Int) {
+            val label = if (start == 0) first else line().also { addView(it) }
+            val part = value.substring(start, end).trimEnd()
+            label.text = android.text.SpannableString(part).apply {
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, height - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
+            label.layoutParams = LayoutParams(maxOf(width, ceil(paint.measureText(part)).toInt()), LayoutParams.WRAP_CONTENT)
+        }
+        val breaks = BreakIterator.getLineInstance(locale).apply { setText(value) }
+        var start = breaks.first()
+        var last = start
+        var end = breaks.next()
+        while (end != BreakIterator.DONE) {
+            var trimmed = end
+            while (trimmed > start && value[trimmed - 1].isWhitespace()) trimmed--
+            if (last > start && paint.measureText(value, start, trimmed) > width) {
+                putLine(start, last)
+                start = last
+            }
+            last = end
+            end = breaks.next()
+        }
+        putLine(start, value.length)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val rtl = pageRtl(this)
+        for (i in 0 until childCount) {
+            val label = getChildAt(i)
+            val x = if (rtl) width - label.width else 0
+            label.offsetLeftAndRight(x - label.left)
         }
     }
 }

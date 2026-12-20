@@ -200,12 +200,14 @@ data class ResolvedTheme(
     /**
      * The theme's `--<name>` as a color: the theme's own value, else HA's declaration of it ([HaRootVars]) through the
      * theme's variables (`var(--ha-color-neutral-60)` takes the theme's neutral 60), else HA's value ([ThemeDefaults]),
-     * which a value that isn't a color takes too. Parsed once per theme. [name] must have a default.
+     * which a value that isn't a color takes too. Parsed once per theme. If a name has no default, return transparent
+     * so the card can still render (#3093). This matches an unset background. Text and icons need a real default,
+     * so ThemeDefaultsTest checks literal names and known indirect reads.
      */
     fun color(name: String): Int = colors.getOrPut(name) {
         val own = vars[name]
         (if (own != null) ThemeResolver.parseColor(if ("var(" in own) ThemeResolver.resolveValue(own, vars, 0) else own) else haDeclared(name))
-            ?: requireNotNull(ThemeDefaults.color(name, dark)) { "No default for --$name" }
+            ?: ThemeDefaults.color(name, dark) ?: android.graphics.Color.TRANSPARENT
     }
 
     private fun haDeclared(name: String): Int? {

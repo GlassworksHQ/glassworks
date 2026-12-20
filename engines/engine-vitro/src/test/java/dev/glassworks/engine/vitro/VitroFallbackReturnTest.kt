@@ -12,6 +12,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
@@ -2598,6 +2599,22 @@ class VitroFallbackReturnTest {
         assertEquals(configured, fp.loads.last())
         assertFallback(page, fp)
         assertFalse("nowhere else to go", page.canGoBack)
+    }
+
+    @Test fun idleReturnFromANativeViewOpensTheFirstViewAndClearsBackHistory() {
+        val dashboard = "$base/wall-test"
+        val page = readyPage(RecordingEngine(), dashboard)
+        val first = host.locations.last()
+        assertEquals(living, first)
+        page.load(wall)
+        awaitMain("the second view") { host.locations.last() == wall }
+        assertTrue(FrontendUrls.shouldReturnOnIdle(host.locations.last(), dashboard, first))
+
+        page.loadHome("$dashboard?external_auth=1")
+        awaitMain("the starting view") { host.locations.last() == living }
+        assertEquals(0, vitroView(page).currentViewIndex)
+        assertFalse(FrontendUrls.shouldReturnOnIdle(host.locations.last(), dashboard, first))
+        assertFalse(page.canGoBack)
     }
 
     /**
