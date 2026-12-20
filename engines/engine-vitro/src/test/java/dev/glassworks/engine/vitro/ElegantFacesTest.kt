@@ -11,12 +11,24 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.TextPaint
+import android.view.Gravity
 import android.view.View.MeasureSpec
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.LetterSpacingSpan
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.cards.cutTextView
+import dev.glassworks.engine.vitro.cards.ownFontLineHeight
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.Sfnt
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.SectionConfig
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildSection
@@ -25,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import java.io.File
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -95,6 +108,58 @@ class ElegantFacesTest {
     }
 
     private val fonts = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts")
+
+    @Test fun arabicKeepsThePrimaryLineMetricsWithAndWithoutPadding() {
+        val inter = VitroFonts.typeface(activity, 400, 24f, fontFamily = "Inter")
+        val pacifico = Typeface.createFromFile(File(fonts, "pacifico.ttf"))
+        for (face in listOf(inter, pacifico)) for (padded in listOf(false, true)) {
+            fun metrics(value: String) = TextView(activity).apply {
+                textSize = 24f
+                cssTypeface = face
+                includeFontPadding = padded
+                text = value
+                ownFontLineHeight()
+                measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                layout(0, 0, measuredWidth, measuredHeight)
+            }.let { it.height to it.baseline }
+            assertEquals("padding=$padded", metrics("Kitchen"), metrics("المطبخ"))
+        }
+    }
+
+    @Test fun theArabicTileStateKeepsTheBaselineOfIts22PixelBox() {
+        val state = cutTextView(testContext(activity), 12f, android.graphics.Color.WHITE, Inter.REGULAR) as GeckoCutText
+        state.gravity = Gravity.CENTER_VERTICAL
+        state.maxLines = 1
+        state.text = "المطبخ"
+        state.measure(MeasureSpec.makeMeasureSpec(340, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(22, MeasureSpec.EXACTLY))
+        state.layout(0, 0, 340, 22)
+        val shift = state.lineBoxShiftPx
+        val baseline = if (shift == 0) state.baseline else state.layout.getLineBaseline(0) + state.extendedPaddingTop + shift
+        assertEquals(17, baseline)
+    }
+
+    @Test fun composingInTheTodoEditorReplacesThePreviousArabicWord() {
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores"}"""))
+        val card = TodoListCardView(testContext(activity), config)
+        val field = TodoListCardView::class.java.getDeclaredField("input").apply { isAccessible = true }.get(card) as EditText
+        val keyboard = requireNotNull(field.onCreateInputConnection(EditorInfo()))
+        for (word in listOf("م", "مط", "مطبخ")) {
+            keyboard.setComposingText(SpannableStringBuilder(word), 1)
+            assertEquals(word, field.text.toString())
+            assertEquals(0, BaseInputConnection.getComposingSpanStart(field.text))
+            assertEquals(word.length, BaseInputConnection.getComposingSpanEnd(field.text))
+        }
+        keyboard.finishComposingText()
+        assertEquals(-1, BaseInputConnection.getComposingSpanStart(field.text))
+    }
+
+    @Test fun letterSpacingKeepsTheRunsChoiceOfFallback() {
+        for (elegant in listOf(false, true)) {
+            val paint = TextPaint().apply { textSize = 20f; isElegantTextHeight = elegant }
+            LetterSpacingSpan(0.1f, null).updateMeasureState(paint)
+            assertEquals(elegant, paint.isElegantTextHeight)
+        }
+    }
 
     @Test fun metricsFollowThePrimaryFace() {
         val faces = mapOf(
