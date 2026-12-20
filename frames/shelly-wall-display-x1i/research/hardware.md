@@ -129,7 +129,8 @@ button exists and `2.8.4+` blocks ADB, re-evaluate against a `device` frame or u
 
 ## Day-1 runbook
 
-Steps 1–8 are strictly read-only on the panel.
+Steps 1–6 are strictly read-only on the panel. Step 7 temporarily writes Copy A only if a 32 MiB read wall must be
+lifted, and immediately restores and read-back verifies stock Copy A before continuing.
 
 1. **Unbox and record** (no power): SKU (`SAWD-6A1XX10EU0`), hardware revision, power-base model, and photos of
    the back of the display module (USB-C port, base connector pin count, any button or pinhole). Redact serial

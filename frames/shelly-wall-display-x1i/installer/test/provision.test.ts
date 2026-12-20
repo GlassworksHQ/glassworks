@@ -23,4 +23,32 @@ describe('X1i provision & unprovision', () => {
     expect(panel.disabled.size).toBe(0);
     expect(panel.vendorDeviceOwner).toBe(true);
   });
+
+  it('unprovision reports running if uninstall and disable both fail', async () => {
+    const base = new FakeX1iAndroid();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    const panel = {
+      push: () => Promise.resolve(),
+      run: async (cmd: string) => {
+        if (cmd.startsWith('pm uninstall ')) return { out: 'Failure\n', code: 1 };
+        if (cmd.startsWith('pm disable-user ')) return { out: 'Error: failed\n', code: 1 };
+        return base.run(cmd);
+      },
+    };
+    const res = await unprovision(panel);
+    expect(res.app).toBe('running');
+  });
+
+  it('unprovision throws on USB disconnect before vendor apps are re-enabled', async () => {
+    const base = new FakeX1iAndroid();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    const panel = {
+      push: () => Promise.resolve(),
+      run: async (cmd: string) => {
+        if (cmd.startsWith('pm enable ')) throw new Error('USB disconnected');
+        return base.run(cmd);
+      },
+    };
+    await expect(unprovision(panel)).rejects.toThrow('USB disconnected');
+  });
 });

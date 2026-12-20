@@ -53,6 +53,10 @@ export function x1iRecipe(o: X1iRecipeOptions = {}): Recipe<AssetName, SetUpOpti
       installAssets: ['magisk', 'x1i-rc', 'x1i-frame-sh', 'shelly-stargate-lib-sh', 'loader-sh', 'agent-lib-sh', 'x1i-agent-sh', 'update-sh', 'firstboot-sh', 'xl-verify', 'bundle-keys'],
       optionalInstallAssets: X1I_RROS.map((n) => `xl-rro-${n}` as const),
       brandingAssets: ['x1i-bootanimation', 'x1i-splash'],
+      async checkpoint(dev) {
+        const f = dev.found ?? await dev.read(layout, temporaryLoader);
+        return { part: copyA, data: f.stock };
+      },
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
       reconnectAskAfterMs: 15_000,

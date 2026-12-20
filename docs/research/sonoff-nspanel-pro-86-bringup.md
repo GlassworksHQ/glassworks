@@ -126,7 +126,8 @@ Against [bringup.md Phase 0](bringup.md#phase-0--pre-hardware-viability-and-publ
 
 ## Day-1 runbook
 
-Steps 1–8 are strictly read-only on the panel.
+Steps 1–7 are strictly read-only on the panel. Step 8 temporarily writes Copy A only if a 32 MiB read wall must be
+lifted after verifying the stock loader offline, and immediately restores and read-back verifies stock Copy A.
 
 1. **Unbox and record** (no power): SKU (`NSPanel86PW`/`NSPanel86PB`), box/label firmware version, hardware
    revision, and confirmation that the rear power board has `L`/`N` terminals only (no relays). Redact serials
@@ -149,14 +150,21 @@ Steps 1–8 are strictly read-only on the panel.
    - Zigbee radio owner (`zgateway` vs. `com.eWeLinkControlPanel`), `/dev/ttyS5` permissions, and `/oem/firmware/*`,
    - listeners (`sshd` on port 22, `mosquitto` on `1883`, `adbd` on `5555`).
 6. **Prove RockUSB Loader (`2207:330d`)** via the `UBOOT` pad (and `adb reboot loader` if `adb` works). Test
-   `tools/nspanel-pro/recon.sh rockusb` and check whether the 32 MiB (`LBA 65536`) `0xCC` read wall is present.
-7. **Full byte-exact stock backup (off-repo):** dump `gpt`, `uboot`, `trust`, `misc`, `resource`, `kernel`,
-   `boot`, `recovery`, `oem`, `system`, `vendor` (via `adb root` `dd` or via Copy-A-only U-Boot patch +
-   `rockusb-backup`, immediately restoring stock Copy A and verifying by read-back). SHA-256 hash every file
-   and read `boot` twice.
-8. **Offline verification:** inspect `uboot.img` with `@glassworks/rockusb`'s `loader.ts` (confirm unsigned,
-   dual-copy, seal, and read-guard/BOOT_LOADER offsets) and unpack `boot.img` (confirm header v0, arm64 ramdisk,
-   `RSCE` logo format and dimensions).
+   `tools/nspanel-pro/recon.sh rockusb`, dump and SHA-256 hash the stock low-32-MiB partitions (`gpt`, `uboot`,
+   `trust`, `security`, etc. below LBA 65536) **before any write**, and check whether the 32 MiB (`LBA 65536`)
+   `0xCC` read wall is present.
+7. **Offline loader verification (read-only, mandatory before any Copy-A write):** inspect the saved stock
+   `uboot.img` with `@glassworks/rockusb`'s `loader.ts` (confirm unsigned, identical dual copies Copy A == Copy B,
+   seal, and read-guard/BOOT_LOADER offsets). Stop unless the loader format, copies, and proposed patch are
+   verified for this device.
+8. **Full stock backup and offline firmware analysis (off-repo, writes flash temporarily if read-walled):**
+   - Preserve the unmodified stock `uboot.img` saved in step 6 separately (never overwrite it with a dump captured
+     while Copy A is patched).
+   - Dump and SHA-256 hash every GPT partition (`gpt`, `uboot` from step 6, `trust`, `security`, `backup`, `misc`,
+     `resource`, `kernel`, `boot`, `recovery`, `oem`, `system`, `vendor`, and any other reported partitions; read
+     `boot` twice) via `adb root` `dd` or via Copy-A-only U-Boot patch + `rockusb-backup`, immediately restoring
+     stock Copy A and verifying by read-back.
+   - Unpack `boot.img` offline (confirm header v0, arm64 ramdisk, `RSCE` logo format and dimensions).
 
 ## Open questions
 

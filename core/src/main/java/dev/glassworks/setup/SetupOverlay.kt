@@ -496,11 +496,19 @@ class SetupOverlay(
     /** In [portrait], the QR code is on and sits under the card's text, filling the room left. */
     private var qrBelow = false
 
+    /** In [portrait], the QR code stays beside the text inside the full-width card (short square screens). */
+    private var qrInline = false
+
     /**
      * The screen is a phone's: its short side under [COMPACT_DP] (the S1's is 480 dp, the Mirror's 720 dp). From the
      * screen's own size, so a keyboard that takes half of it doesn't change the layout under the person typing.
      */
     private var compact = false
+
+    /** Config-dependent compact sub-modes that affect [arrange] paddings and QR width. */
+    private var squareCard = false
+    private var tallCompact = false
+    private var shortRail = false
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val c = resources.configuration
@@ -510,7 +518,16 @@ class SetupOverlay(
         val narrowTouch = input == Input.TOUCH && c.screenWidthDp in 1 until 600
         val upright = narrowTouch || MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
         val small = narrowTouch || minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP
-        if (small != compact) { compact = small; arrange(upright) }
+        val sq = small && c.screenWidthDp >= 440 && c.screenHeightDp < 540
+        val tall = upright && c.screenWidthDp >= COMPACT_DP && c.screenHeightDp > c.screenWidthDp
+        val railShort = small && c.screenHeightDp <= c.screenWidthDp
+        if (small != compact || sq != squareCard || tall != tallCompact || railShort != shortRail) {
+            compact = small
+            squareCard = sq
+            tallCompact = tall
+            shortRail = railShort
+            arrange(upright)
+        }
         stack(upright)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -522,8 +539,7 @@ class SetupOverlay(
     private fun arrange(upright: Boolean) {
         val k = compact
         // Tall portrait panels have room to keep the panel's footer clear of the navigation bar; square panels don't.
-        val tall = upright && resources.configuration.screenWidthDp >= COMPACT_DP &&
-            resources.configuration.screenHeightDp > resources.configuration.screenWidthDp
+        val tall = tallCompact
         if (k) {
             wizard.setPadding(px(16f), px(if (upright) 18f else 14f), px(16f), px(if (tall) 40f else 16f))
             card.setPadding(px(22f), px(20f), px(20f), px(if (tall) 30f else 16f))
@@ -539,7 +555,6 @@ class SetupOverlay(
         railRows.gapDp = if (k) 2f else 4f
         railBeside.width = px(if (k) 176f else 227f)
         railBeside.marginEnd = px(if (k) 16f else 26f)
-        val squareCard = k && resources.configuration.screenWidthDp >= 440 && resources.configuration.screenHeightDp < 540
         qrBeside.width = px(if (squareCard) 156f else if (k) 180f else 238f)
         qrBeside.marginStart = px(if (squareCard) 14f else 26f)
         // The card's text in its scroll, on a phone and on a panel alike (#2130).
@@ -588,17 +603,18 @@ class SetupOverlay(
      * card so the entire code stays scannable without scrolling). Landscape keeps its own layout params, untouched.
      */
     private fun stack(on: Boolean) {
-        val qrInCardRow = on && compact && resources.configuration.screenWidthDp >= 440 && resources.configuration.screenHeightDp < 540
+        val qrInCardRow = on && squareCard
         val stackQr = on && !qrInCardRow
         val below = stackQr && qrGlow.visibility == View.VISIBLE
-        if (on == portrait && below == qrBelow) return
+        if (on == portrait && below == qrBelow && qrInCardRow == qrInline) return
         portrait = on
         qrBelow = below
+        qrInline = qrInCardRow
         // A phone held upright: the rows across the top, under the brand.
         railStrip(on && compact)
         wizard.orientation = if (on) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         textAndQr.orientation = if (stackQr) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        val railGap = if (compact && resources.configuration.screenHeightDp <= resources.configuration.screenWidthDp) 14f else 26f
+        val railGap = if (shortRail) 14f else 26f
         rail.layoutParams = if (on) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(railGap) } else railBeside
         card.layoutParams = if (on) LinearLayout.LayoutParams(-1, 0, 1f) else cardBeside
         column.layoutParams = when {

@@ -75,18 +75,33 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
   r.step('Glassworks');
   if (!(await dropAdmin(p, sleep, X1I_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   const removed = /Success/.test(await r.try(`pm uninstall ${X1I_APP.package}`));
-  if (!removed) await r.try(`pm disable-user --user 0 ${X1I_APP.package}`);
+  if (!removed) {
+    const disOut = await r.try(`pm disable-user --user 0 ${X1I_APP.package}`);
+    const isDisabled = /new state: disabled/i.test(disOut) ||
+      (await r.try(`pm list packages -d ${X1I_APP.package}`)).includes(`package:${X1I_APP.package}`);
+    if (!isDisabled) {
+      return { app: 'running', note: 'Glassworks could not be removed or turned off.' };
+    }
+  }
   r.step('Shelly\'s apps');
+  // Enable non-launcher vendor apps first so an early USB disconnect throws instead of looking like Stargate dropping ADB.
+  const otherVendor = [...VENDOR_APPS].reverse().filter((pkg) => pkg !== 'cloud.shelly.stargate');
+  for (const pkg of otherVendor) {
+    const res = await p.run(`pm enable ${pkg}`);
+    r.detail(`${res.out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);
+  }
   const dpmVendor = `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ${VENDOR_ADMIN}`;
-  const back = `${[...VENDOR_APPS].reverse().map((pkg) => `pm enable ${pkg}`).join('; ')}; ${dpmVendor}`;
+  const back = `pm enable cloud.shelly.stargate; ${dpmVendor}`;
   let stop = () => {};
-  const gone = new Promise<undefined>((res) => { const t = setTimeout(res, lastMs); stop = () => clearTimeout(t); });
-  const out = await Promise.race([p.run(back).then((x) => x.out, () => undefined), gone]).finally(() => stop());
-  if (out === undefined) {
+  const gone = new Promise<'timeout'>((res) => { const t = setTimeout(() => res('timeout'), lastMs); stop = () => clearTimeout(t); });
+  const outcome = await Promise.race([p.run(back).then((x) => x.out), gone]).finally(() => stop());
+  if (outcome === 'timeout') {
     r.detail('adb went quiet as Shelly\'s launcher started (it turns USB debugging off)');
   } else {
-    for (const pkg of VENDOR_APPS) r.detail(`${out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);
-    r.detail(out.includes('Success: Device owner set') ? 'device owner: restored to Shelly' : 'device owner: skipped (older Shelly firmware or already set)');
+    const enabled = outcome.includes('Package cloud.shelly.stargate new state: enabled');
+    r.detail(`${enabled ? 'enabled  ' : 'skip/err '} cloud.shelly.stargate`);
+    if (!enabled) throw new Error('Shelly\'s launcher could not be re-enabled; reconnect and try again.');
+    r.detail(outcome.includes('Success: Device owner set') ? 'device owner: restored to Shelly' : 'device owner: skipped (older Shelly firmware or already set)');
   }
   return removed
     ? { app: 'removed', note: 'Glassworks is removed, and Shelly\'s launcher is ready once the original software is restored.' }

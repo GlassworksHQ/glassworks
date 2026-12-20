@@ -113,7 +113,8 @@ we have evaluated.
 
 ## Day-1 runbook
 
-Steps 1–9 are strictly read-only on the panel.
+Steps 1–7 are strictly read-only on the panel. Step 8 temporarily writes Copy A only if a 32 MiB read wall must be
+lifted after verifying the stock loader offline, and immediately restores and read-back verifies stock Copy A.
 
 1. **Unbox and record** (no power): exact SKU (`NSPanel86PB-Relay` / `NSPanel86PW-Relay`), FCC ID from label,
    hardware revision, and relay terminal labels (`L In`, `N In`, `L Out 1`, `L Out 2`). Redact serials and MACs.
@@ -141,13 +142,21 @@ Steps 1–9 are strictly read-only on the panel.
      whether Zigbee is run by `com.eWeLinkControlPanel`, Termux `cube`, or a native daemon.
    - Listeners and stock daemons: check `sshd` (port 22), `mosquitto`, Termux services, and `rootsudaemon.sh`.
 6. **Prove RockUSB Loader (`2207:330d`)** via `adb reboot loader` and via the cold `UBOOT` pad. Probe the
-   32 MiB (`LBA 65536`) read wall with `recon.sh rockusb` and confirm `rkdeveloptool rd` returns to Android twice.
-7. **Full byte-exact stock backup (off-repo):** dump and SHA-256 hash `gpt`, `uboot`, `trust` (if present),
-   `vbmeta`, `boot`, `recovery`, `misc`, `dtbo`, `oem`, and `super` (reading `boot` twice). If using RockUSB
-   over a 32 MiB read wall, lift the guard on Copy A only and immediately restore + verify stock Copy A.
-8. **Offline firmware analysis:**
-   - Check `uboot.img` with `@glassworks/rockusb` (`fit.ts` vs. `loader.ts`) for signature status, dual copies,
-     and read-guard offset.
+   32 MiB (`LBA 65536`) read wall with `recon.sh rockusb`, dump and SHA-256 hash the stock low-32-MiB partitions
+   (`gpt`, `uboot`, and `trust`/`vbmeta` if below LBA 65536) **before any write**, and confirm `rkdeveloptool rd`
+   returns to Android twice.
+7. **Offline loader verification (read-only, mandatory before any Copy-A write):**
+   - Check the saved stock `uboot.img` with `@glassworks/rockusb` (`fit.ts` vs. `loader.ts`) to confirm signature
+     status, identical dual copies (Copy A == Copy B), and exact read-guard offset. Stop unless the loader format,
+     copies, and proposed patch are verified for this device.
+8. **Full stock backup (off-repo, writes flash temporarily if read-walled):**
+   - Preserve the unmodified stock `uboot.img` saved in step 6 separately (never overwrite it with a dump captured
+     while Copy A is patched).
+   - Capture and SHA-256 hash all GPT partitions (`gpt`, `uboot` from step 6, `trust`, `vbmeta`, `boot`,
+     `recovery`, `misc`, `dtbo`, `backup`, `security`, `oem`, `super`, and any other reported partitions; read
+     `boot` twice) — or capture a full raw eMMC image alongside the unmodified stock `uboot.img`. If using RockUSB
+     over a 32 MiB read wall, lift the guard on Copy A only, capture the high partitions, and immediately restore +
+     read-back verify stock Copy A.
    - Unpack `boot.img` (`inspect-boot.py`) and `super.img` (`super-extract.py`) outside the repo; inspect
      `init.*.rc`, DTB (relay GPIOs, EFR32MG24 UART + reset/bootload GPIOs, `ps_stk3acx`, `chsc_cap_touch`),
      `RSCE` logo format, and `com.eWeLinkControlPanel` relay/radio handling.

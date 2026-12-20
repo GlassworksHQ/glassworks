@@ -281,6 +281,8 @@ export function detectFrameFromIdentity(d: DeviceIdentity): DetectedFrame | unde
   if (d.hardware?.trim() === 'sun50iw10p1') return byId(s1Plus.id, apps.has(s1Plus.id));
   if (/^NSPanel120P_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
     return byId(nspanelPro120.id, apps.has(nspanelPro120.id));
+  if (/^shelly_x1i_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
+    return byId(shellyX1i.id, apps.has(shellyX1i.id));
   if (apps.size > 1) throw new Error('Several Glassworks apps are installed. Kiln could not identify this panel.');
   const [id] = apps;
   return id ? byId(id, true) : undefined;
