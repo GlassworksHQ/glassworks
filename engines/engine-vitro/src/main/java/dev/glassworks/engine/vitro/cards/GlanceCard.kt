@@ -46,7 +46,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private val grid: GlanceGrid
 
     override val exactHeightPx: Float
-        get() = paddingTop + grid.rowsEnd + grid.paddingBottom + paddingBottom
+        get() = paddingTop + grid.rowsEnd + 4f * ctx.dp + paddingBottom
 
     /**
      * hui-glance-card (frontend 20261028.5): ha-card's `.card-header` (20 / 16 / 24 px padding, a 24 px title on

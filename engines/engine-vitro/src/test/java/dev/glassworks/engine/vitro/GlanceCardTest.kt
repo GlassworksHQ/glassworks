@@ -112,6 +112,40 @@ class GlanceCardTest {
     }
 
     @Test
+    @Config(qualifiers = "220dpi")
+    fun fractionalGlancePaddingCarriesIntoTheNextCard() {
+        val cards = List(4) { glance() }
+        stackCards(cards)
+        // 132.8 CSS px inside the border, including the 5.5 device px below the last row.
+        val step = 132.8f * 1.375f + cards.first().run { paddingTop + paddingBottom }
+        assertEquals(cards.indices.map { Math.round(it * step) }, cards.map { it.top })
+    }
+
+    @Test
+    @Config(qualifiers = "220dpi")
+    fun fractionalMarkdownPaddingAndMarginsCarryIntoTheNextCard() {
+        val ctx = context()
+        fun checkCards(css: String, height: Float) {
+            val config = LovelaceParser.parseCard(JSONObject().put("type", "markdown").put("text_only", true)
+                .put("content", "Hello").put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", css))))
+            val cards = List(4) { MarkdownCardView(ctx, config) }
+            stackCards(cards)
+            assertEquals(cards.indices.map { Math.round(it * height * 1.375f) }, cards.map { it.top })
+            assertEquals(height * 1.375f, cards.first().exactHeightPx, 0.001f)
+        }
+        // 22.4 CSS px of text and 2 px of host padding on each side.
+        checkCards("", 26.4f)
+        checkCards("ha-markdown-element p { padding-top: 1px; margin-bottom: 1px !important; }", 28.4f)
+    }
+
+    private fun stackCards(cards: List<View>) {
+        val stack = ExactStackColumn(activity)
+        for (card in cards) stack.addView(card, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        stack.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        stack.layout(0, 0, 500, stack.measuredHeight)
+    }
+
+    @Test
     fun aGlanceCardIsAsTallAsGeckoViewDrawsIt() {
         assertEquals(1.5f, activity.resources.displayMetrics.density)
         // 24 + 33.6 + 84 + 33.6 + 18 + 6: lines of 34 and 33, not 34 each.

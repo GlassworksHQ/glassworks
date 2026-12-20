@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Rect
 import android.text.Spanned
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -29,24 +28,24 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
  * re-render the card when they change. `text_only: true` drops the card surface and pads `2px 4px`, like HA.
  */
 class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
-    /**
-     * A single text block's CSS lines keep their fractional height into the next card (#2912).
-     * The wrappers add whole-pixel paddings. A header or multiple blocks have their own line
-     * boxes and margins, so the stack keeps its measured heights for those.
-     */
+    private var hostInsetsPx = 0f
+
+    /** Keep a single paragraph's exact lines, padding and margins into the next card (#2912). */
     override val exactHeightPx: Float
         get() {
-            if (hasHeader) return Float.NaN
-            var block: View = body
-            while (block is ViewGroup && block.childCount == 1) block = block.getChildAt(0)
-            val lineBox = block as? TextView ?: return Float.NaN
+            if (hasHeader || body.childCount != 1) return Float.NaN
+            // Nested blocks can collapse margins across their parents or impose a height of their own.
+            val block = body.getChildAt(0)
+            val paragraph = block as? MdBox
+            if (paragraph != null && (paragraph.childCount != 1 || paragraph.cssHeight != null)) return Float.NaN
+            val lineBox = (paragraph?.getChildAt(0) ?: block) as? TextView ?: return Float.NaN
             val text = lineBox.text as? Spanned ?: return Float.NaN
             val span = text.getSpans(0, text.length, CssLineBoxSpan::class.java).singleOrNull()
             val lines = span?.exactHeight ?: return Float.NaN
             val drawn = lineBox.measuredHeight - lineBox.compoundPaddingTop - lineBox.compoundPaddingBottom
             if (lines <= 0f || drawn != lines.roundToInt()) return Float.NaN
-            val natural = paddingTop + getChildAt(0).measuredHeight + paddingBottom
-            return natural - drawn + lines
+            return paddingTop + paddingBottom + hostInsetsPx + (paragraph?.verticalInsetsPx ?: 0f) +
+                lineBox.compoundPaddingTop + lineBox.compoundPaddingBottom + lines
         }
 
     /** The `ha-markdown-element` box the rendered content fills, rebuilt on each update. */
@@ -215,6 +214,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         cascadeFill = if (!textOnly && cardCss?.contains(":has(") == true) haCard.style?.background else null
         cascadeFill?.let { fillFromCascade(it) }
         val ms = haMarkdown.style!!
+        hostInsetsPx = (ms.padding[0] + ms.padding[2]) * ctx.dp
         host.setPadding(
             (ms.padding[3] * ctx.dp).roundToInt(), (ms.padding[0] * ctx.dp).roundToInt(),
             (ms.padding[1] * ctx.dp).roundToInt(), (ms.padding[2] * ctx.dp).roundToInt(),
