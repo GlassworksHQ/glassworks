@@ -49,7 +49,7 @@ class ClockWeatherRtlTest {
 
     private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
 
-    private fun card(stripCount: Int = 0, hourlyCount: Int = 0): ClockWeatherCardView {
+    private fun card(stripCount: Int = 0, hourlyCount: Int = 0, nowMs: Long = 1794499680000L, timeZone: String? = null): ClockWeatherCardView {
         val store = EntityStore().apply {
             putLocal(
                 EntityState(
@@ -81,7 +81,7 @@ class ClockWeatherRtlTest {
                 val list = if (req.optString("forecast_type") == "hourly") hours else days
                 onEvent(JSONObject().put("forecast", list)); ({})
             },
-            now = { 1794499680000L },
+            now = { nowMs },
         )
         val sections = JSONObject().put("header", JSONObject().put("animated_icons", false))
         if (stripCount > 0) sections.put("forecast_strip", JSONObject().put("count", stripCount))
@@ -90,6 +90,7 @@ class ClockWeatherRtlTest {
             .put("entity", "weather.forecast_home")
             .put("forecast_rows", 2)
             .put("time_format", 24)
+            .apply { if (timeZone != null) put("time_zone", timeZone) }
             .put("sections", sections)
         return ClockWeatherCardView(ctx, CardConfig("custom:clock-weather-card", raw))
     }
@@ -257,5 +258,82 @@ class ClockWeatherRtlTest {
         val (heL, heR) = sampleRow2Alpha(rtl = true)
         assertTrue("row 2 bar (low half) sits left in English (L=$enL vs R=$enR)", enL > enR)
         assertTrue("row 2 bar (low half) flips right in Hebrew (R=$heR vs L=$heL)", heR > heL)
+    }
+
+    @Test
+    fun hebrewClockCutsFromLeftAtNarrowWidth() {
+        hebrew()
+        val tenOhEightUtc = java.time.Instant.parse("2026-11-12T10:08:00Z").toEpochMilli()
+        val narrow = show(card(nowMs = tenOhEightUtc, timeZone = "UTC"), widthPx = 225) as ViewGroup
+        val narrowTime = all(narrow).filterIsInstance<TextView>().first { it.text.toString().contains(":") }
+        val narrowLayout = narrowTime.layout
+        assertEquals(
+            "narrow Hebrew clock paragraph follows RTL page direction",
+            android.text.Layout.DIR_RIGHT_TO_LEFT,
+            narrowLayout.getParagraphDirection(0),
+        )
+        val narrowTexts = org.json.JSONArray().also { out ->
+            dev.glassworks.engine.vitro.device.VitroDump.appendTextsAndDescribed(narrow, 0, 1.5f, out, org.json.JSONArray())
+        }.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        val narrowRun = narrowTexts.firstOrNull { it.getString("visible").contains(":") }
+            ?: throw AssertionError("no ':' run in narrow dump: layout='${narrowLayout.text}' w=${narrowTime.width} texts=${narrowTexts.map { "${it.getString("text")}->${it.getString("visible")}" }}")
+        val narrowVis = narrowRun.getString("visible")
+        assertTrue("narrow Hebrew clock cuts from the left keeping ':08' with '…' (got '$narrowVis', layout='${narrowLayout.text}')", narrowVis.contains("08") && narrowVis.contains("…"))
+    }
+
+    @Test
+    fun hebrewClockKeepsFullOrderAtWideWidth() {
+        hebrew()
+        val tenOhEightUtc = java.time.Instant.parse("2026-11-12T10:08:00Z").toEpochMilli()
+        val wide = show(card(nowMs = tenOhEightUtc, timeZone = "UTC"), widthPx = 486) as ViewGroup
+        wide.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(wide.width, wide.height, android.graphics.Bitmap.Config.ARGB_8888)))
+        val wideTime = all(wide).filterIsInstance<TextView>().first { it.text.toString().contains(":") }
+        assertEquals("wide Hebrew clock stays '10:08' in LTR digit order", 0, wideTime.layout.getEllipsisCount(0))
+        val wideTexts = org.json.JSONArray().also { out ->
+            dev.glassworks.engine.vitro.device.VitroDump.appendTextsAndDescribed(wide, 0, 1.5f, out, org.json.JSONArray())
+        }.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        val wideVisible = (wideTexts.firstOrNull { it.getString("visible").contains(":") }
+            ?: run {
+                val chain = generateSequence<View>(wideTime) { it.parent as? View }.takeWhile { it !== wide.parent }
+                    .joinToString(" -> ") { "${it.javaClass.simpleName}(${it.width}x${it.height},clipO=${it.clipToOutline},cb=${it.clipBounds},l=${it.left},t=${it.top})" }
+                throw AssertionError("no ':' run in wide dump: layout='${wideTime.layout.text}' clip=${dev.glassworks.engine.vitro.device.SlotClip.visibleRect(wideTime, wide)} chain=[$chain] texts=${wideTexts.map { "${it.getString("text")}->${it.getString("visible")}" }}")
+            })
+            .getString("visible")
+        assertEquals("10:08", wideVisible)
+    }
+
+    @Test
+    fun dailyStripAccumulatesExactItemPitchAtNarrowWidth() {
+        english()
+        val store = EntityStore().apply {
+            putLocal(
+                EntityState(
+                    "weather.forecast_home", "partlycloudy",
+                    mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 3, "friendly_name" to "Home"),
+                ),
+            )
+        }
+        val days = org.json.JSONArray()
+            .put(JSONObject().put("datetime", "2026-11-12T12:00:00+00:00").put("condition", "partlycloudy").put("temperature", 14.7).put("templow", 9.1))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))
+            .put(JSONObject().put("datetime", "2026-11-14T12:00:00+00:00").put("condition", "cloudy").put("temperature", 11.2).put("templow", 6.4))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("forecast", days)); ({}) },
+            now = { 1794499680000L },
+        )
+        val raw = JSONObject("""{"type":"custom:clock-weather-card","entity":"weather.forecast_home","weather_icon_type":"monochrome","round_temperatures":false,"sections":{"header":{"hide":true},"forecast_strip":{"forecast_type":"daily"}}}""")
+        val view = show(ClockWeatherCardView(ctx, CardConfig("custom:clock-weather-card", raw)), widthPx = 225) as ViewGroup
+        val scroll = all(view).filterIsInstance<HorizontalScrollView>().single()
+        val row = scroll.getChildAt(0) as ViewGroup
+        val t0 = all(row.getChildAt(0)).filterIsInstance<TextView>().first { it.text.toString() == "14.7°C" }
+        val t2 = all(row.getChildAt(2)).filterIsInstance<TextView>().first { it.text.toString() == "11.2°C" }
+        val pitch2 = x(t2) - x(t0)
+        // Expected exact pitch: 2 * (paint.measureText("14.7°C") + 14dp), rounded; must not drift to 2 * (ceil + 21).
+        val expected = Math.round(2f * (t0.paint.measureText("14.7°C") + 14f * 1.5f))
+        assertTrue("daily strip 3rd item pitch=$pitch2 should be within 1 px of exact $expected (not drifting right)", kotlin.math.abs(pitch2 - expected) <= 1)
     }
 }

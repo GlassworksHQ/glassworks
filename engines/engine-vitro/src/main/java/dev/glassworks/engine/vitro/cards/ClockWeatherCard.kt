@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -170,7 +171,11 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         temperatureUnitView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         conditionView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         // Every header segment is `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`: "10:…", "Nove…".
-        timeView = segment(rem * 4).apply { ellipsize = TextUtils.TruncateAt.END }
+        // On a right-to-left page, digits-only time must still follow the page direction so it cuts from the left (":08…").
+        timeView = segment(rem * 4).apply {
+            ellipsize = TextUtils.TruncateAt.END
+            (this as? GeckoCutText)?.pageParagraph = true
+        }
         dateView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         header = if (model.headerHide) null else HeaderGrid().also { content.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         if (!model.stripHide) content.addView(stripSection, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -690,11 +695,34 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** `.strip { display: flex; justify-content: space-between }`: spread over the width, or side by side to scroll. */
     private inner class SpaceBetween : ViewGroup(ctx.context) {
+        private fun exactWidth(i: Int): Float {
+            val v = getChildAt(i)
+            if (v !is ViewGroup) return v.measuredWidth.toFloat()
+            var inner = 40f * ctx.dp
+            for (j in 0 until v.childCount) {
+                val c = v.getChildAt(j)
+                val w = if (c is TextView) {
+                    val raw = c.paint.measureText(c.text, 0, c.text.length)
+                    if (c.maxWidth in 1 until Int.MAX_VALUE) min(raw, c.maxWidth.toFloat()) else raw
+                } else {
+                    c.measuredWidth.toFloat()
+                }
+                inner = max(inner, w)
+            }
+            return inner + (if (i == 0) 0f else 7f * ctx.dp) + (if (i == childCount - 1) 0f else 7f * ctx.dp)
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            var total = 0
+            var exactTotal = 0f
             var h = 0
-            for (i in 0 until childCount) getChildAt(i).let { it.measure(unspecified, unspecified); total += it.measuredWidth; h = max(h, it.measuredHeight) }
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                c.measure(unspecified, unspecified)
+                exactTotal += exactWidth(i)
+                h = max(h, c.measuredHeight)
+            }
+            val total = exactTotal.roundToInt()
             // The items' own width, unless asked EXACTLY: the scroll view filling its viewport (`isFillViewport`) measures
             // again at its width when the items are narrower. Its parent's width is the last layout's, stale while a card resizes.
             val avail = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0
@@ -702,16 +730,16 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val total = (0 until childCount).sumOf { getChildAt(it).measuredWidth }
-            val spare = max(0, (r - l) - total)
-            val step = if (childCount > 1) spare.toFloat() / (childCount - 1) else 0f
+            val widths = FloatArray(childCount) { exactWidth(it) }
+            val spare = max(0f, (r - l) - widths.sum())
+            val step = if (childCount > 1) spare / (childCount - 1) else 0f
             var x = 0f
             val rtl = pageRtl(this)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 val left = if (rtl) (r - l) - x.roundToInt() - c.measuredWidth else x.roundToInt()
                 c.layout(left, 0, left + c.measuredWidth, c.measuredHeight)
-                x += c.measuredWidth + step
+                x += widths[i] + step
             }
         }
     }

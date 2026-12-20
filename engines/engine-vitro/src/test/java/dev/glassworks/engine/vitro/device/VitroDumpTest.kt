@@ -146,4 +146,45 @@ class VitroDumpTest {
             assertTrue(ScreenReadiness.ready(cards, expect = 1, waitedMs = 500, loaded = true, otherSlots = 1))
         }
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun rtlEllipsizedLineBoxIncludesLeftSideEllipsis() {
+        val prev = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+                val host = android.widget.FrameLayout(activity.get())
+                val tv = dev.glassworks.engine.vitro.ui.GeckoCutText(activity.get()).apply {
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f)
+                    setTextColor(0xFFE1E1E1.toInt())
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    includeFontPadding = false
+                    // Without pageParagraph, GeckoCutText hands RTL text to Android's own END ellipsis (like dateView on device).
+                    text = "12 בנובמבר 2026"
+                }
+                host.addView(tv, android.widget.FrameLayout.LayoutParams(72, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+                activity.get().setContentView(host)
+                host.measure(MeasureSpec.makeMeasureSpec(72, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY))
+                host.layout(0, 0, 72, 100)
+                val layout = tv.layout
+                val es = layout.getLineStart(0) + layout.getEllipsisStart(0)
+                assertTrue("Hebrew date is ellipsized in 72 px", layout.getEllipsisCount(0) > 0)
+                assertEquals(android.text.Layout.DIR_RIGHT_TO_LEFT, layout.getParagraphDirection(0))
+                val caret = tv.compoundPaddingLeft + layout.getPrimaryHorizontal(es)
+                val ew = tv.paint.measureText("…")
+                val texts = org.json.JSONArray()
+                VitroDump.appendTextsAndDescribed(host, 0, 1.5f, texts, org.json.JSONArray())
+                val run = texts.getJSONObject(0)
+                assertTrue("dump reports ellipsized ($run)", run.getBoolean("ellipsized"))
+                val box = run.getJSONObject("box")
+                assertTrue("RTL ellipsis widens box left of caret (box.x=${box.getInt("x")}, caret=$caret, ew=$ew)", box.getInt("x") <= (caret - ew + 1f).toInt())
+                assertTrue("RTL ellipsis box does not overshoot right past caret (box.r=${box.getInt("x") + box.getInt("w")}, caret=$caret)", box.getInt("x") + box.getInt("w") >= caret.toInt())
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
+        }
+    }
 }
