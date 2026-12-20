@@ -153,6 +153,54 @@ test('a visible ha-button collapsed to zero width or height with a label holds r
   assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
 });
 
+test('a positive-width ha-button narrower than its label holds readiness (#3219)', async () => {
+  mount([makeHaButton({
+    light: [new TextNode('Run', { width: 24, height: 17 })],
+    labelRect: { width: 24, height: 17 },
+    buttonRect: { x: 0, y: 0, left: 0, top: 0, right: 10, bottom: 32, width: 10, height: 32 },
+  })]);
+  let r = await pageProbe({}, () => []);
+  assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
+
+  // A 49px button with a 24px label stays ready.
+  mount([makeHaButton({
+    light: [new TextNode('Run', { width: 24, height: 17 })],
+    labelRect: { width: 24, height: 17 },
+    buttonRect: { x: 0, y: 0, left: 0, top: 0, right: 49, bottom: 32, width: 49, height: 32 },
+  })]);
+  r = await pageProbe({}, () => []);
+  assert.deepEqual([r.buttonsPending, r.updating], [0, 0]);
+});
+
+test('unupdated icon-only ha-buttons do not hold readiness (#3219)', async () => {
+  const startIconOnly = makeHaButton({
+    light: [new El('ha-icon', { attrs: { slot: 'start', icon: 'mdi:plus' } })],
+    slotNodes: [],
+    hasUpdated: false,
+  });
+  const defaultSlotIcon = new El('ha-icon', { attrs: { icon: 'mdi:plus' } });
+  const defaultIconOnly = makeHaButton({
+    light: [defaultSlotIcon],
+    slotNodes: [defaultSlotIcon],
+    labelRect: { width: 24, height: 24 },
+    hasUpdated: false,
+  });
+  const emptySlotAttrIcon = new El('ha-svg-icon', { attrs: { slot: '' } });
+  const fabIconOnly = makeHaButton({
+    light: [emptySlotAttrIcon],
+    slotNodes: [emptySlotAttrIcon],
+    labelRect: { width: 24, height: 24 },
+    hasUpdated: false,
+  });
+  mount([startIconOnly, defaultIconOnly, fabIconOnly]);
+  let r = await pageProbe({}, () => []);
+  assert.deepEqual([r.buttonsPending, r.updating], [0, 0]);
+
+  mount([makeHaButton({ hasUpdated: false })]);
+  r = await pageProbe({}, () => []);
+  assert.deepEqual([r.buttonsPending, r.updating], [1, 1]);
+});
+
 test('icon-only (start, default, and slot=""), loading, hidden, detached, and hidden-ancestor ha-buttons do not hold readiness (#3219)', async () => {
   const startIconOnly = makeHaButton({
     light: [new El('ha-icon', { attrs: { slot: 'start', icon: 'mdi:plus' } })],

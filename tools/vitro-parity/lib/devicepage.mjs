@@ -255,7 +255,6 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (e.localName !== 'ha-button' || e.isConnected === false) return false;
     if (e.loading === true || (typeof e.hasAttribute === 'function' && e.hasAttribute('loading'))) return false;
     if (isHiddenInTree(e)) return false;
-    if (e.hasUpdated === false) return true;
     const defaultLight = [...(e.childNodes || [])].filter((n) => {
       if (n.nodeType === 3) return (n.textContent || '').trim() !== '';
       if (n.nodeType !== 1 || n.getAttribute?.('slot') || (n.textContent || '').trim() === '') return false;
@@ -263,6 +262,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       return ns.display !== 'none' && ns.visibility !== 'hidden';
     });
     if (!defaultLight.length) return false;
+    if (e.hasUpdated === false) return true;
     const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
     if (rect && (rect.width <= 0 || rect.height <= 0)) return true;
     const sr = e.shadowRoot;
@@ -271,34 +271,46 @@ export async function pageProbe(opts, topLevelViewCards) {
     // the unnamed `<slot class="label" part="label">` (inline-block), and `<slot name="end">`.
     const slot = defaultSlot(sr);
     if (!slot) return true;
+    let maxLabelWidth = 0;
     if (typeof slot.assignedNodes === 'function') {
       const nodes = slot.assignedNodes({ flatten: true }).filter((n) => (
         n.nodeType === 3 ? (n.textContent || '').trim() !== ''
           : n.nodeType === 1 && (n.textContent || '').trim() !== ''
       ));
-      const drawn = nodes.some((n) => {
+      let drawn = false;
+      for (const n of nodes) {
         if (n.nodeType === 1) {
           const ns = getComputedStyle(n);
-          if (ns.display === 'none' || ns.visibility === 'hidden') return false;
+          if (ns.display === 'none' || ns.visibility === 'hidden') continue;
           const nr = typeof n.getBoundingClientRect === 'function' ? n.getBoundingClientRect() : null;
-          return !nr || (nr.width >= 1 && nr.height >= 1);
+          if (!nr) { drawn = true; continue; }
+          if (nr.width >= 1 && nr.height >= 1) {
+            if (nr.width > maxLabelWidth) maxLabelWidth = nr.width;
+            drawn = true;
+          }
+          continue;
         }
-        if (typeof document.createRange !== 'function') return true;
+        if (typeof document.createRange !== 'function') { drawn = true; continue; }
         try {
           const r = document.createRange();
           r.selectNodeContents(n);
           const nr = r.getBoundingClientRect();
-          return nr.width >= 1 && nr.height >= 1;
+          if (nr.width >= 1 && nr.height >= 1) {
+            if (nr.width > maxLabelWidth) maxLabelWidth = nr.width;
+            drawn = true;
+          }
         } catch (err) {
-          return true;
+          drawn = true;
         }
-      });
+      }
       if (!drawn) return true;
     }
     if (typeof slot.getBoundingClientRect === 'function') {
       const lr = slot.getBoundingClientRect();
       if (lr.width < 1 || lr.height < 1) return true;
+      if (lr.width > maxLabelWidth) maxLabelWidth = lr.width;
     }
+    if (rect && maxLabelWidth > 0 && rect.width < maxLabelWidth - 1) return true;
     return false;
   };
   const buttonsPending = all.filter(buttonPending).length;
