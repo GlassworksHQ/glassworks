@@ -727,10 +727,10 @@ internal class EntityRowView(
          */
         private fun cutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
             val keep = cutKeep(width)
-            val rtl = dir === TextDirectionHeuristics.RTL
+            val rtl = RowTextCut.fromRight(dir)
             if (RowTextCut.applies(text, keep, dir)) {
                 val prefix = RowTextCut.prefix(text, paint, width, density, rtl) ?: return null
-                return RowTextCut.layout(prefix, paint, width, alignment, dir)
+                return RowTextCut.layout(prefix, paint, width, alignment, if (rtl) TextDirectionHeuristics.RTL else dir)
             }
             if (dir.isRtl(text, 0, text.length)) return null
             if (keep == GeckoTextCut.CLIP) return null
@@ -745,7 +745,7 @@ internal class EntityRowView(
         /** Whether the row clips its name bare ([squeezes]): no character fits before the "…" in [width] px ([RowTextCut]). */
         fun cutsBare(width: Int, dir: TextDirectionHeuristic): Boolean {
             val keep = cutKeep(width)
-            val rtl = dir === TextDirectionHeuristics.RTL
+            val rtl = RowTextCut.fromRight(dir)
             return if (RowTextCut.applies(text, keep, dir)) RowTextCut.prefix(text, paint, width, density, rtl) == null else keep == GeckoTextCut.CLIP
         }
 

@@ -469,10 +469,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
             val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
             val secondaryView = if (control?.hideName != true && hasSecondary) {
-                val color = ctx.theme.secondaryTextColor
-                val line = if (dev.glassworks.engine.vitro.ui.pageRtl(row)) cutTextView(ctx, 14f, color, Inter.REGULAR)
-                    else textView(ctx, 14f, color)
-                line.apply {
+                cutTextView(ctx, 14f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }

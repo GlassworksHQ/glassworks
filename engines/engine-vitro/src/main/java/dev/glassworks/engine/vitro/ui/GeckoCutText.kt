@@ -197,8 +197,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         direct()
     }
 
-    // Match wantedMark: a native RTL view already owns its paragraph. On a panel we supply it.
-    private val cutFromRight: Boolean get() = rtlEllipsis || (pageParagraph && rtlByHand(this))
+    // Native RTL alignment does not change Android's logical END ellipsis.
+    private val cutFromRight: Boolean get() = rtlEllipsis || (pageParagraph && pageRtl(this))
 
     /** A dashboard card's line (a tile's name, a row's name, a header): it takes HA's `direction: rtl` too ([wantedMark], #3065). */
     internal var pageParagraph = false
@@ -674,7 +674,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             transformationMethod = Cut(inner, keep, rtl, ltr, keepA, keepD)
         }
         if (ellipsize != null) ellipsize = null
-        setHorizontallyScrolling(true)
+        // Keep a fitting RTL cut at its real right edge. Android otherwise lays it out at 2^20 px,
+        // losing precision in the glyph positions. Bare clips still need an unbounded line.
+        val fits = rtl != null && rtl.isNotEmpty() && !rtlEllipsis && box != null &&
+            Layout.getDesiredWidth(transformationMethod?.getTransformation(text, this) ?: text, paint) <= box
+        setHorizontallyScrolling(!fits)
     }
 
     /**

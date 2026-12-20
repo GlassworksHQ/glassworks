@@ -17,9 +17,11 @@ import kotlin.math.ceil
 
 /** A row keeps the clusters at the paragraph's visual start, up to the ellipsis (#3045, #3111). */
 internal object RowTextCut {
+    fun fromRight(dir: TextDirectionHeuristic): Boolean =
+        dir === TextDirectionHeuristics.RTL || dir === TextDirectionHeuristics.FIRSTSTRONG_RTL
+
     fun applies(text: CharSequence, keep: Int, dir: TextDirectionHeuristic): Boolean =
-        keep != GeckoTextCut.WHOLE && (dir === TextDirectionHeuristics.RTL ||
-            (dir !== TextDirectionHeuristics.FIRSTSTRONG_RTL && !dir.isRtl(text, 0, text.length) && GeckoTextCut.hasRtl(text)))
+        keep != GeckoTextCut.WHOLE && (fromRight(dir) || (!dir.isRtl(text, 0, text.length) && GeckoTextCut.hasRtl(text)))
 
     /** Null when the marker leaves no visible cluster, so the row clips the line bare. */
     fun prefix(text: CharSequence, paint: TextPaint, width: Int, density: Float, rtl: Boolean): String? {

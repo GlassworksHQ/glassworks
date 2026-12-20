@@ -49,15 +49,14 @@ internal class TwoLineLabels(
     init {
         addView(first)
         addView(second)
-        // `.secondary` takes the page's direction: in a right-to-left page a Latin or numeric line ("65 %") starts on the
-        // right too. The name is a card line that takes it itself ([GeckoCutText.pageParagraph]).
-        if (rtlByHand(this)) second.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
     }
 
     private val line: Float get() = 16f * ctx.theme.fontScale
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val content = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(0)
+        // The same row can survive a profile language change.
+        second.gravity = (if (pageRtl(this)) Gravity.RIGHT else Gravity.START) or Gravity.CENTER_VERTICAL
         val shown = content + endPad
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         for ((v, box) in listOf(first to shown, second to content)) {
