@@ -130,6 +130,9 @@ tasks.withType<Test>().configureEach {
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dglassworks.apiVersions=${apiVersions.get().path}") })
     // :kiosk runs in its own CI shard with 170+ test files; use up to 3 parallel forks on a 4-core runner.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
+    // A failure's whole message reaches CI's log, which keeps no test reports, as :engine-vitro's does: Gradle's
+    // default prints only the exception's class and line ("AssertionError at PanelManageParityTest.kt:192", #3228).
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 // Open source licences screen (hidden settings → "Open source licences"): the repo's
