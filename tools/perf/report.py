@@ -2108,7 +2108,7 @@ def device_line(dev, app):
              dev.get("android") and f"Android {dev['android']} (API {dev.get('api')})", dev.get("abi"),
              cpu.get("cores") and f"{cpu['cores']} cores", dev.get("mem_total_kb") and f"{round(dev['mem_total_kb'] / 1024)} MB RAM",
              app.get("version_name") and f"app {app['version_name']}", app.get("geckoview") and f"GeckoView {app['geckoview']}",
-             dev.get("engine") == "vitro" and "measured on Vitro (Settings → Labs)"]
+             dev.get("engine") == "vitro" and "measured on Vitro (Settings → Home Assistant & dashboard)"]
     return ", ".join(p for p in parts if p) + "."
 
 

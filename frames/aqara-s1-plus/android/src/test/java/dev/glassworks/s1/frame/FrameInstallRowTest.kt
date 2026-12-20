@@ -113,7 +113,7 @@ class FrameInstallRowTest {
             assertTrue("then the code", asked.text().contains("Enter the code shown on the panel"))
             val ran = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "code" to f.shown.last()!!.code)))
             // Robolectric has no loader record: the install refuses, and says so on both surfaces.
-            assertTrue(ran.text(), ran.text().contains(esc(FrameInstaller.NO_LOADER.substringBefore("."))))
+            assertTrue(ran.text(), ran.text().contains(esc(FrameInstaller.NO_LOADER.ha.substringBefore("."))))
             val row = items.filterIsInstance<SettingsItem.Action>().single()
             assertEquals("the panel's row says the same", "Not installed: ${FrameInstaller.NO_LOADER}", row.detail())
             assertEquals("Home Assistant's card too", "Not installed: ${FrameInstaller.NO_LOADER}", updates.frame!!.view().releaseSummary)
@@ -137,7 +137,7 @@ class FrameInstallRowTest {
             val appAttempt = updates.model.beginInstall(0)!!
             var said: String? = "unset"
             updates.installFrame { said = it }
-            assertEquals(FrameInstaller.APP_BUSY, said)
+            assertEquals(FrameInstaller.APP_BUSY.shown, said)
             assertEquals("Not installed: ${FrameInstaller.APP_BUSY}", updates.frame!!.installLine())
             updates.model.onFailed(appAttempt, "test")
 

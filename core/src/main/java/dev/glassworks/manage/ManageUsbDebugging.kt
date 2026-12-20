@@ -35,95 +35,107 @@ class ManageUsbDebugging(
         val net = computers.networkAdb
         val netCard = net?.let { networkCard(v, it, netShown) }.orEmpty()
         val result = Result.entries.firstOrNull { it.key == shown }
-        val status = result?.let { """<div class="st${if (it.ok) "" else " bad"}"><i class="dot ${if (it.ok) "ok" else "bad"}"></i><span>${esc(it.text)}</span></div>""" }.orEmpty()
-        val notice = computers.notice()?.let { """<div class="st bad"><i class="dot bad"></i><span>${esc(it)}</span></div>""" }.orEmpty()
+        val status = result?.let { status(it.ok, it.text) }.orEmpty()
+        val notice = computers.notice()?.let { status(false, it) }.orEmpty()
         val asking = computers.asking()
         val noneAsking = if (net != null) NONE_ASKING_ADB else NONE_ASKING
         val ask = when {
-            asking == null -> """<div class="row static note"><span>${esc(noneAsking)}</span></div>"""
-            !v.homeAssistant -> """<div class="row static"><div><b>A computer is asking</b>${about(asking, null)}<span class="fix">${esc(NEEDS_HA)}</span></div></div>"""
-            else -> """<form class="row usb" method="post" action="$ALLOW">${csrf(v)}<input type="hidden" name="fingerprint" value="${esc(asking.fingerprint)}">""" +
-                """<div><b>A computer is asking</b>${about(asking, null)}${remember()}</div>""" +
-                """<button class="pill sm primary" type="submit" data-working="Allowing…">Allow this computer</button></form>"""
+            asking == null -> HTML.fill("note", "text" to noneAsking)
+            !v.homeAssistant -> HTML.fill("asking", "title" to manageText("manage.usb.asking"), "about_html" to about(asking, null), "fix" to NEEDS_HA)
+            else -> HTML.fill("allow", "action" to ALLOW, "csrf_html" to csrf(v), "fingerprint" to asking.fingerprint,
+                "title" to manageText("manage.usb.asking"), "about_html" to about(asking, null), "remember_html" to remember(),
+                "working" to manageText("manage.usb.allowing"), "label" to manageText("manage.usb.allow"))
         }
         val list = computers.list()
         val none = if (computers.listsInstaller) NONE_ALLOWED else NONE_LISTED
-        val rows = if (list.isEmpty()) """<div class="row static note"><span>${esc(none)}</span></div>""" else list.joinToString("") { l ->
-            val remove = if (v.homeAssistant) """<form method="post" action="$REMOVE">${csrf(v)}<input type="hidden" name="fingerprint" value="${esc(l.key.fingerprint)}"><button class="pill sm" type="submit" data-working="Removing…">Remove</button></form>""" else ""
+        val rows = if (list.isEmpty()) HTML.fill("note", "text" to none) else list.joinToString("") { l ->
+            val remove = if (v.homeAssistant) HTML.fill("remove", "action" to REMOVE, "csrf_html" to csrf(v), "fingerprint" to l.key.fingerprint,
+                "working" to manageText("manage.usb.removing"), "label" to manageText("manage.usb.remove")) else ""
             val added = when {
                 l.installer -> INSTALLED
-                l.addedMs > 0 -> "Added ${time(l.addedMs)}${if (l.by.isNotEmpty()) " by ${l.by}" else ""}"
+                l.addedMs > 0 -> if (l.by.isNotEmpty()) manageText("manage.usb.addedBy", "time" to time(l.addedMs), "user" to l.by)
+                    else manageText("manage.usb.added", "time" to time(l.addedMs))
                 else -> ALLOWED_ELSEWHERE
             }
-            val title = if (l.installer && l.key.name == KILN_KEY) "Kiln" else l.key.name ?: "A computer"
-            """<div class="row static usb"><div><b>${esc(title)}</b>${about(l.key, added)}</div>$remove</div>"""
+            val title = if (l.installer && l.key.name == KILN_KEY) "Kiln" else l.key.name ?: manageText("manage.usb.computer")
+            HTML.fill("listed", "title" to title, "about_html" to about(l.key, added), "remove_html" to remove)
         }
-        val subtitle = if (net != null) "USB or network ADB" else "USB debugging"
+        val subtitle = if (net != null) manageText("manage.usb.debugNet") else manageText("manage.usb.debug")
         return netCard +
-            """<section class="card list"><div class="lh"><b>Allow a new computer</b><span>$subtitle</span></div>$notice$status$ask</section>""" +
-            """<section class="card list"><div class="lh"><b>Allowed computers</b><span>${list.size}</span></div>$rows</section>$CSS""" +
-            """<script src="${ManagePages.SECURITY_SCRIPT}" defer></script>"""
+            HTML.fill("card", "title" to manageText("manage.usb.new"), "side_html" to HTML.fill("line", "text" to subtitle), "body_html" to notice + status + ask) +
+            HTML.fill("card", "title" to manageText("manage.usb.allowed"), "side_html" to HTML.fill("line", "text" to list.size.toString()), "body_html" to rows) +
+            HTML.fill("style") + HTML.fill("script", "src" to ManagePages.SECURITY_SCRIPT)
     }
 
     private fun networkCard(v: ManagePages.Viewer, net: NetworkAdb, shown: String?): String {
         val state = net.state()
         val result = NetResult.entries.firstOrNull { it.key == shown }
-        val statusBanner = result?.let { """<div class="st${if (it.ok) "" else " bad"}"><i class="dot ${if (it.ok) "ok" else "bad"}"></i><span>${esc(it.text)}</span></div>""" }.orEmpty()
+        val statusBanner = result?.let { status(it.ok, it.text) }.orEmpty()
         val badge = when (state) {
-            is NetworkAdb.State.Active -> """<span class="chip"><i class="dot ok"></i>Active</span>"""
-            is NetworkAdb.State.Blocked -> """<span class="chip"><i class="dot bad"></i>Blocked</span>"""
-            NetworkAdb.State.Unsupported -> "<span>Update needed</span>"
-            NetworkAdb.State.Off -> "<span>Off</span>"
+            is NetworkAdb.State.Active -> HTML.fill("chip", "dot" to "ok", "text" to manageText("manage.net.active"))
+            is NetworkAdb.State.Blocked -> HTML.fill("chip", "dot" to "bad", "text" to manageText("manage.net.blocked"))
+            NetworkAdb.State.Unsupported -> HTML.fill("line", "text" to manageText("manage.net.update"))
+            NetworkAdb.State.Off -> HTML.fill("line", "text" to manageText("manage.off"))
         }
         val body = when (state) {
-            NetworkAdb.State.Unsupported ->
-                """<div class="row static note"><span>${esc(NET_UNSUPPORTED)}</span></div>"""
+            NetworkAdb.State.Unsupported -> HTML.fill("note", "text" to NET_UNSUPPORTED)
             is NetworkAdb.State.Blocked ->
-                """<div class="st bad"><i class="dot bad"></i><span>${esc("Network ADB stays off while ADB key authentication isn't active (${state.reason}).")}</span></div>""" +
-                    """<div class="row static note"><span>${esc(NET_BLOCKED_NOTE)}</span></div>"""
+                status(false, manageText("manage.net.blockedReason", "reason" to state.reason)) + HTML.fill("note", "text" to NET_BLOCKED_NOTE)
             NetworkAdb.State.Off -> if (!v.homeAssistant) {
-                """<div class="row static"><div><b>Off</b><span>${esc(NET_OFF_DETAIL)}</span><span class="fix">${esc(NET_NEEDS_HA)}</span></div></div>"""
+                HTML.fill("netoff", "title" to manageText("manage.off"), "detail" to NET_OFF_DETAIL, "fix" to NET_NEEDS_HA)
             } else {
                 val options = NetworkAdb.Duration.entries.joinToString("") { d ->
-                    val checked = if (d == NetworkAdb.Duration.MIN_30) " checked" else ""
-                    """<label class="net-opt"><input type="radio" name="duration" value="${esc(d.key)}"$checked><span>${esc(d.label)}</span></label>"""
+                    HTML.fill("netoption", "key" to d.key, "checked_html" to (if (d == NetworkAdb.Duration.MIN_30) " checked" else ""), "label" to durationLabel(d))
                 }
-                """<form class="row usb net" method="post" action="$NET_ENABLE">${csrf(v)}<div><b>Enable Network ADB</b><span>${esc(NET_OFF_DETAIL)}</span>""" +
-                    """<div class="net-durs" role="radiogroup" aria-label="Network ADB duration">$options</div></div>""" +
-                    """<button class="pill sm primary" type="submit" data-working="Enabling…">Enable</button></form>"""
+                HTML.fill("netenable", "action" to NET_ENABLE, "csrf_html" to csrf(v), "title" to manageText("manage.net.enableTitle"),
+                    "detail" to NET_OFF_DETAIL, "group" to manageText("manage.net.durations"), "options_html" to options,
+                    "working" to manageText("manage.net.enabling"), "label" to manageText("manage.net.enable"))
             }
             is NetworkAdb.State.Active -> {
                 val ip = panelAddress()?.trim()?.takeIf { it.isNotEmpty() } ?: "<panel-ip>"
                 val target = "$ip:${state.port}"
-                val remaining = if (state.remainingSec == null) {
-                    "Until disabled · stays on across reboots"
-                } else {
-                    val left = "${formatRemaining(state.remainingSec)} remaining"
-                    val until = state.expiresEpochMs?.let { " · until ${time(it)}" }.orEmpty()
-                    left + until
+                val remaining = when {
+                    state.remainingSec == null -> manageText("manage.net.forever")
+                    state.expiresEpochMs != null ->
+                        manageText("manage.net.leftUntil", "left" to formatRemaining(state.remainingSec), "time" to time(state.expiresEpochMs))
+                    else -> manageText("manage.net.left", "left" to formatRemaining(state.remainingSec))
                 }
                 val action = if (v.homeAssistant) {
-                    """<form method="post" action="$NET_DISABLE">${csrf(v)}<button class="pill sm danger" type="submit" data-working="Disabling…">Disable</button></form>"""
+                    HTML.fill("netdisable", "action" to NET_DISABLE, "csrf_html" to csrf(v),
+                        "working" to manageText("manage.net.disabling"), "label" to manageText("manage.net.disable"))
                 } else ""
-                val fix = if (!v.homeAssistant) """<span class="fix">${esc(NET_NEEDS_HA)}</span>""" else ""
-                """<div class="row static usb"><div><b>Active on ${esc(target)}</b>""" +
-                    """<span class="fp">adb connect ${esc(target)}</span><span>${esc(remaining)}</span>$fix</div>$action</div>"""
+                val fix = if (!v.homeAssistant) HTML.fill("fix", "text" to NET_NEEDS_HA) else ""
+                HTML.fill("netactive", "title" to manageText("manage.net.activeOn", "target" to target), "target" to target,
+                    "remaining" to remaining, "fix_html" to fix, "action_html" to action)
             }
         }
-        return """<section class="card list"><div class="lh"><b>Network ADB</b>$badge</div>$statusBanner$body</section>"""
+        return HTML.fill("card", "title" to manageText("manage.net.title"), "side_html" to badge, "body_html" to statusBanner + body)
     }
 
+    /** A Network ADB lease's length as the page names it; [NetworkAdb.Duration.label] stays the Log's English. */
+    private fun durationLabel(d: NetworkAdb.Duration) = when (d) {
+        NetworkAdb.Duration.MIN_30 -> manageText("manage.net.for30m")
+        NetworkAdb.Duration.HR_1 -> manageText("manage.net.for1h")
+        NetworkAdb.Duration.HR_8 -> manageText("manage.net.for8h")
+        NetworkAdb.Duration.DAY_1 -> manageText("manage.net.for1d")
+        NetworkAdb.Duration.FOREVER -> manageText("manage.net.forUntil")
+    }
+
+    /** A status line: a green dot when [ok], else red. */
+    private fun status(ok: Boolean, text: String) =
+        HTML.fill("status", "bad" to (if (ok) "" else " bad"), "dot" to (if (ok) "ok" else "bad"), "text" to text)
+
     /** The "each time it connects" switch: off, Allow lets the computer in for this connection only. */
-    private fun remember() =
-        """<label class="sw"><input type="checkbox" name="remember" value="1" checked> Let it in each time it connects</label>"""
+    private fun remember() = HTML.fill("remember", "text" to manageText("manage.usb.remember"))
 
     /** A computer's lines: [what] (or its name, when it gives one), then its fingerprint. */
     private fun about(key: AdbKey, what: String?): String {
-        val line = what ?: key.name?.let { "Reported name: $it" }
-        return (line?.let { "<span>${esc(it)}</span>" }.orEmpty()) + """<span class="fp">Fingerprint ${esc(key.fingerprint).replace(":", ":<wbr>")}</span>"""
+        val line = what ?: key.name?.let { manageText("manage.usb.name", "it" to it) }
+        return line?.let { HTML.fill("line", "text" to it) }.orEmpty() +
+            HTML.fill("fingerprint", "label" to manageText("manage.usb.fingerprint"), "fingerprint_html" to esc(key.fingerprint).replace(":", ":<wbr>"))
     }
 
-    private fun csrf(v: ManagePages.Viewer) = """<input type="hidden" name="csrf" value="${esc(v.csrf)}">"""
+    private fun csrf(v: ManagePages.Viewer) = HTML.fill("csrf", "csrf" to v.csrf)
 
     /**
      * A signed-in POST to [path], one of this card's, or null when it isn't. [who] made it; [homeAssistant]: it
@@ -134,9 +146,9 @@ class ManageUsbDebugging(
             val net = computers.networkAdb ?: return null
             if (path == NET_ENABLE) {
                 val duration = NetworkAdb.Duration.fromKey(form["duration"])
-                    ?: return HttpResponse.text(400, "That isn't a valid Network ADB duration.")
+                    ?: return HttpResponse.text(400, manageText("manage.net.invalid"))
                 if (!homeAssistant) {
-                    event("$who tried to enable Network ADB (${duration.label}): refused, that needs a Home Assistant sign-in")
+                    event(refusedWithoutHa(who, "enable Network ADB (${duration.label})"))
                     return netDone(NetResult.SIGN_IN)
                 }
                 return netDone(when (net.enable(duration, who)) {
@@ -149,7 +161,7 @@ class ManageUsbDebugging(
                 })
             }
             if (!homeAssistant) {
-                event("$who tried to disable Network ADB: refused, that needs a Home Assistant sign-in")
+                event(refusedWithoutHa(who, "disable Network ADB"))
                 return netDone(NetResult.SIGN_IN)
             }
             return netDone(when (net.disable(who)) {
@@ -163,10 +175,10 @@ class ManageUsbDebugging(
         }
         if (path != ALLOW && path != REMOVE) return null
         val fingerprint = form["fingerprint"].orEmpty()
-        if (!FINGERPRINT.matches(fingerprint)) return HttpResponse.text(400, "That isn't a computer's fingerprint.")
+        if (!FINGERPRINT.matches(fingerprint)) return HttpResponse.text(400, manageText("manage.usb.invalid"))
         val what = if (path == ALLOW) "allow adb key $fingerprint" else "remove adb key $fingerprint from the allowed list"
         if (!homeAssistant) {
-            event("$who tried to $what: refused, that needs a Home Assistant sign-in")
+            event(refusedWithoutHa(who, what))
             return done(Result.SIGN_IN)
         }
         if (path == REMOVE) return done(when (computers.remove(fingerprint, who)) {
@@ -195,86 +207,82 @@ class ManageUsbDebugging(
     private fun netDone(r: NetResult) = HttpResponse.seeOther("/security?net=${r.key}")
 
     /** What the last Network ADB change did, as the page says it. */
-    enum class NetResult(val key: String, val ok: Boolean, val text: String) {
-        ENABLED("enabled", true, "Network ADB is on. Connect with adb connect, then approve any new computer below."),
-        DISABLED("disabled", true, "Network ADB is off. Active network ADB sessions have been closed."),
-        INSECURE("insecure", false, "Network ADB can't be turned on while ADB key authentication is off."),
-        UNSUPPORTED("unsupported", false, "This panel's frame agent doesn't support Network ADB yet. Update the panel's frame software first."),
-        FAILED("failed", false, "That didn't work. The Log says why."),
-        NO_ANSWER("noanswer", false, "The panel didn't answer in time. Reload this page in a moment to see whether it took."),
-        SIGN_IN("signin", false, NET_NEEDS_HA),
+    enum class NetResult(val key: String, val ok: Boolean, private val message: () -> String) {
+        ENABLED("enabled", true, { manageText("manage.net.enabled") }),
+        DISABLED("disabled", true, { manageText("manage.net.disabled") }),
+        INSECURE("insecure", false, { manageText("manage.net.insecure") }),
+        UNSUPPORTED("unsupported", false, { manageText("manage.net.notSupported") }),
+        FAILED("failed", false, { manageText("manage.change.failed") }),
+        NO_ANSWER("noanswer", false, { manageText("manage.net.timeout") }),
+        SIGN_IN("signin", false, { NET_NEEDS_HA });
+
+        val text: String get() = message()
     }
 
     /** What the last allow or remove did, as the page says it. */
-    enum class Result(val key: String, val ok: Boolean, val text: String) {
+    enum class Result(val key: String, val ok: Boolean, private val message: () -> String) {
         // Stock Android 10's adbd can hand Android's answer to another connection (a listed computer already connected), so
         // the computer waiting gets in only when it connects again. The S1 patches that (adb-keys.md); other frames may not.
-        ONCE("once", true, "Allowed for this connection, and Android didn't refuse it. If the computer is still connected, it gets in within a few seconds. If adb still says unauthorized, reconnect it and allow it with Let it in each time it connects turned on."),
-        FROM_NOW_ON("allowed", true, "Allowed, and Android didn't refuse it. If the computer is still connected, it gets in within a few seconds, and each time it connects. If adb still says unauthorized, reconnect it (unplug and plug it back in, or run adb disconnect and adb connect)."),
-        REMOVED("removed", true, "Removed. That computer can't get in the next time it connects."),
-        CHANGED("changed", false, "Another computer asked since this page showed. Check its fingerprint, then allow it again."),
-        NONE("none", false, "No computer is asking now. Reconnect it, then reload this page."),
-        FULL("full", false, "The list is full. Remove a computer first."),
-        GONE("gone", false, "That computer isn't on the list."),
-        FAILED("failed", false, "That didn't work. The Log says why."),
-        UNCONFIRMED("unconfirmed", false, "The panel can't see Android's answer right now, so nothing was saved. Try again in a few seconds."),
-        REFUSED_NONE_WAITING("notwaiting", false, "Android didn't let it in: no computer is waiting now. Reconnect it, then reload this page."),
-        REFUSED("refused", false, "Android didn't let it in: another computer is the one waiting. Reconnect this one, then reload this page."),
-        NOT_REMEMBERED("unsaved", false, "Allowed for this connection only: the panel couldn't save the list. The computer asks again next time."),
-        NOT_REMOVED("notremoved", false, "Not removed: the panel couldn't save the list. The computer is still allowed. Try again."),
-        NO_ANSWER("noanswer", false, "The panel didn't answer in time. Reload this page in a minute to see whether it took."),
-        SIGN_IN("signin", false, NEEDS_HA),
+        ONCE("once", true, { manageText("manage.usb.once") }),
+        FROM_NOW_ON("allowed", true, { manageText("manage.usb.always") }),
+        REMOVED("removed", true, { manageText("manage.usb.removed") }),
+        CHANGED("changed", false, { manageText("manage.usb.changed") }),
+        NONE("none", false, { manageText("manage.usb.none") }),
+        FULL("full", false, { manageText("manage.usb.full") }),
+        GONE("gone", false, { manageText("manage.usb.gone") }),
+        FAILED("failed", false, { manageText("manage.change.failed") }),
+        UNCONFIRMED("unconfirmed", false, { manageText("manage.usb.unconfirmed") }),
+        REFUSED_NONE_WAITING("notwaiting", false, { manageText("manage.usb.notWaiting") }),
+        REFUSED("refused", false, { manageText("manage.usb.another") }),
+        NOT_REMEMBERED("unsaved", false, { manageText("manage.usb.unsaved") }),
+        NOT_REMOVED("notremoved", false, { manageText("manage.usb.notRemoved") }),
+        NO_ANSWER("noanswer", false, { manageText("manage.usb.timeout") }),
+        SIGN_IN("signin", false, { NEEDS_HA });
+
+        val text: String get() = message()
     }
 
     companion object {
+        /** The Log's line when someone signed in with the panel's code alone tried [what], which needs Home Assistant. */
+        fun refusedWithoutHa(who: String, what: String) = "$who tried to $what: refused, that needs a Home Assistant sign-in"
+
         const val ALLOW = "/security/usb/allow"
         const val REMOVE = "/security/usb/remove"
         const val NET_ENABLE = "/security/adb/network/enable"
         const val NET_DISABLE = "/security/adb/network/disable"
         private val FINGERPRINT = Regex("(?:[0-9A-F]{2}:){15}[0-9A-F]{2}")
-        const val NEEDS_HA = "Allowing or removing a computer needs a Home Assistant administrator. Sign out, then sign in with Home Assistant."
-        const val NET_NEEDS_HA = "Changing Network ADB needs a Home Assistant administrator. Sign out, then sign in with Home Assistant."
-        const val NET_OFF_DETAIL = "Off by default. Lets approved computers connect over your local network on port ${NetworkAdb.PORT}."
-        const val NET_UNSUPPORTED = "This panel's frame agent doesn't support Network ADB yet. Update the panel's frame software, then reload this page."
-        const val NET_BLOCKED_NOTE = "Only panels enforcing ADB key authentication can enable Network ADB."
-        const val NONE_ASKING = "No computer is asking. Plug one in with USB debugging on and run adb devices: it shows as unauthorized there, and here."
-        const val NONE_ASKING_ADB = "No computer is asking. Plug one in over USB or run adb connect with Network ADB on, then reload this page: it shows as unauthorized there, and here."
-        const val NONE_LISTED = "None yet. The computer that installed Glassworks always gets in."
+        val NEEDS_HA: String get() = manageText("manage.usb.admin")
+        val NET_NEEDS_HA: String get() = manageText("manage.net.admin")
+        val NET_OFF_DETAIL: String get() = manageText("manage.net.offDetail", "port" to NetworkAdb.PORT.toString())
+        val NET_UNSUPPORTED: String get() = manageText("manage.net.unsupported")
+        val NET_BLOCKED_NOTE: String get() = manageText("manage.net.blockedNote")
+        val NONE_ASKING: String get() = manageText("manage.usb.waiting")
+        val NONE_ASKING_ADB: String get() = manageText("manage.usb.waitingNet")
+        val NONE_LISTED: String get() = manageText("manage.usb.empty")
         /** The list's note where it holds the installer's computer too ([UsbComputers.listsInstaller]): truly empty. */
-        const val NONE_ALLOWED = "None. Connect a computer over USB or Network ADB, then allow it above."
+        val NONE_ALLOWED: String get() = manageText("manage.usb.noComputers")
         /** The computer that installed Glassworks, where the list holds it. */
-        const val INSTALLED = "Installed Glassworks on this panel"
+        val INSTALLED: String get() = manageText("manage.usb.installer")
         /** The name Kiln gives its browser key (kiln/packages/adb, KEY_NAME). */
         const val KILN_KEY = "kiln@glassworks"
         /** A listed computer nobody recorded adding on this page: let in on the panel's own screen. */
-        const val ALLOWED_ELSEWHERE = "Allowed on the panel itself"
+        val ALLOWED_ELSEWHERE: String get() = manageText("manage.usb.local")
 
-        /** Formats remaining lease seconds in concise human words (e.g. `30 min`, `1 hr 15 min`, `1 day`). */
+        /** A lease's time left in short words, in the panel's language (`30 min`, `1 hr 15 min`, `1 day`). */
         fun formatRemaining(seconds: Long): String {
-            if (seconds < 60L) return "Less than 1 min"
+            if (seconds < 60L) return manageText("manage.net.underMin")
             val totalMin = (seconds + 59L) / 60L
             val hours = totalMin / 60L
             val remMin = totalMin % 60L
             return when {
-                hours >= 24L && remMin == 0L && hours % 24L == 0L -> {
-                    val days = hours / 24L
-                    "$days day${if (days == 1L) "" else "s"}"
-                }
-                hours >= 1L && remMin == 0L -> "$hours hr${if (hours == 1L) "" else "s"}"
-                hours >= 1L -> "$hours hr${if (hours == 1L) "" else "s"} $remMin min"
-                else -> "$totalMin min"
+                hours >= 24L && remMin == 0L && hours % 24L == 0L -> manageText("manage.net.days", "n" to hours / 24L)
+                hours >= 1L && remMin == 0L -> manageText("manage.net.hours", "n" to hours)
+                hours >= 1L -> manageText("manage.net.hoursMin", "h" to hours, "m" to remMin)
+                else -> manageText("manage.net.min", "m" to totalMin)
             }
         }
 
-        private const val CSS = """<style>.row .fp{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
-.row.usb{flex-wrap:wrap;row-gap:10px}.row.usb>div{flex:1 1 280px;min-width:0}.row.usb .sw{display:flex;justify-content:flex-start;align-items:center;gap:10px;margin-top:8px;color:var(--muted);font-size:15px}
-.net-durs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.net-opt{position:relative;display:inline-flex;cursor:pointer}
-.net-opt input{position:absolute;opacity:0;pointer-events:none}
-.net-opt span{display:inline-block;padding:7px 14px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font-size:14px;font-weight:500}
-.net-opt:hover span{background:var(--hover)}
-.net-opt input:checked+span{background:linear-gradient(90deg,var(--sky),var(--violet));color:#0a0b0f;border-color:transparent}
-.net-opt input:focus-visible+span{outline:2px solid var(--sky);outline-offset:3px}
-@media (max-width:640px){.row.net>div{flex-basis:100%}}</style>"""
+        /** The Security page's ADB markup ([Fragments]): no words in it, they come from the catalog. */
+        private val HTML = Fragments("/dev/glassworks/manage/usb.html")
     }
 }

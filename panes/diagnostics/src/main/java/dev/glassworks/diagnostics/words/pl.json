@@ -1,0 +1,4 @@
+{
+  "name": "Diagnostics",
+  "does": "Procesor, temperatura, pamięć RAM, miejsce na dysku, Wi-Fi, bateria i czas pracy od uruchomienia w Home Assistant."
+}

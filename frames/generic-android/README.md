@@ -66,7 +66,7 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 The app bundles Glassworks Core with the hardware-neutral panes: **Assist** (with **Timers**), **Sendspin**, **Notifications**, **Bluetooth proxy**, **Camera**, and **Diagnostics**. Any pane whose required hardware is missing (such as a microphone, speaker, Bluetooth LE, or camera) is hidden automatically from setup, settings, the Manage page, and Home Assistant.
 
-Both builds also carry **Vitro**, an experimental renderer that draws your dashboard with native views instead of the browser. It's off by default and lives under *Settings → Labs*. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
+Both builds offer **Vitro (Beta)**, which draws supported dashboard cards with Android views. Choose it during setup or in *Settings → Home Assistant & dashboard*. Browser stays the default. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
 
 Key behaviors to know on non-rooted Android tablets and phones:
 

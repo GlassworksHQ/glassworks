@@ -37,7 +37,7 @@ describe('the declared steps', () => {
   });
 
   it('a frame with every step keeps them all (the Mirror: no Radio, its hardware has none)', async () => {
-    expect(standardOfDevice(mirrorFrame).steps).toEqual(['set-up', 'wifi', 'home-assistant', 'panes']);
+    expect(standardOfDevice(mirrorFrame).steps).toEqual(['set-up', 'wifi', 'home-assistant', 'shards', 'panes']);
   });
 });
 

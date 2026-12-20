@@ -32,6 +32,7 @@ interface VideoEngine {
         fun changed(s: Snapshot)
         /** Playback failed: [message] in plain words, [detail] the player's code for the error screen's small print. */
         fun failed(message: String, detail: String)
+        fun failed(problem: VideoProblem, detail: String) = failed(problem.english, detail)
     }
 
     var listener: Listener?

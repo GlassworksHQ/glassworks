@@ -1,6 +1,6 @@
 # Clarity report: google-pixel-tablet
 
-Google Pixel Tablet, Android 17 (API 37), arm64-v8a, 8 cores, 7441 MB RAM, app 1.0.0-33a683a, measured on Vitro (Settings → Labs).
+Google Pixel Tablet, Android 17 (API 37), arm64-v8a, 8 cores, 7441 MB RAM, app 1.0.0-33a683a, measured on Vitro (Settings → Home Assistant & dashboard).
 
 Graded compiled: speed-profile (cmdline, arm64, arm64-v8a). Clarity compiled the app before the runs, as an update does, from verify (install).
 

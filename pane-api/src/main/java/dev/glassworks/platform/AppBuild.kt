@@ -4,6 +4,10 @@
 
 package dev.glassworks.platform
 
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("pane")
+
 /**
  * The app's own build, as its APK module's BuildConfig has it. Code outside the APK module has no
  * BuildConfig to read, so the APK makes this once and hands it to the runtime, which passes it on
@@ -35,7 +39,7 @@ data class AppBuild(
     val notificationIcon: Int = 0,
 ) {
     /** The version people see (#263): "0.4.3", or "0.4.3 · test build 28c157d". */
-    val shown: String get() = if (testBuild.isEmpty()) versionName else "$versionName · test build $testBuild"
+    val shown: String get() = if (testBuild.isEmpty()) versionName else T("pane.build.test", "version" to versionName, "build" to testBuild)
 
     companion object {
         /** The S1 app's [product]. It was "S1 Kiosk" up to 0.4.3 (#527). */

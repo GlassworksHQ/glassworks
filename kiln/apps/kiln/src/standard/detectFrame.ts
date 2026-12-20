@@ -2,6 +2,7 @@
 // All frame-specific rules live in @glassworks/frames/catalog (detectFrameFromIdentity).
 import type { PanelShell } from '@glassworks/adb';
 import { detectFrameFromIdentity, type DetectedFrame } from '@glassworks/frames/catalog';
+import { kilnText as t } from '../i18n/kiln';
 
 /**
  * Checks whether the connected device belongs to a different dedicated frame than `expectedFrameId`.
@@ -17,7 +18,7 @@ export async function detectWrongFrame(
     signal.throwIfAborted();
     const r = await panel.run(cmd, signal);
     signal.throwIfAborted();
-    if (r.code !== 0) throw new Error('Could not verify the connected panel. Nothing was changed.');
+    if (r.code !== 0) throw new Error(t('detect.unverified'));
     return r.out.trim();
   };
 

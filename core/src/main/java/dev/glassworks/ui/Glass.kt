@@ -53,7 +53,10 @@ class Glass(val context: Context) {
     }
 
     /** The screen's one white button. */
-    fun primary(label: String) = pill(label, PRIMARY, BG, Color.TRANSPARENT)
+    fun primary(label: String) = action(label, PRIMARY)
+
+    /** A filled action with dark ink, including the coloured accept and decline buttons. */
+    internal fun action(label: String, fill: Int) = pill(label, fill, BG, Color.TRANSPARENT)
 
     /** A dark pill with a hairline: every other button. */
     fun ghost(label: String) = pill(label, S2, TX, BD)
@@ -67,7 +70,7 @@ class Glass(val context: Context) {
         isFocusable = true
     }
 
-    private fun pill(label: String, fill: Int, color: Int, stroke: Int) = text(16f, color, Inter.MEDIUM).apply {
+    private fun pill(label: String, fill: Int, color: Int, stroke: Int) = text(BUTTON_SP, color, Inter.MEDIUM).apply {
         text = label
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
@@ -174,6 +177,8 @@ class Glass(val context: Context) {
     }
 
     companion object {
+        internal const val BUTTON_SP = 16f
+
         /**
          * The widest a chip's word gets (#249): "Can't run", the longest today, is about 53 dp at 12 sp; a
          * longer word shortens with an ellipsis.

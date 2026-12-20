@@ -276,6 +276,14 @@ object ParityGates {
     const val INK_OVER = 1.5
 
     /**
+     * Vertical gap (as a share of the target run's font size in device px) required before an 8-connected ink
+     * component lying entirely inside another same-slot run's box is dropped as foreign ink (#3226).
+     * Keeps a run's own detached marks (acute accents, i/j dots: typically 1–3 px gap) even inside a neighbour's box,
+     * while dropping a neighbour row's descenders/ascenders across blank rows (e.g. w324 "10:08": 16 px at 84 px font).
+     */
+    const val NEIGHBOUR_GAP_EM = 0.15
+
+    /**
      * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
      * (its most common color) as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of
      * the columns and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
@@ -286,8 +294,22 @@ object ParityGates {
      * same line), only the pixels between the background and that color count ([INK_DIRECTION], [INK_OVER]), and the
      * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
      * ink nor the peak the ink is measured against.
+     *
+     * An 8-connected ink component is dropped only when ALL of these hold (#3226):
+     * (a) it lies entirely inside another same-slot run's box ([otherBoxes], from [neighbourBoxes] using
+     *     `weighBox ?: box` identically on both sides);
+     * (b) it does not connect to any of the target's ink outside that box (guaranteed by (a) on an 8-connected
+     *     component of the thresholded ink mask);
+     * (c) it is separated from the target's anchor ink (outside components at least 5% of the largest outside
+     *     component, ignoring tiny unowned edge specks) by a vertical gap of at least [minGapPx]
+     *     (`size × density × `[NEIGHBOUR_GAP_EM]);
+     * (d) it does not overlap horizontally (with 1 px of slack) the column span of that anchor ink, keeping a
+     *     run's own colons, i/j dots, accents, ÷ dots, underlines, and split digit tops even inside a neighbour's box.
      */
-    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false): Profile? {
+    fun inkProfile(
+        px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
+        otherBoxes: List<IntArray> = emptyList(), minGapPx: Double = 0.0,
+    ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
         if (x1 <= x0 || y1 <= y0) return null
@@ -313,13 +335,20 @@ object ParityGates {
             contrast.maxOrNull() ?: 0.0
         }
         if (peak < NO_INK) return Profile(0.0, 0, 0)
-        val columns = if (withColumns) DoubleArray(x1 - x0) else null
+        val boxW = x1 - x0
+        val boxH = y1 - y0
+        val on = BooleanArray(sub.size) { min(1.0, contrast[it] / peak) >= INK_CUT }
+        if (otherBoxes.isNotEmpty() && minGapPx > 0.0) {
+            dropForeignComponents(on, boxW, boxH, x0, y0, otherBoxes, minGapPx)
+        }
+        val columns = if (withColumns) DoubleArray(boxW) else null
         var mass = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
         for (y in y0 until y1) for (x in x0 until x1) {
-            val c = min(1.0, contrast[k++] / peak)
-            if (c < INK_CUT) continue
+            val idx = k++
+            if (!on[idx]) continue
+            val c = min(1.0, contrast[idx] / peak)
             mass += c
             if (columns != null) columns[x - x0] += c
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
@@ -327,6 +356,87 @@ object ParityGates {
         if (maxX < 0) return Profile(0.0, 0, 0)
         val shares = if (columns == null) emptyList() else (minX..maxX).map { columns[it - x0] / mass }
         return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY, shares)
+    }
+
+    /** Clears 8-connected components of [on] that sit wholly inside a box of [otherBoxes] and ≥ [minGapPx] away vertically. */
+    private fun dropForeignComponents(
+        on: BooleanArray, boxW: Int, boxH: Int, x0: Int, y0: Int, otherBoxes: List<IntArray>, minGapPx: Double,
+    ) {
+        val seen = BooleanArray(on.size)
+        val stack = IntArray(on.size)
+        class Comp(val minX: Int, val maxX: Int, val minY: Int, val maxY: Int, val pixels: IntArray, val inside: Boolean)
+        val inside = ArrayList<Comp>()
+        val outside = ArrayList<Comp>()
+        for (start in on.indices) {
+            if (!on[start] || seen[start]) continue
+            var sp = 0
+            stack[sp++] = start
+            seen[start] = true
+            var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
+            val pixels = ArrayList<Int>()
+            while (sp > 0) {
+                val idx = stack[--sp]
+                pixels += idx
+                val dy = idx / boxW
+                val dx = idx - dy * boxW
+                if (dx < minX) minX = dx
+                if (dx > maxX) maxX = dx
+                if (dy < minY) minY = dy
+                if (dy > maxY) maxY = dy
+                for (ny in max(0, dy - 1)..min(boxH - 1, dy + 1)) {
+                    val row = ny * boxW
+                    for (nx in max(0, dx - 1)..min(boxW - 1, dx + 1)) {
+                        val ni = row + nx
+                        if (on[ni] && !seen[ni]) {
+                            seen[ni] = true
+                            stack[sp++] = ni
+                        }
+                    }
+                }
+            }
+            val ax0 = x0 + minX; val ax1 = x0 + maxX
+            val ay0 = y0 + minY; val ay1 = y0 + maxY
+            val whollyInside = otherBoxes.any { ob ->
+                ax0 >= ob[0] && ax1 < ob[0] + ob[2] && ay0 >= ob[1] && ay1 < ob[1] + ob[3]
+            }
+            val comp = Comp(minX, maxX, minY, maxY, pixels.toIntArray(), whollyInside)
+            if (whollyInside) inside += comp else outside += comp
+        }
+        if (outside.isEmpty() || inside.isEmpty()) return
+        // Ignore tiny unowned specks (e.g. a neighbouring icon tip at y=0..3) when measuring vertical gap and column span.
+        val maxOutside = outside.maxOf { it.pixels.size }
+        val anchors = outside.filter { it.pixels.size * 20 >= maxOutside }
+        val anchorMinX = anchors.minOf { it.minX }
+        val anchorMaxX = anchors.maxOf { it.maxX }
+        for (cand in inside) {
+            // Condition (d): keep components overlapping the anchor ink's column span (with 1 px slack).
+            if (cand.maxX >= anchorMinX - 1 && cand.minX <= anchorMaxX + 1) continue
+            val gap = anchors.minOf { o ->
+                when {
+                    cand.maxY < o.minY -> o.minY - cand.maxY - 1
+                    o.maxY < cand.minY -> cand.minY - o.maxY - 1
+                    else -> -1
+                }
+            }
+            if (gap >= minGapPx) {
+                for (idx in cand.pixels) on[idx] = false
+            }
+        }
+    }
+
+    /**
+     * Other same-slot runs' known boxes (`weighBox ?: box`, identical on both sides) overlapping [target]'s box (#3226).
+     * Skips [target] itself and runs sharing its exact rect.
+     */
+    fun neighbourBoxes(target: Run, slotRuns: List<Run>): List<IntArray> {
+        val tb = target.weighBox ?: target.box ?: return emptyList()
+        return slotRuns.mapNotNull { other ->
+            if (other === target) return@mapNotNull null
+            val ob = other.weighBox ?: other.box ?: return@mapNotNull null
+            if (ob[0] == tb[0] && ob[1] == tb[1] && ob[2] == tb[2] && ob[3] == tb[3]) return@mapNotNull null
+            if (ob[0] + ob[2] <= tb[0] || ob[0] >= tb[0] + tb[2] || ob[1] + ob[3] <= tb[1] || ob[1] >= tb[1] + tb[3]) return@mapNotNull null
+            ob
+        }
     }
 
     /** Cumulative ink share inside each column, interpolating across its width. */
@@ -378,12 +488,14 @@ object ParityGates {
      */
     fun rowProblems(
         pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
-        notes: MutableList<String>? = null,
+        notes: MutableList<String>? = null, webRuns: List<Run> = emptyList(), vitroRuns: List<Run> = emptyList(),
     ): List<String> = pairs.mapNotNull { p ->
         val v = p.vitro ?: return@mapNotNull null
         if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return@mapNotNull null
-        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color, withColumns = true)
-        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color, withColumns = true)
+        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color, withColumns = true,
+            otherBoxes = neighbourBoxes(p.web, webRuns), minGapPx = p.web.size * density * NEIGHBOUR_GAP_EM)
+        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color, withColumns = true,
+            otherBoxes = neighbourBoxes(v, vitroRuns), minGapPx = v.size * density * NEIGHBOUR_GAP_EM)
         val inkless = listOfNotNull("the web's".takeIf { pw == null || pw.height == 0 }, "Vitro's".takeIf { pv == null || pv.height == 0 })
         if (inkless.isNotEmpty()) {
             notes?.add("rows not measured: “${norm(p.web.visible).take(40)}” has no ink in ${inkless.joinToString(" or ")} box")

@@ -145,7 +145,7 @@ class SettingsPhoneTest {
         Mockup.idle()
         assertFalse(o.pageShown)
         checkTarget("Done")
-        row(o, "Labs").performClick()
+        o.previewSection(CoreSettings.SECURITY)
         o.previewRestart()
         Mockup.idle()
         Mockup.layout(o, 750, 1334)
@@ -156,7 +156,7 @@ class SettingsPhoneTest {
 
     @Test fun aPhonePutsRestartBelowItsMessage() {
         val o = open()
-        o.previewSection(CoreSettings.LABS)
+        o.previewSection(CoreSettings.SECURITY)
         o.previewRestart()
         Mockup.idle()
         val message = Mockup.label(o, KioskSettingsOverlay.RESTART_TEXT)

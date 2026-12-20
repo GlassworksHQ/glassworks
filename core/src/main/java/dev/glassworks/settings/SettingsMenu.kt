@@ -29,7 +29,7 @@ object SettingsMenu {
     /** The detail under the link to the device's own settings app, last on the Screen page, quieter than the rest (#63): none. */
     const val DEVICE_SETTINGS_DETAIL = ""
     /** The link on a device whose own settings app is the system's. */
-    const val ANDROID_TITLE = "Android settings"
+    val ANDROID_TITLE: String get() = settingsText("settings.device.android")
 
     /** The link's name on [frame]: its own settings app's ([Frame.systemSettingsTitle]), else Android's. */
     fun deviceSettingsTitle(frame: Frame): String = frame.systemSettingsTitle ?: ANDROID_TITLE

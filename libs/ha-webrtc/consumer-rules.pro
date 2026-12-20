@@ -3,3 +3,5 @@
 -keep class livekit.org.webrtc.** { *; }
 -keep class livekit.org.jni_zero.** { *; }
 -dontwarn livekit.org.webrtc.**
+# JniZero.setJniClassLoader names JniZeroJni, a class the prebuilt jar doesn't have (an unshrunk build lacks it too).
+-dontwarn livekit.org.jni_zero.JniZeroJni

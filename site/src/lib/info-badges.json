@@ -7,5 +7,6 @@
   { "id": "status-beta", "label": "STATUS", "value": "BETA", "status": "beta" },
   { "id": "status-stable", "label": "STATUS", "value": "STABLE", "status": "stable" },
   { "id": "roadmap", "label": "ROADMAP", "value": "GLASSWORKS V1" },
-  { "id": "discord", "label": "COMMUNITY", "value": "DISCORD" }
+  { "id": "discord", "label": "COMMUNITY", "value": "DISCORD" },
+  { "id": "translate", "label": "TRANSLATE", "value": "TOLGEE" }
 ]

@@ -17,7 +17,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import dev.glassworks.pane.BLUEPRINTS
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
 import dev.glassworks.manage.PanelActions
@@ -34,6 +33,7 @@ import dev.glassworks.pane.SettingsChange.parseRange
 import dev.glassworks.pane.shown
 import dev.glassworks.setup.Backdrop
 import dev.glassworks.ui.DetailRow
+import dev.glassworks.ui.NameValueRow
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
 import dev.glassworks.ui.Glass.Companion.BD
@@ -49,6 +49,7 @@ import dev.glassworks.ui.TileGrid
 import dev.glassworks.ui.TileView
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Wrap
+import kotlin.math.roundToInt
 
 /**
  * The kiosk settings menu, in the Manage page's layout (approved 2026-11-15). Left: the sidebar
@@ -102,7 +103,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** A change that needs a restart was made since the app started. */
     private var restartPending = false
 
-    private val listDone = g.primary("Done").apply {
+    private val listDone = g.primary("").apply {
         setPadding(0, px(12f), 0, px(12f))
         setOnClickListener { hide() }
     }
@@ -158,18 +159,19 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         minimumWidth = px(NAV_TARGET_DP)
         setPadding(px(16f), px(14f), px(16f), px(14f))
     }
+    private val backButton = pageButton("").apply {
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setOnClickListener { toList() }
+    }
+    private val pageDone = pageButton("").apply { setTextColor(TX); setOnClickListener { hide() } }
 
     /** On a narrow screen, over a page: back to the list, and Done. */
     private val pageBar = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(pageButton("‹  Settings").apply {
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            contentDescription = "Back to Settings"
-            setOnClickListener { toList() }
-        })
+        addView(backButton)
         addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
-        addView(pageButton("Done").apply { setTextColor(TX); setOnClickListener { hide() } })
+        addView(pageDone)
         visibility = View.GONE
     }
     private val divider = View(context).apply { setBackgroundColor(BD) }
@@ -217,6 +219,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * again while open, it stays on its page. Values are read again.
      */
     fun show(m: Model) {
+        listDone.text = settingsText("settings.nav.done")
+        pageDone.text = listDone.text
+        backButton.text = settingsText("settings.nav.back")
+        backButton.contentDescription = settingsText("settings.nav.backLabel")
         model = m
         if (!isShowing) { overviewPage.reset(); listUp = true; place(); if (overview != null) current = SettingsNav.OVERVIEW }
         // The Manage page stopped since the last opening: no Overview to draw.
@@ -233,6 +239,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             animate().alpha(1f).setDuration(220).start()
         }
         requestFocus()
+    }
+
+    /**
+     * The panel's language changed (dev.glassworks.i18n.Language): while open, the menu is made again from a new model
+     * and drawn in it, on the page it was on. An open sheet (a picker, a question) closes, as on [show].
+     */
+    fun languageChanged() {
+        if (!isShowing) return
+        overviewPage.reset()
+        reload?.invoke()?.let(::show)
     }
 
     /**
@@ -429,7 +445,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         builtShape = shape(s)
         title.text = s.heading
         val why = s.unavailable()
-        unavailable.text = why?.let { "This pane can't run on this panel: $it." }
+        unavailable.text = why?.let { settingsText("settings.menu.unavailable", "it" to it) }
         unavailable.visibility = if (why != null) View.VISIBLE else View.GONE
         problem.visibility = View.GONE
         bindMaster()
@@ -472,11 +488,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (m == null || s.unavailable() != null) { masterSlot.removeAllViews(); masterToggle = null; return }
         val t = masterToggle?.takeIf { it.tag === m } ?: g.toggle(m.value()) { on -> masterChanged(m, on) }.also {
             it.tag = m
-            it.contentDescription = "${s.title} on"
             masterSlot.removeAllViews()
             masterSlot.addView(it)
             masterToggle = it
         }
+        t.contentDescription = settingsText("settings.menu.master", "title" to s.title)
         if (!masterBusy) t.checked = m.value()
     }
 
@@ -542,6 +558,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * line, tiles and a pane's own view sit between the cards.
      */
     private fun layOut(items: List<SettingsItem>) {
+        if (items is ShardCatalogRows) {
+            addBlock(g.text(15f, MU).apply { text = items.intro.text() })
+            addBlock(shardGrid(g, items.cards, live) { action, prefix ->
+                actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
+            })
+            layOut(items.remaining)
+            return
+        }
         var open: LinearLayout? = null
         for (i in items) when (i) {
             is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native -> { addBlock(between(i)); open = null }
@@ -758,7 +782,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * a QR code. Read again on [refresh]: the panel's sign-in check answers after the page opens.
      */
     private fun blueprints(i: SettingsItem.Blueprints): View {
-        val box = card(BLUEPRINTS).apply { visibility = View.GONE }
+        val box = card(settingsText("settings.blueprints.title")).apply { visibility = View.GONE }
         var drawn: List<Any?>? = null
         fun pill(label: String, on: Boolean, tap: () -> Unit) = g.ghost(label).apply {
             textSize = 15f
@@ -788,18 +812,18 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
                 val right = Wrap(context, px(14f), px(8f))
                 when (action) {
-                    is BlueprintAction.Add -> right.addView(pill("Add to Home Assistant", true) { hide(); i.open(action.url) })
+                    is BlueprintAction.Add -> right.addView(pill(settingsText("settings.blueprints.add"), true) { hide(); i.open(action.url) })
                     is BlueprintAction.CreateAutomation -> {
                         right.addView(LinearLayout(context).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                             addView(g.dot(Glass.GREEN), LinearLayout.LayoutParams(px(8f), px(8f)).apply { marginEnd = px(8f) })
-                            addView(g.text(14.5f, MU).apply { text = "In Home Assistant"; setSingleLine() })
+                            addView(g.text(14.5f, MU).apply { text = settingsText("settings.blueprints.installed"); setSingleLine() })
                         })
-                        right.addView(pill("Create automation", true) { hide(); i.open(action.url) })
+                        right.addView(pill(settingsText("settings.blueprints.create"), true) { hide(); i.open(action.url) })
                     }
-                    is BlueprintAction.Phone -> right.addView(pill("Add from your phone", true) { sheet.qr(bp.name, action.url) })
-                    BlueprintAction.Off -> right.addView(pill("Add to Home Assistant", false) {})
+                    is BlueprintAction.Phone -> right.addView(pill(settingsText("settings.blueprints.phone"), true) { sheet.qr(bp.name, action.url) })
+                    BlueprintAction.Off -> right.addView(pill(settingsText("settings.blueprints.add"), false) {})
                 }
                 // The installed badge and Create automation together take most of a portrait row.
                 box.addView(DetailRow(texts(bp.name, bp.summary, TX), right, px(16f), stackBelow = px(520f)).apply {
@@ -960,9 +984,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * run (Home Assistant's zone changed; CodeRabbit on #331). Done, the page is drawn again from the model:
      * what the action changed shows at once.
      */
-    private fun actionRow(i: SettingsItem.Action, prefix: String): View {
+    private fun actionButton(i: SettingsItem.Action, current: () -> SettingsItem.Action): TextView {
         val button = g.ghost(i.label).apply { setPadding(px(18f), px(8f), px(18f), px(8f)) }
-        fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
         fun run(a: SettingsItem.Action) {
             button.isEnabled = false
             save({ done -> a.run(done) }) { why ->
@@ -976,6 +999,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             }
         }
         button.setOnClickListener { val a = current(); a.confirm?.let { sheet.confirm(it) { run(a) } } ?: run(a) }
+        return button
+    }
+
+    private fun actionRow(i: SettingsItem.Action, prefix: String): View {
+        fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
+        val button = actionButton(i, ::current)
         return follow(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -986,7 +1015,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }) { val a = current(); if (button.text != a.label) button.text = a.label; a.detail() }
     }
 
-    /** The name with the value on its right, the slider under them; saved when let go. */
+    /** The name with the value on its right (or under it, on a narrow row: #2144), the slider under them; saved when let go. */
     private fun sliderRow(i: SettingsItem.Slider): View {
         val shown = g.text(15f, MU).apply { text = i.shown(i.value()) }
         val slider = GlassSlider(context, i.min, i.max, i.step).apply {
@@ -1008,11 +1037,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, px(14f), 0, px(8f))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(g.text(16.5f, TX).apply { text = i.title }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(shown)
+            addView(NameValueRow(context, g.text(16.5f, TX).apply { text = i.title }, shown, px(16f), px(2f)).apply {
+                // Every value the slider can take (a middle one, "2,5 m", can be wider than either end), at most ~100 of them.
+                widest = {
+                    val steps = if (i.step > 0f) ((i.max - i.min) / i.step).roundToInt().coerceIn(1, 100) else 1
+                    (0..steps).map { k -> i.shown(i.min + (i.max - i.min) * k / steps) } + i.shown(i.value())
+                }
             }, LinearLayout.LayoutParams(-1, -2))
             addView(slider, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
         }
@@ -1057,10 +1087,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** #33's "restart needed": an amber line with the one white button, while a change waits for it. */
     private inner class Banner {
+        private val hint = g.text(15.5f, TX).apply { setLineSpacing(0f, 1.2f) }
+        private val restart = g.primary("").apply {
+            setPadding(px(22f), px(11f), px(22f), px(11f))
+            setOnClickListener { onRestart?.invoke() }
+        }
         private val message = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(g.dot(AMBER), LinearLayout.LayoutParams(px(9f), px(9f)).apply { marginEnd = px(13f) })
-            addView(g.text(15.5f, TX).apply { text = RESTART_TEXT; setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(hint, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val view = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1072,7 +1107,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             }
             setPadding(px(18f), px(10f), px(10f), px(10f))
             addView(message, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
-            addView(g.primary("Restart now").apply { setPadding(px(22f), px(11f), px(22f), px(11f)); setOnClickListener { onRestart?.invoke() } })
+            addView(restart)
         }
 
         // On a small phone the button would leave less than 200 dp for the message.
@@ -1084,7 +1119,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) }
         }
 
-        fun bind() { view.visibility = if (restartPending) View.VISIBLE else View.GONE }
+        fun bind() {
+            view.visibility = if (restartPending) View.VISIBLE else View.GONE
+            if (restartPending) {
+                hint.text = RESTART_TEXT
+                restart.text = settingsText("settings.menu.restart")
+            }
+        }
     }
 
     /**
@@ -1122,11 +1163,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         /** What the sheet shows under its name: the field, the choices or the window. */
         private val body = FrameLayout(context)
         private val why = g.text(15f, ROSE)
-        private val cancel = g.plain("Cancel").apply { setOnClickListener { close() } }
-        private val saveButton = g.primary("Save").apply { setOnClickListener { onSave?.invoke() } }
+        private val cancel = g.plain("").apply { setOnClickListener { close() } }
+        private val saveButton = g.primary("").apply { setOnClickListener { onSave?.invoke() } }
         private var onSave: (() -> Unit)? = null
         /** A sign-in's Clear, while one is set. */
-        private val clearButton = g.plain("Clear").apply { setOnClickListener { onClear?.invoke() } }
+        private val clearButton = g.plain("").apply { setOnClickListener { onClear?.invoke() } }
         private var onClear: (() -> Unit)? = null
         private val buttons = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1168,6 +1209,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
         /** [typing]: the sheet has a text field, so it sits near the top, clear of the keyboard; else in the middle. */
         private fun open(title: String, hintText: String, content: View?, action: String?, typing: Boolean = false) {
+            cancel.text = settingsText("settings.edit.cancel")
+            clearButton.text = settingsText("settings.edit.clear")
             val lp = card.layoutParams as LayoutParams
             lp.gravity = Gravity.CENTER_HORIZONTAL or (if (typing) Gravity.TOP else Gravity.CENTER_VERTICAL)
             // In the middle, a margin all round, so a tall sheet on a short screen still clears the edges.
@@ -1231,14 +1274,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             field.setText(i.value())
             if (i.kind == SettingsItem.TextKind.COLOR) {
                 // Swatches to tap, and the field for an exact color; no keyboard until the field is tapped.
-                open(i.title, "", null, "Save", typing = true) // the field for an exact color takes the keyboard
+                open(i.title, "", null, settingsText("settings.edit.save"), typing = true) // the field for an exact color takes the keyboard
                 val c = ColourField(context, runCatching { i.suggestions() }.getOrDefault(emptyList()), field).also { colour = it }
                 body.addView(c, LayoutParams(-1, -2)); body.visibility = View.VISIBLE
                 field.hint = i.hint
                 field.setSelection(field.text.length)
                 return
             }
-            open(i.title, i.hint, field, "Save", typing = true)
+            open(i.title, i.hint, field, settingsText("settings.edit.save"), typing = true)
             field.hint = i.hint
             field.setSelection(field.text.length)
             // The keyboard once the field has focus and is laid out: asked at once, it didn't come up on
@@ -1258,20 +1301,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val fields = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val set = i.isSet()
             // open() takes the fields out of the last sheet: add them to this one after it.
-            open(i.title, "", fields, "Save", typing = true)
-            fields.addView(field, LinearLayout.LayoutParams(-1, -2))
+            open(i.title, "", fields, settingsText("settings.edit.save"), typing = true)
+            // A secret alone (an API key): no user name field.
+            if (i.askUser) fields.addView(field, LinearLayout.LayoutParams(-1, -2))
             passwordRow.addView(password, LinearLayout.LayoutParams(0, -2, 1f))
-            password.hint = if (set) SettingsChange.NEW_PASSWORD else "Password"
-            fields.addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
+            password.hint = if (set) settingsText("settings.edit.newPassword") else settingsText("settings.edit.password")
+            fields.addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (i.askUser) px(12f) else 0 })
             field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            field.hint = "Username"
+            field.hint = settingsText("settings.edit.user")
             field.setText(i.user().orEmpty())
             onSave = { commit(false, after) { done -> SettingsChange.signIn(i, field.text?.toString().orEmpty(), password.text?.toString().orEmpty(), done) } }
             if (set) {
                 clearButton.visibility = View.VISIBLE
                 onClear = { commit(false, after) { done -> SettingsChange.clear(i, done) } }
             }
-            field.requestFocus()
+            if (i.askUser) field.requestFocus() else password.requestFocus()
         }
 
         /** The choices as chips; picking one applies it. */
@@ -1281,7 +1325,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val chips = Wrap(context, px(10f), px(10f))
             onSave = null
             choices.forEach { sec ->
-                chips.addView(g.chip(i.shown(sec).removePrefix("After ")).apply {
+                chips.addView(g.chip(i.shown(sec).removePrefix(settingsText("settings.edit.after"))).apply {
                     chosen = sec == now
                     setOnClickListener { onSave = {}; commit(false, after) { done -> i.save(sec, done) } }
                 })
@@ -1304,28 +1348,28 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 addView(g.text(16.5f, MU).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
                 fun step(glyph: String, desc: String, d: Int) = g.ghost(glyph).apply {
                     setPadding(0, 0, 0, 0); gravity = Gravity.CENTER; textSize = 22f
-                    contentDescription = "$label $desc"
+                    contentDescription = desc
                     setOnClickListener { if (on) { change(d); bind() } }
                 }
-                addView(step("−", "earlier", -i.stepMin), LinearLayout.LayoutParams(px(56f), px(44f)))
+                addView(step("−", settingsText("settings.edit.earlier", "label" to label), -i.stepMin), LinearLayout.LayoutParams(px(56f), px(44f)))
                 addView(shown, LinearLayout.LayoutParams(px(100f), -2))
-                addView(step("+", "later", i.stepMin), LinearLayout.LayoutParams(px(56f), px(44f)))
+                addView(step("+", settingsText("settings.edit.later", "label" to label), i.stepMin), LinearLayout.LayoutParams(px(56f), px(44f)))
             }
-            times.addView(stepper("From", fromText) { d -> from = Math.floorMod(from + d, 24 * 60) }, LinearLayout.LayoutParams(-1, -2))
-            times.addView(stepper("To", toText) { d -> to = Math.floorMod(to + d, 24 * 60) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
+            times.addView(stepper(settingsText("settings.edit.from"), fromText) { d -> from = Math.floorMod(from + d, 24 * 60) }, LinearLayout.LayoutParams(-1, -2))
+            times.addView(stepper(settingsText("settings.edit.to"), toText) { d -> to = Math.floorMod(to + d, 24 * 60) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
             val content = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(g.text(16.5f, TX).apply { text = "On" }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(g.text(16.5f, TX).apply { text = settingsText("settings.edit.on") }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(g.toggle(on) { v -> on = v; bind() })
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
                 addView(times, LinearLayout.LayoutParams(-1, -2))
             }
             bind()
             onSave = { commit(false, after) { done -> i.save(if (on) "${hhmm(from)}-${hhmm(to)}" else "", done) } }
-            open(i.title, "", content, "Save")
+            open(i.title, "", content, settingsText("settings.edit.save"))
         }
 
         /** The options as chips; picking one applies it. */
@@ -1353,18 +1397,17 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
          */
         fun qr(blueprint: String, url: String) {
             val words = g.text(15f, MU).apply {
-                text = "The panel's Home Assistant user isn't an administrator, so it can't add blueprints.\n\n" +
-                    "Scan with a phone signed in to Home Assistant as an administrator. It opens Home Assistant's import dialog with $blueprint filled in."
+                text = settingsText("settings.blueprints.instructions", "blueprint" to blueprint)
                 setLineSpacing(0f, 1.25f)
             }
             val code = FrameLayout(context).apply {
                 background = g.surface(14f, Color.WHITE, Color.TRANSPARENT)
                 setPadding(px(12f), px(12f), px(12f), px(12f))
-                addView(ImageView(context).apply { setImageBitmap(QrCode.bitmap(url, px(176f))); contentDescription = "QR code: add $blueprint" }, LayoutParams(px(176f), px(176f)))
+                addView(ImageView(context).apply { setImageBitmap(QrCode.bitmap(url, px(176f))); contentDescription = settingsText("settings.blueprints.qr", "blueprint" to blueprint) }, LayoutParams(px(176f), px(176f)))
             }
             val content = DetailRow(words, code, px(24f), stackBelow = px(460f))
             onSave = { close() }
-            open("Add it from your phone", "", content, "Done")
+            open(settingsText("settings.blueprints.addPhone"), "", content, settingsText("settings.nav.done"))
             cancel.visibility = View.GONE
         }
 
@@ -1400,8 +1443,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private const val NAV_TARGET_DP = 64f
         /** The least an Overview tile gets before four to a row become two, in dp. */
         const val OVERVIEW_TILE_DP = 150f
-        const val RESTART_TEXT = SettingsChange.RESTART_TEXT
-        const val OFF_BY_DEFAULT = SettingsChange.OFF_BY_DEFAULT
+        val RESTART_TEXT: String get() = settingsText("settings.menu.restartHint")
+        val OFF_BY_DEFAULT: String get() = settingsText("settings.menu.dimmed")
         /** Tags: a card's title row, a group's name inside a card, and a row's value (what [follow] updates). */
         private const val HEADER = "header"
         private const val LABEL = "label"

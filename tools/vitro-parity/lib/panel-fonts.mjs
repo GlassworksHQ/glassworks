@@ -43,18 +43,23 @@ export function installCaptureFonts({ faces, captureEnv, island = false }) {
     // Chromium matches a family's faces by weight first and only then by code point, so each Hebrew face takes the
     // exact weight of a Roboto face it joins: the ones above, and HA's own Thin and Black (roboto.ts) for Roboto on
     // HA's page. A weight no Roboto face has would win that weight's matches and drop its Latin text.
-    const hebrew = 'U+0590-05FF, U+FB1D-FB4F';
-    const regular = 'local("Noto Sans Hebrew"), local("NotoSansHebrew")';
-    const bold = 'local("Noto Sans Hebrew Bold"), local("NotoSansHebrew-Bold")';
+    // Chromium's automatic fallback draws even bold Thai with the Regular face (#3144).
+    const scripts = [
+      ['Hebrew', 'U+0590-05FF, U+FB1D-FB4F'],
+      ['Thai', 'U+0E00-0E7F'],
+    ];
     const weights = (family) => [...new Set([...(family === 'Roboto' && !island ? ['100', '900'] : []),
       ...faces.filter((f) => f.family === 'Roboto').map((f) => f.weight)])].sort((a, b) => a - b);
     for (const family of ['Roboto', ...aliases]) {
       for (const weight of weights(family)) {
-        const src = Number(weight) <= 500 ? regular : bold;
-        const face = new FontFace(family, src, { weight, style: 'normal', unicodeRange: hebrew });
-        document.fonts.add(face);
-        // Loaded now, so document.fonts.ready waits for it; a host without the font fails its capture-env check first.
-        face.load().catch(() => {});
+        const bold = Number(weight) > 500;
+        for (const [script, unicodeRange] of scripts) {
+          const src = `local("Noto Sans ${script}${bold ? ' Bold' : ''}"), local("NotoSans${script}${bold ? '-Bold' : ''}")`;
+          const face = new FontFace(family, src, { weight, style: 'normal', unicodeRange });
+          document.fonts.add(face);
+          // Begin loading now so document.fonts.ready waits for the face.
+          face.load().catch(() => {});
+        }
       }
     }
   }

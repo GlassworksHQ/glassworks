@@ -12,13 +12,17 @@ import {
   capture,
   selectedFile,
   shareFile,
-  warning,
   type Attachment,
   type Prepared,
 } from '../../../../../tools/remote-bench/attachment';
 import { consoleFeed } from '../../../../../tools/remote-bench/console';
 import { kilnDiagnostic, redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { registry } from '../wizard/registry';
+import { useText } from '../i18n/I18n';
+import { kilnText, useKilnT } from '../i18n/kiln';
+
+/** Made texts: English for the relay, shown in the person's language here (useText). */
+const t = kilnText;
 import { status } from '../wizard/routes';
 
 interface Step {
@@ -150,12 +154,12 @@ async function diagnostics(p: Step, signal: AbortSignal, post: ReturnType<typeof
       append(block);
       await post('progress', { id: p.id, seq: index + 1, index, detail: 'Finished', output: block, fraction: 1 });
       if (r.code !== 0) {
-        error = 'Command exited with ' + r.code;
+        error = t('bench.req.exited', { code: r.code });
         break;
       }
     }
   } catch {
-    error = 'Diagnostic interrupted. Check the connection and Kiln step.';
+    error = t('bench.req.interrupted');
   } finally {
     await owned?.close().catch(() => {});
     if (!owned && device?.opened) await device.close().catch(() => {});
@@ -195,7 +199,12 @@ async function listen(port: SerialPort, signal: AbortSignal, append: (s: string)
   }
 }
 
+// Product names: not translated.
+const TRANSPORTS = { adb: 'ADB', fastboot: 'Fastboot', fel: 'Allwinner FEL', rockusb: 'RockUSB' } as const;
+
 export default function KilnSupport({ credential, lines }: { credential: string; lines: string[] }) {
+  const t = useKilnT();
+  const tx = useText();
   const [post] = useState(() => requestClient(credential));
   const [step, setStep] = useState<Step>();
   const [busy, setBusy] = useState(true);
@@ -313,10 +322,10 @@ export default function KilnSupport({ credential, lines }: { credential: string;
     } catch {
       setMessage(
         step.attachment === 'image'
-          ? 'This image is unavailable or exceeds 256 MiB.'
+          ? t('bench.req.imageUnavailable')
           : selected
-            ? 'Choose a nonempty file up to 256 MiB.'
-            : 'Could not read from ADB (256 MiB maximum). Check the ADB connection and try again.',
+            ? t('bench.req.fileEmpty')
+            : t('bench.req.adbUnreadable'),
       );
     } finally {
       await owned?.close().catch(() => {});
@@ -335,7 +344,7 @@ export default function KilnSupport({ credential, lines }: { credential: string;
     try {
       if (accept && file && step.attachment) {
         await shareFile(step.id, file, packet => post('file', packet, ac.signal));
-        setMessage('File shared');
+        setMessage(t('bench.req.fileShared'));
       } else if (!accept || step.kind === 'action') {
         const value = redact(note.trim());
         await post('decision', {
@@ -344,14 +353,14 @@ export default function KilnSupport({ credential, lines }: { credential: string;
           output: accept ? value : '',
           reason: accept ? '' : value,
         });
-        setMessage(accept ? 'Reply sent' : 'Request declined');
+        setMessage(accept ? t('bench.req.replySent') : t('bench.req.declined'));
       } else {
         const error = await diagnostics(step, ac.signal, post, feed.append);
-        setMessage(error || 'Result shared');
+        setMessage(error ? tx(error) : t('bench.req.resultShared'));
       }
       setStep(undefined);
     } catch {
-      setMessage('Could not confirm the request. Check the connection and observer before retrying.');
+      setMessage(t('bench.req.unconfirmed'));
     } finally {
       operation.current = undefined;
       setRun(false);
@@ -367,7 +376,7 @@ export default function KilnSupport({ credential, lines }: { credential: string;
     if (!api || simulated()) return;
     if (
       !window.confirm(
-        'Share the serial console at 115200 baud? The engineer will see incoming boot logs until you stop. Filtering may miss private information.',
+        t('bench.req.serialAsk', { baud: 115200 }),
       )
     )
       return;
@@ -388,7 +397,7 @@ export default function KilnSupport({ credential, lines }: { credential: string;
         });
       }
     } catch {
-      setMessage('Serial console unavailable. Check the port.');
+      setMessage(t('bench.req.serialUnavailable'));
     } finally {
       serial.current = undefined;
       setListening(false);
@@ -399,30 +408,30 @@ export default function KilnSupport({ credential, lines }: { credential: string;
   const canRun = !busy && (!simulated() || (adb && context().entry?.session.simulated && context().shell));
   const approval = step?.attachment
     ? step.attachment === 'screenshot'
-      ? 'Share screenshot'
-      : 'Share file'
+      ? t('bench.req.shareScreenshot')
+      : t('bench.req.shareFile')
     : step?.kind === 'action'
-      ? 'Done'
-      : 'Approve and run';
+      ? t('shell.done')
+      : t('bench.req.approve');
   return (
     <>
       <span role="status">
         {!connected
-          ? 'Connecting requests…'
+          ? t('bench.req.connecting')
           : sharing !== 'Sharing live'
-            ? 'Connecting output…'
+            ? t('bench.req.connectingOutput')
             : listening
-              ? 'Sharing UART'
-              : 'Live output'}
+              ? t('bench.req.sharingUart')
+              : t('bench.req.live')}
       </span>
       {available && serialAPI() && !simulated() && (
         <button className="link" onClick={toggleSerial}>
-          {listening ? 'Stop UART' : 'Share UART · 115200'}
+          {listening ? t('bench.req.stopUart') : t('bench.req.shareUart', { baud: 115200 })}
         </button>
       )}
       {step && (
         <button className="btn ember bench-review" onClick={() => dialog.current?.showModal()}>
-          Review request
+          {t('bench.req.review')}
         </button>
       )}
       {!step && message && <span role="status">{message}</span>}
@@ -438,17 +447,17 @@ export default function KilnSupport({ credential, lines }: { credential: string;
           <>
             <small>
               {step.kind === 'action'
-                ? (step.attachment ?? 'Physical step')
-                : { adb: 'ADB', fastboot: 'Fastboot', fel: 'Allwinner FEL', rockusb: 'RockUSB' }[step.transport!] + ' · Read only'}
+                ? (step.attachment ?? t('bench.req.physical'))
+                : t('bench.req.readOnly', { transport: TRANSPORTS[step.transport!] })}
             </small>
             <h2 id="bench-title">{step.title}</h2>
             <p>{step.explanation}</p>
-            {step.attachment && <p>{warning}</p>}
+            {step.attachment && <p>{t('bench.req.warning')}</p>}
             {step.attachment === 'image' && (
               <>
-                <p>Share a copy of {step.part}.img from this install? The original stays in this browser.</p>
+                <p>{t('bench.req.imageAsk', { file: `${step.part}.img` })}</p>
                 <button className="btn ghost" disabled={run || busy || !connected} onClick={() => void prepare()}>
-                  {busy ? 'Waiting for Kiln' : 'Check saved image'}
+                  {busy ? t('bench.req.waiting') : t('bench.req.checkImage')}
                 </button>
                 {file && <small>{file.blob.size.toLocaleString()} bytes</small>}
               </>
@@ -457,15 +466,15 @@ export default function KilnSupport({ credential, lines }: { credential: string;
             {(step.attachment === 'screenshot' || step.attachment === 'pull') && (
               <>
                 <button className="btn ghost" disabled={run || !connected || !canRun} onClick={() => void prepare()}>
-                  {busy ? 'Waiting for Kiln' : step.path ? 'Read file from device' : file ? 'Retake screenshot' : 'Preview screenshot'}
+                  {busy ? t('bench.req.waiting') : step.path ? t('bench.req.readFile') : file ? t('bench.req.retake') : t('bench.req.preview')}
                 </button>
-                {file?.preview && <img alt="Panel screenshot preview" src={file.preview} />}
+                {file?.preview && <img alt={t('bench.req.previewAlt')} src={file.preview} />}
                 {file && <small>{file.blob.size.toLocaleString()} bytes</small>}
               </>
             )}
             {step.attachment === 'artifact' && (
               <label>
-                Choose a file up to 256 MiB
+                {t('bench.req.chooseFile')}
                 <input type="file" disabled={run} onChange={e => void prepare(e.target.files?.[0])} />
               </label>
             )}
@@ -473,40 +482,40 @@ export default function KilnSupport({ credential, lines }: { credential: string;
               <>
                 <pre>{step.commands.join('\n')}</pre>
                 {step.commands.some(cmd => /^(?:logcat|dmesg)/.test(cmd)) && (
-                  <p>System logs can include private details that filtering misses.</p>
+                  <p>{t('bench.req.logsPrivate')}</p>
                 )}
                 <p>
                   {busy
-                    ? 'Wait until Kiln finishes this step.'
+                    ? t('bench.req.waitStep')
                     : !canRun
-                      ? 'Waiting for a simulated connection.'
-                      : (context().shell && step.transport === 'adb'
-                          ? 'Uses Kiln’s current connection.'
-                          : 'Select the device in the browser when prompted.') + ' Filtered results go to the engineer.'}
+                      ? t('bench.req.waitSimulated')
+                      : context().shell && step.transport === 'adb'
+                        ? t('bench.req.usesConnection')
+                        : t('bench.req.selectDevice')}
                 </p>
               </>
             )}
             <input
               maxLength={500}
-              aria-label="Reply"
-              placeholder={step.kind === 'action' && !step.attachment ? 'Optional reply' : 'Optional reason for declining'}
+              aria-label={t('bench.req.reply')}
+              placeholder={step.kind === 'action' && !step.attachment ? t('bench.req.optionalReply') : t('bench.req.optionalReason')}
               value={note}
               onChange={e => setNote(e.target.value)}
             />
             {message && <p role="status">{message}</p>}
             <div>
               <button className="link" disabled={run} onClick={() => dialog.current?.close()}>
-                Later
+                {t('bench.req.later')}
               </button>
               <button className="btn ghost" disabled={run || !connected} onClick={() => void reply(false)}>
-                Decline
+                {t('bench.req.decline')}
               </button>
               <button
                 className="btn ember"
                 disabled={run || !connected || (!!step.attachment && !file) || (step.kind === 'command' && !canRun)}
                 onClick={() => void reply(true)}
               >
-                {run ? 'Working…' : approval}
+                {run ? t('bench.req.working') : approval}
               </button>
             </div>
           </>
