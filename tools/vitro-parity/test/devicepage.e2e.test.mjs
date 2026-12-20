@@ -342,15 +342,15 @@ test('visible text: flags and joined emoji cross the clip as whole graphemes (#3
   }
 });
 
-// Unicode 15.1 makes a conjunct (consonant, virama, consonant) one grapheme; the device's ICU (63 on API 29, 72 on
-// API 34) and a browser on an older one break it after the virama. Read in Chromium's own segmenter and in one that breaks
-// as Android's does, a conjunct the clip cuts through its middle is kept or dropped whole (#3157).
-test('visible text: a conjunct crosses the clip as one grapheme, on any ICU (#3157)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+// Unicode 15.1 makes a conjunct (consonant, virama, consonant) one grapheme; the API 29 image's ICU 63 and a browser
+// on an older one break it after the virama (API 34's ICU 72 joins it, as CLDR's rule does). `Hall <cluster>` in a
+// 200 px clip, each unit of the cluster its share of 20 px across the clip's edge, read in Chromium's own segmenter and
+// then in one that breaks after a virama, as ICU 63 does (#3157).
+async function readConjuncts(clusters) {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
-    const clusters = ['क्ष', 'ক্ষ', 'क\u093C\u094Dष'];
     await page.setContent('<style>body{margin:0;font:16px/24px sans-serif}.c{overflow:hidden;width:200px;white-space:nowrap}</style>'
       + '<masonry-layout><hui-card><div>' + clusters.map((c) => '<div class="c">Hall ' + c + '</div>').join('') + '</div></hui-card></masonry-layout>');
     await page.evaluate(() => {
@@ -368,8 +368,7 @@ test('visible text: a conjunct crosses the clip as one grapheme, on any ICU (#31
       };
     });
     const read = async () => (await page.evaluate('(' + probeSource(topLevelViewCards) + ')({})')).texts.map((t) => [t.visible, t.inner, t.outer]);
-    const whole = clusters.map((c) => ['Hall', 'Hall', 'Hall ' + c]);
-    assert.deepEqual(await read(), whole, "Chromium's own segmenter");
+    const own = await read();
     await page.evaluate(() => {
       const Real = Intl.Segmenter;
       // ICU 63's break: after a virama, before a letter.
@@ -388,10 +387,29 @@ test('visible text: a conjunct crosses the clip as one grapheme, on any ICU (#31
         }
       };
     });
-    assert.deepEqual(await read(), whole, 'a segmenter that breaks after the virama');
+    return { own, icu63: await read() };
   } finally {
     await browser.close();
   }
+}
+
+// A conjunct the clip cuts through its middle is kept or dropped whole, by either segmenter.
+test('visible text: a conjunct crosses the clip as one grapheme, on any ICU (#3157)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const clusters = ['क्ष', 'ক্ষ', 'क\u093C\u094Dष'];
+  const whole = clusters.map((c) => ['Hall', 'Hall', 'Hall ' + c]);
+  const { own, icu63 } = await readConjuncts(clusters);
+  assert.deepEqual(own, whole, "Chromium's own segmenter");
+  assert.deepEqual(icu63, whole, 'a segmenter that breaks after the virama');
+});
+
+// Where Unicode 15.1 makes no conjunct, neither segmenter does: Tamil's virama links nothing, and a non-joiner after a
+// virama asks for none. Their first grapheme, the virama's, shows inside the clip; the consonant after it doesn't.
+test('visible text: a Tamil virama and a non-joiner make no conjunct, on any ICU (#3157)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const clusters = ['க்ஷ', 'क्\u200Cष'];
+  const split = [['Hall க்', undefined, undefined], ['Hall क्\u200C', undefined, undefined]];
+  const { own, icu63 } = await readConjuncts(clusters);
+  assert.deepEqual(own, split, "Chromium's own segmenter");
+  assert.deepEqual(icu63, split, 'a segmenter that breaks after the virama');
 });
 
 // #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its

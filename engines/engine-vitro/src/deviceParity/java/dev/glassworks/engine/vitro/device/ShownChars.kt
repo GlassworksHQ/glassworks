@@ -105,11 +105,16 @@ internal object ShownChars {
     }
 
     /**
-     * Unicode 15.1's conjunct rule (GB9c): no grapheme break between a consonant, then a virama (with marks around it),
-     * and the next consonant, in the six scripts whose virama links them (Devanagari, Bengali, Gujarati, Oriya, Telugu,
-     * Malayalam; Tamil's doesn't). The web's Intl.Segmenter follows it; the device image's ICU (63 on API 29, 72 on API
-     * 34) breaks after the virama, so a clip through `क्ष` read two characters here and one on the web. The probe
-     * applies the same rule (lib/devicepage.mjs `joinsConjunct`), so both read one glyph whatever their ICU.
+     * Unicode 15.1's conjunct rule (GB9c): no grapheme break between a consonant, then a virama (with InCB=Extend marks
+     * around it), and the next consonant, in the six scripts whose virama links them (Devanagari, Bengali, Gujarati,
+     * Oriya, Telugu, Malayalam; Tamil's doesn't). The web's Intl.Segmenter follows it, and so does API 34's ICU 72
+     * (CLDR's conjunct rule); the API 29 image's ICU 63 breaks after the virama, so a clip through `क्ष` read two
+     * characters there and one on the web. The probe applies the same rule (lib/devicepage.mjs `joinsConjunct`), so both
+     * read one glyph whatever their ICU.
+     *
+     * InCB=Extend is a table, not the platform's marks: ICU 63 is Unicode 11, which hasn't Telugu's nukta (U+0C3C,
+     * Unicode 14), and a vowel sign such as `ु`, a non-spacing mark of combining class 0, isn't one. ICU 63 breaks before
+     * an Extend mark it doesn't know, which is joined too: 15.1 never breaks before one (GB9).
      */
     object Conjuncts {
         private val LINKERS = intArrayOf(0x094D, 0x09CD, 0x0ACD, 0x0B4D, 0x0C4D, 0x0D4D)
@@ -123,20 +128,41 @@ internal object ShownChars {
             0x0C15, 0x0C39, 0x0C58, 0x0C5A,
             0x0D15, 0x0D3A,
         )
-        private const val ZWJ = 0x200D
 
-        private fun consonant(c: Int) = (CONSONANTS.indices step 2).any { c in CONSONANTS[it]..CONSONANTS[it + 1] }
+        /**
+         * InCB=Extend, as ranges, for these scripts: the combining diacritics, the nuktas, Devanagari's stress signs,
+         * Bengali's sandhi mark, Telugu's length marks, Malayalam's other viramas, the Vedic marks (all of combining
+         * class other than 0) and ZWJ.
+         */
+        private val EXTEND = intArrayOf(
+            0x0300, 0x034E, 0x0350, 0x036F,
+            0x093C, 0x093C, 0x0951, 0x0954,
+            0x09BC, 0x09BC, 0x09FE, 0x09FE,
+            0x0ABC, 0x0ABC, 0x0B3C, 0x0B3C,
+            0x0C3C, 0x0C3C, 0x0C55, 0x0C56,
+            0x0D3B, 0x0D3C,
+            0x1CD0, 0x1CD2, 0x1CD4, 0x1CE0, 0x1CE2, 0x1CE8, 0x1CED, 0x1CED, 0x1CF4, 0x1CF4, 0x1CF8, 0x1CF9,
+            0x200D, 0x200D,
+            0xA8E0, 0xA8F1,
+        )
 
-        /** Whether the break before [at] in [text] is inside a conjunct. */
+        private fun IntArray.holds(c: Int) = (indices step 2).any { c in this[it]..this[it + 1] }
+
+        /** Whether the break before [at] in [text] is inside a conjunct, or before an Extend mark. */
         fun joins(text: CharSequence, at: Int): Boolean {
-            if (at !in 1 until text.length || !consonant(text[at].code)) return false
+            if (at !in 1 until text.length) return false
+            val next = Character.codePointAt(text, at)
+            if (EXTEND.holds(next)) return true
+            if (!CONSONANTS.holds(next)) return false
             var linked = false
-            for (i in at - 1 downTo 0) {
-                val c = text[i].code
+            var i = at
+            while (i > 0) {
+                val c = Character.codePointBefore(text, i)
+                i -= Character.charCount(c)
                 when {
                     c in LINKERS -> linked = true
-                    c == ZWJ || Character.getType(text[i]) == Character.NON_SPACING_MARK.toInt() -> Unit
-                    else -> return linked && consonant(c)
+                    EXTEND.holds(c) -> Unit
+                    else -> return linked && CONSONANTS.holds(c)
                 }
             }
             return false
