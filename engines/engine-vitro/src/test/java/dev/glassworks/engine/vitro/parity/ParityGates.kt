@@ -313,20 +313,61 @@ object ParityGates {
             contrast.maxOrNull() ?: 0.0
         }
         if (peak < NO_INK) return Profile(0.0, 0, 0)
-        val columns = if (withColumns) DoubleArray(x1 - x0) else null
+        val boxW = x1 - x0
+        val boxH = y1 - y0
+        val rowHasInk = BooleanArray(boxH)
+        k = 0
+        for (dy in 0 until boxH) for (dx in 0 until boxW) {
+            if (min(1.0, contrast[k++] / peak) >= INK_CUT) rowHasInk[dy] = true
+        }
+        val rows = ownInkRows(rowHasInk)
+        val columns = if (withColumns) DoubleArray(boxW) else null
         var mass = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
-        k = 0
-        for (y in y0 until y1) for (x in x0 until x1) {
-            val c = min(1.0, contrast[k++] / peak)
-            if (c < INK_CUT) continue
-            mass += c
-            if (columns != null) columns[x - x0] += c
-            minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+        for (dy in rows) {
+            val y = y0 + dy
+            val rowOffset = dy * boxW
+            for (dx in 0 until boxW) {
+                val c = min(1.0, contrast[rowOffset + dx] / peak)
+                if (c < INK_CUT) continue
+                val x = x0 + dx
+                mass += c
+                if (columns != null) columns[dx] += c
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            }
         }
         if (maxX < 0) return Profile(0.0, 0, 0)
         val shares = if (columns == null) emptyList() else (minX..maxX).map { columns[it - x0] / mass }
         return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY, shares)
+    }
+
+    /**
+     * Drops ink bands that touch the box's top or bottom edge when blank rows separate them from the run's own interior
+     * ink (#3226). A `line-height: 1` run's font box can overlap a neighbour row's descenders or ascenders across
+     * blank rows (w324 clock-weather `"10:08"` caught the foot of `'ת'` from `"מעונן חלקית"` 12 blank rows above).
+     * Interior bands (like the two dots of `':'`) are always kept together.
+     */
+    private fun ownInkRows(rowHasInk: BooleanArray): IntRange {
+        val h = rowHasInk.size
+        if (h == 0) return IntRange.EMPTY
+        val bands = ArrayList<IntRange>()
+        var dy = 0
+        while (dy < h) {
+            if (!rowHasInk[dy]) { dy++; continue }
+            val start = dy
+            while (dy < h && rowHasInk[dy]) dy++
+            bands += start until dy
+        }
+        if (bands.size <= 1) return 0 until h
+        var lo = 0
+        var hi = bands.lastIndex
+        while (lo < hi && bands[lo].first == 0 && bands[hi].last < h - 1) lo++
+        while (lo < hi && bands[hi].last == h - 1 && bands[lo].first > 0) hi--
+        // When both edges touch, drop them only if at least one interior band remains.
+        if (lo < hi && bands[lo].first == 0 && bands[hi].last == h - 1 && hi - lo >= 2) {
+            lo++; hi--
+        }
+        return bands[lo].first..bands[hi].last
     }
 
     /** Cumulative ink share inside each column, interpolating across its width. */

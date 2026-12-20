@@ -144,6 +144,59 @@ class ParityGatesTest {
         assertEquals(ga.weight, gb.weight, 1e-9)
     }
 
+    @Test
+    fun neighbourInkSeparatedByBlankRowsAtBoxEdgesIsDropped() {
+        // Exact b556 w324/rtl-he-clock-weather "10:08" geometry (#3226): a 210x100 glyph box where the row above leaves
+        // descenders at rows 0..4 (poking 7 px left of '1' to x=1..4), 12 blank rows sit at 5..16, "10:08" occupies
+        // rows 17..78 at x=8..205 (198 px wide), 18 blank rows sit at 79..96, and the row below touches rows 97..99.
+        val w = 210
+        val h = 100
+        val bg = grey(0x1c)
+        val ink = grey(0xe1)
+        val px = IntArray(w * h) { bg }
+        // Foreign top descender 7 px left of the run's own left edge.
+        for (y in 0..4) for (x in 1..4) px[y * w + x] = ink
+        // Main "10:08" strokes spanning x=8..205 (198 px wide), sparse so bg stays the modal color.
+        fun isDigit(y: Int, x: Int) = y in 17..78 && (x in 8..16 || x in 95..103 || x in 197..205)
+        for (y in 17..78) for (x in 8..205) if (isDigit(y, x)) px[y * w + x] = ink
+        // Foreign bottom ascender touching the bottom edge.
+        for (y in 97..99) for (x in 20..30) px[y * w + x] = ink
+        val box = intArrayOf(0, 0, w, h)
+        val clean = IntArray(w * h) { i -> if (isDigit(i / w, i % w)) ink else bg }
+
+        val web = ParityGates.inkProfile(px, w, h, box, ink)!!
+        val vitro = ParityGates.inkProfile(clean, w, h, box, ink)!!
+        assertEquals(198, web.width)
+        assertEquals(198, vitro.width)
+        assertEquals(17, web.top)
+        assertEquals(62, web.height)
+        assertEquals(vitro.weight, web.weight, 1e-9)
+
+        // With only a top-edge neighbour (and no bottom neighbour), the top edge band is still dropped.
+        val topOnly = IntArray(w * h) { i ->
+            val y = i / w; val x = i % w
+            if ((y in 0..4 && x in 1..4) || isDigit(y, x)) ink else bg
+        }
+        assertEquals(198, ParityGates.inkProfile(topOnly, w, h, box, ink)!!.width)
+
+        // Interior disconnected bands (the two dots of ':') are both kept even when a third band touches the bottom edge.
+        val colon = IntArray(20 * 114) { bg }
+        for (y in 38..50) for (x in 6..12) colon[y * 20 + x] = ink
+        for (y in 78..90) for (x in 6..12) colon[y * 20 + x] = ink
+        for (y in 110..113) for (x in 1..18) colon[y * 20 + x] = ink
+        val colonProfile = ParityGates.inkProfile(colon, 20, 114, intArrayOf(0, 0, 20, 114), ink)!!
+        assertEquals(7, colonProfile.width)
+        assertEquals(38, colonProfile.top)
+        assertEquals(53, colonProfile.height)
+
+        // If only two bands exist and each touches an opposite edge, neither is dropped.
+        val bothEdges = IntArray(20 * 30) { bg }
+        for (y in 0..6) for (x in 6..12) bothEdges[y * 20 + x] = ink
+        for (y in 23..29) for (x in 6..12) bothEdges[y * 20 + x] = ink
+        val bothProfile = ParityGates.inkProfile(bothEdges, 20, 30, intArrayOf(0, 0, 20, 30), ink)!!
+        assertEquals(30, bothProfile.height)
+    }
+
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
         ParityGates.Run(visible, text, lines, null, 14.0, 400)
 
