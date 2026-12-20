@@ -41,7 +41,7 @@ internal class HaGridLayout(
     private val colGap: Int,
     private val rowGap: Int,
     private val stretch: Boolean,
-) : ViewGroup(context), CullableContainer, ExactHeight {
+) : ViewGroup(context), CullableContainer, ExactHeight, MeasuresFromOriginY {
     /**
      * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]). Its rows' edges
      * are then each its exact position rounded, as GeckoView draws them (#3005). When every card in it is a known whole

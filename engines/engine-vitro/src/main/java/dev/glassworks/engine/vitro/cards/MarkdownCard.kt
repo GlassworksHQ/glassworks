@@ -32,10 +32,11 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
     private var hostInsetsPx = 0f
 
     /**
-     * The card's exact height, into the next card (#2912): a single paragraph's, as its root column stacks it
-     * ([MdColumn], #2647), and the card's paddings. None with a header, a failure, a slot that stretched the card past
-     * its content, or more than one block: a masonry column then lays its earlier cards out again for each chunk of a
-     * sliced build (MasonrySlicesTest), so a card of several blocks hands on whole px, as on main.
+     * The card's exact height, into the next card (#2912): one block's (a paragraph or a heading: a line, or a box of
+     * one line), as its root column stacks it ([MdColumn], #2647), and the card's paddings. None with a header, a
+     * failure, a slot that stretched the card past its content, or more than one block: a masonry column then lays its
+     * earlier cards out again for each chunk of a sliced build (MasonrySlicesTest), so a card of several blocks hands
+     * on whole px, as on main (#3244).
      */
     override val exactHeightPx: Float
         get() {
@@ -44,7 +45,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             if (column.measuredHeight + paddingTop + paddingBottom != measuredHeight) return Float.NaN
             val root = body.getChildAt(0) as? MdColumn ?: return Float.NaN
             val block = root.getChildAt(0)?.takeIf { root.childCount == 1 } ?: return Float.NaN
-            // A paragraph: its line, or a box of one line of its own height (a box can impose one, or nest blocks).
+            // One block: its line, or a box of one line without a height of its own (a box can impose one, or nest blocks).
             if (block !is TextView && (block !is MdBox || block.childCount != 1 || block.cssHeight != null || block.getChildAt(0) !is TextView)) return Float.NaN
             val content = root.stack.exactHeight
             if (content.isNaN()) return Float.NaN

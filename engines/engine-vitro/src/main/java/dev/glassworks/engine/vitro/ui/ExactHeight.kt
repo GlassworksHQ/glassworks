@@ -177,8 +177,9 @@ interface ExactHeight {
 
 /**
  * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it measures, not only as it lays out: a Markdown card,
- * whose lines snap from it (#3235). A parent that gives it a new fraction after measuring it measures it again
- * ([readsFractionInMeasure]); others it leaves to their layout, as before.
+ * whose lines snap from it (#3235), and a grid or a stack, which hands it on to the cards in it as it measures. A parent
+ * that gives it a new fraction after measuring it measures it again ([readsFractionInMeasure]); others it leaves to
+ * their layout, as before.
  */
 interface MeasuresFromOriginY
 
