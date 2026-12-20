@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.max
@@ -94,11 +95,46 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * a scrolled strip keeps its place and a drag isn't cut off.
      */
     private val stripRow by lazy { SpaceBetween() }
-    private val stripScroll by lazy {
-        HorizontalScrollView(ctx.context).apply {
+    private val stripScroll by lazy { RtlStripScroll() }
+
+    /** Keeps an overflowing RTL strip anchored at its right edge initially and across refills/resizes (#3112). */
+    private inner class RtlStripScroll : HorizontalScrollView(ctx.context) {
+        private var rtlAnchored = false
+        private var rightOffset = 0
+        private var syncing = false
+
+        init {
             isHorizontalScrollBarEnabled = false
             isFillViewport = true
             addView(stripRow, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+
+        private fun maxScroll(): Int = (stripRow.width - (width - paddingLeft - paddingRight)).coerceAtLeast(0)
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            if (!syncing && rtlAnchored && rtlByHand(this)) {
+                rightOffset = (maxScroll() - l).coerceAtLeast(0)
+            }
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            if (!rtlByHand(this)) {
+                rtlAnchored = false
+                rightOffset = 0
+                return
+            }
+            val max = maxScroll()
+            if (!rtlAnchored) {
+                rtlAnchored = true
+                rightOffset = 0
+            }
+            val target = (max - rightOffset).coerceIn(0, max)
+            if (scrollX != target) {
+                syncing = true
+                try { scrollTo(target, scrollY) } finally { syncing = false }
+            }
         }
     }
     /** What the strip and the list last drew, to leave them be when a render computes the same again. */
@@ -425,7 +461,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         gravity = Gravity.CENTER_HORIZONTAL
         minimumWidth = ctx.px(40f) + (if (first) 0 else ctx.px(7f)) + (if (last) 0 else ctx.px(7f))
         // `padding: 4px 7px`, none at the inline start of the first and the inline end of the last (logical sides).
-        setPaddingRelative(if (first) 0 else ctx.px(7f), ctx.px(4f), if (last) 0 else ctx.px(7f), ctx.px(4f))
+        val padStart = if (first) 0 else ctx.px(7f)
+        val padEnd = if (last) 0 else ctx.px(7f)
+        if (rtlByHand(this@ClockWeatherCardView)) setPadding(padEnd, ctx.px(4f), padStart, ctx.px(4f))
+        else setPaddingRelative(padStart, ctx.px(4f), padEnd, ctx.px(4f))
         // `.time`: 0.8em at 70 %, at most 5em wide, cut with an ellipsis. Every child is its own width, centered
         // (`align-items: center`): a vertical LinearLayout leaves a match-parent child out of its own width and then
         // fits it to the others', which cut "11:00 AM" to "11:00 …" and the "C" off a daily strip's "14.7°C".
@@ -461,7 +500,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         if (item.hasAttribute) {
             val size = rem * 0.72f
             val color = model.stripAttributeColor ?: text
-            val row = LinearLayout(ctx.context).apply {
+            val row = MirrorLinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 alpha = 0.65f

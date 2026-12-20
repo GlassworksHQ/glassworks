@@ -9,8 +9,11 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardView
+import dev.glassworks.engine.vitro.cards.ListGrid
+import dev.glassworks.engine.vitro.cards.MeteoconView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -46,7 +49,7 @@ class ClockWeatherRtlTest {
 
     private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
 
-    private fun card(): ClockWeatherCardView {
+    private fun card(stripCount: Int = 0, hourlyCount: Int = 0): ClockWeatherCardView {
         val store = EntityStore().apply {
             putLocal(
                 EntityState(
@@ -57,16 +60,37 @@ class ClockWeatherRtlTest {
         }
         val days = org.json.JSONArray()
             .put(JSONObject().put("datetime", "2026-11-12T12:00:00+00:00").put("condition", "partlycloudy").put("temperature", 14.0).put("templow", 8.0))
-            .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 11.0).put("templow", 6.0))
+            .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 10.0).put("templow", 6.0))
+        val hours = org.json.JSONArray().apply {
+            for (h in 0 until hourlyCount) {
+                put(
+                    JSONObject()
+                        .put("datetime", "2026-11-12T%02d:00:00+00:00".format(9 + h))
+                        .put("condition", if (h % 2 == 0) "partlycloudy" else "rainy")
+                        .put("temperature", 11.0 + h * 0.5)
+                        .put("precipitation_probability", 10 + h * 5),
+                )
+            }
+        }
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("forecast", days)); {} },
+            subscribeWs = { req, onEvent, _ ->
+                val list = if (req.optString("forecast_type") == "hourly") hours else days
+                onEvent(JSONObject().put("forecast", list)); ({})
+            },
             now = { 1794499680000L },
         )
-        val raw = JSONObject("""{"type":"custom:clock-weather-card","entity":"weather.forecast_home","forecast_rows":2,"time_format":24,"sections":{"header":{"animated_icons":false}}}""")
+        val sections = JSONObject().put("header", JSONObject().put("animated_icons", false))
+        if (stripCount > 0) sections.put("forecast_strip", JSONObject().put("count", stripCount))
+        val raw = JSONObject()
+            .put("type", "custom:clock-weather-card")
+            .put("entity", "weather.forecast_home")
+            .put("forecast_rows", 2)
+            .put("time_format", 24)
+            .put("sections", sections)
         return ClockWeatherCardView(ctx, CardConfig("custom:clock-weather-card", raw))
     }
 
@@ -98,8 +122,11 @@ class ClockWeatherRtlTest {
         assertTrue("thermometer sits right of temperature in Hebrew (${x(therm)} vs ${x(tempUnit)})", x(therm) > x(tempUnit))
         assertTrue("temperature keeps '12' left of '°C' in Hebrew (${x(tempNum)} vs ${x(tempUnit)})", x(tempNum) < x(tempUnit))
         assertTrue("calendar icon sits right of date in Hebrew (${x(cal)} vs ${x(dateText)})", x(cal) > x(dateText))
+        val headerIcon = views.filterIsInstance<MeteoconView>().first()
+        val timeView = views.filterIsInstance<TextView>().first { it.text.toString().contains(":") }
+        assertTrue("header weather icon sits right of clock in Hebrew (${x(headerIcon)} vs ${x(timeView)})", x(headerIcon) > x(timeView))
         val low = views.filterIsInstance<TextView>().first { it.text.toString().startsWith("6°") }
-        val high = views.filterIsInstance<TextView>().first { it.text.toString().startsWith("11°") }
+        val high = views.filterIsInstance<TextView>().first { it.text.toString().startsWith("10°") }
         assertTrue("forecast low sits right of high in Hebrew (${x(low)} vs ${x(high)})", x(low) > x(high))
     }
 
@@ -116,8 +143,108 @@ class ClockWeatherRtlTest {
         assertTrue("thermometer sits left of temperature in English (${x(therm)} vs ${x(tempNum)})", x(therm) < x(tempNum))
         assertTrue("temperature keeps '12' left of '°C' in English (${x(tempNum)} vs ${x(tempUnit)})", x(tempNum) < x(tempUnit))
         assertTrue("calendar icon sits left of date in English (${x(cal)} vs ${x(dateText)})", x(cal) < x(dateText))
+        val headerIcon = views.filterIsInstance<MeteoconView>().first()
+        val timeView = views.filterIsInstance<TextView>().first { it.text.toString().contains(":") }
+        assertTrue("header weather icon sits left of clock in English (${x(headerIcon)} vs ${x(timeView)})", x(headerIcon) < x(timeView))
         val low = views.filterIsInstance<TextView>().first { it.text.toString().startsWith("6°") }
-        val high = views.filterIsInstance<TextView>().first { it.text.toString().startsWith("11°") }
+        val high = views.filterIsInstance<TextView>().first { it.text.toString().startsWith("10°") }
         assertTrue("forecast low sits left of high in English (${x(low)} vs ${x(high)})", x(low) < x(high))
+    }
+
+    @Test
+    fun hebrewOverflowingStripAnchorsRightAndPreservesOffset() {
+        hebrew()
+        var pushHours: ((org.json.JSONArray) -> Unit)? = null
+        val store = EntityStore().apply {
+            putLocal(
+                EntityState(
+                    "weather.forecast_home", "partlycloudy",
+                    mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 3, "friendly_name" to "Home"),
+                ),
+            )
+        }
+        fun makeHours(count: Int) = org.json.JSONArray().apply {
+            val start = java.time.Instant.parse("2026-11-12T16:00:00Z")
+            for (h in 0 until count) {
+                put(
+                    JSONObject()
+                        .put("datetime", start.plusSeconds(h * 3600L).toString())
+                        .put("condition", "rainy")
+                        .put("temperature", 11.0 + h * 0.5)
+                        .put("precipitation_probability", 10 + h * 5),
+                )
+            }
+        }
+        val days = org.json.JSONArray()
+            .put(JSONObject().put("datetime", "2026-11-12T12:00:00+00:00").put("condition", "partlycloudy").put("temperature", 14.0).put("templow", 8.0))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { req, onEvent, _ ->
+                if (req.optString("forecast_type") == "hourly") {
+                    pushHours = { onEvent(JSONObject().put("forecast", it)) }
+                    onEvent(JSONObject().put("forecast", makeHours(12)))
+                } else {
+                    onEvent(JSONObject().put("forecast", days))
+                }; ({})
+            },
+            now = { 1794499680000L },
+        )
+        val raw = JSONObject("""{"type":"custom:clock-weather-card","entity":"weather.forecast_home","forecast_rows":1,"time_format":24,"sections":{"header":{"animated_icons":false},"forecast_strip":{"count":10}}}""")
+        val view = show(ClockWeatherCardView(ctx, CardConfig("custom:clock-weather-card", raw)), widthPx = 300) as ViewGroup
+        val views = all(view)
+        val scroll = views.filterIsInstance<HorizontalScrollView>().single()
+        val row = scroll.getChildAt(0) as ViewGroup
+        val first = row.getChildAt(0)
+        assertEquals("first strip item drops right padding in Hebrew", 0, first.paddingRight)
+        assertTrue("first strip item keeps left padding in Hebrew", first.paddingLeft > 0)
+        val water = all(first).filterIsInstance<MdiIconView>().first { it.icon == "mdi:water" }
+        val pct = (water.parent as ViewGroup).let { p -> all(p).filterIsInstance<TextView>().single() }
+        assertTrue("strip attribute icon sits right of percentage in Hebrew (${x(water)} vs ${x(pct)})", x(water) > x(pct))
+
+        val max0 = row.width - scroll.width
+        assertTrue("strip overflows at 300 px (row=${row.width}, scroll=${scroll.width})", max0 > 0)
+        assertEquals("RTL strip opens scrolled to the right edge", max0, scroll.scrollX)
+
+        // User scrolls 60 px away from the right edge; resize and refill must preserve that offset.
+        val rightOffset = 60
+        scroll.scrollTo(max0 - rightOffset, 0)
+        val host = view.parent as FrameLayout
+        view.layoutParams = FrameLayout.LayoutParams(360, ViewGroup.LayoutParams.WRAP_CONTENT)
+        host.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        host.layout(0, 0, 360, host.measuredHeight)
+        val max1 = (row.width - scroll.width).coerceAtLeast(0)
+        assertEquals("resize keeps scroll offset from right edge", (max1 - rightOffset).coerceIn(0, max1), scroll.scrollX)
+
+        pushHours!!.invoke(makeHours(13))
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        val max2 = (row.width - scroll.width).coerceAtLeast(0)
+        assertEquals("refill keeps scroll offset from right edge", (max2 - rightOffset).coerceIn(0, max2), scroll.scrollX)
+    }
+
+    @Test
+    fun hebrewListBarFlipsDirection() {
+        fun sampleRow2Alpha(rtl: Boolean): Pair<Int, Int> {
+            if (rtl) hebrew() else english()
+            val view = show(card(), widthPx = 516) as ViewGroup
+            val grid = all(view).filterIsInstance<ListGrid>().single()
+            val low = all(grid).filterIsInstance<TextView>().first { it.text.toString().startsWith("6°") }
+            val high = all(grid).filterIsInstance<TextView>().first { it.text.toString().startsWith("10°") }
+            val barLeft = if (rtl) high.right + 12 else low.right + 12
+            val barRight = if (rtl) low.left - 12 else high.left - 12
+            val barMid = (barLeft + barRight) / 2
+            val bmp = android.graphics.Bitmap.createBitmap(grid.width, grid.height, android.graphics.Bitmap.Config.ARGB_8888)
+            grid.draw(android.graphics.Canvas(bmp))
+            val y = grid.height * 3 / 4
+            val leftFill = (barLeft until barMid).count { px -> android.graphics.Color.alpha(bmp.getPixel(px, y)) > 128 }
+            val rightFill = (barMid until barRight).count { px -> android.graphics.Color.alpha(bmp.getPixel(px, y)) > 128 }
+            return leftFill to rightFill
+        }
+        val (enL, enR) = sampleRow2Alpha(rtl = false)
+        val (heL, heR) = sampleRow2Alpha(rtl = true)
+        assertTrue("row 2 bar (low half) sits left in English (L=$enL vs R=$enR)", enL > enR)
+        assertTrue("row 2 bar (low half) flips right in Hebrew (R=$heR vs L=$heL)", heR > heL)
     }
 }
