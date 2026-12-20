@@ -16,8 +16,8 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import kotlin.math.roundToInt
 
 /**
  * Native HA `markdown` card with live Jinja2 template support via `render_template`. The content goes through the
@@ -28,12 +28,15 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
  * re-render the card when they change. `text_only: true` drops the card surface and pads `2px 4px`, like HA.
  */
 class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
+    private val column: LinearLayout
     private var hostInsetsPx = 0f
 
     /** Keep a single paragraph's exact lines, padding and margins into the next card (#2912). */
     override val exactHeightPx: Float
         get() {
-            if (hasHeader || body.childCount != 1) return Float.NaN
+            if (hasHeader || body.childCount != 1 || failure != null || getChildAt(0) !== column) return Float.NaN
+            // A stretched slot owns its height. The paragraph's fraction no longer applies.
+            if (column.measuredHeight + paddingTop + paddingBottom != measuredHeight) return Float.NaN
             // Nested blocks can collapse margins across their parents or impose a height of their own.
             val block = body.getChildAt(0)
             val paragraph = block as? MdBox
@@ -66,7 +69,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         dropSurfaceIfTextOnly()
         // Content taller than the card's slot overflows visibly, as `ha-markdown` does in the browser (its padding
         // box is no clip): a 56 px text-only card with a big heading keeps its descenders.
-        val col = object : LinearLayout(ctx.context) {
+        column = object : LinearLayout(ctx.context) {
             // Laid out at its natural height even when the card's slot is shorter: a squeezed last line would
             // lose its descenders, where the browser lets the content overflow.
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -82,7 +85,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             // baseline 33 down, put the title a px high and everything under it 1.2 px high
             // (x-census-markdown-titled-sections-full-width, #1437). As the glance card's, a word wider than the card
             // stays whole ([CssBlockText], #1440).
-            col.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            column.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
                 text = config.title
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
@@ -90,8 +93,8 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         host.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         val cardMod = config.raw.optJSONObject("card_mod")
         ThemeResolver.cardStyle(config.raw, ctx.theme.vars)?.takeIf { !isTemplate(it) }?.let { css ->

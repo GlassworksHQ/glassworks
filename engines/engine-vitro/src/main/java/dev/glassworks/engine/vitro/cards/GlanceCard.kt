@@ -95,7 +95,6 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val cardColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         val entities = config.entities().filter { it.isEntity }
         val cols = config.raw.optInt("columns", minOf(entities.size.coerceAtLeast(1), 5)).coerceIn(1, 6)
-        val line = grid.lineHeightPx.roundToInt()
 
         entities.chunked(cols).forEach { chunk ->
             // `.entities` is a flex row: from the right in a right-to-left page (#3104).
@@ -120,6 +119,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val icon = MdiIconView(ctx.context)
                 val name = GlanceLine(ctx)
                 val state = GlanceLine(ctx)
+                val line = name.lineHeightPx.roundToInt()
                 if (showName) cell.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, line))
                 if (showIcon) cell.addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
                     topMargin = ctx.px(16f); bottomMargin = ctx.px(16f)
@@ -226,7 +226,6 @@ internal class GlanceGrid(
     }
 
     val cells = ArrayList<Cell>()
-    val lineHeightPx = 22.4f * ctx.theme.fontScale * ctx.dp
     var rowsEnd = Float.NaN
         private set
 
@@ -355,7 +354,8 @@ internal class GlanceGrid(
      */
     private fun snapIcons() {
         val card = rowGeometry() ?: return
-        val icon24 = 24f * ctx.dp
+        val dp = ctx.dp
+        val icon24 = 24f * dp
         val fraction = ExactOrigin.ofY(card)
         for (c in cells) {
             val icon = c.icon ?: continue
@@ -371,8 +371,9 @@ internal class GlanceGrid(
                 v = v.parent as? View ?: break
             }
             val dx = ExactOrigin.snap(cardOrigin, exact.toDouble()) - laidOut
-            // Like the text, the icon can stay on its pixel even when the whole card moves.
-            val dy = card.paddingTop + ExactOrigin.snap(fraction, c.iconTop.toDouble()) - GeckoSnap.topIn(icon, card)
+            // Use the same app-unit grid as the baselines, even where a device px is 44 app units (220 dpi).
+            val top = GeckoSnap.snap(GeckoSnap.au(fraction + c.iconTop, dp), dp)
+            val dy = card.paddingTop + top - GeckoSnap.topIn(icon, card)
             if (dx != 0 || dy != 0) icon.layout(icon.left + dx, icon.top + dy, icon.right + dx, icon.bottom + dy)
         }
     }
@@ -428,7 +429,8 @@ internal class GlanceGrid(
 
     private fun place() {
         val dp = ctx.dp
-        val line = lineHeightPx
+        val first = cells.firstOrNull()
+        val line = (first?.name ?: first?.state)?.lineHeightPx ?: 0f
         var y = start()
         for (r in 0 until childCount) {
             val row = getChildAt(r) as? ViewGroup ?: continue
@@ -513,6 +515,9 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         maxLines = 1
         squeeze(false)
     }
+
+    // Reserve the same scaled line box used to compute the baseline, down to Gecko's app unit.
+    val lineHeightPx = GeckoSnap.lineAu(paint, ctx.dp).toFloat() / GeckoSnap.perPx(ctx.dp)
 
     private fun squeeze(on: Boolean) {
         squeezed = on

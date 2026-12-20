@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -31,6 +32,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * The glance card's content and lines as GeckoView draws them at 1.5x (the device parity run's web dump, frontend
@@ -64,8 +66,15 @@ class GlanceCardTest {
         )
     }
 
-    private fun glance(extra: String = "", entities: String = """["light.kitchen", "switch.patio"]""", cssWidth: Int = 324, ctx: VitroCardContext = context()): GlanceCardView {
+    private fun glance(
+        extra: String = "",
+        entities: String = """["light.kitchen", "switch.patio"]""",
+        cssWidth: Int = 324,
+        ctx: VitroCardContext = context(),
+        originY: Float? = null,
+    ): GlanceCardView {
         val card = GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": $entities $extra}""")))
+        if (originY != null) card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { originFractionY = originY }
         val dp = activity.resources.displayMetrics.density
         card.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
@@ -116,11 +125,40 @@ class GlanceCardTest {
     @Test
     fun aStandaloneGlanceKeepsItsFractionalHeaderAboveTheState() {
         // w324 s-glance-title-living-room, run 50549685471: the ink ends at 251 (baseline 252).
-        val card = glance(""", "title": "Living Room"""")
-        val state = texts(card).first { it.text.toString() == "On" }
-        val rect = android.graphics.Rect()
-        card.offsetDescendantRectToMyCoords(state, rect)
-        assertEquals(252, rect.top + state.baseline)
+        fun baseline(fraction: Float): Int {
+            val card = glance(""", "title": "Living Room"""", originY = fraction)
+            val state = texts(card).first { it.text.toString() == "On" }
+            val rect = android.graphics.Rect()
+            card.offsetDescendantRectToMyCoords(state, rect)
+            return rect.top + state.baseline
+        }
+        assertEquals(252, baseline(0f))
+        // A grid cell at y=99.6 starts 0.4 px above its rounded origin. Its baseline rounds down.
+        assertEquals(251, baseline(-0.4f))
+    }
+
+    private fun measuredParagraph(): MarkdownCardView {
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"markdown","text_only":true,"content":"Hello"}"""))
+        val card = MarkdownCardView(context(), config)
+        card.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertTrue(card.exactHeightPx.isFinite())
+        return card
+    }
+
+    @Test
+    fun stretchedMarkdownDoesNotPassItsParagraphFractionToTheNextCard() {
+        val card = measuredParagraph()
+        val width = View.MeasureSpec.makeMeasureSpec(card.measuredWidth, View.MeasureSpec.EXACTLY)
+        card.measure(width, View.MeasureSpec.makeMeasureSpec(card.measuredHeight + 1, View.MeasureSpec.EXACTLY))
+        assertTrue(card.exactHeightPx.isNaN())
+    }
+
+    @Test
+    fun failedMarkdownDoesNotReportTheHeightOfItsOldParagraph() {
+        val card = measuredParagraph()
+        card.fail("draw", IllegalStateException("failed paragraph"))
+        ShadowLooper.idleMainLooper()
+        assertTrue(card.exactHeightPx.isNaN())
     }
 
     @Test
@@ -156,6 +194,22 @@ class GlanceCardTest {
         // Two 28 CSS px lines, a 56 px badge and 32 px of padding and margins.
         assertEquals(216, card.content())
         assertEquals(listOf(42, 42), texts(card).take(2).map { it.height })
+    }
+
+    @Test
+    @Config(qualifiers = "220dpi")
+    fun fractionalGlanceIconAndNameSnapOnTheSameGrid() {
+        // 7.05 CSS px is 9.69375 device px. The cell starts 0.30625 px above its rounded top.
+        val card = glance(originY = -0.30625f)
+        val name = texts(card).first()
+        val box = android.graphics.Rect()
+        card.offsetDescendantRectToMyCoords(name, box)
+        val baseline = box.top + name.baseline
+        box.setEmpty()
+        card.offsetDescendantRectToMyCoords(icons(card).first(), box)
+        // The icon's 16 + 22.4 + 16 CSS px put it just below 74.5 px. At 44 app units per
+        // device px it lands on the half, so its top rounds to 75 inside the 1 px border.
+        assertEquals(listOf(45, 76), listOf(baseline, box.top))
     }
 
     @Test
