@@ -57,6 +57,31 @@ class LineInkOrderTest {
         assertEquals(0.0, ParityGates.horizontalDistance(even, odd), 1e-9)
     }
 
+    // Forty ten-pixel cells, each with a pair of strokes. The modifier is shorter than the other glyphs.
+    // Both readers always see the same string, even when the drawn modifier changes cells.
+    private fun longLine(modifierCell: Int, width: Int = 400): List<String> {
+        val value = "ˆ" + "H".repeat(39)
+        fun run(w: Int) = ParityGates.Run(value, value, 1, intArrayOf(0, 0, w, 16), 14.0, 400)
+        fun draw(w: Int, modifier: Int) = IntArray(w * 16) { i ->
+            val x = (i % w) * 400 / w
+            val stroke = x % 10 < 2 || x % 10 >= 8
+            if (stroke && i / w < (if (x / 10 == modifier) 2 else 12)) 0xff000000.toInt() else -1
+        }
+        val pair = ParityGates.TextPair(run(400), run(width), emptyList())
+        return ParityGates.rowProblems(listOf(pair), draw(400, 0), 400, 16, 0, draw(width, modifierCell), width, 16, 0, 1.5f)
+    }
+
+    @Test fun aLongLineCannotHideAnAdjacentSwapOrAReversedModifier() {
+        for (cell in listOf(1, 39)) {
+            val problems = longLine(cell)
+            assertTrue("cell $cell: $problems", problems.singleOrNull()?.startsWith("different horizontal ink distribution") == true)
+        }
+    }
+
+    @Test fun aTwoPercentWiderRenderingOfTheSameLongLinePasses() {
+        assertEquals(emptyList<String>(), longLine(0, width = 408))
+    }
+
     @Test fun fractionalPlacementDoesNotChangeTheOrder() {
         val web = pixels("web")
         // Half a device pixel right, averaging adjacent grey pixels.
