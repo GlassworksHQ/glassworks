@@ -27,12 +27,13 @@ import java.text.Bidi
  * dashboard (#2828): its runs go in visual order, a right-to-left one reversed, so the chars at the line's left are the
  * end of that run, as GeckoView draws them ([drawnSpan]).
  *
- * In a right-to-left page ([rtl]) the line is right to left: GeckoView starts it at the box's right edge ([clipRight])
- * and cuts it at the left, so the chars that show are its first ones, on the right. Read from the left, a logbook's
- * "דלת" cut bare in a Hebrew page kept "ת" where the strip showed "ד" (#3116).
+ * In a right-to-left page ([rtl]) the line is right to left: GeckoView starts it at the box's right edge ([boxRight],
+ * its exact edge, which [clipRight] rounds) and cuts it at the left, so the chars that show are its first ones, on the
+ * right. Read from the left, a logbook's "דלת" cut bare in a Hebrew page kept "ת" where the strip showed "ד" (#3116).
  */
 internal class GeckoBareCut(
     text: CharSequence, paint: android.graphics.Paint, private val left: Int, clipRight: Int, density: Float, rtl: Boolean = false,
+    boxRight: Float = clipRight.toFloat(),
 ) : ExactTextClip {
     /** Each char's left and right edge, device px from the name's start (2 per char), and (last) where the text ends. */
     private val edges: FloatArray = run {
@@ -56,7 +57,7 @@ internal class GeckoBareCut(
         out[2 * adv.size] = x.toFloat() / au
         // Right to left, the line ends at the box's right edge: every char moves by what's left of the box.
         if (rtl) {
-            val by = (clipRight - left) - out[2 * adv.size]
+            val by = (boxRight - left) - out[2 * adv.size]
             for (i in out.indices) out[i] += by
         }
         out
