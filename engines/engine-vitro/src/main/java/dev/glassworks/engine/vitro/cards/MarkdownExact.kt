@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import kotlin.math.abs
 
 /**
@@ -187,7 +188,7 @@ internal fun LinearLayout.LayoutParams.takeBottomMargin(): Float =
  * its own exact top where a sections grid or a stack places its card at one ([ExactOrigin.ofY]); one block too, so a
  * card of one block and a card of two snap their lines from the same place.
  */
-internal class MdColumn(context: Context) : LinearLayout(context), MdStacked {
+internal class MdColumn(context: Context) : LinearLayout(context), MdStacked, MeasuresFromOriginY {
     override val stack = MdStack()
 
     init {

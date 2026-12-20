@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.ui
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
+import dev.glassworks.engine.vitro.model.text
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -233,7 +236,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
          */
         internal fun tileFeatureLayout(raw: org.json.JSONObject): Pair<Boolean, Int> {
             val features = raw.optJSONArray("features")?.length() ?: 0
-            val inline = features > 0 && !raw.optBoolean("vertical", false) && raw.optString("features_position") == "inline"
+            val inline = features > 0 && !raw.optBoolean("vertical", false) && raw.text("features_position") == "inline"
             if (!inline) return false to features
             val below = features - 1
             val columns = minOf(below, 2).coerceAtLeast(1)
@@ -281,7 +284,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
             // supports (VACUUM_BUTTONS: on_off TURN_ON 1 or TURN_OFF 2, start_pause START 8192 or PAUSE 4, stop 8,
             // clean_spot 1024, locate 512, return_home 16). With no state yet, any configured command.
             "custom:mushroom-vacuum-card" -> !stateless && raw.optJSONArray("commands").let { cmds ->
-                val listed = (0 until (cmds?.length() ?: 0)).map { cmds!!.optString(it) }
+                val listed = (0 until (cmds?.length() ?: 0)).map { cmds!!.textAt(it) }
                 if (s == null) listed.isNotEmpty() else {
                     val f = (s.attributes["supported_features"] as? Number)?.toInt() ?: 0
                     val masks = mapOf("on_off" to 3, "start_pause" to (8192 or 4), "stop" to 8, "clean_spot" to 1024, "locate" to 512, "return_home" to 16)
@@ -371,7 +374,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 // A temperature control with a target to show; the hvac_modes the entity has and the card lists.
                 val target = state == null || state.attributes["temperature"] != null ||
                     (state.attributes["target_temp_low"] != null && state.attributes["target_temp_high"] != null)
-                val listed = (0 until (raw.optJSONArray("hvac_modes")?.length() ?: 0)).map { raw.optJSONArray("hvac_modes")!!.optString(it) }
+                val listed = (0 until (raw.optJSONArray("hvac_modes")?.length() ?: 0)).map { raw.optJSONArray("hvac_modes")!!.textAt(it) }
                 val modes = (state?.attributes?.get("hvac_modes") as? List<*>)?.map { it.toString() }
                 (raw.optBoolean("show_temperature_control") && target) || listed.any { modes == null || it in modes }
             }
@@ -392,3 +395,6 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         }
     }
 }
+
+/** The text at [i], or "" for a missing or JSON null entry (a YAML list item left empty), never the text "null" (#1659). */
+private fun JSONArray.textAt(i: Int): String = opt(i).takeUnless { it == null || it == JSONObject.NULL }?.toString() ?: ""

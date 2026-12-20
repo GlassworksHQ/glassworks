@@ -11,7 +11,6 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.VitroFailures
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.floor
 
@@ -268,6 +267,7 @@ internal class HaGridLayout(
         spanOf = IntArray(n) { 1 }
         rowSpanOf = IntArray(n) { 1 }
         val items = ArrayList<HaCssGrid.Item>(shown.size)
+        unreported.clear()
         shown.forEachIndexed { k, i ->
             val child = getChildAt(i)
             val (row, col) = cells[k]
@@ -311,14 +311,13 @@ internal class HaGridLayout(
             if (exact.isNaN()) unreported += k
         }
         val rowCount = cells.withIndex().maxOfOrNull { (k, c) -> c.first + spans[k].second } ?: 0
-        // Exact only through a fully exact prefix (#3007): the rows down to the first one a card that reports no exact
-        // height sets. From there down the rows are main's whole px, so a card made exact never unmasks another's.
-        exactPrefix = rowCount
-        for (k in unreported) exactPrefix = minOf(exactPrefix, items[k].row)
-        unreported.clear()
         val fy = ExactOrigin.ofY(this)
         // The rows from the items: again if a card that reads its fraction measures to another height for it (#3235 review).
         fun sizeRows(): Int {
+            // Exact only through a fully exact prefix (#3007): the rows down to the first one a card that reports no exact
+            // height sets. From there down the rows are main's whole px, so a card made exact never unmasks another's.
+            exactPrefix = rowCount
+            for (k in unreported) exactPrefix = minOf(exactPrefix, items[k].row)
             var y = paddingTop
             rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
             rowTop = IntArray(rowHeight.size)
@@ -357,34 +356,45 @@ internal class HaGridLayout(
         }
         var y = sizeRows()
         // Each cell's exact-top fraction (exact rows, and the next one drawn at its exact top rounded, #3235): a new one lays it out again.
-        var resize = false
-        shown.forEachIndexed { k, i ->
-            val lp = getChildAt(i).layoutParams as? LayoutParams ?: return@forEachIndexed
-            val r = rowOf[i]
-            val top = if (exactRows && r < exactPrefix) rowExact[r] else if (exactRows) prefixEnd else (rowTop[r] - paddingTop).toDouble()
-            val f = if (r > exactPrefix || paddingTop + ExactOrigin.snap(fy, top) != rowTop[r]) 0f else ExactOrigin.fraction(fy + paddingTop + top)
-            if (lp.originFractionY != f) {
-                lp.originFractionY = f
-                val child = getChildAt(i)
-                ExactOrigin.relayoutY(child)
-                // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now.
-                if (readsFractionInMeasure(child)) {
-                    val ws = if (lp.naturalWidthSpec != 0) lp.naturalWidthSpec else MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
-                    guard(child, "measure") { child.measure(ws, lp.fixedHeight?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
-                        ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
-                    if (lp.fixedHeight == null) {
-                        lp.naturalHeight = child.measuredHeight
-                        val whole = ExactHeight.mainOf(child, child.measuredHeight)
-                        val exact = ExactHeight.of(child, child.measuredHeight)
-                        if (whole != items[k].height) {
-                            items[k] = items[k].copy(height = whole, exact = if (exact.isNaN()) whole.toDouble() else exact)
-                            resize = true
+        fun giveFractions(): Boolean {
+            var resize = false
+            shown.forEachIndexed { k, i ->
+                val lp = getChildAt(i).layoutParams as? LayoutParams ?: return@forEachIndexed
+                val r = rowOf[i]
+                val top = if (exactRows && r < exactPrefix) rowExact[r] else if (exactRows) prefixEnd else (rowTop[r] - paddingTop).toDouble()
+                val f = if (r > exactPrefix || paddingTop + ExactOrigin.snap(fy, top) != rowTop[r]) 0f else ExactOrigin.fraction(fy + paddingTop + top)
+                if (lp.originFractionY != f) {
+                    lp.originFractionY = f
+                    val child = getChildAt(i)
+                    ExactOrigin.relayoutY(child)
+                    // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now.
+                    if (readsFractionInMeasure(child)) {
+                        val ws = if (lp.naturalWidthSpec != 0) lp.naturalWidthSpec else MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
+                        guard(child, "measure") { child.measure(ws, lp.fixedHeight?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
+                            ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
+                        if (lp.fixedHeight == null) {
+                            lp.naturalHeight = child.measuredHeight
+                            val whole = ExactHeight.mainOf(child, child.measuredHeight)
+                            val exact = ExactHeight.of(child, child.measuredHeight)
+                            if (whole != items[k].height) {
+                                items[k] = items[k].copy(height = whole, exact = if (exact.isNaN()) whole.toDouble() else exact)
+                                if (exact.isNaN()) { if (k !in unreported) unreported += k } else unreported.remove(k)
+                                resize = true
+                            }
                         }
                     }
                 }
             }
+            return resize
         }
-        if (resize) y = sizeRows()
+        // A card that measured to another height moves the rows under it, and with them their cells' fractions: given
+        // again until they hold (#3235 review), at most three times.
+        var passes = 0
+        while (giveFractions()) {
+            y = sizeRows()
+            if (++passes == 3) break
+        }
+        unreported.clear()
         if (stretch) {
             for (i in shown) {
                 val child = getChildAt(i)
