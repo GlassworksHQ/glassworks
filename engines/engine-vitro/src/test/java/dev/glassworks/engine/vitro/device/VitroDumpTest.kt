@@ -6,17 +6,22 @@ package dev.glassworks.engine.vitro.device
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.useTestSession
+import kotlin.math.abs
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,6 +37,49 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroDumpTest {
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun fallbackBoxesContainTheDrawnDotsAndVowels() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val store = EntityStore()
+            val names = mapOf("script.daily" to "يومي", "sensor.lamp" to "ไฟห้องครัว")
+            names.forEach { (id, name) ->
+                store.putLocal(EntityState(id, "off", mapOf("friendly_name" to name)))
+            }
+            val view = VitroView(activity.get(), store, 0xFF000000.toInt())
+            view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            activity.get().setContentView(view)
+            view.holdFirstBuildForStatesMs = 0
+            val dashboard = """{"views":[{"type":"panel","cards":[
+                {"type":"entities","entities":["script.daily","sensor.lamp"]}
+            ]}]}"""
+            view.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+            ShadowLooper.idleMainLooper()
+            view.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 600, 480)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val at = IntArray(2).also { view.getLocationOnScreen(it) }
+            val texts = VitroDump.dump(view, 1.5f).getJSONArray("texts")
+            val missed = names.values.associateWith { name ->
+                val run = (0 until texts.length()).map { texts.getJSONObject(it) }.single { it.getString("visible") == name }
+                val box = run.getJSONObject("box")
+                val x = box.getInt("x") - at[0]
+                val top = box.getInt("y") - at[1]
+                val bottom = top + box.getInt("h")
+                // Both rows have clear space around the label. Read the screen independently of the reported box.
+                val bg = Color.red(bitmap.getPixel(x, top - 8))
+                val ink = (top - 8 until bottom + 8).filter { y ->
+                    (x until x + box.getInt("w")).any { abs(Color.red(bitmap.getPixel(it, y)) - bg) > 32 }
+                }
+                assertTrue("no ink for $name", ink.isNotEmpty())
+                ink.filter { it !in top until bottom }
+            }
+            assertTrue("ink rows outside the dump: $missed", missed.values.all { it.isEmpty() })
+        }
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun captureReadsTheExistingStatisticsSceneWithoutAssumingTheTickMargin() = captureReadsTheStatisticsScene()

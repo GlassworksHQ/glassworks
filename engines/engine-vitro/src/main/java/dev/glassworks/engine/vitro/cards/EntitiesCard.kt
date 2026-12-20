@@ -530,7 +530,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
                 if (picUrl == null) iconView.visibility = VISIBLE
                 row.setPicture(ctx, picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
-                nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
+                row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = "Toggle $spokenName"
                 if (control?.hideName == true) row.contentDescription = spokenName

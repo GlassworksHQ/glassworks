@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -1459,7 +1460,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return metricsCache.getOrPut(key) {
             metricsPaint.cssTypeface = tf
             metricsPaint.textSize = px
-            val fm = metricsPaint.fontMetrics
+            val fm = metricsPaint.primaryMetrics()
             floatArrayOf(-fm.ascent, fm.descent, fm.leading)
         }
     }
@@ -1483,7 +1484,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             if (Platform.hasFallbackLineSpacing) Api28.noFallbackSpacing(this)
             if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
             val p = TextPaint().apply { cssTypeface = tf; textSize = s.fontSize * dp }
-            val fm = p.fontMetrics
+            val fm = p.primaryMetrics()
             val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, p.textSize, tf) else null
             val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
             val above = normal?.get(1) ?: CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp)
