@@ -212,13 +212,19 @@ export async function pageProbe(opts, topLevelViewCards) {
   // captured empty and collapsed while light DOM held "Run", `hasUpdated`/`isUpdatePending` stayed settled). Counted in
   // `updating` too so DeviceParityRun's existing `webFlagsPending` gate waits for it without Kotlin changes.
   const defaultSlot = (root) => (root ? [...root.querySelectorAll('slot')].find((s) => !s.getAttribute?.('name')) || null : null);
+  const isHiddenInTree = (el) => {
+    for (let n = el; n; n = ((typeof ShadowRoot !== 'undefined' && n instanceof ShadowRoot) || n.nodeType === 11) ? n.host : n.parentNode) {
+      if (n.nodeType !== 1) continue;
+      if (n.hidden === true || (typeof n.hasAttribute === 'function' && n.hasAttribute('hidden'))) return true;
+      const ns = getComputedStyle(n);
+      if (ns.display === 'none' || ns.visibility === 'hidden' || ns.opacity === '0') return true;
+    }
+    return false;
+  };
   const buttonPending = (e) => {
     if (e.localName !== 'ha-button' || e.isConnected === false) return false;
     if (e.loading === true || (typeof e.hasAttribute === 'function' && e.hasAttribute('loading'))) return false;
-    const st = getComputedStyle(e);
-    if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;
-    const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
-    if (rect && (rect.width <= 0 || rect.height <= 0)) return false;
+    if (isHiddenInTree(e)) return false;
     if (e.hasUpdated === false) return true;
     const defaultLight = [...(e.childNodes || [])].filter((n) => {
       if (n.nodeType === 3) return (n.textContent || '').trim() !== '';
@@ -227,6 +233,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       return ns.display !== 'none' && ns.visibility !== 'hidden';
     });
     if (!defaultLight.length) return false;
+    const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
+    if (rect && (rect.width <= 0 || rect.height <= 0)) return true;
     const sr = e.shadowRoot;
     if (!sr) return true;
     const wa = sr.querySelector('wa-button');
