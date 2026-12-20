@@ -174,20 +174,25 @@ object ParityCompare {
     }
 
     /**
-     * Assign all copies of an exact whole label together, independently in each slot. A floating date can
-     * precede its inline copy in the view tree, and a clamped paragraph can precede an identical uncut one.
-     * Keep the ordinary occurrence search for partial, unique and unequal-count matches.
+     * Pair whole labels within each slot, so a chip never takes a word from the sentence behind it (#3027).
+     * Assign repeated copies by position. Unequal counts (a state split over runs and a dropdown) keep view order.
      */
-    private fun repeatedCopies(
+    private fun wholeLabels(
         render: VitroRender, haSlots: List<CssRect>, texts: List<RefText>, needles: List<String>,
         runs: Map<Int, List<VitroText>>,
     ): Map<Int, VitroText> = buildMap {
+        val labels = runs.mapValues { (_, group) -> group.groupBy { it.normalized } }
         for ((key, indices) in texts.indices.groupBy { texts[it].slot to needles[it] }) {
             val (slot, needle) = key
-            if (indices.size < 2 || needle.isEmpty()) continue
+            if (needle.isEmpty()) continue
             val rect = render.slots.getOrNull(slot) ?: continue
-            val copies = runs[slot].orEmpty().filter { it.normalized == needle && shownOccurrence(render, it, needle, 0, rect) == 0 }
+            val copies = labels[slot]?.get(needle)?.filter { shownOccurrence(render, it, needle, 0, rect) == 0 } ?: continue
             if (copies.size != indices.size) continue
+            if (indices.size == 1) {
+                val run = copies.single()
+                if (!ParityViews.elided(run, run.offsets.first(), run.offsets[needle.lastIndex] + 1)) put(indices.single(), run)
+                continue
+            }
             val positions = copies.map { render.rangeMetrics(it, it.offsets.first(), it.offsets.last()) }
             val costs = indices.map { index ->
                 val text = texts[index]
@@ -248,9 +253,7 @@ object ParityCompare {
         }
     }
 
-    private val emptyPixelDiff: PixelDiff by lazy {
-        PixelDiff(0.0, 0.0, 0.0, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
-    }
+    private val emptyPixelDiff by lazy { PixelDiff(0.0, 0.0, 0.0, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)) }
 
     /** Structural comparison only (bounds, slots, texts): skips decoding ref.png and computing the pixel diff bitmap. */
     fun measureStructure(case: ParityCase, ref: ParityReference, render: VitroRender): ParityMeasure {
@@ -287,7 +290,7 @@ object ParityCompare {
         val needles = references.map { r ->
             r.text.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
         }
-        val copies = repeatedCopies(render, haSlots, references, needles, vitroTexts)
+        val copies = wholeLabels(render, haSlots, references, needles, vitroTexts)
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).
@@ -301,9 +304,7 @@ object ParityCompare {
             val slotV = render.slots.getOrNull(t.slot)
             val copy = copies[i]?.takeUnless { it in used }
             val search = if (copy == null) candidates else listOf(copy)
-            // The text as HA wrote it before a case-folded match: HA's "Entities" chip is Vitro's "Entities" chip, not
-            // the lowercase word in a sentence an earlier view holds ("Select areas, devices, entities or labels…").
-            // Within each pass the views keep their order (a tile's state "Heat" before its dropdown's "Heat").
+            // Prefer HA's casing. Within each pass keep view order (a state "Heat" before its dropdown's "Heat").
             for (exact in listOf(true, false)) {
                 for (vt in search) {
                     val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, slotV, exact)

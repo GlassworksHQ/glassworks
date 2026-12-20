@@ -184,10 +184,6 @@ class ParityExtraTextTest {
     }
 
     /**
-     * HA's "Entities" chip and the sentence "Select entities or labels" behind it: the chip's text is Vitro's chip, a run
-     * that is the whole text, even when a run holding the word comes first, so the sentence is whole for its own.
-     */
-    /**
      * `tile-feature-climate-hvac-dropdown`: HA's state line "Heat", "·", "20.5 °C" and its dropdown's "Heat"; Vitro's
      * state line is one run. The first "Heat" is the state line's (the views' order), not the dropdown's whole run, so
      * the dropdown's is left for HA's second.
@@ -218,24 +214,34 @@ class ParityExtraTextTest {
 
     @Test
     fun aTextIsAWholeRunBeforeAWordInAnother() {
+        checkChip("Entities", "Select entities or labels")
+    }
+
+    @Test
+    fun aChipInALanguageWithoutCaseLeavesTheSameWordInTheSentenceBehindIt() {
+        checkChip("תוויות", "בחירת ישויות או תוויות")
+    }
+
+    private fun checkChip(chip: String, sentence: String) {
         val content = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label("Select entities or labels"))
-            addView(label("Entities"))
+            addView(label(sentence))
+            addView(label(chip).apply { textSize = 12f })
         }
         val render = render(content, slotW = 400)
         val d = ctx.resources.displayMetrics.density.toDouble()
         val ref = ParityReference(java.io.File("none.png"), org.json.JSONObject()
             .put("slots", org.json.JSONArray().put(org.json.JSONObject().put("x", 0).put("y", 0).put("w", 400 / d).put("h", 80 / d)))
             .put("texts", org.json.JSONArray().apply {
-                for (t in listOf("Entities", "Select entities or labels")) {
-                    put(org.json.JSONObject().put("slot", 0).put("text", t).put("x", 0).put("y", 0).put("w", 100).put("h", 16).put("size", 14))
+                for (t in listOf(chip, sentence)) {
+                    put(org.json.JSONObject().put("slot", 0).put("text", t).put("x", 0).put("y", 0).put("w", 100).put("h", 16).put("size", if (t == chip) 12 else 14))
                 }
             }))
         val case = ParityCase.parse("c", org.json.JSONObject().put("card", org.json.JSONObject().put("type", "tile")))
         val m = ParityCompare.measureStructure(case, ref, render)
         assertEquals(emptyList<String>(), m.missingTexts)
         assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(0.0, m.fontDelta, 0.01)
     }
 
     /**
