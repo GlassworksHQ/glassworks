@@ -88,15 +88,10 @@ class VitroView(
     /** Internal so VitroViewBuilders.kt and VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal fun px(v: Float) = (v * dp).toInt()
 
-
     private val shell = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
-    /**
-     * The theme's backdrop when it is a picture (gradients, layers, an image): its own view under everything, on a
-     * hardware layer, so the GPU rasterizes it once per size or theme and every later frame (a live value changing)
-     * only composites it. Drawn on the root, it was shaded again on every frame. A solid color stays on the root with
-     * this view hidden and unlayered. Internal so VitroViewRouting.kt can reach it; VitroView owns it.
-     */
+    // Cache gradients and images on a hardware layer so live updates only composite them.
+    // Solid colors stay on the root, with this view hidden and unlayered.
     internal val backdrop = View(context).apply { visibility = GONE }
     internal val header = DashboardHeader(this)
     internal val sidebar = DashboardSidebar(this)
@@ -445,6 +440,14 @@ class VitroView(
         addView(sidebar, LayoutParams(MATCH_PARENT, MATCH_PARENT, android.view.Gravity.START))
         addView(toasts, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
+
+    private val surfaces = DashboardSurfaces()
+    override fun requestTransparentRegion(child: View?) {
+        surfaces.requested(child)
+        super.requestTransparentRegion(child)
+    }
+    override fun gatherTransparentRegion(region: android.graphics.Region?): Boolean =
+        (region?.isEmpty == true && !surfaces.hasSurface()) || super.gatherTransparentRegion(region)
 
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
