@@ -592,9 +592,9 @@ A case with its own stylesheets (`resources`) gets them the way a panel does: th
 
 ### Card positions in device captures
 
-For a whole dashboard view (`view_config`), the capture keeps the positions Home Assistant laid out. The cards above a label can put it at a fractional device pixel. GeckoView uses that fraction when it snaps the label to the screen. Moving the card first would change the reference by a pixel. This applies to Sections views too.
+When the comparison covers a whole dashboard view (`view_config`), the capture keeps the positions Home Assistant laid out. The cards above a label can put it at a fractional device pixel. GeckoView uses that fraction when it snaps the label to the screen. Moving the card first would change the reference by a pixel. This applies to Sections views too. More Info still requests alignment when its backdrop is a view, since the dialog is the slot under comparison.
 
-For isolated cards, the harness packs unrelated cases together. Before each screenshot it moves each grid cell to the nearest whole device pixel (`align` in `lib/devicepage.mjs`). The inline `position: relative` offset changes where the card paints and leaves the surrounding layout alone. This keeps the card's icons and labels in the same place inside its rounded crop, regardless of which cases precede it in the batch.
+For isolated cards, alignment applies both to packed batches and to the 21 single-card screens that need their own space. Those cards still appear at several widths, and one width can affect the next card’s position. Before each screenshot the harness moves each grid cell to the nearest whole device pixel (`align` in `lib/devicepage.mjs`). The inline `position: relative` offset changes where the card paints and leaves the surrounding layout alone. This keeps the card's icons and labels in the same place inside its rounded crop, regardless of which cards or widths precede it (#1368).
 
 The full `exp/vitro` push run of 2026-12-01 (5,110 compared cards) shows it. In 2,016 of them the web card's y was fractional (in steps of 0.025 device px, Gecko's 1/60 CSS px at 1.5). The x was whole in every card, since the widths and gaps are whole on this canvas.
 

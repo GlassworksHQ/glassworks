@@ -3030,7 +3030,9 @@ export function probeSource(topLevelViewCards) {
 // even for Sections views, which have the same DOM as the harness grid for isolated cards.
 export function captureFlags(request, firstCase) {
   const freeze = !!request.freeze;
-  return { freeze, align: freeze && !firstCase?.view_config && !firstCase?.panel && !firstCase?.chrome && !request.toast };
+  // A dialog can use a view as its backdrop. Its compared slot is still the dialog.
+  const wholeView = firstCase?.view_config && !firstCase.more_info && !firstCase.dialog && !firstCase.toast;
+  return { freeze, align: freeze && !wholeView && !firstCase?.panel && !firstCase?.chrome && !request.toast };
 }
 
 /**

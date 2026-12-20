@@ -137,7 +137,7 @@ test('whole views freeze with their fractional heading position intact (#3264)',
   assert.equal(headingDiv.style.top, undefined);
 });
 
-test('only frozen card batches request alignment, including a single isolated card', () => {
+test('frozen isolated cards align while whole views, panels, chrome and toasts keep their positions', () => {
   const card = { card: { type: 'tile' } };
   assert.deepEqual(captureFlags({}, card), { freeze: false, align: false });
   assert.deepEqual(captureFlags({ freeze: true }, card), { freeze: true, align: true });
