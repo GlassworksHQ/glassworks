@@ -17,6 +17,7 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -751,6 +752,24 @@ class ParityWrapTest {
         // Unscaled, the box hides the third line.
         tv.scaleY = 1f
         assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+    }
+
+    @Test
+    fun aTextRotatedOffTheAxesFailsLoudly() {
+        // #3186 (Codacy): a clip rotated by other than a quarter turn isn't a box on the screen, and its bounding box
+        // would count text it hides as shown. The host refuses to judge it instead. A half turn is a box, and judged.
+        val whole = wholeBreaks(SENSOR, 190)
+        val (tv, _) = threeLinesInATwoLineBox(FrameLayout(slot.context))
+        val h = height(tv, 3)
+        tv.rotation = 45f
+        val e = assertThrows(IllegalStateException::class.java) { measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight)) }
+        assertTrue(e.message, "rotated clip not modelled" in e.message.orEmpty())
+        tv.rotation = 0f
+        tv.rotationX = 10f
+        assertThrows(IllegalStateException::class.java) { measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight)) }
+        tv.rotationX = 0f
+        tv.rotation = 180f
+        measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))
     }
 
     /** Where Vitro's layout of [tv] cuts line [line] with an ellipsis, an offset into its own text; null where it doesn't. */
