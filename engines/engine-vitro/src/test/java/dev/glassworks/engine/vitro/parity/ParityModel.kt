@@ -481,10 +481,11 @@ data class RefText(
      */
     val shown: Int? = null,
     /**
-     * Where a line clamp's ellipsis cuts HA's last line that shows, with [shown] (#2997): an offset into its
-     * whitespace-collapsed text, in UTF-16 units, after the last character the ellipsis leaves showing. Null where no
-     * ellipsis cuts it (a max-height draws none), and in a reference at a text revision before
-     * [ParityReference.TEXT_REV_CUT], where it isn't known.
+     * Where a line clamp's ellipsis cuts HA's last line that shows, with [shown] (#2997), or on a one-line text HA cuts
+     * across ([clipped], #3013): an offset into its whitespace-collapsed text, in UTF-16 units, after the last character
+     * the ellipsis leaves showing. Null where no ellipsis cuts it (a max-height or an overflow clip draws none), and in a
+     * reference at a text revision before [ParityReference.TEXT_REV_CUT] (a clamp) or
+     * [ParityReference.TEXT_REV_ONE_LINE_CUT] (one line), where it isn't known.
      */
     val cut: Int? = null,
 )
@@ -578,6 +579,12 @@ class ParityReference(val png: File, val json: JSONObject) {
          * line that shows ([RefText.cut]), so one with the count and no cut has no ellipsis (#2997).
          */
         const val TEXT_REV_CUT = 4
+
+        /**
+         * The text revision from which a one-line text HA cuts across records where an ellipsis cuts it ([RefText.cut]),
+         * so one cut with no cut has no ellipsis (#3013).
+         */
+        const val TEXT_REV_ONE_LINE_CUT = 5
 
         /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
         internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =

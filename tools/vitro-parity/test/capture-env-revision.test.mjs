@@ -216,13 +216,14 @@ test('the environment flag only applies to a capture, never prepare or compariso
   assert.throws(() => parseArgs(['prepare', '--cases', 'c', '--capture-env', '3']), /--capture-env/);
 });
 
-test('a case reference names its text records\' revision, 4: each wrapped text records its line starts, line height, the lines that show and where an ellipsis cuts them (#2589, #2987, #2997)', () => {
+test('a case reference names its text records\' revision, 5: each wrapped text records its line starts, line height, the lines that show and where an ellipsis cuts them, and a one-line text where an ellipsis cuts it (#2589, #2987, #2997, #3013)', () => {
   // The host compares line starts from revision 2, where a wrapped text without them fails; one taken before (no
   // textRev) has only the line count its texts' heights give. From 3 a text an ancestor cuts vertically records how
   // many of its lines show (`shown`), and one without the count shows them all. From 4 one a line clamp's ellipsis cuts
-  // records where (`cut`), and one with the count and no cut has no ellipsis.
+  // records where (`cut`), and one with the count and no cut has no ellipsis. From 5 a one-line text an ellipsis cuts
+  // across records where too, and one HA cuts with no cut has no ellipsis.
   const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1 } });
-  assert.equal(ref.textRev, 4);
+  assert.equal(ref.textRev, 5);
   // The revision and the environment are the capture's own: a field that carries either (an old reference's, carried
   // through a refresh) is refused, never written over them.
   for (const stamp of [{ textRev: 1 }, { captureEnv: 1 }]) {

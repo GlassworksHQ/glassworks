@@ -358,9 +358,10 @@ export function oracleStamp(oraclePatch, oraclePatchSha256) {
  * line height for it (`lh`, CSS px); 3 (#2987) adds, on a wrapped text an ancestor cuts vertically, how many of its
  * lines show (`shown`, from its first to the last that shows), so a text without it shows its last line; 4 (#2997)
  * adds, where a line clamp's ellipsis cuts the last of them, where (`cut`), so a text with the count and no cut has no
- * ellipsis.
+ * ellipsis; 5 (#3013) adds `cut` on a one-line text an ellipsis cuts across (a tile's nowrap `.primary`), so a one-line
+ * text HA cuts with no cut has no ellipsis.
  */
-export const TEXT_REV = 4;
+export const TEXT_REV = 5;
 
 /** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
 export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV, oraclePatch, oraclePatchSha256 }) {

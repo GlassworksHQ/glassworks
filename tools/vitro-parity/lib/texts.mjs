@@ -182,6 +182,23 @@ export const slotTexts = (slot) => {
     const end = shown === null ? undefined : (kept[last] ?? (clampLine() ? ends[last] : undefined));
     return { breaks: out, pitch, shown, cut: end === undefined ? null : end + 1, hidden: out.length > 0 && last < 0 };
   };
+  // #3013: where an ellipsis cuts a one-line run (`cut`, as #2997's for a clamp's last line): after the last glyph it
+  // leaves showing, an offset into the collapsed text. Chromium lays an ellipsized line out whole and again cut, as it
+  // does a clamped one, so a glyph left showing has a box in both (texts.e2e.test.mjs pins it); none: only the "…" shows.
+  const oneLineCut = (n, raw) => {
+    const one = document.createRange();
+    let k = -1, space = true, last = -1;
+    for (let i = raw.length - raw.trimStart().length, end = raw.trimEnd().length; i < end; i++) {
+      if (/\s/.test(raw[i])) {
+        if (!space) { k++; space = true; }
+        continue;
+      }
+      k++; space = false;
+      one.setStart(n, i); one.setEnd(n, i + 1);
+      if ([...one.getClientRects()].filter((x) => x.height > 0).length > 1) last = k;
+    }
+    return last + 1;
+  };
   // HA's own line height for a wrapped run (#2589), so the host counts its lines without Vitro's: the computed
   // `line-height` in CSS px, which a taller line next to it doesn't change, or for `normal` (a font's own spacing, which
   // getComputedStyle doesn't resolve) the least distance between two of its lines.
@@ -207,6 +224,8 @@ export const slotTexts = (slot) => {
         // the flat tree: a slotted span's own parent never clips it, the slot's container in the shadow root does.
         // Across only: a text cut vertically keeps its position and says how many lines show (`shown`, #2987).
         let clipped = false;
+        // Whether what cuts it across is an ellipsis (#3013): `text-overflow: ellipsis` on the element that clips it.
+        let ellipsis = false;
         for (let e = box; e && e.nodeType === 1 && !clipped; e = up(e)) {
           const es = getComputedStyle(e);
           if (es.overflowX === 'visible' && es.textOverflow !== 'ellipsis') {
@@ -220,7 +239,7 @@ export const slotTexts = (slot) => {
           const px = (v) => parseFloat(v) || 0;
           const inL = px(es.borderLeftWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingLeft) : 0);
           const inR = px(es.borderRightWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingRight) : 0);
-          if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) clipped = true;
+          if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) { clipped = true; ellipsis = es.textOverflow === 'ellipsis'; }
           if (e.localName === 'ha-card' || topLayer(e)) break;
         }
         const { breaks, pitch, shown, cut, hidden } = lineBreaks(n, raw, range, s, vis, box);
@@ -230,6 +249,7 @@ export const slotTexts = (slot) => {
           text, x: r.x + scrollX - slot.x, y: r.y + scrollY - slot.y, w: r.width, h: r.height,
           size: parseFloat(s.fontSize), weight: +s.fontWeight || 400, color: s.color, transform: s.textTransform,
           ...(breaks.length ? { breaks, lh: lineHeight(s, pitch), ...(shown ? { shown, ...(cut !== null ? { cut } : {}) } : {}) } : {}),
+          ...(!breaks.length && clipped && ellipsis ? { cut: oneLineCut(n, raw) } : {}),
         });
       } else if (n.nodeType === 1) {
         if (n.localName === 'style' || n.localName === 'script') continue;
