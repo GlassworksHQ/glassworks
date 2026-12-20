@@ -43,7 +43,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowPopupMenu
 
 /**
  * The state rows of HA's default More Info view that Vitro's sheet draws ([MoreInfoStateCard], frontend 20261125.1):
@@ -128,21 +127,28 @@ class MoreInfoStateRowsTest {
         assertFalse(shown.toString(), "Wool" in shown)
     }
 
+    /** The option list a select menu opened ([MoreInfoSelectOptionsTest]): its rows, by label. */
+    private fun optionRows(): List<View> {
+        val popup = shadowOf(activity.application).latestPopupWindow
+        assertTrue("the option list is open", popup.isShowing)
+        return all(popup.contentView).filter { it is android.widget.LinearLayout && it.contentDescription != null }
+    }
+
     @Test
     fun pickingAnotherOptionSelectsIt() {
         val sheet = open(store(dryer()), DRYER)
         val menu = all(sheet.row()).single { it.contentDescription?.toString() == "Program, Cotton" || it.contentDescription?.toString() == "Dryer Program, Cotton" }
         menu.performClick()
-        val popup = ShadowPopupMenu.getLatestPopupMenu()
-        val items = (0 until popup.menu.size()).map { popup.menu.getItem(it) }
-        assertEquals(listOf("Cotton", "Synthetics", "Wool"), items.map { it.title.toString() })
-        assertTrue("the selected option is checked", items[0].isChecked)
-        shadowOf(popup).onMenuItemClickListener.onMenuItemClick(items[2])
+        idle()
+        val items = optionRows()
+        assertEquals(listOf("Cotton", "Synthetics", "Wool"), items.map { it.contentDescription.toString() })
+        assertTrue("the selected option is highlighted", items[0].isSelected)
+        items[2].performClick()
         assertEquals(Triple("select", "select_option", "Wool"), services.single().let { Triple(it.first, it.second, it.third?.getString("option")) })
         // The selected one again sends nothing (`_selectedOptionChanged`).
         menu.performClick()
-        val again = ShadowPopupMenu.getLatestPopupMenu()
-        shadowOf(again).onMenuItemClickListener.onMenuItemClick(again.menu.getItem(0))
+        idle()
+        optionRows()[0].performClick()
         assertEquals(1, services.size)
     }
 
@@ -151,8 +157,8 @@ class MoreInfoStateRowsTest {
         val mode = EntityState("input_select.house_mode", "Day", mapOf("options" to listOf("Day", "Night")))
         val sheet = open(store(mode), mode.entityId)
         all(sheet.row()).single { it.contentDescription?.toString()?.endsWith(", Day") == true }.performClick()
-        val popup = ShadowPopupMenu.getLatestPopupMenu()
-        shadowOf(popup).onMenuItemClickListener.onMenuItemClick(popup.menu.getItem(1))
+        idle()
+        optionRows()[1].performClick()
         assertEquals("input_select" to "select_option", services.single().first to services.single().second)
     }
 
