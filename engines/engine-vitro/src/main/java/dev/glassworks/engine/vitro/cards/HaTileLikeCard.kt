@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * HA's `ha-tile-container` with an `ha-tile-icon` and `ha-tile-info`, as the toggle-group, shortcut and alert cards
@@ -167,7 +168,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             // `.indicator { height: 0.75em }` of the 12 px line.
             barHeight = 0.75f * 12f * ctx.theme.fontScale * ctx.dp,
             waveWidth = 400f * ctx.dp,
-            rtl = { secondary.layoutDirection == LAYOUT_DIRECTION_RTL },
+            rtl = { pageRtl(secondary) },
             animating = { AnimatorScale.animating(context) },
         )
     }

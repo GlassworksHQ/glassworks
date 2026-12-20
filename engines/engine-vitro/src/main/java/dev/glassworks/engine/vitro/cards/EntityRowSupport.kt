@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.showRelativeOr
@@ -349,11 +351,12 @@ internal object EntityRowSupport {
             textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
-            // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in RTL.
+            // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in a
+            // right-to-left page ([pageRtl], #3104).
             object : TextView(ctx.context) {
                 override fun onRtlPropertiesChanged(layoutDirection: Int) {
                     super.onRtlPropertiesChanged(layoutDirection)
-                    gravity = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.LEFT else Gravity.END
+                    gravity = if (pageRtl(this)) Gravity.LEFT else Gravity.END
                 }
             }.apply {
                 val scaled = ctx.scaledSp(14f)
@@ -365,7 +368,12 @@ internal object EntityRowSupport {
         }
         return tv.apply {
             maxLines = 1
-            gravity = if (alignStart) Gravity.START else if (layoutDirection == View.LAYOUT_DIRECTION_RTL) Gravity.LEFT else Gravity.END
+            // The state's box runs from the page's start: the right in a right-to-left page, which Android's START doesn't know.
+            gravity = when {
+                alignStart -> if (rtlByHand(this)) Gravity.RIGHT else Gravity.START
+                pageRtl(this) -> Gravity.LEFT
+                else -> Gravity.END
+            }
             if (!alignStart) textDirection = View.TEXT_DIRECTION_LTR
             // Greedy line breaking matches CSS/GeckoView and [EntityRowView] when a row value wraps.
             breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
@@ -475,40 +483,6 @@ internal object EntityRowSupport {
                 ctx.showRelativeOr(valView, s, disp.text, ticker)
             }
         })
-    }
-
-    private class AttributeAffixBox(
-        ctx: VitroCardContext,
-        prefixText: String?,
-        valView: TextView,
-        suffixText: String?,
-        inputRow: Boolean,
-        spacePx: Int,
-    ) : LinearLayout(ctx.context) {
-        val views = ArrayList<TextView>(3)
-
-        init {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            // hui-generic-entity-row.ts:121-125, 221-223: non-input domains sit inside `.value { direction: ltr }`.
-            if (!inputRow) layoutDirection = LAYOUT_DIRECTION_LTR
-            prefixText?.let { p ->
-                val pv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = p }
-                views += pv
-                addView(pv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    if (!inputRow && !p.last().isWhitespace()) marginEnd = spacePx
-                })
-            }
-            views += valView
-            addView(valView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            suffixText?.let { sf ->
-                val sv = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = sf }
-                views += sv
-                addView(sv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    if (!inputRow && !sf.first().isWhitespace()) marginStart = spacePx
-                })
-            }
-        }
     }
 
     /** HA's `DOMAINS_INPUT_ROW` (`common/const.ts:58`): domains whose `hui-generic-entity-row` slots directly in flex `.row`. */

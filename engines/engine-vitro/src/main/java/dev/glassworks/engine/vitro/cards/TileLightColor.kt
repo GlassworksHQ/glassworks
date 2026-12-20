@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -36,7 +38,7 @@ internal class TileLightColor(
     private val entityId: String,
     controls: String,
     private val columnSize: Int,
-) : LinearLayout(ctx.context) {
+) : MirrorLinearLayout(ctx.context) {
     var featureColumns = 1
     private val hue = if (controls != "saturation") Axis(true) else null
     private val saturation = if (controls != "hue") Axis(false) else null
@@ -124,7 +126,7 @@ internal class TileLightColor(
             strokeWidth = 2f * ctx.dp
             setShadowLayer(1.73f * ctx.dp, 0f, ctx.dp, 0x66000000)
         }
-        private val mirrored get() = !isHue && layoutDirection == LAYOUT_DIRECTION_RTL
+        private val mirrored get() = !isHue && pageRtl(this)
         private val trackWidth get() = maxOf(width * 12f * featureColumns / columnSize.coerceAtLeast(1), height * 3f, 1f)
 
         init {
@@ -272,7 +274,10 @@ internal class TileLightColor(
                 val position = if (preview) reportedHue ?: 0f else value
                 translation.setTranslate(w / 2f - position * span / 360f, 0f)
             } else {
-                translation.setScale(if (mirrored) -1f else 1f, 1f, w / 2f, 0f)
+                // `linear-gradient(to right, ...)` with no `:dir(rtl)` rule (unlike the colour temperature feature): the
+                // gradient stays white on the left in a right-to-left page; only ha-control-slider's value runs from the
+                // right ([mirrored], #3104).
+                translation.reset()
             }
             gradient.shader?.setLocalMatrix(translation)
             gradient.alpha = when {

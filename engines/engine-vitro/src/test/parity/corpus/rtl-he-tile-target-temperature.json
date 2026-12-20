@@ -1,0 +1,53 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a thermostat's tile with the target temperature buttons. HA puts minus on the right and plus on the left (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "climate.climate_heat",
+  "features": [
+   {
+    "type": "target-temperature",
+    "style": "buttons"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "climate.climate_heat": {
+    "state": "heat",
+    "last_changed": "-3h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "supported_features": 385,
+     "friendly_name": "תרמוסטט"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.climate_heat",
+    "pl": "demo",
+    "en": "תרמוסטט"
+   }
+  ]
+ }
+}
