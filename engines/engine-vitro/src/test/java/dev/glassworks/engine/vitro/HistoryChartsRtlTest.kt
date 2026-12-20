@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.PathMeasure
 import dev.glassworks.engine.vitro.cards.ChartLine
 import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.LineChartSpec
@@ -111,6 +112,32 @@ class HistoryChartsRtlTest {
     }
 
     @Test
+    fun hebrewHistoryFitsALongUnitWithoutChangingTheSharedTickPadding() {
+        hebrew()
+        val until = 1_794_499_680_000L
+        val since = until - 24 * 3_600_000L
+        val ctx = chartTestContext(until)
+        val line = ChartLine(doubleArrayOf(since.toDouble(), until.toDouble()), doubleArrayOf(1.0, 8.0), Color.BLUE)
+        fun axisX(unit: String, padding: Float = 0f): Float {
+            val spec = LineChartSpec(listOf(line), since, until, unit, 233f, containLabel = false, paddingYAxis = padding)
+            assertEquals("the tick formatter sees only single digits", 25f, HaLineChart.yAxis(spec).third, 0.01f)
+            val scene = HaLineChart.scene(spec, 466f, ctx)
+            val name = scene.texts.single { it.text == unit }
+            assertEquals("the plot ends at the unit", horizontalBounds(scene).second, name.x, 0.5f)
+            return name.x
+        }
+
+        // HA 20261125.5 keeps the initial 25 px for W. ECharts fits longer names 3 px inside the canvas.
+        assertEquals(441f, axisX("W"), 0.01f)
+        assertEquals(416f, axisX("µg/m³", padding = 50f), 0.01f)
+        // Even an oversized unit leaves a quarter of the configured 440 px plot, starting at x=1.
+        assertEquals(111f, axisX("W".repeat(40)), 0.01f)
+        for (unit in listOf("µg/m³", "kWh", "m³/h")) {
+            assertEquals(unit, 463f, axisX(unit) + ChartView.width(unit), 0.01f)
+        }
+    }
+
+    @Test
     fun statisticsChartStaysOnLeftInHebrew() {
         hebrew()
         val ctx = chartTestContext(end)
@@ -157,11 +184,11 @@ class HistoryChartsRtlTest {
         val side = HaTimelineChart.scene(listOf(row), mapOf("sensor.door" to "דלת"), start, end, 40f, width, ctx, showNames = true, insideLabels = false)
         val sideName = side.texts.single { it.text == "דלת" }
         assertEquals("RTL side name aligns LEFT against grid.right + 5", Paint.Align.LEFT, sideName.align)
-        assertTrue("RTL side name sits on right margin (x=${sideName.x})", sideName.x > width - 80f)
+        assertEquals("side name starts 5 px inside the shared 40 px margin", width - 40f + 5f, sideName.x, 0.01f)
 
         val inside = HaTimelineChart.scene(listOf(row), mapOf("sensor.door" to "דלת"), start, end, 40f, width, ctx, showNames = true, insideLabels = true)
         val insideName = inside.texts.single { it.text == "דלת" }
         assertEquals("RTL inside label aligns RIGHT against grid.right", Paint.Align.RIGHT, insideName.align)
-        assertTrue("RTL inside label sits at plot right edge (x=${insideName.x})", insideName.x > width - 80f)
+        assertEquals("inside name ends at the shared plot edge", width - 40f, insideName.x, 0.01f)
     }
 }

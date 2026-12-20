@@ -37,6 +37,8 @@ private object ChartText {
     const val X_LABEL_H = LABEL_H
     /** A label's box is its text plus this much on the left and the right. */
     const val LABEL_PAD_X = 3f
+    /** ECharts' outerBoundsClampWidth keeps at least 25% of the configured plot width. */
+    const val MIN_PLOT_FRACTION = 0.25f
     /**
      * The axis name moves up off the top value label it would overlap, until the two boxes overlap by no more than
      * ECharts' touch threshold (0.05 px for each box).
@@ -267,6 +269,18 @@ object HaLineChart {
         }
         left = max(left, rawLeft + marginLeft.toFloat())
         right = max(right, rawRight + marginRight.toFloat())
+        // HA shares the tick padding between charts. ECharts fits this chart's left-aligned unit
+        // separately, after estimating the time labels on the original grid.
+        if (rtl && hasName && rawWidth > 0f) {
+            right = max(right, ChartView.width(spec.unit) + ChartText.LABEL_PAD_X)
+            val inset = (left - rawLeft) + (right - rawRight)
+            val limit = rawWidth * (1f - ChartText.MIN_PLOT_FRACTION)
+            if (inset > limit) {
+                // expandOrShrinkRect divides the available inset between the two sides proportionally.
+                left = rawLeft + (left - rawLeft) * limit / inset
+                right = rawRight + (right - rawRight) * limit / inset
+            }
+        }
         // An inverse axis' name sits nameGap (2 px) below the grid, left-aligned at the axis. Where it would overlap a
         // time label, ECharts moves it on down past that label (resolveAxisNameOverlap), and the history graph's outer
         // bounds then take the grid's bottom up to keep it inside; `statistics-chart` contains only the labels, and
