@@ -1,0 +1,12 @@
+{
+ "title": "Markdown with a padded code span and trailing punctuation (#3184).",
+ "frames": ["s1"],
+ "card": {
+  "type": "markdown",
+  "content": "Kitchen light is `on`."
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

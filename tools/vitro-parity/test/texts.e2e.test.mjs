@@ -109,6 +109,23 @@ test('texts: a name in a block or flex box inside the ellipsized element records
   assert.ok(Number.isInteger(c.cut) && c.cut > 0, `span cut ${c.cut}`);
 });
 
+test('texts: an element that overflows visibly never clips, though it asks for an ellipsis (#3173)', { skip }, async () => {
+  // The name runs past a 100 px element with `overflow: visible; text-overflow: ellipsis`, which clips nothing in
+  // Chromium, and fits the 400 px card around it, which hides its overflow: HA shows it whole, so it isn't clipped.
+  const card = (inner) => `<ha-card style="position:absolute;left:0;top:0;width:400px;height:56px;overflow:hidden;box-sizing:border-box">
+    <div style="position:absolute;left:10px;top:12px;width:${inner}px;font:500 14px sans-serif;white-space:nowrap;text-overflow:ellipsis">${NAME}</div></ha-card>`;
+  const NAME = 'Living Room Temperature';
+  const slot = { x: 0, y: 0, w: 400, h: 56 };
+  const [fits] = await texts(card(100), [slot]);
+  const name = fits.find((t) => t.text === NAME);
+  assert.ok(name.w > 100 && name.w < 380, `the setup: the name runs past the element and fits the card (${name.w} px)`);
+  assert.equal(name.clipped, false);
+  assert.equal(name.cut, undefined);
+  // The card that hides its overflow still cuts a name wider than it, past the element.
+  const [cut] = await texts(card(100).replace(NAME, LONG).replace('width:400px', 'width:200px'), [slot]);
+  assert.equal(cut.find((t) => t.text === LONG).clipped, true);
+});
+
 test('texts: a popover in the top layer shows past the pane it sits in, whole (#1736)', { skip }, async () => {
   // HA's add-target picker: a popover opened from a narrow pane that hides its overflow, drawn wider than the pane.
   const html = `<div style="position:absolute;left:0;top:0;width:120px;height:200px;overflow:hidden">

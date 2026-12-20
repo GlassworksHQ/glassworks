@@ -146,11 +146,11 @@
       "entity": [
         "automation", "fan", "input_boolean", "light", "siren", "switch", "alarm_control_panel", "binary_sensor",
         "calendar", "counter", "plant", "schedule", "sensor", "sun", "todo", "zone", "input_number", "number",
-        "input_select", "select", "script", "scene", "button", "input_button", "lock",
+        "input_select", "select", "script", "scene", "button", "input_button", "lock", "cover",
         "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer"
       ],
       "why": "HA draws this domain's row with its own control or picture",
-      "note": "HA draws this domain's row with its own control (cover, valve, climate, water_heater, humidifier, media_player, date/time/text inputs); Vitro would draw a switch or plain state text. The number, select, script, scene, button and lock rows are drawn by EntityRowControls; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
+      "note": "HA draws this domain's row with its own control (valve, climate, water_heater, humidifier, media_player, date/time/text inputs); Vitro would draw a switch or plain state text. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
     },
     "rowSecondaryInfo": {
       "list": "text",

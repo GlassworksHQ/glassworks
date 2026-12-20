@@ -1,0 +1,116 @@
+{
+ "title": "Cover rows reserve unsupported button slots and disable controls at the current position or tilt (#2644).",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "cover.porch",
+   "cover.slats",
+   "cover.curtain",
+   "cover.shade",
+   "cover.skylight",
+   "cover.gate"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.porch": {
+    "state": "closed",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Porch",
+     "supported_features": 3,
+     "current_position": 0,
+     "device_class": "garage"
+    }
+   },
+   "cover.slats": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Slats",
+     "supported_features": 116,
+     "current_tilt_position": 50,
+     "open_tilt_position": 50,
+     "closed_tilt_positions": [
+      0,
+      100
+     ]
+    }
+   },
+   "cover.curtain": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Curtain",
+     "supported_features": 123,
+     "current_position": 100,
+     "device_class": "curtain"
+    }
+   },
+   "cover.shade": {
+    "state": "unavailable",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Shade",
+     "supported_features": 11
+    }
+   },
+   "cover.skylight": {
+    "state": "closed",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Skylight",
+     "supported_features": 1,
+     "current_position": 0,
+     "device_class": "window"
+    }
+   },
+   "cover.gate": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Gate",
+     "supported_features": 15,
+     "current_position": 45,
+     "device_class": "gate"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.porch",
+    "pl": "template",
+    "en": "Porch"
+   },
+   {
+    "ei": "cover.slats",
+    "pl": "template",
+    "en": "Slats"
+   },
+   {
+    "ei": "cover.curtain",
+    "pl": "template",
+    "en": "Curtain"
+   },
+   {
+    "ei": "cover.shade",
+    "pl": "template",
+    "en": "Shade"
+   },
+   {
+    "ei": "cover.skylight",
+    "pl": "template",
+    "en": "Skylight"
+   },
+   {
+    "ei": "cover.gate",
+    "pl": "template",
+    "en": "Gate"
+   }
+  ]
+ }
+}

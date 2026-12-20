@@ -10,7 +10,6 @@
    "arm": "cover-office-blind"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "custom:auto-entities",
   "card": {
