@@ -652,6 +652,46 @@ class MarkdownBlockStackTest {
         }
     }
 
+    /** The parity corpus's markdown-table rows: a 15 px name and unit beside a 17 px value, 9 px over each line. */
+    private fun roomTable(align: String = "") = card(
+        "<table><tr><td>Living Room</td><td>21.4°</td><td>47%</td></tr><tr><td>Fridge</td><td>3.4°</td><td>49 W</td></tr></table>",
+        "ha-markdown-element table { width: 100%; border-spacing: 0; } " +
+            "ha-markdown-element td { font-size: 15px; line-height: 1.6; padding-top: 9px; white-space: nowrap; $align} " +
+            "ha-markdown-element td:nth-child(2) { text-align: right; font-size: 17px; }",
+        width = 672,
+    )
+
+    @Test
+    fun aMiddleCellsLineSitsWhereItsRowCentresIt() {
+        // w672/markdown-table on #3235's device run 50684010503: the 15 px cells drew 1.7 to 2 device px above GeckoView's,
+        // the 17 px values in place. A `td` is `vertical-align: middle`: its 24 px line is centred in the 27.2 px the value
+        // makes the row, 2.4 device px down, and the cell's exact stack has to put it there too, on every pass. Baselines,
+        // Gecko's way: the value's round(top + 13.5 + 28.9), the name's round(top + 13.5 + 2.4 + 25.5), a px above it.
+        val card = roomTable()
+        repeat(2) { pass ->
+            if (pass == 1) {
+                card.forceLayoutTree()
+                card.measure(MeasureSpec.makeMeasureSpec(card.width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            }
+            val b = baselines(card).toMap()
+            assertEquals("pass $pass: $b", -1, b.getValue("Living Room") - b.getValue("21.4°"))
+            assertEquals("pass $pass: $b", -1, b.getValue("47%") - b.getValue("21.4°"))
+            assertEquals("pass $pass: $b", -1, b.getValue("Fridge") - b.getValue("3.4°"))
+            assertEquals("pass $pass: $b", -1, b.getValue("49 W") - b.getValue("3.4°"))
+        }
+        // `vertical-align: top` keeps the line at the cell's top: 2.4 px higher, so its baseline rounds 2 or 3 px up.
+        val top = baselines(roomTable("vertical-align: top; ")).toMap()
+        val middle = baselines(card).toMap()
+        assertTrue("$top vs $middle", (middle.getValue("Living Room") - top.getValue("Living Room")) in 2..3)
+        assertEquals(middle.getValue("21.4°"), top.getValue("21.4°"))
+    }
+
+    private fun View.forceLayoutTree() {
+        forceLayout()
+        (this as? ViewGroup)?.let { g -> for (i in 0 until g.childCount) g.getChildAt(i).forceLayoutTree() }
+    }
+
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun top(root: View, v: View): Int = if (v === root) 0 else v.top + top(root, v.parent as View)
