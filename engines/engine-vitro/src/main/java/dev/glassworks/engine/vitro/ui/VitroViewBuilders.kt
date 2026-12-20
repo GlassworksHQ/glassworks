@@ -51,12 +51,14 @@ internal fun VitroView.pinIfFixed(
     ctx: VitroCardContext,
     sectionVisibility: List<VisibilityCondition> = emptyList(),
     layout: String? = null,
+    sectionCardIndex: Int = -1,
 ): Boolean {
     val sink = scheduler.pendingPinned ?: return false
     val mod = layoutStyle(card, ctx)
     if (!mod.positionFixed) return false
     // A fixed card still lives in its section: when the section hides, so does the card.
     val view = wrapVisibility(card, buildCard(card, ctx, fillViewport = false, layout = layout), ctx, sectionVisibility)
+    if (sectionCardIndex >= 0) clarity?.cardBuilt(scheduler.buildingIndex, sectionCardIndex, card, view)
     sink += view to pinnedLayoutParams(mod, fillsHeight = CardSpecs[card.type]?.fullHeight == true)
     return true
 }
@@ -370,9 +372,12 @@ internal fun VitroView.buildSectionsLayout(
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
     val steps = ArrayList<Pair<Int, CardStep>>()
     val sectionViews = ArrayList<HaGridLayout>()
+    // Clarity follows CardRouter.viewRoots order, even when chunks from adjacent sections interleave.
+    var cardOffset = 0
     for ((i, sec) in view.sections.withIndex()) {
         val span = sec.columnSpan.coerceIn(1, cols)
-        val inner = buildSection(sec, ctx, span, slices?.get(i), steps)
+        val inner = buildSection(sec, ctx, span, cardOffset, slices?.get(i), steps)
+        cardOffset += sec.cards.size
         var recheck: ((Boolean) -> Unit)? = null
         wrapConditions(
             sec.visibility, inner, ctx,
@@ -442,6 +447,7 @@ internal fun VitroView.buildSection(
     section: SectionConfig,
     ctx: VitroCardContext,
     span: Int,
+    cardOffset: Int,
     slices: SectionSlices? = null,
     steps: MutableList<Pair<Int, CardStep>>? = null,
     outerVisibility: List<VisibilityCondition> = emptyList(),
@@ -485,8 +491,9 @@ internal fun VitroView.buildSection(
     fun slotParams(size: HaGridSize) =
         HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize)?.let { px(it) }, size.rows ?: 1, full = size.columns == null)
 
-    /** [card] built for its slot, its layout params set, wired as its slot needs. */
-    fun slotCard(card: CardConfig): View {
+    /** Build the card at [k] with the layout params and listeners its slot needs. */
+    fun slotCard(k: Int): View {
+        val card = section.cards[k]
         // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
         // collapsible controls has a row more while its entity is active (`getGridOptions`), which HA's grid redraws
         // as the state changes: a native card's slot follows it ([followMushroomRows]). An island can't be told a
@@ -511,6 +518,7 @@ internal fun VitroView.buildSection(
             else -> planned
         }
         val cardView = wrapVisibility(card, built, ctx)
+        clarity?.cardBuilt(scheduler.buildingIndex, cardOffset + k, card, cardView)
         slotCards[cardView] = card
         cacheCardAsLayer(cardView, card, ctx)
         startCamerasEarly(cardView)
@@ -545,7 +553,9 @@ internal fun VitroView.buildSection(
     var forcedRow = false
     for ((k, card) in section.cards.withIndex()) {
         // The plan knows which cards are pinned: no card-mod parsed again for the others.
-        if ((slices == null || slices.pinned[k]) && pinIfFixed(card, ctx, sectionVisibility, layout = "grid")) {
+        if ((slices == null || slices.pinned[k]) &&
+            pinIfFixed(card, ctx, sectionVisibility, layout = "grid", sectionCardIndex = cardOffset + k)
+        ) {
             // HA keeps the fixed card's grid slot (empty, but it still takes a row gap) while it's shown.
             val pinnedSlot = wrapVisibility(card, View(context), ctx)
             grid.addView(pinnedSlot, HaGridLayout.LayoutParams(columns, full = true))
@@ -555,7 +565,7 @@ internal fun VitroView.buildSection(
         val later = steps != null && slices != null && slices.later[k]
         // A card hidden by its conditions is hidden built or not: only a card shown now may turn out hidden by itself.
         if (!later || forcedRow || (!oneShows && mayHideItself(card) && shownNow(card, ctx))) {
-            val v = slotCard(card)
+            val v = slotCard(k)
             grid.addView(v)
             if (v.visibility != GONE) oneShows = true
             forcedRow = later && slices!!.joinsNext[k]
@@ -572,7 +582,7 @@ internal fun VitroView.buildSection(
         grid.addView(held)
         // Shown now, and it can't hide itself: the section shows.
         if (held.visibility != GONE && !mayHideItself(card)) oneShows = true
-        steps!! += slices!!.queueAt[k] to CardStep(card, { slotCard(card) }, { v ->
+        steps!! += slices!!.queueAt[k] to CardStep(card, { slotCard(k) }, { v ->
             val at = grid.indexOfChild(held)
             if (at < 0) {
                 // Its section is gone from the tree: the card never shows, and lets go of what it opened.
