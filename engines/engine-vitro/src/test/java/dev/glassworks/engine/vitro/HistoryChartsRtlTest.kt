@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro
 import android.app.Application
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PathMeasure
 import dev.glassworks.engine.vitro.cards.ChartLine
+import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.LineChartSpec
@@ -65,7 +67,7 @@ class HistoryChartsRtlTest {
         return LineChartSpec(listOf(line), start, end, "hPa", 233f, containLabel = containLabel)
     }
 
-    private fun horizontalBounds(scene: dev.glassworks.engine.vitro.cards.ChartScene): Pair<Float, Float> {
+    private fun horizontalBounds(scene: ChartScene): Pair<Float, Float> {
         val pts = scene.strokes.first().path.approximate(0.5f)
         val xs = (pts.indices step 3).map { pts[it + 1] }
         return xs.minOrNull()!! to xs.maxOrNull()!!
@@ -94,6 +96,15 @@ class HistoryChartsRtlTest {
         assertEquals("RTL unit name stays left-aligned at grid.right", Paint.Align.LEFT, rtlUnit.align)
         assertEquals("RTL unit name starts at grid.right", rtlRight, rtlUnit.x, 0.5f)
 
+        // The first contour is a value tick. It extends out from the axis toward the label.
+        val tick = PathMeasure(rtl.strokes[1].path, false)
+        val point = FloatArray(2)
+        assertTrue(tick.getPosTan(0f, point, null))
+        assertEquals(rtlUnit.x, point[0], 0.01f)
+        assertTrue(tick.getPosTan(tick.length, point, null))
+        assertEquals(rtlUnit.x + 5f, point[0], 0.01f)
+        assertTrue(rtlLabels.all { it.x == rtlUnit.x + 5f })
+
         // X-axis time still runs left to right: the line's first sample is at the plot's left edge.
         val rtlPath = rtl.strokes.single { it.color == Color.BLUE }.path.approximate(0.5f)
         assertEquals("time x-axis starts on the left", rtlLeft, rtlPath[1], 1f)
@@ -111,6 +122,23 @@ class HistoryChartsRtlTest {
         assertTrue("statistics-chart value labels stay left of plot", labels.isNotEmpty() && labels.all { it.x < left })
         val unit = scene.texts.single { it.text == "hPa" }
         assertEquals("statistics-chart keeps unit at grid.left", left, unit.x, 0.5f)
+    }
+
+    @Test
+    fun aStandaloneHebrewTimelineKeepsTheInsideLabelMarginWithinTheChart() {
+        hebrew()
+        val until = 1_794_499_680_000L
+        val since = until - 24 * 3_600_000L
+        val ctx = chartTestContext(until)
+        val row = TimelineRow("binary_sensor.office", "תפוסה", listOf(TimelineState("off", "Off", since.toDouble())))
+        fun timeline(names: Boolean) = HaTimelineChart.scene(
+            listOf(row), emptyMap(), since, until, 0f, 466f, ctx, showNames = names, insideLabels = true,
+        )
+        // ECharts 6.1.0 in HA 2026.12.2 reports x=1, width=462 on this 466 CSS px chart, even with grid.right=0.
+        val chart = timeline(true)
+        assertEquals(463f, chart.texts.single { it.text == row.name }.x, 0.01f)
+        assertEquals(463f, chart.rects.last().rect.right, 0.01f)
+        assertEquals(466f, timeline(false).rects.last().rect.right, 0.01f)
     }
 
     @Test

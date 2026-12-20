@@ -5,8 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaFrontend
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Color
 import android.graphics.Paint
@@ -15,6 +13,7 @@ import android.graphics.RectF
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -216,7 +215,7 @@ object HaLineChart {
         val (scale, labels, yWidth) = yAxis(spec)
         // HA's state-history-chart-line mirrors its y-axis and grid margins in RTL (frontend 20261125.5), keeping
         // statistics-chart (containLabel) on the left and leaving the time x-axis running left to right.
-        val rtl = !spec.containLabel && HaFrontend.isRtl(HaLocale.current.language)
+        val rtl = !spec.containLabel && pageRtl()
         val hasName = !spec.unit.isNullOrBlank()
         var left: Float
         val top: Float
@@ -228,7 +227,8 @@ object HaLineChart {
         val inverse = scale.inverse
         // The widest value label's box, which the outer bounds keep inside the chart's outer edge.
         val widest = (labels.maxOfOrNull { ChartView.width(it) } ?: 0f) + ChartText.LABEL_PAD_X
-        val yPad = max(max(spec.paddingYAxis, yWidth), widest + labelMargin)
+        val rawPad = max(spec.paddingYAxis, yWidth)
+        val yPad = max(rawPad, widest + labelMargin)
         if (spec.containLabel) {
             left = 1f + widest + labelMargin
             top = 15f + ChartText.LABEL_H / 2
@@ -245,8 +245,8 @@ object HaLineChart {
         val labelMinutes = spec.labelMinutes ?: floor(span / 60000.0)
         // The grid as configured, before the outer bounds fit it to the labels: `statistics-chart`'s 15/1/1/0 and
         // `state-history-chart-line`'s 15/yWidth/1/20 (swapped left/right in RTL). The time labels' first layout pass runs over it.
-        val rawLeft = if (spec.containLabel || rtl) 1f else max(spec.paddingYAxis, yWidth)
-        val rawRight = if (rtl) max(spec.paddingYAxis, yWidth) else 1f
+        val rawLeft = if (spec.containLabel || rtl) 1f else rawPad
+        val rawRight = if (rtl) rawPad else 1f
         val rawWidth = (widthCss - rawRight) - rawLeft
         fun rawXOf(ms: Double) = rawLeft + (ms - spec.xMin) / span * rawWidth
         // A time label past the outer bounds (the chart's edges; `statistics-chart`'s grid as configured) shrinks the
@@ -317,15 +317,16 @@ object HaLineChart {
         // series loops below, where #1333 lost the margin before the labels were positioned.
         val tickPath = Path()
         val valueLabels = ArrayList<ChartScene.Text>(n)
-        val labelX = if (rtl) grid.right + labelMargin else grid.left - labelMargin
+        val tickLeft = if (rtl) grid.right else grid.left - 5f
+        val labelX = finalAxisX + if (rtl) labelMargin else -labelMargin
         val labelAlign = if (rtl) Paint.Align.LEFT else Paint.Align.RIGHT
         val text = t.primaryTextColor
         scale.ticks.forEachIndexed { i, v ->
             if (i in hidden) return@forEachIndexed
             val cy = yOf(v)
             val y = snap(cy)
-            if (rtl) { tickPath.moveTo(grid.right, y); tickPath.lineTo(grid.right + 5f, y) }
-            else { tickPath.moveTo(grid.left - 5f, y); tickPath.lineTo(grid.left, y) }
+            tickPath.moveTo(tickLeft, y)
+            tickPath.lineTo(tickLeft + 5f, y)
             valueLabels += ChartScene.Text(labels[i], labelX, cy.toFloat(), labelAlign, text, false)
         }
         for (l in timeShown) { val x = snap(xOf(l.tick.value.toDouble())); tickPath.moveTo(x, grid.bottom); tickPath.lineTo(x, grid.bottom + 5f) }
@@ -396,7 +397,7 @@ object HaLineChart {
             val nameY = if (inverse) grid.bottom + nameTop + ChartText.NAME_H / 2
                 else if (spec.containLabel) grid.top - 2f - ChartText.NAME_H / 2
                 else grid.top - ChartText.LABEL_H / 2 + ChartText.NAME_OVERLAP - ChartText.NAME_H / 2
-            s.text(ChartScene.Text(spec.unit!!, finalAxisX, nameY, Paint.Align.LEFT, text, false))
+            s.text(ChartScene.Text(spec.unit, finalAxisX, nameY, Paint.Align.LEFT, text, false))
         }
         for (lbl in timeLabelTexts(timeShown, grid.bottom + 8f + ChartText.X_LABEL_H / 2, text)) s.text(lbl)
         return s
@@ -417,8 +418,8 @@ object HaTimelineChart {
     const val INSIDE_ROW_HEIGHT = 64f
     const val GRID_BOTTOM = 30f
     /**
-     * An inside name's `padding: [18, 0, 0, 2]` in its box, whose top left is the row's middle on the axis
-     * (`verticalAlign: top`, `align: left`, `margin: 0`): its text starts 2 px into the plot, 18 px under the middle.
+     * Inside names sit 18 px below the row center. HA pads the left by 2 px in LTR and aligns the name
+     * flush with the plot's right edge in RTL.
      */
     private const val INSIDE_PAD_TOP = 18f
     private const val INSIDE_PAD_LEFT = 2f
@@ -441,7 +442,7 @@ object HaTimelineChart {
         val t = theme(ctx)
         val s = ChartScene()
         // HA's state-history-chart-timeline puts the y-axis on the right and swaps grid left/right in RTL (frontend 20261125.5).
-        val rtl = HaFrontend.isRtl(HaLocale.current.language)
+        val rtl = pageRtl()
         // Names in the column on the start side: the grid sits inside it. Inside: at the shared y-axis width.
         val sideNames = showNames && !insideLabels
         val labelW = if (sideNames) max(paddingYAxis, labelWidth(rows, names)) else paddingYAxis
@@ -468,9 +469,15 @@ object HaTimelineChart {
             marginLeft = max(marginLeft, over1)
             marginRight = max(marginRight, over2)
         }
-        val namePad = if (sideNames) max(labelW, widest + ChartText.LABEL_PAD_X + 5f) else labelW
-        val left = if (rtl) max(1f, rawLeft + marginLeft.toFloat()) else max(namePad, rawLeft + marginLeft.toFloat())
-        val right = if (rtl) max(namePad, rawRight + marginRight.toFloat()) else max(1f, rawRight + marginRight.toFloat())
+        // ECharts includes the text margin in its outer bounds. A flush right inside label still needs
+        // that margin when no line chart shares its y-axis padding.
+        val namePad = when {
+            sideNames -> max(labelW, widest + ChartText.LABEL_PAD_X + 5f)
+            rtl && showNames && rows.isNotEmpty() -> max(labelW, ChartText.LABEL_PAD_X)
+            else -> labelW
+        }
+        val left = max(if (rtl) 1f else namePad, rawLeft + marginLeft.toFloat())
+        val right = max(if (rtl) namePad else 1f, rawRight + marginRight.toFloat())
         val grid = RectF(left, 10f, widthCss - right, h - GRID_BOTTOM)
         fun xOf(ms: Double) = grid.left + (ms - start) / span * grid.width()
         val band = grid.height() / rows.size.coerceAtLeast(1)

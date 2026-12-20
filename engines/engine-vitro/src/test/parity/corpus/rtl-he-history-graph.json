@@ -1,11 +1,10 @@
 {
- "title": "HA 2026.12, Hebrew profile (right to left): history graph places its y-axis on the right and swaps grid margins (#3216)",
+ "title": "Hebrew history graph with value ticks and unit on the right, time increasing to the right (#3216)",
  "frames": [
   "s1"
  ],
  "card": {
   "type": "history-graph",
-  "title": "Pressure",
   "entities": [
    {
     "entity": "sensor.living_room_pressure",
@@ -15,7 +14,8 @@
     "entity": "sensor.bedroom_pressure",
     "name": "Bedroom"
    }
-  ]
+  ],
+  "show_names": false
  },
  "fixture": {
   "admin": false,
