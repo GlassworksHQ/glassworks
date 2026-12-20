@@ -154,6 +154,13 @@ test('revision 3 is opt-in for named cases and stamps the selected environment',
   assert.equal(frameMixRefusal({ cases, selected, allFrames, current: captureEnv, revisionOf: () => 3 }), null);
 });
 
+test('a mixed refresh checks Hebrew before any older group can write references', () => {
+  const cases = [{ id: 'old' }, { id: 'new' }, { id: 'another' }];
+  const groups = captureGroups({ cases, allFrames: ['s1'], revisionOf: (id) => id === 'new' ? 5 : 4, args: {} });
+  assert.deepEqual([...groups.keys()], [5, 4]);
+  assert.deepEqual(groups.get(4).map((c) => c.id), ['old', 'another']);
+});
+
 test('a full refresh keeps each case in its own browser environment, even when shared inputs change', () => {
   const cases = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'legacy' }];
   const allFrames = ['s1', 'tablet'];
