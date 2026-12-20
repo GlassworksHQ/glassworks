@@ -109,6 +109,41 @@ class ChartLegendTest {
         assertEquals(false, reported)
     }
 
+    /**
+     * A Hebrew profile (#3027): HA's legend `ul` wraps from the right, each entry's toggle sits right of its name, the
+     * name and value are right-to-left paragraphs, and the chip reads HA's Hebrew ("עוד (N)", then "פחות").
+     */
+    @Test
+    fun aRightToLeftLegendRunsFromTheRightInItsLanguage() {
+        val he = org.json.JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/locale/strings-he.json")!!.readBytes().toString(Charsets.UTF_8))
+        dev.glassworks.engine.vitro.data.HaText.install("he", he.keys().asSequence().associateWith { he.getString(it) })
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val ctx = ctx()
+            val legend = ChartLegendView(ctx)
+            legend.setItems((1..6).map { LegendItem("sensor.room_$it", "Room $it temperature sensor with a long name", 0xFF4269D0.toInt(), "21.$it °C") })
+            fun layout() {
+                legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(466 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+            }
+            layout()
+            val entries = (0 until legend.childCount).map { legend.getChildAt(it) }.filterIsInstance<LinearLayout>()
+                .filter { it.visibility == View.VISIBLE && (0 until it.childCount).any { i -> (it.getChildAt(i) as? TextView)?.text?.startsWith("Room 1 ") == true || (it.getChildAt(i) as? TextView)?.text?.startsWith("Room 2 ") == true } }
+            val first = entries.first { e -> (0 until e.childCount).any { (e.getChildAt(it) as? TextView)?.text?.startsWith("Room 1 ") == true } }
+            val second = entries.first { e -> (0 until e.childCount).any { (e.getChildAt(it) as? TextView)?.text?.startsWith("Room 2 ") == true } }
+            if (first.top == second.top) assertTrue("the first entry right of the second (${first.left} > ${second.left})", first.left > second.left)
+            val name = (0 until first.childCount).map { first.getChildAt(it) }.filterIsInstance<TextView>().first()
+            val toggle = first.getChildAt((0 until first.childCount).first { first.getChildAt(it) is dev.glassworks.engine.vitro.ui.MdiIconView })
+            assertTrue("the toggle right of the name (${toggle.left} > ${name.left})", toggle.left > name.left)
+            assertEquals("the name is right to left", android.text.Layout.DIR_RIGHT_TO_LEFT, name.layout.getParagraphDirection(0))
+            val chipText = shownTexts(legend).last()
+            assertTrue(chipText, chipText.startsWith(he.getString("ui.components.history_charts.expand_legend") + " ("))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaText.reset()
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
     @Test
     fun aLegendThatFitsHasNoChip() {
         val ctx = ctx()
