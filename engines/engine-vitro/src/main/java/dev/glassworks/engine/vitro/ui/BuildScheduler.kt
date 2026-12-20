@@ -384,6 +384,10 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /**
      * The next chunk gets what remains of [FRAME_TARGET_MS] after layout and draw, up to [REST_SLICE_BUDGET_MS].
+     * A chunk and the next frame's layout and draw share one frame interval. On the Shelly XL heavy view
+     * (2026-12-03), placing the cards took 31 ms and drawing them took about 24 ms more, so nearly every
+     * interval exceeded 50 ms. The preceding frame estimates that layout and draw cost.
+     *
      * The usual floor is [MIN_REST_SLICE_MS] (8 ms). When two consecutive frames on [b] each use the whole
      * target before the chunk starts, the floor rises to [SLICE_BUDGET_MS] (16 ms) to avoid a traversal per card.
      * One frame under the target restores the usual floor.
