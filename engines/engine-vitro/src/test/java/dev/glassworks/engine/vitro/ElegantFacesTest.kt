@@ -21,6 +21,7 @@ import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.LetterSpacingSpan
+import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.cutTextView
 import dev.glassworks.engine.vitro.cards.ownFontLineHeight
@@ -29,6 +30,7 @@ import dev.glassworks.engine.vitro.fonts.Sfnt
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.VitroFontContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildSection
@@ -159,6 +161,42 @@ class ElegantFacesTest {
             LetterSpacingSpan(0.1f, null).updateMeasureState(paint)
             assertEquals(elegant, paint.isElegantTextHeight)
         }
+    }
+
+    @Test fun theSwipeCounterUsesTheInterBaseline() {
+        val ctx = testContext(VitroFontContext(activity, "Inter"))
+        val config = LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:swipe-card","parameters":{"pagination":{"type":"fraction"}},"cards":[{"type":"button"},{"type":"button"}]}""",
+        ))
+        val swipe = SwipeCardView(ctx, config) { android.view.View(activity) }
+        swipe.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(150, MeasureSpec.EXACTLY))
+        swipe.layout(0, 0, 300, 150)
+        var counter = ""
+        swipe.draw(object : Canvas(Bitmap.createBitmap(300, 150, Bitmap.Config.ARGB_8888)) {
+            override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
+                counter = text
+                val primary = Paint(paint).apply { isElegantTextHeight = false }
+                assertEquals(150f - 18f * ctx.dp - (primary.ascent() + primary.descent()) / 2f, y, 0.01f)
+            }
+        })
+        assertEquals("1 / 2", counter)
+    }
+
+    @Test fun aCutArabicMenuStillShapesTheVisibleRun() {
+        val menu = cutTextView(testContext(activity), 14f, android.graphics.Color.WHITE, Inter.REGULAR) as GeckoCutText
+        menu.rtlEllipsis = true
+        menu.maxLines = 1
+        menu.ellipsize = android.text.TextUtils.TruncateAt.END
+        menu.text = "الإلكترونيات المنزلية والإضاءة"
+        menu.measure(MeasureSpec.makeMeasureSpec(120, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        menu.layout(0, 0, 120, menu.measuredHeight)
+        val shown = menu.layout.text as android.text.Spanned
+        assertTrue(shown.toString(), "…" in shown)
+        val i = shown.indexOfFirst { it in '\u0600'..'\u06ff' }
+        assertTrue(shown.toString(), i >= 0)
+        val paint = TextPaint().apply { set(menu.paint) }
+        shown.getSpans(i, i + 1, android.text.style.MetricAffectingSpan::class.java).forEach { it.updateMeasureState(paint) }
+        assertTrue(shown.toString(), paint.isElegantTextHeight)
     }
 
     @Test fun metricsFollowThePrimaryFace() {
