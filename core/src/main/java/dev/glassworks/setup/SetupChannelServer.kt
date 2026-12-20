@@ -10,9 +10,6 @@ import dev.glassworks.InstallerGlue
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.settings.S1Settings
-import dev.glassworks.provisioning.ImprovController
-import dev.glassworks.provisioning.ImprovDone
-import dev.glassworks.improv.ScannedNetwork
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
@@ -42,7 +39,7 @@ object SetupChannelServer {
         if (server != null) return
         val app = context.applicationContext
         server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output ->
-            val backend = AndroidBackend(app, runtime, ImprovDone.Via.COMPUTER) { true }
+            val backend = AndroidBackend(app, runtime, SetupVia.COMPUTER) { true }
             channels(app, runtime, backend)({ true }).serve(input, output)
         }.also { it.start() }
     }
@@ -65,7 +62,7 @@ object SetupChannelServer {
         // Wi-Fi on this page is the hotspot's case: a panel on a network skips the step.
         val app = context.applicationContext
         return { input, output, mayChange ->
-            val backend = AndroidBackend(app, runtime, ImprovDone.Via.SETUP_PAGE, mayChange)
+            val backend = AndroidBackend(app, runtime, SetupVia.SETUP_PAGE, mayChange)
             channels(app, runtime, backend)(mayChange).serve(input, output)
         }
     }
@@ -79,11 +76,11 @@ object SetupChannelServer {
     private class AndroidBackend(
         private val ctx: Context,
         private val runtime: Glassworks,
-        private val via: ImprovDone.Via,
+        private val via: SetupVia,
         private val paired: () -> Boolean,
     ) : SetupChannel.Backend {
         private val dashboard = SetupDashboard(ctx)
-        private val extensions = runtime.extensions.takeIf { via == ImprovDone.Via.COMPUTER }
+        private val extensions = runtime.extensions.takeIf { via == SetupVia.COMPUTER }
         private val restart = SetupRestart { S1Settings.restartLater(runtime, ctx) }
         private val prefs = KioskPrefs(ctx)
 
@@ -111,29 +108,15 @@ object SetupChannelServer {
             )
         }
 
-        override fun hotspotNetworks(): List<WifiNetwork>? = runtime.hotspotScan.takeIf { runtime.setupHotspot?.isOn == true }
 
         override fun wifiRadioLocked(): Boolean = dev.glassworks.platform.WifiRadio.lockedOff(ctx)
 
-        /** A fresh scan through Improv's provisioner, as Kiln's USB scan (ImprovSerialServer). */
-        override fun scanWifi(): List<WifiNetwork> {
-            val got = AtomicReference<List<ScannedNetwork>>(emptyList())
-            val done = CountDownLatch(1)
-            val started = InstallerGlue.onMain { ImprovController.scanFromInstaller { got.set(it); done.countDown() } } == true
-            if (!started) return emptyList()
-            done.await(SCAN_WAIT_MS, TimeUnit.MILLISECONDS)
-            return got.get().map { WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") }
-        }
+        /** Nothing scans from here: the panel joins Wi-Fi in Android's own settings. */
+        override fun scanWifi(): List<WifiNetwork> = emptyList()
 
-        /** Joins as an installer's join, so the panel's Wi-Fi step shows the progress and the outcome. */
-        override fun joinWifi(ssid: String, password: String): SetupChannel.Change {
-            Log.i(TAG, "Wi-Fi details from the setup page: joining")
-            return SetupChannel.Change(afterReply = {
-                InstallerGlue.post {
-                    if (!ImprovController.connectFromInstaller(ssid, password, via)) Log.w(TAG, "Wi-Fi: the panel's Wi-Fi isn't ready yet")
-                }
-            })
-        }
+        /** The panel joins Wi-Fi in Android's own settings, not from the setup page. */
+        override fun joinWifi(ssid: String, password: String): SetupChannel.Change =
+            SetupChannel.Change(error = "This panel joins Wi-Fi in Android's settings.")
 
         override fun armPairing(): String? {
             prefs.armLanSetup()
@@ -211,3 +194,6 @@ internal class SetupRestart(private val restart: () -> Unit) {
         if (pending == 0 && requested) restart()
     }
 }
+
+/** Where a setup channel comes from: USB (adb) or the LAN page. */
+internal enum class SetupVia { COMPUTER, SETUP_PAGE }

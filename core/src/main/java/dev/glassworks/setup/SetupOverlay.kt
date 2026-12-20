@@ -107,12 +107,8 @@ class SetupOverlay(
         val panelIp: String?,
         val signedIn: Boolean,
         val preview: Boolean = false,
-        /** Improv's status block for the Wi-Fi step (SetupDecision.improv). */
-        val improv: WifiStep.ImprovLine = WifiStep.improv(ImprovFacts()),
         /** A Wi-Fi join sent from the computer (web installer), if any. */
         val installer: InstallerWifi? = null,
-        /** The setup hotspot's part of the Wi-Fi step (#197); null where the app has none, and in a preview. */
-        val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
         val signinMoved: Boolean = false,
         /** [SetupDecision.haChecking]: Add it says it checks whether Home Assistant knows the panel already (#665). */
@@ -128,10 +124,6 @@ class SetupOverlay(
     /** Manual URL submitted; call [manualResult] with the outcome. */
     var onManualUrl: ((String) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
-    /** An inline Improv button (Allow / Not now / Stop / Use Bluetooth / Try again). */
-    var onImprovAction: ((WifiStep.Action) -> Unit)? = null
-    /** The setup hotspot's button (Set up from a phone / Allow / Close it / Try again). */
-    var onHotspotAction: ((dev.glassworks.setup.HotspotStep.Action) -> Unit)? = null
     /** Panes applied with Continue. [restart]: a card that only takes effect at start changed. */
     var onPanesDone: (() -> Unit)? = null
     /** A pane's step was answered on the screen ([SetupHost.next]). */
@@ -624,7 +616,6 @@ class SetupOverlay(
     }
 
     // ---- the steps' own views
-    private val improvTile = ImprovTile()
     private val waitingText = g.text(17f, MU)
     private val waiting = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -747,17 +738,6 @@ class SetupOverlay(
         screens.forEach { (id, screen) -> screen.tick(current = isShowing && shown() == id) }
     }
 
-    /** Improv identify: pulse the Bluetooth tile a few times. */
-    fun flashImprov() {
-        val v = improvTile.view
-        if (!isShowing || v.parent == null) return
-        v.animate().cancel()
-        android.animation.ObjectAnimator.ofFloat(v, "scaleX", 1f, 1.03f).apply {
-            duration = 220; repeatMode = ValueAnimator.REVERSE; repeatCount = 7
-            addUpdateListener { v.scaleY = v.scaleX }
-            start()
-        }
-    }
 
     fun hide() {
         cancelFinish()
@@ -938,13 +918,9 @@ class SetupOverlay(
 
     private fun bindWifi(m: Model, done: Boolean): View? {
         val w = m.wifi
-        val inst = m.installer
-        val spot = m.hotspot?.takeIf { !w.online && !done }
-        if (spot?.title != null) return bindHotspotCard(spot)
         if (w.online || done) {
             cardTitle.text = if (w.ethernet) T("onboarding.wifi.connected_ethernet") else T("onboarding.wifi.connected", "network" to network(w.ssid))
             cardBody.text = T("onboarding.wifi.online")
-            // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
             status.visibility = View.GONE
             // Already there: on to the next step, or change the network.
             continueButton()
@@ -953,142 +929,16 @@ class SetupOverlay(
             ghost.setOnClickListener { onChooseNetwork?.invoke() }
             return null
         }
-        val plan = WifiWays.plan(m.improv, spot)
-        // A way that can't open says what fixes it (Turn on Wi-Fi), whichever way leads. It opens Android's Wi-Fi
-        // settings, as Choose a network does, so it stands in for that way too.
-        val turnOnWifi = spot?.action?.takeIf { plan.lead != WifiWays.Way.HOTSPOT && it == dev.glassworks.setup.HotspotStep.Action.WIFI_SETTINGS }
-        val others = if (turnOnWifi != null) plan.others - WifiWays.Way.MANUAL else plan.others
-        // The hotspot's line goes with its button (Allow, Try again, Turn on Wi-Fi), so it wins over an older line
-        // (CodeRabbit on #418): a failed installer join, then the Wi-Fi status. A line about opening the hotspot shows
-        // only while its button does: as the lead, or among the opened other ways (#468).
-        val spotButtonShown = plan.lead == WifiWays.Way.HOTSPOT || (waysOpen && WifiWays.Way.HOTSPOT in others)
-        val spotStatus = spot?.status?.takeIf { spot.action !in WifiWays.OPENS || spotButtonShown }
-        when {
-            spotStatus != null -> showStatus(spotStatus, tone(spot.tone))
-            !w.online && inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to (inst.detail?.let { WifiWords.failure(it, inst.restored) } ?: T("onboarding.wifi.unknown_error"))), ROSE)
-            else -> w.message?.let { showStatus(it, AMBER) } ?: run { status.visibility = View.GONE } // nor the hotspot card's line from a moment ago
-        }
-        if (inst?.phase == InstallerWifi.Phase.CONNECTING) {
-            // The computer is setting it up (Kiln, over USB): nothing to choose here.
-            cardTitle.text = T("onboarding.wifi.connecting", "network" to inst.ssid)
-            cardBody.text = inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer")
-            return null
-        }
+        w.message?.let { showStatus(it, AMBER) } ?: run { status.visibility = View.GONE }
         val joining = w.state == WifiSetupStatus.State.CONNECTING
         val firstTime = m.done.isEmpty() && !m.signedIn && m.haUrl == null
-        // Turn on Wi-Fi: quiet words at the left, so a phone keeps it on one line with the lead's button.
-        turnOnWifi?.let { a ->
-            plainLeft.text = a.label
-            plainLeft.visibility = View.VISIBLE
-            plainLeft.setOnClickListener { onHotspotAction?.invoke(a) }
-        }
-        val content: View? = when (plan.lead) {
-            WifiWays.Way.IMPROV -> {
-                if (m.improv.phase == WifiStep.Phase.AUTHORIZED || m.improv.phase == WifiStep.Phase.FAILED) {
-                    cardLabel.text = m.improv.label
-                }
-                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.improv.title")
-                cardBody.text = if (firstTime) T("onboarding.wifi.improv.welcome") else T("onboarding.wifi.improv.body")
-                improvTile.bind(m.improv)
-                // Not now and Stop end the Bluetooth window: the quietest words on the card.
-                m.improv.actions.firstOrNull { it == WifiStep.Action.NOT_NOW || it == WifiStep.Action.STOP }?.let { a ->
-                    quiet.text = a.label
-                    quiet.visibility = View.VISIBLE
-                    quiet.setOnClickListener { onImprovAction?.invoke(a) }
-                }
-                improvTile.view
-            }
-            WifiWays.Way.HOTSPOT -> {
-                val a = spot!!.action!!
-                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.hotspot.title")
-                cardBody.text = if (firstTime) T("onboarding.wifi.hotspot.welcome") else T("onboarding.wifi.hotspot.body")
-                if (m.improv.expired && status.visibility != View.VISIBLE) {
-                    showStatus(T("onboarding.wifi.improv.timed_out"), MU)
-                }
-                primary.text = if (a == dev.glassworks.setup.HotspotStep.Action.ALLOW) a.label else dev.glassworks.setup.HotspotStep.Action.OPEN.label
-                primary.visibility = View.VISIBLE
-                primary.setOnClickListener { onHotspotAction?.invoke(a) }
-                null
-            }
-            WifiWays.Way.MANUAL -> {
-                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.manual.title")
-                cardBody.text = if (firstTime) T("onboarding.wifi.manual.welcome") else T("onboarding.wifi.manual.body")
-                primary.text = T("onboarding.wifi.choose")
-                primary.visibility = View.VISIBLE
-                primary.setOnClickListener { onChooseNetwork?.invoke() }
-                null
-            }
-        }
-        bindOtherWays(others, m, spot)
-        return content
+        cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.manual.title")
+        cardBody.text = if (firstTime) T("onboarding.wifi.manual.welcome") else T("onboarding.wifi.manual.body")
+        primary.text = T("onboarding.wifi.choose")
+        primary.visibility = View.VISIBLE
+        primary.setOnClickListener { onChooseNetwork?.invoke() }
+        return null
     }
-
-    /**
-     * The Wi-Fi step's other ways, in [WifiWays] order: folded behind "Other ways to connect ›", which opens them in its
-     * place, one quiet tap each. They stay open until the card shows another step.
-     */
-    private fun bindOtherWays(others: List<WifiWays.Way>, m: Model, spot: dev.glassworks.setup.HotspotStep.Card?) {
-        if (others.isEmpty()) return
-        waysRow.visibility = View.VISIBLE
-        waysLink.visibility = if (waysOpen) View.GONE else View.VISIBLE
-        waysLink.setOnClickListener {
-            // The link goes, so a key's focus moves on to the first way that took its place.
-            val focused = waysLink.isFocused
-            waysOpen = true
-            bind(m, false)
-            if (focused) wayButtons.first().requestFocus()
-        }
-        wayButtons.forEachIndexed { i, b ->
-            val way = others.getOrNull(i)
-            b.visibility = if (waysOpen && way != null) View.VISIBLE else View.GONE
-            b.setOnClickListener(null)
-            when (way) {
-                WifiWays.Way.IMPROV -> {
-                    // Off: start it (or restart after a timeout). Couldn't start: start it again, and say so.
-                    val a = if (WifiStep.Action.RETRY in m.improv.actions) WifiStep.Action.RETRY else WifiStep.Action.START
-                    b.text = when {
-                        a == WifiStep.Action.RETRY -> T("onboarding.wifi.improv.try_again")
-                        m.improv.expired -> T("onboarding.wifi.improv.restart")
-                        else -> a.label
-                    }
-                    b.setOnClickListener { onImprovAction?.invoke(a) }
-                }
-                WifiWays.Way.HOTSPOT -> {
-                    val a = spot?.action ?: dev.glassworks.setup.HotspotStep.Action.OPEN
-                    b.text = dev.glassworks.setup.HotspotStep.Action.OPEN.label
-                    b.setOnClickListener { onHotspotAction?.invoke(a) }
-                }
-                WifiWays.Way.MANUAL -> { b.text = T("onboarding.wifi.choose"); b.setOnClickListener { onChooseNetwork?.invoke() } }
-                null -> {}
-            }
-        }
-    }
-
-    /**
-     * The setup hotspot fills the Wi-Fi card: starting (the spinner), on (its QR code, to join it or, once a phone is on
-     * it, to open the setup page), or a start the person asked for that failed (why, in the status line). Returns the
-     * step's own view: the spinner's row while it starts.
-     */
-    private fun bindHotspotCard(spot: dev.glassworks.setup.HotspotStep.Card): View? {
-        spot.label?.let { cardLabel.text = it }
-        cardTitle.text = spot.title
-        if (spot.body == null) cardBody.visibility = View.GONE else cardBody.text = spot.body
-        spot.qr?.let(::showQr)
-        // Also clears a line from a moment ago, on the same step (CodeRabbit on #418).
-        spot.status?.let { showStatus(it, tone(spot.tone)) } ?: run { status.visibility = View.GONE }
-        val content = spot.waiting?.let { spotWaitingText.text = it; spotWaiting }
-        if (input == Input.NONE) return content
-        ghost.text = T("onboarding.wifi.choose")
-        ghost.visibility = View.VISIBLE
-        ghost.setOnClickListener { onChooseNetwork?.invoke() }
-        spot.action?.let { a ->
-            plainLeft.text = a.label
-            plainLeft.visibility = View.VISIBLE
-            plainLeft.setOnClickListener { onHotspotAction?.invoke(a) }
-        }
-        return content
-    }
-
     private fun showQr(text: String) {
         if (qrFor != text) {
             qrImage.setImageBitmap(QrCode.bitmap(text, px(200f)))
@@ -1097,11 +947,6 @@ class SetupOverlay(
         qrGlow.visibility = View.VISIBLE
     }
 
-    private fun tone(t: dev.glassworks.setup.HotspotStep.Tone) = when (t) {
-        dev.glassworks.setup.HotspotStep.Tone.MUTED -> MU
-        dev.glassworks.setup.HotspotStep.Tone.AMBER -> AMBER
-        dev.glassworks.setup.HotspotStep.Tone.ROSE -> ROSE
-    }
 
     private fun bindHa(m: Model, done: Boolean): View? {
         if (done) {
@@ -1203,22 +1048,10 @@ class SetupOverlay(
      * step's own view, if any.
      */
     private fun bindFromComputer(m: Model): View? {
-        // No Wi-Fi works and the panel opens its own: a phone joins it first (#197).
-        m.hotspot?.takeIf { it.title != null && !m.wifi.online }?.let { return bindHotspotCard(it) }
-        // Bluetooth setup open by itself for its first minutes (#611): a phone or Home Assistant sends the Wi-Fi.
-        if (!m.wifi.online && m.improv.phase in NO_TOUCH_IMPROV) {
-            cardLabel.text = m.improv.label
-            cardTitle.text = m.improv.title
-            cardBody.text = m.improv.detail
-            status.visibility = View.GONE // nor the hotspot's line from before: the join turns Wi-Fi on itself
-            return null
-        }
         val ip = m.panelIp
         if (ip == null) {
             cardTitle.text = T("onboarding.computer.no_wifi.title")
             cardBody.text = T("onboarding.computer.no_wifi.body")
-            // Why the panel's own Wi-Fi isn't up (Wi-Fi off, Android closed it): nothing to press here, but said (A-N3).
-            m.hotspot?.status?.let { showStatus(it, tone(m.hotspot.tone)) }
             return null
         }
         val url = "http://$ip:${OAuth.SIGNIN_PORT}${dev.glassworks.setup.LanSetup.PAGE}"
@@ -1341,59 +1174,6 @@ class SetupOverlay(
         }
     }
 
-    /** Improv inline: a status dot with its halo, what is happening, and the one thing to do. */
-    private inner class ImprovTile {
-        private val dot = View(context)
-        private val halo = FrameLayout(context).apply { addView(dot, LayoutParams(px(9f), px(9f), Gravity.CENTER)) }
-        private val title = g.text(16.5f, TX, Inter.MEDIUM).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        private val detail = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
-        private val action = g.primary("").apply { setPadding(px(26f), px(12f), px(26f), px(12f)) }
-        private val words = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(title)
-            addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
-        }
-        private val actionBeside = LinearLayout.LayoutParams(-2, -2)
-        private val actionUnder = LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) }
-        val view = object : LinearLayout(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // A narrow card (a phone) puts the button under the words, so neither is cut (#468).
-                val under = MeasureSpec.getSize(widthMeasureSpec) < px(NARROW_TILE_DP)
-                if (under != (action.parent === words)) {
-                    (action.parent as ViewGroup).removeView(action)
-                    if (under) words.addView(action, actionUnder) else addView(action, actionBeside)
-                }
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }.apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = g.surface(19f, Glass.S1)
-            setPadding(px(13f), px(15f), px(18f), px(15f))
-            addView(halo, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(14f) })
-            addView(words, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(14f) })
-            addView(action, actionBeside)
-        }
-
-        fun bind(line: WifiStep.ImprovLine) {
-            val color = when (line.tone) {
-                WifiStep.Tone.MUTED -> FA; WifiStep.Tone.AMBER -> AMBER; WifiStep.Tone.GREEN -> GREEN; WifiStep.Tone.ROSE -> ROSE
-            }
-            dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
-            halo.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(46, Color.red(color), Color.green(color), Color.blue(color))) }
-            title.text = line.title
-            detail.text = line.detail
-            val a = line.actions.firstOrNull { it != WifiStep.Action.NOT_NOW && it != WifiStep.Action.STOP }
-            if (a == null) {
-                action.visibility = View.GONE
-                action.setOnClickListener(null)
-            } else {
-                action.text = if (a == WifiStep.Action.START && line.expired) T("onboarding.wifi.improv.restart") else a.label
-                action.visibility = View.VISIBLE
-                action.setOnClickListener { onImprovAction?.invoke(a) }
-            }
-        }
-    }
 
     /**
      * The Panes step: one card per [PaneChoice], two to a row, in a list that scrolls above Continue.
@@ -1621,7 +1401,6 @@ class SetupOverlay(
         val HA_CHECKING: String get() = T("onboarding.ha.checking")
 
         /** Without touch, Bluetooth setup fills the Wi-Fi card while it takes Wi-Fi: open by itself, a retry, a join. */
-        private val NO_TOUCH_IMPROV = setOf(WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)
 
         /**
          * The card's spacing (#63): the gap between its heading and the step's view, and between the

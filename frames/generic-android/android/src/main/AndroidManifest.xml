@@ -132,13 +132,6 @@
             </intent-filter>
         </receiver>
 
-        <activity
-            android:name="dev.glassworks.provisioning.ImprovActivity"
-            android:exported="true"
-            android:permission="android.permission.WRITE_SECURE_SETTINGS"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- The camera pane's settings from adb (CameraAdbActivity). WRITE_SECURE_SETTINGS: adb shell holds it, normal
              apps can't. -->

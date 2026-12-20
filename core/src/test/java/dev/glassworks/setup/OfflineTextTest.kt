@@ -7,10 +7,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import dev.glassworks.provisioning.ImprovController
 
 class OfflineTextTest {
-    private val grace = ImprovController.BOOT_GRACE_MS
+    private val grace = 30_000L
     private val boot = OfflineText.Facts(wifiEnabled = true, savedNetwork = null, joining = false, wasOnlineBefore = true, offlineForMs = 3_000)
 
     private fun text(f: OfflineText.Facts, input: Input = Input.TOUCH) = OfflineText.decide(f, grace, input)

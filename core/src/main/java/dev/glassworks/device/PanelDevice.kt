@@ -753,10 +753,6 @@ class PanelDevice(
             "restart_app", "Restart app", "mdi:restart", EntityCategory.CONFIG, deviceClass = "restart",
             press = { toActivity { putExtra("restart", true) } },
         ),
-        ButtonEntity(
-            "improv_ble", "Start Wi-Fi setup (Bluetooth)", "mdi:bluetooth-settings", EntityCategory.CONFIG,
-            disabledByDefault = true, press = { ui { dev.glassworks.provisioning.ImprovController.startOnDemand("Home Assistant button") } },
-        ).apply { authOnly = true },
         // Pairing over the LAN closes once Home Assistant has added the panel; this opens it for a while (#34).
         ButtonEntity(
             "lan_setup", "Allow setup over the network", "mdi:lan-connect", EntityCategory.CONFIG,

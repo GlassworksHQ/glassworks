@@ -21,7 +21,7 @@ import dev.glassworks.glassworks
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.dashboard.Dashboards
-import dev.glassworks.provisioning.ImprovController
+import dev.glassworks.RestartGate
 import java.time.Duration
 
 /**
@@ -190,12 +190,10 @@ class GeckoPinHarness(
         }
 
         /**
-         * A restart would end the JVM (exitProcess). Holding Improv "busy" makes MainActivity log
-         * `restart deferred` instead, which a test can see.
+         * A restart would end the JVM (exitProcess). Holding the gate makes MainActivity log`n         * `restart deferred` instead, which a test can see.
          */
         private fun holdRestarts() {
-            val f = ImprovController::class.java.getDeclaredField("settleUntil").apply { isAccessible = true }
-            f.setLong(ImprovController, Long.MAX_VALUE)
+            RestartGate.held = true
         }
     }
 }

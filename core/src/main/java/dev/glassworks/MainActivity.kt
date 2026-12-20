@@ -28,12 +28,7 @@ import dev.glassworks.pane.applyFrom
 import dev.glassworks.pane.intentExtras
 import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.platform.Platform
-import dev.glassworks.platform.HotspotAddress
-import dev.glassworks.platform.HotspotFailure
-import dev.glassworks.setup.HotspotPermission
-import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
-import dev.glassworks.setup.SetupHotspot
 import dev.glassworks.auth.AuthRedirectGuard
 import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
@@ -67,8 +62,6 @@ import dev.glassworks.setup.SetupSignals
 import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
-import dev.glassworks.provisioning.ImprovController
-import dev.glassworks.provisioning.ImprovWifiStatus
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import org.json.JSONObject
@@ -156,14 +149,6 @@ open class MainActivity : Activity() {
     /** This process is the app's own restart with the setup screen up: Sign in holds until the page answers (SetupState). */
     private var restartedInSetup = false
 
-    private var lastImprovInline = false
-
-    /** Improv shows its Allow prompt in the setup screen's Wi-Fi step while that is visible. */
-    private val improvHost = object : ImprovController.InlineHost {
-        override fun showsImprovInline() = improvInline()
-        override fun onImprovChanged() = refreshSetup()
-        override fun onImprovIdentify() = setupOverlay.flashImprov()
-    }
 
     private val authListener: (Boolean) -> Unit = { signedIn ->
         // The sign-in changed: the next page is another one's (the dashboard, or the sign-in page), shown in full.
@@ -322,11 +307,9 @@ open class MainActivity : Activity() {
         setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this)).apply {
             onUsePanel = ::onUsePanelLogin
             onManualUrl = ::onManualHaUrl
-            onChooseNetwork = { if (!setupPreview) glassworks.setupHotspot?.configured(); openWifiSettings() }
+            onChooseNetwork = { openWifiSettings() }
             onSkipHa = ::onSkipHaSetup
             onClosePreview = ::closeSetupPreview
-            onImprovAction = ::onImprovAction
-            onHotspotAction = ::onHotspotAction
             onPanesDone = { if (!setupPreview) refreshSetup() }
             onStepDone = { refreshSetup() }
         }
@@ -334,8 +317,7 @@ open class MainActivity : Activity() {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
         }
         settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess }
-        // Improv-aware from the start: KioskService (which registers the provider) starts after this.
-        wifiStatus = ImprovWifiStatus(this)
+        wifiStatus = dev.glassworks.setup.ConnectivityWifiStatus(this)
         root = android.widget.FrameLayout(this)
         setContentView(root.apply {
             // startSession adds the page at index 0, under everything. The old page's picture goes right over it.
@@ -378,7 +360,6 @@ open class MainActivity : Activity() {
         (HaAuth.threadJoin.state as? dev.glassworks.auth.ThreadJoin.State.NeedsAdmin)?.let(threadJoinListener)
         SetupSignals.addListener(setupSignalListener)
         wifiStatus.observe { refreshSetup() }
-        ImprovController.inlineHost = improvHost
         glassworks.screen.start(this)
         glassworks.screen.onKeepScreenOn = { on ->
             if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -581,8 +562,6 @@ open class MainActivity : Activity() {
             ownSteps = deviceSteps.map { PaneStepFacts(it.id, it.done(), it.reason) },
             panesChosen = setupOverlay.panesChosen,
             dashboardLoaded = currentUrl.let { u -> u != null && FrontendUrls.sameOrigin(u, prefs.haBase) && !FrontendUrls.isAuthorizePage(u, prefs.haBase) },
-            improv = ImprovController.setupFacts,
-            installer = ImprovController.installerWifi,
             input = setupOverlay.input,
             // Read only where it counts (a frame without touch, offline): the S1 makes no extra Wi-Fi calls.
             joinExpected = !w.online && setupOverlay.input == Input.NONE && OfflineText.expectsJoin(offlineFacts()),
@@ -618,7 +597,6 @@ open class MainActivity : Activity() {
             } else {
                 setupOverlay.render(m)
             }
-            syncImprovInline()
             return
         }
         if (d.reasons != lastSetupReasons) {
@@ -641,29 +619,10 @@ open class MainActivity : Activity() {
             Log.i(TAG, "Setup complete; loading the dashboard")
             if (touchScreen) prefs.armCornerHint() // shows once Done has faded and the dashboard is drawn
             glassworks.settleDeviceSteps(this)
-            glassworks.setupHotspot?.cancel() // setup is over: its hotspot too (#197)
-            hotspotAsked = false
             setupOverlay.finish { loadDashboardIfNeeded() }
         }
         if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
         syncSetupScreenStay()
-        syncImprovInline()
-    }
-
-    /**
-     * While the setup screen is up, Improv lives in its Wi-Fi step and the overlay window stays
-     * hidden, also while "Choose network" has Wi-Fi settings on top (the full-screen overlay would
-     * cover the network list); the inline prompt is there again when the user comes back.
-     */
-    private fun improvInline(): Boolean =
-        ::setupOverlay.isInitialized && setupOverlay.isShowing && !isFinishing && !isDestroyed
-
-    /** The setup screen appeared or went away: Improv's overlay hides or comes back accordingly. */
-    private fun syncImprovInline() {
-        val now = improvInline()
-        if (now == lastImprovInline) return
-        lastImprovInline = now
-        ImprovController.refreshUi()
     }
 
     /** Every step a preview can show: all the panes' steps, as if every pane were on. */
@@ -673,8 +632,6 @@ open class MainActivity : Activity() {
         SetupOverlay.Model(
             step = step,
             done = done,
-            improv = d.improv,
-            installer = ImprovController.installerWifi,
             wifi = wifiStatus.snapshot(),
             haUrl = prefs.haBase,
             haSource = if (prefs.isAutoUrl) prefs.haUrlSource else "",
@@ -682,51 +639,9 @@ open class MainActivity : Activity() {
             signedIn = HaAuth.signedIn,
             signinMoved = !preview && HaAuth.movedAway,
             preview = preview,
-            hotspot = if (preview) null else hotspotCard(),
             haChecking = d.haChecking,
             signinChecking = d.signinChecking,
         )
-
-    // ---- setup: the panel's own Wi-Fi (#197)
-
-    /** The person asked for the setup hotspot on this screen: Android's permission comes into the card now. */
-    private var hotspotAsked = false
-
-    /** Android was asked for the hotspot's permission in this run: tells "not asked yet" from "won't ask again". */
-    private var hotspotPermissionAsked = false
-
-    private fun hotspotPermission(): HotspotPermission.Step =
-        HotspotPermission.step(Platform, { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }, hotspotPermissionAsked) {
-            shouldShowRequestPermissionRationale(it)
-        }
-
-    private fun hotspotCard(): HotspotStep.Card? {
-        val h = glassworks.setupHotspot ?: return null
-        val view = h.view
-        val needsPermission = hotspotAsked ||
-            (view as? SetupHotspot.View.Off)?.error == HotspotFailure.NO_PERMISSION
-        val permission = if (needsPermission) hotspotPermission() else HotspotPermission.Step.Ready
-        val url = HotspotAddress.now(this)?.let { "http://$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}${LanSetup.PAGE}" }
-        return HotspotStep.card(view, permission, url, asked = hotspotAsked)
-    }
-
-    private fun onHotspotAction(a: HotspotStep.Action) {
-        if (setupPreview) return // the preview never changes state
-        val h = glassworks.setupHotspot ?: return
-        when (a) {
-            HotspotStep.Action.OPEN, HotspotStep.Action.RETRY -> {
-                hotspotAsked = true
-                if (hotspotPermission() == HotspotPermission.Step.Ready) h.ask()
-            }
-            HotspotStep.Action.ALLOW -> (hotspotPermission() as? HotspotPermission.Step.Explain)?.let {
-                hotspotPermissionAsked = true
-                requestPermissions(HotspotPermission.request(it.permission), REQ_HOTSPOT)
-            }
-            HotspotStep.Action.STOP -> { hotspotAsked = false; h.cancel() }
-            HotspotStep.Action.WIFI_SETTINGS -> openWifiSettings()
-        }
-        refreshSetup()
-    }
 
     /** After setup: (re)load the dashboard unless it is already showing. */
     private fun loadDashboardIfNeeded() {
@@ -912,7 +827,7 @@ open class MainActivity : Activity() {
 
     /** A failed load without a network: "Connecting to Wi-Fi…" while a join is underway or expected. */
     private fun showOffline() {
-        val t = OfflineText.decide(offlineFacts(), ImprovController.BOOT_GRACE_MS, setupOverlay.input)
+        val t = OfflineText.decide(offlineFacts(), 30_000L, setupOverlay.input)
         offlineShown = true
         showLoadingScreen(
             if (t.connecting) LoadingOverlay.State.Connecting(t.title, t.detail, host = false)
@@ -981,19 +896,6 @@ open class MainActivity : Activity() {
             }
         }
         Toast.makeText(this, T("panel.no_wifi_settings"), Toast.LENGTH_LONG).show()
-    }
-
-    // ---- setup: Improv inline (Wi-Fi step)
-
-    private fun onImprovAction(a: WifiStep.Action) {
-        if (setupPreview) return // the preview never changes state
-        when (a) {
-            WifiStep.Action.ALLOW -> ImprovController.authorize("button on the setup screen")
-            WifiStep.Action.NOT_NOW -> ImprovController.stop("dismissed on panel")
-            WifiStep.Action.STOP -> ImprovController.stop("stopped on panel")
-            WifiStep.Action.START, WifiStep.Action.RETRY -> ImprovController.startOnDemand("setup screen")
-        }
-        refreshSetup()
     }
 
     private fun onSkipHaSetup() {
@@ -1454,24 +1356,14 @@ open class MainActivity : Activity() {
         else page?.load(externalize(url))
     }
 
-    private var restartWaitingSince = 0L
-
     /**
-     * Gecko prefs are read once per process, so restart the process to apply them. Not while a Wi-Fi
-     * join is in flight (installer or Bluetooth): joining is when HA gets discovered, and restarting
-     * then would cut the Improv connection before its result arrives. Waits up to a minute for that.
+     * Gecko prefs are read once per process, so restart the process to apply them. A test can hold it ([RestartGate]).
      */
     private fun restartProcess() {
-        val now = SystemClock.elapsedRealtime()
-        if (ImprovController.busy && (restartWaitingSince == 0L || now - restartWaitingSince < 60_000)) {
-            if (restartWaitingSince == 0L) {
-                restartWaitingSince = now
-                Log.i(TAG, "restart deferred: Wi-Fi setup in progress")
-            }
-            window.decorView.postDelayed({ restartProcess() }, 1000)
+        if (RestartGate.held) {
+            Log.i(TAG, "restart deferred: held")
             return
         }
-        restartWaitingSince = 0L
         // The process dies without the engine shutting down: let it finish saving first (GeckoView's add-ons, #1890).
         runtime.engine.beforeRestart(::killAndRestart)
     }
@@ -1558,10 +1450,6 @@ open class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         // A new grant can add a foreground type (microphone on Android 14+): KioskService takes it on start.
         if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) KioskService.start(this)
-        if (requestCode == REQ_HOTSPOT) {
-            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) glassworks.setupHotspot?.ask()
-            refreshSetup()
-        }
         if (requestCode == REQ_STARTUP) {
             askingPermissions = false
             answeredPermissions += permissions.filterIndexed { i, _ -> i < grantResults.size }
@@ -1939,10 +1827,6 @@ open class MainActivity : Activity() {
         HaAuth.threadJoin.removeListener(threadJoinListener)
         SetupSignals.removeListener(setupSignalListener)
         wifiStatus.observe(null)
-        if (ImprovController.inlineHost === improvHost) {
-            lastImprovInline = false
-            ImprovController.inlineHost = null // the overlay takes over if Improv is still running
-        }
         glassworks.screen.onKeepScreenOn = null
         glassworks.screen.onBrightness = null
         glassworks.screen.onStateChanged = null

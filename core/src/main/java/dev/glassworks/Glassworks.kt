@@ -121,12 +121,6 @@ interface Glassworks {
      */
     val afterFirstFrame: AfterFirstFrame
 
-    /**
-     * The setup hotspot (#197), set while KioskService runs (it needs the service's foreground). The setup screen
-     * draws it and asks for it; Wi-Fi details, setup's end and the setup page's Done stop it. Set and used on the main
-     * thread; other threads (the setup page's pairing gate) read only its `isOn`.
-     */
-    var setupHotspot: dev.glassworks.setup.SetupHotspot?
 
     /**
      * Setup over the network (#34), set while the panel's web server runs (HaAuth.startServer): "Close setup over the
@@ -134,11 +128,6 @@ interface Glassworks {
      */
     var lanSetup: dev.glassworks.setup.LanSetup?
 
-    /**
-     * The networks the panel saw just before its setup hotspot started: while it runs, the radio can't scan on most
-     * devices (S1 panel run, 2026-11-16), so the setup page lists these. Any thread.
-     */
-    var hotspotScan: List<dev.glassworks.setup.WifiNetwork>
 
     /**
      * Applies an intent's extras in the running activity (main thread), like onNewIntent. Used by the
