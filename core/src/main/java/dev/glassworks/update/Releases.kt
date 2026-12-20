@@ -161,7 +161,7 @@ class ReleasePick(val offer: UpdateOffer?, val problem: String?)
  */
 object Releases {
     /** owner/repo of the official releases. Renamed on 2026-11-13; the old name must never be reused (docs/releasing.md "The repo name"). */
-    const val REPO = "GlassworksHQ/glassworks"
+    const val REPO = "mouldybread/glassworks"
     /**
      * Recent releases, newest first: GitHub's largest page. It leaves room for the other lines' (the S1 app, the
      * generic app and its legacy build) and the libraries' releases; an app whose newest release is older than

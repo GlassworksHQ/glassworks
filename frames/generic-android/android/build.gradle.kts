@@ -53,7 +53,7 @@ android {
     namespace = "dev.glassworks.generic_android"
     defaultConfig {
         // Never sh.edm.s1kiosk: this is another app, with its own data and key.
-        applicationId = "dev.glassworks.generic_android"
+        applicationId = "dev.mouldybread.slimpanel"
         // minSdk is glassworks.android's 26 (Android 8.0). API 23 to 25 is the separate legacy build (#198).
         // 35: Android 17 updates an app without a tap only if the new APK targets 35+ (#277).
         targetSdk = 35

@@ -47,14 +47,14 @@ class GenericApp : Application(), GlassworksApp {
 
     companion object {
         /** The app's name, as it announces itself (AppBuild.product) and as its launcher label says. */
-        const val PRODUCT = "Glassworks"
+        const val PRODUCT = "SlimPanel"
         const val TAG = "Glassworks"
 
         /**
          * The legacy build's id (#198): Android 6-7 on GeckoView 144, for older tablets and the lululemon Mirror.
          * Its own app next to this one, so neither ever installs over or updates the other.
          */
-        const val LEGACY_APPLICATION_ID = "dev.glassworks.generic_android.legacy"
+        const val LEGACY_APPLICATION_ID = "dev.mouldybread.slimpanel.legacy"
 
         /**
          * The Google Play build's id (#1499): the generic app as Play installs and updates it (the `play` build type).
