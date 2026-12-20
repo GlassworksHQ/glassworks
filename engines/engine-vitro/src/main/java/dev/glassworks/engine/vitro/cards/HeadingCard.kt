@@ -197,18 +197,21 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val bounded = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
-        val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
         content.measure(unspecified, unspecified)
         val maxContent = content.measuredWidth
+        if (hasBadges) badges.measure(unspecified, unspecified)
+        // The sidebar asks how wide the heading wants to be (AT_MOST) before sharing the free space.
+        // Resolve that width before placing the badges at the far edge of the row (#3263).
+        val desired = paddingLeft + maxContent + paddingRight + if (hasBadges) gap + badges.measuredWidth else 0
+        val w = resolveSize(desired, widthMeasureSpec)
+        val inner = w - paddingLeft - paddingRight
         val contentW: Int
         if (!hasBadges) {
-            contentW = if (bounded) minOf(maxContent, inner.coerceAtLeast(0)) else maxContent
+            contentW = minOf(maxContent, inner.coerceAtLeast(0))
         } else {
-            badges.measure(unspecified, unspecified)
             val wanted = badges.measuredWidth
             val hypothetical = minOf(basis, maxContent)
-            val free = if (bounded) inner - hypothetical - gap - wanted else 0
+            val free = inner - hypothetical - gap - wanted
             contentW = if (free >= 0) minOf(maxContent, hypothetical + free) else hypothetical
             val badgesW = if (free >= 0) wanted else (inner - contentW - gap).coerceAtLeast(0)
             badges.measure(MeasureSpec.makeMeasureSpec(badgesW, MeasureSpec.EXACTLY), unspecified)
@@ -217,8 +220,6 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         }
         content.measure(MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY), unspecified)
         val h = maxOf(content.measuredHeight, if (hasBadges) badges.measuredHeight else 0) + paddingTop + paddingBottom
-        val w = if (bounded) MeasureSpec.getSize(widthMeasureSpec)
-        else contentW + (if (hasBadges) gap + badges.measuredWidth else 0) + paddingLeft + paddingRight
         setMeasuredDimension(w, maxOf(h, suggestedMinimumHeight))
     }
 
