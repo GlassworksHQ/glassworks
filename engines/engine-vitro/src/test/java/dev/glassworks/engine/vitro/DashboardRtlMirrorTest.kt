@@ -240,6 +240,19 @@ class DashboardRtlMirrorTest {
         assertEquals(Layout.DIR_RIGHT_TO_LEFT, id.layout.getParagraphDirection(0))
     }
 
+    @Test fun aFractionalGlanceColumnKeepsTheMarkerOnTheFirstLine() {
+        hebrew()
+        // First of four columns in a 150 CSS px card. Android gives the 31.75 px box only 31 whole px.
+        val state = GlanceLine(ctx(store())).apply {
+            exactBox = 31.75f
+            text = "21.4\u00a0°C"
+        }
+        show(state, 31)
+        val layout = state.layout
+        assertEquals(".4…", visible(layout))
+        assertEquals("the ellipsis fits on the visible line", layout.text.length, layout.getLineEnd(0))
+    }
+
     @Test fun aGlanceStateKeepsItsRightmostDigitOrPercentSign() {
         hebrew()
         for ((text, end) in listOf("21.4 °C" to "4", "47%" to "%", "10:08" to ":08")) {
