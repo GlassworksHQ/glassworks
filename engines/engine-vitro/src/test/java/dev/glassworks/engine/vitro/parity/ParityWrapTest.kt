@@ -695,6 +695,45 @@ class ParityWrapTest {
         assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
     }
 
+    @Test
+    fun aLineATextViewsOwnPaddingHidesDoesntShow() {
+        // #3172: TextView.onDraw clips its text to its padded box, though nothing above it clips: the view is its three
+        // lines tall, a line of it bottom padding, so the third line is drawn in the padding, and cut there.
+        val whole = wholeBreaks(SENSOR, 190)
+        val outer = FrameLayout(slot.context).apply { clipChildren = false }
+        val (tv, box) = threeLinesInATwoLineBox(outer)
+        box.layoutParams = FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 }
+        val three = tv.layout.getLineBottom(2)
+        val line = three - tv.layout.getLineBottom(1)
+        tv.setPadding(0, 0, 0, line)
+        tv.layoutParams = FrameLayout.LayoutParams(190, three)
+        layout()
+        assertEquals("the setup: still three lines", 3, tv.lineCount)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        // With no padding the view draws all three.
+        tv.setPadding(0, 0, 0, 0)
+        layout()
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+    }
+
+    @Test
+    fun aScaledTextIsCutWhereItsDrawn() {
+        // #3172: the box is two lines tall and its parent clips it there; the text, scaled to half its height from its
+        // top, draws its three lines in a line and a half of it, so all three show.
+        val whole = wholeBreaks(SENSOR, 190)
+        val outer = FrameLayout(slot.context)
+        val (tv, _) = threeLinesInATwoLineBox(outer)
+        tv.pivotX = 0f
+        tv.pivotY = 0f
+        tv.scaleY = 0.5f
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+        // Unscaled, the box hides the third line.
+        tv.scaleY = 1f
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+    }
+
     /** Where Vitro's layout of [tv] cuts line [line] with an ellipsis, an offset into its own text; null where it doesn't. */
     private fun vitroCut(tv: TextView, line: Int): Int? =
         tv.layout.takeIf { it.getEllipsisCount(line) > 0 }?.let { it.getLineStart(line) + it.getEllipsisStart(line) }
