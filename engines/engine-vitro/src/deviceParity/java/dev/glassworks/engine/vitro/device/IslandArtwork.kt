@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
 /**
  * A settled island can still show an earlier frame. In b591 (#3230) the speaker had left the DOM and
  * the album cover had decoded, but two identical screenshots still showed the speaker. Check the
- * decoded centre colour against the surface before accepting a still frame. This is a wait signal
+ * decoded patch colours against the surface before accepting a still frame. This is a wait signal
  * only. The parity report always judges the captured image with its usual thresholds.
  */
 internal object IslandArtwork {
@@ -46,18 +46,24 @@ internal object IslandArtwork {
         return false
     }
 
-    // Allow two pixels of placement and generous channel drift for image resampling. The closest
-    // pixel of the stale icon in b591 was off by 187 levels in red. The decoded centre matched exactly.
+    // Compare the same 5 x 5 patch as the page. A single matching pixel on the speaker icon
+    // says little about the album. Allow channel drift from the compositor's resampling.
     private fun visible(x: Int, y: Int, xs: IntRange, ys: IntRange, rgb: Int, pixel: (Int, Int) -> Int): Boolean {
+        var red = 0
+        var green = 0
+        var blue = 0
+        var count = 0
         for (py in maxOf(ys.first, y - 2)..minOf(ys.last, y + 2)) {
             for (px in maxOf(xs.first, x - 2)..minOf(xs.last, x + 2)) {
-                if (close(rgb, pixel(px, py))) return true
+                val argb = pixel(px, py)
+                red += (argb shr 16) and 255
+                green += (argb shr 8) and 255
+                blue += argb and 255
+                count++
             }
         }
-        return false
-    }
-
-    private fun close(rgb: Int, argb: Int): Boolean = (0..16 step 8).all { shift ->
-        abs(((rgb shr shift) and 255) - ((argb shr shift) and 255)) <= 48
+        return abs(red / count - ((rgb shr 16) and 255)) <= 48 &&
+            abs(green / count - ((rgb shr 8) and 255)) <= 48 &&
+            abs(blue / count - (rgb and 255)) <= 48
     }
 }

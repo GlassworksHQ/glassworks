@@ -2725,7 +2725,7 @@ export function apexSettle(opts) {
  *   own fetch answers: the class's `computeArtwork`, wrapped to count each card's calls in flight);
  * - `decode`: the thumbnail's image, decoded (an `Image` from [newImage], once per card and thumbnail, kept in
  *   [memo]); one that fails to decode is done, as the page then has nothing more to draw. An island's optional
- *   [sample] reads the centre colour once after decode. A cross-origin read that throws leaves no sample;
+ *   [sample] prepares a sampler once after decode. The island supplies its displayed size at report time;
  * - `colors`: colors it takes from the art (`shouldExtractColors`) not set yet (`foregroundColor` still undefined;
  *   a failed extraction sets `''`, which is done);
  * - `render`: a Lit update queued, or none drawn yet;
@@ -2791,7 +2791,7 @@ export function mediaArtPending(root, memo, newImage, sample) {
       try {
         const img = newImage();
         img.src = src;
-        img.decode().then(() => { if (sample) seen.rgb = sample(img); }).then(done, done);
+        img.decode().then(() => { if (sample) seen.sample = sample(img); }).then(done, done);
       } catch (err) {
         done();
       }

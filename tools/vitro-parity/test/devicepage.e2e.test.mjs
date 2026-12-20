@@ -1621,3 +1621,44 @@ test('text color: a rounded fill still blends text clear of its corners, as HA\'
     await browser.close();
   }
 });
+
+test('island artwork samples the displayed cover, including high-frequency detail (#3230)', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
+  const source = readFileSync(new URL('../../../engines/engine-vitro/src/androidTest/assets/parity-extension/content.js', import.meta.url), 'utf8');
+  const script = runInNewContext('(' + source.slice(source.indexOf('function islandReport('), source.lastIndexOf('})();')).trim() + ')');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ deviceScaleFactor: 1.5 });
+  await page.setContent('<mini-media-player></mini-media-player>');
+  await page.evaluate(() => {
+    window.__vitroIsland = { settled: true };
+    window.fetch = async (_, options) => { window.samples = JSON.parse(options.body).state.thumbnails; };
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 240;
+    const ctx = canvas.getContext('2d');
+    // A square cover crops the two red edges. Each displayed pixel covers four black and white stripes.
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 480, 240);
+    for (let x = 120; x < 360; x++) {
+      ctx.fillStyle = x % 2 ? 'white' : 'black';
+      ctx.fillRect(x, 0, 1, 240);
+    }
+    const thumbnail = 'url(' + canvas.toDataURL() + ')';
+    const card = document.querySelector('mini-media-player');
+    Object.assign(card, { config: {}, picture: '/album.png', player: { hasArtwork: true, picture: '/album.png' }, thumbnail });
+    const art = document.createElement('div');
+    art.className = 'entity__artwork';
+    art.style.cssText = 'width:40px;height:40px;background:' + thumbnail + ' center/cover';
+    card.attachShadow({ mode: 'open' }).append(art);
+  });
+  await page.addScriptTag({ content: script('http://homeassistant.local', 'sample') });
+  await page.waitForFunction(() => window.samples?.length, null, { timeout: 4000 });
+  const samples = await page.evaluate(() => window.samples);
+  for (const { rgb } of samples) {
+    for (const shift of [0, 8, 16]) assert.ok(Math.abs(((rgb >> shift) & 255) - 128) < 8, 'downsampled stripes are grey');
+  }
+  assert.equal(new Set(samples.map(({ x, y }) => x + ',' + y)).size, 5);
+});

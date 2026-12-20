@@ -108,9 +108,19 @@ class MediaArtReadinessTest {
         )
         assertTrue(waiting { x, y -> speaker[(y - 6501) * 5 + x - 882] })
         assertTrue(waiting { x, y -> if (x < 1000) album else speaker[(y - 7334) * 5 + x - 1143] })
-        assertFalse(waiting { x, y ->
+        assertTrue("a single matching icon pixel is not the cover", waiting { x, y ->
             if ((x == 883 && y == 6502) || (x == 1144 && y == 7335)) album else background
         })
+        assertFalse(waiting { _, _ -> album })
+    }
+
+    @Test
+    fun aPlaceholderMatchingTheCentreStillWaitsForTheRestOfTheArtwork() {
+        val slots = listOf(JSONObject("""{"islandIds":["a"],"islandRects":[[0,0,40,40]]}"""))
+        val reports = JSONObject("""{"a":{"thumbnails":[{"x":20,"y":20,"rgb":0},{"x":10,"y":20,"rgb":16777215}]}}""")
+        fun waiting(pixel: (Int, Int) -> Int) = IslandArtwork.pending(slots, reports, 1f, 40, 40, pixel)
+        assertTrue("black centre and a white icon stroke", waiting { x, _ -> if (x == 10) 0xffffff else 0 })
+        assertFalse("white panel beside the black centre", waiting { x, _ -> if (x < 15) 0xffffff else 0 })
     }
 
     @Test

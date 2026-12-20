@@ -750,7 +750,7 @@
           try {
             const img = newImage();
             img.src = src;
-            img.decode().then(() => { if (sample) seen.rgb = sample(img); }).then(done, done);
+            img.decode().then(() => { if (sample) seen.sample = sample(img); }).then(done, done);
           } catch (err) {
             done();
           }
@@ -772,31 +772,64 @@
       return { pending, cards };
     }
     // A visible page can still have its old speaker icon on the surface after the DOM replaced it (#3230).
-    // Report the thumbnail centre in viewport CSS px and one opaque pixel of the decoded image. The card
-    // paints it centred with background-size: cover. Never send the picture URL or bytes.
-    const centrePixel = (img) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 1;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, Math.floor(img.naturalWidth / 2), Math.floor(img.naturalHeight / 2), 1, 1, 0, 0, 1, 1);
-      const [red, green, blue, alpha] = ctx.getImageData(0, 0, 1, 1).data;
-      return alpha === 255 ? (red << 16) | (green << 8) | blue : undefined;
+    // Render the decoded image at the thumbnail's device size, with the card's centred cover
+    // crop. Five small patches keep the check stable when scaling blends neighbouring pixels.
+    // Only opaque samples and their viewport CSS positions leave the page (#3230).
+    const artworkSampler = (img) => {
+      let width, height, samples;
+      return (w, h) => {
+        if (width === w && height === h) return samples;
+        width = w;
+        height = h;
+        samples = [];
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+        const dw = img.naturalWidth * scale;
+        const dh = img.naturalHeight * scale;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        for (const [u, v] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]]) {
+          const { data } = ctx.getImageData(Math.round(u * w) - 2, Math.round(v * h) - 2, 5, 5);
+          let red = 0, green = 0, blue = 0, alpha = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            red += data[i];
+            green += data[i + 1];
+            blue += data[i + 2];
+            alpha += data[i + 3];
+          }
+          if (alpha === 25 * 255) {
+            const rgb = (Math.round(red / 25) << 16) | (Math.round(green / 25) << 8) | Math.round(blue / 25);
+            samples.push({ u, v, rgb });
+          }
+        }
+        return samples;
+      };
     };
     const thumbnail = (e) => {
       const seen = artMemo.get(e);
-      if (!seen || seen.rgb === undefined) return null;
+      if (!seen || !seen.sample) return [];
       const el = e.shadowRoot && e.shadowRoot.querySelector('.entity__artwork');
-      if (!el) return null;
+      if (!el) return [];
       const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return null;
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2, rgb: seen.rgb };
+      if (!r.width || !r.height) return [];
+      const dpr = window.devicePixelRatio || 1;
+      try {
+        return seen.sample(Math.round(r.width * dpr), Math.round(r.height * dpr))
+          .map(({ u, v, rgb }) => ({ x: r.x + r.width * u, y: r.y + r.height * v, rgb }));
+      } catch (err) {
+        // Cross-origin artwork can display without allowing canvas readback.
+        return [];
+      }
     };
     const state = () => {
       const all = [];
       const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
       walk(document);
       measureMedia(all);
-      const art = mediaArtPending(document, artMemo, () => new Image(), centrePixel);
+      const art = mediaArtPending(document, artMemo, () => new Image(), artworkSampler);
       const iconsPending = all.filter((e) => {
         if (e.localName !== 'ha-icon') return false;
         const [prefix, name] = String(e.icon || e.getAttribute('icon') || '').split(':', 2);
@@ -831,7 +864,7 @@
         mediaPending: all.filter(mediaOff).length, mediaNudged,
         // What each mini-media-player's artwork waits on (the first four), and how many wait (#2939).
         mediaArtPending: art.pending, mediaArt: art.cards,
-        thumbnails: all.filter((e) => e.localName === 'mini-media-player' && e.isConnected).map(thumbnail).filter(Boolean),
+        thumbnails: all.filter((e) => e.localName === 'mini-media-player' && e.isConnected).flatMap(thumbnail),
         // Each mini-media-player as it lays out now (#1721): its own measure, and the widths of its info and power
         // strip, which share one row (a page whose info took the row drew no power button where HA's page has one).
         // The first four only: a deliberate cap on the diagnostic's size, like the icons' slice(0, 8).

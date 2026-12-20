@@ -1005,7 +1005,7 @@ test('the dialog note keeps the latest 20 connects: one after 20 is kept, and th
   assert.deepEqual(m[19], { at: 999, w: 720, h: 5400, sheetQuery: true, mode: 'bottom-sheet' });
 });
 
-test('a decoded island thumbnail reports its visible centre for the compositor check (#3230)', async () => {
+test('a decoded island thumbnail reports five opaque patches for the compositor check (#3230)', async () => {
   const mmp = Object.assign(miniMediaPlayer({ width: 150, height: 233, broke: true, cardHeight: 233 }), {
     config: { artwork: 'default' }, player: { picture: '/album.png', hasArtwork: true },
     picture: '/album.png', thumbnail: 'url(data:image/png;base64,AAAA)',
@@ -1024,9 +1024,10 @@ test('a decoded island thumbnail reports its visible centre for the compositor c
   });
   await new Promise((resolve) => setImmediate(resolve));
   const calls = [];
+  context.window.devicePixelRatio = 1.5;
   context.document.createElement = () => ({ getContext: () => ({
     drawImage: (img, ...args) => calls.push(args),
-    getImageData: () => ({ data: [255, 214, 120, 255] }),
+    getImageData: (x, y, w, h) => ({ data: Array.from({ length: w * h }, () => [255, 214, 120, 255]).flat() }),
   }) });
   context.window.__vitroIsland = { settled: true };
   context.customElements = { get: () => true };
@@ -1037,9 +1038,19 @@ test('a decoded island thumbnail reports its visible centre for the compositor c
     return last;
   };
   assert.equal((await report()).mediaArtPending, 1);
-  assert.deepEqual((await report()).thumbnails, [{ x: 37, y: 37, rgb: 0xffd678 }]);
+  assert.deepEqual((await report()).thumbnails, [[37, 37], [27, 37], [47, 37], [37, 27], [37, 47]]
+    .map(([x, y]) => ({ x, y, rgb: 0xffd678 })));
   await report();
-  assert.deepEqual(calls, [[150, 150, 1, 1, 0, 0, 1, 1]], 'one centre sample per thumbnail');
+  assert.deepEqual(calls, [[0, 0, 60, 60]], 'one render per thumbnail at device scale');
+  art.getBoundingClientRect = () => ({ x: 17, y: 17, width: 60, height: 40 });
+  assert.equal((await report()).thumbnails[2].x, 62);
+  assert.deepEqual(calls[1], [0, -15, 90, 90], 'recompute the centred cover crop after resize');
+  context.document.createElement = () => ({ getContext: () => ({
+    drawImage() {},
+    getImageData() { throw new Error('tainted canvas'); },
+  }) });
+  context.window.devicePixelRatio = 1;
+  assert.deepEqual((await report()).thumbnails, [], 'unreadable pixels do not block readiness');
   mmp.shadowRoot.querySelector = query;
   assert.deepEqual((await report()).thumbnails, [], 'no sample for a card showing an icon');
 });
