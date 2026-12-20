@@ -251,8 +251,9 @@ class MarkdownBlockStackTest {
                 return baselines(card).first().second - top(card, root)
             }
             assertEquals("stretch $stretch: one block", 23, firstBaseline("Kitchen"))
-            // Several blocks report no exact height: the grid gives the card no fraction past its exact rows (#3244).
-            assertEquals("stretch $stretch: two blocks", 24, firstBaseline("Kitchen\n\nHall"))
+            // Several blocks report no exact height (#3244), but the card's row is the first past the exact ones, drawn at its
+            // exact top rounded: it gets that top's fraction too (#3235 review). A stack still gives it none (above).
+            assertEquals("stretch $stretch: two blocks", 23, firstBaseline("Kitchen\n\nHall"))
         }
     }
 
@@ -293,6 +294,51 @@ class MarkdownBlockStackTest {
         }
     }
 
+    @Test fun aCardBesideAnotherInAHorizontalStackGetsItsCellsFraction() {
+        // A horizontal stack of two holds no marker of its own and reports no exact height: its row is the first past the
+        // exact ones, drawn at its exact top rounded, so it gets that top's fraction, and the cell is measured again because
+        // a card in it reads it (#3235 review). The card's first baseline is 23 under a 0.6 px row, as GeckoView's.
+        for (stretch in listOf(true, false)) {
+            val inRow = cardIn("Kitchen") { card ->
+                HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                    addView(Above(activity, 0.6f), HaGridLayout.LayoutParams(1))
+                    addView(dev.glassworks.engine.vitro.ui.HorizontalStackRow(activity, 0).apply {
+                        addView(Above(activity, 30f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        addView(card, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    }, HaGridLayout.LayoutParams(1))
+                }
+            }
+            assertEquals("stretch $stretch: beside another card", 23, inRow)
+        }
+    }
+
+    /** A card [h] px tall, its whole height exact, with nothing that reads its fraction: it counts how often it's measured. */
+    private fun plainCard(h: Int) = object : dev.glassworks.engine.vitro.ui.CardSurface(testContext(activity, theme = testTheme(true))), ExactHeight {
+        init { addView(View(activity), LayoutParams(LayoutParams.MATCH_PARENT, h)) }
+        override val exactHeightPx get() = measuredHeight.toFloat()
+    }
+
+    @Test fun aNewFractionMeasuresOnlyWhatReadsIt() {
+        // A heading 0.6 px past whole px in the first section gives every later section a new fraction. Each section's
+        // grid measures again, but its cards, which don't read the fraction, keep their one measure (#3235 review).
+        for (stretch in listOf(true, false)) {
+            val cards = ArrayList<dev.glassworks.engine.vitro.ui.CardSurface>()
+            val sections = HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                addView(HaGridLayout(activity, 1, 0, 0, true).apply { addView(Above(activity, 40.6f), HaGridLayout.LayoutParams(1)) }, HaGridLayout.LayoutParams(1))
+                repeat(3) {
+                    addView(HaGridLayout(activity, 2, 0, 0, true).apply {
+                        repeat(4) { plainCard(56).also { c -> cards += c; addView(c, HaGridLayout.LayoutParams(1)) } }
+                    }, HaGridLayout.LayoutParams(1))
+                }
+            }
+            sections.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            sections.layout(0, 0, sections.measuredWidth, sections.measuredHeight)
+            val given = (1 until sections.childCount).map { (sections.getChildAt(it).layoutParams as HaGridLayout.LayoutParams).originFractionY }
+            assertTrue("stretch $stretch: the later sections got a new fraction: $given", given.all { it != 0f })
+            assertEquals("stretch $stretch: each card measured once", List(cards.size) { 1 }, cards.map { it.measures })
+        }
+    }
+
     @Test fun aMasonryColumnGivesACardNoFractionYet() {
         // A masonry or sidebar column moves its cards to their exact tops but gives them no fraction (#3245): under a 0.6
         // px card the Markdown card's lines snap from its drawn top, 24, a px under GeckoView's 23, as on main.
@@ -324,10 +370,8 @@ class MarkdownBlockStackTest {
         return rule.measuredHeight to (top(card, rule) + rule.height <= top(card, hall))
     }
 
-    // GeckoView floors a border to whole device px, never under 1 (CardSurface.borderPx): HA's 1 CSS px rule is 2 px at 2x
-    // and at 2.625x, as at 1.5x it's 1 (Grok, #3235).
-    @Test @Config(qualifiers = "xhdpi") fun aRuleIsTwoDevicePxAt2x() = assertEquals(2 to true, ruleUnder())
-
+    // GeckoView floors a border to whole device px, never under 1 (CardSurface.borderPx): HA's 1 CSS px rule is 2 px at
+    // 2.625x, not 2.625, as at 1.5x it's 1 (Grok, #3235). At 2x it's 2 snapped or not, so that scale tells nothing.
     @Test @Config(qualifiers = "420dpi") fun aRuleIsTwoDevicePxAt2625x() = assertEquals(2 to true, ruleUnder())
 
     @Test fun aTableHandsOnItsExactHeight() {
