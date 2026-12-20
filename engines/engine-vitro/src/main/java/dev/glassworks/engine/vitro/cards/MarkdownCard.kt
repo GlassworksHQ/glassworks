@@ -5,12 +5,10 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Rect
-import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -31,24 +29,19 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
     private val column: LinearLayout
     private var hostInsetsPx = 0f
 
-    /** Keep a single paragraph's exact lines, padding and margins into the next card (#2912). */
+    /**
+     * The card's exact height: its Markdown's, as its root column stacks it ([MdColumn], #2647), and its paddings, into
+     * the next card (#2912). None with a header, a failure, or a slot that stretched the card past its content.
+     */
     override val exactHeightPx: Float
         get() {
             if (hasHeader || body.childCount != 1 || failure != null || getChildAt(0) !== column) return Float.NaN
-            // A stretched slot owns its height. The paragraph's fraction no longer applies.
+            // A stretched slot owns its height. The content's fraction no longer applies.
             if (column.measuredHeight + paddingTop + paddingBottom != measuredHeight) return Float.NaN
-            // Nested blocks can collapse margins across their parents or impose a height of their own.
-            val block = body.getChildAt(0)
-            val paragraph = block as? MdBox
-            if (paragraph != null && (paragraph.childCount != 1 || paragraph.cssHeight != null)) return Float.NaN
-            val lineBox = (paragraph?.getChildAt(0) ?: block) as? TextView ?: return Float.NaN
-            val text = lineBox.text as? Spanned ?: return Float.NaN
-            val span = text.getSpans(0, text.length, CssLineBoxSpan::class.java).singleOrNull()
-            val lines = span?.exactHeight ?: return Float.NaN
-            val drawn = lineBox.measuredHeight - lineBox.compoundPaddingTop - lineBox.compoundPaddingBottom
-            if (lines <= 0f || drawn != lines.roundToInt()) return Float.NaN
-            return paddingTop + paddingBottom + hostInsetsPx + (paragraph?.verticalInsetsPx ?: 0f) +
-                lineBox.compoundPaddingTop + lineBox.compoundPaddingBottom + lines
+            val root = body.getChildAt(0) as? MdColumn ?: return Float.NaN
+            val content = root.stack.exactHeight
+            if (content.isNaN()) return Float.NaN
+            return paddingTop + paddingBottom + hostInsetsPx + content
         }
 
     /** The `ha-markdown-element` box the rendered content fills, rebuilt on each update. */

@@ -16,11 +16,15 @@ import kotlin.math.abs
 
 /**
  * A Markdown block's params: its collapsed margins unrounded ([exactTop], [exactBottom], device px), beside the
- * rounded [topMargin] and [bottomMargin] a plain [LinearLayout] would stack it with.
+ * rounded [topMargin] and [bottomMargin] a plain [LinearLayout] would stack it with. A text block's line-box span is
+ * kept here once found ([MdStack.spanOf]), for the text it was found in, so a measure looks it up only after the text
+ * changes.
  */
 internal class MdBlockParams(width: Int, height: Int) : LinearLayout.LayoutParams(width, height) {
     var exactTop = 0f
     var exactBottom = 0f
+    var spanIn: CharSequence? = null
+    var span: CssLineBoxSpan? = null
 }
 
 /** A column of Markdown blocks that stacks them as GeckoView does ([MdStack]): [MdBox], and [MdColumn] at the root. */
@@ -29,12 +33,30 @@ interface MdStacked {
 }
 
 /**
+ * A Markdown block that knows its unrounded height, device px, at its last measure: a table's rows and spacing
+ * ([MdTableView]), a block image's CSS height ([MdImageView]), a rule's borders ([MdRuleView]).
+ */
+interface MdExactHeight {
+    val exactHeightPx: Float
+}
+
+/** An `<hr>`: exactly its borders (and CSS height) tall, [exactHeightPx] unrounded, [px] the whole device px it's laid out at. */
+internal class MdRuleView(context: Context, override val exactHeightPx: Float) : View(context), MdExactHeight {
+    private val px = Math.round(exactHeightPx).coerceAtLeast(if (exactHeightPx > 0f) 1 else 0)
+
+    // A plain View would take all the height an AT_MOST spec offers; a rule is exactly its borders.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), px)
+}
+
+/**
  * GeckoView stacks a Markdown card's blocks unrounded, margins and padding included, and draws each where its exact
  * top falls (#2647). HA's list item is 23.07 CSS px tall (its bullet makes the line taller than 22.4), 34.6 device px
  * at 1.5x: three of them are 103.8 px, not 3 x 34, and the link under them lands 2 px lower than whole-px blocks put
- * it. After its column's own measure, this sums its blocks' exact heights ([exactOf]: a box's own, a text's lines,
- * else its whole px) and margins, gives each block the fraction of its exact top (a text snaps its baselines from it,
- * [CssLineBoxSpan.origin]), and moves each to that top rounded half up; the column is as tall as its exact bottom.
+ * it. After its column's own measure, this sums its blocks' exact heights ([exactOf]: a box's own, a text's lines, a
+ * table's, an image's or a rule's, else its whole px) and margins, gives each block the fraction of its exact top (a
+ * text snaps its baselines from it, [CssLineBoxSpan.origin]), and moves each to that top rounded half up; the column is
+ * as tall as its exact bottom, never less than nothing, its blocks where their margins put them.
  */
 class MdStack {
     /** The fraction of the column's own exact top, which its parent column gives it: in [-0.5, 0.5). */
@@ -44,7 +66,7 @@ class MdStack {
     var padTop = Float.NaN
     var padBottom = Float.NaN
 
-    /** The column's exact height at its last measure, device px. */
+    /** The column's exact height at its last measure, device px, never below 0. */
     var exactHeight = Float.NaN
         private set
 
@@ -65,6 +87,8 @@ class MdStack {
             y += (lp as? MdBlockParams)?.exactTop ?: lp.topMargin.toFloat()
             val top = ExactOrigin.roundHalfUp(y)
             if (give(c, (y - top).toFloat())) {
+                // Measured again for its new fraction: a view keeps its last measure at the same specs unless forced.
+                c.forceLayout()
                 val pad = group.paddingTop + group.paddingBottom + lp.topMargin + lp.bottomMargin
                 c.measure(
                     View.MeasureSpec.makeMeasureSpec(c.measuredWidth, View.MeasureSpec.EXACTLY),
@@ -76,8 +100,9 @@ class MdStack {
             y += (lp as? MdBlockParams)?.exactBottom ?: lp.bottomMargin.toFloat()
         }
         y += if (padBottom.isNaN()) group.paddingBottom.toFloat() else padBottom
-        exactHeight = (y - origin).toFloat()
-        return ExactOrigin.roundHalfUp(y)
+        // Margins can pull the bottom above the top: the column is then empty, its blocks where they fall.
+        exactHeight = maxOf(0.0, y - origin).toFloat()
+        return maxOf(0, ExactOrigin.roundHalfUp(y))
     }
 
     /** Right after [group]'s own layout: each block moved to its exact top ([measured]). Moves only. */
@@ -91,19 +116,35 @@ class MdStack {
     }
 
     companion object {
-        /** The [CssLineBoxSpan] that lays [v]'s lines out, if it has one. */
-        fun span(v: TextView): CssLineBoxSpan? =
-            (v.text as? Spanned)?.let { it.getSpans(0, it.length, CssLineBoxSpan::class.java).singleOrNull() }
+        private fun lineSpan(t: CharSequence?): CssLineBoxSpan? =
+            (t as? Spanned)?.let { it.getSpans(0, it.length, CssLineBoxSpan::class.java).singleOrNull() }
+
+        /**
+         * The [CssLineBoxSpan] that laid [v]'s lines out: the laid-out text's, which for a cut text ([MdLineText]) is the
+         * cut copy's ([CssLineBoxSpan.cut]), else the text's own. Kept in [v]'s [MdBlockParams] for the text it was found
+         * in, so a measure doesn't look it up again.
+         */
+        fun spanOf(v: TextView): CssLineBoxSpan? {
+            val laidOut = v.layout?.text ?: v.text
+            val lp = v.layoutParams as? MdBlockParams ?: return lineSpan(laidOut)
+            if (lp.spanIn !== laidOut) {
+                lp.spanIn = laidOut
+                lp.span = lineSpan(laidOut)
+            }
+            return lp.span
+        }
 
         /**
          * [v]'s exact height at its last measure, device px: a column's ([MdStacked]), a text's lines ([CssLineBoxSpan.exactHeight])
-         * and padding, a list item's content's; else (or when that's a px or more off its measured height) its whole px.
+         * and padding, a table's, an image's or a rule's ([MdExactHeight]), a list item's content's; else (or when that's
+         * a px or more off its measured height) its whole px.
          */
         fun exactOf(v: View): Double {
             val whole = v.measuredHeight
             val exact: Float? = when (v) {
                 is MdStacked -> v.stack.exactHeight
-                is TextView -> span(v)?.exactHeight?.let { it + v.compoundPaddingTop + v.compoundPaddingBottom }
+                is MdExactHeight -> v.exactHeightPx
+                is TextView -> spanOf(v)?.exactHeight?.let { it + v.compoundPaddingTop + v.compoundPaddingBottom }
                 is FrameLayout -> v.getChildAt(0)?.takeIf { it.measuredHeight + v.paddingTop + v.paddingBottom == whole }
                     ?.let { exactOf(it).toFloat() + v.paddingTop + v.paddingBottom }
                 else -> null
@@ -113,15 +154,16 @@ class MdStack {
 
         /**
          * Gives [v] the fraction [f] of its exact top: a column's [MdStack.origin], a text's line boxes', a list item's
-         * content's. Whether it changed, so that [v] is measured again. A text is laid out again with the same text and
-         * spans; a cut one ([MdLineText], which sets its own text) keeps a fraction of 0.
+         * content's. Whether it changed, so that [v] is measured again. A text's layout is made again from the text it
+         * has (a cut one's too, [MdLineText]): its own span and the laid-out copy's take [f], and its break strategy,
+         * set to itself, drops the old layout without setting the text again.
          */
         fun give(v: View, f: Float): Boolean = when (v) {
             is MdStacked -> (v.stack.origin != f).also { if (it) v.stack.origin = f }
-            is MdLineText -> false
-            is TextView -> span(v)?.takeIf { it.origin != f }?.let { s ->
+            is TextView -> spanOf(v)?.takeIf { it.origin != f }?.let { s ->
                 s.origin = f
-                v.text = v.text
+                lineSpan(v.text)?.origin = f
+                v.breakStrategy = v.breakStrategy
                 true
             } ?: false
             is FrameLayout -> v.getChildAt(0)?.let { give(it, f + v.paddingTop) } ?: false
@@ -140,7 +182,11 @@ internal fun LinearLayout.LayoutParams.takeTopMargin(): Float =
 internal fun LinearLayout.LayoutParams.takeBottomMargin(): Float =
     ((this as? MdBlockParams)?.exactBottom?.also { exactBottom = 0f } ?: bottomMargin.toFloat()).also { bottomMargin = 0 }
 
-/** The root of a Markdown render of more than one block: a plain column that stacks them as GeckoView ([MdStack]). */
+/**
+ * The root of a Markdown render: a plain column that stacks its blocks as GeckoView ([MdStack]), from the fraction of
+ * its own exact top where a sections grid or a stack places its card at one ([ExactOrigin.ofY]); one block too, so a
+ * card of one block and a card of two snap their lines from the same place.
+ */
 internal class MdColumn(context: Context) : LinearLayout(context), MdStacked {
     override val stack = MdStack()
 
@@ -160,21 +206,5 @@ internal class MdColumn(context: Context) : LinearLayout(context), MdStacked {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         stack.place(this)
-    }
-
-    companion object {
-        /**
-         * [column]'s blocks into [into]: the column itself when it holds more than one, else its one block as it is (a
-         * single block has nothing to stack, and stays where callers look for it).
-         */
-        fun adopt(into: LinearLayout, column: MdColumn) {
-            if (column.childCount > 1) {
-                into.addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-                return
-            }
-            val only = column.getChildAt(0) ?: return
-            column.removeView(only)
-            into.addView(only, only.layoutParams)
-        }
     }
 }

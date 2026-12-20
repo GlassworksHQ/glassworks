@@ -254,6 +254,23 @@ class MarkdownBlockStackTest {
         assertTrue("Hall ${top(card, hall)} over Kitchen ${top(card, kitchen)}", top(card, hall) < top(card, kitchen))
     }
 
+    @Test fun aRegisteredFaceIsTakenAtItsOwnMetricsNotABuiltInOneWithItsAscent() {
+        // A web font with Roboto's hhea ascent but typo metrics of its own (USE_TYPO_METRICS): its ascent and descent are
+        // its typo ones, not Roboto's, when the face drawing the text is known (Codacy #3235).
+        val face = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+        CssLineBoxSpan.registerWebFace(2048, 1900, -700, 2000, -620, 0, useTypo = true, typeface = face)
+        try {
+            val size = 21f
+            val ascent = 1900f / 2048f * size
+            val descent = 700f / 2048f * size
+            val own = CssLineBoxSpan.geckoAscentDescent(ascent, descent, size, face).toList()
+            assertEquals(listOf(Math.round(2000f / 2048f * size), Math.round(620f / 2048f * size)), own)
+            assertNotEquals(own, CssLineBoxSpan.geckoAscentDescent(ascent, descent, size).toList())
+        } finally {
+            CssLineBoxSpan.forgetWebFace(face)
+        }
+    }
+
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun top(root: View, v: View): Int = if (v === root) 0 else v.top + top(root, v.parent as View)

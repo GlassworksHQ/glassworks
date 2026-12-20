@@ -294,8 +294,12 @@ class MdImageView(
     private val cssHeight: Float?,
     private val radiusPx: Float,
     private val dp: Float,
-) : View(context) {
+) : View(context), MdExactHeight {
     init { tag = MarkdownRenderer.IMAGE_TAG }
+
+    /** Its height at the last measure, unrounded: the CSS height, or the width over the picture's ratio. */
+    override var exactHeightPx = 0f
+        private set
 
     private fun ratio(): Float? = picture.svg?.let { s ->
         if (s.intrinsicWidth != null && s.intrinsicHeight != null && s.intrinsicHeight > 0f) s.intrinsicWidth / s.intrinsicHeight else s.ratio
@@ -314,6 +318,7 @@ class MdImageView(
             ?: (300 * dp).roundToInt()
         if (mode != MeasureSpec.UNSPECIFIED) w = minOf(w, avail)
         val h = hPx ?: if (r != null && r > 0f) (w / r).roundToInt() else (150 * dp).roundToInt()
+        exactHeightPx = cssHeight?.let { it * dp } ?: if (r != null && r > 0f) w / r else h.toFloat()
         setMeasuredDimension(w, h)
     }
 
@@ -334,8 +339,6 @@ class MdSpacerSpan(private val widthPx: Int) : ReplacementSpan() {
  */
 class MdBox(context: Context, private val dp: Float) : LinearLayout(context), MdStacked {
     override val stack = MdStack()
-    /** A single paragraph's vertical padding, borders and collapsed margins before pixel rounding. */
-    internal var verticalInsetsPx = 0f
     var cssWidth: CssLen? = null
     var cssHeight: CssLen? = null
     var cssMaxWidth: CssLen? = null
@@ -443,7 +446,11 @@ class MdTableView(
     private val style: MdStyle,
     private val rows: List<List<Cell>>,
     private val dp: Float,
-) : ViewGroup(context) {
+) : ViewGroup(context), MdExactHeight {
+    /** Its height at the last measure, unrounded: the rows and the spacing between them. */
+    override var exactHeightPx = 0f
+        private set
+
     /** One cell: its block box, its style and how many columns it spans. */
     class Cell(val view: MdBox, val style: MdStyle, val colspan: Int)
 
@@ -726,7 +733,8 @@ class MdTableView(
             }
             y = bottom + sV
         }
-        setMeasuredDimension(kotlin.math.ceil(tableW - 0.01f).toInt(), max(y, totalExact).roundToInt())
+        exactHeightPx = max(y, totalExact)
+        setMeasuredDimension(kotlin.math.ceil(tableW - 0.01f).toInt(), exactHeightPx.roundToInt())
     }
 
     private fun setCellPadding(v: View, l: Int, t: Int, r: Int, b: Int) {
@@ -870,8 +878,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val runs = ArrayList<RunRecord>()
         recording = runs
         try {
-            // More than one block are stacked as GeckoView does ([MdStack]); one is laid out as it is.
-            MdColumn.adopt(into, MdColumn(ctx.context).also { fill(it, root) })
+            // The blocks stacked as GeckoView does ([MdStack]), from the card's own exact top.
+            into.addView(MdColumn(ctx.context).also { fill(it, root) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         } finally {
             recording = null
         }
@@ -950,7 +958,6 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             val lp = MdBlockParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { exactTop = b.top * dp; exactBottom = b.bottom * dp }
             lp.topMargin = (b.top * dp).roundToInt()
             lp.bottomMargin = (b.bottom * dp).roundToInt()
-            if (b.view is MdBox) b.view.verticalInsetsPx += (b.top + b.bottom) * dp
             lp.leftMargin = (b.left.takeIf { !it.isNaN() } ?: 0f).let { (it * dp).roundToInt() }
             lp.rightMargin = (b.right.takeIf { !it.isNaN() } ?: 0f).let { (it * dp).roundToInt() }
             if (b.shrinks) {
@@ -997,12 +1004,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             }
             node.tag == "hr" -> {
                 val h = (s.borderWidth[0] + s.borderWidth[2] + (s.height?.value ?: 0f))
-                val px = (h * dp).roundToInt().coerceAtLeast(if (h > 0f) 1 else 0)
-                // A plain View would take all the height an AT_MOST spec offers; a rule is exactly its borders.
-                val v = object : View(ctx.context) {
-                    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-                        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), px)
-                }.apply {
+                val v = MdRuleView(ctx.context, h * dp).apply {
                     setBackgroundColor(s.borderColor[0])
                     tag = RULE_TAG
                     alpha = s.opacity
@@ -1045,7 +1047,6 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             ((s.padding[1] + border[1]) * dp).roundToInt(),
             ((s.padding[2] + border[2]) * dp).roundToInt(),
         )
-        box.verticalInsetsPx = (s.padding[0] + border[0] + s.padding[2] + border[2]) * dp
         box.stack.padTop = (s.padding[0] + border[0]) * dp
         box.stack.padBottom = (s.padding[2] + border[2]) * dp
         box.cssWidth = s.width
@@ -1448,7 +1449,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(ascent, descent, s.fontSize * dp, tf) else null
         val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
         // GeckoView's split, unrounded: its ascent and descent in whole device px, the leading halved (#2648).
-        val above = normal?.get(1) ?: CssLineBoxSpan.geckoAbove(ascent, descent, s.fontSize * dp, lh)
+        val above = normal?.get(1) ?: CssLineBoxSpan.geckoAbove(ascent, descent, s.fontSize * dp, lh, tf)
         return CssLineBoxSpan.Run(start, end, above, lh - above)
     }
 

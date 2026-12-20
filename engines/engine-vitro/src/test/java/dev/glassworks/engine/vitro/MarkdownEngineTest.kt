@@ -90,7 +90,7 @@ class MarkdownEngineTest {
         return root
     }
 
-    /** The column a render's blocks are in: the render's own, or the [MdColumn] that stacks more than one. */
+    /** The column a render's blocks are in: its root [MdColumn]. */
     private fun LinearLayout.blocks(): ViewGroup = getChildAt(0) as? MdColumn ?: this
 
     private fun measure(v: View, width: Int) {
@@ -429,7 +429,7 @@ class MarkdownEngineTest {
         val into = LinearLayout(activity)
         renderer.render("Text", into, renderer.defaultRootStyle(),
             MdSheet.parse("ha-markdown-element p { width: calc(50% - 8px) }"))
-        val paragraph = into.getChildAt(0) as MdBox
+        val paragraph = into.blocks().getChildAt(0) as MdBox
         for ((available, expected) in listOf(320 to 152, 200 to 92, 12 to 0, 320 to 152)) {
             measure(into, available)
             assertEquals("container width $available", expected, paragraph.width)
@@ -442,7 +442,7 @@ class MarkdownEngineTest {
         val into = LinearLayout(activity)
         renderer.render("Text", into, renderer.defaultRootStyle(),
             MdSheet.parse("ha-markdown-element p { font-size: 16px; width: 180px; max-width: calc((100% - 2em) / 2 + 4px) }"))
-        val paragraph = into.getChildAt(0) as MdBox
+        val paragraph = into.blocks().getChildAt(0) as MdBox
         for ((available, expected) in listOf(240 to 108, 500 to 180, 160 to 68)) {
             measure(into, available)
             assertEquals("container width $available", expected, paragraph.width)
@@ -470,7 +470,7 @@ class MarkdownEngineTest {
                 "ha-markdown-element td:first-child { width: calc(25% - 8px); padding: 0 }"),
         )
         measure(into, 320)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         assertEquals(160, table.getChildAt(0).width)
     }
 
@@ -485,7 +485,7 @@ class MarkdownEngineTest {
                 "ha-markdown-element td:nth-child(1) { background: #a78bfa }"),
         )
         measure(into, 408)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         assertEquals(408, table.width)
         assertEquals(10, table.height)
         val cells = (0 until table.childCount).map { table.getChildAt(it) }
@@ -551,7 +551,7 @@ class MarkdownEngineTest {
         MarkdownRenderer(context()).render(nowrapTable, into, MarkdownRenderer(context()).defaultRootStyle(), MdSheet.parse(nowrapSheet))
         val narrow = (114 * dp).toInt()
         measure(into, narrow)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         val cells = (0 until table.childCount).map { table.getChildAt(it) }
         val mins = cells.map { natural(it) }
         measure(into, narrow)
@@ -572,7 +572,7 @@ class MarkdownEngineTest {
         MarkdownRenderer(context()).render(nowrapTable, into, MarkdownRenderer(context()).defaultRootStyle(), MdSheet.parse(nowrapSheet))
         val wide = (288 * dp).toInt()
         measure(into, wide)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         assertEquals(wide, table.width)
         val cells = (0 until table.childCount).map { table.getChildAt(it) }
         assertEquals(32 * dp, cells[0].width.toFloat(), 1f)
@@ -781,7 +781,7 @@ class MarkdownEngineTest {
             MdSheet.parse(""),
         )
         measure(into, 1000)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         val spanning = table.getChildAt(0)
         spanning.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         assertTrue("${spanning.width} < ${spanning.measuredWidth}", spanning.width >= spanning.measuredWidth - 2)
@@ -811,7 +811,7 @@ class MarkdownEngineTest {
             MdSheet.parse("ha-markdown-element table { width: 100% } ha-markdown-element td:nth-child(3) { width: 64px }"),
         )
         measure(into, 500)
-        val table = into.getChildAt(0) as MdTableView
+        val table = into.blocks().getChildAt(0) as MdTableView
         val cells = (0 until table.childCount).map { table.getChildAt(it) as MdBox }
         val dp = activity.resources.displayMetrics.density
         assertEquals((64 * dp).toInt(), cells[2].width)

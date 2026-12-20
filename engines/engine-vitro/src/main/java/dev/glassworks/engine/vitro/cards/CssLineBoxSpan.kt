@@ -176,8 +176,8 @@ class CssLineBoxSpan(
          * baseline lands on the device px nearest the line's top plus this. For HA's 16 px title on its 25.6 px line at
          * 1.5x: 23 + (38.4 - 29) / 2 = 27.7, so 28 px down, where Blink's whole-CSS-px split ([above]) gives 27.
          */
-        fun geckoAbove(ascent: Float, descent: Float, sizePx: Float, lineHeight: Float): Float {
-            val (a, d) = geckoAscentDescent(ascent, descent, sizePx)
+        fun geckoAbove(ascent: Float, descent: Float, sizePx: Float, lineHeight: Float, typeface: Typeface? = null): Float {
+            val (a, d) = geckoAscentDescent(ascent, descent, sizePx, typeface)
             return a + (lineHeight - a - d) / 2f
         }
 
@@ -185,8 +185,9 @@ class CssLineBoxSpan(
          * The font's ascent and descent as GeckoView lays a line out with them, whole device px: FreeType's, rounded
          * out, or the OS/2 typo ones rounded, for a face that sets USE_TYPO_METRICS ([geckoAbove], [normalLine]).
          */
-        fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float): IntArray {
-            val face = geckoFace(ascent, descent, sizePx)
+        fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): IntArray {
+            // The face's own metrics when it's a registered one ([registerWebFace]), not a face that shares its ascent.
+            val face = typeface?.let { byTypeface[it] } ?: geckoFace(ascent, descent, sizePx)
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
             val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
             val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
