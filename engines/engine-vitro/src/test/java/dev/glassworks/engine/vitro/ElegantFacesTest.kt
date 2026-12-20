@@ -20,6 +20,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LetterSpacingSpan
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.TodoListCardView
@@ -29,13 +30,16 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.Sfnt
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.SectionConfig
+import dev.glassworks.engine.vitro.ui.ElegantRun
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.VitroFontContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildSection
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.primaryMetrics
+import dev.glassworks.engine.vitro.ui.setCssText
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import java.io.File
@@ -77,6 +81,57 @@ class ElegantFacesTest {
             if (bitmap.getPixel(x, y) ushr 24 > 32) bounds.union(x, y, x + 1, y + 1)
         }
         return bounds
+    }
+
+    @Test fun standaloneRowsUsePrimaryGeometry() {
+        for (scale in listOf(1f, 1.3f)) for (font in listOf("Roboto", "Inter")) {
+            val ctx = testContext(VitroFontContext(activity, font), theme = testTheme().copy(fontScale = scale))
+            fun geometry(name: String): Pair<Int, Int> {
+                val row = EntityRowView(ctx, EntityRowView.paint(ctx), null)
+                row.setName(name)
+                row.setState("21")
+                row.commit()
+                row.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+                val drawn = row.drawnTexts().first()
+                return row.height to (drawn.top + drawn.layout.getLineBaseline(0))
+            }
+            val primary = geometry("Kitchen")
+            assertEquals(60, primary.first)
+            assertEquals("$scale $font", primary, geometry("درجة الحرارة"))
+        }
+    }
+
+    @Test fun narrowArabicWrapMeasuresTheDrawnFace() {
+        val source = "الإلكترونيات المنزلية والإضاءة في المطبخ"
+        val label = GeckoWrapText(activity).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(240, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            textSize = 24f
+            cssTypeface = VitroFonts.typeface(activity, Inter.REGULAR, 24f)
+            clampLines = 2
+            text = source
+        }
+        // The old cut left a joined medial glyph at the end. Its final form pushed the marker onto
+        // another line at 51 of these widths, even though both faces agreed on the uncut advance.
+        for (w in 80..260) {
+            label.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            label.layout(0, 0, w, label.measuredHeight)
+            val layout = label.layout
+            val shown = layout.text as android.text.Spanned
+            assertEquals("width $w: $shown", 2, layout.lineCount)
+            assertEquals(shown.indexOf('\n') + 1, layout.getLineEnd(0))
+            if (shown.toString().replace('\n', ' ') != source) assertTrue("width $w: $shown", shown.endsWith("…"))
+            for (i in 0..1) {
+                val start = layout.getLineStart(i)
+                val draw = TextPaint().apply { set(label.paint) }
+                shown.getSpans(start, start + 1, ElegantRun::class.java).single().updateDrawState(draw)
+                assertTrue(draw.isElegantTextHeight)
+                // Exclude the paragraph break. getLineWidth can count its advance on RTL lines.
+                val segment = shown.subSequence(start, layout.getLineEnd(i)).toString().trimEnd()
+                val advance = android.text.Layout.getDesiredWidth(segment, draw)
+                assertTrue("width $w: $segment takes $advance", advance <= w + 0.5f)
+            }
+        }
     }
 
     @Test fun canvasTextTakesTheElegantFaces() {
@@ -151,8 +206,29 @@ class ElegantFacesTest {
             assertEquals(0, BaseInputConnection.getComposingSpanStart(field.text))
             assertEquals(word.length, BaseInputConnection.getComposingSpanEnd(field.text))
         }
+        val composing = field.text.getSpans(0, field.length(), ElegantRun::class.java)
+        assertEquals(1, composing.size)
+        val draw = TextPaint().apply { set(field.paint) }
+        composing.single().updateDrawState(draw)
+        assertTrue(draw.isElegantTextHeight)
         keyboard.finishComposingText()
         assertEquals(-1, BaseInputConnection.getComposingSpanStart(field.text))
+        assertEquals(1, field.text.getSpans(0, field.length(), ElegantRun::class.java).size)
+        field.text.replace(0, field.length(), "Kitchen")
+        assertTrue(field.text.getSpans(0, field.length(), ElegantRun::class.java).isEmpty())
+    }
+
+    @Test fun stylingAnExistingEditorPreservesItsBufferSelectionAndComposition() {
+        val editor = EditText(activity)
+        val keyboard = requireNotNull(editor.onCreateInputConnection(EditorInfo()))
+        keyboard.setComposingText("غرفة", 1)
+        val original = editor.text
+        repeat(2) { editor.setCssText() }
+        assertTrue(editor.text === original)
+        assertEquals(4, editor.selectionStart)
+        assertEquals(0, BaseInputConnection.getComposingSpanStart(original))
+        assertEquals(4, BaseInputConnection.getComposingSpanEnd(original))
+        assertEquals(1, original.getSpans(0, original.length, ElegantRun::class.java).size)
     }
 
     @Test fun letterSpacingKeepsTheRunsChoiceOfFallback() {

@@ -477,9 +477,9 @@ internal class EntityRowView(
         iconTop = (h - iconSize) / 2
         pictureTop = iconTop - (minRowHeight - iconSize) / 2
         nameHeight = minOf(name.height(dir), textCap)
-        nameTop = (h - nameHeight) / 2
+        nameTop = name.centeredTop(h, nameHeight, dir)
         endHeight = if (showingSwitch) switch!!.measuredHeight else minOf(endHeight(), textCap)
-        endTop = (h - endHeight) / 2
+        endTop = if (showingSwitch || stateWraps || state == null) (h - endHeight) / 2 else state.centeredTop(h, endHeight, stateDir())
         exactAu?.let { e ->
             // In a card's column: the name and a one-line state on the baseline Gecko snaps from the row's unrounded
             // top ([placeAt]), as `EntityRowLayout` puts its TextViews.
@@ -698,6 +698,13 @@ internal class EntityRowView(
             return probe(dir).getLineTop(1)
         }
 
+        /** Center the primary line, leaving the full fallback layout available for drawing descenders. */
+        fun centeredTop(h: Int, box: Int, dir: TextDirectionHeuristic): Int {
+            if (paint === primary) return (h - box) / 2
+            val fm = primary.fontMetricsInt
+            return (h - (fm.descent - fm.ascent)) / 2 - fm.ascent - baseline(dir)
+        }
+
         fun baseline(dir: TextDirectionHeuristic): Int {
             layout?.takeIf { laidDir === dir }?.let { return it.getLineBaseline(0) }
             boring(dir)?.let { return -it.ascent }
@@ -868,19 +875,5 @@ internal class EntityRowView(
             isElegantTextHeight = false
             color = ctx.theme.primaryTextColor
         }
-    }
-}
-
-/** This builder with fallback line spacing where Android has it, as a TextView lays text out (API 28). */
-internal fun StaticLayout.Builder.withFallbackSpacing(): StaticLayout.Builder =
-    apply { if (Platform.hasFallbackLineSpacing) FallbackSpacingApi28.on(this) }
-
-/**
- * Android 9's fallback line spacing call, in a class of its own: Android 8's verifier can't find it, and one inline
- * would leave the method that makes it uncompiled there, so a row's text would be laid out in the interpreter (#3059).
- */
-private object FallbackSpacingApi28 {
-    fun on(builder: StaticLayout.Builder) {
-        builder.setUseLineSpacingFromFallbacks(true)
     }
 }

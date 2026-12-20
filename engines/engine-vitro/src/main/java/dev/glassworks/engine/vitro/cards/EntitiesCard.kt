@@ -497,9 +497,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.labels = labels
             } else {
-                // Fallback glyphs can extend below the primary line box. Let them draw into the row's spare height.
-                nameView.gravity = Gravity.CENTER_VERTICAL
-                row.addView(nameView, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = ctx.px(8f) })
+                row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.name = nameView
             }
             when {
@@ -550,7 +548,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
                 if (picUrl == null) iconView.visibility = VISIBLE
                 row.setPicture(ctx, picUrl, EntityRowSupport.isSquareBadge(rowCfg.entity))
-                nameView.setTextIfChanged(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
+                row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = "Toggle $spokenName"
                 if (control?.hideName == true) row.contentDescription = spokenName

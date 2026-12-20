@@ -8,15 +8,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.Editable
 import android.text.InputFilter
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.TextWatcher
 import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.fonts.CssFontFaces
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -329,8 +332,8 @@ private object PrimaryLineMetrics : LineHeightSpan.WithDensity {
 
 /** A visual bidi cut rebuilds the visible prefix. Shape its script runs again at their new positions. */
 internal fun Spannable.applyElegantRuns() {
-    if (!needsElegantFace()) return
     getSpans(0, length, ElegantRun::class.java).forEach { removeSpan(it) }
+    if (!needsElegantFace()) return
     var i = 0
     while (i < length) {
         if (!this[i].needsElegantFace()) {
@@ -347,6 +350,18 @@ internal fun Spannable.applyElegantRuns() {
     }
 }
 
+/** Style the editor's live buffer after each edit. Returning a replacement from a filter loses IME spans. */
+private object EditorFallback : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
+
+    override fun afterTextChanged(s: Editable) {
+        // A replacement may split or extend a run, or leave just Latin text. Keep all spans owned by the editor.
+        s.removeSpan(PrimaryLineMetrics)
+        s.applyElegantRuns()
+    }
+}
+
 private val elegantFallback = InputFilter { source, start, end, _, _, _ ->
     if (!source.needsElegantFace(start, end)) return@InputFilter null
     SpannableString(source.subSequence(start, end)).apply { applyElegantRuns() }
@@ -356,8 +371,14 @@ private val elegantFallback = InputFilter { source, start, end, _, _, _ ->
 fun TextView.setCssText() {
     if (paint.hinting != Paint.HINTING_OFF) paint.hinting = Paint.HINTING_OFF
     if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
-    // An editor owns the IME's composing spans. Replacing its input would discard them on each keystroke.
-    if (this !is EditText && !onCheckIsTextEditor() && elegantFallback !in filters) {
+    if (this is EditText || onCheckIsTextEditor()) {
+        if (getTag(R.id.vitro_editor_fallback) === EditorFallback) return
+        setTag(R.id.vitro_editor_fallback, EditorFallback)
+        addTextChangedListener(EditorFallback)
+        val current = text
+        if (current is Editable) EditorFallback.afterTextChanged(current)
+        else if (current.needsElegantFace()) text = current
+    } else if (elegantFallback !in filters) {
         filters += elegantFallback
         val current = text
         if (current.needsElegantFace()) text = current

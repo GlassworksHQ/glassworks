@@ -85,6 +85,23 @@ class EntitiesColumnTest {
     }
 
     @Config(sdk = [29, 34])
+    @Test fun onlyTheFallbackNameUsesTheSpareRowHeight() {
+        put("script.goodnight", "off", "friendly_name" to "Daily")
+        val c = card("""{"type":"entities","entities":["script.goodnight"]}""")
+        val row = all(c).filterIsInstance<EntityRowLayout>().single()
+        val name = requireNotNull(row.name)
+        layout(c, 324)
+        val natural = name.height
+        assertTrue(natural < row.height)
+        row.bindName(name, "يومي")
+        layout(c, 324)
+        assertEquals(row.height, name.height)
+        row.bindName(name, "Daily")
+        layout(c, 324)
+        assertEquals(natural, name.height)
+    }
+
+    @Config(sdk = [29, 34])
     @Test fun anArabicScriptNameKeepsTheDotsBelowItsBaseline() {
         fun script(label: String, width: Int): View {
             put("script.goodnight", "off", "friendly_name" to label, "mode" to "single", "current" to 0)
