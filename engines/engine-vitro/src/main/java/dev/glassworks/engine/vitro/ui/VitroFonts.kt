@@ -328,7 +328,8 @@ fun TextView.setCssText() {
     if (paintFlags and CSS_TEXT_FLAGS != CSS_TEXT_FLAGS) paintFlags = paintFlags or CSS_TEXT_FLAGS
     if (elegantFallback !in filters) {
         filters += elegantFallback
-        if (text.needsElegantFace()) text = text
+        val current = text
+        if (current.needsElegantFace()) text = current
     }
 }
 

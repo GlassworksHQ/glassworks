@@ -62,8 +62,8 @@ class GlanceTitleScriptTest {
     @Test fun anArabicTitleDrawsInTheElegantFace() {
         val arabic = title("الإلكترونيات المنزلية")
         val shaped = android.text.TextPaint().apply { set(arabic.paint) }
-        val title = arabic.text as android.text.Spanned
-        title.getSpans(0, title.length, android.text.style.MetricAffectingSpan::class.java).forEach { it.updateMeasureState(shaped) }
+        val runs = arabic.text as android.text.Spanned
+        runs.getSpans(0, runs.length, android.text.style.MetricAffectingSpan::class.java).forEach { it.updateMeasureState(shaped) }
         assertTrue("the elegant variant", shaped.isElegantTextHeight)
         val compact = android.graphics.Paint(arabic.paint).apply { isElegantTextHeight = false }
         fun inkTop(p: android.graphics.Paint) = android.graphics.Rect().also { p.getTextBounds(arabic.text.toString(), 0, arabic.text.length, it) }.top
