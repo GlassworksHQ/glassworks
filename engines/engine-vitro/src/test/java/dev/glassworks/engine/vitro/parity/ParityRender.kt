@@ -427,7 +427,9 @@ object ParityViews {
         val tv = v as? TextView ?: return null
         if (tv is dev.glassworks.engine.vitro.ui.GeckoCutText && tv.lineBoxShiftPx != 0) return 0f to tv.height.toFloat()
         val layout = tv.layout ?: return null
-        val maxScrollY = layout.height - (tv.height - tv.extendedPaddingTop - tv.extendedPaddingBottom)
+        // As TextView.onDraw: how far it scrolls is its layout past its text space, the box less its compound padding;
+        // the extended padding (a maxLines box's room below its lines) is clipped only short of that end.
+        val maxScrollY = layout.height - (tv.height - tv.compoundPaddingTop - tv.compoundPaddingBottom)
         var top = if (tv.scrollY == 0) 0f else tv.extendedPaddingTop.toFloat()
         var bottom = (tv.height - if (tv.scrollY == maxScrollY) 0 else tv.extendedPaddingBottom).toFloat()
         if (tv.shadowRadius != 0f) {
