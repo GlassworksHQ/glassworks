@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, Hebrew profile (right to left): an entities card whose names are English. HA reads them right to left too: each name starts by the icon on the right, and a name too long for its row is cut where GeckoView cuts it (#3111)",
+ "title": "HA 2026.12, Hebrew profile. A narrow entities header keeps the ellipsis after its icon. English names and the secondary entity ID keep their rightmost letters (#3111).",
  "frames": [
   "s1"
  ],
@@ -8,8 +8,14 @@
   "title": "Kitchen",
   "entities": [
    "light.kitchen_ceiling",
-   "sensor.kitchen_temperature"
-  ]
+   "sensor.kitchen_temperature",
+   {
+    "entity": "switch.coffee_maker",
+    "secondary_info": "entity-id"
+   }
+  ],
+  "icon": "mdi:lightbulb",
+  "show_header_toggle": true
  },
  "expect": {
   "light.kitchen_ceiling": "on"
@@ -46,6 +52,13 @@
      "device_class": "temperature",
      "friendly_name": "Kitchen temperature sensor"
     }
+   },
+   "switch.coffee_maker": {
+    "state": "off",
+    "last_changed": "-45m",
+    "attributes": {
+     "friendly_name": "מכונת קפה"
+    }
    }
   },
   "entities": [
@@ -59,6 +72,11 @@
     "pl": "template",
     "dp": 1,
     "en": "Kitchen temperature sensor"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "demo",
+    "en": "מכונת קפה"
    }
   ]
  }
