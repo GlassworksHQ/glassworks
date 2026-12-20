@@ -6,7 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import android.graphics.Paint
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +15,9 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
+import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -30,13 +33,13 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 /**
  * HA's `ha-more-info-history` (frontend 20261125.1), the history section of a More Info dialog (#885):
  *
- * - The header: "History", "5-minute aggregated" under it while statistics are drawn, and "Show more" on the right,
+ * - The header: "History", "5-minute aggregated" under it while statistics are drawn, and "Show more" at the inline end,
  *   a link to `/history` for the entity from the start of yesterday ([showMoreHref]), which [onShowMore] opens.
  * - A sensor with a `state_class` whose statistics the recorder has (HA's config lists `recorder`, and
  *   `recorder/get_statistics_metadata` answers something): the last 24 hours of 5-minute statistics (`state`, `min`, `mean`, `max`), as `statistics-chart`
  *   draws them without a legend, fetched again every minute.
  * - Anything else: `state-history-charts up-to-now`, the last 24 hours of the entity's states from a `history/stream`
- *   subscription, without names, its time axis following the clock once a minute.
+ *   subscription, without names. Its time axis starts at the first returned state and follows the clock once a minute.
  *
  * Its sides are the dialog's 24 px (`padding-inline: var(--ha-space-6)`): the caller adds it at the dialog's full
  * width. [onGraph] is told when a chart got its data (Clarity's trace).
@@ -135,16 +138,10 @@ internal class MoreInfoHistoryView(
         aggregate.visibility = GONE
         titles.addView(aggregate, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         header.addView(titles, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val showMore = cssText(ctx, 14f, theme.primaryColor).apply {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            isClickable = true
-            isFocusable = true
-            setOnGuardedClick { onShowMore(showMoreHref(ctx.now())) }
-        }
-        line(showMore, HaText.ui("ui.dialogs.more_info_control.show_more"), 14f, 1.6f)
+        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(ctx.now())) }
         header.addView(showMore, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // HA's history section sets no `direction`: its texts read in the page's (#3027).
-        listOf(h2, aggregate, showMore).forEach { (it as? GeckoCutText)?.pageParagraph = true }
+        listOf(h2, aggregate).forEach { (it as? GeckoCutText)?.pageParagraph = true }
         addView(header, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(8f) })
 
         val body = LinearLayout(ctx.context).apply {
@@ -374,8 +371,17 @@ internal class MoreInfoHistoryView(
             history.timeline.maxOfOrNull { it.data.lastOrNull()?.lastChanged ?: 0.0 } ?: 0.0,
             history.line.maxOfOrNull { u -> u.data.maxOfOrNull { it.states.lastOrNull()?.lastChanged ?: 0.0 } ?: 0.0 } ?: 0.0,
         )
-        val end = max(ctx.now(), ceil(newest).toLong())
-        val start = (end - HOURS * HaGraph.HOUR_MS).toLong()
+        val now = ctx.now()
+        val end = max(now, ceil(newest).toLong())
+        // The dialog subscribes to 24 hours but passes neither startTime nor hoursToShow to the chart.
+        // As in state-history-charts, use the earliest first state across the series, capped at the local clock.
+        val start = minOf(
+            now,
+            history.timeline.minOfOrNull { it.data.firstOrNull()?.lastChanged?.toLong() ?: now } ?: now,
+            history.line.minOfOrNull { unit ->
+                unit.data.minOfOrNull { it.states.firstOrNull()?.lastChanged?.toLong() ?: now } ?: now
+            } ?: now,
+        )
         val width = chartWidthCss()
         val tempUnit = temperatureUnit()
         val specs = history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), false, tempUnit, null, null, false).first }
@@ -447,3 +453,18 @@ internal class MoreInfoHistoryView(
 
     private fun showMoreHref(nowMs: Long): String = showMoreHref(entityId, nowMs)
 }
+
+/** Both recorder headers use HA's link decoration. Android's default underline covers two rows at hdpi. */
+internal fun moreInfoShowMoreLink(ctx: VitroCardContext, open: () -> Unit): TextView =
+    GeckoUnderlineText(ctx.context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextColor(ctx.theme.primaryColor)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        includeFontPadding = false
+        transformationMethod = PageParagraph
+        underlineAll = true
+        text = HaText.ui("ui.dialogs.more_info_control.show_more")
+        lineBox(ctx, this, 14f, 1.6f)
+        isFocusable = true
+        setOnGuardedClick { open() }
+    }

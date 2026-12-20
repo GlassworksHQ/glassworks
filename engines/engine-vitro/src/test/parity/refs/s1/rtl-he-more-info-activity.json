@@ -2,7 +2,7 @@
  "case": "rtl-he-more-info-activity",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7b35a0ef5345fae9571f0306bf5a5df3d6bb14005b321a9935778b2a9420402c",
+ "pngSha256": "14803ffe0fc2feb951dd8293c6b5e57e7974399d5acde78d42f17b6f8c31a483",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -39,23 +39,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Washer",
-   "x": 857.09,
-   "y": 18,
-   "w": 46.91,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(155, 155, 155)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Cycle",
-   "x": 855.02,
-   "y": 34,
-   "w": 48.98,
+   "text": "Washer Cycle",
+   "x": 782.75,
+   "y": 22,
+   "w": 121.25,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -65,10 +52,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Cycle",
-   "x": 854.2,
+   "text": "Washer Cycle",
+   "x": 803.84,
    "y": 92.41,
-   "w": 33.8,
+   "w": 84.16,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -242,17 +229,10 @@
    {
     "ei": "sensor.washer_cycle",
     "pl": "mqtt",
-    "di": "device-1",
-    "en": "Cycle",
-    "np": "device"
+    "en": "Washer Cycle"
    }
   ],
-  "devices": [
-   {
-    "id": "device-1",
-    "name": "Washer"
-   }
-  ],
+  "devices": [],
   "requested": {
    "domains": [
     "sensor"
@@ -293,6 +273,9 @@
   "number_format": "language",
   "time_format": "24"
  },
+ "user": {
+  "is_admin": false
+ },
  "ws": [
   {
    "request": {
@@ -323,7 +306,7 @@
     "config_entry_id": null,
     "config_subentry_id": null,
     "created_at": 0,
-    "device_id": "dev-washer",
+    "device_id": null,
     "disabled_by": null,
     "entity_category": null,
     "entity_id": "sensor.washer_cycle",
@@ -335,7 +318,7 @@
     "modified_at": 0,
     "name": null,
     "options": {},
-    "original_name": "Cycle",
+    "original_name": "Washer Cycle",
     "platform": "mqtt",
     "translation_key": null,
     "unique_id": "sensor.washer_cycle",
@@ -388,34 +371,6 @@
     }
    ],
    "result": null
-  },
-  {
-   "request": {
-    "type": "config/auth/list"
-   },
-   "events": [],
-   "result": [
-    {
-     "id": "parity-user",
-     "name": "Sam",
-     "is_owner": true,
-     "is_admin": true,
-     "credentials": [
-      {
-       "auth_provider_type": "homeassistant",
-       "auth_provider_id": null
-      }
-     ],
-     "mfa_modules": [],
-     "system_generated": false,
-     "group_ids": [
-      "system-admin"
-     ],
-     "username": "parity",
-     "is_active": true,
-     "local_only": false
-    }
-   ]
   },
   {
    "request": {

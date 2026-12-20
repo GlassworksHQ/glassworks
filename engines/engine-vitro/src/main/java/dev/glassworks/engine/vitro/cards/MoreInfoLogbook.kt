@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
-import android.graphics.Paint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -103,18 +102,10 @@ internal class MoreInfoLogbookView(
         }
         val h2 = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM)
         h2.text = HaText.ui("ui.dialogs.more_info_control.logbook")
+        (h2 as? GeckoCutText)?.pageParagraph = true
         lineBox(ctx, h2, 20f, 1.6f)
         header.addView(h2, LayoutParams(0, WRAP_CONTENT, 1f))
-        val showMore = cssText(ctx, 14f, theme.primaryColor).apply {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            isClickable = true
-            isFocusable = true
-            text = HaText.ui("ui.dialogs.more_info_control.show_more")
-            setOnGuardedClick { onShowMore(showMoreHref(entityId, ctx.now())) }
-        }
-        lineBox(ctx, showMore, 14f, 1.6f)
-        // HA's logbook sets no `direction`: its texts read in the page's (#3027).
-        listOf(h2, showMore).forEach { (it as? GeckoCutText)?.pageParagraph = true }
+        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(entityId, ctx.now())) }
         header.addView(showMore, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8f) })
         addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))

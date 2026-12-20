@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -26,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +58,7 @@ class MoreInfoActivityRtlTest {
     @After fun tearDown() {
         HaLocale.set(FrontendLocale(), notify = false)
         HaDisplay.reset()
+        HaText.reset()
     }
 
     private fun open(): MoreInfoSheet {
@@ -124,6 +129,25 @@ class MoreInfoActivityRtlTest {
         val (node, value, time, chevron) = firstRow(sheet)
         assertTrue("the dot, the value, the time, the chevron from the left", x(node) < ink(value as TextView).first && ink(value).last < ink(time as TextView).first && ink(time).last < x(chevron))
         assertTrue("a right chevron", (chevron as MdiIconView).icon.endsWith("chevron-right"))
+    }
+
+    @Test fun bothHebrewShowMoreLinksHaveOneSolidUnderlinePixelAtHdpi() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        HaText.install("he", mapOf("ui.dialogs.more_info_control.show_more" to "הצג עוד"))
+        val sheet = open()
+        val links = all(sheet).filterIsInstance<TextView>().filter {
+            it.text.toString() == HaText.ui("ui.dialogs.more_info_control.show_more") && it.isShown
+        }
+        assertEquals(2, links.size)
+        for (link in links) {
+            val bitmap = Bitmap.createBitmap(link.width, link.height, Bitmap.Config.ARGB_8888)
+            link.draw(Canvas(bitmap))
+            // הצג עוד has no descender crossing the line. Only its underline spans the whole run.
+            val rows = (0 until bitmap.height).filter { y ->
+                (0 until bitmap.width).count { x -> Color.alpha(bitmap.getPixel(x, y)) > 128 } > bitmap.width * 0.8
+            }
+            assertEquals("underline rows $rows", 1, rows.size)
+        }
     }
 
     @Test fun inAHebrewProfileTheSectionsRunFromTheRight() {

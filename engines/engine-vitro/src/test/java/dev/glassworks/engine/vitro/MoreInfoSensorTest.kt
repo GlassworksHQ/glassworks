@@ -7,9 +7,11 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
+import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.dialogSurface
@@ -35,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 
@@ -49,6 +52,7 @@ class MoreInfoSensorTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val calls = ArrayList<JSONObject>()
     private val subscriptions = ArrayList<JSONObject>()
+    private val historyEvents = ArrayList<(JSONObject) -> Unit>()
     private val answers = ArrayList<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>()
     private val navigated = ArrayList<String>()
 
@@ -62,7 +66,11 @@ class MoreInfoSensorTest {
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = { navigated += it }, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callWs = { msg, done -> calls += msg; answers += msg to done },
-        subscribeWs = { msg, _, _ -> subscriptions += msg; {} },
+        subscribeWs = { msg, onEvent, _ ->
+            subscriptions += msg
+            if (msg.optString("type") == "history/stream") historyEvents += onEvent
+            ({})
+        },
         now = { now },
     )
 
@@ -136,6 +144,37 @@ class MoreInfoSensorTest {
         assertEquals("2026-11-11T16:08:00.000Z", stream.getString("start_time"))
         assertTrue("History, then Show more", texts(sheet).containsAll(listOf("History", "Show more")))
         assertFalse("the aggregate note is for statistics only", "5-minute aggregated" in texts(sheet))
+    }
+
+    /** The 24-hour subscription can return less than a day of data, just as in rtl-he-more-info-state. */
+    private fun threeHoursOfHistory(store: EntityStore, value: String): ChartView {
+        val sheet = open(store)
+        val request = subscriptions.single { it.optString("type") == "history/stream" }
+        assertEquals("2026-11-11T16:08:00.000Z", request.getString("start_time"))
+        val rows = JSONArray().put(JSONObject().put("s", value).put("lu", now / 1000.0 - 10_800))
+        historyEvents.single()(JSONObject().put("states", JSONObject().put(SENSOR, rows)))
+        idle()
+        return all(sheet).filterIsInstance<ChartView>().single()
+    }
+
+    @Test
+    fun theTimelineStartsAtTheFirstStateRatherThanTheSubscriptionStart() {
+        val store = EntityStore().apply { putLocal(EntityState(SENSOR, "idle", emptyMap())) }
+        val chart = threeHoursOfHistory(store, "idle")
+        val bar = chart.builtScene!!.rects.single().rect
+        val widthCss = chart.width / activity.resources.displayMetrics.density
+        assertTrue("idle spans the plot, got $bar in $widthCss", bar.width() > widthCss * 0.8f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aNumericHistoryAlsoStartsAtTheFirstState() {
+        val chart = threeHoursOfHistory(sensor(emptyMap()), "792")
+        val series = chart.builtScene!!.strokes.single { it.clip != null }
+        val bounds = RectF()
+        series.path.computeBounds(bounds, true)
+        val plot = requireNotNull(series.clip)
+        assertTrue("the line fills the plot, got $bounds in $plot", bounds.width() > plot.width() * 0.95f)
     }
 
     @Test
