@@ -48,7 +48,7 @@ internal class LogbookPanelView(
     private var filterInput: FilterInput? = null
     private val users = LogbookUsersFeed(ctx) { refreshRows() }
     private val rows = LogbookRows(ctx, { users.users },
-        if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true, exactListRows = true)
+        if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true)
     private val adapter = Entries()
     override val insetScroller: android.view.ViewGroup get() = list
 

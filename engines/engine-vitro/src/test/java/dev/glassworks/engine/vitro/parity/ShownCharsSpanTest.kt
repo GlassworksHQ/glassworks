@@ -9,7 +9,9 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import dev.glassworks.engine.vitro.device.ShownChars
+import dev.glassworks.engine.vitro.ui.ExactTextClip
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,10 +35,33 @@ class ShownCharsSpanTest {
 
     private fun assertWhole(layout: Layout, line: Int, at: Int) {
         val text = layout.text
-        assertEquals(2, ShownChars.units(text, at, layout.getLineEnd(line)))
+        assertEquals(2, ShownChars.Graphemes(text).units(at, layout.getLineEnd(line)))
         val (l, r) = ShownChars.span(layout, line, at, 0f, 0f, null, bidi = true, count = 2)
         val w = Layout.getDesiredWidth(text, at, at + 2, paint)
         assertTrue("a pair has its glyph's width ($l to $r, $w)", w > 0f && abs((r - l) - w) < 1f)
+    }
+
+    @Test
+    fun aClipReadsTheWholeGraphemeAtItsMiddle() {
+        val flag = "\uD83C\uDDE8\uD83C\uDDE6"
+        val coder = "\uD83D\uDC69\u200D\uD83D\uDCBB"
+        for (cluster in listOf(flag, coder, "\uD83D\uDC4D\uD83C\uDFFD", "\u2764\uFE0F", "e\u0301")) {
+            val text = "A$cluster!"
+            val count = ShownChars.Graphemes(text).units(1, text.length)
+            assertEquals(cluster, cluster.length, count)
+            val exact = object : ExactTextClip {
+                override val textShiftPx = 0f
+                override val clipRightPx = 20f
+                override fun drawnSpan(offset: Int) = if (offset == 2) 10f to 30f else 10f to 10f
+            }
+            val (l, r) = ShownChars.span(layout(text, 500), 0, 1, 0f, 0f, exact, count = count)
+            assertEquals(cluster, 10f to 30f, l to r)
+            val edge = ShownChars.Edges(0, 20, exact.clipRightPx)
+            assertTrue(edge.shows(l, r))
+            assertFalse(edge.sure(l, r))
+            assertTrue(edge.may(l, r))
+            assertFalse(ShownChars.Edges(0, 19, 19f).may(l, r))
+        }
     }
 
     @Test
