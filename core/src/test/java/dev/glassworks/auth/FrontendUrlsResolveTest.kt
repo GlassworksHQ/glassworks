@@ -159,6 +159,26 @@ class FrontendUrlsResolveTest {
         assertFalse(FrontendUrls.onDashboard("about:blank", d))
     }
 
+    @Test fun `idle returns from sibling views but leaves the starting view and sign-in alone`() {
+        val base = "http://192.0.2.10:8123"
+        val wall = "$base/dashboard-wall"
+        assertTrue(FrontendUrls.shouldReturnOnIdle("$wall/kitchen", wall))
+        assertTrue(FrontendUrls.shouldReturnOnIdle("$wall/0", "$wall/kitchen"))
+        assertTrue(FrontendUrls.shouldReturnOnIdle("$base/lovelace/lights", "$base/"))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$wall/kitchen/?external_auth=1", "$wall/kitchen"))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$wall/k%C3%BCche", "$wall/küche"))
+        assertTrue(FrontendUrls.shouldReturnOnIdle("$wall/kitchen%2Flights", "$wall/kitchen/lights"))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$wall/0", wall))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$base/home", "$base/"))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$base/lovelace/0", "$base/"))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$base/lovelace/0", "$base/", "$base/lovelace"))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$wall/0", "$base/", wall))
+        assertTrue(FrontendUrls.shouldReturnOnIdle("$wall/1", "$base/", wall))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("$base/auth/authorize", wall))
+        assertFalse(FrontendUrls.shouldReturnOnIdle("https://example.com/login", wall))
+        assertFalse(FrontendUrls.shouldReturnOnIdle(null, wall))
+    }
+
     companion object {
         /** Refs a browser-style resolver could read as another host. */
         val HOSTILE = listOf(

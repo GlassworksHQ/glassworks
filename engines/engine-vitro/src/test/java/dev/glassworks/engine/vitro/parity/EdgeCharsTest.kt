@@ -263,6 +263,99 @@ class EdgeCharsTest {
     }
 
     @Test
+    fun aClipThatIsTheExactEdgeRoundedKeepsTheBandOnTheExactEdge() {
+        // A name's box ends at 143.3, its whole-px clip at 143 (#3113: LogbookListPrimary rounds the subject's width).
+        // The band is on 143.3, as the web's is: Vitro's "d" at 143.6 (just out) is on the edge, the web's at 143.2 too.
+        val d = name.indexOf('d')
+        val rounded = vitro(ShownChars.Edges(-100, 143, 143.3f))
+        val web = read(middles(name, d, 143.2f), reader = web(r = 143.3f))
+        assertEquals("Kitchen Pend", web.visible)
+        val out = read(middles(name, d, 143.6f), reader = rounded)
+        assertEquals("Kitchen Pen", out.visible)
+        assertTrue(problems(web, out).toString(), problems(web, out).isEmpty())
+        // 0.7 px inside the exact edge, Vitro's "d" shows for sure: the web must show it too, and its 0.1 px out doesn't
+        // (on the whole-px clip's band, 0.4 px inside 143 was on the edge, and passed).
+        val inside = read(middles(name, d, 142.6f), reader = rounded)
+        val webOut = read(middles(name, d, 143.4f), reader = web(r = 143.3f))
+        assertEquals("Kitchen Pen", webOut.visible)
+        assertTrue(problems(webOut, inside).single().startsWith("shows other characters"))
+    }
+
+    @Test
+    fun anAncestorThatClipsShortOfTheExactEdgeSetsTheBand() {
+        // The same name with its box ending at 143.3, but an ancestor clips it at 120: the band is on 120, the edge
+        // both engines cut at (#3113). Vitro's "d" 0.2 px inside, the web's 0.3 px out: on the edge.
+        val d = name.indexOf('d')
+        val ancestor = vitro(ShownChars.Edges(-100, 120, 143.3f, ownRight = false))
+        val web = read(middles(name, d, 120.3f), reader = web(r = 120f))
+        val vitro = read(middles(name, d, 119.8f), reader = ancestor)
+        assertEquals("Kitchen Pend", vitro.visible)
+        assertTrue(problems(web, vitro).toString(), problems(web, vitro).isEmpty())
+        // 0.6 px inside it, the "d" shows for sure.
+        assertTrue(problems(web, read(middles(name, d, 119.4f), reader = ancestor)).single().startsWith("shows other characters"))
+    }
+
+    @Test
+    fun anAncestorJustInsideTheExactEdgeSetsTheBand() {
+        // An ancestor clips at 143, a hair inside the view's exact edge at 143.3 (#3124 review): the band is on 143, the
+        // ancestor's edge, not the view's. Vitro's "d" 0.4 px inside it is on the edge, against the web's 0.1 px out.
+        val d = name.indexOf('d')
+        val web = read(middles(name, d, 143.1f), reader = web(r = 143f))
+        val vitro = read(middles(name, d, 142.6f), reader = vitro(ShownChars.Edges(-100, 143, 143.3f, ownRight = false)))
+        assertEquals("Kitchen Pend", vitro.visible)
+        assertTrue(problems(web, vitro).toString(), problems(web, vitro).isEmpty())
+        // Read as the view's own clip, the band would be on 143.3, and the "d" shows for sure there.
+        val own = read(middles(name, d, 142.6f), reader = vitro(ShownChars.Edges(-100, 143, 143.3f)))
+        assertTrue(problems(web, own).single().startsWith("shows other characters"))
+    }
+
+    /** [t] cut on its edge char ([c]) at 111: 0.024 px out on the web, 0.037 px in for Vitro (as the "d" of [name]). */
+    private fun edgePair(t: String, c: Char): Pair<ParityGates.Run, ParityGates.Run> {
+        val k = t.indexOf(c)
+        return read(middles(t, k, 111.024f), t) to read(middles(t, k, 110.963f), t)
+    }
+
+    @Test
+    fun aLoneSymbolsClaimMovesAsOftenAsTheEdgeRuleTakesItsRun() {
+        // A web "°" claims the "°" in Vitro's first name; the edge rule takes that name whole, so the claim moves to the
+        // second name; the edge rule takes that one whole too, so it moves again, to the "23°" (#3113).
+        val degree = ParityGates.Run("°", "°", 1, null, 13.0, 600)
+        val (webKitchen, vitroKitchen) = edgePair("Kitchen 21° Pendant", 'd')
+        val (webOffice, vitroOffice) = edgePair("Office 22° Pendant", 'd')
+        val temp = ParityGates.Run("23°", "23°", 1, null, 13.0, 600)
+        val pairs = ParityGates.matchTexts(listOf(degree, webKitchen, webOffice), listOf(vitroKitchen, vitroOffice, temp))
+        // (The "23" no web run has is Vitro's extra text, a pair of its own.)
+        assertTrue(pairs.toString(), pairs.filter { it.web === degree || it.web === webKitchen || it.web === webOffice }.all { it.problems.isEmpty() })
+        assertTrue(pairs.toString(), pairs.single { it.web === degree }.vitro === temp)
+        // With no third "°" in Vitro, there's one fewer than on the web: the second name doesn't pass on the edge rule.
+        val short = ParityGates.matchTexts(listOf(degree, webKitchen, webOffice), listOf(vitroKitchen, vitroOffice))
+        assertTrue(short.toString(), short.single { it.web === webKitchen }.problems.isEmpty())
+        assertTrue(short.toString(), short.single { it.web === webOffice }.problems.single().startsWith("shows other characters"))
+    }
+
+    @Test
+    fun aLoneSymbolsClaimNeverMovesToACutRun() {
+        // The only other Vitro "°" is in a text an ellipsis cuts: what it shows of its own text, which a symbol's claim
+        // can't stand on (as a word inside a run can't, ParityGates.partOrNone). The name fails on the edge rule.
+        val degree = ParityGates.Run("°", "°", 1, null, 13.0, 600)
+        val (web, vitro) = edgePair("Kitchen 21° Pendant", 'd')
+        val cut = ParityGates.Run("Office 22° L…", "Office 22° Lamp", 1, null, 13.0, 600)
+        val pairs = ParityGates.matchTexts(listOf(degree, web), listOf(vitro, cut))
+        assertTrue(pairs.toString(), pairs.single { it.web === web }.problems.single().startsWith("shows other characters"))
+    }
+
+    @Test
+    fun aSurrogatePairIsOneChar() {
+        // ShownChars.units (#3113): an emoji is two UTF-16 units read as one, but not across the end it's read to.
+        val t = "Hall \uD83D\uDCA1 Lamp"
+        val at = t.indexOf('\uD83D')
+        assertEquals(2, ShownChars.units(t, at, t.length))
+        assertEquals(1, ShownChars.units(t, at, at + 1))
+        assertEquals(1, ShownChars.units(t, at + 1, t.length))
+        assertEquals(1, ShownChars.units(t, 0, t.length))
+    }
+
+    @Test
     fun aVitroRunAnotherWebRunClaimedPartOfIsNotExcused() {
         // A web "Kitchen" claims that word inside Vitro's "Kitchen Pend"; the web's "Kitchen Pen" can't then pass the
         // edge rule on the same Vitro run, whose "Kitchen" it no longer has.

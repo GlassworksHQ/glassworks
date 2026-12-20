@@ -1,0 +1,44 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): the alarm panel, disarmed, with its arm buttons and keypad. HA mirrors the chip and the buttons (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "alarm-panel",
+  "entity": "alarm_control_panel.house_alarm",
+  "name": "בית"
+ },
+ "expect": {
+  "alarm_control_panel.house_alarm": "disarmed"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "alarm_control_panel.house_alarm": {
+    "state": "disarmed",
+    "last_changed": "-230m",
+    "attributes": {
+     "code_format": "number",
+     "changed_by": null,
+     "code_arm_required": false,
+     "friendly_name": "אזעקת הבית",
+     "supported_features": 6
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.house_alarm",
+    "pl": "template",
+    "en": "אזעקת הבית"
+   }
+  ]
+ }
+}

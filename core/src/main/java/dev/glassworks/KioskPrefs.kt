@@ -495,6 +495,10 @@ class KioskPrefs(
         get() = sp.getInt("idle_off_sec", 120)
         set(v) = sp.edit().putInt("idle_off_sec", v).apply()
 
+    var returnToDashboardOnIdle: Boolean
+        get() = sp.getBoolean("return_to_dashboard_on_idle", true)
+        set(v) = sp.edit().putBoolean("return_to_dashboard_on_idle", v).apply()
+
     override var wakeOnApproach: Boolean
         get() = sp.getBoolean("wake_on_approach", true)
         set(v) = sp.edit().putBoolean("wake_on_approach", v).apply()

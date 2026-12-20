@@ -485,6 +485,33 @@ class EntityRows3aTest {
         assertEquals(11.2f * dp, baseline("ring") - name, 1f)
     }
 
+    /**
+     * At w150 the event's `.when` and a long event type wrap: their lines are still stacked 22.4 px apart and centered on
+     * the name together, each text's first baseline where GeckoView snaps it (#3136). A wrapped line kept the old
+     * placement, 4-5 device px low.
+     */
+    @Test fun aWrappedEventRowCentersAllItsLinesOnTheName() {
+        put("event.doorbell", "2026-11-12T16:03:00+00:00", "friendly_name" to "Bell", "event_type" to "long_press_on_the_front_button")
+        val c = entities(""""event.doorbell"""")
+        layout(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        val texts = ParityViews.drawnTexts(c)
+        fun first(prefix: String): Pair<Float, Int> {
+            val (view, drawn) = texts.first { it.second.text.toString().startsWith(prefix, ignoreCase = true) }
+            var y = drawn.originY + drawn.layout!!.getLineBaseline(0)
+            var v: View = view
+            while (v !== c) { y += v.top + v.translationY; v = v.parent as View }
+            return y to drawn.layout!!.lineCount
+        }
+        val (name, _) = first("Bell")
+        val (whenAt, whenLines) = first("5 minutes")
+        val (whatAt, whatLines) = first("long")
+        assertTrue("the event type wraps (lines=$whatLines)", whatLines >= 2)
+        val total = whenLines + whatLines
+        assertEquals((-total / 2f + 0.5f) * 22.4f * dp, whenAt - name, 1f)
+        assertEquals((-total / 2f + whenLines + 0.5f) * 22.4f * dp, whatAt - name, 1f)
+    }
+
     @Test fun narrowEntityRowsWrapEventAndValueAndKeepUnitGlued() {
         put("event.doorbell", "2026-11-12T16:03:00+00:00", "friendly_name" to "Front Doorbell", "event_type" to "ring")
         put("update.speaker", "on", "friendly_name" to "Speaker firmware", "in_progress" to true, "supported_features" to 4, "update_percentage" to 40, "display_precision" to 0)

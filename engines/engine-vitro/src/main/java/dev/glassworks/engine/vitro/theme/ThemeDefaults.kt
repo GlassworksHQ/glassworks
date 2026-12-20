@@ -109,6 +109,9 @@ internal object ThemeDefaults {
         "state-sensor-active-color" to ("#2196f3" to "#2196f3"),
     )
 
+    /** [OWN]'s names, for the test that HA's page declares none of them. */
+    internal val ownNames: Set<String> get() = OWN.keys
+
     private val light: Map<String, String> = (HA + OWN).mapValues { it.value.first }
     private val dark: Map<String, String> = (HA + OWN).mapValues { it.value.second }
 

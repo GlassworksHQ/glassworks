@@ -1,0 +1,331 @@
+{
+ "case": "rtl-he-todo-list",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "cefa62e4e7a698d6dc786b17f0a67e9aec377cbd0b9dccf38fdbbbbea67641db",
+ "captureEnv": 5,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 593
+ },
+ "docSize": {
+  "width": 960,
+  "height": 625
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 576.5,
+   "type": "hui-todo-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פעיל",
+   "x": 455.25,
+   "y": 23.61,
+   "w": 27.75,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "להחליף נורה במסדרון",
+   "x": 308.5,
+   "y": 77.61,
+   "w": 126.5,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מחרתיים",
+   "x": 372.38,
+   "y": 99,
+   "w": 44.63,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לנקות את הקומקום",
+   "x": 323.67,
+   "y": 159.19,
+   "w": 111.33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "היום",
+   "x": 395.25,
+   "y": 180.58,
+   "w": 21.75,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לבדוק את גלאי העשן",
+   "x": 315.3,
+   "y": 240.77,
+   "w": 119.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מחר",
+   "x": 394.8,
+   "y": 262.16,
+   "w": 22.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "הושלם",
+   "x": 443.48,
+   "y": 334.95,
+   "w": 39.52,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לנקות מסנן",
+   "x": 369.63,
+   "y": 388.95,
+   "w": 65.38,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני 3 ימים",
+   "x": 360.45,
+   "y": 410.34,
+   "w": 56.55,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "להשקות את הצמחים",
+   "x": 313.33,
+   "y": 470.53,
+   "w": 121.67,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני 10 שעות",
+   "x": 348.95,
+   "y": 491.92,
+   "w": 68.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לנגב את דלת התנור",
+   "x": 319.58,
+   "y": 544.11,
+   "w": 115.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "3",
+   "a": {
+    "friendly_name": "מטלות",
+    "supported_features": 4
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "מטלות"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "להחליף נורה במסדרון",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": "2026-11-14",
+       "description": null
+      },
+      {
+       "summary": "לנקות את הקומקום",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": "2026-11-12",
+       "description": null
+      },
+      {
+       "summary": "לנקות מסנן",
+       "uid": "item-3",
+       "status": "completed",
+       "due": "2026-11-09",
+       "description": null
+      },
+      {
+       "summary": "להשקות את הצמחים",
+       "uid": "item-4",
+       "status": "completed",
+       "due": "2026-11-11",
+       "description": null
+      },
+      {
+       "summary": "לבדוק את גלאי העשן",
+       "uid": "item-5",
+       "status": "needs_action",
+       "due": "2026-11-13",
+       "description": null
+      },
+      {
+       "summary": "לנגב את דלת התנור",
+       "uid": "item-6",
+       "status": "completed",
+       "due": null,
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

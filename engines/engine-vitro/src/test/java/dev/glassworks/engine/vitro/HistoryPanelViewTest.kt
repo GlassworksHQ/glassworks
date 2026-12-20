@@ -202,6 +202,35 @@ class HistoryPanelViewTest {
         assertTrue(charts(view).isEmpty())
     }
 
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-hdpi")
+    fun emptyStateSnapsTheHeadingAndButtonFromTheExactColumnTop() {
+        val view = panel()
+        subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
+        answerStats()
+        fun label(key: String) = all(view).filterIsInstance<TextView>().single {
+            it.text.toString() == HaText.ui("ui.panel.history.$key")
+        }
+        val heading = label("no_results_title")
+        val description = label("no_results")
+        val button = label("change_sources")
+        val col = heading.parent as View
+        val area = col.parent as View
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        val dp = 1.5f
+        for (height in listOf(1920, 1921, 1920)) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1080, height)
+            // 64 px of padding, 64 px icon, three 16 px gaps, 24 px heading, description and 40 px button.
+            val exact = (240f + description.lineCount * 22.4f) * dp
+            val top = (area.height - exact) / 2f
+            val titleY = snap.au(top + 112f * dp, dp) + snap.baselineInLine(heading.paint, 24 * 60, dp)
+            val buttonY = snap.centeredBaseline(snap.au(top + exact - 72f * dp, dp), 40 * 60, 1008, button.paint, dp)
+            assertEquals("heading at $height", snap.snap(titleY, dp), col.top + heading.top + heading.baseline)
+            assertEquals("button at $height", buttonY, col.top + button.top + button.baseline)
+        }
+    }
+
     /**
      * #3125 review: on a screen too short for the empty state (here at twice the text size), the column keeps
      * FrameLayout's place inside the results, its heading in view, rather than a centered top above them.

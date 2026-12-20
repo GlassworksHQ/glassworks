@@ -4,7 +4,11 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Rect
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextDirectionHeuristics
+import android.text.method.TransformationMethod
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.HaFrontend
@@ -73,3 +77,22 @@ internal fun directionMark(view: View, rtl: Boolean, text: CharSequence, start: 
     if (android.isRtl(text, start, end - start) == rtl) return null
     return if (rtl) '\u200F' else '\u200E'
 }
+
+/**
+ * Gives a plain TextView's text the page's paragraph direction, as CSS's inherited `direction: rtl` gives HA's line in a
+ * right-to-left page: "21.0 °C" reads from the right there, as "C° 21.0" (#3104). It shows the text behind the mark
+ * [directionMark] picks, only where Android lays the view out left to right ([rtlByHand]); the text itself, and
+ * everything in a left-to-right page, stays as it is. A [GeckoCutText] has this built in ([GeckoCutText.pageParagraph]).
+ */
+internal object PageParagraph : TransformationMethod {
+    override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
+        if (source.isNullOrEmpty() || view == null || !rtlByHand(view)) return source
+        val mark = directionMark(view, rtl = true, text = source) ?: return source
+        return if (source is Spanned) SpannableStringBuilder(source).insert(0, mark.toString()) else mark + source.toString()
+    }
+
+    override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) = Unit
+}
+
+/** `ha-icon-next`'s icon where [view] is: it points to the inline end, a left chevron in a right-to-left page (#3104). */
+internal fun nextChevron(view: View): String = if (pageRtl(view)) "mdi:chevron-left" else "mdi:chevron-right"
