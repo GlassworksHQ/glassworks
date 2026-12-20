@@ -287,7 +287,7 @@ object WebFonts {
         // Drawn from sheets read off disk: read them again once this run, in case they changed.
         if (sheets == Sheets.CACHED) startSheets()
         val face = match(candidates(declared, Platform.hasTypefaceBuilder), weight, italic) ?: return Lookup.Absent
-        if (Platform.hasFontBuilder && declared.size > 1 && face.unicodeRanges.isNotEmpty() && existing == null) {
+        if (Platform.hasFontBuilder && declared.any { it.unicodeRanges.isNotEmpty() } && existing == null) {
             splitFace(request, face, declared)?.let { return it }
         }
         val id = faceKey(face) ?: return Lookup.Absent
@@ -312,12 +312,13 @@ object WebFonts {
         val sources = linkedMapOf<String, FontFace>()
         for (face in declared.asReversed()) {
             if (face.italic != selected.italic || face.weightMin != selected.weightMin ||
-                face.weightMax != selected.weightMax || face.unicodeRanges.isEmpty()) continue
+                face.weightMax != selected.weightMax) continue
             val id = faceKey(face) ?: continue
             if (id !in sources) sources[id] = face
             if (sources.size > MAX_FACES) return null
         }
-        if (sources.size < 2 || loads.size + sources.keys.count { it !in loads } > MAX_FACES) return null
+        if (sources.isEmpty() || (sources.size == 1 && sources.values.first().unicodeRanges.isEmpty())) return null
+        if (loads.size + sources.keys.count { it !in loads } > MAX_FACES) return null
         val primary = faceKey(selected) ?: return null
         primaryFaces += primary
         val group = Subsets(sources)

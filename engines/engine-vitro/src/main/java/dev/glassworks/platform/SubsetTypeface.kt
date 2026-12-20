@@ -11,7 +11,9 @@ import android.graphics.fonts.FontStyle
 import android.os.Build
 import dev.glassworks.engine.vitro.fonts.FontFace
 import dev.glassworks.engine.vitro.fonts.Sfnt
+import dev.glassworks.engine.vitro.fonts.SfntUnicodeRange
 import java.io.File
+import java.nio.ByteBuffer
 
 internal class SubsetFont(val face: FontFace, val file: File, val axes: Sfnt.Axes)
 
@@ -28,7 +30,15 @@ internal fun subsetTypeface(
         val face = source.face
         val effective = if (source.axes.weight && face.autoWeight) weight.coerceIn(1, 1000)
             else weight.coerceIn(face.weightMin, face.weightMax)
-        val font = Font.Builder(source.file).setWeight(effective)
+        // Restrict cmap in memory so the cached file on disk stays untouched and Android skips extra glyphs.
+        val font = if (face.unicodeRanges.isEmpty()) {
+            Font.Builder(source.file)
+        } else {
+            val bytes = SfntUnicodeRange.restrict(source.file.readBytes(), face.unicodeRanges)
+            val buffer = ByteBuffer.allocateDirect(bytes.size).apply { put(bytes); flip() }
+            Font.Builder(buffer)
+        }
+        font.setWeight(effective)
             .setSlant(if (face.italic) FontStyle.FONT_SLANT_ITALIC else FontStyle.FONT_SLANT_UPRIGHT)
         val settings = buildList {
             if (source.axes.weight) add("'wght' $effective")
