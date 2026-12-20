@@ -28,9 +28,13 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.nextChevron
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -162,7 +166,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             setGuardedClickListener { anchor = ctx.now(); refresh() }
         }
         todayButton = today
-        val group = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+        val group = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
             MONTH to ("mdi:view-module" to HaText.ui("ui.components.calendar.views.dayGridMonth")),
             DAY to ("mdi:view-day" to HaText.ui("ui.components.calendar.views.dayGridDay")),
@@ -181,8 +185,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 toggles += v to b
                 group.addView(b, LinearLayout.LayoutParams(ctx.px(46f), ctx.px(32f)).apply { if (i > 0) marginStart = ctx.px(1f) })
             }
-        val bar = CalendarHeader(ctx, titleView, iconButton("mdi:chevron-left", "Previous") { step(-1) },
-            iconButton("mdi:chevron-right", "Next") { step(1) }, today, group)
+        val bar = CalendarHeader(ctx, titleView, iconButton(if (pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left", "Previous") { step(-1) },
+            iconButton(nextChevron(this), "Next") { step(1) }, today, group)
         toolbar = bar
         header.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.clipChildren = false
@@ -306,9 +310,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val r = ctx.px(16f).toFloat()
             b.background = GradientDrawable().apply {
                 setColor(if (on) ctx.theme.primaryColor else toggleFill)
-                cornerRadii = when (i) {
-                    0 -> floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
-                    toggles.size - 1 -> floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+                val rtl = pageRtl(b)
+                cornerRadii = when {
+                    (i == 0 && !rtl) || (i == toggles.size - 1 && rtl) -> floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+                    (i == toggles.size - 1 && !rtl) || (i == 0 && rtl) -> floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
                     else -> floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
                 }
             }
@@ -437,7 +442,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = line.measuredWidth
-            val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) r - l - paddingRight - w else paddingLeft
+            val left = if (pageRtl(this)) r - l - paddingRight - w else paddingLeft
             line.layout(left, paddingTop, left + w, paddingTop + line.measuredHeight)
         }
     }
@@ -639,6 +644,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     tag = MORE
                     maxLines = 1
                     includeFontPadding = false
+                    transformationMethod = PageParagraph
                     if (next <= today) alpha = 0.5f
                     isClickable = true
                     setGuardedClickListener { anchor = day; view = DAY; refresh() }
@@ -752,13 +758,16 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     val left = cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
                     val right = left + barWidth(run, cell) * dp
                     val textX = left + (if (run[2] == 1) border else 0f) + dp
-                    p.setPadding(textX.roundToInt() - left.roundToInt(), 0, if (run[3] == 1) border.toInt() else 0, 0)
+                    val startPad = textX.roundToInt() - left.roundToInt()
+                    val endPad = if (run[3] == 1) border.toInt() else 0
+                    if (pageRtl(this)) p.setPadding(endPad, 0, startPad, 0) else p.setPadding(startPad, 0, endPad, 0)
                     p.measure(MeasureSpec.makeMeasureSpec(right.roundToInt() - left.roundToInt(), MeasureSpec.EXACTLY), exact(barCss))
                 }
             }
+            val more = FullCalendarLocale.of(HaLocale.current.language).moreLink
             moreLinks.forEachIndexed { i, m ->
                 m ?: return@forEachIndexed
-                val text = if (micro) "+${hiddenCount(i)}" else "+${hiddenCount(i)} more"
+                val text = if (micro) "+${hiddenCount(i)}" else "+${hiddenCount(i)} $more"
                 if (m.text.toString() != text) m.text = text
                 // The link's text: 11 px on a 12 px line narrow, 12 on 16 wide (the classic theme's xxs and small text).
                 m.textSize = textSize
@@ -799,7 +808,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          */
         private fun textAt(v: TextView, x: Float) {
             val l = v.layout ?: return
-            val drawn = v.left + v.totalPaddingLeft + minOf(l.getPrimaryHorizontal(0), l.getPrimaryHorizontal(v.text.length))
+            val drawn = v.left + v.totalPaddingLeft + l.getLineLeft(0)
             v.translationX = x - drawn
         }
 
@@ -852,8 +861,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 b.pieces.forEachIndexed { k, p ->
                     val run = b.runs.getOrNull(k) ?: return@forEachIndexed
                     val r = ctx.dp * 4f
-                    val left = if (run[2] == 1) r else 0f
-                    val right = if (run[3] == 1) r else 0f
+                    val rtl = pageRtl(this)
+                    val left = if (rtl) (if (run[3] == 1) r else 0f) else (if (run[2] == 1) r else 0f)
+                    val right = if (rtl) (if (run[2] == 1) r else 0f) else (if (run[3] == 1) r else 0f)
                     p.background = GradientDrawable().apply {
                         cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
                         setColor(colorOf(b.event.calendarId))
@@ -938,18 +948,19 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val top = y.roundToInt() - wy
                 v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
             }
+            val rtl = pageRtl(this)
+            fun cellX(c: Int) = if (rtl) width - cellLeft(c, cell) - cw else cellLeft(c, cell)
             names.forEachIndexed { c, v ->
                 // The 10 px names on their 10.91 px line (14.29 wide) under 2 px of padding, the baseline where GeckoView
                 // snaps it, and centered in the day at its exact x: HA's narrow names' baselines sit 16.2 device px under
                 // the box's border (device run 2026-12-02).
-                val left = cellLeft(c, cell).roundToInt()
+                val left = cellX(c).roundToInt()
                 val y = moreLinkTop(v, shift + inset + 2f * dp, (if (narrow) NARROW_HEADER_LINE else HEADER_LINE) * dp)
                 v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
-                textAt(v, cellLeft(c, cell) + (cw - textWidth(v)) / 2f)
+                textAt(v, cellX(c) + (cw - textWidth(v)) / 2f)
             }
             val bodyTop = shift + inset + headerCss * dp - scrollCss * dp
             fun rowY(row: Int) = bodyTop + rowTops[row] * dp
-            fun cellX(c: Int) = cellLeft(c, cell)
             for (i in numbers.indices) {
                 val c = i % cols
                 val row = i / cols
@@ -978,7 +989,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val m = if (narrow) 1f else 2f
             for (bar in bars) {
                 bar.runs.forEachIndexed { k, run ->
-                    val x = cellX(run[0]) + (if (run[2] == 1) m else 0f) * dp
+                    val x = if (rtl) cellX(run[1]) + (if (run[3] == 1) m else 0f) * dp else cellX(run[0]) + (if (run[2] == 1) m else 0f) * dp
                     put(bar.pieces[k], x, rowY(bar.row) + (rowDayTops[bar.row] + bar.level * (barCss + 1f)) * dp)
                 }
             }
@@ -1004,7 +1015,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val border = kotlin.math.max(1f, kotlin.math.floor(dp))
                 // From its start: [textAt] puts the text at its exact x (centered in the day when narrow).
                 link.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                val x = if (narrow) cellX(i % cols) + 1f * dp else cellX(i % cols) + 3f * dp + border
+                val x = if (narrow) cellX(i % cols) + 1f * dp else if (rtl) cellX(i % cols) + cw - 3f * dp - border - link.measuredWidth else cellX(i % cols) + 3f * dp + border
                 val pad = if (desktop) 1f else 1f + NARROW_LINK_PAD
                 val lineTop = rowY(row) + (rowDayTops[row] + shownLevels[i] * (barCss + 1f) + pad) * dp + border
                 val left = x.roundToInt()
@@ -1050,8 +1061,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 canvas.drawRect(inset, y, width - inset, y + px, line)
             }
             canvas.restore()
+            val rtl = pageRtl(this)
             for (c in 1 until cols) {
-                val x = cellLeft(c, cell) - px
+                val x = if (rtl) width - cellLeft(c, cell) else cellLeft(c, cell) - px
                 canvas.drawRect(x, inset, x + px, height - inset, line)
             }
         }

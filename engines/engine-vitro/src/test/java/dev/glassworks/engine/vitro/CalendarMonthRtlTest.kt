@@ -1,0 +1,123 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.FullCalendarLocale
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * The calendar card's month view mirrors in a right-to-left HA language on a panel without `supportsRtl` (#3109):
+ * prev/next sit on the left with mirrored chevrons, the view toggles mirror, day columns run from the right (day 1 on
+ * the right of day 2 in the same week), and overflow links use FullCalendar's Hebrew text (`+N נוספים`). In English
+ * it stays left to right.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class CalendarMonthRtlTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    @After fun english() = HaLocale.set(FrontendLocale(), notify = false)
+
+    private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
+
+    private fun card(): CalendarCardView {
+        val store = EntityStore().apply {
+            putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
+        }
+        val events = JSONArray()
+            .put(JSONObject().put("summary", "A").put("start", "2026-11-17").put("end", "2026-11-18"))
+            .put(JSONObject().put("summary", "B").put("start", "2026-11-17").put("end", "2026-11-18"))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", events)); {} },
+            now = { 1794499680000L },
+        )
+        val raw = JSONObject("""{"type":"calendar","entities":["calendar.family"]}""")
+        return CalendarCardView(ctx, CardConfig("calendar", raw))
+    }
+
+    private fun show(view: View, widthPx: Int = 750, heightPx: Int = 556): View {
+        val host = FrameLayout(activity)
+        activity.setContentView(host)
+        host.addView(view, FrameLayout.LayoutParams(widthPx, heightPx))
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        assertEquals("a panel lays every view out left to right", View.LAYOUT_DIRECTION_LTR, view.layoutDirection)
+        return view
+    }
+
+    private fun x(v: View): Int = IntArray(2).also { v.getLocationInWindow(it) }[0]
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    @Test
+    fun hebrewMirrorsToolbarGridAndMoreLinkText() {
+        hebrew()
+        assertEquals("נוספים", FullCalendarLocale.of("he").moreLink)
+        val views = all(show(card()))
+        val prev = views.first { it.contentDescription == "Previous" }
+        val next = views.first { it.contentDescription == "Next" }
+        val prevIcon = all(prev).filterIsInstance<MdiIconView>().single()
+        val nextIcon = all(next).filterIsInstance<MdiIconView>().single()
+        assertEquals("Previous points right in Hebrew", "mdi:chevron-right", prevIcon.icon)
+        assertEquals("Next points left in Hebrew", "mdi:chevron-left", nextIcon.icon)
+        assertTrue("Previous sits right of Next in Hebrew (${x(prev)} vs ${x(next)})", x(prev) > x(next))
+
+        val day15 = views.filterIsInstance<TextView>().first { it.text.toString() == "15" }
+        val day21 = views.filterIsInstance<TextView>().first { it.text.toString() == "21" }
+        assertTrue("Sunday (15) sits right of Saturday (21) in Hebrew (${x(day15)} vs ${x(day21)})", x(day15) > x(day21))
+        val monthToggle = views.first { it.contentDescription?.toString()?.isNotEmpty() == true && (it.tag == "mdi:view-module") }
+        val listToggle = views.first { it.contentDescription?.toString()?.isNotEmpty() == true && (it.tag == "mdi:view-agenda") }
+        assertTrue("Month toggle sits right of List toggle in Hebrew (${x(monthToggle)} vs ${x(listToggle)})", x(monthToggle) > x(listToggle))
+    }
+
+    @Test
+    fun englishKeepsToolbarAndGridLeftToRight() {
+        assertEquals("more", FullCalendarLocale.of("en").moreLink)
+        val views = all(show(card()))
+        val prev = views.first { it.contentDescription == "Previous" }
+        val next = views.first { it.contentDescription == "Next" }
+        val prevIcon = all(prev).filterIsInstance<MdiIconView>().single()
+        val nextIcon = all(next).filterIsInstance<MdiIconView>().single()
+        assertEquals("mdi:chevron-left", prevIcon.icon)
+        assertEquals("mdi:chevron-right", nextIcon.icon)
+        assertTrue("Previous sits left of Next in English (${x(prev)} vs ${x(next)})", x(prev) < x(next))
+
+        val day15 = views.filterIsInstance<TextView>().first { it.text.toString() == "15" }
+        val day21 = views.filterIsInstance<TextView>().first { it.text.toString() == "21" }
+        assertTrue("Sunday (15) sits left of Saturday (21) in English (${x(day15)} vs ${x(day21)})", x(day15) < x(day21))
+    }
+}
