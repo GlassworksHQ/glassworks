@@ -257,9 +257,13 @@ class VitroRender(
     }
 
     /**
-     * What [vt]'s ancestors up to [clipTo] let show of it, in [root]'s px: a parent that clips its children cuts at its
-     * bounds, and one with clip bounds at those, whether it clips its children or not (Markdown's MdBox clips
-     * `overflow: hidden` that way, #2987). Null where none cuts.
+     * What [vt]'s ancestors up to [clipTo] let show of it, in [root]'s px, as Android draws it: a parent that clips its
+     * children cuts each child at the child's own bounds, from the text's view up to [clipTo] itself; a parent with
+     * padding that clips to it (`clipToPadding`, on by default) cuts them at its padded content box; and one with clip
+     * bounds cuts at those, whether it clips its children or not (Markdown's MdBox clips `overflow: hidden` that way,
+     * #2987). Null where none cuts. Each view is cut at its own bounds, not its parent's: a date card's flex column
+     * shrinks the date's box below its three lines, and read at the column's bounds the third line, which the box hides,
+     * counted as shown (#3025).
      */
     private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
         var clip: RectF? = null
@@ -267,10 +271,18 @@ class VitroRender(
             clip = clip?.apply { set(maxOf(left, l), maxOf(top, t), minOf(right, r), minOf(bottom, b)) } ?: RectF(l, t, r, b)
         }
         var child: View = vt.view
-        while (child !== clipTo) {
+        while (child !== root) {
             val p = child.parent as? android.view.ViewGroup ?: break
+            if (p.clipChildren) {
+                val (cx, cy) = ParityViews.offsetIn(root, child)
+                cut(cx, cy, cx + child.width, cy + child.height)
+            }
             val (px, py) = ParityViews.offsetIn(root, p)
-            if (p.clipChildren) cut(px, py, px + p.width, py + p.height)
+            // ViewGroup.dispatchDraw clips to the padded box at the view's own place, whatever it has scrolled.
+            if (p.clipToPadding && (p.paddingLeft or p.paddingTop or p.paddingRight or p.paddingBottom) != 0) {
+                cut(px + p.paddingLeft, py + p.paddingTop, px + p.width - p.paddingRight, py + p.height - p.paddingBottom)
+            }
+            if (child === clipTo) break
             p.clipBounds?.let { c -> cut(px + c.left, py + c.top, px + c.right, py + c.bottom) }
             child = p
         }
