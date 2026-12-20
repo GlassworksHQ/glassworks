@@ -237,7 +237,8 @@ export const slotTexts = (slot) => {
           const es = getComputedStyle(e);
           const holds = own;
           own = own && /^(inline|contents)$/.test(es.display);
-          if (es.overflowX === 'visible' && es.textOverflow !== 'ellipsis') {
+          // An element that overflows visibly clips nothing, whatever its `text-overflow` asks for (#3173).
+          if (es.overflowX === 'visible') {
             // A top-layer element that doesn't clip still ends the walk: nothing under it cuts what it holds.
             if (topLayer(e)) break;
             continue;
