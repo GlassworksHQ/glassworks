@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, Hebrew profile (right to left): entities rows with a secondary line (last triggered, brightness). HA puts both lines on the right and the toggles on the left (#3104)",
+ "title": "HA 2026.12, Hebrew profile (right to left): entities rows with a secondary line (last triggered, brightness, a Latin entity id). HA puts both lines on the right, the Latin one too, and the toggles on the left (#3111)",
  "frames": [
   "s1"
  ],
@@ -13,6 +13,10 @@
    {
     "entity": "light.desk_lamp",
     "secondary_info": "brightness"
+   },
+   {
+    "entity": "switch.coffee_maker",
+    "secondary_info": "entity-id"
    }
   ]
  },
@@ -49,6 +53,13 @@
      "supported_features": 0,
      "friendly_name": "מנורת שולחן"
     }
+   },
+   "switch.coffee_maker": {
+    "state": "off",
+    "last_changed": "-45m",
+    "attributes": {
+     "friendly_name": "מכונת קפה"
+    }
    }
   },
   "entities": [
@@ -56,6 +67,11 @@
     "ei": "automation.porch_at_dusk",
     "pl": "automation",
     "en": "מרפסת בערב"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "demo",
+    "en": "מכונת קפה"
    },
    {
     "ei": "light.desk_lamp",
