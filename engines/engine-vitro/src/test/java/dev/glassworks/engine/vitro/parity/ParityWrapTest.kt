@@ -718,6 +718,25 @@ class ParityWrapTest {
     }
 
     @Test
+    fun aMaxLinesTextItsOwnBoxHoldsShowsEveryLine() {
+        // #3186 review: a TextView of at most two lines, not ellipsized, keeps all three in its layout; made as tall as
+        // that layout, it draws the third. Its extended padding (the box's room below two lines) isn't clipped: TextView
+        // is scrolled to its end, as far as its text space, the box less its compound padding, lets it scroll.
+        val whole = wholeBreaks(SENSOR, 190)
+        val outer = FrameLayout(slot.context).apply { clipChildren = false }
+        val (tv, box) = threeLinesInATwoLineBox(outer)
+        box.layoutParams = FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 }
+        tv.maxLines = 2
+        val three = tv.layout.height
+        tv.layoutParams = FrameLayout.LayoutParams(190, three)
+        layout()
+        assertEquals("the setup: three lines laid out", 3, tv.layout.lineCount)
+        assertTrue("the setup: room below two lines", tv.extendedPaddingBottom > tv.compoundPaddingBottom)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))))
+    }
+
+    @Test
     fun aScaledTextIsCutWhereItsDrawn() {
         // #3172: the box is two lines tall and its parent clips it there; the text, scaled to half its height from its
         // top, draws its three lines in a line and a half of it, so all three show.
