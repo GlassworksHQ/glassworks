@@ -27,8 +27,8 @@ import java.util.TimeZone
 
 /**
  * Vitro's text, numbers, dates and times follow the signed-in HA user's profile the way HA frontend 2026.11 does
- * (claim 4d of the exp/vitro review). The expected strings are what Chromium's `Intl` writes for HA's own options, the
- * same tables `tools/vitro-parity/locale-data.mjs` captured.
+ * (claim 4d of the exp/vitro review). The expected strings follow HA's Intl options. The locale generator uses
+ * Chromium and, for Hebrew relative times, Node's newer CLDR patterns to match GeckoView (#3115).
  */
 class HaLocaleTest {
     private val utc = TimeZone.getTimeZone("UTC")
@@ -283,6 +283,18 @@ class HaLocaleTest {
         assertEquals("jetzt", HaFormat.relativeTime(now, now, locale("de")))
         assertEquals("avant-hier", HaFormat.relativeTime(now - 2 * 86_400_000L, now, locale("fr")))
         assertEquals("5 Minuten", HaFormat.relativeTime(now - 300_000L, now, locale("de"), includeTense = false))
+    }
+
+    @Test
+    fun hebrewRelativeTimesUseTheSameCldrPatternsAcrossUnits() {
+        val minute = 60_000L
+        val hour = 60 * minute
+        fun relative(offset: Long) = HaFormat.relativeTime(evening + offset, evening, locale("he"))
+        assertEquals("לפני שעה (1)", relative(-hour))
+        assertEquals("לפני שעתיים (2)", relative(-2 * hour))
+        assertEquals("לפני 2 דקות", relative(-2 * minute))
+        // January 5 to March 5, 2023.
+        assertEquals("בעוד חודשיים (2)", relative(59 * 24 * hour))
     }
 
     @Test
