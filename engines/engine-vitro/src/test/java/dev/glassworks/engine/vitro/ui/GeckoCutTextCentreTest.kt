@@ -12,8 +12,13 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.text.MeasuredText
+import android.text.BoringLayout
 import android.text.Layout
+import android.text.SpannableString
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -21,6 +26,8 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineText
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
+import dev.glassworks.engine.vitro.cards.MdStyle
 import dev.glassworks.engine.vitro.cards.MushroomInputNumberLayout
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -220,21 +227,75 @@ class GeckoCutTextCentreTest {
             assertTrue("precondition: first offset is nonzero ($firstOffset)", kotlin.math.abs(firstOffset) > 0.05f)
             val spacing = line.paint.letterSpacing * line.textSize
 
-            // Swap text at the same height without a layout pass; find one with a distinct centre offset.
-            val nextText = listOf("Off", "Idle", "Paused", "On", "Standby", "Open", "Closed", "Heat", "Cool")
-                .firstOrNull { candidate ->
-                    line.text = candidate
-                    val l = line.layout ?: return@firstOrNull false
-                    val adv = GeckoTextCut.advances(candidate, line.paint, au).sum().toFloat() / au
-                    val want = (boxW - adv) / 2f - GeckoTextCentre.androidCentredLeft(l, boxW, line.paint)
-                    kotlin.math.abs(want - firstOffset) > 0.1f
-                }
-            assertTrue("found a replacement text with a distinct centre offset at same height", nextText != null)
-            val adv = GeckoTextCut.advances(nextText!!, line.paint, au).sum().toFloat() / au
+            // Pinned "Off" (21px, letterSpacing=0.4/12): BoringLayout.getLineMax is 32.0 (ceil), while
+            // Layout.getLineExtent is 31.146875 (floor 31, odd) — fails by 1 px if BoringLayout's mMax is used.
+            line.text = "Off"
+            val adv = GeckoTextCut.advances("Off", line.paint, au).sum().toFloat() / au
             val geckoLeft = (boxW - adv) / 2f
             val firstGlyph = drawnPen(line) + spacing / 2f
-            assertEquals("drawn pen recomputes centre after text swap without layout ($nextText)", geckoLeft, firstGlyph, 0.01f)
+            assertTrue("precondition: layout is BoringLayout", line.layout is BoringLayout)
+            assertEquals("drawn pen recomputes centre after text swap without layout (Off)", geckoLeft, firstGlyph, 0.01f)
             assertNotEquals("textOriginPx updated during draw", firstOffset, line.textOriginPx)
+        }
+    }
+
+    @Test fun boringLayoutWithStyleSpanUsesUnroundedExtent() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val ctx = activity.get()
+            val au = GeckoTextCut.appUnitsPerDevPx(ctx.resources.displayMetrics.density)
+            val boxW = 436
+            val spanned = SpannableString("Off").apply {
+                setSpan(StyleSpan(Typeface.NORMAL), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            val line = GeckoCutText(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(boxW, 40)
+                centreExactly = true
+                gravity = Gravity.CENTER
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+                setHorizontallyScrolling(false)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 21f)
+                cssTypeface = VitroFonts.typeface(ctx, 400, 21f)
+                text = spanned
+                setCssLetterSpacing(0.4f / 12f)
+            }
+            line.measure(MeasureSpec.makeMeasureSpec(boxW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(40, MeasureSpec.EXACTLY))
+            line.layout(0, 0, boxW, 40)
+            val adv = GeckoTextCut.advances("Off", line.paint, au).sum().toFloat() / au
+            val spacing = line.paint.letterSpacing * line.textSize
+            val geckoLeft = (boxW - adv) / 2f
+            val firstGlyph = drawnPen(line) + spacing / 2f
+            assertEquals("Spanned BoringLayout matches exact Gecko center", geckoLeft, firstGlyph, 0.01f)
+        }
+    }
+
+    @Test fun cssLineSpannableRecomputesCentreWhenSwappedWithoutLayout() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val ctx = activity.get()
+            val dp = ctx.resources.displayMetrics.density
+            val au = GeckoTextCut.appUnitsPerDevPx(dp)
+            val boxW = 436
+            val style = MdStyle().apply {
+                fontSize = 14f; fontWeight = 400; lineHeight = 20f; letterSpacing = 0.4f
+            }
+            val line = MarkdownRenderer.cssLine(ctx, dp, SpannableStringBuilder("Playing"), style) as CssLineText
+            line.apply {
+                layoutParams = ViewGroup.LayoutParams(boxW, 40)
+                centreExactly = true
+                gravity = Gravity.CENTER
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+            }
+            line.measure(MeasureSpec.makeMeasureSpec(boxW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(40, MeasureSpec.EXACTLY))
+            line.layout(0, 0, boxW, 40)
+            val firstOffset = line.textOriginPx
+            line.text = SpannableStringBuilder("Off")
+            val adv = GeckoTextCut.advances("Off", line.paint, au).sum().toFloat() / au
+            val spacing = line.paint.letterSpacing * line.textSize
+            val geckoLeft = (boxW - adv) / 2f
+            val firstGlyph = drawnPen(line) + spacing / 2f
+            assertEquals("cssLine Spannable draws at exact center after swap without layout", geckoLeft, firstGlyph, 0.01f)
+            assertNotEquals("cssLine textOriginPx updated during draw", firstOffset, line.textOriginPx)
         }
     }
 
@@ -243,20 +304,23 @@ class GeckoCutTextCentreTest {
             val ctx = activity.get()
             val au = GeckoTextCut.appUnitsPerDevPx(ctx.resources.displayMetrics.density)
             val wrap = GeckoWrapText(ctx).apply {
-                layoutParams = ViewGroup.LayoutParams(436, 80)
+                layoutParams = ViewGroup.LayoutParams(435, 80)
                 gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
                 nowrap = true
                 centerLines = true
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, 36f)
-                cssTypeface = VitroFonts.typeface(ctx, 400, 36f)
-                text = "Today"
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 21f)
+                cssTypeface = VitroFonts.typeface(ctx, 400, 21f)
+                text = "Playing"
+                setCssLetterSpacing(0.4f / 12f)
             }
-            wrap.measure(MeasureSpec.makeMeasureSpec(436, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(80, MeasureSpec.EXACTLY))
-            wrap.layout(0, 0, 436, 80)
-            assertTrue("precondition: GeckoWrapText textOriginPx is nonzero (${wrap.textOriginPx})", kotlin.math.abs(wrap.textOriginPx) > 0.05f)
+            wrap.measure(MeasureSpec.makeMeasureSpec(435, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(80, MeasureSpec.EXACTLY))
+            wrap.layout(0, 0, 435, 80)
+            assertTrue("precondition: odd-width GeckoWrapText textOriginPx is nonzero (${wrap.textOriginPx})", kotlin.math.abs(wrap.textOriginPx) > 0.05f)
             val advance = GeckoTextCut.advances(wrap.layout.text, wrap.paint, au).sum().toFloat() / au
-            val geckoLeft = (436 - advance) / 2f
-            assertEquals("GeckoWrapText recorded drawn pen matches exact center", geckoLeft, drawnPen(wrap), 0.01f)
+            val spacing = wrap.paint.letterSpacing * wrap.textSize
+            val geckoLeft = (435 - advance) / 2f
+            val firstGlyph = drawnPen(wrap) + spacing / 2f
+            assertEquals("GeckoWrapText recorded drawn pen matches exact center (odd box)", geckoLeft, firstGlyph, 0.01f)
 
             wrap.nowrap = false
             wrap.preLine = true
@@ -344,11 +408,6 @@ class GeckoCutTextCentreTest {
             val otherScale = cache.offset(wrapped, line.text, 435, line.paint, 1.5f)
             assertNotEquals("cache invalidates on textScaleX change", reset, otherScale)
             line.paint.textScaleX = origScaleX
-            // Fake-bold flags stay in the cache key for fonts that widen glyphs, even when Roboto at 21px doesn't.
-            val origFlags = line.paint.flags
-            line.paint.flags = origFlags or Paint.FAKE_BOLD_TEXT_FLAG
-            cache.offset(wrapped, line.text, 435, line.paint, 1.5f)
-            line.paint.flags = origFlags
             line.paint.typeface = Typeface.create(VitroFonts.typeface(ctx, 700, 21f), Typeface.BOLD)
             val otherFace = cache.offset(wrapped, line.text, 435, line.paint, 1.5f)
             assertNotEquals("cache invalidates on typeface change", reset, otherFace)
@@ -364,6 +423,46 @@ class GeckoCutTextCentreTest {
             line.paint.fontFeatureSettings = "tnum"
             val tnum = digitCache.offset(line.layout, line.text, 435, line.paint, 1.5f)
             assertNotEquals("cache invalidates on fontFeatureSettings change", pnum, tnum)
+        }
+    }
+
+    @android.annotation.SuppressLint("NewApi")
+    @Config(sdk = [35])
+    @Test fun sdk35UseBoundsForWidthKeepsBoringLayoutLineMax() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val ctx = activity.get()
+            val au = GeckoTextCut.appUnitsPerDevPx(ctx.resources.displayMetrics.density)
+            val boxW = 436
+            val line = GeckoCutText(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(boxW, 40)
+                centreExactly = true
+                gravity = Gravity.CENTER
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+                setHorizontallyScrolling(false)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 21f)
+                cssTypeface = VitroFonts.typeface(ctx, 400, 21f, italic = true)
+                setCssLetterSpacing(0.4f / 12f)
+                useBoundsForWidth = true
+            }
+            val chosen = listOf("Off", "Play", "Heat", "Cool", "Warm", "Open", "Away", "Home", "Auto", "Fan")
+                .firstOrNull { sample ->
+                    line.text = sample
+                    line.measure(MeasureSpec.makeMeasureSpec(boxW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(40, MeasureSpec.EXACTLY))
+                    line.layout(0, 0, boxW, 40)
+                    val l = line.layout
+                    if (l !is BoringLayout || !l.useBoundsForWidth) return@firstOrNull false
+                    val boundsExtent = l.getLineMax(0)
+                    val advExtent = android.text.StaticLayout.Builder.obtain(sample, 0, sample.length, line.paint, boxW)
+                        .setMaxLines(1).setIncludePad(false).setUseBoundsForWidth(false).build().getLineMax(0)
+                    (boundsExtent.toInt() and 1.inv()) != (advExtent.toInt() and 1.inv())
+                }
+            assertTrue("found an italic word where SDK 35 bounds and advance cross an even boundary", chosen != null)
+            val adv = GeckoTextCut.advances(chosen!!, line.paint, au).sum().toFloat() / au
+            val spacing = line.paint.letterSpacing * line.textSize
+            val geckoLeft = (boxW - adv) / 2f
+            val firstGlyph = drawnPen(line) + spacing / 2f
+            assertEquals("SDK 35 useBoundsForWidth draws at exact Gecko center ($chosen)", geckoLeft, firstGlyph, 0.01f)
         }
     }
 }

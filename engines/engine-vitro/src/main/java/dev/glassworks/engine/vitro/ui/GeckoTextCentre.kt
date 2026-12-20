@@ -4,12 +4,13 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.annotation.TargetApi
 import android.graphics.Typeface
+import android.os.Build
 import android.text.BoringLayout
 import android.text.Layout
-import android.text.Spanned
+import android.text.StaticLayout
 import android.text.TextPaint
-import android.text.style.MetricAffectingSpan
 import android.view.Gravity
 
 /**
@@ -76,19 +77,39 @@ internal class GeckoTextCentre {
         fun isHorizontallyCentred(gravity: Int, layoutDirection: Int): Boolean =
             (Gravity.getAbsoluteGravity(gravity, layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL
 
+        private object Api35 {
+            @TargetApi(35)
+            fun useBoundsForWidth(line: Layout): Boolean = line.useBoundsForWidth
+            @TargetApi(35)
+            fun disableBoundsForWidth(builder: StaticLayout.Builder) { builder.setUseBoundsForWidth(false) }
+        }
+
+        private fun useBoundsForWidth(line: Layout): Boolean =
+            Build.VERSION.SDK_INT >= 35 && Api35.useBoundsForWidth(line)
+
         /** Where Android starts drawing a single horizontally centered line inside a [box]-px content area. */
         fun androidCentredLeft(line: Layout, box: Int, paint: TextPaint): Float {
             val spacing = paint.letterSpacing * paint.textSize
             val rtl = line.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
-            // BoringLayout.getLineMax returns its ceil-rounded mMax (and Paint.measureText rounds up too), whereas
-            // Layout.drawText truncates the unrounded float extent from TextLine.metrics / getRunAdvance.
-            val text = line.text
+            // On API <= 34 (or when useBoundsForWidth is off on API 35+), BoringLayout.getLineMax returns its
+            // ceil-rounded mMax, whereas Layout.drawText truncates the unrounded float extent from TextLine.metrics.
+            // StaticLayout inherits Layout.getLineMax -> getLineExtent, so it handles spans and TextLine's edge flags
+            // identically to Layout.drawText. When useBoundsForWidth is on (SDK 35+ default), BoringLayout.getLineMax
+            // already calls super.getLineMax(0) and matches draw.
             val extent = if (line is BoringLayout && line.getEllipsisCount(0) == 0 && !line.getLineContainsTab(0) &&
-                (text !is Spanned || text.getSpans(0, text.length, MetricAffectingSpan::class.java).isEmpty())
+                !useBoundsForWidth(line)
             ) {
+                val text = line.text
                 val start = line.getLineStart(0)
                 val end = line.getLineVisibleEnd(0)
-                paint.getRunAdvance(text, start, end, start, end, false, end)
+                if (end <= start) 0f else {
+                    val w = maxOf(line.width, line.getLineMax(0).toInt() + 1, 1)
+                    val builder = StaticLayout.Builder.obtain(text, start, end, paint, w)
+                        .setMaxLines(1)
+                        .setIncludePad(false)
+                    if (Build.VERSION.SDK_INT >= 35) Api35.disableBoundsForWidth(builder)
+                    builder.build().getLineMax(0)
+                }
             } else {
                 line.getLineMax(0)
             }
