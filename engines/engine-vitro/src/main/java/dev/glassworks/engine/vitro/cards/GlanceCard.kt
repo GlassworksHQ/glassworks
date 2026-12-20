@@ -496,7 +496,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         val box = exactBox ?: (width - compoundPaddingLeft - compoundPaddingRight).toFloat()
         // Android's own cut ([NativeCut]) at that box: which characters stay may be a character or two off Gecko's.
         val keep = if (text.isEmpty() || box <= 0f) GeckoTextCut.WHOLE else keepAt(box)
-        val on = text.isNotEmpty() && (box <= 0f || layoutDirection != LAYOUT_DIRECTION_RTL && keep == GeckoTextCut.CLIP)
+        val on = text.isNotEmpty() && (box <= 0f || !pageRtl(this) && keep == GeckoTextCut.CLIP)
         val over = text.isNotEmpty() && box > 0f && keep != GeckoTextCut.WHOLE
         if (over != overflows) {
             overflows = over

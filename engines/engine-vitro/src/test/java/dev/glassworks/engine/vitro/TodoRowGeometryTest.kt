@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.TodoItemRow
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import org.json.JSONObject
@@ -282,6 +283,49 @@ class TodoRowGeometryTest {
                 val solid = (strike - 4..strike + 4).filter { y -> (103..174).all { x -> image.getPixel(x, y) == ink } }
                 assertEquals(listOf(strike), solid)
             }
+        }
+    }
+
+    private fun hebrewSummary(item: TodoItem, check: (TodoItemRow) -> Unit) {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            val list = card(true)
+            list.setItemsForTest(listOf(item))
+            relayout(list, 225)
+            check(descendants(list).filterIsInstance<TodoItemRow>().single())
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test fun theStrikeCoversTheVisiblePartOfAClippedHebrewSummary() {
+        hebrewSummary(TodoItem("a", "לנקות את מסנן המייבש", true)) { row ->
+            val summary = row.summary
+            // Manual layout skips the pre-draw pass where TextView scrolls to the start of the RTL line.
+            summary.onPreDraw()
+            assertTrue("the line scrolls to its right end", summary.scrollX != 0)
+            val image = bitmap(row)
+            val y = summary.top + summary.baseline - 5
+            val ink = summary.currentTextColor
+            assertTrue("strike through the visible text", (summary.left + 1 until summary.right - 1).all { image.getPixel(it, y) == ink })
+        }
+    }
+
+    @Test fun theEmptyParagraphLeavesRoomAboveTheCompletedList() {
+        val list = card(true)
+        list.setItemsForTest(listOf(TodoItem("a", "Done", true)))
+        relayout(list)
+        val row = descendants(list).filterIsInstance<TodoItemRow>().single()
+        // The empty paragraph (82.4), divider with margins (21) and completed header (45.64).
+        assertEquals(149.04f * 1.5f, top(row).toFloat(), 2f)
+    }
+
+    @Test fun aHebrewSummaryKeepsEveryWordThatFitsOnTheFirstLine() {
+        hebrewSummary(TodoItem("a", "לנקות את מסנן המייבש", true, due = "2030-01-15")) { row ->
+            val layout = row.summary.layout
+            val lines = (0 until layout.lineCount).map { layout.text.subSequence(layout.getLineStart(it), layout.getLineEnd(it)).toString().trim().trim('\u200f') }
+            assertEquals(listOf("לנקות את", "מסנן", "המייבש"), lines)
         }
     }
 

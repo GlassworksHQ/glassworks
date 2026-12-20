@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View.MeasureSpec
+import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -81,6 +82,29 @@ class ThermostatBigNumberBaselineTest {
         val rec = Recorder(Bitmap.createBitmap(c.measuredWidth, c.measuredHeight, Bitmap.Config.ARGB_8888))
         c.draw(rec)
         return rec.texts.toMap()
+    }
+
+    /** In More Info the current readings and margin put the dial 127.2 px down at 1.5x.
+     * GeckoView's °C box starts 466.6 px into the dialog, the whole part at 455.9 px
+     * (run 50546292334, b158). Adding Roboto's ascents of 27 and 80 px then snapping
+     * puts the unit 42 px over the whole part. Rounding the dial top first gives 43.
+     */
+    @Test fun theDialogUnitKeepsTheFractionUnderTheCurrentReading() {
+        val state = EntityState("climate.living_room", "cool", mapOf(
+            "hvac_modes" to listOf("off", "cool"), "hvac_action" to "cooling", "supported_features" to 1,
+            "min_temp" to 16, "max_temp" to 30, "temperature" to 24, "current_temperature" to 26, "target_temp_step" to 0.5,
+        ))
+        store.putLocal(state)
+        val view = MoreInfoClimateView(ctx(), state.entityId)
+        view.bind(state)
+        view.measure(MeasureSpec.makeMeasureSpec(798, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val rec = Recorder(Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888))
+        view.draw(rec)
+        val drawn = rec.texts.toMap()
+        val whole = drawn.getValue("24").roundToInt()
+        assertEquals("unit above whole part", 42, whole - drawn.getValue("°C").roundToInt())
+        assertEquals("decimal below whole part", 1, drawn.getValue(".0").roundToInt() - whole)
     }
 
     @Test fun theBigNumbersWholePartAndDecimalsSitOnGeckoViewsBaselines() {

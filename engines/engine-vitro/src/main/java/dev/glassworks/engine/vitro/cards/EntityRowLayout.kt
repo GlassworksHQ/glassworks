@@ -14,6 +14,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -22,6 +24,14 @@ import dev.glassworks.engine.vitro.ui.needsElegantFace
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import kotlin.math.roundToInt
+
+/** Keep the end padding for a bare clip only if no cluster fits at the visual start. */
+private fun TextView.clipsBare(width: Int): Boolean {
+    if (!rtlByHand(this)) return EntityRowView.squeezes(text, paint, width, pageRtl(this))
+    if (width <= 0 || text.isEmpty()) return text.isNotEmpty()
+    if (NativeCut.keep(text, paint, width.toFloat()) == GeckoTextCut.WHOLE) return false
+    return RowTextCut.prefix(text, paint, width, resources.displayMetrics.density, rtl = true) == null
+}
 
 /**
  * `hui-generic-entity-row`'s `.info` with a `.secondary` line, as HA's page lays it out: a 44.78 px box with the name's
@@ -40,20 +50,18 @@ internal class TwoLineLabels(
     init {
         addView(first)
         addView(second)
-        // `.secondary` takes the page's direction: in a right-to-left page a Latin or numeric line ("65 %") starts on the
-        // right too. The name is a card line that takes it itself ([GeckoCutText.pageParagraph]).
-        if (rtlByHand(this)) second.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
     }
 
     private val line: Float get() = 16f * ctx.theme.fontScale
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val content = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(0)
+        // The same row can survive a profile language change.
+        second.gravity = (if (pageRtl(this)) Gravity.RIGHT else Gravity.START) or Gravity.CENTER_VERTICAL
         val shown = content + endPad
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         for ((v, box) in listOf(first to shown, second to content)) {
-            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
+            val squeezed = v.clipsBare(content)
             if (v is GeckoCutText) {
                 if (squeezed) {
                     v.clip = true
@@ -323,7 +331,7 @@ internal class EntityRowLayout(
     private fun squeezeName() {
         val n = name ?: return
         val boxWidth = n.width
-        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
+        val squeezed = n.clipsBare(boxWidth)
         if (n is GeckoCutText) {
             if (squeezed) {
                 n.clip = true

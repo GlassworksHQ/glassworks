@@ -38,9 +38,8 @@ import kotlin.math.min
  * In a left-to-right page its paragraph is left to right, as HA's text is (the page's `direction`), never its first
  * strong letter's, Android's default: a Hebrew name in a box wider than it starts at the box's left edge and a cut one
  * ends in a "…" at the right, as GeckoView draws them (#2828). The text then shows behind a left-to-right mark
- * ([Directed]), which [getText] doesn't answer. In a right-to-left page (HA's language) the paragraph stays Android's:
- * HA sets `direction: ltr` on some values there (an entities row's state, a sensor card's value), so the page's
- * direction isn't every text's.
+ * ([Directed]), which [getText] doesn't answer. On a right-to-left page, [pageParagraph] labels keep the clusters
+ * at the right edge. HA gives some values their own direction, such as the left-to-right state in an entities row.
  */
 open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /** Opt in at construction for short lists such as More Info menus. Only overflowing labels pay for app-unit advances. */
@@ -196,6 +195,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         super.onRtlPropertiesChanged(layoutDirection)
         direct()
     }
+
+    // Native RTL alignment does not change Android's logical END ellipsis.
+    private val cutFromRight: Boolean get() = rtlEllipsis || (pageParagraph && pageRtl(this))
 
     /** A dashboard card's line (a tile's name, a row's name, a header): it takes HA's `direction: rtl` too ([wantedMark], #3065). */
     internal var pageParagraph = false
@@ -374,16 +376,15 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val l = layout
         if (box == null || !oneLine() || l == null || l.lineCount == 0 ||
-            (!rtlEllipsis && l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT)) {
+            (!cutFromRight && l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT)) {
             remember(widthMeasureSpec, -1)
             return
         }
         val android = androidKeep()
         val shown = transformationMethod?.getTransformation(text, this) ?: text
-        // A left-to-right line with right-to-left text that Android cuts keeps other characters than Gecko (#3045). A
-        // right-to-left page keeps its logical cut (#3027 tracks those pages).
-        val visualCut = !rtlEllipsis && android != GeckoTextCut.WHOLE && GeckoTextCut.hasRtl(shown) && !pageRtl(this)
-        if ((!rtlEllipsis || android == GeckoTextCut.WHOLE) && !visualCut &&
+        // Android cuts in logical order. Gecko removes clusters at the paragraph's visual end (#3045, #3111).
+        val visualCut = android != GeckoTextCut.WHOLE && (cutFromRight || (GeckoTextCut.hasRtl(shown) && !pageRtl(this)))
+        if (!visualCut &&
             keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) {
             remember(widthMeasureSpec, -1)
             return
@@ -560,7 +561,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * cut it again, a character at a time.
      */
     private fun measureCut(box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int): Int {
-        apply(box)
+        apply(box, limit)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return -1
         val inner = (transformationMethod as? Cut)?.inner
@@ -597,8 +598,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      */
     private fun fitsAgain(box: Float?): Boolean {
         val cut = transformationMethod as? Cut ?: return false
-        // A right-to-left menu's cut is measured without its mark ([needsRtlMark], #2292); any other text's counts it.
-        val whole = (if (rtlEllipsis) own(cut.inner) else cut.inner)?.getTransformation(text, this) ?: text
+        // A right-to-left cut is measured without its mark ([needsRtlMark], #2292); any other text's counts it.
+        val whole = (if (cutFromRight) own(cut.inner) else cut.inner)?.getTransformation(text, this) ?: text
         if (box != null) {
             val w = Layout.getDesiredWidth(whole, paint)
             // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
@@ -651,22 +652,28 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     }
 
     /** Shows the cut for a [box] px wide content box ([NativeCut]): [Cut] over the view's own transformation. */
-    private fun apply(box: Float?) {
+    private fun apply(box: Float?, limit: Int?) {
         val current = transformationMethod
         val inner = if (current is Cut) current.inner else current
-        val shown = (if (rtlEllipsis) own(inner) else inner)?.getTransformation(text, this) ?: text
+        val shown = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         var keep = when {
             box == null -> GeckoTextCut.WHOLE
             exactEllipsis -> GeckoTextCut.keep(shown, cutPaint(), box, resources.displayMetrics.density)
             else -> NativeCut.keep(shown, cutPaint(), box)
         }
-        if (afterInline && box != null && keep == GeckoTextCut.CLIP) keep = inlineKeep(shown, box)
+        if (!cutFromRight && afterInline && box != null && keep == GeckoTextCut.CLIP) keep = inlineKeep(shown, box)
         // In RTL the first logical letter can be wider or narrower than the
         // rightmost glyph. Only the full-line fit is independent of that order.
-        val rtl = if (rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE) {
+        val rtl = if (cutFromRight && box != null && keep != GeckoTextCut.WHOLE) {
             val prefix = GeckoTextCut.rtlPrefix(shown, cutPaint(), box, resources.displayMetrics.density)
-            keep = if (prefix.isEmpty()) GeckoTextCut.CLIP else 0
-            prefix
+            if (prefix.isEmpty() && afterInline) {
+                // An icon already supplies visible content. Keep its following spaces and marker if they fit.
+                keep = inlineKeep(shown, box)
+                shown.take(keep.coerceAtLeast(0)).toString()
+            } else {
+                keep = if (prefix.isEmpty()) GeckoTextCut.CLIP else 0
+                prefix
+            }
         } else null
         if (rtlEllipsis) gravity = Gravity.CENTER_VERTICAL or (if (rtl == null) Gravity.LEFT else Gravity.RIGHT)
         // A left-to-right line with right-to-left text (#3045): Gecko's ellipsis hides what is at the line's right
@@ -684,7 +691,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             transformationMethod = Cut(inner, keep, rtl, ltr, keepA, keepD)
         }
         if (ellipsize != null) ellipsize = null
-        setHorizontallyScrolling(true)
+        // Keep a fitting RTL cut at its real right edge. Android otherwise lays it out at 2^20 px,
+        // losing precision in the glyph positions. Android wraps at the view's integer width, even
+        // when the marker fits the wider fractional CSS box. Keep such cuts on an unbounded line.
+        val fits = !rtl.isNullOrEmpty() && !rtlEllipsis && limit != null &&
+            Layout.getDesiredWidth(transformationMethod?.getTransformation(text, this) ?: text, paint) <=
+                limit - compoundPaddingLeft - compoundPaddingRight
+        setHorizontallyScrolling(!fits)
     }
 
     /**
@@ -721,12 +734,12 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
             // No visual cluster fits with a marker. Clip the original line on
             // the left, even when an English word starts the RTL paragraph.
-            if (keep == GeckoTextCut.CLIP && rtl != null) return SpannableStringBuilder("\u200f").append(t)
+            if (keep == GeckoTextCut.CLIP && rtl != null && !t.startsWith('\u200f')) return SpannableStringBuilder("\u200f").append(t)
             if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
             // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
             // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
             val prefix = when {
-                rtl != null -> SpannableStringBuilder("\u200f$rtl")
+                rtl != null -> SpannableStringBuilder("\u200f$rtl").also { wholeSpans(t, it) }
                 ltr != null -> SpannableStringBuilder("\u200e$ltr").also { wholeSpans(t, it) }
                 else -> SpannableStringBuilder(t, 0, keep)
             }

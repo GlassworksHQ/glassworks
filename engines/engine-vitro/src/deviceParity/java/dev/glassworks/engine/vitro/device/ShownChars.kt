@@ -6,8 +6,10 @@ package dev.glassworks.engine.vitro.device
 
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Build
 import android.text.Layout
 import dev.glassworks.engine.vitro.ui.ExactTextClip
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
@@ -29,8 +31,7 @@ internal object ShownChars {
     /**
      * Where the char at [offset] of [layout]'s [line] starts and ends on screen, left to right: where [exact] says the
      * view draws it ([viewLeft] + its x; its visual span first, ExactTextClip.drawnSpan), else where the layout places
-     * it from [originX]. The char is [count] UTF-16 units ([units]): a surrogate pair is measured as one, so neither half
-     * is read alone at a caret, at a wrapped line's end included (#3124 review).
+     * it from [originX]. Measure all [count] UTF-16 units of the grapheme together, including at a wrapped line end.
      *
      * On a [bidi] line (a right-to-left paragraph, or right-to-left letters in it) a char's edges aren't the carets of
      * its offset and the next: a right-to-left char's next caret is its left edge, the line's last char is its leftmost
@@ -45,8 +46,14 @@ internal object ShownChars {
     ): Pair<Float, Float> {
         val next = offset + count
         exact?.drawnSpan(offset)?.let { (l, r) ->
-            val (l2, r2) = if (count > 1) exact.drawnSpan(next - 1) ?: (l to r) else (l to r)
-            return viewLeft + min(l, l2) to viewLeft + max(r, r2)
+            var left = l
+            var right = r
+            for (i in offset + 1 until next) {
+                val span = exact.drawnSpan(i) ?: continue
+                left = min(left, span.first)
+                right = max(right, span.second)
+            }
+            return viewLeft + left to viewLeft + right
         }
         val end = layout.getLineEnd(line)
         val gx0 = exact?.drawnX(offset)
@@ -74,13 +81,17 @@ internal object ShownChars {
         return min(x0, x1) to max(x0, x1)
     }
 
-    /**
-     * How many of [text]'s UTF-16 units from [offset] (before [end]) are one char: two for a surrogate pair, a char past
-     * U+FFFF (an emoji), which is drawn whole and so is read whole, shown or not as one. Read unit by unit, an emoji on
-     * the edge could show its high half alone, where the web probe reads the pair whole or not at all (#3113).
-     */
-    fun units(text: CharSequence, offset: Int, end: Int): Int =
-        if (offset + 1 < end && Character.isHighSurrogate(text[offset]) && Character.isLowSurrogate(text[offset + 1])) 2 else 1
+    /** One iterator per run. A clip keeps or drops the entire flag, joined emoji or accented letter (#3135). */
+    class Graphemes(text: CharSequence) {
+        private val following: (Int) -> Int = if (Build.VERSION.SDK_INT >= 24) {
+            android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+        } else {
+            java.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+        }
+
+        /** Never read through an ellipsis or into the next line. */
+        fun units(offset: Int, end: Int): Int = min(following(offset), end) - offset
+    }
 
     /** Whether [line] of [layout] is laid out right to left, or holds a right-to-left char ([span]). */
     fun bidi(layout: Layout, line: Int): Boolean {
