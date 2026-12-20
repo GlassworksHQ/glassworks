@@ -733,8 +733,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
             // No visual cluster fits with a marker. Clip the original line on
-            // the left, even when an English word starts the RTL paragraph.
-            if (keep == GeckoTextCut.CLIP && rtl != null && !t.startsWith('\u200f')) return SpannableStringBuilder("\u200f").append(t)
+            // the left; add RLM only when the text isn't already RTL (letterSpacing widens a redundant U+200F).
+            if (keep == GeckoTextCut.CLIP && rtl != null && !t.startsWith('\u200f') &&
+                (view == null || directionMark(view, rtl = true, text = t) != null)) {
+                return SpannableStringBuilder("\u200f").append(t)
+            }
             if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
             // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
             // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
