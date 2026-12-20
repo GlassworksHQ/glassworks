@@ -16,6 +16,7 @@
   "assist.custom.modelUnknown": "Downloading the model · {done}",
   "assist.custom.none": "None added. Paste the address of a microWakeWord manifest (.json), the kind ESPHome's micro_wake_word takes. Then pick the word under Wake word.",
   "assist.custom.problem.address": "That isn't an http:// or https:// address.",
+  "assist.custom.problem.credentials": "That address has a user name, a password or a token in it. Use https:// for a token, and leave out the user name and password.",
   "assist.custom.problem.certificate": "The panel couldn't verify {host}'s certificate. Check the panel's date and time, or use an http:// address on your network.",
   "assist.custom.problem.checkFailed": "The download is empty or larger than 8 MB, so it can't be a wake word model.",
   "assist.custom.problem.cutoff": "The manifest's probability_cutoff must be above 0 and at most 1.",

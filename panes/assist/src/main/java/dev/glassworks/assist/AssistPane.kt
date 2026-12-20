@@ -193,6 +193,15 @@ class AssistPane(
     fun removeCustomWord() = customWords.remove()
 
     /**
+     * Whether the wake word [id] is the custom word's, added by URL, so it follows that word: not an official word, and not
+     * a legacy openWakeWord file of that name on the panel (`<id>.tflite` in the models directory), which is never replaced
+     * or removed here (#3217 review). The select offers only the words the panel has, so any other `custom_` id was the
+     * URL word's.
+     */
+    private fun followsCustomWord(id: String): Boolean = id.startsWith(CUSTOM_PREFIX) && WakeWords.MICRO.none { it.id == id } &&
+        !File(VoiceConfig.defaultModelsDir(ctx.context), "$id.tflite").isFile
+
+    /**
      * The download moved, or the word changed (any thread). A new word, or one gone, makes Home Assistant read the wake words
      * again, as [useWakeWord] does. The word in use that was replaced or removed follows: another model under the same id
      * loads at once; a new phrase takes over from the old; with none left the panel goes back to [WakeWords.DEFAULT], so
@@ -203,7 +212,7 @@ class AssistPane(
         if (!wordChanged) return
         val word = customWords.word
         val active = prefs.wakeWord
-        val custom = active.startsWith(CUSTOM_PREFIX) && WakeWords.MICRO.none { it.id == active }
+        val custom = followsCustomWord(active)
         when {
             custom && word == null -> useWakeWord(WakeWords.DEFAULT)
             custom && word != null && word.model.id != active -> useWakeWord(word.model.id)
@@ -303,6 +312,8 @@ class AssistPane(
     }
 
     @Synchronized override fun start() {
+        // A custom word's selection whose record is gone (the panel stopped between the two): back to the default (#3217).
+        if (followsCustomWord(prefs.wakeWord) && customWords.word?.model?.id != prefs.wakeWord) prefs.wakeWord = WakeWords.DEFAULT
         val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain, customWords = customWords)
         val engine = createInput(cfg, prefs.wakeWord) { id -> prefs.wakeWord = id }
         engine.onError = { msg -> dispatch(VoiceEvent.Error(msg, local = true)) }

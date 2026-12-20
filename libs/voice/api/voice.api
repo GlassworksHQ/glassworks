@@ -115,6 +115,7 @@ public final class dev/glassworks/voice/CustomWords$Companion {
 
 public final class dev/glassworks/voice/ManifestProblem : java/lang/Enum {
 	public static final field Address Ldev/glassworks/voice/ManifestProblem;
+	public static final field Credentials Ldev/glassworks/voice/ManifestProblem;
 	public static final field Cutoff Ldev/glassworks/voice/ManifestProblem;
 	public static final field NoModel Ldev/glassworks/voice/ManifestProblem;
 	public static final field NoPhrase Ldev/glassworks/voice/ManifestProblem;

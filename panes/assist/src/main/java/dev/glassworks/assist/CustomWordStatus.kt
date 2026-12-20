@@ -48,6 +48,7 @@ object CustomWordStatus {
         return when (val f = p.failure) {
             is CustomFailure.Manifest -> when (f.problem) {
                 ManifestProblem.Address -> assistText("assist.custom.problem.address")
+                ManifestProblem.Credentials -> assistText("assist.custom.problem.credentials")
                 ManifestProblem.NotJson -> assistText("assist.custom.problem.notJson")
                 ManifestProblem.WrongType -> assistText("assist.custom.problem.wrongType")
                 ManifestProblem.Unsupported -> assistText("assist.custom.problem.unsupported")

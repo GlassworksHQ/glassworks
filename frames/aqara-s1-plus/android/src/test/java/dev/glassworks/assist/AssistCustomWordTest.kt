@@ -267,6 +267,28 @@ class AssistCustomWordTest {
         assertEquals("custom_hallo_welt", prefs.wakeWord)
     }
 
+    @Test fun aLegacyFileOfACustomNameIsNeverReplaced() {
+        // An openWakeWord file named custom_… on the panel is another word: the URL word coming or going leaves it (#3217).
+        val legacy = File(VoiceConfig.defaultModelsDir(app), "custom_kitchen.tflite").apply { parentFile!!.mkdirs(); writeText("x") }
+        try {
+            prefs.wakeWord = "custom_kitchen"
+            pane.start()
+            installed()
+            pane.customWords.onChanged!!.invoke(true)
+            pane.removeCustomWord()
+            assertEquals("custom_kitchen", prefs.wakeWord)
+        } finally {
+            legacy.delete()
+        }
+    }
+
+    @Test fun aSelectionWhoseWordIsGoneGoesBackToTheDefaultAtStart() {
+        // Stopped between removing the word and moving the selection: the next start moves it.
+        prefs.wakeWord = "custom_hey_computer"
+        pane.start()
+        assertEquals("hey_jarvis", prefs.wakeWord)
+    }
+
     private class FakeInput : VoiceInput {
         override var controller: VoiceAssistantController? = null
         override var threshold = 0.5f

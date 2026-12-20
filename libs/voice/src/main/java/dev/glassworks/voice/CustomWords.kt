@@ -90,6 +90,12 @@ public enum class ManifestProblem {
     /** The address isn't an `http://` or `https://` one. */
     Address,
 
+    /**
+     * The address has a user name or password in it, or a token in its query over plain `http://`, where anyone on the
+     * network could read it. A plain `http://` address on the home network is fine.
+     */
+    Credentials,
+
     /** The page isn't JSON. */
     NotJson,
 
@@ -335,6 +341,7 @@ public class CustomWords internal constructor(
     private fun address(text: String): URL {
         val url = try { URL(text) } catch (e: MalformedURLException) { throw ManifestException(ManifestProblem.Address, "not an address") }
         if (!isWeb(url)) throw ManifestException(ManifestProblem.Address, "not an http(s) address")
+        if (leaksSecret(url)) throw ManifestException(ManifestProblem.Credentials, "the address has a password or a token in it")
         return url
     }
 
@@ -417,6 +424,7 @@ public class CustomWords internal constructor(
         synchronized(lock) {
             ensureCurrent(mine)
             before = word
+            val beforeJson = prefs.getString(KEY, null)
             val target = modelFile(w)
             val aside = if (target.exists()) File(dir, "${UUID.randomUUID()}.old") else null
             if (aside != null && !rename(target, aside)) throw ModelDownloadException("cannot move ${target.name} aside", ModelFailure.Storage)
@@ -425,6 +433,10 @@ public class CustomWords internal constructor(
                 throw ModelDownloadException("cannot rename ${part.name}", ModelFailure.Storage)
             }
             if (!prefs.edit().putString(KEY, w.toJson()).commit()) {
+                // A failed commit has changed the value in memory already: the old record goes back with its model.
+                val restore = prefs.edit()
+                if (beforeJson == null) restore.remove(KEY) else restore.putString(KEY, beforeJson)
+                restore.commit()
                 // The old model back over the new one, which isn't deleted first; with no old one, the new one goes.
                 if (aside != null) putBack(aside, target)
                 else if (!target.delete()) VoiceLog.w("Custom wake word: the new model couldn't be deleted after its record failed to save")
@@ -510,6 +522,15 @@ public class CustomWords internal constructor(
 
         private val ADDRESS_IN_TEXT = Regex("""[A-Za-z][A-Za-z0-9+.-]*://[^\s'"<>]+""")
 
+        private val SECRET_NAME = Regex("token|key|secret|passw|auth|sig", RegexOption.IGNORE_CASE)
+
+        /**
+         * Whether [url] would hand over a secret: a user name or password (never sent, and it would be shown and stored),
+         * or a query that names a token, a key or a password over plain `http://`, which anyone on the network can read.
+         */
+        internal fun leaksSecret(url: URL): Boolean = !url.userInfo.isNullOrEmpty() ||
+            url.protocol == "http" && url.query.orEmpty().split('&').any { SECRET_NAME.containsMatchIn(it.substringBefore('=')) }
+
         /** Whether [url] is an `http://` or `https://` address with a host. */
         internal fun isWeb(url: URL): Boolean = (url.protocol == "http" || url.protocol == "https") && !url.host.isNullOrEmpty()
 
@@ -546,7 +567,7 @@ public class CustomWords internal constructor(
                 }
                 c.disconnect()
                 val next = location?.let { runCatching { URL(at, it) }.getOrNull() }
-                if (next == null || !isWeb(next) || at.protocol == "https" && next.protocol == "http") {
+                if (next == null || !isWeb(next) || at.protocol == "https" && next.protocol == "http" || leaksSecret(next)) {
                     throw ModelDownloadException("${hostOf(at.toString())} redirected to an address this panel doesn't follow", ModelFailure.Http(last))
                 }
                 at = next
@@ -583,6 +604,9 @@ internal fun ParsedManifest.Companion.of(manifest: URL, text: String): ParsedMan
     if (file.isEmpty()) throw ManifestException(ManifestProblem.NoModel, "no model")
     // Next to the manifest, as ESPHome resolves it, or a full address.
     val modelUrl = try { URL(manifest, file) } catch (e: MalformedURLException) { throw ManifestException(ManifestProblem.NoModel, "model isn't an address") }
+    if (CustomWords.isWeb(modelUrl) && CustomWords.leaksSecret(modelUrl)) {
+        throw ManifestException(ManifestProblem.Credentials, "the model's address has a password or a token in it")
+    }
     if (!CustomWords.isWeb(modelUrl)) throw ManifestException(ManifestProblem.NoModel, "model isn't an http(s) address")
     val cutoff = micro.optDouble("probability_cutoff", Double.NaN)
     if (cutoff.isNaN() || cutoff <= 0.0 || cutoff > 1.0) throw ManifestException(ManifestProblem.Cutoff, "probability_cutoff is ${micro.opt("probability_cutoff")}")

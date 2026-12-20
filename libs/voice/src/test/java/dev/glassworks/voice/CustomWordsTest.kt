@@ -74,6 +74,8 @@ class CustomManifestTest {
         assertEquals(ManifestProblem.NoPhrase, refused(MANIFEST.replace("\"Hey Computer\"", "\" \"")))
         assertEquals(ManifestProblem.NoModel, refused(MANIFEST.replace("\"model\": \"hey_computer.tflite\",", "")))
         assertEquals(ManifestProblem.NoModel, refused(MANIFEST.replace("hey_computer.tflite", "file:///sdcard/x.tflite")))
+        assertEquals(ManifestProblem.Credentials, refused(MANIFEST.replace("hey_computer.tflite", "hey_computer.tflite?access_token=abc")))
+        assertEquals(ManifestProblem.Credentials, refused(MANIFEST.replace("hey_computer.tflite", "http://me:pw@example.org/x.tflite")))
         assertEquals(ManifestProblem.Cutoff, refused(MANIFEST.replace("0.93", "0")))
         assertEquals(ManifestProblem.Cutoff, refused(MANIFEST.replace("0.93", "1.5")))
         assertEquals(ManifestProblem.Cutoff, refused(MANIFEST.replace("\"probability_cutoff\": 0.93,", "")))
@@ -240,6 +242,30 @@ class CustomWordsTest {
         assertEquals(CustomFailure.Manifest(ManifestProblem.Unsupported), w.problem!!.failure)
         assertNull(w.word)
         assertTrue(dir.list().isNullOrEmpty())
+    }
+
+    @Test fun anAddressThatGivesAwayASecretIsRefused() {
+        // Plain http on the home network is fine; a password, or a token over plain http, isn't sent (#3217 review).
+        val w = words()
+        for (bad in listOf("http://me:pw@homeassistant.local:8123/local/w.json", "https://me@example.org/w.json",
+            "http://homeassistant.local:8123/local/w.json?token=abc", "http://homeassistant.local:8123/local/w.json?api_key=abc")) {
+            w.add(bad)
+            idle(w)
+            assertEquals(bad, CustomFailure.Manifest(ManifestProblem.Credentials), w.problem!!.failure)
+        }
+        // Over https a token in the query goes ahead (here to a 404).
+        w.add("https://example.org/w.json?token=abc")
+        idle(w)
+        assertEquals(CustomFailure.Download(ModelFailure.Http(404)), w.problem!!.failure)
+    }
+
+    @Test fun aNewCutoffOrWindowIsAnotherVersionOfTheWord() {
+        // The same model bytes under a manifest with another cutoff or window: the engine loads the word again (#3217 review).
+        val w = CustomWord(url, MicroModel("custom_hey_computer", "Hey Computer", "ab".repeat(32), 0.9f, 5))
+        val v = versionOfWord(WakeWord.Custom(w))
+        assertTrue(v != versionOfWord(WakeWord.Custom(w.copy(model = w.model.copy(cutoff = 0.95f)))))
+        assertTrue(v != versionOfWord(WakeWord.Custom(w.copy(model = w.model.copy(window = 7)))))
+        assertEquals(v, versionOfWord(WakeWord.Custom(w.copy())))
     }
 
     @Test fun anAddressThatIsNotWebIsRefused() {
@@ -699,7 +725,8 @@ private class SavingCanFail(private val prefs: SharedPreferences) : SharedPrefer
         return object : SharedPreferences.Editor by e {
             override fun putString(key: String?, value: String?): SharedPreferences.Editor = apply { e.putString(key, value) }
             override fun remove(key: String?): SharedPreferences.Editor = apply { e.remove(key) }
-            override fun commit(): Boolean = !failing && e.commit()
+            // As Android's: a commit whose write fails has changed the value in memory already.
+            override fun commit(): Boolean = if (failing) { e.apply(); false } else e.commit()
         }
     }
 }
@@ -789,6 +816,11 @@ class CustomFetchTest {
         answers["https://example.org/w.json"] = Triple(302, emptyMap(), ByteArray(0))
         assertEquals(ModelFailure.Http(302), modelFailureOf(refused("https://example.org/w.json")))
         assertTrue(opened.all { it.disconnected })
+    }
+
+    @Test fun aRedirectToAnAddressWithATokenOverHttpIsRefused() {
+        answers["http://homeassistant.local:8123/w.json"] = Triple(302, mapOf("Location" to "/w.json?token=abc"), ByteArray(0))
+        assertEquals(ModelFailure.Http(302), modelFailureOf(refused("http://homeassistant.local:8123/w.json")))
     }
 
     @Test fun anEndlessRedirectStops() {

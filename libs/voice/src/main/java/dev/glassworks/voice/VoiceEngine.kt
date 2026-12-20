@@ -326,7 +326,7 @@ public class VoiceEngine internal constructor(
     }
 
     /** What tells one model of a word from another: a custom word's hash. */
-    private fun versionOf(word: WakeWord): String = (word as? WakeWord.Custom)?.word?.model?.sha256.orEmpty()
+    private fun versionOf(word: WakeWord): String = versionOfWord(word)
 
     /**
      * A word added by URL: its model is on the panel already, from when it was added, and loads only while it
@@ -514,3 +514,10 @@ public class VoiceEngine internal constructor(
 
 /** Failed microphone reads in a row, with no frame between, that make it [VoiceReadiness.MicrophoneUnavailable]. */
 private const val MIC_READ_FAILURES = 3
+
+/**
+ * What tells one model of a word from another: a custom word's hash, and the cutoff and window its detector runs with, so
+ * a manifest that changes only those loads the word again (#3217 review).
+ */
+internal fun versionOfWord(word: WakeWord): String =
+    (word as? WakeWord.Custom)?.word?.model?.let { "${it.sha256}:${it.cutoff}:${it.window}" }.orEmpty()
