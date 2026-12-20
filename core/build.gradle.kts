@@ -207,8 +207,6 @@ dependencies {
     debugImplementation(project(":shard-sdk"))
     releaseImplementation(project(":shard-sdk"))
     "playImplementation"(project(":shard-sdk"))
-    // The Photos shard's Immich client, compiled into the Play build with the shard (#2483).
-    "playImplementation"(project(":immich"))
     implementation(project(":sendspin")) // WsClient, for Home Assistant's websocket API (HaThreadClient)
     // QR code on the sign-in screen (encoder only, pure Java, Apache-2.0).
     implementation("com.google.zxing:core:3.5.3")

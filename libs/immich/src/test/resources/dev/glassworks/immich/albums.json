@@ -1,5 +1,0 @@
-[
-  {"albumName":"Trips","albumThumbnailAssetId":"6f1c2a9e-3b8d-4c1e-9a77-1b2c3d4e5f60","albumUsers":[{"role":"editor","user":{"id":"0b8f1c2a-1111-4222-8333-944455566677","name":"Alex","email":"alex@example.com","avatarColor":"primary","profileImagePath":"","profileChangedAt":"2026-11-01T10:00:00.000Z"}}],"assetCount":2,"contributorCounts":[],"createdAt":"2026-11-01T10:00:00.000Z","description":"","hasSharedLink":false,"id":"9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f","isActivityEnabled":true,"order":"desc","shared":true,"startDate":"2026-10-01T08:30:00.000Z","endDate":"2026-10-05T19:12:00.000Z","updatedAt":"2026-11-02T09:00:00.000Z"},
-  {"albumName":"Empty","albumThumbnailAssetId":null,"albumUsers":[],"assetCount":0,"createdAt":"2026-11-03T10:00:00.000Z","description":"","hasSharedLink":false,"id":"1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d","isActivityEnabled":true,"shared":false,"updatedAt":"2026-11-03T10:00:00.000Z"},
-  {"albumName":"not an id","albumThumbnailAssetId":null,"albumUsers":[],"assetCount":3,"id":"../../server","shared":false}
-]

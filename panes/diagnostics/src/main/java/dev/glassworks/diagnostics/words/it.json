@@ -1,4 +1,0 @@
-{
-  "name": "Diagnostics",
-  "does": "CPU, temperatura, RAM, spazio di archiviazione, Wi-Fi, batteria e tempo di attività in Home Assistant."
-}
