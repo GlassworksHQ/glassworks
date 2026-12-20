@@ -512,6 +512,17 @@ export async function pageProbe(opts, topLevelViewCards) {
         cameraWait = 'controls still visible';
       }
     }
+    // A fresh More Info tab can present the stream before the dashboard snapshots under its scrim
+    // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
+    // when there's no spinner yet. Both a loaded snapshot and a final camera placeholder remove it.
+    if (cameraDialog && !cameraWait && all.some((e) => {
+      if (e.localName !== 'hui-image' || e.cameraImage !== opts.moreInfo || e.cameraView === 'live'
+        || inHost(e, owner) || !e.shadowRoot?.querySelector('.progress-container') || isHiddenInTree(e)) return false;
+      const b = e.getBoundingClientRect();
+      const left = Math.max(0, b.left); const right = Math.min(innerWidth, b.right);
+      const top = Math.max(0, b.top); const bottom = Math.min(innerHeight, b.bottom);
+      return left < right && top < bottom && (left < r.left || top < r.top || right > r.right || bottom > r.bottom);
+    })) cameraWait = 'waiting for a dashboard camera snapshot';
     if (media) {
       // Any box, one with no area too: a decoded image laid out at no size (HA's player shows it only once it counts
       // it loaded) draws nothing of the frame, which the run must see (METIS, 10893a3 at narrow and compact).
