@@ -549,7 +549,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * cut it again, a character at a time.
      */
     private fun measureCut(box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int): Int {
-        apply(box)
+        apply(box, limit)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return -1
         val inner = (transformationMethod as? Cut)?.inner
@@ -640,7 +640,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     }
 
     /** Shows the cut for a [box] px wide content box ([NativeCut]): [Cut] over the view's own transformation. */
-    private fun apply(box: Float?) {
+    private fun apply(box: Float?, limit: Int?) {
         val current = transformationMethod
         val inner = if (current is Cut) current.inner else current
         val shown = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
@@ -680,9 +680,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         }
         if (ellipsize != null) ellipsize = null
         // Keep a fitting RTL cut at its real right edge. Android otherwise lays it out at 2^20 px,
-        // losing precision in the glyph positions. Bare clips still need an unbounded line.
-        val fits = rtl != null && rtl.isNotEmpty() && !rtlEllipsis && box != null &&
-            Layout.getDesiredWidth(transformationMethod?.getTransformation(text, this) ?: text, paint) <= box
+        // losing precision in the glyph positions. Android wraps at the view's integer width, even
+        // when the marker fits the wider fractional CSS box. Keep such cuts on an unbounded line.
+        val fits = !rtl.isNullOrEmpty() && !rtlEllipsis && limit != null &&
+            Layout.getDesiredWidth(transformationMethod?.getTransformation(text, this) ?: text, paint) <=
+                limit - compoundPaddingLeft - compoundPaddingRight
         setHorizontallyScrolling(!fits)
     }
 
