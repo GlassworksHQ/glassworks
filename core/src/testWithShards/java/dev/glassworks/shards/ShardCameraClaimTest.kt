@@ -126,24 +126,59 @@ class ShardCameraClaimTest {
         val a = claim.Handle("a", declared = true, selfLost = { lost += it })
         assertTrue(a.take())
         val oldSink = camera.sinks.single().second
-        val got = CopyOnWriteArrayList<String>()
-        val done = CountDownLatch(1)
+        val widths = CopyOnWriteArrayList<Int>()
+        val started6 = CountDownLatch(1)
+        val release6 = CountDownLatch(1)
+        val done6 = CountDownLatch(1)
+        val done8 = CountDownLatch(1)
         a.analyze(5f) { f ->
-            val y = f.planes[0].buffer
-            got += "${f.width}x${f.height} r${f.rotationDegrees} y${y.get(0)} ${f.planes.size} planes"
-            done.countDown()
+            widths += f.width
+            when (f.width) {
+                6 -> {
+                    started6.countDown()
+                    release6.await(5, TimeUnit.SECONDS)
+                    done6.countDown()
+                }
+                8 -> done8.countDown()
+            }
         }
         assertEquals(1, camera.leavingOpen)
-        // A late frame or status callback finishing on the replaced sink must be ignored (#3249).
+        // Hold the worker on the first accepted frame so a stale frame cannot be overwritten before it runs (#3249).
+        camera.send(frame(6))
+        assertTrue(started6.await(5, TimeUnit.SECONDS))
         oldSink.frame(frame(1))
         oldSink.lost()
         assertEquals(1, camera.leavingOpen)
         assertEquals(emptyList<Boolean>(), lost.toList())
-        camera.send(frame(6))
-        assertTrue(done.await(5, TimeUnit.SECONDS))
-        assertEquals(listOf("6x2 r90 y6 3 planes"), got.toList())
+        release6.countDown()
+        assertTrue(done6.await(5, TimeUnit.SECONDS))
+        camera.send(frame(8))
+        assertTrue(done8.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf(6, 8), widths.toList())
         oldSink.started()
         assertEquals(emptyList<Boolean>(), lost.toList())
+        a.release()
+    }
+
+    @Test fun aFailedRateChangeKeepsThePreviousSinkAndRate() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        assertTrue(a.take())
+        val widths = CopyOnWriteArrayList<Int>()
+        val done = CountDownLatch(1)
+        camera.failOpen = true
+        assertTrue(runCatching {
+            a.analyze(5f) { f ->
+                widths += f.width
+                done.countDown()
+            }
+        }.isFailure)
+        camera.failOpen = false
+        assertEquals("previous sink stays open", listOf(ShardCameraClaim.TAKE_FPS), camera.sinks.map { it.first })
+        camera.send(frame(4))
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf(4), widths.toList())
         a.release()
     }
 
