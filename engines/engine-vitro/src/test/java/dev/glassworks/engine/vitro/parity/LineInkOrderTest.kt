@@ -10,22 +10,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Hebrew climate menus (#3131, #3141). Device run 50541539008, b004, cropped at (537, 870), 237 by 36 px.
+ * Hebrew climate menus (#3131, #3141). Device runs 50541539008 (b004) and 50549752153 (b301).
+ * Both pairs are unscaled crops at (536, 870), 238 by 36 px, with the readers' boxes relative to that origin.
  * Both readers returned the same characters. Only the screenshots show which end the modifier landed on.
  */
 class LineInkOrderTest {
     private fun pixels(name: String): IntArray {
         val image = ImageIO.read(requireNotNull(javaClass.getResource("menu-$name.png")))
-        return image.getRGB(0, 0, 237, 36, null, 0, 237)
+        return image.getRGB(0, 0, 238, 36, null, 0, 238)
     }
 
-    private fun problems(vitro: IntArray): List<String> {
-        fun menu(value: String, x: Int, width: Int): ParityGates.TextPair {
-            fun run(y: Int, color: Int) = ParityGates.Run(value, value, 1, intArrayOf(x, y, width, 26), 14.0, 400, color)
-            return ParityGates.TextPair(run(7, 0xffc2c2c2.toInt()), run(9, 0xffe1e1e1.toInt()), emptyList())
+    private fun problems(vitro: IntArray, fixed: Boolean = false): List<String> {
+        fun menu(value: String, x: Int, width: Int, fixedWidth: Int = width): ParityGates.TextPair {
+            fun run(y: Int, color: Int, offset: Int = 0, w: Int = width) = ParityGates.Run(value, value, 1, intArrayOf(x + offset, y, w, 26), 14.0, 400, color)
+            return ParityGates.TextPair(run(7, 0xffc2c2c2.toInt()), run(9, 0xffe1e1e1.toInt(), if (fixed) -1 else 0, if (fixed) fixedWidth else width), emptyList())
         }
-        val menus = listOf(menu("Autoˆ", 0, 56), menu("ˈEco", 198, 39))
-        return ParityGates.rowProblems(menus, pixels("web"), 237, 36, 0, vitro, 237, 36, 0, 1.5f)
+        val menus = listOf(menu("Autoˆ", 1, 56), menu("ˈEco", 199, 39, 40))
+        return ParityGates.rowProblems(menus, pixels(if (fixed) "fixed-web" else "web"), 238, 36, 0, vitro, 238, 36, 0, 1.5f)
     }
 
     @Test fun bothModifiersAtTheWrongEndFail() {
@@ -36,11 +37,15 @@ class LineInkOrderTest {
         }
     }
 
+    @Test fun theFixedDeviceDrawsBothModifiersAtTheSameEndAsGeckoView() {
+        assertEquals(emptyList<String>(), problems(pixels("fixed-vitro"), fixed = true))
+    }
+
     @Test fun fractionalPlacementDoesNotChangeTheOrder() {
         val web = pixels("web")
         // Half a device pixel right, averaging adjacent grey pixels.
         val shifted = IntArray(web.size) { i ->
-            val left = if (i % 237 == 0) i else i - 1
+            val left = if (i % 238 == 0) i else i - 1
             val grey = ((web[i] and 255) + (web[left] and 255)) / 2
             0xff000000.toInt() or (grey * 0x010101)
         }
