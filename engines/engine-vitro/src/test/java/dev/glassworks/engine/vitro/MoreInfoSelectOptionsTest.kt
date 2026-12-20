@@ -261,6 +261,10 @@ class MoreInfoSelectOptionsTest {
         val (_, popup) = openControl(listOf("low" to "Low", "mid" to "Medium", "high" to "High"), "mid")
         val rows = rows(popup)
         val list = rows[0].parent as View
+        // TalkBack reads only what's important for accessibility: the list has to be in the tree it walks.
+        assertTrue(list.isImportantForAccessibility)
+        val surface = list.parent as ViewGroup
+        assertTrue(ArrayList<View>().also { surface.addChildrenForAccessibility(it) }.contains(list))
         val listNode = list.createAccessibilityNodeInfo()
         assertEquals("android.widget.ListView", listNode.className)
         assertEquals(3, listNode.collectionInfo.rowCount)
@@ -285,7 +289,13 @@ class MoreInfoSelectOptionsTest {
     fun aConfigurationChangeClosesTheList() {
         page("en")
         val (menu, popup) = openControl(listOf("off" to "Off", "heat" to "Heat"), "heat")
-        menu.dispatchConfigurationChanged(android.content.res.Configuration(activity.resources.configuration))
+        // Turned on its side: the orientation and the screen's width and height trade places.
+        val turned = android.content.res.Configuration(activity.resources.configuration).apply {
+            orientation = if (orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                android.content.res.Configuration.ORIENTATION_PORTRAIT else android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            screenWidthDp = screenHeightDp.also { screenHeightDp = screenWidthDp }
+        }
+        menu.dispatchConfigurationChanged(turned)
         idleMainLooper()
         assertFalse(popup.isShowing)
     }
