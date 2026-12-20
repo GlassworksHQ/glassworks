@@ -67,6 +67,12 @@ class MdStack {
     var padTop = Float.NaN
     var padBottom = Float.NaN
 
+    /**
+     * Where a table cell's `vertical-align` puts its blocks in the room the cell leaves them: 0 at the top, 0.5 in the
+     * middle (a `td`'s default), 1 at the bottom. Only a box measured to an exact height has that room.
+     */
+    var verticalShare = 0f
+
     /** The column's exact height at its last measure, device px, never below 0. */
     var exactHeight = Float.NaN
         private set
@@ -75,12 +81,27 @@ class MdStack {
 
     /**
      * Right after [group]'s own measure at [heightSpec]: each block given its exact top's fraction (measured again when
-     * it changes) and the column's height from its exact bottom. Returns the height to measure the column at.
+     * it changes) and the column's height from its exact bottom. Returns the height to measure the column at. In a cell
+     * measured to its row's height ([verticalShare]), the blocks are stacked again that share of the room lower, so
+     * their fractions are the ones they're drawn at: GeckoView centres a `vertical-align: middle` cell's exact content,
+     * and a 15 px cell beside a 17 px one sits 2.4 device px down its row (#3235's markdown-table).
      */
     fun measured(group: LinearLayout, heightSpec: Int): Int {
+        var y = stack(group, heightSpec, 0.0)
+        if (verticalShare > 0f && View.MeasureSpec.getMode(heightSpec) == View.MeasureSpec.EXACTLY) {
+            val shift = ((View.MeasureSpec.getSize(heightSpec) - (y - origin)) * verticalShare).coerceAtLeast(0.0)
+            if (shift > 0.0) y = stack(group, heightSpec, shift) - shift
+        }
+        // Margins can pull the bottom above the top: the column is then empty, its blocks where they fall.
+        exactHeight = maxOf(0.0, y - origin).toFloat()
+        return maxOf(0, ExactOrigin.roundHalfUp(y))
+    }
+
+    /** Stacks [group]'s blocks from its exact top plus [shift] px, giving each its fraction; returns the exact bottom. */
+    private fun stack(group: LinearLayout, heightSpec: Int, shift: Double): Double {
         val n = group.childCount
         if (tops.size < n) tops = IntArray(n)
-        var y = origin.toDouble() + if (padTop.isNaN()) group.paddingTop.toFloat() else padTop
+        var y = origin.toDouble() + shift + if (padTop.isNaN()) group.paddingTop.toFloat() else padTop
         for (i in 0 until n) {
             val c = group.getChildAt(i)
             if (c.visibility == View.GONE) continue
@@ -100,10 +121,7 @@ class MdStack {
             y += exactOf(c)
             y += (lp as? MdBlockParams)?.exactBottom ?: lp.bottomMargin.toFloat()
         }
-        y += if (padBottom.isNaN()) group.paddingBottom.toFloat() else padBottom
-        // Margins can pull the bottom above the top: the column is then empty, its blocks where they fall.
-        exactHeight = maxOf(0.0, y - origin).toFloat()
-        return maxOf(0, ExactOrigin.roundHalfUp(y))
+        return y + if (padBottom.isNaN()) group.paddingBottom.toFloat() else padBottom
     }
 
     /** Right after [group]'s own layout: each block moved to its exact top ([measured]). Moves only. */
