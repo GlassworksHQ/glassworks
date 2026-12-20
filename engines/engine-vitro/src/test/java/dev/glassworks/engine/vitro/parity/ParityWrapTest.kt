@@ -607,6 +607,28 @@ class ParityWrapTest {
         assertTrue(reason, "(3 line(s) vs 2)" in reason)
     }
 
+    @Test
+    fun aVitroLineItsOwnBoxCutsDoesntShow() {
+        // #3025 (s-date-date_size-large): a date card's flex column shrinks the date's box below its three lines, and the
+        // parent clips the text at that box, its own bounds, not the column's. HA shows two of three lines; Vitro's third
+        // line is past its box, so it doesn't show either, and they agree. Read against the column's bounds, the third
+        // line counted as shown.
+        val whole = wholeBreaks(SENSOR, 190)
+        val box = FrameLayout(slot.context)
+        val tv = TextView(slot.context).apply { text = SENSOR; textSize = 14f; includeFontPadding = false }
+        box.addView(tv, FrameLayout.LayoutParams(190, FrameLayout.LayoutParams.WRAP_CONTENT))
+        slot.addView(box, FrameLayout.LayoutParams(190, 300).apply { topMargin = 40 })
+        layout()
+        assertEquals("the setup: the same breaks", whole, vitroBreaks(tv))
+        tv.layoutParams = FrameLayout.LayoutParams(190, tv.layout.getLineBottom(1))
+        layout()
+        assertTrue("the setup: the box clips its children", box.clipChildren)
+        val h = height(tv, 3)
+        assertEquals(emptyList<String>(), wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight, shown = 2))))
+        val reason = wraps(measure(3, ha(SENSOR, h, whole, lh = tv.lineHeight))).single()
+        assertTrue(reason, "(3 line(s) vs 2)" in reason)
+    }
+
     /** Where Vitro's layout of [tv] cuts line [line] with an ellipsis, an offset into its own text; null where it doesn't. */
     private fun vitroCut(tv: TextView, line: Int): Int? =
         tv.layout.takeIf { it.getEllipsisCount(line) > 0 }?.let { it.getLineStart(line) + it.getEllipsisStart(line) }
