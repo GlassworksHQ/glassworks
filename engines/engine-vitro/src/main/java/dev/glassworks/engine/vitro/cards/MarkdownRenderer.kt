@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** CSS color and opacity helpers shared by the Markdown engine and other cards. */
 object MarkdownInline {
@@ -457,7 +458,7 @@ class MdTableView(
 
     private val ncol = rows.maxOfOrNull { r -> r.sumOf { it.colspan } } ?: 0
     private var colX = IntArray(0)
-    private var colEnd = IntArray(0)
+    private var rightEdge = 0
     private var rowY = IntArray(0)
     private var rowH = IntArray(0)
     private val borderPaint = Paint().apply {
@@ -661,12 +662,13 @@ class MdTableView(
         if (fromMins) tableW = max(tableW, widths.sum() + spacing)
         val xs = FloatArray(ncol)
         colX = IntArray(ncol)
-        colEnd = IntArray(ncol)
+        val rtl = pageRtl(this)
+        val rightColumn = if (rtl) 0 else ncol - 1
         var x = sH
         for (c in 0 until ncol) {
-            xs[c] = x
-            colX[c] = x.roundToInt()
-            colEnd[c] = (x + widths[c]).roundToInt()
+            xs[c] = if (rtl) tableW - x - widths[c] else x
+            colX[c] = xs[c].roundToInt()
+            if (c == rightColumn) rightEdge = (xs[c] + widths[c]).roundToInt()
             x += widths[c] + sH
         }
 
@@ -679,8 +681,9 @@ class MdTableView(
             for (cell in r) {
                 if (c < ncol) {
                     val last = (c + cell.colspan - 1).coerceAtMost(ncol - 1)
-                    val left = xs[c]
-                    val right = xs[last] + widths[last]
+                    val left = xs[if (rtl) last else c]
+                    val end = if (rtl) c else last
+                    val right = xs[end] + widths[end]
                     val pad = padding(cell)
                     val boxLeft = left.roundToInt()
                     val contentLeft = (left + pad[0]).roundToInt()
@@ -826,7 +829,7 @@ class MdTableView(
         val h = height.toFloat()
         val bw = collapseWidth.toFloat()
         for (c in 0 until ncol) canvas.drawRect(colX[c] - bw, 0f, colX[c].toFloat(), h, borderPaint)
-        if (ncol > 0) canvas.drawRect(colEnd[ncol - 1].toFloat(), 0f, w, h, borderPaint)
+        if (ncol > 0) canvas.drawRect(rightEdge.toFloat(), 0f, w, h, borderPaint)
         for (ri in rowY.indices) canvas.drawRect(0f, rowY[ri] - bw, w, rowY[ri].toFloat(), borderPaint)
         if (rowY.isNotEmpty()) canvas.drawRect(0f, (rowY.last() + rowH.last()).toFloat(), w, h, borderPaint)
     }
@@ -861,9 +864,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      */
     fun render(markdown: String, into: LinearLayout, parentStyle: MdStyle = defaultRootStyle(), sheet: MdSheet = MdSheet.EMPTY, breaks: Boolean = true) {
         val root = MdHtml.fromMarkdown(markdown, breaks)
-        MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars)
+        val rtl = pageRtl(into)
+        MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars, rtl)
         val prev = last
-        if (prev != null && prev.into === into && prev.sheet === sheet && into.childCount > 0 &&
+        if (prev != null && prev.into === into && prev.rtl == rtl && prev.sheet === sheet && into.childCount > 0 &&
             MdTreeCompare.sameStyle(prev.parentStyle, parentStyle) && updateInPlace(prev, root)
         ) {
             prev.root = root
@@ -884,14 +888,14 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         } finally {
             recording = null
         }
-        last = Rendered(into, sheet, parentStyle, root, runs)
+        last = Rendered(into, sheet, parentStyle, root, runs, rtl)
     }
 
     /** One inline run as built: its nodes and block (as child-index paths from the root) and the view it made. */
     private class RunRecord(val paths: List<IntArray>, val blockPath: IntArray, val view: View?)
 
     /** The last full render: what [updateInPlace] compares the next one with. */
-    private class Rendered(val into: LinearLayout, val sheet: MdSheet, var parentStyle: MdStyle, var root: MdNode, val runs: List<RunRecord>)
+    private class Rendered(val into: LinearLayout, val sheet: MdSheet, var parentStyle: MdStyle, var root: MdNode, val runs: List<RunRecord>, val rtl: Boolean)
 
     private var last: Rendered? = null
     private var recording: MutableList<RunRecord>? = null
@@ -904,7 +908,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      */
     private fun updateInPlace(prev: Rendered, root: MdNode): Boolean {
         if (!MdTreeCompare.sameExceptText(prev.root, root)) return false
-        val updates = ArrayList<Pair<TextView, CharSequence>>()
+        val updates = ArrayList<Pair<TextView, TextView>>()
         for (rec in prev.runs) {
             val oldNodes = rec.paths.map { MdTreeCompare.nodeAt(prev.root, it) ?: return false }
             val newNodes = rec.paths.map { MdTreeCompare.nodeAt(root, it) ?: return false }
@@ -917,9 +921,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             // A list item's marker box ([listItem]) stays on the new text's first line.
             fun span(t: CharSequence) = (t as? Spanned)?.getSpans(0, t.length, CssLineBoxSpan::class.java)?.firstOrNull()
             span(old.text)?.firstLine?.let { marker -> span(fresh.text)?.firstLine = marker }
-            updates += old to fresh.text
+            updates += old to fresh
         }
-        for ((view, text) in updates) view.text = text
+        for ((view, fresh) in updates) {
+            view.contentDescription = fresh.contentDescription
+            view.text = fresh.text
+        }
         return true
     }
 
@@ -965,10 +972,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
                 lp.gravity = when {
                     b.left.isNaN() && b.right.isNaN() -> Gravity.CENTER_HORIZONTAL
-                    b.left.isNaN() -> Gravity.END
+                    b.left.isNaN() -> Gravity.RIGHT
+                    b.right.isNaN() -> Gravity.LEFT
                     parentAlign == "center" -> Gravity.CENTER_HORIZONTAL
-                    parentAlign == "right" || parentAlign == "end" -> Gravity.END
-                    else -> Gravity.START
+                    parentAlign == "left" -> Gravity.LEFT
+                    parentAlign == "right" -> Gravity.RIGHT
+                    else -> if (pageRtl(box) != (parentAlign == "end")) Gravity.RIGHT else Gravity.LEFT
                 }
             }
             box.addView(b.view, lp)
@@ -1082,19 +1091,18 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
             val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp)
-            frame.addView(symbol, FrameLayout.LayoutParams(symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = -symbol.boxWidth })
+            frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT)
             // The marker's inline box sits on the item's first line, which it can make taller.
             firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
         }
         if (marker != null) {
             val tv = textView(s, selfClips = false, cuts = false)
             val text = SpannableStringBuilder(marker)
+            tv.markdownParagraphs(text, emptyList(), "end")
+            text.setSpan(CssLineBoxSpan(emptyList(), lineBox(s, 0, 0), cumulative = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             tv.text = text
-            tv.gravity = Gravity.END
             val w = (s.fontSize * 2.5f * dp).roundToInt()
-            frame.addView(tv, FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = -w - (s.fontSize * 0.4f * dp).roundToInt()
-            })
+            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, (s.fontSize * 0.4f * dp).roundToInt())
         }
         box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -1226,6 +1234,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
+        tv.markdownParagraphs(sb, runs, block.textAlign)
         val strut = lineBox(block, 0, 0)
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
@@ -1233,16 +1242,6 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true, snapsBaselines = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         state.backgrounds.attach(sb)
         tv.text = sb
-        tv.gravity = when (block.textAlign) {
-            "center" -> Gravity.CENTER_HORIZONTAL
-            "right", "end" -> Gravity.END
-            else -> Gravity.START
-        }
-        tv.textAlignment = when (block.textAlign) {
-            "center" -> View.TEXT_ALIGNMENT_CENTER
-            "right", "end" -> View.TEXT_ALIGNMENT_VIEW_END
-            else -> View.TEXT_ALIGNMENT_VIEW_START
-        }
         images.forEach { span ->
             if (!span.picture.ready) load(span.src, span.picture, tv) {
                 if (span.natural && span.applyNaturalSize(dp, tv.width - tv.paddingLeft - tv.paddingRight)) {
@@ -1538,10 +1537,11 @@ class CssLineText(context: Context) : GeckoCutText(context) {
         }
         paint.color = currentTextColor
         paint.drawableState = drawableState
+        syncCentreOrigin()
         canvas.save()
         val big = height.toFloat() + 10_000f
         if (clipsInline) canvas.clipRect((compoundPaddingLeft + scrollX).toFloat(), -big, (width - compoundPaddingRight + scrollX).toFloat(), big)
-        canvas.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
+        canvas.translate(compoundPaddingLeft.toFloat() + textOriginPx, extendedPaddingTop.toFloat())
         l.draw(canvas)
         canvas.restore()
         GeckoUnderline.draw(this, canvas)
@@ -1555,107 +1555,6 @@ class CssLineText(context: Context) : GeckoCutText(context) {
 object MdFonts {
     fun typeface(context: Context, weight: Int, italic: Boolean, fontFamily: String?, sizePx: Float): Typeface =
         VitroFonts.typeface(context, weight.coerceIn(100, 900), sizePx, italic, fontFamily)
-}
-
-/**
- * A `disc` / `circle` / `square` list marker as GeckoView, the panels' web engine, paints it. Gecko's `::marker` for
- * these styles is the text "• " (U+2022, U+25E6 or U+25AA, then a space; CounterStyleManager.cpp), set in
- * `-moz-bullet-font`, a font of its own html.css declares (layout/style/res/html.css, the `@font-face` at its top):
- * 1024 units an em, whose disc is a circle 343 units across over x 115–458 and y 133–476 above the baseline, the ring
- * two contours (105–473 × 134–502 outside, 128–449 × 158–479 inside), the square 123–450 × 142–469, each glyph 574
- * units wide and the space 410. The outside marker ends where the item's content starts, on its first line's
- * baseline, at the item's font size. Measured on the device run (API 29, 14 px Roboto at 1.5x): a disc 7.1 px
- * across, its center 6.24 px over the baseline and 14.3 px before the text (Roboto's "•" is far smaller).
- */
-class MdListSymbol(
-    context: Context,
-    private val content: View,
-    /** 0 disc, 1 circle, 2 square. */
-    private val kind: Int,
-    private val color: Int,
-    /** The item's font size in device px: the marker's, as `::marker` inherits it. */
-    private val textSizePx: Float,
-) : View(context) {
-    /** The marker's advance, "• " in `-moz-bullet-font`, in device px. */
-    private val advance = (GLYPH_ADVANCE + SPACE_ADVANCE) * textSizePx / UNITS_PER_EM
-
-    /** The marker box's width in device px: it hangs this far before the content. */
-    val boxWidth: Int = kotlin.math.ceil(advance).toInt()
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path().apply { fillType = Path.FillType.EVEN_ODD }
-    private val oval = RectF()
-
-    init {
-        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> invalidate() }
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        // The content and this view share the list item's frame; the marker's glyph starts `advance` before it.
-        val baseline = (baselineIn(content) ?: return) + content.top - top
-        val origin = width - advance
-        val unit = textSizePx / UNITS_PER_EM
-        fun box(l: Float, b: Float, r: Float, t: Float) = oval.set(origin + l * unit, baseline - t * unit, origin + r * unit, baseline - b * unit)
-        paint.color = color
-        paint.style = Paint.Style.FILL
-        when (kind) {
-            0 -> { box(115f, 133f, 458f, 476f); canvas.drawOval(oval, paint) }
-            1 -> {
-                path.rewind()
-                box(105f, 134f, 473f, 502f); path.addOval(oval, Path.Direction.CW)
-                box(128f, 158f, 449f, 479f); path.addOval(oval, Path.Direction.CW)
-                canvas.drawPath(path, paint)
-            }
-            else -> { box(123f, 142f, 450f, 469f); canvas.drawRect(oval, paint) }
-        }
-    }
-
-    /** The first text line's baseline in [v]'s own coordinates. */
-    private fun baselineIn(v: View): Float? {
-        if (v.visibility == GONE) return null
-        if (v is TextView) return if (v.text.isNotEmpty() && v.layout != null) v.baseline.toFloat() else null
-        if (v is android.view.ViewGroup) {
-            for (i in 0 until v.childCount) {
-                val c = v.getChildAt(i)
-                baselineIn(c)?.let { return it + c.top + c.translationY }
-            }
-        }
-        return null
-    }
-
-    companion object {
-        /** `-moz-bullet-font`'s units per em, its marker glyphs' advance and its space's. */
-        private const val UNITS_PER_EM = 1024f
-        private const val GLYPH_ADVANCE = 574f
-        private const val SPACE_ADVANCE = 410f
-
-        /**
-         * `-moz-bullet-font`'s vertical metrics (GeckoView 159's html.css, read 2026-12-03): hhea ascent 819 and descent
-         * 41, OS/2 typo 819 / 41 with a 100 line gap, no USE_TYPO_METRICS. Roboto reaches far lower (500 of 2048) and a
-         * little higher, so on a 22.4 px line the marker's box rises over the text's.
-         */
-        private const val ASCENT = 819f
-        private const val DESCENT = 41f
-        private const val TYPO_LINE = 960f
-
-        /**
-         * The marker's inline box on its item's first line, in device px. GeckoView lays an outside marker out on that
-         * line (`nsLineLayout::AddMarkerFrame`) as an inline box of `-moz-bullet-font` at the item's font size
-         * ([textSizePx]) and line height ([lineHeightPx], or `normal` when null: the font's own typo line): its
-         * ascent and descent rounded out to whole device px as FreeType gives them, the leading split evenly around
-         * them. For HA's 14 px text on its 22.4 px line at 1.5x that's 17 + 1 px of glyph in 33.6, reaching 24.8 px
-         * over the baseline where Roboto's 20 + 6 reach 23.8: every item's first line is 34.6 px, not 33.6, and its
-         * text a px lower (x-census-markdown-titled-sections-full-width on the device, #1437).
-         */
-        fun markerRun(textSizePx: Float, lineHeightPx: Float?): CssLineBoxSpan.Run {
-            fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f)
-            val a = out(ASCENT * textSizePx / UNITS_PER_EM)
-            val d = out(DESCENT * textSizePx / UNITS_PER_EM)
-            val line = lineHeightPx ?: kotlin.math.floor(max(TYPO_LINE * textSizePx / UNITS_PER_EM, a + d) + 0.5f)
-            val above = a + (line - a - d) / 2f
-            return CssLineBoxSpan.Run(0, 0, above, line - above)
-        }
-    }
 }
 
 /**

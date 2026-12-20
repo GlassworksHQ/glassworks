@@ -1,0 +1,13 @@
+{
+ "title": "HA 2026.12, Markdown definition descriptions indent from the left on an English page (#3188)",
+ "frames": ["s1"],
+ "card": {
+  "type": "markdown",
+  "content": "<dl><dt>Room</dt><dd>מטבח</dd></dl>"
+ },
+ "fixture": {
+  "user_data": { "language": { "language": "en" } },
+  "states": {},
+  "entities": []
+ }
+}

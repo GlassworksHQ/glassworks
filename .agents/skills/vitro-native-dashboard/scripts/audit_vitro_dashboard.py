@@ -1504,7 +1504,7 @@ MATCHED_ROWS_NOTE = ("auto-entities picks its rows at run time: the view is nati
 
 # Error shown when the dashboard itself uses a top-level strategy (matches site/src/lib/vitroCompat.ts).
 AUTO_GENERATED_DASHBOARD_ERROR = (
-    "This dashboard is auto-generated, so it has no views to check. Check it on the panel (Settings → Labs), "
+    "This dashboard is auto-generated, so it has no views to check. Check it on the panel (Settings → Home Assistant & dashboard → Vitro details), "
     "or take control of it in Home Assistant first and check the raw configuration."
 )
 
@@ -1512,7 +1512,7 @@ AUTO_GENERATED_DASHBOARD_ERROR = (
 ORIGINAL_STATES_NOTE = (
     "original-states generates its cards at run time from your Home Assistant entities: Vitro builds the view, "
     "but generated cards like energy-distribution or map open it in Home Assistant's frontend — check this view "
-    "on the panel under Settings → Labs"
+    "on the panel under Settings → Home Assistant & dashboard → Vitro details"
 )
 
 
@@ -1614,7 +1614,7 @@ def audit(data: dict) -> int:
         print(f"FAIL: {total['tier3']} Tier 3 card(s) will boot GeckoView.")
         return 1
     if needs_panel_check:
-        print("CHECK ON PANEL: zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Labs on the panel).")
+        print("CHECK ON PANEL: zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel).")
         return 2
     print("PASS: 100% Vitro-native (zero GeckoView triggers).")
     return 0

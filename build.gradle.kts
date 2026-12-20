@@ -167,8 +167,17 @@ subprojects {
         // interface default methods and no `$jd` bridges. Apps on Kotlin 2.1 and older that implement a library's
         // interface call those DefaultImpls, so a library never drops them (no @JvmDefaultWithoutCompatibility, no
         // other mode). The app's own modules build without them (build-logic/glassworks.android).
+        // One exception, set in its gradle.properties (glassworks.jvmDefault=no-compatibility): shard-sdk compiles with
+        // -jvm-default=no-compatibility, real interface default methods and no DefaultImpls. A shard is built against one
+        // SDK and loaded by a panel with a newer one: a member the SDK adds to Shard later, with a body, must reach the
+        // old shard's class as a JVM default method, or the panel's call fails with AbstractMethodError
+        // (docs/design/shards/README.md, "The SDK"). Not `enable`: its `$jd` compatibility bridges would put classes
+        // Android 10 verifies again at every start on the panel's start path (docs/research/art-start-path.md,
+        // StartPathVerifyTest). Every shard is built by dev.glassworks.shard in the same mode, so none needs DefaultImpls.
+        val jvmDefault = if (findProperty("glassworks.jvmDefault") == "no-compatibility") org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY
+            else org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.DISABLE
         tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
-            compilerOptions.jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.DISABLE)
+            compilerOptions.jvmDefault.set(jvmDefault)
         }
         // The licence in the jar, and in the AAR's classes.jar, as META-INF/LICENSE (which apps drop when they
         // package: one of AGP's default excludes), with any extraLicenses and the NOTICE in the library's own
@@ -222,12 +231,14 @@ tasks.register("test") { dependsOn(gradle.includedBuild("build-logic").task(":te
 /**
  * Fails when a ```kotlin block of a library's README.md isn't in its ReadmeExample* test sources, line for line
  * (indentation and blank lines aside), so the README can't drift from code that compiles. Gradle blocks (they
- * declare a dev.glassworks dependency) are skipped. Where a test must differ, it says what the README shows
+ * declare a dev.glassworks dependency or plugin) are skipped. Where a test must differ, it says what the README shows
  * instead: `0 /* README: ApiServer.DEFAULT_PORT */` reads as `ApiServer.DEFAULT_PORT`.
  */
 abstract class ReadmeSnippets : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE) abstract val readme: RegularFileProperty
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val examples: ConfigurableFileCollection
+
+    private val gradleBlock = Regex("""\b(implementation|api|compileOnly)\("dev\.glassworks:|\bid\("dev\.glassworks\.""")
 
     @TaskAction
     fun check() {
@@ -235,7 +246,7 @@ abstract class ReadmeSnippets : DefaultTask() {
         val source = lines(examples.files.sorted().joinToString("\n") { it.readText() }
             .replace(Regex("""\S+ /\* README: (.+?) \*/"""), "$1"))
         val blocks = Regex("```kotlin\r?\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(readme.get().asFile.readText())
-            .map { it.groupValues[1] }.filter { "implementation(\"dev.glassworks:" !in it }.toList()
+            .map { it.groupValues[1] }.filter { !gradleBlock.containsMatchIn(it) }.toList()
         if (blocks.isEmpty()) throw GradleException("${readme.get().asFile}: no Kotlin examples")
         val missing = blocks.filter { block -> lines(block).let { want -> source.windowed(want.size).none { it == want } } }
         if (missing.isNotEmpty()) throw GradleException(

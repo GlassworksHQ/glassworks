@@ -1,9 +1,9 @@
 # Try Vitro
 
-Vitro is an experimental way for Glassworks to show your Home Assistant dashboard. Instead of loading the dashboard in a browser, the panel reads the dashboard you already have and draws each card with its own native views. It's meant for low-power panels, where the browser is the heaviest thing running. Your dashboard stays in Home Assistant, written the same way as before, and nothing gets installed there.
+Vitro draws supported cards in your Home Assistant dashboard with native Android views. It's meant for low-power panels, where the browser is the heaviest thing running. Your dashboard stays in Home Assistant, written the same way as before, and nothing gets installed there.
 
 > [!NOTE]
-> **Feature status:** Vitro is experimental and off by default. Some cards still look slightly different from Home Assistant, and some aren't drawn natively yet. While it's off, the app shows your dashboard in its browser the way it always has, and turning it off again puts the dashboard back the same way.
+> **Feature status:** Vitro is in beta. Browser is the default. Some cards still look slightly different from Home Assistant, and some aren't drawn natively yet. While it's off, the app shows your dashboard in its browser the way it always has, and turning it off again puts the dashboard back the same way.
 
 ## Where it runs
 
@@ -11,13 +11,17 @@ Vitro comes with every Glassworks app: the Aqara S1 Plus app, the Shelly Wall Di
 
 ## Turn it on
 
-1. Open **Settings → Labs** on the panel, or **Labs** on its [Manage page](manage.md) in a browser.
-2. Turn on **Vitro renderer**. A banner says the change takes effect after the app restarts.
+During setup, sign in to Home Assistant, choose **Vitro (Beta)** or **Browser**, and select the dashboard to open at startup. The artwork is a placeholder. The label describes how Vitro expects to draw the opening view. It can draw every card itself, open some cards in the browser, or use the Home Assistant frontend for the whole view. You can select an unchecked dashboard too.
+
+To change the mode later, follow these steps.
+
+1. Open **Settings → Home Assistant & dashboard** on the panel, or **Home Assistant & dashboard** on its [Manage page](manage.md) in a browser.
+2. Turn on **Vitro (Beta)**. A banner says the change takes effect after the app restarts.
 3. Tap **Restart now** on the banner. The app restarts, which takes about 5 seconds, and opens your dashboard with
    Vitro.
 
 The app doesn't restart by itself, so until you tap **Restart now**, or the app starts again for another reason, the
-dashboard stays as it was. To go back, turn **Vitro renderer** off the same way and tap **Restart now**. The app
+dashboard stays as it was. To go back, turn **Vitro (Beta)** off the same way and tap **Restart now**. The app
 restarts and shows your dashboard in its browser again.
 
 ## If something goes wrong
@@ -25,8 +29,8 @@ restarts and shows your dashboard in its browser again.
 If the app keeps failing right after it starts with Vitro on, it turns Vitro off by itself. Two failed starts in a row, each within a minute of starting, are enough, and so are three crashes in a row inside Vitro, each within ten minutes of starting. The panel then opens your dashboard in its browser, as it did before you turned Vitro on, and tells you what happened:
 
 - a short message on the panel says Vitro was turned off because the app kept stopping;
-- **Settings → Labs** says **Vitro was turned off** and why, until you turn Vitro on again;
-- the **Engine** tile on the Manage page's Overview turns red, reads **Vitro turned off after crashes**, and opens Labs.
+- **Settings → Home Assistant & dashboard** says **Vitro was turned off** and why, until you turn Vitro on again;
+- the **Engine** tile on the Manage page's Overview turns red, reads **Vitro turned off after crashes**, and opens **Home Assistant & dashboard**.
 
 These count as a failed start:
 
@@ -39,7 +43,7 @@ These count as a failed start:
 
 These never count: the panel restarting or losing power, an app update, the app restarting itself after a settings change, and a start that shows the setup or sign-in screen instead of a dashboard. Android closing the app to free memory, or someone stopping the app, never counts on Android 11 and newer. On Android 10 and older, Android doesn't say how an app ended, so if either happens before the dashboard first shows, it counts as a failed start. After the dashboard shows, it doesn't count there either. Turning Vitro off or on, or resetting the panel, starts the count over.
 
-A dashboard that misbehaves without the app stopping won't turn Vitro off, so turn it off yourself. When the panel's own settings menu is hard to reach, turn Vitro off from **Labs** on the Manage page. Developers with adb can also start the app with the extra `--ez vitro false`, which turns Vitro off and restarts the app.
+A dashboard that misbehaves without the app stopping won't turn Vitro off, so turn it off yourself. When the panel's own settings menu is hard to reach, turn Vitro off from **Home Assistant & dashboard** on the Manage page. Developers with adb can also start the app with the extra `--ez vitro false`, which turns Vitro off and restarts the app.
 
 If Vitro turned itself off, please [report it](#report-a-card-that-looks-wrong) and attach the panel's log: **Download diagnostics** on the Manage page's **Log** saves it.
 
@@ -91,9 +95,9 @@ If you use an AI coding agent, it can do the same audit for you and go further. 
 
 ## See how Vitro draws your dashboard
 
-While Vitro is on, **Settings → Labs** on the panel, and **Labs** on the Manage page, show how it draws your dashboard right now. The page follows the view on screen, so it changes when you switch views or edit the dashboard.
+While Vitro is on, open **Home Assistant & dashboard → Vitro details** in Settings or on the Manage page to see how it draws your dashboard. The page follows the view on screen, so it changes when you switch views or edit the dashboard.
 
-| What Labs shows | What it means |
+| What Vitro details shows | What it means |
 |---|---|
 | **On screen now** | The view on screen and who draws it: Vitro, every card natively; Vitro, with some cards in small browser views of their own; or Home Assistant's frontend, with the reason Vitro left it there |
 | A row for each card in a browser view | Where the card sits, such as `home › section 2 › card 3 (custom:mushroom-media-player-card)`, and why Vitro doesn't draw it natively |
@@ -101,9 +105,8 @@ While Vitro is on, **Settings → Labs** on the panel, and **Labs** on the Manag
 
 Each browser view is a small browser of its own, which costs the panel memory, so a view with fewer of them runs lighter. A view you haven't opened yet is judged from its cards. Some things only show once the view is open, such as the rows an auto-entities card matches, so its line can change when you open it.
 
-On the Manage page, the Overview's **Engine** tile says the same for the view on screen in a few words (**All native**, **2 browser views** or **HA's frontend**) and opens Labs. The Labs page reloads itself every few seconds to keep up; **Pause** stops that.
+On the Manage page, the Overview's **Engine** tile says the same for the view on screen in a few words (**All native**, **2 browser views** or **HA's frontend**) and opens **Vitro details**. The page reloads itself every few seconds to keep up; **Pause** stops that.
 
-While Vitro is off, Labs shows only the switch.
 
 ## Updating Vitro for a new Home Assistant release
 

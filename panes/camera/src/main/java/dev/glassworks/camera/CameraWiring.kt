@@ -25,6 +25,7 @@ import dev.glassworks.frame.Input
 import dev.glassworks.Glassworks
 import dev.glassworks.PaneOverlay
 import dev.glassworks.device.DeviceHost
+import dev.glassworks.pane.SharedCamera
 
 /**
  * The camera pane (#117) as an app builds it: its definition, the pane for the device, and the privacy dot. The S1 app
@@ -32,6 +33,48 @@ import dev.glassworks.device.DeviceHost
  * package: it builds on the app's runtime and device host, which the pane's own code (dev.glassworks) never names.
  */
 object CameraWiring {
+    /** The device's camera for the process: the pane's, a shard's (#2493). Made on first need; its thread on first use. */
+    @Volatile private var processHub: CameraHub? = null
+    @Volatile private var processEgress: FrameEgress? = null
+
+    private fun hub(glassworks: Glassworks, ctx: Context): CameraHub = synchronized(this) {
+        processHub ?: CameraHub(
+            ctx,
+            maxPixels = glassworks.frame.cameraMaxPixels ?: CameraHub.MAX_PIXELS,
+            frameSensorDegrees = glassworks.frame.cameraSensorDegrees,
+        ).also { processHub = it }
+    }
+
+    /** Whether frames leave the panel, for the privacy dot: one for the process, as the camera is. */
+    private fun egress(glassworks: Glassworks): FrameEgress = synchronized(this) {
+        processEgress ?: run {
+            val main = Handler(Looper.getMainLooper())
+            FrameEgress(SystemClock::elapsedRealtime, { ms, r -> main.postDelayed(r, ms) }) { leaving ->
+                EspHomeLog.i("Camera frames ${if (leaving) "leaving the panel" else "no longer leaving"}")
+                glassworks.cameraLeaving = leaving
+                main.post { glassworks.onCameraLeaving?.invoke() }
+            }
+        }.also { processEgress = it }
+    }
+
+    /**
+     * The camera for installed shards ([SharedCamera]): the same hub as the pane's, so the pane's uses share frames with
+     * a shard's and never lose the camera to it. Usable while Android allows the camera and the pane's privacy is off,
+     * whether the pane is on or not. Nothing opens until a shard asks.
+     *
+     * The privacy switch going on stops a shard's frames, even one already holding the camera, and closes the camera if
+     * nothing else wants it; going off opens it again for that shard, whether the pane is on or not.
+     */
+    private fun shared(glassworks: Glassworks, ctx: Context, def: CameraDefinition): SharedCamera = object : SharedCamera {
+        // Held here, never read: Android keeps a preference listener only while something else does.
+        @Suppress("unused")
+        private val privacy = def.prefs.onPrivacyChanged { synchronized(this@CameraWiring) { processHub }?.idle() }
+        override val usable: Boolean get() = granted(ctx) && !def.prefs.privacy
+        override fun open(fps: Float, sink: SharedCamera.Sink): AutoCloseable =
+            hub(glassworks, ctx).openYuv(fps, sink) { !def.prefs.privacy }
+        override val firstFrameMs: Long get() = CameraHub.FIRST_FRAME_MS
+        override fun leaving(): AutoCloseable = egress(glassworks).stream()
+    }
 
     fun granted(context: Context): Boolean = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
@@ -50,17 +93,11 @@ object CameraWiring {
         val identity = paneContext.device
         val main = Handler(Looper.getMainLooper())
         val def = glassworks.paneDefinitions(ctx).filterIsInstance<CameraDefinition>().firstOrNull() ?: return null
-        val hub = CameraHub(
-            ctx,
-            maxPixels = glassworks.frame.cameraMaxPixels ?: CameraHub.MAX_PIXELS,
-            frameSensorDegrees = glassworks.frame.cameraSensorDegrees,
-        )
-        host.onStop { hub.release() }
-        val egress = FrameEgress(SystemClock::elapsedRealtime, { ms, r -> main.postDelayed(r, ms) }) { leaving ->
-            EspHomeLog.i("Camera frames ${if (leaving) "leaving the panel" else "no longer leaving"}")
-            glassworks.cameraLeaving = leaving
-            main.post { glassworks.onCameraLeaving?.invoke() }
-        }
+        val hub = hub(glassworks, ctx.applicationContext ?: ctx)
+        // The hub outlives the device: what the pane leaves open closes, and its thread stays for the next start.
+        host.onStop { hub.idle() }
+        val egress = egress(glassworks)
+        SharedCamera.current = shared(glassworks, ctx.applicationContext ?: ctx, def)
         var pane: CameraPane? = null
         // The pane's own judgement: no still while it is off or Android doesn't allow the camera.
         val gate = stillGate(hub, { pane?.stillPolicy() ?: def.prefs.policy.copy(privacy = true) }, egress)

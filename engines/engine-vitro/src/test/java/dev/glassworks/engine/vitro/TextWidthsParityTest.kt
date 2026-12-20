@@ -198,6 +198,27 @@ class TextWidthsParityTest {
         assertEquals((4 * dp).roundToInt(), (unit.parent as ViewGroup).let { unit.left - num.right })
     }
 
+    @Test fun aHeadingOnlyFillsTheSidebarColumnOnceItHasAnExactWidth() {
+        // The sidebar asks for each column's preferred width before it shares the free space (#3263).
+        put("sensor.badge", "Ready", "friendly_name" to "Badge")
+        for (withBadge in listOf(false, true)) {
+            val config = JSONObject("""{"type":"heading","heading":"Downstairs"}""")
+            if (withBadge) config.put("badges", org.json.JSONArray("""[{"type":"entity","entity":"sensor.badge","show_icon":false}]"""))
+            val heading = HeadingCardView(ctx(), LovelaceParser.parseCard(config))
+            fun measure(width: Int, mode: Int): Int {
+                heading.measure(View.MeasureSpec.makeMeasureSpec(width, mode), View.MeasureSpec.UNSPECIFIED)
+                heading.layout(0, 0, heading.measuredWidth, heading.measuredHeight)
+                return heading.measuredWidth
+            }
+            val preferred = measure(0, View.MeasureSpec.UNSPECIFIED)
+            assertTrue(preferred in 1 until 480)
+            assertEquals(preferred, measure(960, View.MeasureSpec.AT_MOST))
+            assertEquals(preferred, measure(720, View.MeasureSpec.AT_MOST))
+            assertEquals(720, measure(720, View.MeasureSpec.EXACTLY))
+            assertEquals(90, measure(90, View.MeasureSpec.AT_MOST))
+        }
+    }
+
     // ------------------------------------------------------------------ heading-badges-options (#1173)
 
     @Test

@@ -35,7 +35,7 @@ class CssLineBoxSpan(
 ) : LineHeightSpan {
     /** One inline box: chars [start, end), extending [above] px over the baseline and [below] px under it. */
     /** One inline box on a line. [above] and [topAligned] change once for an image that learns its natural size. */
-    class Run(val start: Int, val end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
+    class Run(var start: Int, var end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
 
     // With [cumulative]: the lines laid out so far in this pass, and where they end, in whole px and unrounded (a layout
     // pass is the lines in order from the first, whose start is never past the last pass's last line's).

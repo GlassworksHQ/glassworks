@@ -52,7 +52,10 @@ class ModelFetcherTest {
         val model = File(dir, "w.tflite").apply { writeBytes(ByteArray(64) { 1 }) }
         val killed = File(dir, "w.tflite.killed.part").apply { writeBytes(ByteArray(8)); setLastModified(System.currentTimeMillis() - 11 * 60_000) }
         val live = File(dir, "w.tflite.live.part").apply { writeBytes(ByteArray(8)) }
+        // A custom word's model moved aside keeps its own age, and can be the word's only copy: CustomWords tidies it by hash.
+        val aside = File(dir, "x.old").apply { writeBytes(ByteArray(8)); setLastModified(System.currentTimeMillis() - 11 * 60_000) }
         ModelFetcher.sweep(dir)
+        assertTrue("a model moved aside isn't swept by age", aside.exists())
         assertFalse("a killed download's part is gone", killed.exists())
         assertTrue("a live download's part stays", live.exists())
         assertTrue("the model stays", model.exists())

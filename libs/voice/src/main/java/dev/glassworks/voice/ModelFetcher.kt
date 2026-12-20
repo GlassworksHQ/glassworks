@@ -42,7 +42,7 @@ internal class ModelFetcher(
             "alexa_v0.1.tflite" to "7333a317a790070a7f3432b81d9439c779481cc4ebd67c73da7174ea3cf48397",
             "hey_mycroft_v0.1.tflite" to "bf9e43136afd3ca323698820a6e32a47f885ef4c30a3b8b577ec71688a9d64d8",
         )
-        private const val MAX_BYTES = 8L * 1024 * 1024
+        internal const val MAX_BYTES = 8L * 1024 * 1024
         private const val STALE_PART_MS = 10 * 60_000L
 
         fun httpGet(url: URL): InputStream {
@@ -56,7 +56,8 @@ internal class ModelFetcher(
 
         /**
          * Deletes the `.part` files in [dir] older than 10 minutes: what a killed download left. A live download's
-         * part is younger. The age comes from the wall clock, and the S1 has no RTC battery: if NTP moves the clock
+         * part is younger. A custom word's `.old` isn't swept: it can be the confirmed model's only copy, so
+         * [CustomWords] tidies it by its hash instead. The age comes from the wall clock, and the S1 has no RTC battery: if NTP moves the clock
          * forward at boot while a download runs, its part can look old and go. That download then fails, and the
          * engine retries it.
          */
@@ -71,6 +72,10 @@ internal class ModelFetcher(
             while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
             md.digest().joinToString("") { "%02x".format(it) }
         }
+
+        /** The SHA-256 of [bytes]' remaining bytes, as [sha256] of a file gives it. Reads [bytes] to its end. */
+        fun sha256(bytes: java.nio.ByteBuffer): String =
+            MessageDigest.getInstance("SHA-256").apply { update(bytes) }.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Files of this fetcher's set that are absent or don't match their hash. */

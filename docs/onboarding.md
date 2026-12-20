@@ -28,7 +28,8 @@ lightly tested end to end. Nothing below is implemented unless marked ✅.
    whose boot image has no update service (Kiln adds it), or a tablet where Android needs "Install unknown
    apps" allowed or a device owner (#422). Never required: Continue or Not now answers it. A panel that was
    set up before this step existed never sees it.
-5. **Pick a dashboard** right after signing in during setup (Kiln or `/setup`), from **Home Assistant & dashboard** in panel settings or on Manage, or from the **Dashboard** dropdown on the panel's device page in Home Assistant (defaults to your default dashboard).
+5. **Pick a dashboard and display mode** after signing in. Kiln, the panel and `/setup` offer Browser (the default) or Vitro (Beta). A generic tile identifies each dashboard. The Vitro label estimates how the opening view will render. Change either choice later in **Home Assistant & dashboard** in Settings or Manage. Home Assistant's **Dashboard** select still changes the dashboard.
+   Kiln over USB also offers compatible official shards when the panel has any available. Pick **Install and enable** to start them after setup. Configure each one under **Settings → Shards** or on Manage. You can skip this step.
 6. **Optional: night mode.** The panel has no night schedule of its own. To turn the screen off sooner
    and dim it at night, add the [Panel night mode](blueprints.md#panel-night-mode) blueprint from
    **Settings → Screen** and pick your panels. Setup doesn't ask for it.
@@ -257,8 +258,9 @@ line, both ways:
   `ip` (wlan0 IPv4), `ha.discovered` (the HA address the app found itself: `ha_url_source` `mdns` or
   `esphome`, not `manual`), `ha.url` (the address in use, `KioskPrefs.haBase`, "" until known),
   `ha.signedIn`, `ha.signinUrl` (`http://<ip>:8099/signin` once there is an ip and an HA address),
-  `ha.dashboards` (selectable dashboard labels once signed in and custom dashboards exist),
-  `ha.dashboard` (the currently selected dashboard label),
+  `ha.dashboards` (selectable dashboard labels once signed in),
+  `ha.dashboard` (the current label), `ha.engine` (`browser` or `vitro`), and optional `ha.compatibility` (label to browser card count, -1 for the full frontend, absent for unchecked),
+  `shards` (USB only, available official packages with their names, descriptions and required resources),
   `radio.mode` (RadioMode id), `radio.status` (RadioController's status text), `radio.options` (the
   radio's modes: id, label, detail, `experimental` only when true), `radio.helper`
   (root helper installed) and `radio.answered` (the panel's radio step is answered; an app that doesn't
@@ -266,7 +268,8 @@ line, both ways:
 - `ha.set_url` (first name `set_ha`, which still works) with `url` (http/https only): applied on the main thread exactly as the `url` intent extra
   (dashboard URL setting saved, then the dashboard reloads, or the process restarts when the
   secure-context hosts or the dashboard's origin (scheme, host or port) change, after the reply). The panel's setup screen moves on by itself.
-- `ha.set_dashboard` with `dashboard` (a label from `ha.dashboards`): resolves the Lovelace dashboard URL on the panel's existing Home Assistant host, saves it, and reloads the dashboard in place without restarting.
+- `ha.set_dashboard` with `dashboard` (a label from `ha.dashboards`): resolves the Lovelace dashboard URL on the panel's existing Home Assistant host, saves it, and reloads the dashboard in place. An optional `engine` changes the display mode. Older clients leave the current mode alone.
+- `shards.install` takes an array of official catalog `ids` over USB. The panel verifies each package before installing and enabling it. Engine changes and newly enabled shards share one app restart after the channel closes.
 - `radio.set_mode` (first name `set_radio`) with `mode`: through `RadioController.request`, like the
   radio card on the panel's Panes step. Only the ids in `radio.options` (the radio step's options, `RadioStep.OPTIONS`)
   are accepted. Any other id, also a `RadioMode` id the step doesn't offer, is `ok:false` with

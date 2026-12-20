@@ -4,8 +4,11 @@
 
 package dev.glassworks.engine.vitro.device
 
+import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,5 +85,88 @@ class MediaArtReadinessTest {
         assertFalse(IslandReadiness.done("a", JSONObject("""{"card":true,"settled":false}"""), held, 0))
         assertFalse(IslandReadiness.done("a", report("iconsPending" to 2), held, 0))
         assertFalse(IslandReadiness.done("a", null, held, 0))
+    }
+
+    @Test
+    fun settledIslandStillShowingTheSpeakerWaitsForTheDecodedAlbumCentre() {
+        // Run 50607239711 b591, slots 35 and 50. Both reports had mediaArtPending 0.
+        val slots = listOf(
+            JSONObject("""{"islandIds":["wide"],"islandRects":[[828,6447,747,194]]}"""),
+            JSONObject("""{"islandIds":["narrow"],"islandRects":[[1089,7280,225,350]]}"""),
+        )
+        val state = report("mediaArtPending" to 0, "thumbnails" to JSONArray("""[{"x":37,"y":37,"rgb":16766584}]"""))
+        val reports = JSONObject().put("wide", state).put("narrow", state)
+        assertTrue(IslandReadiness.done("wide", state, mutableMapOf(), 0))
+        fun waiting(pixel: (Int, Int) -> Int) = IslandArtwork.pending(slots, reports, 1.5f, 1620, 8100, pixel)
+        val background = 0xff1c1c1c.toInt()
+        val album = 0xffffd678.toInt()
+        // The two 5 x 5 samples from vitro.png are identical on this run.
+        val speaker = intArrayOf(
+            0x1c1c1c, 0x1c1c1c, 0x1c1c1c, 0x222b32, 0x3f698f,
+            0x1c1c1c, 0x1c1c1c, 0x1c1c1c, 0x1c1c1c, 0x1f2326,
+            0x3b6184, 0x2e4255, 0x1d1e1f, 0x1c1c1c, 0x1c1c1c,
+            0x44739e, 0x44739e, 0x3c6183, 0x1d1e1f, 0x1c1c1c,
+            0x44739e, 0x44739e, 0x44739e, 0x2c4053, 0x1c1c1c,
+        )
+        assertTrue(waiting { x, y -> speaker[(y - 6501) * 5 + x - 882] })
+        assertTrue(waiting { x, y -> if (x < 1000) album else speaker[(y - 7334) * 5 + x - 1143] })
+        assertTrue("a single matching icon pixel is not the cover", waiting { x, y ->
+            if ((x == 883 && y == 6502) || (x == 1144 && y == 7335)) album else background
+        })
+        assertFalse(waiting { _, _ -> album })
+    }
+
+    @Test
+    fun aPlaceholderMatchingTheCentreStillWaitsForTheRestOfTheArtwork() {
+        val slots = listOf(JSONObject("""{"islandIds":["a"],"islandRects":[[0,0,40,40]]}"""))
+        val reports = JSONObject("""{"a":{"thumbnails":[{"x":20,"y":20,"rgb":0},{"x":10,"y":20,"rgb":16777215}]}}""")
+        fun waiting(pixel: (Int, Int) -> Int) = IslandArtwork.pending(slots, reports, 1f, 40, 40, pixel)
+        assertTrue("black centre and a white icon stroke", waiting { x, _ -> if (x == 10) 0xffffff else 0 })
+        assertFalse("white panel beside the black centre", waiting { x, _ -> if (x < 15) 0xffffff else 0 })
+    }
+
+    @Test
+    fun aClippedOrMissingSampleNeverReadsPixelsOffTheIsland() {
+        val slot = JSONObject("""{"islandIds":["a","b"],"islandRects":[[0,0,30,30],[60,60,50,50]]}""")
+        val reports = JSONObject("""{"a":{"thumbnails":[{"x":37,"y":37,"rgb":0}]},"b":{"thumbnails":[{"x":22,"y":22,"rgb":0}]}}""")
+        for (states in listOf(reports, JSONObject(), null)) {
+            assertFalse(IslandArtwork.pending(listOf(slot), states, 1.5f, 80, 80) { _, _ -> error("off screen") })
+        }
+    }
+
+    @Test
+    fun aStillSpeakerWithTheMeanColourOfTheAlbumIsNotReady() {
+        // b591's centre patch averages #293a48. Even the furthest patch is within 48 per channel.
+        val slots = listOf(JSONObject("""{"islandIds":["a"],"islandRects":[[0,0,60,60]]}"""))
+        val samples = JSONArray()
+        val speaker = listOf(0x293a48, 0x242d36, 0x1c1c1c, 0x34506a, 0x242d36)
+        for (i in speaker.indices) samples.put(JSONObject().put("x", i * 10 + 5).put("y", 30).put("rgb", speaker.first()))
+        val reports = JSONObject().put("a", report("thumbnails" to samples))
+        assertTrue(IslandArtwork.pending(slots, reports, 1f, 60, 60) { x, _ -> speaker[x / 10] })
+        assertFalse(IslandArtwork.pending(slots, reports, 1f, 60, 60) { _, _ -> speaker.first() })
+    }
+
+    @Test
+    fun coveredControlsCanOccludeSomeBackgroundPatchesButNotTheWholeAlbum() {
+        val slots = listOf(JSONObject("""{"islandIds":["a"],"islandRects":[[0,0,60,60]]}"""))
+        val covers = JSONArray("""[[{"x":10,"y":30,"rgb":16777215},{"x":30,"y":30,"rgb":16777215},{"x":50,"y":30,"rgb":16777215}]]""")
+        val reports = JSONObject().put("a", report("covers" to covers))
+        assertTrue(IslandArtwork.pending(slots, reports, 1f, 60, 60) { _, _ -> 0x1c1c1c })
+        assertFalse(IslandArtwork.pending(slots, reports, 1f, 60, 60) { x, _ -> if (x < 20) 0x44739e else 0xffffff })
+    }
+
+    @Test
+    fun twoIdenticalFramesCannotEndTheIslandHoldWhileTheArtworkIsStale() {
+        val slots = listOf(JSONObject("""{"islandIds":["a"],"islandRects":[[0,0,60,60]]}"""))
+        val reports = JSONObject().put("a", report("thumbnails" to JSONArray("""[{"x":30,"y":30,"rgb":16766584}]""")))
+        fun pass(still: Boolean, colour: Int, held: Long): String? {
+            val pending = IslandArtwork.pending(slots, reports, 1f, 60, 60) { _, _ -> colour }
+            return IslandArtwork.waitOutcome(still, pending, held, 5_000)
+        }
+        assertNull(pass(true, 0x44739e, 4_999))
+        assertEquals("out of time waiting for island artwork", pass(true, 0x1c1c1c, 5_001))
+        assertNull(pass(false, 0xffd678, 1_000))
+        assertEquals("in and still", pass(true, 0xffd678, 1_200))
+        assertEquals("in, still changing after 5000 ms", pass(false, 0xffd678, 5_001))
     }
 }

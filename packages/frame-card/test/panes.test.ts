@@ -1,13 +1,13 @@
 // The pane catalog (#231): the generated list matches the pane files, the words line up, and a frame's
 // rating of a pane is its own when it gives one and is worked out otherwise.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { MODULE_ROOTS, modules, paneFiles } from '../scripts/panes.mjs';
-import { CAPABILITIES, PANES, PANE_ALIASES, PANE_IDS, capabilityText, framePanes, isCapability, isPaneAlias, paneById, paneSupport, type FrameDesign, type PaneInfo } from '../src';
+import { MODULE_ROOTS, modules, paneFiles, paneWords, wordLanguages } from '../scripts/panes.mjs';
+import { CAPABILITIES, PANES, PANE_ALIASES, PANE_IDS, capabilityText, framePanes, isCapability, isPaneAlias, paneById, paneIn, panesIn, paneSupport, type FrameDesign, type PaneInfo } from '../src';
 
 const script = fileURLToPath(new URL('../scripts/panes.mjs', import.meta.url));
 const frame = (id: string) =>
@@ -155,6 +155,102 @@ describe('the real frames', () => {
       notifications: ['stable', true], diagnostics: ['stable', true], 'time-zone': ['no', true], 'wall-base': ['no', false],
       'bluetooth-proxy': ['depends', false], camera: ['depends', false],
     });
+  });
+});
+
+describe("a pane's words (docs/i18n.md)", () => {
+  const timers: PaneInfo = {
+    id: 'timers', name: 'Timers', does: 'Kitchen timers on the panel.', requires: [], status: 'beta', icon: '<svg/>', source: 'panes/timers',
+    blueprints: [{ file: 'blueprints/done.yaml', summary: 'Say when a timer is done' }, { file: 'blueprints/start.yaml', summary: 'Start one by voice' }],
+    words: { de: { name: 'Timer', blueprints: [{ file: 'blueprints/done.yaml', summary: 'Sagen, wenn ein Timer fertig ist' }, { file: 'blueprints/start.yaml', summary: '' }] } },
+  };
+
+  it('lays the text over the English, field by field, and leaves the data alone', () => {
+    const de = paneIn(timers, 'de');
+    expect(de.name).toBe('Timer');
+    expect(de.does, 'not in the file').toBe('Kitchen timers on the panel.');
+    expect(de.blueprints).toEqual([
+      { file: 'blueprints/done.yaml', summary: 'Sagen, wenn ein Timer fertig ist' },
+      { file: 'blueprints/start.yaml', summary: 'Start one by voice' },
+    ]);
+    expect({ ...de, name: timers.name, blueprints: timers.blueprints }).toEqual(timers);
+  });
+
+  it("matches a summary to its blueprint's file, not its place in the list", () => {
+    const reordered = paneIn({ ...timers, words: { de: { blueprints: [
+      { file: 'blueprints/start.yaml', summary: 'Einen per Sprache starten' },
+      { file: 'blueprints/done.yaml', summary: 'Sagen, wenn ein Timer fertig ist' },
+    ] } } }, 'de');
+    expect(reordered.blueprints).toEqual([
+      { file: 'blueprints/done.yaml', summary: 'Sagen, wenn ein Timer fertig ist' },
+      { file: 'blueprints/start.yaml', summary: 'Einen per Sprache starten' },
+    ]);
+    // a blueprint pane.json replaced, or an item with no file, says nothing: those stay English
+    const stale = paneIn({ ...timers, words: { de: { blueprints: [
+      { file: 'blueprints/old.yaml', summary: 'Alt' }, { summary: 'ohne Datei' } as never,
+      { file: 'blueprints/start.yaml', summary: 'Einen per Sprache starten' },
+    ] } } }, 'de');
+    expect(stale.blueprints?.map((b) => b.summary)).toEqual(['Say when a timer is done', 'Einen per Sprache starten']);
+  });
+
+  it('stays English for English, a language without a file, or a pane without words', () => {
+    expect(paneIn(timers, 'en')).toBe(timers);
+    expect(paneIn(timers, 'fr')).toBe(timers);
+    expect(paneIn(timers, 'constructor')).toBe(timers);
+    expect(panesIn('de').map((p) => p.id)).toEqual(PANE_IDS);
+  });
+
+  describe('reading words/<lang>.json beside pane.json', () => {
+    const langs = new Set(['de', 'fr']);
+    const inFolder = (body: (dir: string) => void) => {
+      const dir = mkdtempSync(join(tmpdir(), 'pane-words-'));
+      try {
+        body(dir);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it("reads each languages.json language's file, and nothing without a folder", () => inFolder((dir) => {
+      expect(paneWords(dir, langs)).toBeUndefined();
+      mkdirSync(join(dir, 'words'));
+      expect(paneWords(dir, langs)).toBeUndefined();
+      writeFileSync(join(dir, 'words/de.json'), '{"name":"Timer"}');
+      writeFileSync(join(dir, 'words/fr.json'), '{"name":"Minuteurs"}');
+      expect(paneWords(dir, langs)).toEqual({ de: { name: 'Timer' }, fr: { name: 'Minuteurs' } });
+      expect([...wordLanguages()]).toContain('de');
+      expect(wordLanguages().has('en')).toBe(false);
+    }));
+
+    it('leaves other names to check.py: English, an unknown language, a path-like or non-JSON name', () => inFolder((dir) => {
+      mkdirSync(join(dir, 'words'));
+      for (const name of ['en.json', 'xx.json', '..json', 'de.json.bak', 'notes.md']) writeFileSync(join(dir, 'words', name), '{"name":"x"}');
+      expect(paneWords(dir, langs)).toBeUndefined();
+    }));
+
+    it('fails on malformed JSON or a file that is not an object, naming the file', () => inFolder((dir) => {
+      mkdirSync(join(dir, 'words'));
+      writeFileSync(join(dir, 'words/de.json'), '{"name":');
+      expect(() => paneWords(dir, langs)).toThrow(/de\.json: not JSON/);
+      writeFileSync(join(dir, 'words/de.json'), '["Timer"]');
+      expect(() => paneWords(dir, langs)).toThrow(/de\.json: not an object/);
+    }));
+
+    it('fails on a link or a folder where a file should be, and on a linked words folder', () => inFolder((dir) => {
+      const outside = join(dir, 'outside.json');
+      writeFileSync(outside, '{"name":"elsewhere"}');
+      mkdirSync(join(dir, 'pane/words'), { recursive: true });
+      symlinkSync(outside, join(dir, 'pane/words/de.json'));
+      expect(() => paneWords(join(dir, 'pane'), langs)).toThrow(/de\.json: not a regular file/);
+      rmSync(join(dir, 'pane/words/de.json'));
+      mkdirSync(join(dir, 'pane/words/de.json'));
+      expect(() => paneWords(join(dir, 'pane'), langs)).toThrow(/not a regular file/);
+      mkdirSync(join(dir, 'real'));
+      writeFileSync(join(dir, 'real/de.json'), '{"name":"Timer"}');
+      mkdirSync(join(dir, 'linked'));
+      symlinkSync(join(dir, 'real'), join(dir, 'linked/words'), 'dir');
+      expect(() => paneWords(join(dir, 'linked'), langs)).toThrow(/words: not a folder/);
+    }));
   });
 });
 

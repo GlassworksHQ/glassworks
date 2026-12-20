@@ -24,7 +24,7 @@
   "abis": ["arm64-v8a", "armeabi-v7a"],
   "engines": [
     { "id": "web", "default": true },
-    { "id": "vitro", "maturity": "labs", "published": false }
+    { "id": "vitro", "maturity": "beta", "published": false }
   ],
   "specs": [
     { "label": "SoC", "value": "NXP i.MX8M Mini Quad Cortex-A53, 2 GiB RAM, 16 GB eMMC" },

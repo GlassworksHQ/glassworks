@@ -4,8 +4,11 @@ import android.content.Context
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.ui.Glass
+
+private val T = Catalog("wallbase")
 
 /**
  * The wall base's relays and buttons on its settings page (#212): a card per channel, three to a row,
@@ -35,7 +38,7 @@ internal class RelaysView(context: Context, private val pane: WallBasePane, priv
         orientation = LinearLayout.VERTICAL
         background = g.surface(20f)
         setPadding(g.px(16f), g.px(12f), g.px(14f), g.px(12f))
-        val toggle = g.toggle(pane.tracker.relay(ch) == true) { on -> pane.setRelay(ch, on) }.apply { contentDescription = "Relay $ch on" }
+        val toggle = g.toggle(pane.tracker.relay(ch) == true) { on -> pane.setRelay(ch, on) }.apply { contentDescription = T("wallbase.relay.on", "ch" to ch.toString()) }
         toggles[ch] = toggle
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL

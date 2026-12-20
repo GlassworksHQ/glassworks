@@ -97,9 +97,9 @@ class HandoffProbeTest {
     @Test fun aCameraStreamsBoxIsReadOnTheHandOffTabsScreenshotWhereItIs() {
         // #2846: the run reads the stream box's pixels on Vitro's screenshot as screen px (ScreenReadiness.streamBox).
         val dump = JSONObject().put("viewX", 0).put("viewY", 48).put("dpr", 1.5).put("slots", JSONArray())
-            .put("mjpegBox", JSONObject().put("x", 0).put("y", 116).put("w", 720).put("h", 405))
+            .put("cameraBox", JSONObject().put("x", 0).put("y", 116).put("w", 720).put("h", 405))
         HandoffProbe.toScreenPixels(dump)
-        assertEquals(listOf(0, 222, 1080, 608), listOf("x", "y", "w", "h").map { dump.getJSONObject("mjpegBox").getInt(it) })
+        assertEquals(listOf(0, 222, 1080, 608), listOf("x", "y", "w", "h").map { dump.getJSONObject("cameraBox").getInt(it) })
         assertEquals(listOf(0, 222, 1080, 608), ScreenReadiness.streamBox(dump, cssPage = false)?.toList())
     }
 }

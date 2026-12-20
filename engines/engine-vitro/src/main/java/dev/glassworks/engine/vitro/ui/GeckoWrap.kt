@@ -2,6 +2,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.graphics.Paint
+import android.graphics.Canvas
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.Spannable
@@ -245,6 +246,16 @@ open class GeckoWrapText(context: Context) : TextView(context) {
     var wholeText: CharSequence = ""
         private set
 
+    /** Draw offset placing a single centered line on GeckoView's exact center ([GeckoTextCentre], #3003). */
+    internal var textOriginPx: Float = 0f
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+
+    private val exactCentre = GeckoTextCentre()
+
     private var setting = false
 
     /** Whether the fields below still say what the shown lines were made from; [show] makes them again otherwise. */
@@ -427,6 +438,25 @@ open class GeckoWrapText(context: Context) : TextView(context) {
     private fun describe(whole: CharSequence?) {
         wrapDescription = whole
         if (callerDescription == null && !TextUtils.equals(contentDescription, whole)) super.setContentDescription(whole)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val l = layout
+        textOriginPx = if (centerLines && l != null && l.lineCount == 1 && shownLines?.firstOrNull()?.startAligned == false) {
+            exactCentre.offset(l, l.text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
+        } else 0f
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (textOriginPx != 0f) {
+            val save = canvas.save()
+            canvas.translate(textOriginPx, 0f)
+            super.onDraw(canvas)
+            canvas.restoreToCount(save)
+        } else {
+            super.onDraw(canvas)
+        }
     }
 
     private fun restoreWhole() {

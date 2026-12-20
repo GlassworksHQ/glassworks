@@ -95,6 +95,11 @@ android {
             initWith(getByName("release"))
             matchingFallbacks += "release"
             ndk { abiFilters += playAbis }
+            // R8 shrinks and obfuscates it, as Play asks (#2287): proguard-rules.pro and each library's consumer rules
+            // keep what's reached by name. The bundle carries R8's mapping, which Play reads to deobfuscate crash
+            // reports; tools/release/check-play-bundle.sh checks the result. The GitHub and legacy builds stay unshrunk.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 

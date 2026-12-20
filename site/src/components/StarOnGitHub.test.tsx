@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StarOnGitHub } from "./StarOnGitHub";
 // the sources as text, through the bundler: Kiln's line, the two pages and Getting started
 import KILN from "../../../kiln/apps/kiln/src/components/StarOnGitHub.tsx?raw";
+// Kiln's words live in its English catalog since #1350; the component reads them from there
+import SETUP_EN from "../../../kiln/apps/kiln/src/i18n/catalogs/setup/en.json?raw";
 import HOME from "../app/(site)/page.tsx?raw";
 import FRAME from "../app/(site)/frames/[slug]/page.tsx?raw";
 import START from "../../../docs/getting-started.md?raw";
@@ -29,10 +31,12 @@ describe("Star on GitHub", () => {
     expect(a?.getAttribute("href")).toBe(REPO);
     act(() => { root.unmount(); });
     host.remove();
-    // Kiln's Done line has the same words around its link
-    expect(KILN).toContain("Enjoying Glassworks? ");
-    expect(KILN).toContain(">Star it on GitHub<");
-    expect(KILN).toContain(" to help others find it.");
+    // Kiln's Done line has the same words around its link, from its English catalog
+    const words = JSON.parse(SETUP_EN) as Record<string, string>;
+    expect(KILN).toContain("'star.body'");
+    expect(KILN).toContain("t('star.link')");
+    expect(words["star.link"]).toBe("Star it on GitHub");
+    expect(words["star.body"].replace("{star}", words["star.link"])).toBe(WORDS);
   });
 
   it("is on the home page and every frame page", () => {

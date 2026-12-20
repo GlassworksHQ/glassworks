@@ -55,8 +55,8 @@ CACHE = os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expanduser("~"),
 CATEGORIES = ("entity_component", "entity", "title")
 # The languages the corpus's cases may set as the user's (a fixture's `user_data.language.language`), besides
 # English: their texts come from each integration's translations/<language>.json, in the same categories. Hebrew is
-# right to left (#3000), and Russian has few and many plural forms (#2971).
-LANGUAGES = ("de", "fr", "he", "ru")
+# right to left (#3000), Persian uses Solar Hijri dates (#3199), and Russian has few and many plural forms (#2971).
+LANGUAGES = ("de", "fa", "fr", "he", "ru")
 # Integrations whose own entity texts (category `entity`) and icons the fixtures may use as a platform. The entity
 # domains' texts (entity_component) are always all in.
 PLATFORMS = ("demo", "template", "sun", "met", "person", "local_calendar", "local_todo", "shopping_list",

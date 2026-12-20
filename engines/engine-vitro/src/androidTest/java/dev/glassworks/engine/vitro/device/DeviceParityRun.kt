@@ -501,7 +501,7 @@ class DeviceParityRun {
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),
                     // never settle while the chart/timeline hasn't drawn yet.
                     if (ScreenReadiness.dialogStillPending(
-                            dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs, d.optBoolean("mjpegPending"),
+                            dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs, d.optBoolean("cameraPending"),
                         )
                     ) continue
                     ScreenReadiness.dialogAbortReason(
@@ -801,15 +801,12 @@ class DeviceParityRun {
             var pairDump: JSONObject? = null
             // The fallback can keep the last shot even if none of the 16 rounds settled.
             var pairPending = false
-            // The last capture checked had the stream decoded but its box still one fill on the screenshot: what a screen
-            // that ends pending says (a frame GeckoView held decoded and drew black on every screenshot, CI's
-            // narrow/more-info-camera-still, #2846).
-            var unpainted = false
+            var cameraWait: String? = null
             // The camera stream around screenshot [s]: pending while its frame isn't decoded, or isn't painted on [s].
             fun streamPending(before: JSONObject?, after: JSONObject?, s: Bitmap) =
                 ScreenReadiness.streamPending(before, after, cssPage = engine == "web", width = s.width, height = s.height) { x, y, w, h ->
                     IntArray(w * h).also { s.getPixels(it, 0, w, x, y, w, h) }
-                }.also { unpainted = it && !ScreenReadiness.mjpegPending(before, after) }
+                }.also { if (it) cameraWait = ScreenReadiness.cameraWait(before, after) }
             var prevRects: List<Int>? = null
             // Whether the screenshot kept as the capture was drawn after a dump that agrees with the one after it, so
             // each card's crop is where its dump says. A Vitro window that stops handing frames to the screen (CI: an
@@ -913,10 +910,10 @@ class DeviceParityRun {
             // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
             if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
             // Check both the last poll on timeout and the frozen capture in case the stream restarted.
-            if (dialogOpen && (pairPending || finalDump.optBoolean("mjpegPending"))) {
+            if (dialogOpen && (pairPending || finalDump.optBoolean("cameraPending"))) {
                 ready = false
-                dialogError = if (unpainted) "$engine: camera dialog's MJPEG frame is decoded but never painted (its box stayed one flat fill on the screen)"
-                    else "$engine: camera dialog has no decoded MJPEG frame for the current source"
+                val reason = if (pairPending) cameraWait else ScreenReadiness.cameraWait(null, finalDump)
+                dialogError = "$engine: camera dialog: $reason"
             }
             if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
             if (stringsError != null) ready = false
@@ -1147,8 +1144,12 @@ class DeviceParityRun {
             val flats = islands.mapIndexed { k, s -> val r = rect(s); partial[k] || flat(shot, r[0], r[1], r[2], r[3]) }
             drawn = flats.count { !it }
             val crops = islands.map { s -> val r = rect(s); cropHash(shot, r[0], r[1], r[2], r[3]) }
-            shot.recycle()
             val states = runCatching { JSONObject(http("GET", "$control/island/states")) }.getOrNull()
+            val artPending = try {
+                IslandArtwork.pending(islands, states, density, shot.width, shot.height, shot::getPixel)
+            } finally {
+                shot.recycle()
+            }
             if (states != null && states.length() > 0) reported = true
             val now = SystemClock.elapsedRealtime()
             fun pageDone(s: JSONObject, reports: JSONObject?, at: Long): Boolean {
@@ -1181,8 +1182,11 @@ class DeviceParityRun {
             if (shown == total && pagesIn) {
                 if (inSince == 0L) inSince = now
                 // Named for what decided it: the fallback with no time left for the pixels is a wait that ran out.
-                if (crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", fallback, deadline - now, ISLAND_PASS_MS); break }
-                if (now - inSince > ISLAND_HOLD_MS) { outcome = IslandMiss.waitOutcome("in, still changing after ${ISLAND_HOLD_MS} ms", fallback, deadline - now, ISLAND_PASS_MS); break }
+                val why = IslandArtwork.waitOutcome(crops == prevCrops, artPending, now - inSince, ISLAND_HOLD_MS)
+                if (why != null) {
+                    outcome = IslandMiss.waitOutcome(why, fallback, deadline - now, ISLAND_PASS_MS)
+                    break
+                }
             } else {
                 inSince = 0L
             }

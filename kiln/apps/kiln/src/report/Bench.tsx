@@ -4,6 +4,7 @@
 // error message or USB object. Log lines must match a complete, known installer message.
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { DIAGNOSTICS, type Diagnostic } from './diagnostics';
+import { useKilnT } from '../i18n/kiln';
 
 export interface BenchDetails {
   phase?: string;
@@ -59,6 +60,7 @@ function remember(key: string) {
 }
 
 export function Bench() {
+  const t = useKilnT();
   const [key, setKey] = useState('');
   const [requests, setRequests] = useState('');
   const [sharing, share] = useState(false);
@@ -141,22 +143,22 @@ export function Bench() {
       void post({ stop: true }).catch(() => {});
     };
   }, [sharing, key, requests]);
-  if (expired) return <aside className="bench-sharing" role="status">Sharing ended. Open a new Remote Bench invitation to share again.</aside>;
+  if (expired) return <aside className="bench-sharing" role="status">{t('bench.ended')}</aside>;
   if (!key) return null;
   return (
-    <aside className="bench-sharing" aria-label="Remote Bench">
+    <aside className="bench-sharing" aria-label={t('bench.name')}>
       {sharing ? <>
-        <span role="status">{online ? 'Sharing Kiln progress with Remote Bench' : 'Connecting to Remote Bench…'}</span>
-        {requests && <Suspense fallback={<span>Opening requests…</span>}>
+        <span role="status">{online ? t('bench.sharing') : t('bench.connecting')}</span>
+        {requests && <Suspense fallback={<span>{t('bench.opening')}</span>}>
           <Support credential={requests} lines={liveLines} />
         </Suspense>}
-        {temporary && <span>Sharing ends if you reload this page.</span>}
-        <button className="link" onClick={stop}>Stop sharing</button>
+        {temporary && <span>{t('bench.temporary')}</span>}
+        <button className="link" onClick={stop}>{t('bench.stop')}</button>
       </> : <>
-        <span>Share steps, USB events and filtered logs? {requests && 'Support also lists saved partition names and sizes. You review requests before sharing diagnostics, files or screenshots.'}</span>
-        {requests && <button className="link" onClick={() => { setTemporary(!remember(key + '&requests=' + requests)); share(true); }}>Share and review requests</button>}
-        <button className="link" onClick={() => { setRequests(''); setTemporary(!remember(key)); share(true); }}>{requests ? 'Progress only' : 'Share progress'}</button>
-        <button className="link" onClick={stop}>No thanks</button>
+        <span>{t('bench.ask')} {requests && t('bench.askRequests')}</span>
+        {requests && <button className="link" onClick={() => { setTemporary(!remember(key + '&requests=' + requests)); share(true); }}>{t('bench.shareRequests')}</button>}
+        <button className="link" onClick={() => { setRequests(''); setTemporary(!remember(key)); share(true); }}>{requests ? t('bench.progressOnly') : t('bench.shareProgress')}</button>
+        <button className="link" onClick={stop}>{t('bench.noThanks')}</button>
       </>}
     </aside>
   );

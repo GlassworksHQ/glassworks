@@ -197,18 +197,21 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val bounded = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
-        val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
         content.measure(unspecified, unspecified)
         val maxContent = content.measuredWidth
+        if (hasBadges) badges.measure(unspecified, unspecified)
+        // The sidebar asks how wide the heading wants to be (AT_MOST) before sharing the free space.
+        // Resolve that width before placing the badges at the far edge of the row (#3263).
+        val desired = paddingLeft + maxContent + paddingRight + if (hasBadges) gap + badges.measuredWidth else 0
+        val w = resolveSize(desired, widthMeasureSpec)
+        val inner = w - paddingLeft - paddingRight
         val contentW: Int
         if (!hasBadges) {
-            contentW = if (bounded) minOf(maxContent, inner.coerceAtLeast(0)) else maxContent
+            contentW = minOf(maxContent, inner.coerceAtLeast(0))
         } else {
-            badges.measure(unspecified, unspecified)
             val wanted = badges.measuredWidth
             val hypothetical = minOf(basis, maxContent)
-            val free = if (bounded) inner - hypothetical - gap - wanted else 0
+            val free = inner - hypothetical - gap - wanted
             contentW = if (free >= 0) minOf(maxContent, hypothetical + free) else hypothetical
             val badgesW = if (free >= 0) wanted else (inner - contentW - gap).coerceAtLeast(0)
             badges.measure(MeasureSpec.makeMeasureSpec(badgesW, MeasureSpec.EXACTLY), unspecified)
@@ -217,8 +220,6 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         }
         content.measure(MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY), unspecified)
         val h = maxOf(content.measuredHeight, if (hasBadges) badges.measuredHeight else 0) + paddingTop + paddingBottom
-        val w = if (bounded) MeasureSpec.getSize(widthMeasureSpec)
-        else contentW + (if (hasBadges) gap + badges.measuredWidth else 0) + paddingLeft + paddingRight
         setMeasuredDimension(w, maxOf(h, suggestedMinimumHeight))
     }
 
@@ -295,7 +296,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             VisibilityCondition.evaluateAt(c, ctx.now(), { id -> ctx.store[id] }, ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024,
                 ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns)
         }
-        val textColor = if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
+        // `.title` and its icon read `--primary-text-color`, a subtitle `--secondary-text-color`: a card_mod's on this
+        // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
+        val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
+        val textColor = (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
+            ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+            ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -624,3 +630,35 @@ internal object HeadingCardSpec : CardSpec(
     masonry = MasonrySize.Static { 1 },
     gridDefaults = { HaGridSize(null, null) },
 )
+
+/**
+ * The custom property [name] a card_mod sets on the card's own `ha-card`, else on its `:host`, as the CSS cascade picks
+ * it (#3231 review): of one element's declarations `!important` beats normal, then the later one wins. A `:host` value
+ * only reaches `ha-card` by inheritance, so any `ha-card` declaration of its own beats it, whatever its importance. The
+ * winner's `!important` is dropped; null when neither sets it.
+ */
+internal fun cardModVar(raw: org.json.JSONObject, vars: Map<String, String>, name: String): String? {
+    val css = ThemeResolver.cardStyle(raw, vars) ?: return null
+    // Per element (0: ha-card, 1: :host): the winning value so far and whether it was !important.
+    val value = arrayOfNulls<String>(2)
+    val important = BooleanArray(2)
+    val bang = Regex("!\\s*important\\s*$", RegexOption.IGNORE_CASE)
+    ThemeResolver.forEachRule(css) { selector, text, from, until ->
+        val selectors = ThemeResolver.selectorList(selector).map { it.trim() }
+        val element = when {
+            "ha-card" in selectors -> 0
+            ":host" in selectors -> 1
+            else -> return@forEachRule
+        }
+        for (d in ThemeResolver.splitDeclarations(text.substring(from, until))) {
+            val colon = d.indexOf(':')
+            if (colon <= 0 || d.substring(0, colon).trim() != "--$name") continue
+            val declared = d.substring(colon + 1).trim()
+            val isImportant = bang.containsMatchIn(declared)
+            if (important[element] && !isImportant) continue
+            value[element] = bang.replace(declared, "").trim()
+            important[element] = isImportant
+        }
+    }
+    return (value[0] ?: value[1])?.takeIf { it.isNotEmpty() }
+}

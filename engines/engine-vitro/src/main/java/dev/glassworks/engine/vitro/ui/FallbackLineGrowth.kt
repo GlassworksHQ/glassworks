@@ -28,13 +28,18 @@ internal fun fallbackGrew(l: Layout, view: TextView): Boolean {
     val t = l.text as? Spanned ?: return true
     val end = l.getLineEnd(0)
     if (t.getSpans(0, end, LineHeightSpan::class.java).isNotEmpty()) return false
-    var start = 0
-    while (start < end) {
-        val next = t.nextSpanTransition(start, end, MetricAffectingSpan::class.java)
-        if (t.tallerRun(start, next, view.paint, own)) return false
-        start = next
+    return !t.hasTallerRun(0, end, view.paint, own)
+}
+
+/** Compare only this line's runs with the primary face, including overlapping sizes and baseline shifts. */
+internal fun Spanned.hasTallerRun(start: Int, end: Int, base: TextPaint, own: Paint.FontMetricsInt): Boolean {
+    var at = start
+    while (at < end) {
+        val next = nextSpanTransition(at, end, MetricAffectingSpan::class.java)
+        if (tallerRun(at, next, base, own)) return true
+        at = next
     }
-    return true
+    return false
 }
 
 /**
@@ -43,7 +48,7 @@ internal fun fallbackGrew(l: Layout, view: TextView): Boolean {
  */
 private fun Spanned.tallerRun(start: Int, end: Int, base: TextPaint, own: Paint.FontMetricsInt): Boolean {
     val spans = getSpans(start, end, MetricAffectingSpan::class.java)
-    if (spans.isEmpty()) return false
+    if (spans.none { it.sizesLine() }) return false
     val paint = TextPaint().apply { set(base) }
     var replacement: ReplacementSpan? = null
     for (span in spans) {

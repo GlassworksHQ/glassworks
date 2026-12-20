@@ -27,6 +27,7 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.device.PanelDevice
+import dev.glassworks.setup.SetupDashboard
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.PanesStep
 import dev.glassworks.setup.SetupPane
@@ -84,6 +85,8 @@ class GlassworksRuntime(
         masterVolume ?: dev.glassworks.audio.MasterVolume.of(context).also { masterVolume = it }
     }
 
+    override val extensions: PanelExtensions? = panelExtensions(this)
+
     /**
      * The app's panes in the order the settings list them, with the frame's among them, made once. A pane the
      * frame lacks the hardware for is [CantRun].
@@ -121,6 +124,7 @@ class GlassworksRuntime(
             val prefs = KioskPrefs(ctx)
             val silent = SilentUpdates.Fresh { updates?.let { u -> u.rootService?.let { SilentUpdates.read(ctx, it) }?.also(u::noticeSilent) } }
             listOfNotNull(
+                if (touch) SetupDashboard(ctx).step(this) else null,
                 // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
                 thisDevice(ctx).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
                 SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch })
@@ -166,6 +170,7 @@ class GlassworksRuntime(
         }
         prefs.checkCornerHint(before())
         val setup = SetupPrefs(ctx)
+        if (!setup.dashboardMigrated) setup.dashboardAnswered = before()
         if (!setup.thisDeviceMigrated) {
             if (before()) setup.thisDeviceAnswered = true
             setup.thisDeviceMigrated = true
@@ -235,6 +240,11 @@ class GlassworksRuntime(
     override val dashboardAccount = dev.glassworks.auth.DashboardAccount({ dev.glassworks.auth.HaAuth.stored }, dev.glassworks.auth.HaAuth::askAccount)
 
     @Volatile override var voiceState: String = "off"
+        set(v) {
+            val changed = field != v
+            field = v
+            if (changed) extensions?.voiceChanged(v)
+        }
 
     override var onVoiceUi: (() -> Unit)? = null
 

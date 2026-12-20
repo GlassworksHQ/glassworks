@@ -4,9 +4,10 @@
 // wizard's own screens and routes). Locked to the public (Off) until its frame.json makes it installable (deviceOpen);
 // until then ?apk=release (its newest release) and ?apk=local (a file from this computer) are test links, or a demo.
 // The screens follow Kiln's (docs/design/kiln): one idea each, one ember button, the log one click away.
+import { useDisplayFrame } from '../i18n/frameNames';
 import { Outcome } from '../components/Outcome';
 import { Panel, adbKeyFromPkcs8, loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
-import { Assets, cap, fmtSize, pickInList, webUsbDevices, type DeviceEntry, type DeviceFrame, type DevicePhase, type StepCredits } from '@glassworks/kiln-core';
+import { Assets, fmtSize, webUsbDevices, type DeviceEntry, type DeviceFrame, type DevicePhase, type StepCredits } from '@glassworks/kiln-core';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -35,7 +36,11 @@ import { ReleaseApk, TestOnly } from './ReleaseApk';
 import { AppSession, deviceMode, deviceOpen, type ApkFrom, type AppState } from './appSession';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import type { ImageState } from './imageSession';
-import { rich } from './rich';
+import { rich as frameRich } from './rich';
+import { cap, useText } from '../i18n/I18n';
+import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { rich } from '../i18n/rich';
+import { pickingThenAllow } from './say';
 
 /** Demos run in `next dev` and in a build made with NEXT_PUBLIC_KILN_DEMO=1, as the wizard's do. */
 const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_KILN_DEMO === '1';
@@ -51,7 +56,7 @@ export function adbKeyHolder(loadKey: () => Promise<AdbKey>) {
   return {
     key: () => key,
     connectWith: <T,>(connect: (key: AdbKey) => Promise<T>) => (): Promise<T> =>
-      (key ? connect(key) : ready.then(() => { throw new Error('Kiln is finishing its one-time browser setup. Click Connect again in a moment.'); })),
+      (key ? connect(key) : ready.then(() => { throw new Error(t('device.notReady')); })),
   };
 }
 
@@ -320,14 +325,14 @@ function usedCredits(base: string): StepCredits | undefined {
 }
 
 /** The standard flow's routes, after any frame's install. */
-const STANDARD_ROUTES: readonly Step[] = ['set-up', 'resume', 'wifi', 'home-assistant', 'panes', 'radio', 'done'];
+const STANDARD_ROUTES: readonly Step[] = ['set-up', 'resume', 'wifi', 'home-assistant', 'shards', 'panes', 'radio', 'done'];
 
 /** The app alone's install steps on the rail, before the standard flow's Set up and Done. */
-export const appSteps = (f: Pick<DeviceFrame, 'short'>): string[] => [f.short, 'Connect', 'Check', 'Install'];
+export const appSteps = (f: Pick<DeviceFrame, 'short'>): string[] => [f.short, t('wizard.rail.connect'), t('app.rail.check'), t('wizard.rail.install')];
 
 /** Install, then the standard flow's Set up and Done; or undo, then Done. The rail's steps and where the person is on them. */
 export function appRail(s: AppState, f: DeviceFrame): RailStep[] {
-  const names = [...appSteps(f).slice(0, 3), ...(s.flow === 'undo' ? ['Undo'] : ['Install', 'Set up']), 'Done'];
+  const names = [...appSteps(f).slice(0, 3), ...(s.flow === 'undo' ? [t('app.rail.undo')] : [t('wizard.rail.install'), t('wizard.rail.setUp')]), t('wizard.rail.done')];
   const at = { off: 0, pick: 1, checks: 2, working: 3, done: names.length, error: 3 }[s.screen];
   return names.map((name, i): RailStep => {
     const mark: RailMark = i < at ? 'done' : i > at ? 'todo' : s.screen === 'error' ? 'bad' : 'now';
@@ -351,25 +356,27 @@ function level(s: AppState, f: DeviceFrame): number {
 }
 
 function Log({ s }: { s: AppState }) {
+  const t = useKilnT();
   const [open, setOpen] = useState(false);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
-      <Collapsible.Trigger className="link">{open ? 'Hide technical log' : 'Technical log'}</Collapsible.Trigger>
+      <Collapsible.Trigger className="link">{open ? t('log.hide') : t('log.show')}</Collapsible.Trigger>
       <Collapsible.Content className="tech">
-        <pre className="rawlog">{[...s.log].reverse().join('\n') || 'Nothing yet.'}</pre>
+        <pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre>
       </Collapsible.Content>
     </Collapsible.Root>
   );
 }
 
 function Off({ f }: { f: DeviceFrame }) {
+  const t = useKilnT();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{`${cap(f.the)} doesn't install from Kiln yet`}</h2>
-      <p className="lede">Its installer is still being tested.</p>
+      <h2 id="h">{cap(t('device.off.title', { the: f.the }))}</h2>
+      <p className="lede">{t('device.off.lede')}</p>
       <Foot back={null}>
-        <a className="btn ghost" href={`https://github.com/GlassworksHQ/glassworks/tree/main/frames/${f.id}`}>{`${cap(f.the)} on GitHub`}</a>
-        <Link className="btn ghost" href="/">Pick a panel</Link>
+        <a className="btn ghost" href={`https://github.com/GlassworksHQ/glassworks/tree/main/frames/${f.id}`}>{cap(t('device.off.github', { the: f.the }))}</a>
+        <Link className="btn ghost" href="/">{t('device.off.pick')}</Link>
       </Foot>
     </section>
   );
@@ -377,12 +384,14 @@ function Off({ f }: { f: DeviceFrame }) {
 
 /** The APK: on the first screen, and again on Checks to correct it. Home Assistant is set-up's, after the install. */
 function Inputs({ s, session }: { s: AppState; session: AppSession }) {
+  const t = useKilnT();
+  const tx = useText();
   return (
     <>
       {s.release && <ReleaseApk m={session} ms={s} />}
       {!s.release && (
         <div className="fields">
-          <label className="field"><span>APK file</span>
+          <label className="field"><span>{t('app.apkFile')}</span>
             <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.pickApk(f.name, f.arrayBuffer().then((b) => new Uint8Array(b))); }} />
           </label>
@@ -392,8 +401,8 @@ function Inputs({ s, session }: { s: AppState; session: AppSession }) {
         <div className="well">
           <div className="grow">
             <b>{s.apk.name}</b>
-            {s.apk.sha256 && <span className="small">{s.apk.package ?? 'no package'} · {fmtSize(s.apk.size)} · SHA-256 <code>{s.apk.sha256}</code></span>}
-            {s.apk.error && <span className="status err" role="alert">{s.apk.error}.</span>}
+            {s.apk.sha256 && <span className="small">{s.apk.package ?? t('app.noPackage')} · {fmtSize(s.apk.size)} · SHA-256 <code>{s.apk.sha256}</code></span>}
+            {s.apk.error && <span className="status err" role="alert">{tx(s.apk.error)}.</span>}
           </div>
         </div>
       )}
@@ -401,57 +410,59 @@ function Inputs({ s, session }: { s: AppState; session: AppSession }) {
   );
 }
 
-function Pick({ s, session }: { s: AppState; session: AppSession }) {
-  const f = session.frame;
+function Pick({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFrame }) {
+  const t = useKilnT();
+  const tx = useText();
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f} />
       {s.release ? <>
-        <h2 id="h">{`Install Glassworks on ${f.the}`}</h2>
+        <h2 id="h">{t('image.title', { the: f.the })}</h2>
         <p className="lede">{f.words['app.pick.release']}</p>
       </> : <>
-        <h2 id="h">{`Install a test build on ${f.the}`}</h2>
+        <h2 id="h">{t('app.pick.test', { the: f.the })}</h2>
         <p className="lede">{f.words['app.pick.local']}</p>
       </>}
       <Inputs s={s} session={session} />
       <BuiltOn credits={stepCredits(f.id, f.credits)} />
-      <p className="small">{rich(f.words['app.connectHelp'])}{s.changed ? ` An earlier try already changed ${f.the}.` : ''}</p>
-      {s.connecting && <p className="status work" role="status">{`${cap(pickInList(f))}, then choose Allow on ${f.the}'s screen…`}</p>}
-      {s.connectError && <p className="status err" role="alert">{s.connectError}</p>}
+      <p className="small">{frameRich(f.words['app.connectHelp'])}{s.changed ? ` ${t('app.pick.changed', { the: f.the })}` : ''}</p>
+      {s.connecting && <p className="status work" role="status">{tx(pickingThenAllow(f))}</p>}
+      {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Foot busy={s.connecting}>
-        <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void session.connect()}>Connect</button>
+        <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void session.connect()}>{t('common.connect')}</button>
       </Foot>
     </section>
   );
 }
 
-function Checks({ s, session }: { s: AppState; session: AppSession }) {
-  const f = session.frame;
+function Checks({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFrame }) {
+  const t = useKilnT();
+  const tx = useText();
   const r = s.report!;
   const blocked = session.installBlocked();
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f} />
-      <h2 id="h">{r.ok ? `Your ${f.short} is ready` : 'Kiln can\'t install on this device'}</h2>
+      <h2 id="h">{r.ok ? t('app.checks.ready', { short: f.short }) : t('app.checks.cant')}</h2>
       <ol className="join">
         {r.checks.map((c) => (
           <li key={c.what} className={c.ok ? 'done' : 'fail'}>
-            {c.what}: {c.found}{!c.ok && <span className="sub-step">Needs {c.need}.</span>}
+            {t('image.check', { what: c.what, found: c.found })}{!c.ok && <span className="sub-step">{t('app.checks.needs', { need: c.need ?? '' })}</span>}
           </li>
         ))}
       </ol>
       <p className="small">
-        {r.app ? `Glassworks ${r.app.name ?? r.app.code} is installed. ` : 'Glassworks isn\'t installed. '}
-        Home screen: {r.home ? <code>{r.home}</code> : 'Android asks'}.
-        {r.pendingHome && <> An undo removed Glassworks, but <code>{r.pendingHome.split('/')[0]}</code> isn&apos;t the home screen again yet: undo once more to finish.</>}
+        {r.app ? t('app.checks.installed', { version: String(r.app.name ?? r.app.code) }) : t('app.checks.notInstalled')}{' '}
+        {r.home ? rich(t, 'app.checks.home', { home: <code>{r.home}</code> }) : t('app.checks.homeAsks')}
+        {r.pendingHome && <>{' '}{rich(t, 'app.checks.pendingHome', { home: <code>{r.pendingHome.split('/')[0]}</code> })}</>}
       </p>
       {r.ok && <Inputs s={s} session={session} />}
-      {r.ok && blocked && <p className="status err" role="alert">{blocked}</p>}
+      {r.ok && blocked && <p className="status err" role="alert">{tx(blocked)}</p>}
       <Foot>
-        {r.app ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>Remove Glassworks</button>
-          : r.pendingHome ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>Give the home screen back</button>
+        {r.app ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>{t('wizard.rail.removeGlassworks')}</button>
+          : r.pendingHome ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>{t('app.checks.giveHome')}</button>
           : <span />}
-        <button type="button" className="btn ember" disabled={!!blocked} onClick={() => void session.install()}>{r.app ? 'Update' : 'Install'}</button>
+        <button type="button" className="btn ember" disabled={!!blocked} onClick={() => void session.install()}>{r.app ? t('app.checks.update') : t('wizard.rail.install')}</button>
       </Foot>
     </section>
   );
@@ -460,14 +471,15 @@ function Checks({ s, session }: { s: AppState; session: AppSession }) {
 const rowOf = (p: DevicePhase): string => (p.step === 'apk' ? p.stage ?? p.step : p.step);
 
 function Working({ s, f }: { s: AppState; f: DeviceFrame }) {
+  const t = useKilnT();
   const rows = s.flow === 'undo' ? f.appRows.undo : f.appRows.install;
   const now = s.phases.at(-1);
   const at = now ? rows.findIndex((r) => r.id === rowOf(now)) : 0;
   // no step here waits on the person: a frame without touch can't answer one (a real run, 2026-11-19)
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? 'Removing Glassworks' : 'Installing Glassworks'}</h2>
-      <p className="lede">{`Keep ${f.the} plugged in while Glassworks ${s.flow === 'undo' ? 'is removed' : 'installs'}.`}</p>
+      <h2 id="h">{s.flow === 'undo' ? t('app.working.removing') : t('firing.title')}</h2>
+      <p className="lede">{s.flow === 'undo' ? t('app.working.keepUndo', { the: f.the }) : t('app.working.keep', { the: f.the })}</p>
       <ol className="join">
         {rows.map((r, i) => <li key={r.id} className={i < at ? 'done' : i === at ? 'cur' : ''}>{r.text}</li>)}
       </ol>
@@ -477,22 +489,24 @@ function Working({ s, f }: { s: AppState; f: DeviceFrame }) {
   );
 }
 
-const opened = (f?: string) => (!f ? 'nothing Kiln could read' : /ResolverActivity|ChooserActivity/.test(f) ? 'its list of home apps' : f.split('/')[0]);
+const opened = (f?: string) => (!f ? t('app.opened.nothing') : /ResolverActivity|ChooserActivity/.test(f) ? t('app.opened.list') : f.split('/')[0] ?? f);
 
 /** An undo's Done (an install's is the standard flow's, with AppOutcome under it). */
-function Done({ s, session }: { s: AppState; session: AppSession }) {
-  const f = session.frame;
+function Done({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFrame }) {
+  const t = useKilnT();
+  const tx = useText();
   const r = s.result as Extract<NonNullable<AppState['result']>, { flow: 'undo' }>;
-  const title = r.removed.removed ? `Glassworks is off ${f.the}` : `Glassworks wasn't on ${f.the}`;
-  const body = r.removed.home === 'set' ? `Your previous home screen (${r.removed.previousHome?.split('/')[0] ?? 'default'}) is restored.`
-    : `Android opened ${opened(r.removed.focused)} for the home screen instead of ${r.removed.previousHome?.split('/')[0] ?? 'your previous launcher'}. Run Undo once more to finish restoring it.`;
+  const title = r.removed.removed ? t('app.undo.off', { the: f.the }) : t('app.undo.wasntOn', { the: f.the });
+  const previous = r.removed.previousHome?.split('/')[0];
+  const body = r.removed.home === 'set' ? (previous ? t('app.undo.restored', { home: previous }) : t('app.undo.restoredDefault'))
+    : previous ? t('app.undo.notRestored', { opened: tx(opened(r.removed.focused)), home: previous }) : t('app.undo.notRestoredPrevious', { opened: tx(opened(r.removed.focused)) });
   return (
     <section className="card" aria-labelledby="h">
       <Outcome>{title}</Outcome>
       <p className="lede">{body}</p>
       <BuiltOn credits={stepCredits(f.id, f.credits)} />
       <Foot back={null}>
-        <button type="button" className="btn ghost" onClick={() => void session.again()}>{`Read ${f.the} again`}</button>
+        <button type="button" className="btn ghost" onClick={() => void session.again()}>{t('app.readAgain', { the: f.the })}</button>
       </Foot>
       <Log s={s} />
     </section>
@@ -501,23 +515,28 @@ function Done({ s, session }: { s: AppState; session: AppSession }) {
 
 /** What the app's install left to say on the standard flow's Done: a home screen Android didn't take, and why. */
 export function AppOutcome({ s, f }: { s: AppState; f: DeviceFrame }) {
+  const t = useKilnT();
+  const tx = useText();
   const r = s.result;
   if (r?.flow !== 'install' || r.installed.home === 'set') return null;
   const admins = r.installed.heldHomes;
   return (
     <p className="small" role="alert">{admins.length
-      ? `${admins.join(', ')} is a device administrator, so Glassworks can't be the only home screen over adb. Install Glassworks over fastboot instead.`
-      : `Android opened ${opened(r.installed.homeCheck.focused)} for the home screen${r.installed.homeCheck.left.length ? `, and ${r.installed.homeCheck.left.join(', ')} is still a home app` : ''}. Read ${f.the} again, then Update.`}</p>
+      ? t('app.outcome.admin', { admins: admins.join(', ') })
+      : r.installed.homeCheck.left.length
+        ? t('app.outcome.openedLeft', { opened: tx(opened(r.installed.homeCheck.focused)), left: r.installed.homeCheck.left.join(', '), the: f.the })
+        : t('app.outcome.opened', { opened: tx(opened(r.installed.homeCheck.focused)), the: f.the })}</p>
   );
 }
 
 function Failed({ s, session }: { s: AppState; session: AppSession }) {
+  const t = useKilnT();
   return (
     <section className="card err" aria-labelledby="h">
-      <h2 id="h">{s.flow === 'undo' ? 'Undo didn\'t finish' : 'The install didn\'t finish'}</h2>
-      <p className="lede">You can check your device and try again, or review the technical details below.</p>
+      <h2 id="h">{s.flow === 'undo' ? t('app.failed.undo') : t('app.failed.install')}</h2>
+      <p className="lede">{t('app.failed.lede')}</p>
       <pre className="raw">{s.error}</pre>
-      <Foot back={{ run: () => void session.again() }} backLabel="Back to device checks"><TroubleReport /></Foot>
+      <Foot back={{ run: () => void session.again() }} backLabel={t('app.failed.back')}><TroubleReport /></Foot>
       <Log s={s} />
     </section>
   );
@@ -658,17 +677,18 @@ const noState = () => undefined as never;
 
 export function LiveImageOutcome({ image, away }: { image: ImageSession; away: () => void }) {
   const s = useSyncExternalStore(image.subscribe, image.get, image.get);
-  return image.recipe.community ? null : <ImageOutcome f={image} s={s} away={away} />;
+  const d = useDisplayFrame(image.frame);
+  return image.recipe.community ? null : <ImageOutcome d={d} f={image} s={s} away={away} />;
 }
 
 export function LiveAppOutcome({ app }: { app: AppSession }) {
   const s = useSyncExternalStore(app.subscribe, app.get, app.get);
-  return <AppOutcome s={s} f={app.frame} />;
+  return <AppOutcome s={s} f={useDisplayFrame(app.frame)} />;
 }
 
 /** `base`: the frame's route, whose step routes the address follows; none in demos and tests. */
 export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; app: AppSession; toApp?: () => void; base?: string }) {
-  const f = image.frame;
+  const f = useDisplayFrame(image.frame);
   const s = useSyncExternalStore(image.subscribe, image.get, image.get);
   const routes = installRoutes(f.id);
   useInstallRoute(base ?? '', base === undefined ? undefined
@@ -677,27 +697,29 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
     : routes.image[imageStep(s)]);
   const ms = useSyncExternalStore(app.subscribe, app.get, app.get);
   const chip = useBrowserChip();
-  useEffect(() => { document.title = s.screen === 'adb' || s.screen === 'receive' ? `Your turn · ${f.name} · Kiln` : `${f.name} · Kiln`; }, [s.screen, f]);
+  const t = useKilnT();
+  useEffect(() => { document.title = s.screen === 'adb' || s.screen === 'receive' ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name }); }, [s.screen, f, t]);
   const community = image.recipes.find((x) => x.community);
   return (
     <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip}>
       {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
-      {chip?.kind === 'bad' ? <Browser /> : <ImageScreens f={image} s={s} m={app} ms={ms} />}
-      {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{`Already running the ${community.name} image? `}<button type="button" className="link" onClick={toApp}>Install just the app over USB</button></p>}
-      <ImageStartOver f={image} s={s} />
+      {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
+      {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
+      <ImageStartOver d={f} f={image} s={s} />
     </Shell>
   );
 }
 
 export function AppFlow({ session, toImage, base }: { session: AppSession; toImage?: () => void; base?: string }) {
-  const f = session.frame;
+  const f = useDisplayFrame(session.frame);
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
   useInstallRoute(base ?? '', base === undefined || s.screen === 'off' ? undefined : installRoutes(f.id).app[appStep(s)]);
   const chip = useBrowserChip();
+  const t = useKilnT();
   useEffect(() => {
-    document.title = `${f.name} · Kiln`;
-  }, [s, f]);
-  const p = { s, session };
+    document.title = t('wizard.title', { name: f.name });
+  }, [s, f, t]);
+  const p = { s, session, f };
   const appNav = appNavOf(session);
   return (
     <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip}>
@@ -708,7 +730,7 @@ export function AppFlow({ session, toImage, base }: { session: AppSession; toIma
         : s.screen === 'working' ? <Working s={s} f={f} />
         : s.screen === 'done' ? <Done {...p} />
         : <Failed {...p} />}
-      {toImage && chip?.kind !== 'bad' && s.screen === 'pick' && <p className="small">{f.words['app.toImage']} <button type="button" className="link" onClick={toImage}>Install Glassworks over fastboot</button></p>}
+      {toImage && chip?.kind !== 'bad' && s.screen === 'pick' && <p className="small">{f.words['app.toImage']} <button type="button" className="link" onClick={toImage}>{t('app.toImage')}</button></p>}
     </Shell>
   );
 }

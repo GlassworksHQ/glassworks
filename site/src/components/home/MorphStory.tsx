@@ -946,12 +946,12 @@ export function MorphStory({
       <>
         <span className={`${s.eyebrow} ${s.vitroMark}`}>
           <Image src="/brand/vitro.svg" width={26} height={26} alt="" />
-          Vitro in Labs · Experimental
+          Vitro · Beta
         </span>
         <h2 className={s.h2}>Your dashboard, drawn natively.</h2>
         <p className={s.lede}>
           Keep editing in Home Assistant. Vitro draws supported cards directly on Android and opens other cards in a browser view.
-          Enable it in <strong>Settings → Labs → Vitro renderer</strong>.
+          Choose it during setup or in <strong>Settings → Home Assistant &amp; dashboard</strong>.
         </p>
         <div className={s.benchmark}>
           <span><b>{benchmark.speedup}</b> faster to load</span>

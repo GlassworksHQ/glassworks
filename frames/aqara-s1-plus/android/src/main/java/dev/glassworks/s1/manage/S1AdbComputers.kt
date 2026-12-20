@@ -66,8 +66,9 @@ class S1AdbComputers private constructor(
         /** The agent's Network ADB status (frame-agent/glassworks_agent_lib.sh). */
         const val NETWORK = AgentAdbComputers.NETWORK
 
-        const val AUTH_AFTER_RESTART = AgentAdbComputers.AUTH_AFTER_RESTART
-        const val AGENT_MISSING = AgentAdbComputers.AGENT_MISSING
-        const val AUTH_OFF = AgentAdbComputers.AUTH_OFF
+        /** The same notes as a generic panel's ([AgentAdbComputers]), in the panel's language. */
+        val AUTH_AFTER_RESTART: String get() = AgentAdbComputers.AUTH_AFTER_RESTART
+        val AGENT_MISSING: String get() = AgentAdbComputers.AGENT_MISSING
+        val AUTH_OFF: String get() = AgentAdbComputers.AUTH_OFF
     }
 }

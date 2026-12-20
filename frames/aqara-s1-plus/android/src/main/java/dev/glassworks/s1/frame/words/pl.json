@@ -1,0 +1,4 @@
+{
+  "name": "Time zone",
+  "does": "Zachowuje strefę czasową, którą Aqara resetuje przy każdym uruchomieniu."
+}

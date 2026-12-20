@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -176,6 +177,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             if (vertical) {
                 primary.gravity = Gravity.CENTER
                 secondary.gravity = Gravity.CENTER
+                (primary as? GeckoCutText)?.centreExactly = true
+                (secondary as? GeckoCutText)?.centreExactly = true
             } else if (rtlByHand(primary)) {
                 primary.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
                 secondary.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
@@ -230,7 +233,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // padding (`--control-spacing`) in a border box, so the halves split what that padding leaves: the state
             // item is (width - 10) / 2 wide and the slider starts 5 px left of the middle. A margin, which the weights
             // share out after, is that padding here.
-            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(10f) })
+            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (rtlByHand(controls)) leftMargin = ctx.px(10f) else marginEnd = ctx.px(10f) })
         }
         if (hideName) primary.visibility = GONE
         if (hideState) secondary.visibility = GONE
@@ -666,7 +669,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
  * A row of Mushroom controls whose gaps are CSS's: a button registered in [gapBefore] keeps its gap only after another
  * button the row shows, as `mushroom-button-group` spaces the buttons Mushroom renders and no others.
  */
-internal class GapRow(context: Context) : LinearLayout(context) {
+internal class GapRow(context: Context) : MirrorLinearLayout(context) {
     val gapBefore = java.util.WeakHashMap<View, Int>()
 
     /**
@@ -691,21 +694,20 @@ internal class GapRow(context: Context) : LinearLayout(context) {
     private data class Cell(val view: View, val left: Int, val right: Int, val center: Double)
 
     /** Snap the button edges once, retaining the unsnapped center for the glyph. */
-    private fun snappedCells(): List<Cell>? {
+    private fun snappedCells(w: Int = measuredWidth): List<Cell>? {
         val box = geckoBox?.invoke() ?: return null
         val cells = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
         if (cells.isEmpty()) return null
         val weights = cells.map { (it.layoutParams as LayoutParams).let { lp -> if (lp.width == 0) lp.weight else 0f } }
         if (weights.any { it <= 0f } || weights.any { it != weights[0] }) return null
-        val origin = box[0]
-        val exactWidth = measuredWidth - paddingLeft - paddingRight + box[1]
-        val gap = box[2]
-        val room = (exactWidth - gap * (cells.size - 1)).coerceAtLeast(0.0)
+        val origin = box[0]; val gap = box[2]; val rtl = rtlByHand(this)
+        val room = (w - paddingLeft - paddingRight + box[1] - gap * (cells.size - 1)).coerceAtLeast(0.0)
         return cells.mapIndexed { i, c ->
-            // Adding repeated thirds loses the half-pixel tie on the last edge at 324 CSS px.
+            // Adding repeated thirds loses the half-pixel tie at 324 CSS px; mirror fractional edges before snapping.
             val start = origin + i * gap
-            val left = start + room * i / cells.size
-            val right = start + room * (i + 1) / cells.size
+            val rawL = start + room * i / cells.size; val rawR = start + room * (i + 1) / cells.size
+            val left = if (rtl) w - paddingLeft - rawR else rawL
+            val right = if (rtl) w - paddingLeft - rawL else rawR
             Cell(c, floor(left + 0.5).toInt(), floor(right + 0.5).toInt(), (left + right) / 2)
         }
     }
@@ -735,9 +737,11 @@ internal class GapRow(context: Context) : LinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        snappedCells()?.forEach { (c, left, right, center) ->
-            c.layout(paddingLeft + left, c.top, paddingLeft + right, c.bottom)
-            c.snapMushroomButtonGlyph(center, left)
+        val rtl = rtlByHand(this)
+        snappedCells(r - l)?.forEach { (c, left, right, center) ->
+            val lx = if (rtl) left else paddingLeft + left
+            c.layout(lx, c.top, lx + right - left, c.bottom)
+            c.snapMushroomButtonGlyph(center, if (rtl) lx else left)
         }
     }
 

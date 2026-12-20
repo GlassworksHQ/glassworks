@@ -1,12 +1,29 @@
 package dev.glassworks.s1.base
 
+import dev.glassworks.i18n.Language
+import dev.glassworks.pane.SettingsChange
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.SettingsSection
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 /** The wall base's page in words (#212). */
 class WallBasePageTest {
     private val three = BaseLayout(BaseKind.SWITCH, listOf(1, 2, 3))
+
+    @Before fun english() {
+        Language.android = { Locale.US }
+        Language.reset()
+    }
+
+    @After fun back() {
+        Language.android = { Locale.getDefault() }
+        Language.reset()
+    }
 
     @Test fun theStatusLineSaysWhichBaseAndHow() {
         assertEquals("Connected · over the panel's serial port" to true, WallBasePage.status(three, BaseBackend.UART))
@@ -31,5 +48,22 @@ class WallBasePageTest {
         val older = WallBasePage.press("single" to now - 7_200_000, now)
         assertTrue("an older press has its time: $older", Regex("""Single · \d\d:\d\d""").matches(older))
         assertEquals("Overload" to "Power cut for safety", WallBasePage.protection(2))
+    }
+
+    /** On a German panel the page is in German; the relays keep their English keys, so Manage copies them between panels. */
+    @Test fun inGermanTheRelaysKeepTheirEnglishKeys() {
+        Language.setProfile("de")
+        assertEquals("Verbunden · über die serielle Schnittstelle des Panels" to true, WallBasePage.status(three, BaseBackend.UART))
+        assertEquals(listOf("Sockel", "Firmware", "Schutz", "Leistung"), WallBasePage.strip(three, null, 2, null).map { it.name })
+        assertEquals("3 Kanäle", WallBasePage.strip(three, null, 0, null).first().detail)
+        assertEquals("Doppelt · gerade eben", WallBasePage.press("double" to 1_000L, 1_000L))
+        val sec = SettingsSection("wall-base", "Wandsockel", WallBasePage.relays(listOf(1, 2), { false }, { null }) { _, _ -> })
+        val keyed = SettingsChange.keyed(sec)
+        assertEquals(listOf("Relays and buttons/Relay 1", "Relays and buttons/Relay 2"), keyed.map { it.key })
+        assertEquals(listOf("Relais und Tasten/Relais 1", "Relais und Tasten/Relais 2"), keyed.map { it.path })
+        assertTrue(keyed.all { it.item is SettingsItem.Switch })
+
+        Language.setProfile(null)
+        assertEquals("1 channel", WallBasePage.strip(BaseLayout(BaseKind.SWITCH, listOf(1)), null, 0, null).first().detail)
     }
 }

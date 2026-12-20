@@ -7,6 +7,8 @@ on:
     paths:
       - '**/src/main/resources/dev/glassworks/i18n/*/en.json'
       - 'kiln/apps/kiln/src/i18n/catalogs/*/en.json'
+      - 'shards/photos/src/main/shard/words/en.json'
+      - 'shards/intercom/src/main/shard/words/en.json'
       - '.tolgeerc.json'
   workflow_dispatch:
     inputs:
@@ -122,6 +124,8 @@ jobs:
           add-paths: |
             **/src/main/resources/dev/glassworks/i18n/*/*.json
             kiln/apps/kiln/src/i18n/catalogs/*/*.json
+            shards/photos/src/main/shard/words/*.json
+            shards/intercom/src/main/shard/words/*.json
             :(exclude)**/en.json
             kiln/apps/kiln/src/i18n/loaders.generated.ts
             packages/frames/src/words.generated.ts

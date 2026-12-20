@@ -242,9 +242,12 @@ object ParityGates {
      * ink row in the image (px; -1 with no ink). [columns] holds each column's share of the mass from first ink
      * to last when [rowProblems] asks for the distribution.
      */
-    data class Profile(val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList()) {
+    data class Profile(
+        val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList(),
+        private val weightWidth: Double = width.toDouble(),
+    ) {
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
-        val weight: Double get() = if (width == 0) 0.0 else mass / width
+        val weight: Double get() = if (weightWidth == 0.0) 0.0 else mass / weightWidth
     }
 
     /**
@@ -276,6 +279,14 @@ object ParityGates {
     const val INK_OVER = 1.5
 
     /**
+     * Vertical separation in em for detached neighbour ink (#3226). For an overlapping stroke of distinct contrast,
+     * require this much continuous ink on either side of the line boundary instead (#3236).
+     * Keeps a run's own detached marks (acute accents, i/j dots: typically 1–3 px gap) even inside a neighbour's box,
+     * while dropping a neighbour row's descenders/ascenders across blank rows (e.g. w324 "10:08": 16 px at 84 px font).
+     */
+    const val NEIGHBOUR_GAP_EM = 0.15
+
+    /**
      * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
      * (its most common color) as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of
      * the columns and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
@@ -286,8 +297,27 @@ object ParityGates {
      * same line), only the pixels between the background and that color count ([INK_DIRECTION], [INK_OVER]), and the
      * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
      * ink nor the peak the ink is measured against.
+     *
+     * A bright digit can touch a faded link through their antialiased edges (#3246). [CrossingInk] first
+     * traces its stronger core from beyond the edge. In the remaining mask an 8-connected component
+     * is dropped when all of these hold (#3226):
+     * (a) it lies entirely inside another same-slot run's box ([otherBoxes], from [neighbourBoxes] using
+     *     `weighBox ?: box` identically on both sides);
+     * (b) it does not connect to any of the target's ink outside that box (guaranteed by (a) on an 8-connected
+     *     component of the thresholded ink mask);
+     * (c) it is separated from the target's anchor ink (outside components at least 5% of the largest outside
+     *     component, ignoring tiny unowned edge specks) by a vertical gap of at least [minGapPx]
+     *     (`size × density × `[NEIGHBOUR_GAP_EM]);
+     * (d) it does not overlap horizontally (with 1 px of slack) the column span of that anchor ink, keeping a
+     *     run's own colons, i/j dots, accents, ÷ dots, underlines, and split digit tops even inside a neighbour's box.
+     * When a component sits between the target's strokes on the same rows, (c) and (d) cannot separate
+     * them. Require a component matching the neighbour’s contrast, confined to its half, with a connected
+     * stroke across the line boundary (#3236).
      */
-    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false): Profile? {
+    fun inkProfile(
+        px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
+        otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null,
+    ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
         if (x1 <= x0 || y1 <= y0) return null
@@ -313,20 +343,80 @@ object ParityGates {
             contrast.maxOrNull() ?: 0.0
         }
         if (peak < NO_INK) return Profile(0.0, 0, 0)
-        val columns = if (withColumns) DoubleArray(x1 - x0) else null
+        val boxW = x1 - x0
+        val boxH = y1 - y0
+        val on = BooleanArray(sub.size) { min(1.0, contrast[it] / peak) >= INK_CUT }
+        var measuredPeak = peak
+        if (otherBoxes.isNotEmpty() && minGapPx > 0.0) {
+            val ink = CrossingInk(boxW, boxH, x0, y0, bg, contrast, minGapPx) { x, y ->
+                if (x in 0 until w && y in 0 until h) abs(luma(px[y * w + x]) - bg) / 255.0 else 0.0
+            }
+            measuredPeak = ink.filter(on, otherBoxes, peak, crossings)
+        }
+        val columns = if (withColumns) DoubleArray(boxW) else null
         var mass = 0.0
+        var left = 0.0; var right = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
         for (y in y0 until y1) for (x in x0 until x1) {
-            val c = min(1.0, contrast[k++] / peak)
-            if (c < INK_CUT) continue
+            val idx = k++
+            if (!on[idx]) continue
+            val c = min(1.0, contrast[idx] / measuredPeak)
             mass += c
             if (columns != null) columns[x - x0] += c
+            if (x <= minX) left = if (x < minX) c else max(left, c)
+            if (x >= maxX) right = if (x > maxX) c else max(right, c)
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
         if (maxX < 0) return Profile(0.0, 0, 0)
         val shares = if (columns == null) emptyList() else (minX..maxX).map { columns[it - x0] / mass }
-        return Profile(mass, maxX - minX + 1, maxY - minY + 1, minY, shares)
+        // An antialiased edge crossing INK_CUT adds a whole column to the bounds, even for a faint tip.
+        // Count each edge by its strongest coverage for weight only. Keep the pixel bounds for width and shape.
+        val width = maxX - minX + 1
+        val weightWidth = if (width == 1) 1.0 else width - 2 + left + right
+        return Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
+    }
+
+    data class Neighbour(val box: IntArray, val color: Int?, val text: String = "")
+    data class Crossing(val owner: String, val direction: Int)
+
+    /**
+     * Other same-slot runs' known boxes (`weighBox ?: box`, identical on both sides) overlapping [target]'s box (#3226).
+     * Skips [target] itself and runs sharing its exact rect.
+     */
+    fun neighbourBoxes(target: Run, slotRuns: List<Run>): List<Neighbour> {
+        val tb = target.weighBox ?: target.box ?: return emptyList()
+        return slotRuns.mapNotNull { other ->
+            if (other === target) return@mapNotNull null
+            val ob = other.weighBox ?: other.box ?: return@mapNotNull null
+            if (ob[0] == tb[0] && ob[1] == tb[1] && ob[2] == tb[2] && ob[3] == tb[3]) return@mapNotNull null
+            if (ob[0] + ob[2] <= tb[0] || ob[0] >= tb[0] + tb[2] || ob[1] + ob[3] <= tb[1] || ob[1] >= tb[1] + tb[3]) return@mapNotNull null
+            Neighbour(ob, other.color, other.visible)
+        }
+    }
+
+    /** A taller line box can admit a crossing on just one side. Only accept the same ownership
+     * and direction on both sides. The platform line heights can differ (22 vs 26 px at w672). */
+    fun pairedProfiles(
+        p: TextPair, web: IntArray, ww: Int, wh: Int, vitro: IntArray, vw: Int, vh: Int, density: Float,
+        webRuns: List<Run>, vitroRuns: List<Run>, withColumns: Boolean = false,
+    ): Pair<Profile?, Profile?>? {
+        val v = p.vitro ?: return null
+        val wb = p.web.weighBox ?: p.web.box ?: return null
+        val vb = v.weighBox ?: v.box ?: return null
+        val webNeighbours = neighbourBoxes(p.web, webRuns)
+        val vitroNeighbours = neighbourBoxes(v, vitroRuns)
+        val webCrossings = mutableListOf<Crossing>()
+        val vitroCrossings = mutableListOf<Crossing>()
+        fun measure(a: List<Neighbour>, b: List<Neighbour>) =
+            inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings) to
+                inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings)
+        val profiles = measure(webNeighbours, vitroNeighbours)
+        // Owners and components can be visited in different orders. Repeated crossings still count.
+        fun List<Crossing>.counts() = groupingBy { it }.eachCount()
+        if (webCrossings == vitroCrossings || webCrossings.counts() == vitroCrossings.counts()) return profiles
+        // Preserve the older, independent gap test even when the crossing evidence differs.
+        return measure(webNeighbours.map { it.copy(color = null) }, vitroNeighbours.map { it.copy(color = null) })
     }
 
     /** Cumulative ink share inside each column, interpolating across its width. */
@@ -378,12 +468,12 @@ object ParityGates {
      */
     fun rowProblems(
         pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
-        notes: MutableList<String>? = null,
+        notes: MutableList<String>? = null, webRuns: List<Run> = emptyList(), vitroRuns: List<Run> = emptyList(),
     ): List<String> = pairs.mapNotNull { p ->
         val v = p.vitro ?: return@mapNotNull null
         if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return@mapNotNull null
-        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color, withColumns = true)
-        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color, withColumns = true)
+        val (pw, pv) = pairedProfiles(p, web, ww, wh, vitro, vw, vh, density, webRuns, vitroRuns, withColumns = true)
+            ?: return@mapNotNull null
         val inkless = listOfNotNull("the web's".takeIf { pw == null || pw.height == 0 }, "Vitro's".takeIf { pv == null || pv.height == 0 })
         if (inkless.isNotEmpty()) {
             notes?.add("rows not measured: “${norm(p.web.visible).take(40)}” has no ink in ${inkless.joinToString(" or ")} box")

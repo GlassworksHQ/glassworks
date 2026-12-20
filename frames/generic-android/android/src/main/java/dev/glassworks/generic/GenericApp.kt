@@ -7,9 +7,11 @@ package dev.glassworks.generic
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import dev.glassworks.dashboard.DashboardCompatibility
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.gecko.GeckoEngine
+import dev.glassworks.engine.vitro.VitroCompatibility
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
@@ -70,7 +72,7 @@ class GenericApp : Application(), GlassworksApp {
 
         /**
          * The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([GenericParts]). [vitro]:
-         * Settings → Labs had Vitro on when the process started ([engine]).
+         * The user had Vitro on when the process started ([engine]).
          */
         internal fun runtime(frame: Frame, build: AppBuild, vitro: Boolean = false, applicationId: String = BuildConfig.APPLICATION_ID): GlassworksRuntime =
             GlassworksRuntime(frame, build, engine(build, applicationId, vitro = vitro), GenericParts(), releases = releaseLine(applicationId))
@@ -126,11 +128,12 @@ class GenericApp : Application(), GlassworksApp {
 
         /**
          * GeckoView with the kiosk's helper extension: the same engine, extension and page API as the S1 app's. With
-         * [vitro] on (Settings → Labs, at process start), Vitro wraps it and draws Lovelace dashboards natively; off,
+         * [vitro] on at process start, Vitro wraps it and draws Lovelace dashboards natively; off,
          * no [VitroEngine] is made and the app runs on GeckoView alone.
          */
         internal fun engine(build: AppBuild, applicationId: String = BuildConfig.APPLICATION_ID, vitro: Boolean = false): Engine {
             var wrapper: VitroEngine? = null
+            DashboardCompatibility.planner = VitroCompatibility
             val gecko = GeckoEngine(
                 settings = { context -> geckoSettings(context, build, applicationId) { wrapper } },
                 extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),

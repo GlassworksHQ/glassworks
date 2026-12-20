@@ -699,7 +699,7 @@
     // checks the two are the same). DeviceParityRun's islandDone waits for none pending. Each card's art is decoded
     // once a thumbnail, kept here.
     const artMemo = new WeakMap();
-    function mediaArtPending(root, memo, newImage) {
+    function mediaArtPending(root, memo, newImage, sample) {
       const all = [];
       const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
       walk(root);
@@ -750,7 +750,7 @@
           try {
             const img = newImage();
             img.src = src;
-            img.decode().then(done, done);
+            img.decode().then(() => { if (sample) seen.sample = sample(img); }).then(done, done);
           } catch (err) {
             done();
           }
@@ -771,12 +771,95 @@
       }
       return { pending, cards };
     }
+    // A visible page can still have its old speaker icon on the surface after the DOM replaced it (#3230).
+    // Render the decoded image at device size with the card's centred cover crop or
+    // contain fit. Five small patches keep the check stable when scaling blends neighbouring pixels.
+    // Only opaque samples and their viewport CSS positions leave the page (#3230).
+    const artworkSampler = (img) => {
+      let last, samples;
+      return (w, h, mode, tint) => {
+        const key = [w, h, mode, tint].join('/');
+        if (last === key) return samples;
+        last = key;
+        samples = [];
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const fit = mode === 'full-cover-fit';
+        const scale = (fit ? Math.min : Math.max)(w / img.naturalWidth, h / img.naturalHeight);
+        const dw = img.naturalWidth * scale;
+        const dh = img.naturalHeight * scale;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        // A background can sit behind a label or a control. Spread the probes across its
+        // centre and let the runner judge a majority. Material fades out towards the left.
+        const columns = mode === 'material' ? [0.5, 0.65, 0.8] : [0.38, 0.5, 0.62];
+        const points = mode ? columns.flatMap((u) => [0.4, 0.5, 0.6].map((v) => [u, v]))
+          : [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]];
+        for (const [column, row] of points) {
+          // In contain mode probe the image itself, inside any letterboxing.
+          const u = fit ? 0.5 + (column - 0.5) * dw / w : column;
+          const v = fit ? 0.5 + (row - 0.5) * dh / h : row;
+          const x = Math.round(u * w) - 2;
+          const y = Math.round(v * h) - 2;
+          if (tint) {
+            ctx.fillStyle = tint;
+            ctx.globalAlpha = mode === 'material' ? 1 - u : 1;
+            ctx.fillRect(x, y, 5, 5);
+          }
+          const { data } = ctx.getImageData(x, y, 5, 5);
+          let red = 0, green = 0, blue = 0, alpha = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            red += data[i];
+            green += data[i + 1];
+            blue += data[i + 2];
+            alpha += data[i + 3];
+          }
+          if (alpha === 25 * 255) {
+            const rgb = (Math.round(red / 25) << 16) | (Math.round(green / 25) << 8) | Math.round(blue / 25);
+            samples.push({ u, v, rgb });
+          }
+        }
+        return samples;
+      };
+    };
+    const artwork = (e, mode) => {
+      const seen = artMemo.get(e);
+      if (!seen || !seen.sample) return [];
+      const selector = mode ? '.cover:not(.--prev):not(.--bg)' : '.entity__artwork';
+      const el = e.shadowRoot && e.shadowRoot.querySelector(selector);
+      if (!el || (mode && (!el.style.backgroundImage || getComputedStyle(el).opacity === '0'))) return [];
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return [];
+      const dpr = window.devicePixelRatio || 1;
+      try {
+        const tint = mode === 'material' ? e.backgroundColor : mode === 'cover' && getComputedStyle(el, '::before').backgroundColor;
+        return seen.sample(Math.round(r.width * dpr), Math.round(r.height * dpr), mode, tint)
+          .map(({ u, v, rgb }) => ({ x: r.x + r.width * u, y: r.y + r.height * v, rgb }));
+      } catch (err) {
+        // Cross-origin artwork can display without allowing canvas readback.
+        return [];
+      }
+    };
     const state = () => {
       const all = [];
       const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
       walk(document);
       measureMedia(all);
-      const art = mediaArtPending(document, artMemo, () => new Image());
+      const art = mediaArtPending(document, artMemo, () => new Image(), artworkSampler);
+      const thumbnails = [];
+      const covers = [];
+      for (const e of all) {
+        if (e.localName !== 'mini-media-player' || !e.isConnected || !e.player || !e.player.hasArtwork) continue;
+        const mode = e.config && e.config.artwork;
+        if (mode === 'material' || (typeof mode === 'string' && mode.includes('cover'))) {
+          const patches = artwork(e, mode);
+          if (patches.length) covers.push(patches);
+        } else {
+          thumbnails.push(...artwork(e, null));
+        }
+      }
       const iconsPending = all.filter((e) => {
         if (e.localName !== 'ha-icon') return false;
         const [prefix, name] = String(e.icon || e.getAttribute('icon') || '').split(':', 2);
@@ -811,6 +894,7 @@
         mediaPending: all.filter(mediaOff).length, mediaNudged,
         // What each mini-media-player's artwork waits on (the first four), and how many wait (#2939).
         mediaArtPending: art.pending, mediaArt: art.cards,
+        thumbnails, covers,
         // Each mini-media-player as it lays out now (#1721): its own measure, and the widths of its info and power
         // strip, which share one row (a page whose info took the row drew no power button where HA's page has one).
         // The first four only: a deliberate cap on the diagnostic's size, like the icons' slice(0, 8).
