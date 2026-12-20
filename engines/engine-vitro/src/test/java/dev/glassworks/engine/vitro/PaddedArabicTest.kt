@@ -113,7 +113,7 @@ class PaddedArabicTest {
             for (rtl in listOf(false, true)) {
                 HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
                 val word = if (rtl) "Kitchen" else "מטבח"
-                val content = listOf("# $word", "- $word", "1. $word", "> $word", "<pre>$word</pre>",
+                val content = listOf("# $word", "- $word", "1. $word", "> $word", "<pre>$word</pre>", "<dl><dt>Term</dt><dd>$word</dd></dl>",
                     "| $word | $word |\n| --- | --- |\n| $word | $word |").joinToString("\n\n")
                 check(markdownCard(750, content), rtl, word)
             }
@@ -124,7 +124,7 @@ class PaddedArabicTest {
 
     @Test fun headingsListsQuotesPreAndTableCellsStartAtThePageEdge() = onBothPages { card, rtl, word ->
         val blocks = ParityViews.textViews(card).filter { word in it.text }
-        assertEquals(9, blocks.size)
+        assertEquals(10, blocks.size)
         for (view in blocks) {
             val layout = view.layout
             assertEquals(if (rtl) Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT, layout.getParagraphDirection(0))
@@ -134,8 +134,30 @@ class PaddedArabicTest {
     }
 
     @Test fun talkBackReadsTheOriginalWordsWithoutDirectionMarks() = onBothPages { card, _, word ->
-        val title = ParityViews.textViews(card).first()
-        assertEquals(word, title.contentDescription?.toString())
+        val labels = ParityViews.textViews(card).filter { word in it.text }
+        assertEquals(10, labels.size)
+        for (label in labels) assertEquals(word, label.contentDescription?.toString())
+    }
+
+    @Test fun definitionDescriptionsIndentFromThePageStart() = onBothPages { card, rtl, word ->
+        val views = ParityViews.textViews(card)
+        val term = views.single { "Term" in it.text }
+        val description = views[views.indexOf(term) + 1]
+        assertTrue(word in description.text)
+        fun start(v: View) = ParityViews.offsetIn(card, v).first + if (rtl) v.width else 0
+        assertEquals(if (rtl) -60f else 60f, start(description) - start(term), 1f)
+    }
+
+    @Test fun theDiscLeavesASpaceOnTheTextSideOfTheMarker() = onBothPages { card, rtl, _ ->
+        val bullet = ParityViews.all(card).filterIsInstance<MdListSymbol>().single()
+        val bitmap = Bitmap.createBitmap(bullet.width, bullet.height, Bitmap.Config.ARGB_8888)
+        bullet.draw(Canvas(bitmap))
+        val ink = (0 until bullet.width).filter { x ->
+            (0 until bullet.height).any { y -> bitmap.getPixel(x, y) ushr 24 >= 128 }
+        }
+        // Gecko's disc is centered 286.5 units into a 984-unit marker, mirrored on a Hebrew page.
+        val middle = (ink.first() + ink.last() + 1) / 2f
+        assertEquals(bullet.width * (286.5f / 984f), if (rtl) bullet.width - middle else middle, 1f)
     }
 
     @Test fun listMarkersHangInTheIndentBesideTheirText() = onBothPages { card, rtl, word ->

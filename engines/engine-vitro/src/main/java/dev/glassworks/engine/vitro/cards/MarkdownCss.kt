@@ -481,7 +481,7 @@ object MdCascade {
         h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
         ul, ol { margin: 1em 0; padding-inline-start: 40px }
         ul ul, ol ul, ul ol, ol ol { margin: 0 }
-        dd { margin-left: 40px }
+        dd { margin-inline-start: 40px }
         blockquote { margin: 1em 40px }
         pre { white-space: pre; font-family: monospace; margin: 1em 0 }
         code, kbd, tt, samp { font-family: monospace }

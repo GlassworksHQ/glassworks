@@ -13,10 +13,13 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -35,6 +38,12 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MarkdownInPlaceTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private val originalLocale = HaLocale.current
+
+    @After fun restoreLocale() {
+        HaLocale.set(originalLocale, notify = false)
+    }
 
     private val SHEET = "ha-markdown-element h6 { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 } " +
         "ha-markdown-element h1 { font-size: 56px; font-weight: 300; line-height: 1; margin: 6px 0 4px }"
@@ -109,6 +118,7 @@ class MarkdownInPlaceTest {
 
     @Test
     fun updatedTextDoesNotKeepAnOldDirectionMarkOrSpokenLabel() {
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
         val (updated, push) = card()
         push("מטבח")
         val original = updated.texts().single()
