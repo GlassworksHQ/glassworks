@@ -182,6 +182,8 @@ export const slotTexts = (slot) => {
     const end = shown === null ? undefined : (kept[last] ?? (clampLine() ? ends[last] : undefined));
     return { breaks: out, pitch, shown, cut: end === undefined ? null : end + 1, hidden: out.length > 0 && last < 0 };
   };
+  // The displays whose box lays its own inline content out in lines, where `text-overflow` applies.
+  const BLOCK_CONTAINER = /^(block|inline-block|flow-root|list-item|table-cell|table-caption)$/;
   // #3013: where an ellipsis cuts a one-line run (`cut`, as #2997's for a clamp's last line): after the last glyph it
   // leaves showing, an offset into the collapsed text. Chromium lays an ellipsized line out whole and again cut, as it
   // does a clamped one, so a glyph left showing has a box in both (texts.e2e.test.mjs pins it); none: only the "…" shows.
@@ -224,10 +226,17 @@ export const slotTexts = (slot) => {
         // the flat tree: a slotted span's own parent never clips it, the slot's container in the shadow root does.
         // Across only: a text cut vertically keeps its position and says how many lines show (`shown`, #2987).
         let clipped = false;
-        // Whether what cuts it across is an ellipsis (#3013): `text-overflow: ellipsis` on the element that clips it.
+        // Whether what cuts it across is an ellipsis (#3013). Chromium draws one only where the run's own block container
+        // clips it (overflow not visible) on a line that doesn't wrap: `text-overflow` isn't inherited, so neither an
+        // element that overflows visibly, nor a flex or grid container (its text sits in an anonymous item), nor a block
+        // around the run's own block draws one.
         let ellipsis = false;
+        // Whether `e` holds the run's line boxes: only inline elements (or `display: contents`, as a slot) between them.
+        let own = true;
         for (let e = box; e && e.nodeType === 1 && !clipped; e = up(e)) {
           const es = getComputedStyle(e);
+          const holds = own;
+          own = own && /^(inline|contents)$/.test(es.display);
           if (es.overflowX === 'visible' && es.textOverflow !== 'ellipsis') {
             // A top-layer element that doesn't clip still ends the walk: nothing under it cuts what it holds.
             if (topLayer(e)) break;
@@ -239,7 +248,11 @@ export const slotTexts = (slot) => {
           const px = (v) => parseFloat(v) || 0;
           const inL = px(es.borderLeftWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingLeft) : 0);
           const inR = px(es.borderRightWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingRight) : 0);
-          if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) { clipped = true; ellipsis = es.textOverflow === 'ellipsis'; }
+          if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) {
+            clipped = true;
+            ellipsis = holds && BLOCK_CONTAINER.test(es.display) && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible'
+              && es.whiteSpace === 'nowrap';
+          }
           if (e.localName === 'ha-card' || topLayer(e)) break;
         }
         const { breaks, pitch, shown, cut, hidden } = lineBreaks(n, raw, range, s, vis, box);
