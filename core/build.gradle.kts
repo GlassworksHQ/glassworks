@@ -8,13 +8,6 @@ plugins {
 }
 
 android {
-    // A Play app must not ship a loader, even one that is never called (#2286): only the other two variants compile it
-    // (src/withShards). The host that runs a shard (src/shardHost) is in every variant: the Play build runs the
-    // official shards compiled into it (#2483), and tools/release/check_shard_dex.py checks its dex has no loader.
-    buildTypes.create("play") {
-        initWith(buildTypes.getByName("release"))
-        matchingFallbacks += "release"
-    }
     namespace = "dev.glassworks.core"
     defaultConfig {
         // The conformance test (src/androidTest) boots the core with a fake frame; CI runs it on emulators at
@@ -24,7 +17,7 @@ android {
 }
 
 val coreSources = extensions.getByType(com.android.build.api.dsl.CommonExtension::class.java).sourceSets
-for (variant in listOf("debug", "release", "play")) coreSources.getByName(variant).kotlin.srcDir("src/shardHost/java")
+for (variant in listOf("debug", "release")) coreSources.getByName(variant).kotlin.srcDir("src/shardHost/java")
 for (variant in listOf("debug", "release")) {
     coreSources.getByName(variant).kotlin.srcDir("src/withShards/java")
     coreSources.maybeCreate("test" + variant.replaceFirstChar { it.uppercase() }).kotlin.srcDir("src/testWithShards/java")
@@ -64,113 +57,9 @@ val shardCatalogResource = tasks.register<ShardCatalogResource>("shardCatalogRes
     catalog.set(rootProject.layout.projectDirectory.file("shards/catalog.json"))
 }
 
-// The official shards compiled into the Google Play build (#2483): Photos and Intercom from their own folders, built as
-// the app's own code (src/play/.../BuiltInShards.kt names them). Their words and assets go in as resources, with an
-// index of the languages and asset paths each has; Intercom's native libraries (shards/intercom/native/build.sh's
-// output, 16 KB-aligned) go in as the app's. The GitHub builds install the same shards as signed packages instead.
-val builtInShards = listOf("photos", "intercom")
-coreSources.getByName("play").kotlin.srcDirs(builtInShards.map { rootProject.file("shards/$it/src/main/kotlin") })
-
-abstract class BuiltInShardFiles : DefaultTask() {
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val words: ConfigurableFileCollection
-
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val assets: ConfigurableFileCollection
-
-    @get:Input
-    abstract val ids: ListProperty<String>
-
-    @get:Internal
-    abstract val shardsDir: DirectoryProperty
-
-    @get:OutputDirectory
-    abstract val output: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val root = output.get().dir("dev/glassworks/shards/builtin").asFile
-        root.deleteRecursively()
-        for (id in ids.get()) {
-            val from = shardsDir.get().dir("$id/src/main/shard/words").asFile
-            val files = from.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }
-            if (files.none { it.name == "en.json" }) throw GradleException("shards/$id has no words/en.json")
-            val to = File(root, "$id/words").apply { mkdirs() }
-            files.forEach { it.copyTo(File(to, it.name)) }
-            File(to, "index.txt").writeText(files.joinToString("") { it.name.removeSuffix(".json") + "\n" })
-
-            // Its assets, as the package would carry them (the plugin's rules, shard-format's ShardPackage.isAssetPath),
-            // with an index of their paths beside the folder (assets.txt), never in it: the app can't list its own resources,
-            // and a shard may have an asset of any allowed name, index.txt too.
-            val assetsDir = shardsDir.get().dir("$id/src/main/shard/assets").asFile
-            val assetFiles = assetsDir.walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
-            val paths = assetFiles.map { it.relativeTo(assetsDir).invariantSeparatorsPath }
-            val name = Regex("^[A-Za-z0-9_][A-Za-z0-9._-]*$")
-            paths.firstOrNull { p -> p.length > 200 || p.split('/').let { it.size > 8 || !it.all(name::matches) } }
-                ?.let { throw GradleException("shards/$id: assets/$it isn't a path an asset can have") }
-            if (assetFiles.sumOf { it.length() } > 16L * 1024 * 1024) throw GradleException("shards/$id: the assets add up to more than 16 MB")
-            val assetsTo = File(root, "$id/assets").apply { mkdirs() }
-            assetFiles.zip(paths).forEach { (f, p) -> f.copyTo(File(assetsTo, p)) }
-            File(root, "$id/assets.txt").writeText(paths.joinToString("") { it + "\n" })
-        }
-    }
-}
-
-val builtInShardFiles = tasks.register<BuiltInShardFiles>("builtInShardFiles") {
-    ids.set(builtInShards)
-    shardsDir.set(rootProject.layout.projectDirectory.dir("shards"))
-    words.from(builtInShards.map { rootProject.file("shards/$it/src/main/shard/words") })
-    assets.from(builtInShards.map { rootProject.file("shards/$it/src/main/shard/assets") })
-}
-
-// Intercom's three libraries per ABI, and only those (not the test CLI). Run shards/intercom/native/build.sh first, or
-// point -Pintercom.native at its output, as the shard's own build asks.
-val intercomNative = rootProject.layout.projectDirectory.dir(providers.gradleProperty("intercom.native").orElse("shards/intercom/native/build/api26"))
-
-abstract class BuiltInShardJni : DefaultTask() {
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val libraries: ConfigurableFileCollection
-
-    @get:Internal
-    abstract val from: DirectoryProperty
-
-    @get:OutputDirectory
-    abstract val output: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val src = from.get().asFile
-        val abis = src.listFiles { f -> File(f, "libintercom.so").isFile }.orEmpty()
-        if (abis.isEmpty()) throw GradleException("no Intercom native libraries in $src: run shards/intercom/native/build.sh first (the Play build carries them)")
-        val out = output.get().asFile
-        out.deleteRecursively()
-        for (abi in abis) for (name in listOf("libre.so", "libbaresip.so", "libintercom.so")) {
-            val lib = File(abi, name)
-            if (!lib.isFile) throw GradleException("${abi.name} has no $name in $src")
-            lib.copyTo(File(out, "${abi.name}/$name"))
-        }
-    }
-}
-
-val builtInShardJni = tasks.register<BuiltInShardJni>("builtInShardJni") {
-    description = "Copies the Intercom shard's native libraries into the Play build's jniLibs."
-    from.set(intercomNative)
-    libraries.from(intercomNative.map { d -> d.asFileTree.matching { include("*/libre.so", "*/libbaresip.so", "*/libintercom.so") } })
-}
-
 androidComponents {
-    onVariants(selector().withBuildType("play")) {
-        it.sources.resources?.addGeneratedSourceDirectory(builtInShardFiles, BuiltInShardFiles::output)
-        it.sources.jniLibs?.addGeneratedSourceDirectory(builtInShardJni, BuiltInShardJni::output)
-    }
     onVariants(selector().withBuildType("debug")) { it.sources.resources?.addGeneratedSourceDirectory(shardCatalogResource, ShardCatalogResource::output) }
     onVariants(selector().withBuildType("release")) { it.sources.resources?.addGeneratedSourceDirectory(shardCatalogResource, ShardCatalogResource::output) }
-    beforeVariants(selector().withBuildType("play")) { variant ->
-        variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
-    }
     onVariants { variant ->
         variant.androidTest?.sources?.assets?.addStaticSourceDirectory(
             rootProject.file("libs/shard-format/src/test/resources/dev/glassworks/shard/format/released-sdk").path,
@@ -201,12 +90,9 @@ dependencies {
     implementation(project(":zip-listing"))
     debugImplementation(project(":shard-format"))
     releaseImplementation(project(":shard-format"))
-    // The Play build reads no packages, but its host names a shard's entities as the format does (ShardManifest).
-    "playImplementation"(project(":shard-format"))
     // What a shard is written against (#940): Core implements its ShardContext and hosts, and loads shards against it.
     debugImplementation(project(":shard-sdk"))
     releaseImplementation(project(":shard-sdk"))
-    "playImplementation"(project(":shard-sdk"))
     implementation(project(":sendspin")) // WsClient, for Home Assistant's websocket API (HaThreadClient)
     // QR code on the sign-in screen (encoder only, pure Java, Apache-2.0).
     implementation("com.google.zxing:core:3.5.3")
