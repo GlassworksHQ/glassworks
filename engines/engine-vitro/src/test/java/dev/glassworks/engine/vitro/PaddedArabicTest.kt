@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroFontContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -146,6 +147,41 @@ class PaddedArabicTest {
         assertTrue(word in description.text)
         fun start(v: View) = ParityViews.offsetIn(card, v).first + if (rtl) v.width else 0
         assertEquals(if (rtl) -60f else 60f, start(description) - start(term), 1f)
+    }
+
+    @Test fun hebrewListDiscsFollowTheExactRightEdgeOfTheGridTrack() {
+        val original = HaLocale.current
+        try {
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            val file = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/corpus/rtl-he-markdown-list.json")
+            val config = LovelaceParser.parseCard(JSONObject(file.readText()).getJSONObject("card"))
+            // Device batch b562, run 50655829636. At 497.8 CSS px the track ends at 746.7 device px.
+            for ((width, span) in listOf(225 to 12, 486 to 24, 1008 to 48, 747 to 36)) {
+                val card = MarkdownCardView(testContext(activity, cardLayout = "grid"), config)
+                val grid = HaGridLayout(activity, span, 12, 12, false)
+                grid.addView(card, HaGridLayout.LayoutParams(span, full = true))
+                grid.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                grid.layout(0, 0, width, grid.measuredHeight)
+                val discs = ParityViews.all(card).filterIsInstance<MdListSymbol>().toList()
+                assertEquals(2, discs.size)
+                for (disc in discs) {
+                    val image = Bitmap.createBitmap(disc.width, disc.height, Bitmap.Config.ARGB_8888)
+                    disc.draw(Canvas(image))
+                    var mass = 0.0
+                    var moment = 0.0
+                    for (y in 0 until image.height) for (x in 0 until image.width) {
+                        val alpha = image.getPixel(x, y) ushr 24
+                        mass += alpha
+                        moment += alpha * (x + 0.5)
+                    }
+                    image.recycle()
+                    val center = ParityViews.offsetIn(card, disc).first + moment / mass
+                    assertEquals("width=$width", if (width == 747) 675.88 else width - 70.625, center, 0.2)
+                }
+            }
+        } finally {
+            HaLocale.set(original, notify = false)
+        }
     }
 
     @Test fun theDiscLeavesASpaceOnTheTextSideOfTheMarker() = onBothPages { card, rtl, _ ->
