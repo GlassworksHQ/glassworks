@@ -95,7 +95,7 @@ def fetch(url, connect=http.client.HTTPSConnection, timeout=120):
     while redirects <= MAX_REDIRECTS:
         try:
             body, location = _get(url, connect, timeout)
-        except (ServerError, TimeoutError, ConnectionResetError, http.client.IncompleteRead) as error:
+        except (ServerError, TimeoutError, ConnectionError, http.client.IncompleteRead) as error:
             delay = next(delays, None)
             if delay is None:
                 raise DownloadError(str(error)) from error

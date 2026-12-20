@@ -123,6 +123,15 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
 
     @patch('time.sleep')
+    def test_connection_errors_retry_on_a_fresh_connection(self, sleep):
+        url = 'https://h/font'
+        net = FakeNet({url: [ConnectionRefusedError(), BrokenPipeError(),
+                             FakeResponse(200, body=ConnectionAbortedError()), FakeResponse(200, body=b'complete')]})
+        self.assertEqual(F.fetch(url, connect=net.connect), b'complete')
+        self.assertEqual(len(net.requests), 4)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
+
+    @patch('time.sleep')
     def test_a_truncated_body_is_discarded_before_retrying(self, sleep):
         url = 'https://h/font'
         truncated = FakeResponse(200, body=http.client.IncompleteRead(b'partial'))
