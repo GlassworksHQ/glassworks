@@ -376,8 +376,10 @@ internal class HaGridLayout(
                             lp.naturalHeight = child.measuredHeight
                             val whole = ExactHeight.mainOf(child, child.measuredHeight)
                             val exact = ExactHeight.of(child, child.measuredHeight)
-                            if (whole != items[k].height) {
-                                items[k] = items[k].copy(height = whole, exact = if (exact.isNaN()) whole.toDouble() else exact)
+                            val item = items[k].copy(height = whole, exact = if (exact.isNaN()) whole.toDouble() else exact)
+                            // Another whole height, exact height, or exactness (a number or none): the rows follow it.
+                            if (item != items[k] || exact.isNaN() != (k in unreported)) {
+                                items[k] = item
                                 if (exact.isNaN()) { if (k !in unreported) unreported += k } else unreported.remove(k)
                                 resize = true
                             }
@@ -387,12 +389,14 @@ internal class HaGridLayout(
             }
             return resize
         }
-        // A card that measured to another height moves the rows under it, and with them their cells' fractions: given
-        // again until they hold (#3235 review), at most three times.
+        // A card that measured to another height moves the rows under it, and with them their cells' fractions: each pass
+        // gives every cell the fraction of its top as the rows now stand, and a change only moves what's under it, so
+        // they settle within a pass a cell. The last pass finds nothing to change; only a reader whose fraction changed
+        // measures again in it (#3235 review).
         var passes = 0
         while (giveFractions()) {
             y = sizeRows()
-            if (++passes == 3) break
+            if (++passes > shown.size) break
         }
         unreported.clear()
         if (stretch) {
