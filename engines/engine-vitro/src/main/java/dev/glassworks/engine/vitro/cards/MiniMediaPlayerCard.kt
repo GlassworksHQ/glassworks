@@ -103,7 +103,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val parts = shownParts.orEmpty()
         mediaView.text = if (cut) MmpSeparatorSpan.join(parts) else parts.joinToString(" - ")
         // `.entity__info__media`'s lines are HA's 1.6 line height, each with its leading split above and below.
-        lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
+        lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true, gecko = true)
     }
 
     /** The media line's parts and cut as last set (its text is made again only when they change). */
@@ -588,7 +588,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
                 val want = breakWordLines(plain, mediaView.paint, b.w * ctx.dp, ctx.dp)?.joinToString("\n") ?: plain
                 if (mediaView.text.toString() != want) {
                     mediaView.text = want
-                    lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
+                    lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true, gecko = true)
                     shownCut = null
                 }
             }
@@ -599,14 +599,25 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun px(css: Float): Int = (css * ctx.dp).roundToInt()
 
+    /**
+     * Where `ha-state-icon`, [g] tall at `vertical-align: middle`, starts in its [line] px line (CSS px): its middle half the
+     * unrounded x-height over GeckoView's baseline ([CssLineBoxSpan.geckoAbove]), 8.97 px down at 1.5x, not 9.3 (#2656).
+     */
+    private fun iconTop(line: Float, g: Float): Float {
+        val p = nameView.paint
+        val fm = p.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, p.textSize, line * ctx.dp)
+        return (above - GeckoMiddleIcon.xHeight(p) / 2f) / ctx.dp - g / 2f
+    }
+
     /** Where [v] goes, CSS px from the card's outer edge, or null to leave it out. */
     private fun boxOf(v: View, r: MmpLayout.Result, widthCss: Float): MmpBox? {
         val line = fontCss * 1.6f
         return when {
             v === art || v === progress -> borderCss.let { b -> MmpBox(b, b, widthCss - 2 * b, r.height - 2 * b) }
-            // ha-state-icon, inline in a unit-tall line, `vertical-align: middle`: 1.3 px under the middle at 14 px text. Its
-            // glyph is `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`: 24 px at scale 1, 30 at 1.25 (HA's page, #1666).
-            v === iconView -> r.icon?.let { val g = unit * 0.6f; MmpBox(it.x + (it.w - g) / 2f, it.y + (it.h - g) / 2f + 1.3f * unit / 40f, g, g) }
+            // ha-state-icon, inline in a unit-tall line, `vertical-align: middle` ([iconTop]). Its glyph is `--mdc-icon-size:
+            // calc(var(--mmp-unit) * 0.6)`: 24 px at scale 1, 30 at 1.25 (HA's page, #1666).
+            v === iconView -> r.icon?.let { val g = unit * 0.6f; MmpBox(it.x + (it.w - g) / 2f, it.y + iconTop(it.h, g), g, g) }
             v === thumb -> r.icon
             v === nameView -> r.name
             v === mediaView -> r.media
