@@ -282,6 +282,14 @@ class AssistCustomWordTest {
         }
     }
 
+    @Test fun aSelectionWhoseWordWasReplacedFollowsTheNewOneAtStart() {
+        // Stopped after "Hallo Welt" replaced the selected "Hey Computer", before the selection moved: it follows the word.
+        installed()
+        prefs.wakeWord = "custom_hallo_welt"
+        pane.start()
+        assertEquals("custom_hey_computer", prefs.wakeWord)
+    }
+
     @Test fun aSelectionWhoseWordIsGoneGoesBackToTheDefaultAtStart() {
         // Stopped between removing the word and moving the selection: the next start moves it.
         prefs.wakeWord = "custom_hey_computer"

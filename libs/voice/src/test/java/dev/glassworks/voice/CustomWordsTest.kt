@@ -248,11 +248,17 @@ class CustomWordsTest {
         // Plain http on the home network is fine; a password, or a token over plain http, isn't sent (#3217 review).
         val w = words()
         for (bad in listOf("http://me:pw@homeassistant.local:8123/local/w.json", "https://me@example.org/w.json",
-            "http://homeassistant.local:8123/local/w.json?token=abc", "http://homeassistant.local:8123/local/w.json?api_key=abc")) {
+            "http://homeassistant.local:8123/local/w.json?token=abc", "http://homeassistant.local:8123/local/w.json?api_key=abc",
+            "http://homeassistant.local:8123/local/w.json?accessToken=abc", "http://homeassistant.local:8123/local/w.json?X-Amz-Signature=abc",
+            "http://homeassistant.local:8123/local/w.json?%74oken=abc")) {
             w.add(bad)
             idle(w)
             assertEquals(bad, CustomFailure.Manifest(ManifestProblem.Credentials), w.problem!!.failure)
         }
+        // A name with a secret's letters inside another word is no secret.
+        w.add("http://homeassistant.local:8123/local/w.json?monkey=1&design=2&author=x")
+        idle(w)
+        assertEquals(CustomFailure.Download(ModelFailure.Http(404)), w.problem!!.failure)
         // Over https a token in the query goes ahead (here to a 404).
         w.add("https://example.org/w.json?token=abc")
         idle(w)
@@ -266,6 +272,32 @@ class CustomWordsTest {
         assertTrue(v != versionOfWord(WakeWord.Custom(w.copy(model = w.model.copy(cutoff = 0.95f)))))
         assertTrue(v != versionOfWord(WakeWord.Custom(w.copy(model = w.model.copy(window = 7)))))
         assertEquals(v, versionOfWord(WakeWord.Custom(w.copy())))
+    }
+
+    @Test fun theEngineLoadsTheWordAgainForANewCutoffOrWindow() {
+        val words = CustomWords(dir, prefs)
+        val word = CustomWord(url, MicroModel("custom_hey_computer", "Hey Computer", "ab".repeat(32), 0.9f, 5))
+        prefs.edit().putString(CustomWords.KEY, word.toJson()).commit()
+        val loads = java.util.concurrent.atomic.AtomicInteger()
+        val engine = VoiceEngine(
+            RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = Files.createTempDirectory("models").toFile(), customWords = words),
+            "custom_hey_computer", onActiveWordChanged = {},
+        ) { loads.incrementAndGet(); object : WakeDetector { override fun process(frame: ShortArray) = 0f; override fun close() {} } }
+        fun loaded(n: Int): Boolean {
+            val until = System.currentTimeMillis() + 3_000
+            while (loads.get() < n && System.currentTimeMillis() < until) Thread.sleep(10)
+            return loads.get() >= n
+        }
+        try {
+            engine.start(muted = true)
+            assertTrue(loaded(1))
+            // The same model under a manifest with another window: the pane asks the engine to retry, and it loads again.
+            prefs.edit().putString(CustomWords.KEY, word.copy(model = word.model.copy(window = 7)).toJson()).commit()
+            engine.retryNow()
+            assertTrue("loaded again with the new window", loaded(2))
+        } finally {
+            engine.stop()
+        }
     }
 
     @Test fun anAddressThatIsNotWebIsRefused() {
