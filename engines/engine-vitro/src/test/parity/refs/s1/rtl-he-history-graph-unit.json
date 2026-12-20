@@ -1,0 +1,519 @@
+{
+ "case": "rtl-he-history-graph-unit",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6b67c44dc19ce6a883da155c0d5ff8ae3fd145353c327f8c9d48b3d680ca5d0f",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 267
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 251,
+   "type": "hui-history-graph-card"
+  }
+ ],
+ "texts": [],
+ "states": {
+  "sensor.office_pm25": {
+   "s": "5.0",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "µg/m³",
+    "friendly_name": "Office PM2.5",
+    "device_class": "pm25"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.office_pm25",
+    "pl": "template",
+    "dp": 0,
+    "en": "Office PM2.5"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "pm25": {
+      "default": "mdi:molecule"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "כבוי",
+    "component.sensor.entity_component._.state.on": "מופעל",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "איפוס אחרון",
+    "component.sensor.entity_component._.state_attributes.options.name": "מצבים אפשריים",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "מצב מחלקה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "זווית מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "סה\"כ",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "סה\"כ גידול",
+    "component.sensor.entity_component.pm25.name": "PM2.5"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.office_pm25"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.office_pm25": [
+       {
+        "s": "1.0",
+        "lu": 1794413280
+       },
+       {
+        "s": "2.0",
+        "lu": 1794414000
+       },
+       {
+        "s": "1.0",
+        "lu": 1794414600
+       },
+       {
+        "s": "2.0",
+        "lu": 1794415200
+       },
+       {
+        "s": "1.0",
+        "lu": 1794415800
+       },
+       {
+        "s": "2.0",
+        "lu": 1794416400
+       },
+       {
+        "s": "1.0",
+        "lu": 1794417000
+       },
+       {
+        "s": "2.0",
+        "lu": 1794417600
+       },
+       {
+        "s": "1.0",
+        "lu": 1794418800
+       },
+       {
+        "s": "2.0",
+        "lu": 1794419400
+       },
+       {
+        "s": "3.0",
+        "lu": 1794421200
+       },
+       {
+        "s": "2.0",
+        "lu": 1794422400
+       },
+       {
+        "s": "3.0",
+        "lu": 1794424200
+       },
+       {
+        "s": "4.0",
+        "lu": 1794427200
+       },
+       {
+        "s": "5.0",
+        "lu": 1794430800
+       },
+       {
+        "s": "6.0",
+        "lu": 1794433800
+       },
+       {
+        "s": "5.0",
+        "lu": 1794434400
+       },
+       {
+        "s": "6.0",
+        "lu": 1794436200
+       },
+       {
+        "s": "7.0",
+        "lu": 1794439200
+       },
+       {
+        "s": "8.0",
+        "lu": 1794442200
+       },
+       {
+        "s": "7.0",
+        "lu": 1794443400
+       },
+       {
+        "s": "8.0",
+        "lu": 1794444000
+       },
+       {
+        "s": "7.0",
+        "lu": 1794444600
+       },
+       {
+        "s": "8.0",
+        "lu": 1794445200
+       },
+       {
+        "s": "7.0",
+        "lu": 1794445800
+       },
+       {
+        "s": "8.0",
+        "lu": 1794447000
+       },
+       {
+        "s": "7.0",
+        "lu": 1794448800
+       },
+       {
+        "s": "8.0",
+        "lu": 1794450000
+       },
+       {
+        "s": "7.0",
+        "lu": 1794451200
+       },
+       {
+        "s": "6.0",
+        "lu": 1794454200
+       },
+       {
+        "s": "7.0",
+        "lu": 1794454800
+       },
+       {
+        "s": "6.0",
+        "lu": 1794455400
+       },
+       {
+        "s": "7.0",
+        "lu": 1794456000
+       },
+       {
+        "s": "6.0",
+        "lu": 1794456600
+       },
+       {
+        "s": "7.0",
+        "lu": 1794457200
+       },
+       {
+        "s": "6.0",
+        "lu": 1794457800
+       },
+       {
+        "s": "5.0",
+        "lu": 1794459000
+       },
+       {
+        "s": "4.0",
+        "lu": 1794462600
+       },
+       {
+        "s": "3.0",
+        "lu": 1794468000
+       },
+       {
+        "s": "2.0",
+        "lu": 1794470400
+       },
+       {
+        "s": "3.0",
+        "lu": 1794471600
+       },
+       {
+        "s": "2.0",
+        "lu": 1794472200
+       },
+       {
+        "s": "3.0",
+        "lu": 1794472800
+       },
+       {
+        "s": "2.0",
+        "lu": 1794473400
+       },
+       {
+        "s": "1.0",
+        "lu": 1794475800
+       },
+       {
+        "s": "2.0",
+        "lu": 1794476400
+       },
+       {
+        "s": "1.0",
+        "lu": 1794479400
+       },
+       {
+        "s": "2.0",
+        "lu": 1794480000
+       },
+       {
+        "s": "1.0",
+        "lu": 1794482400
+       },
+       {
+        "s": "2.0",
+        "lu": 1794483000
+       },
+       {
+        "s": "3.0",
+        "lu": 1794486600
+       },
+       {
+        "s": "2.0",
+        "lu": 1794489600
+       },
+       {
+        "s": "3.0",
+        "lu": 1794490200
+       },
+       {
+        "s": "4.0",
+        "lu": 1794493200
+       },
+       {
+        "s": "5.0",
+        "lu": 1794496200
+       },
+       {
+        "s": "6.0",
+        "lu": 1794498600
+       },
+       {
+        "s": "5.0",
+        "lu": 1794499200
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-11T15:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "statistic_ids": [
+     "sensor.office_pm25"
+    ],
+    "period": "hour",
+    "types": [
+     "mean",
+     "state"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.office_pm25": [
+     {
+      "start": 1794409200000,
+      "end": 1794412800000,
+      "mean": 1.666667
+     },
+     {
+      "start": 1794412800000,
+      "end": 1794416400000,
+      "mean": 1.333333
+     },
+     {
+      "start": 1794416400000,
+      "end": 1794420000000,
+      "mean": 1.666667
+     },
+     {
+      "start": 1794420000000,
+      "end": 1794423600000,
+      "mean": 2.333333
+     },
+     {
+      "start": 1794423600000,
+      "end": 1794427200000,
+      "mean": 2.833333
+     },
+     {
+      "start": 1794427200000,
+      "end": 1794430800000,
+      "mean": 4
+     },
+     {
+      "start": 1794430800000,
+      "end": 1794434400000,
+      "mean": 5.166667
+     },
+     {
+      "start": 1794434400000,
+      "end": 1794438000000,
+      "mean": 5.5
+     },
+     {
+      "start": 1794438000000,
+      "end": 1794441600000,
+      "mean": 6.666667
+     },
+     {
+      "start": 1794441600000,
+      "end": 1794445200000,
+      "mean": 7.5
+     },
+     {
+      "start": 1794445200000,
+      "end": 1794448800000,
+      "mean": 7.666667
+     },
+     {
+      "start": 1794448800000,
+      "end": 1794452400000,
+      "mean": 7.333333
+     },
+     {
+      "start": 1794452400000,
+      "end": 1794456000000,
+      "mean": 6.666667
+     },
+     {
+      "start": 1794456000000,
+      "end": 1794459600000,
+      "mean": 6.166667
+     },
+     {
+      "start": 1794459600000,
+      "end": 1794463200000,
+      "mean": 4.833333
+     },
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "mean": 4
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "mean": 3.333333
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "mean": 2.333333
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 1.833333
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 1.833333
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": 1.833333
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": 2.5
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": 2.833333
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": 3.666667
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 5
+     }
+    ]
+   }
+  }
+ ]
+}

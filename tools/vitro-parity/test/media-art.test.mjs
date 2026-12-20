@@ -215,6 +215,18 @@ test("the island pages' copy in the parity extension is the same signal, and saf
   const end = CONTENT.indexOf('\n    }\n', start) + '\n    }'.length;
   assert.equal(squash(CONTENT.slice(start, end)), squash(ours));
   // And the island report uses it, in its report.
-  assert.match(CONTENT, /const art = mediaArtPending\(document, artMemo, \(\) => new Image\(\)\);/);
+  assert.match(CONTENT, /const art = mediaArtPending\(document, artMemo, \(\) => new Image\(\), artworkSampler\);/);
   assert.match(CONTENT, /mediaArtPending: art\.pending, mediaArt: art\.cards,/);
+});
+
+test('unreadable artwork still finishes decoding without a compositor sample', async () => {
+  const memo = new WeakMap();
+  const imgs = images();
+  const c = card();
+  const state = () => mediaArtPending(page(c), memo, imgs.newImage, () => { throw new Error('tainted canvas'); });
+  assert.equal(state().pending, 1);
+  await imgs.settle(0);
+  assert.equal(state().pending, 0);
+  assert.equal(memo.get(c).sample, undefined);
+  assert.equal(imgs.made.length, 1);
 });

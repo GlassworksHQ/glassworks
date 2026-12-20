@@ -457,8 +457,12 @@ sealed interface SettingsItem {
      */
     class Blueprints(val list: List<Blueprint>, val card: (BlueprintSurface) -> BlueprintCard, val open: (String) -> Unit) : SettingsItem
 
-    /** Readings as tiles, [columns] to a row (the diagnostics' six, the wall base's strip). Read again while the page is open. */
-    class Tiles(val columns: Int, val tiles: () -> List<Tile>) : SettingsItem
+    /**
+     * Readings as tiles, [columns] to a row (the diagnostics' six, the wall base's strip). Read again while the page is open.
+     * [live]: the tiles are a download or another job in progress, so the Manage page, which has no scripts, reloads itself
+     * while it shows them (the page is built again, so a job that ends takes its tiles with it).
+     */
+    class Tiles(val columns: Int, val live: Boolean = false, val tiles: () -> List<Tile>) : SettingsItem
 
     /**
      * One reading: its [name], the [value] large with its [unit], a [detail] line, and under it either its

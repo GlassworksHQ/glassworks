@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -250,20 +252,20 @@ object ECharts {
      */
     fun clientSize(cssBox: Float): Float = floor(cssBox.toDouble() + 0.5 + 1e-3).toFloat()
 
+    /** The displayed size in device px when the canvas starts on a whole pixel. */
+    internal fun shownSize(cssSize: Float, dpr: Float): Float = floor(cssSize.toDouble() * dpr + 0.5 + 1e-3).toFloat()
+
     /**
      * How much GeckoView stretches an ECharts canvas along one side of [cssSize] CSS px ([clientSize]) at [dpr]. zrender
      * sizes the canvas' bitmap `cssSize * dpr` (`dom.width = width * dpr`, `Layer.ts`), which the canvas truncates to
      * whole pixels, and draws into it at `dpr`; GeckoView then shows that bitmap over the canvas' box snapped to whole
-     * device pixels. A 639 px wide chart at 1.5x is a 958 px bitmap shown 959 px wide, and a 319 px tall one a 478-row
-     * bitmap shown 479 rows tall (the device run's history graphs: HA's grid lines drift 0.9 px right and 0.9 px down
-     * across the plot, a stretch of 1.001 and 1.002). Vitro's chart starts at a whole pixel, so the box's end rounds
-     * half up. 1 where the size is whole pixels.
+     * device pixels. A 639 CSS px chart at 1.5x is a 958 px bitmap. From a whole left edge, its right edge
+     * rounds up to 959. From a whole right edge, its left edge rounds up instead, leaving [shown] at 958.
      */
-    fun canvasStretch(cssSize: Float, dpr: Float): Float {
+    fun canvasStretch(cssSize: Float, dpr: Float, shown: Float = shownSize(cssSize, dpr)): Float {
         val box = cssSize.toDouble() * dpr
         // Within a thousandth of a pixel is whole: a Float size times the density may land a hair under it.
         val bitmap = floor(box + 1e-3)
-        val shown = floor(box + 0.5 + 1e-3)
         return if (bitmap <= 0.0) 1f else (shown / bitmap).toFloat()
     }
 
@@ -688,11 +690,18 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val s = scene ?: return
         canvas.save()
         // The bitmap HA's canvas draws into is whole pixels, stretched over the canvas' box snapped to the device's.
-        val w = ECharts.clientSize(boxWidthCss())
+        val box = boxWidthCss()
+        val w = ECharts.clientSize(box)
         val h = ECharts.clientSize(hCss)
-        // The canvas' own edge: its bitmap, shown over its box snapped to whole device px.
-        canvas.clipRect(0f, 0f, floor(w * density + 0.5f + 1e-3f), floor(h * density + 0.5f + 1e-3f))
-        val sx = ECharts.canvasStretch(w, density)
+        // The canvas is a block at the inline start. In RTL its right edge stays at the container's
+        // right edge. Snap the left edge after subtracting the rounded clientWidth. At w498 the
+        // 464 CSS px canvas takes columns 1..696 of a 697 px box. Time still runs left to right.
+        val rtl = pageRtl(this)
+        val left = if (rtl) ExactOrigin.snap(ExactOrigin.of(this), (box.toDouble() - w) * density).toFloat() else 0f
+        val shown = if (rtl) width - left else ECharts.shownSize(w, density)
+        if (left != 0f) canvas.translate(left, 0f)
+        canvas.clipRect(0f, 0f, shown, ECharts.shownSize(h, density))
+        val sx = ECharts.canvasStretch(w, density, shown)
         val sy = ECharts.canvasStretch(h, density)
         canvas.scale(density * sx, density * sy)
         val stretched = sx != 1f || sy != 1f

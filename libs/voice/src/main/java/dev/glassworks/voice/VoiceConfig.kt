@@ -14,6 +14,8 @@ import java.io.File
  * @property micGain       Linear gain applied to microphone samples (1.0 = unchanged), used both
  *                         for wake word detection and for the audio streamed to Home Assistant.
  * @property maxStreamMs   Safety cap on how long one command is streamed to Home Assistant.
+ * @property customWords   The microWakeWord model added by URL ([CustomWords]), offered next to the official words;
+ *                         `null` for none. The caller owns it, so it can add and remove the word and show its progress.
  */
 public data class VoiceConfig(
     public val threshold: Float = 0.5f,
@@ -21,6 +23,7 @@ public data class VoiceConfig(
     public val modelsDir: File? = null,
     public val micGain: Float = 1.0f,
     public val maxStreamMs: Long = 15_000L,
+    public val customWords: CustomWords? = null,
 ) {
     /** [modelsDir], or the default app-specific external directory. */
     public fun resolveModelsDir(context: Context): File = modelsDir ?: defaultModelsDir(context)

@@ -1621,3 +1621,71 @@ test('text color: a rounded fill still blends text clear of its corners, as HA\'
     await browser.close();
   }
 });
+
+test('island artwork samples the displayed cover, including high-frequency detail (#3230)', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { runInNewContext } = await import('node:vm');
+  const source = readFileSync(new URL('../../../engines/engine-vitro/src/androidTest/assets/parity-extension/content.js', import.meta.url), 'utf8');
+  const script = runInNewContext('(' + source.slice(source.indexOf('function islandReport('), source.lastIndexOf('})();')).trim() + ')');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ deviceScaleFactor: 1.5 });
+  await page.setContent('<mini-media-player></mini-media-player>');
+  await page.evaluate(() => {
+    window.__vitroIsland = { settled: true };
+    window.fetch = async (_, options) => { window.report = JSON.parse(options.body).state; };
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 240;
+    const ctx = canvas.getContext('2d');
+    // A square cover crops the two red edges. Each displayed pixel covers four black and white stripes.
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 480, 240);
+    for (let x = 120; x < 360; x++) {
+      ctx.fillStyle = x % 2 ? 'white' : 'black';
+      ctx.fillRect(x, 0, 1, 240);
+    }
+    const thumbnail = 'url(' + canvas.toDataURL() + ')';
+    const card = document.querySelector('mini-media-player');
+    Object.assign(card, { config: {}, picture: '/album.png', player: { hasArtwork: true, picture: '/album.png' }, thumbnail });
+    const art = document.createElement('div');
+    art.className = 'entity__artwork';
+    art.style.cssText = 'width:40px;height:40px;background:' + thumbnail + ' center/cover';
+    card.attachShadow({ mode: 'open' }).append(art);
+  });
+  await page.addScriptTag({ content: script('http://homeassistant.local', 'sample') });
+  await page.waitForFunction(() => window.report?.thumbnails.length, null, { timeout: 4000 });
+  const samples = await page.evaluate(() => window.report.thumbnails);
+  for (const { rgb } of samples) {
+    for (const shift of [0, 8, 16]) assert.ok(Math.abs(((rgb >> shift) & 255) - 128) < 8, 'downsampled stripes are grey');
+  }
+  assert.equal(new Set(samples.map(({ x, y }) => x + ',' + y)).size, 5);
+
+  // The same decoded image moves behind the controls. Ignore the fading old cover and static background.
+  for (const mode of ['cover', 'material', 'full-cover', 'full-cover-fit']) {
+    const r = await page.evaluate((mode) => {
+      const card = document.querySelector('mini-media-player');
+      card.config.artwork = mode;
+      card.backgroundColor = 'rgb(0, 0, 0)';
+      card.shadowRoot.innerHTML = '<style>.cover { width:40px;height:40px } .cover:before { background:rgba(0,0,0,0.5);content:"" }</style>' +
+        '<div class="entity__icon"></div><div class="cover --prev"></div><div class="cover --bg"></div><div class="cover"></div>';
+      const el = card.shadowRoot.querySelector('.cover:last-child');
+      el.style.backgroundImage = card.thumbnail;
+      el.style.backgroundSize = mode === 'full-cover-fit' ? 'contain' : 'cover';
+      window.report = null;
+      const { x, width } = el.getBoundingClientRect();
+      return { x, width };
+    }, mode);
+    await page.waitForFunction(() => window.report, null, { timeout: 4000 });
+    const state = await page.evaluate(() => window.report);
+    assert.equal(state.thumbnails.length, 0);
+    assert.equal(state.covers?.length, 1, mode + ' reports its active cover');
+    const [patches] = state.covers;
+    assert.ok(patches.length >= 5);
+    for (const { x, rgb } of patches) {
+      const expected = mode === 'cover' ? 64 : mode === 'material' ? 128 * (x - r.x) / r.width : 128;
+      assert.ok(Math.abs((rgb & 255) - expected) < 8, mode + ' includes the overlay');
+    }
+  }
+});

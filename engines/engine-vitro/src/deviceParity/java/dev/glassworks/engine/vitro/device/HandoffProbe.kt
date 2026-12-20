@@ -49,7 +49,7 @@ internal class HandoffProbe(private val batch: JSONObject, private val control: 
             val slots = dump.getJSONArray("slots")
             for (i in 0 until slots.length()) convert(slots.getJSONObject(i))
             // A camera's stream box, whose pixels the run reads on its screenshot (ScreenReadiness.streamBox).
-            dump.optJSONObject("mjpegBox")?.let(::convert)
+            dump.optJSONObject("cameraBox")?.let(::convert)
             for (key in listOf("texts", "regions", "textMasks")) {
                 val entries = dump.optJSONArray(key) ?: continue
                 for (i in 0 until entries.length()) {

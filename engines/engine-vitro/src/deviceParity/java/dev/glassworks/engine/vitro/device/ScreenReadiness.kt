@@ -51,7 +51,7 @@ object ScreenReadiness {
      * Whether a More Info dialog probe is still loading and must hold readiness: while [dialogPending] > 0, a normal
      * dialog waits up to half the screen budget ([waitedMs] < [timeoutMs] / 2), whereas a requested tab (e.g. History,
      * [moreInfoTab] != null) never settles early so an unloaded tab times out as not-ready instead of capturing the
-     * loading placeholder at [LATE_MS] (#2226). A fixture's MJPEG frame is also required, even without a spinner.
+     * loading placeholder at [LATE_MS] (#2226). A fixture's camera frame is also required, even without a spinner.
      */
     fun dialogStillPending(
         dialogOpen: Boolean,
@@ -59,8 +59,8 @@ object ScreenReadiness {
         moreInfoTab: String?,
         waitedMs: Long,
         timeoutMs: Long,
-        mjpegPending: Boolean = false,
-    ): Boolean = dialogOpen && (mjpegPending || (dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)))
+        cameraPending: Boolean = false,
+    ): Boolean = dialogOpen && (cameraPending || (dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)))
 
     /**
      * How long one count of HA's page's pending flags ([webFlagsPending]) may hold before it is what the page keeps: a
@@ -109,9 +109,16 @@ object ScreenReadiness {
         }
     }
 
-    /** A screenshot can only show the stream if the frame was ready around the capture. */
-    fun mjpegPending(before: JSONObject?, after: JSONObject?): Boolean =
-        before?.optBoolean("mjpegPending") == true || after?.optBoolean("mjpegPending") == true
+    /** A screenshot can only show the stream if its frame and player were ready around the capture. */
+    fun cameraPending(before: JSONObject?, after: JSONObject?): Boolean =
+        before?.optBoolean("cameraPending") == true || after?.optBoolean("cameraPending") == true
+
+    /** A later ready poll cannot explain why the screenshot was rejected. Keep the pending side's reason. */
+    fun cameraWait(before: JSONObject?, after: JSONObject?): String {
+        val waiting = after?.takeIf { it.optBoolean("cameraPending") } ?: before?.takeIf { it.optBoolean("cameraPending") }
+        return waiting?.optString("cameraWait", "waiting for the camera frame")
+            ?: "decoded frame never painted (the stream box stayed one flat fill)"
+    }
 
     /** How far a pixel may stray from the box's first one, red, green and blue summed, and still be one fill (as DeviceParityRun's `flat`). */
     const val FLAT_TOLERANCE = 24
@@ -123,12 +130,12 @@ object ScreenReadiness {
     private const val MIN_SIDE_PX = 8
 
     /**
-     * The camera stream's box on the screen, px, from a dump with `mjpegBox` (lib/devicepage.mjs: the stream `<img>`'s
+     * The camera stream's box on the screen, px, from a dump with `cameraBox` (lib/devicepage.mjs: the stream image or video's
      * box). [cssPage]: the web probe's dump, CSS px in the page, placed by `dpr` at the page view's `viewX`/`viewY`, as
      * the slots are. Otherwise already screen px (Vitro's hand-off tab: HandoffProbe.toScreenPixels). Null without one.
      */
     fun streamBox(dump: JSONObject?, cssPage: Boolean): IntArray? {
-        val b = dump?.optJSONObject("mjpegBox") ?: return null
+        val b = dump?.optJSONObject("cameraBox") ?: return null
         if (!cssPage) return intArrayOf(b.getInt("x"), b.getInt("y"), b.getInt("w"), b.getInt("h"))
         val dpr = dump.optDouble("dpr", 1.0)
         return intArrayOf(
@@ -144,8 +151,8 @@ object ScreenReadiness {
      * METIS at 10893a3: decoded, and HA's player not yet showing the image, inside the dialog's black box). A box off
      * the screen, or with too little of it on (under [MIN_SIDE_PX]), isn't judged.
      *
-     * Why a dark real camera can't trip it: the device run only ever draws the fake HA's cameras, whose every MJPEG
-     * part is the case's fixture still (tools/vitro-parity/fakehome.py `camera_still`), and test_fakehome checks that
+     * Why a dark real camera can't trip it: the device run only ever draws the fake HA's cameras, whose HLS frames and every MJPEG
+     * part show the case's fixture still (tools/vitro-parity/fakehome.py `camera_still`), and test_fakehome checks that
      * no still a case's camera can show is one fill by this rule (`test_no_cameras_still_is_one_flat_fill`; the
      * harness's own, `fixture_images.camera`, is a dusk sky over a driveway). A dark frame with anything in it (a
      * lamp, a lit window, a gradient) isn't one fill either. A
@@ -169,7 +176,7 @@ object ScreenReadiness {
 
     /**
      * Whether a capture can't show the camera stream: its frame not decoded either side of the screenshot
-     * ([mjpegPending]), or decoded and its box on the screenshot still one fill ([streamUnpainted]). Decoded is not
+     * ([cameraPending]), or decoded and its box on the screenshot still one fill ([streamUnpainted]). Decoded is not
      * painted: CI's narrow/more-info-camera-still (run 49950614251) had GeckoView hold a decoded frame (naturalWidth,
      * no `loading`, the player's src) and draw its box black on every screenshot the run took, which then passed as
      * settled and failed the compare. [cssPage], [width], [height] and [pixels] as [streamBox] and [streamUnpainted],
@@ -178,7 +185,7 @@ object ScreenReadiness {
     fun streamPending(
         before: JSONObject?, after: JSONObject?, cssPage: Boolean, width: Int, height: Int,
         pixels: (Int, Int, Int, Int) -> IntArray,
-    ): Boolean = mjpegPending(before, after) || streamUnpainted(width, height, streamBox(after, cssPage), pixels)
+    ): Boolean = cameraPending(before, after) || streamUnpainted(width, height, streamBox(after, cssPage), pixels)
 
     private fun red(c: Int) = (c shr 16) and 0xFF
     private fun green(c: Int) = (c shr 8) and 0xFF

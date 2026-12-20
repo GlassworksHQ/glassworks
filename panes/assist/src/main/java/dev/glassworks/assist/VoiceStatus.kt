@@ -5,6 +5,7 @@
 package dev.glassworks.assist
 
 import dev.glassworks.assist.VoiceTexts.assistText
+import dev.glassworks.voice.CustomWord
 import dev.glassworks.voice.ModelFailure
 import dev.glassworks.voice.VoiceReadiness
 import dev.glassworks.voice.WakeWords
@@ -64,14 +65,14 @@ object VoiceStatus {
      * The line under the Assist page's heading: why voice can't get ready and what to do, else what it
      * listens for ([AssistDefinition.status]). [nowMs] is on the same clock as the retry times.
      */
-    fun line(r: VoiceReadiness?, muted: Boolean, wakeWord: String, nowMs: Long): String = when (r) {
+    fun line(r: VoiceReadiness?, muted: Boolean, wakeWord: String, nowMs: Long, custom: CustomWord? = null): String = when (r) {
         is VoiceReadiness.ModelFailed -> assistText("assist.modelFailure", "message" to model(r.failure), "retry" to retry(r.retryAtMs, nowMs))
         is VoiceReadiness.EngineFailed -> assistText("assist.engineFailure", "retry" to retry(r.retryAtMs, nowMs))
         VoiceReadiness.MicrophoneNotAllowed -> assistText("assist.permission")
         VoiceReadiness.MicrophoneUnavailable -> assistText("assist.micUnavailable")
-        VoiceReadiness.Starting -> if (muted || wakeWord.isEmpty()) AssistDefinition.status(muted, wakeWord)
-            else assistText("assist.preparing", "word" to (WakeWords.parse(wakeWord)?.phrase ?: wakeWord))
-        VoiceReadiness.Ready, null -> AssistDefinition.status(muted, wakeWord)
+        VoiceReadiness.Starting -> if (muted || wakeWord.isEmpty()) AssistDefinition.status(muted, wakeWord, custom)
+            else assistText("assist.preparing", "word" to (WakeWords.parse(wakeWord, custom)?.phrase ?: wakeWord))
+        VoiceReadiness.Ready, null -> AssistDefinition.status(muted, wakeWord, custom)
     }
 
     /** The Try again row's line: what failed and when it tries on its own. */

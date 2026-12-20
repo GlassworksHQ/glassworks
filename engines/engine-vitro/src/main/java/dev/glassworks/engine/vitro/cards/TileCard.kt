@@ -74,7 +74,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal fun renewingSubscription(subscribe: () -> (() -> Unit)) = renewing(subscribe)
     internal fun trackHandle(unsub: () -> Unit) = track(unsub)
     /** Live state binders for the inline features added by [addExtraFeatures]. */
-    // Internal for TileCardFeatures.kt.
     internal val featureBinders = ArrayList<(EntityState?) -> Unit>()
 
     /** Features that wait while the card does ([paused]: culled, hidden, the screen off): a trend graph's minute redraw. */
@@ -186,6 +185,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
     private var tileContainer: LinearLayout? = null
+    internal var featureTracks: TileFeatureViews? = null
     internal val containerMarginPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
 
     /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
@@ -245,7 +245,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, ctx.theme.cardBorderWidthDp, 10f, titleView, stateView)
         }
         spillIcon()
-        tileContainer?.let { snapTileState(it); it.layoutCoverRows() }
+        tileContainer?.let { snapTileState(it) }
+        featureTracks?.let { layoutFeatureTracks(it) }
         if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
         val row = mushroom?.row ?: return
         val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return
@@ -878,7 +879,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     /** This view draws HA's `tile` card (not a Mushroom card drawn with the tile's parts). */
-    // Internal for TileCardFeatures.kt.
     internal val isTile: Boolean get() = config.type == "tile"
 
     /** The Mushroom template card's `--tile-color`: its `color` as rendered, else `--state-inactive-color` ([buildMushroomTemplate]). */
