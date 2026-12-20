@@ -1758,7 +1758,6 @@ class WebFallbackTest {
             """{"cards": [{"type": "vertical-stack", "cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "/^(light|valve)$/"}]}}]}]}""",
         ))
         val lamp = EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp"))
-        val garage = EntityState("cover.garage", "closed", mapOf("friendly_name" to "Garage"))
         val garden = EntityState("valve.garden", "closed", mapOf("friendly_name" to "Garden"))
         fun reason(vararg states: EntityState) = WebFallback.matchedRowsReason(view, IslandScripts.ANY, states.toList()) { id -> states.firstOrNull { it.entityId == id } }
         assertNull(reason(lamp))
@@ -1769,11 +1768,6 @@ class WebFallbackTest {
         )
         // The valve gone again: native again (nothing is remembered).
         assertNull(reason(lamp))
-        // With `card_param: cards`, check the matched card with its entity. Vitro can draw a cover tile.
-        val tiles = LovelaceParser.parseView(0, JSONObject(
-            """{"cards": [{"type": "custom:auto-entities", "card_param": "cards", "card": {"type": "grid"}, "filter": {"include": [{"domain": "cover"}]}}]}""",
-        ))
-        assertNull(WebFallback.matchedRowsReason(tiles, IslandScripts.ANY, listOf(garage)) { garage.takeIf { g -> g.entityId == it } })
         // A rule's own `options` are what the config can't check: a row option Vitro doesn't draw on a matched row
         // goes to HA's frontend.
         val options = LovelaceParser.parseView(0, JSONObject(
@@ -1781,6 +1775,28 @@ class WebFallbackTest {
         ))
         assertNull(WebFallback.viewReason(options))
         assertNotNull(WebFallback.matchedRowsReason(options, IslandScripts.ANY, listOf(lamp)) { lamp.takeIf { l -> l.entityId == it } })
+    }
+
+    @Test fun autoEntitiesChecksCoverOptionsOnceTheFilterMatches() {
+        val garage = EntityState("cover.garage", "closed", mapOf("friendly_name" to "Garage"))
+        fun reason(options: String): String? {
+            val view = LovelaceParser.parseView(0, JSONObject(
+                """{"cards": [{"type": "custom:auto-entities", "filter": {"include": [{"domain": "cover", "options": $options}]}}]}""",
+            ))
+            assertNull(WebFallback.viewReason(view))
+            return WebFallback.matchedRowsReason(view, IslandScripts.ANY, listOf(garage)) { garage.takeIf { g -> g.entityId == it } }
+        }
+        assertNull(reason("""{"secondary_info": "last-changed"}"""))
+        assertNotNull(reason("""{"state_color": false}"""))
+    }
+
+    @Test fun autoEntitiesCanDrawAMatchedCoverAsATile() {
+        val garage = EntityState("cover.garage", "closed", mapOf("friendly_name" to "Garage"))
+        // With `card_param: cards`, check the matched card with its entity. Vitro can draw a cover tile.
+        val tiles = LovelaceParser.parseView(0, JSONObject(
+            """{"cards": [{"type": "custom:auto-entities", "card_param": "cards", "card": {"type": "grid"}, "filter": {"include": [{"domain": "cover"}]}}]}""",
+        ))
+        assertNull(WebFallback.matchedRowsReason(tiles, IslandScripts.ANY, listOf(garage)) { garage.takeIf { g -> g.entityId == it } })
         // A view without auto-entities isn't walked.
         assertNull(WebFallback.matchedRowsReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "tile", "entity": "cover.garage"}]}""")),
             IslandScripts.ANY, listOf(garage)) { null })

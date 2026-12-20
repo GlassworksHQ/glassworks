@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -35,21 +36,30 @@ internal class CoverRowButtons(
     private var mode = CoverMode.POSITION
 
     init {
-        // HA separates 48 CSS px slots with inline spaces and hangs the last one 8 CSS px past the end.
-        // Snap both edges from that same end so rounding a slot never shifts its neighbours. The row
-        // mirrors the resulting bounds together, including any invisible buttons.
-        val size = 48f * ctx.dp
+        // HA's input slot stops clicks over the whole control, including hidden buttons and inline spaces.
+        val controls = object : FrameLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                super.onLayout(changed, left, top, right, bottom)
+                mirrorChildren(this)
+            }
+        }.apply {
+            isClickable = true
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        // Snap both edges from the row end, including the 8 CSS px overhang, before converting to local bounds.
         val slots = listOf(open, stop, close)
-        var previousEnd = 0
+        val size = 48f * ctx.dp
+        fun distance(index: Int) = (slots.lastIndex - index) * (size + gap) - 8f * ctx.dp
+        val end = distance(slots.lastIndex).roundToInt()
+        val start = (distance(0) + size).roundToInt()
+        row.addView(controls, LinearLayout.LayoutParams(start - end, size.roundToInt()).apply { marginEnd = end })
         slots.forEachIndexed { index, button ->
-            val distance = (slots.lastIndex - index) * (size + gap) - 8f * ctx.dp
-            val start = (distance + size).roundToInt()
-            val end = distance.roundToInt()
-            row.addView(button, LinearLayout.LayoutParams(start - end, size.roundToInt()).apply {
-                if (index > 0) marginStart = previousEnd - start
-                if (index == slots.lastIndex) marginEnd = end
+            val near = distance(index).roundToInt()
+            val far = (distance(index) + size).roundToInt()
+            controls.addView(button, FrameLayout.LayoutParams(far - near, size.roundToInt(), Gravity.END).apply {
+                marginEnd = near - end
             })
-            previousEnd = end
         }
     }
 

@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
@@ -19,6 +22,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,7 +48,7 @@ class CoverEntityRowTest {
         ShadowLooper.idleMainLooper()
     }
 
-    private fun buttons(version: String = "2026.12.2"): List<View> {
+    private fun buttons(version: String = "2026.12.2", toggle: Boolean = false): List<View> {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
@@ -54,7 +58,8 @@ class CoverEntityRowTest {
             },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"entities","entities":["$id"]}"""))
+        val entry = if (toggle) """{"entity":"$id","tap_action":{"action":"toggle"}}""" else JSONObject.quote(id)
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"entities","entities":[$entry]}"""))
         val card = EntitiesCardView(ctx, cfg)
         activity.setContentView(card)
         ShadowLooper.idleMainLooper()
@@ -65,29 +70,77 @@ class CoverEntityRowTest {
             it.childCount == 1 && it.getChildAt(0) is MdiIconView }.also { assertEquals(3, it.size) }
     }
 
-    @Test
-    @Config(qualifiers = "215dpi")
-    fun fractionalSlotsSnapTheirEdgesFromTheRowEndInBothDirections() {
-        state(3, "closed")
+    private fun inBothDirections(check: (Boolean) -> Unit) {
         try {
             for (rtl in listOf(false, true)) {
                 HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
-                val controls = buttons()
-                val row = controls.first().parent as EntityRowLayout
-                val dp = row.resources.displayMetrics.density
-                assertEquals(64.5f, 48f * dp, 0.001f)
-                val gap = row.name!!.paint.measureText(" ")
-                val edge = if (rtl) row.paddingLeft else row.width - row.paddingRight
-                controls.forEachIndexed { index, button ->
-                    val distance = (2 - index) * (48f * dp + gap) - 8f * dp
-                    val near = if (rtl) button.left - edge else edge - button.right
-                    val far = if (rtl) button.right - edge else edge - button.left
-                    assertEquals("near edge $index, rtl=$rtl", distance, near.toFloat(), 0.5f)
-                    assertEquals("far edge $index, rtl=$rtl", distance + 48f * dp, far.toFloat(), 0.5f)
-                }
+                check(rtl)
             }
         } finally {
             HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
+
+    private fun rowFor(button: View) = generateSequence(button.parent) { it.parent }
+        .filterIsInstance<EntityRowLayout>().first()
+
+    private fun EntityRowLayout.boundsOf(child: View) = Rect().also {
+        child.getDrawingRect(it)
+        offsetDescendantRectToMyCoords(child, it)
+    }
+
+    @Test fun hdpiButtonsAndTotalWidthMatchTheExactRowEdges() = checkEdges(1.5f)
+
+    @Test
+    @Config(qualifiers = "215dpi")
+    fun fractionalSlotsSnapTheirEdgesFromTheRowEndInBothDirections() = checkEdges(215f / 160f)
+
+    private fun checkEdges(dp: Float) {
+        state(3, "closed")
+        inBothDirections { rtl ->
+            val controls = buttons()
+            val row = rowFor(controls.first())
+            assertEquals(dp, row.resources.displayMetrics.density, 0.001f)
+            val gap = row.name!!.paint.measureText(" ")
+            val edge = if (rtl) row.paddingLeft else row.width - row.paddingRight
+            val bounds = controls.map { row.boundsOf(it) }
+            bounds.forEachIndexed { index, rect ->
+                val distance = (2 - index) * (48f * dp + gap) - 8f * dp
+                val near = distance.roundToInt()
+                val far = (distance + 48f * dp).roundToInt()
+                assertEquals("left $index, rtl=$rtl", if (rtl) edge + near else edge - far, rect.left)
+                assertEquals("right $index, rtl=$rtl", if (rtl) edge + far else edge - near, rect.right)
+            }
+            val width = ((3 * 48f - 8f) * dp + 2 * gap).roundToInt() - (-8f * dp).roundToInt()
+            assertEquals(width, bounds.maxOf { it.right } - bounds.minOf { it.left })
+        }
+    }
+
+    @Test fun hiddenSlotsAndGapsNeverTriggerTheRowToggle() {
+        state(3, "closed", "current_position" to 0)
+        inBothDirections {
+            calls.clear()
+            val controls = buttons(toggle = true)
+            val row = rowFor(controls.first())
+            val (open, stop, close) = controls.map { row.boundsOf(it) }
+            fun tap(x: Int) {
+                val time = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(time, time, action, x.toFloat(), stop.exactCenterY(), 0)
+                    row.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                ShadowLooper.idleMainLooper()
+            }
+            tap(stop.centerX())
+            tap((open.centerX() + stop.centerX()) / 2)
+            tap((stop.centerX() + close.centerX()) / 2)
+            tap(close.centerX())
+            assertEquals(emptyList<String>(), calls)
+            tap(open.centerX())
+            assertEquals(listOf("cover.open_cover $id"), calls)
+            tap(row.boundsOf(row.name!!).centerX())
+            assertEquals(listOf("cover.open_cover $id", "cover.toggle $id"), calls)
         }
     }
 
