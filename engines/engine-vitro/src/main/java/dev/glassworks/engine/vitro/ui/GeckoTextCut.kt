@@ -307,23 +307,29 @@ internal object GeckoTextCut {
         override fun initialValue() = TextPaint()
     }
 
+    private data class FaceKey(
+        val typeface: Typeface?, val elegant: Boolean, val features: String?, val variations: String?,
+    )
+
     /**
      * Everything about a paint that moves its glyphs' advances, with the density's app units and the text: what
      * [markerWidth] and [cachedAdvances] keep their answers by. Colors, shaders and the like don't count.
      */
     private data class MeasureKey(
-        val text: String, val typeface: Typeface?, val textSize: Float, val letterSpacing: Float, val features: String?,
-        val scaleX: Float, val flags: Int, val hinting: Int, val locales: String, val variations: String?,
-        val wordSpacing: Float, val elegant: Boolean, val au: Int,
+        val text: String, val face: FaceKey, val textSize: Float, val letterSpacing: Float,
+        val scaleX: Float, val flags: Int, val hinting: Int, val locales: String, val wordSpacing: Float, val au: Int,
     ) {
         companion object {
-            fun of(p: Paint, au: Int, text: String) = MeasureKey(
-                text, p.typeface, p.textSize, p.letterSpacing, p.fontFeatureSettings, p.textScaleX, p.flags, p.hinting,
-                if (Platform.hasLocaleList) Api24.locales(p) else p.textLocale.toString(),
-                if (Platform.hasPaintFontVariations) Api26.variations(p) else null,
-                if (Platform.hasPaintWordSpacing) Api29.wordSpacing(p) else 0f,
-                p.isElegantTextHeight, au,
-            )
+            fun of(p: Paint, au: Int, text: String): MeasureKey {
+                val variations = if (Platform.hasPaintFontVariations) Api26.variations(p) else null
+                val face = FaceKey(p.typeface, p.isElegantTextHeight, p.fontFeatureSettings, variations)
+                return MeasureKey(
+                    text, face, p.textSize, p.letterSpacing, p.textScaleX, p.flags, p.hinting,
+                    if (Platform.hasLocaleList) Api24.locales(p) else p.textLocale.toString(),
+                    if (Platform.hasPaintWordSpacing) Api29.wordSpacing(p) else 0f,
+                    au,
+                )
+            }
         }
     }
 
