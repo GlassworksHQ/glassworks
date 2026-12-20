@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -422,7 +423,11 @@ object ParityGates {
      */
     data class TextPair(val web: Run, val vitro: Run?, val problems: List<String>, val extra: List<IntRange> = emptyList())
 
-    private fun norm(s: String) = s.replace(Regex("[\\s\\u00A0]+"), " ").trim()
+    /**
+     * [s] as both engines' texts are compared: whitespace collapsed, and without bidi controls, which neither draws (a
+     * Hebrew number's LRM in HA's text, a page-direction mark in Vitro's), as the host's reader leaves them out (#3220).
+     */
+    private fun norm(s: String) = s.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
 
     /**
      * Whether [web] and [vitro] show the same characters but for ones on the clip's edge on both engines (#3079). A char
