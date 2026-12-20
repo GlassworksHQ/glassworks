@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, German profile: calendar month view using function-valued moreLinkText (+ weitere N) (#3191)",
+ "title": "HA 2026.12, German profile: calendar month view using function-valued moreLinkText (+ weitere N) (#3191); School holiday ends @D+15 so no +1 sits over row 5 col 4's day 4 (#3236)",
  "frames": [
   "s1"
  ],
@@ -76,7 +76,7 @@
     {
      "summary": "School holiday",
      "start": "@D+13",
-     "end": "@D+16"
+     "end": "@D+15"
     },
     {
      "summary": "Recycling pickup",

@@ -2,9 +2,9 @@
  "case": "locale-de-calendar-month",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6215b37882dbbcdda298dfe00a47251192f3cab7331d259135fdb508de9bddb3",
+ "pngSha256": "db8a987306aab96b29d7fb4cd9d9883df1442a03ee7653d3972a1e618bd69c3f",
  "captureEnv": 5,
- "textRev": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -700,19 +700,6 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "+ weitere 1",
-   "x": 291.98,
-   "y": 327.17,
-   "w": 53.5,
-   "h": 13,
-   "size": 11,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
    "text": "28",
    "x": 380.7,
    "y": 295.98,
@@ -980,7 +967,7 @@
        "all_day": true,
        "summary": "School holiday",
        "start": "2026-11-25",
-       "end": "2026-11-28"
+       "end": "2026-11-27"
       },
       {
        "description": "Blue bin out the night before",
