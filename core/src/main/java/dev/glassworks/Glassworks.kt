@@ -19,7 +19,6 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.setup.PanesStep
 import dev.glassworks.setup.SetupPane
-import dev.glassworks.update.UpdateManager
 import dev.glassworks.assist.OrbBakes
 
 /**
@@ -146,9 +145,6 @@ interface Glassworks {
      * ESPHome device so Home Assistant can drive the kiosk without starting activities from the background.
      */
     var commandSink: ((Intent) -> Unit)?
-
-    /** The running update manager, for UpdateInstallReceiver. */
-    var updates: UpdateManager?
 
     /** The code the panel shows for the Manage page (sign-in without HA, dangerous actions). KioskService draws it. */
     val panelCode: PanelCode

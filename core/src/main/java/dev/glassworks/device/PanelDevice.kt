@@ -49,7 +49,6 @@ import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.dashboard.StableChange
 import dev.glassworks.setup.SetupSignals
-import dev.glassworks.update.UpdateManager
 import dev.glassworks.assist.Chimes
 import dev.glassworks.assist.ExoAudioPlayer
 import dev.glassworks.assist.TtsPlayer
@@ -234,11 +233,6 @@ class PanelDevice(
 
     /** The shards that are on, run like panes: started after them, stopped before them. */
     @Volatile private var shards: List<Pane> = emptyList()
-    /**
-     * App updates from GitHub Releases (docs/releasing.md); the "App update" entity. runCatching:
-     * the update thread may still report while [stop] has already shut [exec] down.
-     */
-    private val updates = UpdateManager(ctx, runtime, channel = { prefs.updateChannel }, onChange = { runCatching { exec.execute { server?.publishStates() } } })
     @Volatile private var announcing = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -299,7 +293,6 @@ class PanelDevice(
         exec.shutdownNow()
         mdns.stop()
         synchronized(lifecycle) { server.also { server = null } }?.stop()
-        updates.stop()
         PanelSignals.removePlayer(SPEAKER_PLAYER, speakerPlaying)
         voicePlayer.release()
         mediaPlayer.release()
@@ -359,7 +352,6 @@ class PanelDevice(
             shards.forEachPane("start") { shard -> unlessStopped { shard.start() } }
             unlessStopped { rebuildEntities() }
         }
-        if (!unlessStopped { updates.start() }) return
         startServerWhenKeyed(SystemClock.elapsedRealtime())
         unlessStopped {
             prefs.registerListener(prefListener)
@@ -832,25 +824,6 @@ class PanelDevice(
             "app_version", "App version", "mdi:new-box", EntityCategory.DIAGNOSTIC,
             disabledByDefault = true, get = { runtime.build.versionName },
         ),
-        // --- app updates (GitHub Releases; update/UpdateManager.kt)
-        UpdateEntity(
-            "app_update", "App update", "mdi:cellphone-arrow-down",
-            get = { updates.model.view() }, onCommand = updates::onCommand,
-        ),
-        // The frame's own parts (#139): only on a frame with releases of its own, the S1 and the Mirror.
-        *listOfNotNull(updates.frame?.let { f ->
-            UpdateEntity("frame_update", "Frame update", "mdi:package-up", get = f::entityState, onCommand = updates::onFrameCommand)
-        }).toTypedArray(),
-        TextSensorEntity(
-            "update_status", "Update status", "mdi:update", EntityCategory.DIAGNOSTIC,
-            disabledByDefault = true, get = { updates.statusText() },
-        ),
-        // On: it's what people check to know whether an update needs someone at the panel (#422). Not on a Google Play
-        // build (#1499): Play installs its updates, so the app has none of its own to make silent.
-        *listOfNotNull(TextSensorEntity(
-            "silent_updates", "Silent updates", "mdi:auto-download", EntityCategory.DIAGNOSTIC,
-            get = { updates.silentUpdates?.state.orEmpty() },
-        ).takeIf { runtime.releases.playId == null }).toTypedArray(),
         // --- Home Assistant sign-in (docs/onboarding.md)
         TextSensorEntity(
             "home_assistant_url", "Home Assistant URL", "mdi:home-assistant", EntityCategory.DIAGNOSTIC,

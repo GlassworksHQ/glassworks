@@ -21,9 +21,6 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.screen.LightSource
 import dev.glassworks.screen.PresenceSource
 import dev.glassworks.GlassworksApp
-import dev.glassworks.update.FrameUpdateModel
-import dev.glassworks.update.SilentUpdates
-import dev.glassworks.update.UpdateChannelRow
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledExecutorService
 
@@ -111,13 +108,7 @@ class GenericAndroid(
      * when this device frame ships a frame agent ([AgentCapability.APP_UPDATES]).
      */
     override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection =
-        SettingsSection(DEVICE, friendlyName().ifBlank { T("device.page") }, deviceItems(context, this) {
-            when {
-                AgentCapability.APP_UPDATES !in agent.declared -> SilentUpdates.Root.NONE
-                agent.offers(AgentCapability.APP_UPDATES) -> SilentUpdates.Root.PRESENT
-                else -> SilentUpdates.Root.MISSING
-            }
-        })
+        SettingsSection(DEVICE, friendlyName().ifBlank { T("device.page") }, deviceItems(context, this))
 
     companion object {
         /**
@@ -178,28 +169,6 @@ class GenericAndroid(
         }
         private val installConfirms = ConcurrentHashMap<String, SettingsItem.Confirm>()
 
-        /**
-         * The Device page's frame rows on a frame with releases of its own (#139). Frame version: the version, and when a
-         * newer one is out, which and how to install it, in amber. On a frame whose bundles install from here
-         * ([installs], [FrameUpdateModel.installs]) also Frame update: what Install does now or how it went, and the
-         * Install button, the same install as Home Assistant's card. The panel's menu and the Manage page draw the same
-         * rows; from the Manage page Install needs the code the panel shows, as Reboot does: it restarts the panel.
-         * They read the app's update check while one runs.
-         */
-        fun frameVersionItems(context: Context, release: FrameRelease, installs: Boolean): List<SettingsItem> {
-            val own = FrameUpdateModel(release, "", installs)
-            fun updates() = (context.applicationContext as? GlassworksApp)?.glassworks?.updates
-            fun model() = updates()?.frame ?: own
-            val version = SettingsItem.Info({ FRAME_VERSION_TITLE }, { model().detail() }, fixable = { model().updateAvailable })
-            if (!installs) return listOf(version)
-            return listOf(
-                version,
-                SettingsItem.Action(
-                    FRAME_UPDATE_TITLE, { if (updates() == null) T("device.checking") else model().installLine() }, FRAME_INSTALL,
-                    confirm = FRAME_INSTALL_CONFIRM, needsCode = true,
-                ) { done -> updates()?.installFrame(done) ?: done(T("device.frame_update.no_service")) },
-            )
-        }
 
         /**
          * The Device page's standard rows on [frame]: silent updates, the update channel (#605), the home screen and
@@ -208,42 +177,24 @@ class GenericAndroid(
          * there ([SilentUpdates.Root.NONE] on a frame without one); it is read with the silent updates row, so keep it
          * cheap. A device frame without a Device page of its own (the Shelly XL's) shows these.
          */
-        fun deviceItems(context: Context, frame: Frame, root: () -> SilentUpdates.Root): List<SettingsItem> = buildList {
-            // A Google Play build (#1499) has neither update row: Play installs its updates, on Play's own tracks.
-            if ((context.applicationContext as? GlassworksApp)?.glassworks?.releases?.playId == null) {
-                add(silentUpdatesItem(context) { SilentUpdates.read(context, root()) })
-                add(UpdateChannelRow.item(context))
-            }
+        fun deviceItems(context: Context, frame: Frame): List<SettingsItem> = buildList {
             add(SettingsItem.Info({ HOME_TITLE }, { if (Platform.isHomeApp(context)) HOME_YES else HOME_NO }, fixable = { !Platform.isHomeApp(context) }))
             add(SettingsItem.Info({ SCREEN_OFF_TITLE }, {
                 when {
                     frame.sleepMode == SleepMode.BACKLIGHT_OFF -> SCREEN_OFF_BACKLIGHT
                     !adminActive(context) -> SCREEN_OFF_NO
-                    SilentUpdates.deviceOwner(context) -> SCREEN_OFF_YES_OWNER
+                    deviceOwner(context) -> SCREEN_OFF_YES_OWNER
                     else -> SCREEN_OFF_YES
                 }
             }, fixable = { frame.sleepMode == SleepMode.LOCK && !adminActive(context) }))
-            add(SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) T("device.owner.yes") else T("device.owner.no") }))
+            add(SettingsItem.Info({ OWNER_TITLE }, { if (deviceOwner(context)) T("device.owner.yes") else T("device.owner.no") }))
             add(SettingsItem.Info({ MODEL_TITLE }, { "${frame.hardware.manufacturer} ${frame.hardware.model}".trim() }))
-            frame.frameRelease?.let { addAll(frameVersionItems(context, it, FrameUpdateModel.installs(it, frame.agent))) }
             add(SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }))
         }
 
-        /**
-         * Every frame's Device page row (#422): whether updates install with nobody at the screen, and how to make
-         * them where they don't. Amber when there's a way. [read] gives null while the frame is still reading it. A new
-         * answer goes to Home Assistant's sensor at once (#666).
-         */
-        fun silentUpdatesItem(context: Context, read: () -> SilentUpdates?): SettingsItem.Info {
-            val answer = SilentUpdates.Fresh {
-                read().also { (context.applicationContext as? GlassworksApp)?.glassworks?.updates?.noticeSilent(it) }
-            }
-            return SettingsItem.Info(
-                { SILENT_UPDATES_TITLE },
-                { answer()?.detail ?: T("device.checking") },
-                fixable = { answer()?.let { !it.silent && it.fix != null } == true },
-            )
-        }
+        /** Whether this app is the device owner, which lets it lock the screen and change settings without asking. */
+        private fun deviceOwner(context: Context): Boolean =
+            (context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager).isDeviceOwnerApp(context.packageName)
     }
 }
 

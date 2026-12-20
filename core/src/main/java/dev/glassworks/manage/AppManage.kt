@@ -57,7 +57,6 @@ import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.setup.SetupState
-import dev.glassworks.update.UpdateManager
 import java.io.File
 import java.io.IOException
 import java.net.NetworkInterface
@@ -411,9 +410,7 @@ open class AppManage(
         }
 
         override fun checkForUpdates(): String? {
-            val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
-            u.onCommand(UpdateManager.CMD_CHECK)
-            return null
+            return manageText("manage.overview.noUpdates")
         }
     }
 

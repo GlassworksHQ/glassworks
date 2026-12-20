@@ -35,9 +35,6 @@ import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.ThisDeviceStep
 import dev.glassworks.update.ReleaseLine
-import dev.glassworks.update.SilentUpdates
-import dev.glassworks.update.SilentUpdatesStep
-import dev.glassworks.update.UpdateManager
 import dev.glassworks.assist.OrbBakes
 
 /**
@@ -122,13 +119,10 @@ class GlassworksRuntime(
         deviceSteps ?: run {
             val ctx = context.applicationContext
             val prefs = KioskPrefs(ctx)
-            val silent = SilentUpdates.Fresh { updates?.let { u -> u.rootService?.let { SilentUpdates.read(ctx, it) }?.also(u::noticeSilent) } }
             listOfNotNull(
                 if (touch) SetupDashboard(ctx).step(this) else null,
                 // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
                 thisDevice(ctx).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
-                SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch })
-                    .takeIf { releases.playId == null },
             )
         }.also { deviceSteps = it }
     }
@@ -225,8 +219,6 @@ class GlassworksRuntime(
     @Volatile override var hotspotScan: List<dev.glassworks.setup.WifiNetwork> = emptyList()
 
     @Volatile override var commandSink: ((Intent) -> Unit)? = null
-
-    @Volatile override var updates: UpdateManager? = null
 
     /** Set while KioskService runs: the ESPHome device, for the Manage page's status. */
     @Volatile var device: PanelDevice? = null

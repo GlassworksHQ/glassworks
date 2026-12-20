@@ -1279,7 +1279,6 @@ open class MainActivity : Activity() {
         VitroSentinel.checkStable() // a start that slept past Vitro's crash window is a stable one
         hideSystemUi()
         requestRuntimePermissions() // at start, and what was turned on while another screen was in front
-        glassworks.updates?.recheckSilent() // back from Android's settings: Home Assistant's Silent updates follows (#666)
     }
 
     override fun onPause() {

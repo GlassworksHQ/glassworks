@@ -150,9 +150,6 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay" />
 
-        <receiver
-            android:name="dev.glassworks.update.UpdateInstallReceiver"
-            android:exported="false" />
 
         <receiver
             android:name="dev.glassworks.BootReceiver"

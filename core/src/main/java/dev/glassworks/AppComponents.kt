@@ -4,7 +4,6 @@
 
 package dev.glassworks
 
-import dev.glassworks.update.UpdateInstallReceiver
 
 /**
  * The classes the app's manifest declares for the core's Android components. Android knows a component by its
@@ -17,5 +16,4 @@ class AppComponents(
     val mainActivity: Class<out MainActivity>,
     val service: Class<out KioskService>,
     val admin: Class<out AdminReceiver>,
-    val updateReceiver: Class<out UpdateInstallReceiver>,
 )
