@@ -228,6 +228,9 @@ internal class HaDropdown(
      */
     fun addOption(label: String, selected: Boolean): View {
         val item = row(label, if (selected) theme.color("ha-color-fill-primary-quiet-resting") else null, OptionRow(context, options++, selected))
+        // A plain group isn't in TalkBack's tree (`IMPORTANT_FOR_ACCESSIBILITY_AUTO` takes only actionable views), so
+        // the list says it is, or its "list, N items" never reaches TalkBack.
+        rows.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         item.isSelected = selected
         // Android lays the row out left to right on a panel (no supportsRtl), so the page's inline start is put by hand.
         if (pageRtl(this)) item.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
