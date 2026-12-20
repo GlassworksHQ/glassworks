@@ -320,7 +320,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       return true;
     }
-    if (!opts?.freeze && e.__gwRunLabelRefresh) delete e.__gwRunLabelRefresh;
+    if (e.__gwRunLabelRefresh) delete e.__gwRunLabelRefresh;
     if (e.hasUpdated === false) return true;
     const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
     if (rect && (rect.width <= 0 || rect.height <= 0)) return true;

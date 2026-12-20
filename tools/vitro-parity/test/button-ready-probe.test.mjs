@@ -281,6 +281,12 @@ test('a perform-action row rendered before its Run translation waits for HA to r
   assert.deepEqual(await check(), [0, 0, 1]);
   light.length = 0;
   assert.deepEqual(await check(), [1, 1, 2], 'a later empty render can recover independently');
+
+  light.push(new TextNode(label, { width: 54, height: 17 }));
+  assert.deepEqual(await check({ freeze: true }), [0, 0, 2], 'only a frozen probe sees the restored label');
+  light.length = 0;
+  assert.deepEqual(await check({ freeze: true }), [1, 1, 2], 'capture cannot request another render');
+  assert.deepEqual(await check(), [1, 1, 3], 'the next readiness probe can refresh the same button');
 });
 
 test('empty, icon-only, hidden and deliberately blank labels need no Run translation (#3268)', async () => {
