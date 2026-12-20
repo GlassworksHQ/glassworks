@@ -212,7 +212,7 @@ class SettingsMenuTest {
             is SettingsItem.Duration -> i.save(300) { problems += it }
             else -> {}
         }
-        assertEquals(List(9) { null }, problems)
+        assertEquals(List(10) { null }, problems)
         assertEquals(KioskPrefs.AUTO, prefs.urlSetting) // blank = auto
         assertEquals(1.5f, prefs.zoom)
         assertEquals("ha.local", prefs.extraSecureHosts)
