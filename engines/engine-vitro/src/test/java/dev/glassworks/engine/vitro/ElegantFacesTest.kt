@@ -9,16 +9,14 @@ import android.app.Application
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
-import android.view.View
-import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.Sfnt
-import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.SectionConfig
+import dev.glassworks.engine.vitro.ui.buildSection
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.testing.RepoFiles
 import java.io.File
-import org.json.JSONObject
 import android.view.View.MeasureSpec
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -110,13 +108,12 @@ class ElegantFacesTest {
 
     @Test fun sectionTitleKeepsItsPaddedHeight() {
         val dashboard = VitroView(activity, EntityStore(), android.graphics.Color.BLACK)
-        dashboard.useTestSession(accessToken = { FakeHaServer.TOKEN })
-        dashboard.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","type":"sections",
-            "sections":[{"type":"grid","title":"Kitchen","cards":[{"type":"markdown","content":"Lights"}]}]}]}""")), null)
-        activity.setContentView(dashboard)
-        repeat(3) { org.robolectric.shadows.ShadowLooper.idleMainLooper() }
-        fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
-        val title = all(dashboard).filterIsInstance<TextView>().first { it.text.toString() == "Kitchen" }
+        val session = dashboard.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        // A raw title, before normalization can replace it with a heading card.
+        val section = SectionConfig("grid", "Kitchen", 1, emptyList(), emptyList())
+        val grid = dashboard.buildSection(section, testContext(activity, session = session), 1)
+        val title = grid.getChildAt(0) as TextView
+        title.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val reference = TextView(activity).apply {
             text = title.text
             textSize = 15f
