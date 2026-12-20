@@ -226,6 +226,35 @@ class MoreInfoSelectOptionsTest {
     }
 
     @Test
+    fun anOpenListFollowsItsMenuWhenOnlyTheMenusWidthChanges() {
+        // On a right-to-left page a menu that widens keeps its left edge, the only edge HaDropdown read before; the
+        // centred list must still move to its new centre and grow to its new width.
+        page("he")
+        val ctx = context(EntityStore())
+        val menu = HaControlSelectMenu(ctx, "mdi:fan", "מצב")
+        menu.bind(listOf("low" to "1. Low", "high" to "2. High"), "high", true)
+        val host = FrameLayout(activity)
+        host.addView(menu, FrameLayout.LayoutParams(ctx.px(160f), ctx.px(48f)).apply { leftMargin = ctx.px(40f) })
+        activity.setContentView(host)
+        showWindow(activity.window.decorView)
+        idleMainLooper()
+        menu.performClick()
+        idleMainLooper()
+        val popup = shownPopup()
+        val surface = all(popup.contentView).single { it is ScrollView }
+        fun centred() {
+            assertTrue("${surface.width} < ${menu.width}", surface.width >= menu.width)
+            assertEquals((menu.xOnScreen() * 2 + menu.width) / 2f, (surface.xOnScreen() * 2 + surface.width) / 2f, 1f)
+        }
+        centred()
+        menu.layoutParams = (menu.layoutParams as FrameLayout.LayoutParams).apply { width = ctx.px(320f) }
+        idleMainLooper()
+        assertEquals(ctx.px(320f), menu.width)
+        centred()
+        popup.dismiss()
+    }
+
+    @Test
     fun aControlSelectMenuOnAHebrewPageListsItsOptionsFromTheRight() {
         page("he")
         val ctx = context(EntityStore())

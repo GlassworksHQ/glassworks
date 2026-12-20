@@ -98,6 +98,7 @@ internal class HaDropdown(
     private val inset = px(10f)
     private var endInset = 0
     private var anchorLeft = 0
+    private var anchorWidth = -1
     private var menuTop = 0
     private var anchorTree: ViewTreeObserver? = null
     private val followTrigger = ViewTreeObserver.OnGlobalLayoutListener {
@@ -134,9 +135,12 @@ internal class HaDropdown(
         val left = trigger[0] - origin[0]
         val end = (if (pageRtl(this)) left else layer.width - left - anchor.width).coerceAtLeast(inset)
         val bottom = trigger[1] - origin[1] + anchor.height
-        if (end == endInset && left == anchorLeft && bottom == menuTop) return false
+        // A trigger that only changes width keeps its left edge in RTL (its end inset is that edge), yet a centred
+        // menu's centre and least width follow it, so its width counts too.
+        if (end == endInset && left == anchorLeft && bottom == menuTop && anchor.width == anchorWidth) return false
         endInset = end
         anchorLeft = left
+        anchorWidth = anchor.width
         menuTop = bottom
         return true
     }
