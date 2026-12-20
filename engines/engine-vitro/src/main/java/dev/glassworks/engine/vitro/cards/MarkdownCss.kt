@@ -1008,8 +1008,11 @@ object MdCascade {
                 cycle += visiting.subList(at, visiting.size)
                 return null
             }
-            val found = if (name in custom) custom[name] else themeVars[name] ?: HA_DEFAULT_VARS[name]
-            val resolved = found?.let { resolveVars(it, custom, themeVars, depth + 1, visiting + name, cycle) }
+            // Root variables compute before a card can override their dependencies. An explicit
+            // --markdown-code-background-color on the card still wins over the inherited value.
+            val local = name in custom
+            val found = if (local) custom[name] else themeVars[name] ?: HA_DEFAULT_VARS[name]
+            val resolved = found?.let { resolveVars(it, if (local) custom else emptyMap(), themeVars, depth + 1, visiting + name, cycle) }
             // Inside a cycle member's own value nothing rescues it: no fallback there.
             if (resolved == null && visiting.lastOrNull()?.let { it in cycle } == true) return null
             // A property that exists but is invalid (it needs one defined nowhere, or sits in a cycle) is as good as

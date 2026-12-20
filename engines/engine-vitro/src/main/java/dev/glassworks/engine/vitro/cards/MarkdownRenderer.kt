@@ -21,7 +21,6 @@ import android.graphics.drawable.Drawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
-import android.text.style.BackgroundColorSpan
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.LineHeightSpan
@@ -783,7 +782,7 @@ class MdTableView(
         var start = 0
         for (end in lineBreaks(text.toString())) {
             var e = end
-            while (e > start && text[e - 1].isWhitespace()) e--
+            while (e > start && text[e - 1] in " \t\n") e--
             if (e > start) widest = max(widest, android.text.Layout.getDesiredWidth(text, start, e, tv.paint))
             start = end
         }
@@ -1476,6 +1475,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
         // at 150 px was 2.4 CSS px taller than HA's card).
         sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        state.backgrounds.attach(sb)
         tv.text = sb
         tv.gravity = when (block.textAlign) {
             "center" -> Gravity.CENTER_HORIZONTAL
@@ -1514,7 +1514,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return tv
     }
 
-    private class InlineState(val view: TextView) {
+    private class InlineState(view: TextView) {
+        val backgrounds = MdInlineBackgrounds(view)
         var lastSpace = true
 
         /** Text ranges of `visibility: hidden` content: painted invisible, so a link there takes no taps either. */
@@ -1613,7 +1614,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 inlineMargin(sb, s.margin[3])
                 val start = sb.length
                 val mul = alphaMul * s.opacity
-                val code = n.tag == "code" && s.padding.any { it > 0f }
+                val code = n.tag == "code"
                 if (code) sb.codePadding(s.padding[3] * dp)
                 for (c in n.children) inline(c, sb, runs, images, st, mul)
                 if (code) sb.codePadding(s.padding[1] * dp)
@@ -1630,13 +1631,11 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                     }
                     if (sb.length > from) sb.setSpan(MdLinkSpan(href, ctx.navigate), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                inlineMargin(sb, s.margin[1])
                 if (s.background != null && !s.hidden && sb.length > start) {
-                    val color = MarkdownInline.scaleAlpha(s.background!!, mul)
-                    val fill = if (code) MdCodeBackground(st.view, color, s, dp, fontMetrics(s, typefaceFor(s)))
-                        else BackgroundColorSpan(color)
-                    sb.setSpan(fill, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    val metrics = if (code) fontMetrics(s, typefaceFor(s)) else null
+                    st.backgrounds.add(sb, start, s, mul, dp, metrics)
                 }
+                inlineMargin(sb, s.margin[1])
             }
         }
     }

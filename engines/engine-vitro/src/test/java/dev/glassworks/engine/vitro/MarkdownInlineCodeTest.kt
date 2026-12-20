@@ -37,11 +37,16 @@ class MarkdownInlineCodeTest {
         content: String = "Kitchen light is `on`.",
         dark: Boolean = true,
         vars: Map<String, String> = emptyMap(),
+        sheet: String = "",
+        cardSheet: String = "",
     ): TextView {
         val theme = testTheme(dark)
         val card = MarkdownCardView(
             testContext(activity, theme = theme.copy(vars = theme.vars + vars)),
-            LovelaceParser.parseCard(JSONObject().put("type", "markdown").put("content", content)),
+            LovelaceParser.parseCard(
+                JSONObject().put("type", "markdown").put("content", content)
+                    .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", sheet).put(".", cardSheet))),
+            ),
         )
         card.measure(MeasureSpec.makeMeasureSpec(width * 3 / 2, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
@@ -78,12 +83,93 @@ class MarkdownInlineCodeTest {
         assertEquals(0f, layout.getPrimaryHorizontal(layout.text.indexOf("on")), 0.1f)
     }
 
+    @Test fun theRightMarginStaysOutsideTheCodeBackground() {
+        val view = render(324, sheet = "ha-markdown-element code { margin-right: 12px }")
+        val box = draw(view).boundsOf(codeColor)
+        val period = view.layout.getPrimaryHorizontal(view.text.indexOf('.'))
+        assertEquals("margin between the fill and the period", 18f, period - box.right, 1f)
+    }
+
+    @Test fun aCodeBackgroundPaintsAboveItsHighlightedParent() {
+        val view = render(324, "<mark>State <code>on</code>.</mark>")
+        val bitmap = draw(view)
+        assertEquals(Color.YELLOW, colorBelow(bitmap, view, "State"))
+        assertEquals(codeColor, colorBelow(bitmap, view, "on"))
+    }
+
+    @Test fun disjointHebrewAndLatinCodeRunsLeaveTheInterveningWordUnpainted() {
+        val view = render(324, "Status שלום<code>אב ON</code>.")
+        val bitmap = draw(view)
+        // Both Hebrew words form one RTL run. The unstyled word sits between the code's two parts.
+        fun x(word: String) = view.layout.getPrimaryHorizontal(view.text.indexOf(word) + 1)
+        assertTrue(x("אב") < x("שלום") && x("שלום") < x("ON"))
+        assertEquals("Hebrew inside code", codeColor, colorBelow(bitmap, view, "אב"))
+        assertEquals("Hebrew outside code", Color.TRANSPARENT, colorBelow(bitmap, view, "שלום"))
+        assertEquals("Latin inside code", codeColor, colorBelow(bitmap, view, "ON"))
+    }
+
+    @Test fun aNarrowTableCellCountsTheClosingPadInItsMinimumWidth() {
+        val view = render(150, "<table role='presentation'><tr><td><code>on</code> a</td><td>unbreakableword</td></tr></table>")
+        val last = view.text.indexOf("on") + 2
+        val needed = android.text.Layout.getDesiredWidth(view.text, 0, last + 1, view.paint)
+        assertTrue("cell ${view.width} px, padded code $needed px", view.width >= needed - 0.5f)
+        assertEquals(0, view.layout.getLineForOffset(last))
+    }
+
+    @Test fun wrappedCodeRoundsOnlyTheOuterEnds() {
+        val view = render(150, "`alpha beta gamma delta`")
+        val layout = view.layout
+        assertEquals(2, layout.lineCount)
+        val bitmap = draw(view)
+        val first = bitmap.boundsOf(codeColor, 0, layout.getLineBottom(0))
+        val last = bitmap.boundsOf(codeColor, layout.getLineTop(1), bitmap.height)
+        assertTrue(bitmap.getPixel(first.left, first.top) != codeColor)
+        assertEquals("first line ends square", codeColor, bitmap.getPixel(first.right - 1, first.top))
+        assertEquals("last line starts square", codeColor, bitmap.getPixel(last.left, last.top))
+        assertTrue(bitmap.getPixel(last.right - 1, last.top) != codeColor)
+    }
+
+    @Test fun wrappedRtlCodeStartsOnTheRightAndEndsOnTheLeft() {
+        val view = render(150, "<code>שלום עולם שלום עולם שלום</code>")
+        val layout = view.layout
+        assertEquals(android.text.Layout.DIR_RIGHT_TO_LEFT, layout.getParagraphDirection(0))
+        assertTrue(layout.lineCount >= 2)
+        val bitmap = draw(view)
+        val first = bitmap.boundsOf(codeColor, 0, layout.getLineBottom(0))
+        val last = bitmap.boundsOf(codeColor, layout.getLineTop(layout.lineCount - 1), bitmap.height)
+        assertTrue(bitmap.getPixel(first.right - 1, first.top) != codeColor)
+        assertEquals(codeColor, bitmap.getPixel(first.left, first.top))
+        assertEquals(codeColor, bitmap.getPixel(last.right - 1, last.top))
+        assertTrue(bitmap.getPixel(last.left, last.top) != codeColor)
+    }
+
+    @Test fun removingPaddingKeepsTheRoundedFontBox() {
+        val view = render(324, sheet = "ha-markdown-element code { padding: 0 }")
+        val bitmap = draw(view)
+        val box = bitmap.boundsOf(codeColor)
+        assertTrue("font box $box", box.height() in 21..23)
+        assertTrue(bitmap.getPixel(box.left, box.top) != codeColor)
+    }
+
+    @Test fun aCardBackgroundVariableDoesNotRebindTheRootCodeColor() {
+        val view = render(324, cardSheet = "ha-card { --primary-background-color: #ae3423 }")
+        assertEquals(codeColor, colorBelow(draw(view), view, "on"))
+    }
+
+    private val codeColor = Color.rgb(17, 17, 17)
+
+    // Sample below the baseline, inside the word so neither caret is at a bidi boundary.
+    private fun colorBelow(bitmap: Bitmap, view: TextView, word: String): Int {
+        val x = view.layout.getPrimaryHorizontal(view.text.indexOf(word) + 1)
+        return bitmap.getPixel(x.toInt(), view.baseline + 4)
+    }
+
     private fun draw(text: TextView) = Bitmap.createBitmap(text.width, text.height, Bitmap.Config.ARGB_8888).also {
         text.draw(Canvas(it))
     }
 
-    private fun Bitmap.boundsOf(color: Int) = Rect().also { box ->
-        for (y in 0 until height) for (x in 0 until width) {
+    private fun Bitmap.boundsOf(color: Int, top: Int = 0, bottom: Int = height) = Rect().also { box ->
+        for (y in top until bottom) for (x in 0 until width) {
             if (getPixel(x, y) == color) box.union(x, y, x + 1, y + 1)
         }
     }
