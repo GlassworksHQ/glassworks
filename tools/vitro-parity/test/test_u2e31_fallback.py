@@ -122,6 +122,49 @@ class NotoTest(unittest.TestCase):
                     with open(os.path.join(out, 'fonts', f'NotoSansThai-{style}.ttf'), 'rb') as f:
                         self.assertEqual(f.read(), style.encode())
 
+    def test_two_installers_can_publish_the_same_font_concurrently(self):
+        with tempfile.TemporaryDirectory() as out:
+            fonts = os.path.join(out, 'fonts')
+            os.mkdir(fonts)
+            data = b'complete Thai font'
+            pins = {'Regular': hashlib.sha256(data).hexdigest()}
+            sources = []
+            replace = os.replace
+
+            def install():
+                F.install_noto('Thai', 'Regular', out, get=lambda url: base64.b64encode(data))
+
+            def publish(src, dest):
+                # Pause the first installer just before its rename. The second sees the same cache miss.
+                sources.append(src)
+                if len(sources) == 1:
+                    install()
+                replace(src, dest)
+
+            with patch.dict(F.NOTO_SHA256, {'Thai': pins}), patch.object(F.os, 'replace', publish):
+                install()
+            self.assertEqual(len(set(sources)), 2)
+            self.assertEqual(os.listdir(fonts), ['NotoSansThai-Regular.ttf'])
+            with open(os.path.join(fonts, 'NotoSansThai-Regular.ttf'), 'rb') as font:
+                self.assertEqual(font.read(), data)
+
+    def test_failed_font_sync_or_rename_leaves_only_the_previous_copy(self):
+        with tempfile.TemporaryDirectory() as out:
+            fonts = os.path.join(out, 'fonts')
+            os.mkdir(fonts)
+            name = 'NotoSansThai-Bold.ttf'
+            pins = {'Bold': hashlib.sha256(b'new').hexdigest()}
+            for operation in ('fsync', 'replace'):
+                with self.subTest(operation=operation), patch.dict(F.NOTO_SHA256, {'Thai': pins}):
+                    with open(os.path.join(fonts, name), 'wb') as font:
+                        font.write(b'previous')
+                    with patch.object(F.os, operation, side_effect=OSError('disk error')):
+                        with self.assertRaisesRegex(OSError, 'disk error'):
+                            F.install_noto('Thai', 'Bold', out, get=lambda url: base64.b64encode(b'new'))
+                    self.assertEqual(os.listdir(fonts), [name])
+                    with open(os.path.join(fonts, name), 'rb') as font:
+                        self.assertEqual(font.read(), b'previous')
+
     def test_a_download_whose_sha256_differs_stops_the_build(self):
         with tempfile.TemporaryDirectory() as out:
             os.makedirs(os.path.join(out, 'fonts'))

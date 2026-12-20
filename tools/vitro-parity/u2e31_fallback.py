@@ -38,7 +38,9 @@ import http.client
 import io
 import os
 import sys
+import tempfile
 import zipfile
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 ROBOTO_URL = 'https://github.com/googlefonts/roboto-2/releases/download/v2.138/roboto-android.zip'
@@ -134,10 +136,17 @@ def install_noto(script, style, out_dir, get=fetch):
     digest = hashlib.sha256(data).hexdigest()
     if digest != expected:
         sys.exit(f'{url}: sha256 {digest}, expected {expected}')
-    # A concurrent capture must never read half a font.
-    with open(path + '.part', 'wb') as f:
-        f.write(data)
-    os.replace(path + '.part', path)
+    # Builders can share a cache. Each publishes its own complete file on the destination filesystem.
+    pending = tempfile.NamedTemporaryFile(dir=os.path.dirname(path), prefix=os.path.basename(path) + '.',
+                                          suffix='.part', delete=False)
+    try:
+        with pending:
+            pending.write(data)
+            pending.flush()
+            os.fsync(pending.fileno())
+        os.replace(pending.name, path)
+    finally:
+        Path(pending.name).unlink(missing_ok=True)
 
 
 def face(ttf, style, weight):
