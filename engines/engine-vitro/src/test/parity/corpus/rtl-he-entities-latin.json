@@ -1,11 +1,11 @@
 {
- "title": "HA 2026.12, Hebrew profile. A narrow entities header keeps the ellipsis after its icon. English names and the secondary entity ID keep their rightmost letters (#3111).",
+ "title": "HA 2026.12, Hebrew profile. The English header, row names and secondary entity ID keep their rightmost letters on a narrow card (#3111).",
  "frames": [
   "s1"
  ],
  "card": {
   "type": "entities",
-  "title": "Kitchen",
+  "title": "Kitchen ceiling light",
   "entities": [
    "light.kitchen_ceiling",
    "sensor.kitchen_temperature",
@@ -14,7 +14,6 @@
     "secondary_info": "entity-id"
    }
   ],
-  "icon": "mdi:lightbulb",
   "show_header_toggle": true
  },
  "expect": {
