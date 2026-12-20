@@ -31,9 +31,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   // its capture into a later readiness wait or case on the same page (#2863).
   // HA's camera players a capture held with their overlay hidden (below) get their own `_showControls` back on any probe
   // that isn't a capture's, so the next stream status change shows the overlay again, as on any page (#2940 review).
+  // The class-wide overlay hold below ends with it, and each held player renders again: Lit's `@focusin` then binds
+  // HA's own function, not the held one a render during the capture bound.
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldPlayers) {
+    window.__gwOverlayHeld = false;
     for (const p of window.__gwHeldPlayers.splice(0)) {
-      try { p._showControls = p.__gwShowControls; delete p.__gwShowControls; } catch (e) { /* not HA's player */ }
+      try {
+        p._showControls = p.__gwShowControls;
+        delete p.__gwShowControls;
+        p.requestUpdate?.();
+      } catch (e) { /* not HA's player */ }
     }
   }
   if (!(opts && opts.freeze) && typeof window !== 'undefined' && window.__gwHeldVideos) {
@@ -91,9 +98,28 @@ export async function pageProbe(opts, topLevelViewCards) {
     // until the capture is over: a status change between the capture's probes and its screenshot would show it again
     // (#2940 review), so HA's own `_showControls` (an instance arrow function, set in its constructor) is held aside,
     // and given back by the next probe that isn't a capture's (above).
+    //
+    // Holding `_showControls` on the players there are now doesn't stop everything (#3195, the HLS Talk case): Lit's
+    // `@focusin=${this._showControls}` keeps the function it bound at the player's last render, which is HA's own when
+    // the player was already hidden and didn't render again; and a player made after the probe starts with its overlay
+    // up. So for the capture the class's `_controlsVisible` (Lit's accessor on its prototype) reads false on every
+    // `ha-camera-player`, whatever sets it.
     const players = [];
     for (const root of roots) for (const p of root.querySelectorAll('ha-camera-player')) players.push(p);
     const heldPlayers = window.__gwHeldPlayers || (window.__gwHeldPlayers = []);
+    const playerClass = typeof customElements !== 'undefined' && customElements.get ? customElements.get('ha-camera-player') : null;
+    for (let proto = playerClass && playerClass.prototype; proto && !proto.__gwOverlayHold; proto = Object.getPrototypeOf(proto)) {
+      const d = Object.getOwnPropertyDescriptor(proto, '_controlsVisible');
+      if (!d) continue;
+      if (typeof d.get === 'function' && d.configurable) {
+        Object.defineProperty(proto, '_controlsVisible', {
+          ...d,
+          get() { return window.__gwOverlayHeld ? false : d.get.call(this); },
+        });
+        Object.defineProperty(proto, '__gwOverlayHold', { value: true });
+      }
+      break;
+    }
     for (const p of players) {
       try {
         if (!heldPlayers.includes(p) && typeof p._showControls === 'function') {
@@ -102,9 +128,12 @@ export async function pageProbe(opts, topLevelViewCards) {
           heldPlayers.push(p);
         }
         if (p._controlsVisible) p._hideControls();
-        // HA's timer may already have cleared the flag while Lit still has the old class on screen.
-        await p.updateComplete;
       } catch (e) { /* not HA's player */ }
+    }
+    if (heldPlayers.length) window.__gwOverlayHeld = true;
+    for (const p of players) {
+      // HA's timer may already have cleared the flag while Lit still has the old class on screen.
+      try { await p.updateComplete; } catch (e) { /* not HA's player */ }
     }
     // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
     // after Lit renders that change, or the first frozen probe can still return two opaque controls (#3195).
