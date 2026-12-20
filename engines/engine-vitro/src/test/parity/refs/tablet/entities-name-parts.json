@@ -2,8 +2,9 @@
  "case": "entities-name-parts",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "0f98f3bdf66774f9a3ac03c7da4ff72a677521b0ed5c5be5a86f32fc1be75964",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "22fb66b2b0f71930ea8060b33bbee19e7f6c4259eaedbefa869f2469963b3da9",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -266,11 +267,31 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

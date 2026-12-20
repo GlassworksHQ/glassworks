@@ -2,8 +2,9 @@
  "case": "m-bubble-state-fan-on-speed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "eb6ae254025bb731bc96907036ad4fbdd81bb29616c447db177bcd4a4466b4b1",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "766b0d051776b7cbe9d9126d40c2be1a94d7f582577b294fd8c278b84f981783",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 60,
    "y": 11,
-   "w": 121.33,
+   "w": 118,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -51,7 +52,7 @@
    "text": "67%",
    "x": 60,
    "y": 30,
-   "w": 22.27,
+   "w": 23,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -137,5 +138,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

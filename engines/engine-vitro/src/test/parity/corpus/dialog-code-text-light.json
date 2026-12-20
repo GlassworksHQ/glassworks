@@ -16,6 +16,7 @@
   ]
  },
  "fixture": {
+  "oracle_patch": "#2554",
   "states": {
    "lock.front_door": {
     "state": "locked",

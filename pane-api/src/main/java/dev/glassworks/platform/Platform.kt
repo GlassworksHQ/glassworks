@@ -18,6 +18,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -30,9 +31,11 @@ import android.os.Process
 import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
+import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import java.io.File
 
 /**
  * What the running Android can do. This is the only place in the app that reads
@@ -176,6 +179,12 @@ open class PlatformApi(
     val hasDoubleRoundRect: Boolean get() = apiLevel >= 29
 
     /**
+     * A view tree tells when a drawn frame reached the screen (`ViewTreeObserver.registerFrameCommitCallback`,
+     * Android 10). Below it, a frame drawn is all a window can know of (Vitro's surface recovery goes by draws there).
+     */
+    val hasFrameCommitCallbacks: Boolean get() = apiLevel >= 29
+
+    /**
      * `Typeface.Builder` can open a font file at a variation (`'wght' 500`) (Android 8). Below it, a variable font
      * loads at its default instance only, and other weights are the nearest static face or a synthesized bold.
      */
@@ -204,6 +213,12 @@ open class PlatformApi(
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
 
     /**
+     * `AccessibilityNodeInfo.setHintText`, which TalkBack reads after a control's name (what selecting it does), exists
+     * (Android 8). Below it a node has no hint.
+     */
+    val hasAccessibilityHintText: Boolean get() = apiLevel >= 26
+
+    /**
      * `AccessibilityNodeInfo.setStateDescription` exists (Android 11): a slider can tell TalkBack what its value reads
      * as (`2,700 K`). Below it, TalkBack reads a slider's value as a percentage of its range.
      */
@@ -217,6 +232,43 @@ open class PlatformApi(
         if (!hasWindowInsetsController) return false
         Api30.hideSystemBars(window)
         return true
+    }
+
+    /** Copy the owner's hidden bars. True only if the dialog now handles its own insets. */
+    fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean {
+        if (!hasWindowInsetsController) return false
+        val immersive = Api30.hideSystemBars(window, owner)
+        // Android 15 enforces edge-to-edge for non-floating dialogs targeting 35+, even with visible bars.
+        return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
+    }
+
+    /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
+    fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
+
+    /**
+     * What a page's `env(safe-area-inset-*)` reads from these insets, in px (left, top, right, bottom): the visible
+     * system bars and the display cutout (Android 9), the larger on each side. Never the keyboard: Android 11 reports
+     * the bars alone; before it, the bars' share is the smaller of the system window insets (the keyboard taken in
+     * when the window resizes for it, 0 where the frame took or hid the bars) and the stable ones (the bars as if
+     * shown, consumed or not), and nothing for a bar the window's legacy immersive flags hide ([root]'s, the decor's:
+     * the navigation bar's sides, the status bar's top), whose stable inset still counts it.
+     */
+    fun safeAreaInsets(insets: WindowInsets, root: View? = null): IntArray {
+        val bars = if (hasWindowInsetsController) Api30.systemBars(insets) else legacySystemBars(insets, root)
+        val cut = if (apiLevel >= 28) Api28.cutout(insets) else null
+        return IntArray(4) { maxOf(bars[it], cut?.get(it) ?: 0) }
+    }
+
+    @Suppress("DEPRECATION") // The only reports before Android 11 (Api30.systemBars).
+    private fun legacySystemBars(i: WindowInsets, root: View?): IntArray {
+        val ui = root?.systemUiVisibility ?: 0
+        val navigation = ui and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
+        val status = ui and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+        fun side(window: Int, stable: Int, shown: Boolean) = if (shown) minOf(window, stable) else 0
+        return intArrayOf(
+            side(i.systemWindowInsetLeft, i.stableInsetLeft, navigation), side(i.systemWindowInsetTop, i.stableInsetTop, status),
+            side(i.systemWindowInsetRight, i.stableInsetRight, navigation), side(i.systemWindowInsetBottom, i.stableInsetBottom, navigation),
+        )
     }
 
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
@@ -490,15 +542,44 @@ open class PlatformApi(
     // everything that extends them again at every start (docs/research/art-start-path.md, StartPathVerifyTest).
     // Their arguments and results are types Android 10 has.
 
+    private object Api28 {
+        fun cutout(insets: WindowInsets): IntArray? {
+            if (Build.VERSION.SDK_INT < 28) return null
+            val c = insets.displayCutout ?: return null
+            return intArrayOf(c.safeInsetLeft, c.safeInsetTop, c.safeInsetRight, c.safeInsetBottom)
+        }
+    }
+
     private object Api30 {
-        fun hideSystemBars(window: Window) {
+        fun imeBottom(insets: WindowInsets): Int =
+            if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
+
+        fun systemBars(insets: WindowInsets): IntArray {
+            if (Build.VERSION.SDK_INT < 30) return IntArray(4)
+            val b = insets.getInsets(WindowInsets.Type.systemBars())
+            return intArrayOf(b.left, b.top, b.right, b.bottom)
+        }
+
+        fun hideSystemBars(window: Window, owner: Window? = null): Boolean {
             // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
-            if (Build.VERSION.SDK_INT < 30) return
-            window.setDecorFitsSystemWindows(false)
+            if (Build.VERSION.SDK_INT < 30) return false
+            val status = WindowInsets.Type.statusBars()
+            val navigation = WindowInsets.Type.navigationBars()
+            val both = status or navigation
+            var hidden = both
+            if (owner != null) {
+                val insets = owner.decorView.rootWindowInsets ?: return false
+                if (insets.isVisible(status)) hidden = hidden and status.inv()
+                if (insets.isVisible(navigation)) hidden = hidden and navigation.inv()
+            }
+            if (hidden == 0) return false
+            val edgeToEdge = hidden == both
+            if (edgeToEdge) window.setDecorFitsSystemWindows(false)
             window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.hide(hidden)
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
+            return edgeToEdge
         }
 
         fun lastExitReason(context: Context, processName: String): Int? {
@@ -554,6 +635,13 @@ enum class HotspotKind {
 
 /** The queries for the Android this app runs on. */
 object Platform : PlatformApi(Build.VERSION.SDK_INT) {
+    /** Build the requested weight when supported. Older Android keeps the file's default face. */
+    fun typefaceAtWeight(file: File, weight: Int, italic: Boolean): Typeface? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        return Typeface.Builder(file).setFontVariationSettings("'wght' $weight").setWeight(weight)
+            .setItalic(italic).build()
+    }
+
     /**
      * The ABIs this device runs, preferred first (`Build.SUPPORTED_ABIS`). The S1's 32-bit userspace
      * gives `armeabi-v7a, armeabi`; an arm64 device gives `arm64-v8a` first.

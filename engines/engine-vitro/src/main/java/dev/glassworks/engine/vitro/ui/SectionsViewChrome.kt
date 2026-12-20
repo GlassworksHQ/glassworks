@@ -319,21 +319,25 @@ internal class ViewHeaderLayout(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val shownNow = order
-        if (row && shownNow.size == 2) {
+        val asRow = row && shownNow.size == 2
+        if (asRow) {
             val h = b - t
             // align-items: flex-end, or flex-start with the badges on top.
             fun top(c: View) = if (badgesTop) 0 else h - c.measuredHeight
             heading!!.layout(0, top(heading), heading.measuredWidth, top(heading) + heading.measuredHeight)
             val bx = heading.measuredWidth + gapH
             badges!!.layout(bx, top(badges), bx + badges.measuredWidth, top(badges) + badges.measuredHeight)
-            return
+        } else {
+            var y = 0
+            for (c in shownNow) {
+                val x = if (center) (w - c.measuredWidth) / 2 else 0
+                c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+                y += c.measuredHeight + gapV
+            }
         }
-        var y = 0
-        for (c in shownNow) {
-            val x = if (center) (w - c.measuredWidth) / 2 else 0
-            c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
-            y += c.measuredHeight + gapV
-        }
+        // `.layout`'s flex row and column start at the inline start: the right, in a right-to-left page. A centered
+        // column stays put: CSS centers it either way, and mirroring `(w - cw) / 2`, rounded down, moved it 1 px (#3104).
+        if (pageRtl(this) && (asRow || !center)) mirrorChildrenNow(this)
     }
 
     private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)
@@ -345,6 +349,14 @@ internal class ViewHeaderLayout(
  */
 internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(context) {
     var onShownChanged: (() -> Unit)? = null
+
+    /** A section's params: they carry its exact-top fraction ([ExactOrigin.ofY]), which its rows round from (#3009). */
+    class SectionParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
+        override var originFractionY = 0f
+
+        constructor(source: ViewGroup.LayoutParams) : super(source)
+        constructor(source: LinearLayout.LayoutParams) : super(source)
+    }
 
     init {
         orientation = VERTICAL
@@ -359,6 +371,29 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
         val changed = visibility != this.visibility
         super.setVisibility(visibility)
         if (changed) onShownChanged?.invoke()
+    }
+
+    override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean = p is SectionParams
+    override fun generateLayoutParams(p: ViewGroup.LayoutParams?): LayoutParams = when (p) {
+        is LinearLayout.LayoutParams -> SectionParams(p)
+        null -> SectionParams(generateDefaultLayoutParams())
+        else -> SectionParams(p)
+    }
+
+    // Each section's exact-top fraction, which its rows round from: a new one measures them again (#3009). As tall as
+    // its sections' exact heights, which [onLayout] moves them by (#3007 review).
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (ExactHeight.giveFractionsY(this)) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        val grow = ExactHeight.grownBy(this)
+        if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)
+    }
+
+    // A section a fraction of a px tall (a heading's) moves the ones under it as GeckoView does (#3005).
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        ExactHeight.stack(this)
     }
 }
 
@@ -485,6 +520,9 @@ internal class SectionsViewLayout(
     private var bodyTop = 0
     private var innerLeft = 0
     private var innerWidth = 0
+
+    /** Where the sections' grid starts: [innerLeft], or past the sidebar in a right-to-left page. */
+    private var contentLeft = 0
     private var sideTop = 0
     private var sideLeft = 0
 
@@ -494,7 +532,9 @@ internal class SectionsViewLayout(
         val cols = columnCount.coerceAtLeast(1)
         val avail = (width - 2 * colGap).coerceAtLeast(0)
         innerWidth = min(avail, (cols * columnMaxPx + (cols - 1) * colGap).roundToInt())
-        innerLeft = colGap + (avail - innerWidth) / 2
+        // hui-sections-view's auto margins share the spare width. Gecko snaps a half pixel to the right.
+        innerLeft = colGap + (avail - innerWidth + 1) / 2
+        contentLeft = innerLeft
         var y = 0
         if (headerShown()) {
             header!!.measure(exactly(innerWidth), unspecified)
@@ -522,7 +562,9 @@ internal class SectionsViewLayout(
             contentBox.measure(exactly(contentW), unspecified)
             sideBox!!.measure(exactly(innerWidth - contentW - colGap), unspecified)
             sideTop = bodyTop
-            sideLeft = innerLeft + contentW + colGap
+            // The sidebar's track is the grid's last: on the left in a right-to-left page, the content's on the right.
+            sideLeft = innerLeft + inlineLeft(pageRtl(this), innerWidth, contentW + colGap, sideBox.measuredWidth)
+            contentLeft = innerLeft + inlineLeft(pageRtl(this), innerWidth, 0, contentW)
             y += max(contentBox.measuredHeight, sideBox.measuredHeight)
         } else {
             contentBox.measure(exactly(innerWidth), unspecified)
@@ -544,7 +586,7 @@ internal class SectionsViewLayout(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         if (headerShown()) header!!.layout(innerLeft, headerTop, innerLeft + header.measuredWidth, headerTop + header.measuredHeight)
-        contentBox.layout(innerLeft, bodyTop, innerLeft + contentBox.measuredWidth, bodyTop + contentBox.measuredHeight)
+        contentBox.layout(contentLeft, bodyTop, contentLeft + contentBox.measuredWidth, bodyTop + contentBox.measuredHeight)
         if (sidebarShown()) sideBox!!.layout(sideLeft, sideTop, sideLeft + sideBox.measuredWidth, sideTop + sideBox.measuredHeight)
     }
 

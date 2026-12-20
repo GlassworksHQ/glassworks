@@ -27,6 +27,7 @@ import dev.glassworks.ui.Inter
 class RadioTechPicker(
     context: Context,
     supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+    private val compactHeader: Boolean = false,
 ) : LinearLayout(context) {
 
     /** A role was tapped. The picker shows it lit at once; [chosen] is what it shows. */
@@ -44,7 +45,7 @@ class RadioTechPicker(
 
     private class Tech(val name: String, val line: () -> String, val hue: Int, val glyph: RoleStyle.Glyph, val roles: List<Pair<RadioMode, () -> String>>)
 
-    private val techs = listOf(
+    private fun techs(supportedModes: Set<RadioMode>) = listOf(
         Tech("Zigbee", { if (RadioMode.ZIGBEE_ROUTER in supportedModes) radioText("radio.zigbeeFor") else radioText("radio.zhaTcpFor") }, RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
             listOf(RadioMode.ZIGBEE_TCP to { radioText("radio.coordChip") }, RadioMode.ZIGBEE_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in supportedModes }),
         Tech("Thread", { radioText("radio.threadFor") }, RoleStyle.THREAD, RoleStyle.Glyph.GLOBE,
@@ -52,7 +53,7 @@ class RadioTechPicker(
     ).filter { it.roles.isNotEmpty() }
 
     private inner class Card(val tech: Tech) {
-        val icon = RoleIcon(context, tech.glyph, tech.hue, 30f)
+        val icon = RoleIcon(context, tech.glyph, tech.hue, if (compactHeader) 24f else 30f)
         val dot = g.dot(Glass.GREEN)
         val statusText = g.text(13f, Glass.GREEN, Inter.MEDIUM)
         val statusRow = LinearLayout(context).apply {
@@ -63,36 +64,46 @@ class RadioTechPicker(
         }
         val name = g.text(20f).apply { text = tech.name }
         val line = g.text(14f, Glass.MU)
-        val segments = tech.roles.map { (m, _) ->
+        val segments = tech.roles.map { (m, label) ->
             m to TextView(context).apply {
-                textSize = 13.5f; gravity = Gravity.CENTER; setSingleLine()
+                text = label(); textSize = 13.5f; gravity = Gravity.CENTER
                 typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f)
                 setPadding(g.px(6f), g.px(8f), g.px(6f), g.px(8f))
                 isClickable = true
                 setOnClickListener { pick(m) }
             }
         }
+        val roles = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            background = GradientDrawable().apply { cornerRadius = 20f * g.dp; setColor(Color.argb(28, 0, 0, 0)); setStroke(g.px(1f).coerceAtLeast(1), Glass.BD) }
+            setPadding(g.px(3f), g.px(3f), g.px(3f), g.px(3f))
+            segments.forEach { (_, v) -> addView(v, LayoutParams(0, -2, 1f)) }
+        }
+        // Each equal-width segment must fit the longest role at the current font scale.
+        val roleWidth = segments.maxOf { (_, v) ->
+            kotlin.math.ceil(v.paint.measureText(v.text.toString())).toInt() + v.paddingLeft + v.paddingRight
+        }
+        private val start = g.px(16f)
+        private val end = g.px(14f)
+        val insets = start + end + roles.paddingLeft + roles.paddingRight
+
         val frame = Lit(context).apply {
             isClickable = true
             setOnClickListener { pick(chosen?.takeIf { c -> tech.roles.any { it.first == c } } ?: tech.roles[0].first) }
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
-                setPadding(g.px(16f), g.px(14f), g.px(14f), g.px(14f))
+                setPadding(start, g.px(14f), end, g.px(14f))
                 addView(LinearLayout(context).apply {
                     orientation = HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(icon)
+                    if (compactHeader) addView(name, LayoutParams(-2, -2).apply { marginStart = g.px(8f) })
                     addView(View(context), LayoutParams(0, 1, 1f))
                     addView(statusRow)
                 })
-                addView(name, LayoutParams(-2, -2).apply { topMargin = g.px(12f) })
+                if (!compactHeader) addView(name, LayoutParams(-2, -2).apply { topMargin = g.px(12f) })
                 addView(line, LayoutParams(-2, -2).apply { topMargin = g.px(4f) })
-                addView(LinearLayout(context).apply {
-                    orientation = HORIZONTAL
-                    background = GradientDrawable().apply { cornerRadius = 999f; setColor(Color.argb(28, 0, 0, 0)); setStroke(g.px(1f).coerceAtLeast(1), Glass.BD) }
-                    setPadding(g.px(3f), g.px(3f), g.px(3f), g.px(3f))
-                    segments.forEach { (_, v) -> addView(v, LayoutParams(0, -2, 1f)) }
-                }, LayoutParams(-1, -2).apply { topMargin = g.px(12f) })
+                addView(roles, LayoutParams(-1, -2).apply { topMargin = g.px(12f) })
             })
         }
 
@@ -116,12 +127,45 @@ class RadioTechPicker(
         }
     }
 
-    private val cards = techs.map { Card(it) }
+    private var offered: Set<RadioMode>? = null
+    private var cards = emptyList<Card>()
 
-    init {
+    init { updateModes(supportedModes) }
+
+    /** The picker survives menu openings. Rebuild just its cards when the frame agent comes up. */
+    internal fun updateModes(modes: Set<RadioMode>) {
+        if (modes == offered) return
+        offered = modes
+        removeAllViews()
+        cards = techs(modes).map { Card(it) }
         orientation = HORIZONTAL
         cards.forEachIndexed { i, c -> addView(c.frame, LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = g.px(12f) }) }
         rebind()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val beside = (width - g.px(12f)) / 2
+        // Wrap the roles first to keep both cards in view on short screens.
+        val stackCards = cards.size == 2 && cards.any { beside < it.insets + it.roleWidth }
+        stack(stackCards, g.px(12f))
+        val cardWidth = if (stackCards || cards.size == 1) width else beside
+        val stackRoles = cards.any { cardWidth < it.insets + it.roleWidth * it.segments.size }
+        cards.forEach { it.roles.stack(stackRoles) }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun LinearLayout.stack(vertical: Boolean, gap: Int = 0) {
+        val direction = if (vertical) VERTICAL else HORIZONTAL
+        if (orientation == direction) return
+        orientation = direction
+        for (i in 0 until childCount) {
+            getChildAt(i).layoutParams = if (vertical) {
+                LayoutParams(-1, -2).apply { if (i > 0) topMargin = gap }
+            } else {
+                LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = gap }
+            }
+        }
     }
 
     private fun pick(m: RadioMode) {

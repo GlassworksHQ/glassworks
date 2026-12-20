@@ -205,5 +205,6 @@
   "onboarding.wifi.progress.waiting": "Waiting for Wi-Fi…",
   "onboarding.wifi.progress.turning_on": "Turning Wi-Fi on…",
   "onboarding.wifi.progress.approve": "Approve “Allow suggested Wi-Fi networks?” in the notification shade",
-  "onboarding.lan.code_label": "Set up this panel from a computer"
+  "onboarding.lan.code_label": "Set up this panel from a computer",
+  "onboarding.ha.save_failed": "The panel didn't save the address; try again."
 }

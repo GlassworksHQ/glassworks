@@ -468,8 +468,10 @@ FIELD_CONTEXT = {
     ("chip:entity", "name"): {"content_info": "name"},
     # state-content.js legacyStateContent: show_attribute shows `attribute`, and nothing without one
     ("card:custom:bubble-card", "show_attribute"): {"attribute": "brightness"},
-    # text-scrolling.js: scrolling_effect only changes a name too long for its line (scrolls, or wraps to two lines)
-    ("card:custom:bubble-card", "scrolling_effect"): {"name": f"Ceiling Light Over The Desk In The {matrix.LONG_ROOM}"},
+    # text-scrolling.js: the same name must overflow even on the widest device card to exercise both layouts.
+    ("card:custom:bubble-card", "scrolling_effect"): {
+        "name": f"Ceiling Light Over The Desk In The {matrix.LONG_ROOM} Between The Bookshelves And The East Window",
+    },
     # icon.js getImage: force_icon draws the icon instead of the entity's picture, and the base light has none
     ("card:custom:bubble-card", "force_icon"): {"entity": E("person", "picture")},
     # hui-sensor-card.ts: limits are read only for `graph: line`
@@ -602,8 +604,15 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 NULL_AXIS = (
     "card:tile", "card:entity", "card:button", "card:heading", "row:*",
     "card:custom:mushroom-*", "chip:*",
+    "card:clock", "card:date",
+    "card:custom:mini-media-player",
     "card:light", "card:thermostat", "card:humidifier", "card:alarm-panel", "card:media-control",
     "card:weather-forecast", "card:gauge", "card:sensor", "card:plant-status", "card:entity-button",
+    "card:alert", "card:empty-state", "card:home-summary", "card:shortcut",
+    "card:picture", "card:picture-elements", "card:picture-entity", "card:picture-glance",
+    "card:shopping-list",
+    "card:entities", "card:glance", "card:toggle-group", "card:grid", "card:history-graph", "card:logbook",
+    "card:calendar", "card:todo-list", "card:statistic", "card:statistics-graph",
 )
 NULL_ARM = {"value": None, "from": ["#1866: a YAML key left empty reaches the card as JSON null"]}
 
@@ -615,7 +624,6 @@ def null_arm(target, field, spec, claimed):
 
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
-    "s-shopping-list-entity-unset": "HA's shopping-list card without an entity showed no card within the capture's wait",
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
 }
 
@@ -681,6 +689,13 @@ def plan(native=None):
         if expect:
             case["expect"] = expect
         case["card"] = card
+        # On a cold load HA's lazy upgrade clears the list picked by the first render (#2431).
+        # Visit the explicit list first. Keep the state it will pick in the measured case's replay.
+        if target == "card:shopping-list" and card.get("entity") is None:
+            explicit = base[target][0]
+            entity = explicit["entity"]
+            case["warmup_card"] = explicit
+            case["expect"] = {entity: fx["states"][entity]["state"]}
         case["fixture"] = fx
         cases[cid] = case
         by_config[key] = cid

@@ -142,6 +142,8 @@
   "settings.screen.proximity": "Używa czujnika zbliżeniowego",
   "settings.screen.range": "Zasięg obecności",
   "settings.screen.rotation": "Obrót",
+  "settings.screen.returnToDashboard": "Wracaj do pulpitu, gdy panel jest nieaktywny",
+  "settings.screen.returnToDashboardHint": "Otwiera widok początkowy tylko wtedy, gdy ustawiono limit czasu bezczynności",
   "settings.screen.seconds": "Po {sec} s",
   "settings.screen.sensor": "Używa czujnika obecności",
   "settings.screen.sensorDefault": "Obecne ustawienie czujnika",

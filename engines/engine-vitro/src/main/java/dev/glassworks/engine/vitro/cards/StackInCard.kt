@@ -58,7 +58,7 @@ open class StackInCardView(
         }
         // The inner stack's gap: `--vertical-stack-card-gap` (or the horizontal one), then `--stack-card-gap`, 8 px.
         // Each name from the stack's own card_mod first, then the enclosing cards' (inherited), then the theme's.
-        val vars = dev.glassworks.engine.vitro.theme.ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).customProperties
+        val vars = dev.glassworks.engine.vitro.theme.ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).customProperties
         val gapVar = listOf(if (horizontal) "horizontal-stack-card-gap" else "vertical-stack-card-gap", "stack-card-gap")
             .firstNotNullOfOrNull { vars[it] ?: ctx.cardVars[it] ?: ctx.theme.vars[it] }
         val gap = ctx.px(dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(gapVar, 8f))

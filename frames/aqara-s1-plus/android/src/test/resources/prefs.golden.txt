@@ -61,6 +61,7 @@ kiosk|radio_ha_ipv6|String|null
 kiosk|radio_mode|String|null
 kiosk|radio_zigbee_stack|String|null
 kiosk|remote_debug|Boolean|BuildConfig.DEBUG
+kiosk|return_to_dashboard_on_idle|Boolean|true
 kiosk|screen_mode|String|"always"
 kiosk|screen_off_by_request|Boolean|false
 kiosk|screen_rotation|String|null

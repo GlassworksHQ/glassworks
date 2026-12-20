@@ -2,8 +2,9 @@
  "case": "tile-fan-numbered",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "b4e50ad24b09914e57ecbbb84ea99eae147bb456704ad84dfcc66f1554f3a24f",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "42b6712e7b2df8fac2c4d988f0e8c680a9c2400ddd9d76f8490eb0ba53c50d4e",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -212,5 +213,24 @@
     "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

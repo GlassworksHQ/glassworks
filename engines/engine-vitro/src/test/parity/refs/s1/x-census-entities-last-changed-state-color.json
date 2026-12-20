@@ -2,8 +2,9 @@
  "case": "x-census-entities-last-changed-state-color",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "50c24fd3ccca2c7a3f09eaba7cdf27a35138991638edea72c05dc4696d4e4edb",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5cba1195347d317b0eb93df3c6e3d347815da92fbb017c6a20168dc2c1b26684",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -183,6 +184,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
     "component.switch.entity_component._.state.off": "Off",
@@ -190,5 +192,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

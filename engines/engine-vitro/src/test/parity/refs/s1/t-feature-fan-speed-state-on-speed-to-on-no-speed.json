@@ -2,8 +2,9 @@
  "case": "t-feature-fan-speed-state-on-speed-to-on-no-speed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f8012ad8688f53f40776481e69061f89e376a25b57bd0c93db945e78b3c5d002",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "944b023ba28ce0bcf053c3017708f32c0318d5173dbd09025b617feaeae4aa1b",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -152,5 +153,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

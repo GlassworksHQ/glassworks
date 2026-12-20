@@ -18,5 +18,11 @@
   "timers.board.paused": "Pausad",
   "timers.board.hide": "Dölj",
   "timers.chip.hide": "Dölj timrar",
-  "timers.chip.drag": "Dra för att flytta"
+  "timers.chip.drag": "Dra för att flytta",
+  "timers.unnamed": "Timer",
+  "timers.unit.hours": "{n} h",
+  "timers.unit.minutes": "{n} min",
+  "timers.unit.seconds": "{n} s",
+  "timers.list.separator": ", ",
+  "timers.running": "{name} {time}"
 }

@@ -192,8 +192,19 @@ class ParityHarnessSelfTest {
         // How a card looks is the device run's to judge: on the host, a picture that differs everywhere isn't a failure.
         assertTrue(measure(pixel = 0.9).over(Threshold()).isEmpty())
         assertTrue(ParityBaseline.worseThan(entry(0.0, 0), measure(pixel = 0.9)).isEmpty())
-        assertTrue(measure(bounds = 3.0).over(Threshold()).isNotEmpty())
+        assertTrue(measure(bounds = 3.5).over(Threshold()).isNotEmpty())
         assertTrue(runCatching { Threshold.parse(JSONObject().put("pixel", 0.05)) }.isFailure)
+    }
+
+    @Test
+    fun theHostBoundsLimitIsThreeCssPxInclusive() {
+        // 3 CSS px (#3086): a Chromium reference's per-line rounding drifts a long dialog past 2. Up to 3 passes, past
+        // it fails; the device run keeps its own limits.
+        assertEquals(3.0, Threshold().bounds, 0.0)
+        assertTrue(measure(bounds = 2.5).over(Threshold()).isEmpty())
+        assertTrue(measure(bounds = 3.0).over(Threshold()).isEmpty())
+        assertEquals(listOf("bounds Δ3.1 px > 3.0"), measure(bounds = 3.1).over(Threshold()))
+        assertEquals(3.0, Threshold.parse(JSONObject()).bounds, 0.0)
     }
 
     @Test
@@ -233,15 +244,15 @@ class ParityHarnessSelfTest {
         val f = File.createTempFile("open", ".json")
         f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#928").put("issue", "#927").put("bounds", 6.0).put("reason", "the brightness bar is a row too tall")).toString())
         val open = ParityOpen(f)
-        assertEquals(null, open.judge("s1/other", listOf("bounds Δ6.0 px > 2.0"), false))
-        val (still, why) = open.judge("s1/c", listOf("bounds Δ6.0 px > 2.0"), false)!!
+        assertEquals(null, open.judge("s1/other", listOf("bounds Δ6.0 px > 3.0"), false))
+        val (still, why) = open.judge("s1/c", listOf("bounds Δ6.0 px > 3.0"), false)!!
         assertEquals(ParityStatus.OPEN, still)
         assertTrue(why.toString(), why.any { "#928" in it && "too tall" in it })
         assertTrue(fatalResults(listOf(result(still, measure(bounds = 6.0))), acceptDrift = false).isEmpty())
         // Fixed: the entry must go, so the case guards the fix from then on.
         assertEquals(ParityStatus.ERROR, open.judge("s1/c", emptyList(), false)!!.first)
         // An open bug is never drift as well.
-        assertEquals(ParityStatus.ERROR, open.judge("s1/c", listOf("bounds Δ6.0 px > 2.0"), true)!!.first)
+        assertEquals(ParityStatus.ERROR, open.judge("s1/c", listOf("bounds Δ6.0 px > 3.0"), true)!!.first)
         // On a case HA's frontend draws, nothing checks the bug: an error, never an ordinary match.
         assertEquals(null, open.judgeFrontend("s1/other"))
         val (frontend, frontendWhy) = open.judgeFrontend("s1/c")!!
@@ -280,8 +291,8 @@ class ParityHarnessSelfTest {
         f.writeText(JSONObject().put("s1/c", JSONObject().put("owner", "#799").put("issue", "#1").put("bounds", 4.0)
             .put("font", 0.0).put("missingText", 0).put("reason", "the badge row is taller")).toString())
         val open = ParityOpen(f)
-        assertEquals(ParityStatus.OPEN, open.judge("s1/c", listOf("bounds Δ4.5 px > 2.0"), false, measure(bounds = 4.5))!!.first)
-        val (worse, why) = open.judge("s1/c", listOf("bounds Δ12.0 px > 2.0"), false, measure(bounds = 12.0))!!
+        assertEquals(ParityStatus.OPEN, open.judge("s1/c", listOf("bounds Δ4.5 px > 3.0"), false, measure(bounds = 4.5))!!.first)
+        val (worse, why) = open.judge("s1/c", listOf("bounds Δ12.0 px > 3.0"), false, measure(bounds = 12.0))!!
         assertEquals(ParityStatus.REGRESSION, worse)
         assertTrue(why.toString(), why.any { "open.json" in it })
     }
@@ -591,6 +602,63 @@ class ParityHarnessSelfTest {
         }
     }
 
+    @Test
+    fun aSettleThatGivesUpNamesThePictureItWaitedForWithoutItsToken() {
+        // The CI failures (#2199) timed out in a render's own settle: say which picture, from where, since when.
+        val release = java.util.concurrent.CountDownLatch(1)
+        val held = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                release.await(60, java.util.concurrent.TimeUnit.SECONDS)
+                ex.sendResponseHeaders(404, -1)
+                ex.close()
+            }
+            executor = java.util.concurrent.Executors.newCachedThreadPool()
+            start()
+        }
+        val url = "http://127.0.0.1:${held.address.port}/local/held.png"
+        val pending = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get()
+        val named = dev.glassworks.engine.vitro.ui.ImageLoads.size
+        val timeout = ParityRenderer.settleTimeoutMs
+        ParityRenderer.settleTimeoutMs = 1_500
+        try {
+            org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+            val picture = ParityCase.parse("held", JSONObject().put("card", JSONObject().put("type", "picture").put("image", "$url?authSig=fixture-signature#frag")))
+            val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) { ParityRenderer(activity, frame, root, null).render(picture, null) }
+            val message = e.message.orEmpty()
+            val age = Regex("image ${Regex.escape(url)} started at [0-9:.]+, (\\d+) ms ago").find(message)?.groupValues?.get(1)
+            org.junit.Assert.assertNotNull(message, age)
+            assertTrue(message, age!!.toLong() >= 1_500)
+            for (secret in listOf("fixture-signature", "authSig", "#frag")) assertFalse("$secret in: $message", secret in message)
+        } finally {
+            ParityRenderer.settleTimeoutMs = timeout
+            // HA answers at last (a 404): the failed load counts out, and its entry goes with it.
+            release.countDown()
+            dev.glassworks.engine.vitro.awaitImageLoads(pending, timeoutMs = 30_000)
+            held.stop(0)
+        }
+        assertEquals("the load's entry went with its count", named, dev.glassworks.engine.vitro.ui.ImageLoads.size)
+    }
+
+    @Test
+    fun aDrainThatGivesUpNamesAHeldLoad() {
+        // A More Info sheet's drain (A11yWalk) gives up the same way: a load that never ends is named, with its age.
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val renderer = ParityRenderer(activity, frame, java.nio.file.Files.createTempDirectory("parity").toFile(), null)
+        val held = dev.glassworks.engine.vitro.ui.ImageLoads.start("image", "http://192.0.2.10:8123/api/camera_proxy/camera.front?token=fixture-token")
+        try {
+            val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) { renderer.drainPending(android.view.View(activity), 200) }
+            val message = e.message.orEmpty()
+            val age = Regex("image http://192\\.0\\.2\\.10:8123/api/camera_proxy/camera\\.front started at [0-9:.]+, (\\d+) ms ago").find(message)?.groupValues?.get(1)
+            org.junit.Assert.assertNotNull(message, age)
+            assertTrue(message, age!!.toLong() >= 200)
+            assertFalse(message, "fixture-token" in message)
+        } finally {
+            dev.glassworks.engine.vitro.ui.ImageLoads.end(held)
+        }
+    }
+
     private fun tileRender(): VitroRender {
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
@@ -857,6 +925,9 @@ class ParityHarnessSelfTest {
         // The whole hostname: a longer name that starts with an allowed one is another host, and a bare origin at the
         // end of a JSON string counts.
         assertFalse(FixtureScan.externalHost("""{"u": "http://homeassistant.local:8123/x", "v": "http://127.0.0.1/y"}"""))
+        assertFalse(FixtureScan.externalHost("http://localhost:0/local/vitro-harness-fixtures/frame.html"))
+        assertTrue(FixtureScan.externalHost("http://localhost.example.com:0/x"))
+        assertTrue(FixtureScan.externalHost("http://evil-localhost:0/x"))
         assertTrue(FixtureScan.externalHost("""{"u": "http://homeassistant.local.example.test/x"}"""))
         assertTrue(FixtureScan.externalHost("""{"u": "https://example.test"}"""))
         // An IPv6 origin, which the IPv4 check can't see.
@@ -868,6 +939,96 @@ class ParityHarnessSelfTest {
         // Credentials in the URL fail it even for an allowed host.
         assertTrue(FixtureScan.externalHost("""{"u": "https://fixture-user:pw@homeassistant.local/x"}"""))
         assertFalse(FixtureScan.externalHost("""{"u": "HTTP://homeassistant.local:8123/x?y=1"}"""))
+    }
+
+    @Test
+    fun fixtureTimeOffsetsMatchTheFakeHomeClock() {
+        assertEquals(-480.0, fixtureOffsetSeconds("-480"), 0.0)
+        assertEquals(-3900.0, fixtureOffsetSeconds("-1h5m"), 0.0)
+        assertEquals(-90.0, fixtureOffsetSeconds("1.5m"), 0.0)
+        assertEquals(86401.0, fixtureOffsetSeconds("+1d1s"), 0.0)
+        assertEquals(-86400.0, fixtureOffsetSeconds("1d"), 0.0)
+        assertTrue(runCatching { fixtureOffsetSeconds("1h?") }.isFailure)
+    }
+
+    @Test
+    fun aFrontendCaptureTakesPrecedenceOverItsFixture() {
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val root = ParityFiles.committed
+        val tile = ParityCase.parse("captured", JSONObject("""{
+            "route":"frontend","card":{"type":"tile","entity":"sensor.fridge"},
+            "fixture":{"states":{"sensor.fridge":{"state":"99"}},"entities":[{"ei":"sensor.fridge","dp":2}]}
+        }"""))
+        val ref = ParityReference(File(root, "none.png"), JSONObject("""{
+            "now":1234567890000,
+            "states":{"sensor.fridge":{"s":"1.1234","a":{"device_class":"temperature","unit_of_measurement":"°C"}}},
+            "display":{"entities":[{"ei":"sensor.fridge","pl":"demo","dp":1}]}
+        }"""))
+        val controller = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val render = ParityRenderer(controller.get(), frame, root, null).render(tile, ref)
+            val view = render.root as dev.glassworks.engine.vitro.ui.VitroView
+            assertEquals("1.1234", view.store["sensor.fridge"]?.state)
+            assertEquals(ref.now, requireNotNull(view.session).now())
+            assertTrue(render.texts(0).any { it.normalized == "1.1 °C" })
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun frontendFixtureTimesReachTheStore() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val id = "s-media-control-entity-empty"
+        val doc = JSONObject(File(root, "corpus/$id.json").readText())
+        val states = doc.getJSONObject("fixture").getJSONObject("states")
+        states.put("sensor.start", JSONObject("""{"state":"@-2h","attributes":{
+            "schedule":["@D+1",{"at":"@D+1 14:30"},"@D+200 14:30","@D-1 03:04:05","@+0.25s"]}}"""))
+        states.put("sensor.mode", JSONObject().put("state", "@standby"))
+        var opened = false
+        // fakehome.py resolve() uses UTC for offsets and the home's zone on the requested calendar day.
+        A11yWalk.case(root, frame, shared, ParityCase.parse(id, doc)) { view ->
+            val player = requireNotNull(view.store["media_player.media_player_playing"])
+            assertEquals("2026-11-12T16:07:00+00:00", player.attributes["media_position_updated_at"])
+            val start = requireNotNull(view.store["sensor.start"])
+            assertEquals("2026-11-12T14:08:00+00:00", start.state)
+            assertEquals(listOf("2026-11-13", mapOf("at" to "2026-11-13T14:30:00-06:00"),
+                "2027-05-31T14:30:00-05:00", "2026-11-11T03:04:05-06:00", "2026-11-12T16:08:00.250000+00:00"),
+                start.attributes["schedule"])
+            assertEquals("@standby", view.store["sensor.mode"]?.state)
+            opened = true
+        }
+        assertTrue(opened)
+    }
+
+    @Test
+    fun frontendEntitySweepsStillWalkTheSensorSheetWithoutCaptures() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val ids = listOf("s-entity-attribute-brightness", "s-entity-attribute-empty")
+        val cases = A11yWalk.corpus(root, frame, selected = false).filter { it.id in ids }
+        assertEquals(ids, cases.map { it.id })
+        val opened = mutableListOf<String>()
+        for (case in cases) {
+            assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case, root, frame)?.first)
+            assertEquals(null, ParityReference.find(root, frame, case))
+            val walk = A11yWalk.case(root, frame, shared, case) { view ->
+                val sensor = requireNotNull(view.store["sensor.sensor_temperature"])
+                assertEquals("21.42", sensor.state)
+                assertEquals("°C", sensor.attributes["unit_of_measurement"])
+                // The same two minutes before home.json's fixed clock as in the original S1 capture.
+                assertEquals(1794499560.0, sensor.lastChanged, 0.0)
+                assertEquals(sensor.lastChanged, sensor.lastUpdated, 0.0)
+                val sheet = requireNotNull(view.openSheet)
+                assertTrue(ParityViews.all(sheet).filterIsInstance<android.widget.TextView>().any {
+                    it.text.contains("Living Room Temperature")
+                })
+                opened += case.id
+            }
+            assertEquals(emptyList<String>(), walk.problems)
+        }
+        assertEquals(ids, opened)
     }
 
     @Test
@@ -919,7 +1080,8 @@ internal object FixtureScan {
     private val TOKEN_PARAM = Regex("""[?&](token|access_token|authSig)=([^&"'\s#]*)""")
     // The whole authority, up to the path, query, fragment or the end of the string (schemes in any case).
     private val URL_AUTHORITY = Regex("""(?i)https?://([^/\s"'?#\\]*)""")
-    private val ALLOWED_HOSTS = setOf("127.0.0.1", "homeassistant.local")
+    // The Webpage fixture uses localhost and 127.0.0.1 for two origins on the same loopback server.
+    private val ALLOWED_HOSTS = setOf("127.0.0.1", "localhost", "homeassistant.local")
 
     /** A token parameter with any value but exactly `redacted`. */
     fun tokenParameter(text: String): Boolean = TOKEN_PARAM.findAll(text).any { it.groupValues[2] != "redacted" }

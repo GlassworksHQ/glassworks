@@ -7,6 +7,57 @@ import { topLevelViewCards } from '../lib/slots.mjs';
 
 const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
 
+test('HA lock capture reports the unlocking glyph around each freeze (#1309)', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent('<ha-state-control-lock-toggle></ha-state-control-lock-toggle><ha-more-info-dialog></ha-more-info-dialog>');
+  await page.evaluate(() => {
+    // A dashboard control behind the dialog must not supply its glyph.
+    document.querySelector('ha-state-control-lock-toggle').attachShadow({ mode: 'open' }).innerHTML = '<ha-state-icon slot="icon-off"></ha-state-icon>';
+    const root = document.querySelector('ha-more-info-dialog').attachShadow({ mode: 'open' });
+    root.innerHTML = '<wa-dialog><ha-more-info-info><ha-state-control-lock-toggle></ha-state-control-lock-toggle></ha-more-info-info></wa-dialog>';
+    root.querySelector('wa-dialog').attachShadow({ mode: 'open' }).innerHTML = '<dialog open><slot></slot></dialog>';
+    const toggle = root.querySelector('ha-state-control-lock-toggle').attachShadow({ mode: 'open' });
+    toggle.innerHTML = `<style>@keyframes pulse { from, to { opacity: .2 } }
+      .pulse { animation: pulse 1s linear infinite }</style>
+      <ha-state-icon slot="icon-on"></ha-state-icon><ha-state-icon slot="icon-off" class="pulse"></ha-state-icon>`;
+    toggle.querySelector('.pulse').getAnimations()[0].currentTime = 550;
+  });
+  const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+  const opts = { moreInfo: 'lock.demo', referenceBatch: 'b001' };
+  assert.equal((await probe(opts)).lockPulse, undefined, 'readiness does not sample or freeze');
+  const { lockPulse } = await probe({ ...opts, freeze: true });
+  assert.equal(lockPulse.before.opacity, 0.2);
+  const [animation] = lockPulse.before.animations;
+  assert.equal(animation.name, 'pulse');
+  assert.equal(animation.playState, 'running');
+  assert.ok(animation.currentTime >= 550);
+  assert.equal(lockPulse.after.opacity, 1);
+  assert.deepEqual(lockPulse.after.animations, []);
+  const next = await probe({ ...opts, freeze: true });
+  assert.equal(next.lockPulse.before.opacity, 1);
+  assert.deepEqual(next.lockPulse.before.animations, []);
+  assert.equal((await probe({ ...opts, moreInfo: 'light.demo', freeze: true })).lockPulse, undefined);
+  assert.equal((await probe({ moreInfo: 'lock.demo', freeze: true })).lockPulse, undefined);
+});
+
+test('the web probe rejects a reused document or a service worker before recording another batch', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const probe = (id) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ referenceBatch: id })})`);
+  await probe('b001');
+  await probe('b001');
+  await assert.rejects(probe('b002'), /reused.*document/i);
+  await page.reload();
+  await probe('b002');
+  await page.evaluate(() => Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} } }));
+  await assert.rejects(probe('b002'), /service worker/i);
+});
+
 test('visible text: ellipsis, clamp and clip as the browser draws them', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -51,6 +102,280 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
   }
 });
 
+// #3079: a character whose middle is within half a device px of the clip's edge, inside or out, reads either way. The
+// run says so in `inner` (what shows for sure) and `outer` (what may); a run with no character that near the edge has
+// neither. Wide letters, so only the fourth is near the edge.
+test("visible text: a character within half a device px of the clip's edge, in `inner` and `outer` (#3079)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c">MMMMMMMM</div><div class="c">MMMMMMMM</div>
+      <div class="c">MMMMMMMM</div></div></hui-card></masonry-layout>`);
+    // The fourth letter's middle, then each clip's right edge 0.2 px past it, 0.2 px short of it, and 1 px past it.
+    const dpr = await page.evaluate(() => {
+      const [a, b, c] = document.querySelectorAll('.c');
+      const r = document.createRange();
+      r.setStart(a.firstChild, 3);
+      r.setEnd(a.firstChild, 4);
+      const box = r.getBoundingClientRect();
+      const mid = (box.left + box.right) / 2 - a.getBoundingClientRect().left;
+      a.style.width = `${mid + 0.2}px`;
+      b.style.width = `${mid - 0.2}px`;
+      c.style.width = `${mid + 1}px`;
+      return window.devicePixelRatio;
+    });
+    assert.equal(dpr, 1);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [inside, outside, far] = r.texts;
+    assert.deepEqual([inside.visible, inside.inner, inside.outer], ['MMMM', 'MMM', 'MMMM']);
+    assert.deepEqual([outside.visible, outside.inner, outside.outer], ['MMM', 'MMM', 'MMMM']);
+    assert.deepEqual([far.visible, far.inner, far.outer], ['MMMM', undefined, undefined]);
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3089: the band's bounds are strict inside and inclusive outside, as ShownChars.Edges has them: a middle exactly half a
+// device px inside the edge is on it (not in `inner`), and one exactly half a px outside is on it too (in `outer`). On
+// the right edge and on the left. The letter is one whose middle sits on Chromium's 1/64 px grid, so the edges are exact.
+test("visible text: a middle exactly half a device px from the clip's edge is on it, either side (#3089)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c"></div><div class="c"></div><div class="c"></div>
+      <div class="c"></div></div></hui-card></masonry-layout>`);
+    // Each clip: the right edge half a px past the fourth letter's middle, then half a px short of it; the left edge
+    // half a px short of the first letter's middle (a negative text-indent), then half a px past it.
+    const found = await page.evaluate(() => {
+      const cs = [...document.querySelectorAll('.c')];
+      const mid = (el, i) => {
+        const r = document.createRange();
+        r.setStart(el.firstChild, i);
+        r.setEnd(el.firstChild, i + 1);
+        const b = r.getBoundingClientRect();
+        return (b.left + b.right) / 2 - el.getBoundingClientRect().left;
+      };
+      for (const ch of 'MWHNOmw0I') {
+        for (const c of cs) { c.textContent = ch.repeat(8); c.style.width = ''; c.style.textIndent = ''; }
+        const m3 = mid(cs[0], 3);
+        const m0 = mid(cs[0], 0);
+        cs[0].style.width = `${m3 + 0.5}px`;
+        cs[1].style.width = `${m3 - 0.5}px`;
+        cs[2].style.textIndent = `${0.5 - m0}px`;
+        cs[3].style.textIndent = `${-0.5 - m0}px`;
+        const exact = cs[0].getBoundingClientRect().width === m3 + 0.5 && cs[1].getBoundingClientRect().width === m3 - 0.5
+          && mid(cs[2], 0) === 0.5 && mid(cs[3], 0) === -0.5;
+        if (exact) return ch;
+      }
+      return null;
+    });
+    assert.ok(found, 'a letter whose middle is on the layout grid');
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [rightIn, rightOut, leftIn, leftOut] = r.texts.map((t) => [t.visible, t.inner, t.outer]);
+    const x = (n) => found.repeat(n);
+    assert.deepEqual(rightIn, [x(4), x(3), x(4)]);
+    assert.deepEqual(rightOut, [x(3), x(3), x(4)]);
+    assert.deepEqual(leftIn, [x(8), x(7), x(8)]);
+    assert.deepEqual(leftOut, [x(7), x(7), x(8)]);
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3089: `inner` and `outer` keep each line apart, a "\n" between them, as Vitro's dump does: a wrapped line whose only
+// character is just past the edge shows nothing and may show that character, so the report counts it as a line that
+// may show. A run shown on two lines keeps them too. And each character is cased where it sits in the whole text: a capitalized "kitchen pendant" scrolled past
+// its "k" shows "itchen Pendant", not "Itchen Pendant", and its "k" on the edge may show as "K".
+test("visible text: edge chars keep their lines and the text's casing (#3089)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;width:200px}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c"><div id="w" style="text-align:right;white-space:pre-line">MMMM\nM</div></div>
+      <div class="c"><div id="w2" style="text-align:right;white-space:pre-line">MMMM\nMM</div></div><div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
+      <div class="c" style="white-space:nowrap;text-transform:capitalize">kitchen pendant</div>
+      <div class="c" style="white-space:nowrap;text-transform:lowercase">ΟΔΟΣ ΚΑΙ</div>
+      <div class="c" style="white-space:nowrap;text-transform:lowercase">İ ΟΣ</div>
+      <div class="c" style="white-space:nowrap;text-transform:uppercase">straße</div></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      // Each line's last "M" 0.25 px past the clip's right edge: its middle on the edge, outside.
+      for (const w of [document.getElementById('w'), document.getElementById('w2')]) {
+        const r = document.createRange();
+        r.setStart(w.firstChild, 3);
+        r.setEnd(w.firstChild, 4);
+        const b = r.getBoundingClientRect();
+        w.style.width = `${200 + b.width / 2 + 0.25}px`;
+      }
+      // The names' "k": 0.25 px past the clip's left edge, then 2 px.
+      const [, , near, far] = document.querySelectorAll('.c');
+      for (const [c, past] of [[near, 0.25], [far, 2]]) {
+        const k = document.createRange();
+        k.setStart(c.firstChild, 0);
+        k.setEnd(c.firstChild, 1);
+        const kb = k.getBoundingClientRect();
+        c.style.textIndent = `${-(kb.left + kb.right) / 2 + c.getBoundingClientRect().left - past}px`;
+      }
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [lines, two, near, far, greek, dotted, german] = r.texts;
+    assert.deepEqual([lines.visible, lines.lines, lines.inner, lines.outer], ['MMM', 1, 'MMM', 'MMMM\nM']);
+    // Shown on two lines, each with a char on the edge: `visible` has a space between its lines, `inner` a "\n".
+    assert.deepEqual([two.visible, two.lines, two.inner, two.outer], ['MMM M', 2, 'MMM\nM', 'MMMM\nMM']);
+    assert.deepEqual([near.text, near.visible, near.inner, near.outer], ['Kitchen Pendant', 'itchen Pendant', 'itchen Pendant', 'Kitchen Pendant']);
+    assert.deepEqual([far.visible, far.inner, far.outer], ['itchen Pendant', undefined, undefined]);
+    // Lower and upper case from the whole text: a word's last sigma is "ς" (Codacy's review), and "ß" is "SS".
+    assert.deepEqual([greek.text, greek.visible], ['οδος και', 'οδος και']);
+    // An "İ" lowercases to two code points, and the sigma after it is still final (CodeRabbit's review).
+    assert.deepEqual([dotted.text, dotted.visible], ['i\u0307 ος', 'i\u0307 ος']);
+    assert.deepEqual([german.text, german.visible], ['STRASSE', 'STRASSE']);
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3113: a "\n" that `white-space: normal` collapses is drawn as a space on its line, so it doesn't split `inner` and
+// `outer` into lines; and a char past U+FFFF (two UTF-16 units) is read whole, shown or not as one. Each run's last
+// char 0.25 px past the clip's right edge: its middle on the edge, outside.
+test('visible text: edge chars across a collapsed newline, and a surrogate pair on the edge (#3113)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;width:200px}
+      .w{text-align:right;white-space:normal}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c"><div class="w">Front\nDoor Lock</div></div>
+      <div class="c"><div class="w">Hall \u{1F4A1}</div></div></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      for (const w of document.querySelectorAll('.w')) {
+        const t = w.firstChild;
+        const end = t.textContent.length;
+        const last = t.textContent.codePointAt(end - 2) > 0xffff ? end - 2 : end - 1;
+        const r = document.createRange();
+        r.setStart(t, last);
+        r.setEnd(t, end);
+        const b = r.getBoundingClientRect();
+        w.style.width = `${200 + b.width / 2 + 0.25}px`;
+      }
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [door, hall] = r.texts;
+    assert.deepEqual([door.visible, door.lines, door.inner, door.outer], ['Front Door Loc', 1, 'Front Door Loc', 'Front Door Lock']);
+    assert.deepEqual([hall.visible, hall.lines, hall.inner, hall.outer], ['Hall', 1, 'Hall', 'Hall \u{1F4A1}']);
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3113: where each half of a surrogate pair has a box of its own (GeckoView's range of one UTF-16 unit can be half
+// the glyph; Chromium gives both halves the whole glyph, so the page here splits them), the pair is read whole: an
+// emoji whose middle is 0.6 px past the clip's edge doesn't show, though its high half's middle is well inside.
+test('visible text: a surrogate pair whose halves have boxes of their own is read whole (#3113)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;width:200px}
+      .w{text-align:right;white-space:nowrap}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c"><div class="w">Hall \u{1F4A1}</div></div></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      const orig = Range.prototype.getClientRects;
+      const whole = (n, at) => { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 2); return orig.call(r)[0]; };
+      Range.prototype.getClientRects = function () {
+        const n = this.startContainer;
+        if (n.nodeType === 3 && n === this.endContainer && this.endOffset - this.startOffset === 1) {
+          const c = n.textContent.charCodeAt(this.startOffset);
+          const hi = c >= 0xd800 && c <= 0xdbff;
+          if (hi || (c >= 0xdc00 && c <= 0xdfff)) {
+            const b = whole(n, hi ? this.startOffset : this.startOffset - 1);
+            const half = b.width / 2;
+            return [new DOMRect(hi ? b.left : b.left + half, b.top, half, b.height)];
+          }
+        }
+        return orig.call(this);
+      };
+      const w = document.querySelector('.w');
+      const b = whole(w.firstChild, w.firstChild.textContent.length - 2);
+      w.style.width = `${200 + b.width / 2 + 0.6}px`;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [hall] = r.texts;
+    assert.deepEqual([hall.visible, hall.inner, hall.outer], ['Hall', undefined, undefined]);
+  } finally {
+    await browser.close();
+  }
+});
+
+// Simulate split ranges and zero-width carets even in browsers that return the whole glyph for each unit.
+test('visible text: flags and joined emoji cross the clip as whole graphemes (#3135)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const clusters = ['\u{1F1E8}\u{1F1E6}', '\u{1F469}\u200D\u{1F4BB}', '\u{1F44D}\u{1F3FD}', '\u2764\uFE0F', 'e\u0301'];
+    await page.setContent('<style>body{margin:0;font:16px/24px sans-serif}.c{overflow:hidden;width:200px;white-space:nowrap;text-transform:uppercase}</style>'
+      + '<masonry-layout><hui-card><div>' + clusters.map((c) => '<div class="c">Hall ' + c + '</div>').join('') + '</div></hui-card></masonry-layout>');
+    await page.evaluate(() => {
+      const orig = Range.prototype.getClientRects;
+      Range.prototype.getClientRects = function () {
+        const n = this.startContainer;
+        if (n.nodeType === 3 && n === this.endContainer && this.endOffset === this.startOffset + 1 && this.startOffset >= 5) {
+          const top = n.parentElement.getBoundingClientRect().top;
+          // One interior unit carries the advance. The others sit at the trailing caret.
+          if (n.textContent.includes('\u200D')) {
+            return [this.startOffset === 7 ? new DOMRect(190.25, top, 20, 20) : new DOMRect(210.25, top, 0, 20)];
+          }
+          const width = 20 / (n.length - 5);
+          return [new DOMRect(190.25 + (this.startOffset - 5) * width, top, width, 20)];
+        }
+        return orig.call(this);
+      };
+    });
+    const r = await page.evaluate('(' + probeSource(topLevelViewCards) + ')({})');
+    assert.deepEqual(r.texts.map((t) => [t.visible, t.inner, t.outer]), clusters.map((c) => ['HALL', 'HALL', 'HALL ' + c.toUpperCase()]));
+  } finally {
+    await browser.close();
+  }
+});
+
+// #3035's device run (w150 tile-name-hebrew-full-width): in a left-to-right line, a Hebrew name's kept letters are its
+// visual left, so the last one kept is the leftmost. The "…" is still at the line's right, after the rightmost glyph,
+// and the run's box takes it in there, as Vitro's dump does.
+test('visible text: the ellipsis of a left-to-right line of right-to-left text', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c">מנורת המטבח מעל הכיור</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [he] = r.texts;
+    assert.ok(he.visible.endsWith('…') && he.ellipsized, he.visible);
+    const { right, ellipsis } = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      const ellipsis = c.measureText('…').width;
+      const n = document.querySelector('.c').firstChild;
+      const rg = document.createRange();
+      const t = n.textContent;
+      // The glyphs Gecko keeps: those that end before the "…" (the probe's cut).
+      let right = 0;
+      for (let i = 0; i < t.length; i++) { rg.setStart(n, i); rg.setEnd(n, i + 1); const b = rg.getBoundingClientRect(); if (b.right <= 120 - ellipsis && t[i] !== ' ') right = Math.max(right, b.right); }
+      return { right, ellipsis };
+    });
+    // The box ends at the "…"'s right, after the rightmost glyph kept.
+    const end = he.box.x + he.box.w;
+    assert.ok(end >= right + ellipsis - 1, `box ends at ${end}, rightmost kept glyph at ${right}, "…" ${ellipsis} wide`);
+    assert.ok(end <= 120.5, `box ends at ${end}`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('visible text: the space before an ellipsis, and text straight in a shadow root', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -75,6 +400,78 @@ test('visible text: the space before an ellipsis, and text straight in a shadow 
     assert.equal(word.visible, 'Front Door…');
     assert.ok(space.box.w > word.box.w, `${space.box.w} > ${word.box.w}`);
     assert.equal(stamp && stamp.visible, 'In 3 hours');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: a right-to-left block cuts at its left edge, where the "…" goes (#3056)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's select menu values on a Hebrew page: a Latin-first value and a Hebrew one with a Latin run in its middle, in
+    // `direction: rtl` boxes too narrow for them. The line ends at its left edge, so that's where the browser cuts.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 6px}</style>
+      <masonry-layout><hui-card><div dir="rtl"><div class="c" id="latin">Turbo 2 מהירות גבוהה</div><div class="c" id="mixed">עוצמה Turbo 2 גבוהה</div>
+      <div class="c" id="fits">מצב קירור</div></div></hui-card></masonry-layout>`);
+    const geometry = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      document.getElementById('latin').style.width = `${Math.ceil(c.measureText('Turbo 2 מהי').width + c.measureText('…').width)}px`;
+      document.getElementById('mixed').style.width = `${Math.ceil(c.measureText('עוצמה rbo 2').width + c.measureText('…').width)}px`;
+      // Each box's content left.
+      return ['latin', 'mixed'].map((id) => ({ left: document.getElementById(id).getBoundingClientRect().left + 6 }));
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [latin, mixed, fits] = r.texts;
+    // Read at the right edge, neither line was cut: "Turbo 2 מהירו" with no "…", the characters under it counted.
+    assert.equal(latin.ellipsized, true, latin.visible);
+    assert.ok(latin.visible.startsWith('Turbo 2 ') && latin.visible.endsWith('…') && !latin.visible.includes('גבוהה'), latin.visible);
+    // The middle of a line goes when it is drawn leftmost: "Tu" of the Latin run, after the Hebrew word that's kept.
+    assert.equal(mixed.ellipsized, true, mixed.visible);
+    assert.ok(mixed.visible.startsWith('עוצמה ') && mixed.visible.endsWith('…') && !mixed.visible.includes('גבוהה'), mixed.visible);
+    assert.ok(!mixed.visible.includes('Turbo'), mixed.visible);
+    // The box takes the "…" in on the left, inside the content box: it starts within an em of the content's left.
+    for (const [run, g] of [[latin, geometry[0]], [mixed, geometry[1]]]) {
+      assert.ok(run.box.x >= g.left - 0.5 && run.box.x <= g.left + 16, `box from ${run.box.x}, content left ${g.left}`);
+    }
+    assert.equal(fits.visible, 'מצב קירור');
+    assert.equal(fits.ellipsized, false);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: a right-to-left cut after a space keeps the space, and its "…" goes left of it (#3056)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's "מצב קירור" in a `direction: rtl` box that fits "מצב " and the "…" but not the next letter: the space is kept,
+    // as GeckoView keeps every character that ends before the "…", and the "…" is drawn left of the space (CodeRabbit
+    // r4985861302), not beside the last letter.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0}</style>
+      <masonry-layout><hui-card><div dir="rtl"><div class="c" id="space">מצב קירור</div></div></hui-card></masonry-layout>`);
+    const g = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      const ell = c.measureText('…').width;
+      const el = document.getElementById('space');
+      el.style.width = `${Math.ceil(c.measureText('מצב ').width + ell) + 1}px`;
+      const n = el.firstChild;
+      const r = document.createRange();
+      const rect = (i) => { r.setStart(n, i); r.setEnd(n, i + 1); return r.getBoundingClientRect(); };
+      return { ell, spaceLeft: rect(3).left, letterLeft: rect(2).left };
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [run] = r.texts;
+    assert.equal(run.visible, 'מצב …');
+    assert.equal(run.ellipsized, true);
+    assert.ok(g.letterLeft - g.spaceLeft > 1, `the space has a width (${g.letterLeft - g.spaceLeft})`);
+    // The "…" is left of the kept space: the box starts an ellipsis's width left of it, past the last letter's.
+    assert.ok(Math.abs(run.box.x - (g.spaceLeft - g.ell)) < 1.5, `box from ${run.box.x}, space at ${g.spaceLeft}, "…" ${g.ell}`);
+    assert.ok(run.box.x < g.letterLeft - g.ell - 1, `box from ${run.box.x}, not beside the letter at ${g.letterLeft}`);
   } finally {
     await browser.close();
   }
@@ -137,13 +534,15 @@ test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     // HA's `.primary-text:first-letter { text-transform: capitalize }` on a span its flex row blockifies; an inline
     // span with the same rule (no first letter: not a block container); a block whose first letter is in an inline
-    // child, and the text after it (not its first).
-    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.f::first-letter{text-transform:capitalize}.row{display:flex}</style>
+    // child, and the text after it (not its first); and a lowercase first letter, the rest as it is.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.f::first-letter{text-transform:capitalize}.row{display:flex}
+      .l::first-letter{text-transform:lowercase}</style>
       <masonry-layout><hui-card><div><div class="row"><span class="f">off</span></div><div><span class="f">on</span></div>
-      <div class="f"><b>idle</b> then on</div></div></hui-card></masonry-layout>`);
+      <div class="f"><b>idle</b> then on</div><div class="l">ON air</div><div class="l">\u{10400}ABC</div></div></hui-card></masonry-layout>`);
     const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
     const read = r.texts.map((t) => t.visible);
-    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on']);
+    // A first letter past U+FFFF (Deseret "𐐀", two UTF-16 units) is the one lowercased (CodeRabbit's review of #3089).
+    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on', 'oN air', '\u{10428}ABC']);
     assert.equal(r.texts[0].text, 'Off');
   } finally {
     await browser.close();
@@ -460,6 +859,50 @@ test("mediaPending: a media control card's measure against the card it draws", {
     // Measured again: 498 x 150, neither narrow nor very narrow.
     await page.evaluate(() => Object.assign(document.querySelector('hui-media-control-card'), { _narrow: false, _veryNarrow: false, _cardHeight: 150 }));
     assert.equal((await page.evaluate(probe)).mediaPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("mediaArtPending: a mini-media-player's art not fetched, then fading in for 4 s until a capture's probe finishes it (#2939)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+    const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+    await page.setContent('<mini-media-player></mini-media-player>');
+    // As mini-media-player 1.16.12 stands before its art's fetch answers: a playing player with a picture, no thumbnail.
+    await page.evaluate(() => {
+      const el = document.querySelector('mini-media-player');
+      el.attachShadow({ mode: 'open' }).innerHTML = '<ha-card artwork="material"><div class="mmp__bg"></div></ha-card>';
+      Object.assign(el, {
+        config: { artwork: 'material' }, player: { picture: '/art.png', hasArtwork: true }, picture: '/art.png',
+        thumbnail: undefined, foregroundColor: undefined, isUpdatePending: false, hasUpdated: true,
+        shouldExtractColors() { return true; },
+      });
+    });
+    let r = await probe({});
+    assert.equal(r.mediaArtPending, 1);
+    assert.deepEqual(r.mediaArt, [{ wait: 'fetch', artwork: 'material' }]);
+    // Its art in (a 1x1 PNG as the card's data URL), its colors set, and drawn: material's 4 s fade-in starts.
+    await page.evaluate(() => {
+      const el = document.querySelector('mini-media-player');
+      const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      el.shadowRoot.innerHTML = `<style>@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+        .cover { animation: fade-in 4s cubic-bezier(0.21, 0.61, 0.35, 1); width: 100px; height: 100px }</style>
+        <ha-card artwork="material"><div class="mmp__bg"><div class="cover" style="background-image: url(${png})"></div></div></ha-card>`;
+      Object.assign(el, { thumbnail: `url(${png})`, foregroundColor: '#fafafa', backgroundColor: '#202020' });
+    });
+    // The decode is asked on the first probe that sees the thumbnail and answers soon after.
+    for (let i = 0; i < 20 && (r = await probe({})).mediaArt[0].wait === 'decode'; i++) await new Promise((res) => setTimeout(res, 50));
+    assert.deepEqual(r.mediaArt, [{ wait: 'fade', artwork: 'material' }]);
+    // Past the run's 3 s hold, still fading.
+    await new Promise((res) => setTimeout(res, 3200));
+    assert.equal((await probe({})).mediaArtPending, 1);
+    // A capture's probe finishes the fade before it reads the page: nothing left to wait for.
+    r = await probe({ freeze: true });
+    assert.equal(r.mediaArtPending, 0);
+    assert.deepEqual(r.mediaArt, [{ wait: null, artwork: 'material' }]);
   } finally {
     await browser.close();
   }

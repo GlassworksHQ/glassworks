@@ -12,7 +12,14 @@
 //   - A CJK font. Android has Noto Sans CJK; Ubuntu's minimal images have none. zrender (ECharts) takes a label's
 //     line height from the width of "国", which without one is the fallback's 7.2 px at 12 px instead of 12, so HA's
 //     charts placed their axis names as if the labels were a third shorter.
-// The check measures both in the launched browser and the capture stops if either is off, rather than write wrong
+//   - "⸱" (U+2E31), Mushroom's joiner ("Sunny ⸱ 14.2 °C"). HA's Roboto web font lacks it; a panel's GeckoView
+//     draws Android's Roboto glyph, at the text's weight. A Linux host has no font with it and drew a missing-glyph box
+//     (#2907). u2e31_fallback.py builds the fallback: a subset of AOSP Roboto (U+2E31 only), named Noto so HA's font
+//     stack picks it by weight, not the Noto font family.
+//   - Hebrew. A panel draws it in Android's Noto Sans Hebrew, and GeckoView's normal line with Hebrew in it is that
+//     font's box. A Linux host drew it in DejaVu Sans, its generic sans, a shorter line (#3086). u2e31_fallback.py
+//     installs Android 10's Noto Sans Hebrew, which capture environment 5 gives HA's Roboto (lib/panel-fonts.mjs).
+// The check measures all four in the launched browser and the capture stops if any is off, rather than write wrong
 // references.
 //
 // Touches: launches a browser with a throwaway profile; nothing else.
@@ -38,14 +45,36 @@ export async function launch({ args = [] } = {}) {
   }
 }
 
-/** The browser a reference capture draws HA's page in: launch's, with a panel's overlay scrollbars. */
-export function launchForCapture() {
-  return launch({ args: captureArgs() });
+// Linux Chromium rounds Roboto advances to whole CSS pixels by default. Hinting is a process
+// option, so the HA capture and the island worker both select it before launching (#2640).
+export function fontArgs(captureEnv) {
+  return captureEnv >= 4 ? ['--font-render-hinting=none'] : [];
+}
+
+export function launchForCapture(captureEnv) {
+  return launch({ args: [...captureArgs(), ...fontArgs(captureEnv)] });
+}
+
+export function newCaptureContext(browser, options) {
+  return browser.newContext({ ...options, serviceWorkers: 'block' });
+}
+
+export async function openCaptureDocument(page, url, fake) {
+  const options = { waitUntil: 'load', timeout: 45000 };
+  const response = await page.goto(url, options);
+  if (!fake) return;
+  // Playwright returns null for fragment-only navigation. The document still owns its old module map.
+  if (!response) await page.reload(options);
+  if (await page.evaluate(() => !!navigator.serviceWorker?.controller)) {
+    throw new Error('A service worker controls the HA reference document');
+  }
 }
 
 /**
  * What decides whether the browser [page] belongs to draws as a panel: the room a `scrollbar-gutter: stable` box
- * gives its scrollbar (CSS px), and the advance of "国" at 12 px in the generic sans (zrender's line height).
+ * gives its scrollbar (CSS px), the advance of "国" at 12 px in the generic sans (zrender's line height), and the
+ * advance of "⸱" (U+2E31) at 12 px in "Noto" at weights 400, 500 and 700, next to a missing glyph's
+ * (U+0378, unassigned) in the same font, and the advance of "ל" (lamed) at 100 px in "Noto Sans Hebrew" at 400 and 700.
  */
 export async function measureCaptureEnv(page) {
   return page.evaluate(() => {
@@ -58,9 +87,29 @@ export async function measureCaptureEnv(page) {
     box.remove();
     const ctx = document.createElement('canvas').getContext('2d');
     ctx.font = '12px sans-serif';
-    return { gutter, cjkAdvance: ctx.measureText('国').width };
+    const cjkAdvance = ctx.measureText('国').width;
+    const joiner = {};
+    for (const weight of [400, 500, 700]) {
+      ctx.font = `${weight} 12px Noto`;
+      joiner[weight] = { advance: ctx.measureText('\u2E31').width, missing: ctx.measureText('\u0378').width };
+    }
+    const hebrew = {};
+    for (const weight of [400, 700]) {
+      ctx.font = `${weight} 100px "Noto Sans Hebrew"`;
+      hebrew[weight] = ctx.measureText('\u05DC').width;
+    }
+    return { gutter, cjkAdvance, joiner, hebrew };
   });
 }
+
+// "⸱" (U+2E31) in AOSP Roboto 2.138, the panel's: its advance in units of 2048 per weight (Regular, Medium, Bold),
+// the faces u2e31_fallback.py cuts. At 12 px that's 2.285, 2.760 and 3.193 px; the check allows 0.02.
+const JOINER_WEIGHTS = [400, 500, 700];
+const JOINER_UNITS = { 400: 390, 500: 471, 700: 545 };
+
+// "ל" (lamed) in Android 10's Noto Sans Hebrew 1.04, Regular and Bold: 1085 and 1171 units of 2048, so 52.98 and
+// 57.18 px at 100 px. DejaVu Sans, the host's generic sans, is 56.84 and 60.50; the check allows half a pixel.
+const HEBREW_UNITS = { 400: 1085, 700: 1171 };
 
 /**
  * Why a browser measured as [env] (measureCaptureEnv) on [platform] would capture references unlike a panel's; empty
@@ -80,6 +129,31 @@ export function captureEnvProblems(env, platform = process.platform) {
   if (!(Math.abs(env.cjkAdvance - 12) <= 0.5)) {
     problems.push(`"国" is ${Number(env.cjkAdvance).toFixed(2)} px wide at 12 px, not 12: no CJK font, so ECharts `
       + 'would lay out its labels unlike a panel. Install one (Ubuntu: sudo apt-get install fonts-noto-cjk)');
+  }
+  const joiner = JOINER_WEIGHTS.map((weight) => env.joiner?.[weight]);
+  const expected = JOINER_WEIGHTS.map((weight) => (JOINER_UNITS[weight] / 2048) * 12);
+  if (!joiner.every((w, i) => Number.isFinite(w?.advance) && Math.abs(w.advance - expected[i]) <= 0.02)) {
+    const px = (v) => Number(v).toFixed(2);
+    const [r, m, b] = joiner.map((w) => px(w?.advance));
+    problems.push(`"⸱" (U+2E31) at 12 px in "Noto" is ${r} px at 400, ${m} at 500 and ${b} at 700, not `
+      + `${expected.map(px).join(', ').replace(/, (?=[^,]*$)/, ' and ')} (AOSP Roboto's `
+      + `${JOINER_WEIGHTS.map((w) => JOINER_UNITS[w]).join(', ').replace(/, (?=[^,]*$)/, ' and ')} units of 2048; `
+      + `a missing glyph is ${px(joiner[0]?.missing)}): no fallback picked by weight, so Mushroom's `
+      + '"Sunny ⸱ 14.2 °C" would draw a box, or the wrong weight\'s dot, where a panel draws Android Roboto\'s '
+      + '(#2907). Build it with tools/vitro-parity/u2e31_fallback.py (a subset of AOSP Roboto, U+2E31 only, '
+      + 'named Noto so HA\'s font stack picks it by weight; not the Noto font family) and set FONTCONFIG_FILE to '
+      + 'the fonts.conf it writes');
+  }
+  const hebrewWeights = Object.keys(HEBREW_UNITS);
+  const lamed = hebrewWeights.map((w) => env.hebrew?.[w]);
+  const lamedExpected = hebrewWeights.map((w) => (HEBREW_UNITS[w] / 2048) * 100);
+  if (!lamed.every((v, i) => Number.isFinite(v) && Math.abs(v - lamedExpected[i]) <= 0.5)) {
+    const px = (v) => Number(v).toFixed(2);
+    problems.push(`"ל" at 100 px in "Noto Sans Hebrew" is ${px(lamed[0])} px at 400 and ${px(lamed[1])} at 700, not `
+      + `${px(lamedExpected[0])} and ${px(lamedExpected[1])} (Android 10's Noto Sans Hebrew): no such font, so HA's `
+      + 'Hebrew would draw in the host\'s sans, on shorter lines than a panel\'s (#3086). Install it with '
+      + 'tools/vitro-parity/u2e31_fallback.py (Android 10\'s faces, checked by sha256) and set FONTCONFIG_FILE to '
+      + 'the fonts.conf it writes');
   }
   return problems;
 }

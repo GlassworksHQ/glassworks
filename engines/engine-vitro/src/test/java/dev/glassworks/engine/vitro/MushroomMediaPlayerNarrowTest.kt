@@ -12,12 +12,14 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -108,6 +110,155 @@ class MushroomMediaPlayerNarrowTest {
         val (rx, _) = origin(card, repeat)
         val right = lit(bmp, (gx + group.width + 1)..(rx + repeat.width / 2 + (icon / 2).toInt() - 1), cy)
         assertTrue("the repeat icon draws right of the button group, in the gap before the volume button ($right lit columns)", right >= 3)
+    }
+
+    private fun mediaCard(track: Float, vertical: Boolean): MushroomMediaPlayerCardView =
+        mediaCard(track, if (vertical) "vertical" else null)
+
+    private fun mediaCard(track: Float, layout: String?, rtl: Boolean = false): MushroomMediaPlayerCardView {
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "supported_features" to 152511,
+            "volume_level" to 0.3)))
+        val extra = if (layout != null) ""","layout":"$layout","volume_controls":["volume_set"]""" else ""
+        val power = if (layout != null) "" else "\"on_off\","
+        val card = MushroomMediaPlayerCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:mushroom-media-player-card","entity":"media_player.den",
+                "media_controls":[${power}"previous","play_pause_stop","next"]$extra}""")))
+        if (rtl) card.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+        ShadowLooper.idleMainLooper()
+        val w = Math.round(track * 1.5f)
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, w, card.measuredHeight)
+        return card
+    }
+
+    @Test fun theFixedSwitchSharesTheExactEndOfTheActionsRow() {
+        // GeckoView's mushroom-media-vertical, measured at the middle of the switch, right exclusive.
+        for ((track, left) in listOf(150f to 145, 324f to 406, 497.8f to 666, 672f to 928)) {
+            val card = mediaCard(track, true)
+            fun checkSwitch(icon: String): View {
+                val button = card.button(icon)
+                assertEquals(View.VISIBLE, button.visibility)
+                val x = origin(card, button).first
+                assertEquals("$icon at $track", left to left + 63, x to x + button.width)
+                return button
+            }
+            val volume = checkSwitch("mdi:volume-high")
+            assertTrue(volume.performClick())
+            relayout(card)
+            checkSwitch("mdi:play-pause")
+        }
+    }
+
+    @Test fun theSpeakerGlyphSnapsFromTheExactSwitchCenter() {
+        // First and last lit columns (end exclusive) on the four GeckoView volume switches.
+        val ink = listOf(150f, 324f, 497.8f, 672f).map { track ->
+            val card = mediaCard(track, true)
+            val button = card.button("mdi:volume-high")
+            val (x, y) = origin(card, button)
+            val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bitmap))
+            val columns = (x until x + button.width).filter { col ->
+                (y until y + button.height).any { row -> Color.red(bitmap.getPixel(col, row)) > 126 }
+            }
+            columns.first() to columns.last() + 1
+        }
+        assertEquals(listOf(164 to 188, 425 to 449, 686 to 710, 947 to 971), ink)
+    }
+
+    @Test fun theFixedSwitchStaysAtTheLeftInRtl() {
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val bounds = listOf(497.8f, 324f).map { track ->
+                val card = mediaCard(track, "vertical", rtl = true)
+                assertEquals(View.LAYOUT_DIRECTION_RTL, (card.button("mdi:volume-high").parent as View).layoutDirection)
+                switchBounds(card)
+            }
+            assertEquals(listOf(18 to 81, 18 to 81), bounds)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    private fun switchBounds(card: MushroomMediaPlayerCardView): Pair<Int, Int> {
+        val button = card.button("mdi:volume-high")
+        assertEquals(View.VISIBLE, button.visibility)
+        val left = origin(card, button).first
+        return left to left + button.width
+    }
+
+    @Test fun theHorizontalSwitchKeepsItsTenCssPixelEndMargin() {
+        // Beside the state item the switch is 36 CSS px wide, with 10 CSS px after it.
+        assertEquals(679 to 733, switchBounds(mediaCard(497.8f, "horizontal")))
+    }
+
+    @Test fun theOverflowingSwitchKeepsTheGapAfterTheCollapsedGroup() {
+        // 70 device px of room for the 18 px gap and 63 px switch. Keep the gap even when the button spills.
+        assertEquals(36 to 99, switchBounds(mediaCard(70f, "vertical")))
+    }
+
+    @Test fun filledMediaHitBoxesMatchGeckoAtWholeAndFractionalTrackWidths() {
+        // Opaque button edges on the center scanline of the two GeckoView fixtures, right exclusive.
+        fun bounds(track: Float, vertical: Boolean): List<Pair<Int, Int>> {
+            val card = mediaCard(track, vertical)
+            val transport = listOf("mdi:skip-previous", "mdi:pause", "mdi:skip-next")
+            val icons = if (vertical) transport else listOf("mdi:power") + transport
+            return icons.map {
+                val button = card.button(it)
+                val left = origin(card, button).first
+                left to left + button.width
+            }
+        }
+        assertEquals(listOf(18 to 131, 146 to 259, 274 to 388), bounds(324f, true))
+        assertEquals(listOf(18 to 119, 134 to 236, 251 to 352, 367 to 469), bounds(324f, false))
+        assertEquals(listOf(18 to 218, 233 to 433, 448 to 648), bounds(497.8f, true))
+        assertEquals(listOf(18 to 184, 199 to 366, 381 to 548, 563 to 729), bounds(497.8f, false))
+    }
+
+    private fun relayout(row: ViewGroup) {
+        row.measure(View.MeasureSpec.makeMeasureSpec(row.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(row.height, View.MeasureSpec.EXACTLY))
+        row.layout(row.left, row.top, row.right, row.bottom)
+    }
+
+    @Test fun aHiddenPowerButtonTakesNoCellOrLeadingGap() {
+        val card = mediaCard(324f, false)
+        val power = card.button("mdi:power")
+        power.visibility = View.GONE
+        val row = power.parent as ViewGroup
+        relayout(row)
+        val buttons = listOf("mdi:skip-previous", "mdi:pause", "mdi:skip-next").map { card.button(it) }
+        assertEquals(listOf(0 to 140, 155 to 295, 310 to 451), buttons.map { (it.left - row.paddingLeft) to (it.right - row.paddingLeft) })
+    }
+
+    @Test fun unequalWeightsKeepTheAndroidLayout() {
+        val card = mediaCard(324f, false)
+        val power = card.button("mdi:power")
+        val row = power.parent as ViewGroup
+        power.layoutParams = (power.layoutParams as LinearLayout.LayoutParams).apply { weight = 2f }
+        relayout(row)
+        // Two of five shares of 451 px less three 15 px gaps.
+        assertEquals(162, power.width)
+    }
+
+    @Test fun transportGlyphsSnapAtTheirOwnCenters() {
+        fun leftEdges(track: Float, vertical: Boolean): List<Int> {
+            val card = mediaCard(track, vertical)
+            val w = card.width
+            val bmp = Bitmap.createBitmap(w, card.height, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bmp))
+            return listOf("mdi:skip-previous", "mdi:pause", "mdi:skip-next").map {
+                val button = card.button(it)
+                val (x, y) = origin(card, button)
+                (x until x + button.width).first { u -> Color.red(bmp.getPixel(u, y + button.height / 2)) > 130 }
+            }
+        }
+        // First bright columns on each glyph's middle scanline in the GeckoView captures.
+        assertEquals(listOf(66, 195, 323), leftEdges(324f, true))
+        assertEquals(listOf(177, 294, 410), leftEdges(324f, false))
+        assertEquals(listOf(275, 456, 638), leftEdges(497.8f, false))
+        assertEquals(listOf(153, 456, 758), leftEdges(672f, true))
     }
 
     /**

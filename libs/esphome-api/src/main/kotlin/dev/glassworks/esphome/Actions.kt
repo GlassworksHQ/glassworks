@@ -28,8 +28,15 @@ public enum class ActionArgType(internal val value: Int) {
  *
  * @property name The argument's name in Home Assistant's action call, and in [ActionCall.args].
  * @property type What the value is.
+ * @property description What the argument is for, shown in Home Assistant's action picker. Not sent when null or empty.
+ * @property example An example value, shown in Home Assistant's action picker. Not sent when null or empty.
  */
-public data class ActionArg(public val name: String, public val type: ActionArgType)
+public data class ActionArg(
+    public val name: String,
+    public val type: ActionArgType,
+    public val description: String? = null,
+    public val example: String? = null,
+)
 
 /**
  * `SupportsResponseType` (api.proto): whether Home Assistant waits for the action's result.
@@ -100,12 +107,14 @@ public class ActionCall(public val action: ApiAction, public val args: Map<Strin
  * @param name The action's name, lowercase snake_case. It is also the entity's object id.
  * @property args The arguments Home Assistant passes, all required.
  * @property supportsResponse Whether Home Assistant waits for the result, and gets the JSON.
+ * @property description What the action does, shown in Home Assistant's action picker. Not sent when null or empty.
  * @param run The handler. Returns JSON text or null; throws to fail the call.
  */
 public class ApiAction(
     name: String,
     public val args: List<ActionArg> = emptyList(),
     public val supportsResponse: ActionResponse = ActionResponse.NONE,
+    public val description: String? = null,
     private val run: (ActionCall) -> String?,
 ) : ApiEntity(name, name) {
     init {
@@ -124,8 +133,11 @@ public class ApiAction(
 
     override fun info(): ProtoWriter {
         val w = ProtoWriter().string(1, name, force = true).fixed32(2, key, force = true)
-        for (a in args) w.message(3, ProtoWriter().string(1, a.name).uint32(2, a.type.value))
-        return w.uint32(4, supportsResponse.value)
+        for (a in args) {
+            w.message(3, ProtoWriter().string(1, a.name).uint32(2, a.type.value)
+                .string(3, a.description).string(4, a.example))
+        }
+        return w.uint32(4, supportsResponse.value).string(5, description)
     }
 
     /** Decodes an `ExecuteServiceRequest`. Throws [IllegalArgumentException] if the arguments don't match. */

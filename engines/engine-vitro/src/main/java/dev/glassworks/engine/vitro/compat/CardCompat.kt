@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.cards.MdNode
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -267,8 +268,7 @@ object CardCompat {
         val cardMod = card.raw.optJSONObject("card_mod") ?: return
         for (key in cardMod.keys()) {
             when (key) {
-                "style" -> Unit
-                "class" -> notes += gap("card_mod.class", "`card_mod.class`")
+                "style", "class" -> Unit
                 else -> if (key !in VitroSupport.CARD_MOD_OTHER_KEYS) notes += "card_mod `$key:` is ignored"
             }
         }
@@ -305,10 +305,10 @@ object CardCompat {
             if (notApplied != null && key == ".") {
                 // Vitro doesn't apply this sheet yet: its properties are one known gap. A selector reaching into the
                 // card's DOM still needs the island, as it would on any card.
-                checkSheet(card.type, key, css, sheet, reasons, LinkedHashSet(), LinkedHashSet())
+                checkSheet(card, key, css, sheet, reasons, LinkedHashSet(), LinkedHashSet())
                 notes += "card_mod on `${card.type}`: known gap, $notApplied"
             } else {
-                checkSheet(card.type, key, css, sheet, reasons, reasons, notes)
+                checkSheet(card, key, css, sheet, reasons, reasons, notes)
             }
         }
     }
@@ -329,7 +329,7 @@ object CardCompat {
      * one). At most [SHEET_CACHE] results are kept.
      */
     private fun checkSheet(
-        type: String,
+        card: CardConfig,
         key: String,
         rawCss: String,
         sheet: Sheet,
@@ -337,10 +337,15 @@ object CardCompat {
         propertyReasons: MutableSet<String>,
         notes: MutableSet<String>,
     ) {
-        val cacheKey = listOf(type, key, rawCss, sheet)
+        val type = card.type
+        // Cache by the matching rules as well. Two cards can share the sheet but have different classes.
+        val selected = if (key == "." && CardModClasses.hasClassTest(rawCss)) {
+            ThemeResolver.cardStyle(card.raw, emptyMap(), rawCss)
+        } else null
+        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss)
         val adds = synchronized(sheetCache) { sheetCache[cacheKey] } ?: run {
             val log = ArrayList<Pair<Int, String>>()
-            checkSheetUncached(type, key, rawCss, sheet, AddLog(0, log), AddLog(1, log), AddLog(2, log))
+            checkSheetUncached(type, key, rawCss, selected, sheet, AddLog(0, log), AddLog(1, log), AddLog(2, log))
             synchronized(sheetCache) { sheetCache[cacheKey] = log }
             log
         }
@@ -372,6 +377,7 @@ object CardCompat {
         type: String,
         key: String,
         rawCss: String,
+        selected: String?,
         sheet: Sheet,
         reasons: MutableSet<String>,
         propertyReasons: MutableSet<String>,
@@ -384,13 +390,27 @@ object CardCompat {
         }
         val rules = ThemeResolver.cssRulesImportant(css).map { (selector, decls) ->
             val parts = CssSelector.splitTopLevel(selector, ',').map { it.trim() }.filter { it.isNotEmpty() }
+            if (key == ".") for (part in parts) {
+                if (!CardModClasses.hasClassTest(part) || !ThemeResolver.isHostSelector(part)) continue
+                if (!CardModClasses.targetsCard(part)) {
+                    notes += "card_mod on $type: Vitro skips this compound class selector"
+                } else if (part.startsWith("ha-card.", true) &&
+                    part.split('.').drop(1).any { it in VitroSupport.LIVE_SURFACE_CLASSES[type].orEmpty() }) {
+                    notes += "card_mod on $type: Vitro cannot track a class that depends on state or layout"
+                }
+            }
             Triple(selector, decls, parts.map { classifySelector(it, sheet) })
         }
         // Vitro merges every rule on the card itself into one style, so the `position` that wins there pins the card
         // for all of them (`ha-card { position: fixed }` then `:host { width: … }`). As in the browser, and in
         // [ThemeResolver.parseCardMod], the last `!important` one wins, else the last one.
         // The offsets settle the same way, so a centering transform is checked against the offset it pairs with.
-        val hostDecls = rules.filter { (_, _, v) -> v.any { it is Sel.Honored && it.host } }.flatMap { (_, decls, _) -> decls }
+        val hostDecls = if (selected == null) {
+            rules.filter { (_, _, v) -> v.any { it is Sel.Honored && it.host } }.flatMap { (_, decls, _) -> decls }
+        } else {
+            ThemeResolver.cssRulesImportant(JINJA_EXPR.replace(JINJA_BLOCK.replace(selected, " "), TPL))
+                .filter { ThemeResolver.isHostSelector(it.first) }.flatMap { it.second }
+        }
         val hostPlacement = (listOf("position", "width", "transform") + OFFSETS).mapNotNull { name ->
             val all = hostDecls.filter { it.first == name }
             (all.lastOrNull { it.third } ?: all.lastOrNull())?.let { name to it.second.trim().lowercase(Locale.ROOT) }
@@ -469,6 +489,7 @@ object CardCompat {
         if (sheet == Sheet.STACK) {
             // A stack has no ha-card of its own: `ha-card …` in its sheet matches nothing in HA either.
             if (norm == ":host") return Sel.Honored(host = true)
+            if (CardModClasses.targetsCard(norm)) return if (norm.endsWith(')')) Sel.Honored(host = true) else Sel.Benign
             if (norm.startsWith("ha-card") || norm.startsWith(":host ha-card") || norm.startsWith(":host > ha-card")) return Sel.Benign
         } else if (ThemeResolver.isHostSelector(norm)) {
             return Sel.Honored(host = true)
@@ -641,7 +662,7 @@ object CardCompat {
             val value = rawValue.trim().lowercase(Locale.ROOT)
             // On the card itself only the placement that wins the cascade counts (`width: calc(…)` then
             // `width: 300px !important` is placed at 300px); a winning calc() is still checked below.
-            if (host && name in PLACEMENT && hostPlacement[name] != null && value != hostPlacement[name]) continue
+            if (host && name in PLACEMENT && value != hostPlacement[name]) continue
             // A templated or var() value can't be checked here: the property alone decides.
             val checkable = TPL !in value && "var(" !in value
             if (name.startsWith("--")) {

@@ -25,6 +25,8 @@ The mapping uses branch source paths, HA element names, file names and source di
 
 ## 2. Prepare the candidate
 
+Check each [reference patch](../tools/vitro-parity/oracle-patches/README.md) against the release each case will use. Cases with an explicit `ha` keep their own pin even during a full refresh. Remove `fixture.oracle_patch` and recapture on stock HA only for cases moving to a release with the fix. Keep the definition and declarations for older affected cases. Delete a definition only after its last user moves off it. If a fix is still needed, review the candidate source and chunk hashes and recapture with the matching definition. Check the patch ID and digest on each release's references.
+
 Use the [parity harness setup](../tools/vitro-parity/README.md) on a host that passes the capture environment check. Keep reports outside the commit. In `frontend_pin.py`, add the candidate to `RELEASES` with the frontend wheel SHA-256 and matching HA core version. Check core’s dependency on that exact frontend build. Add core’s wheel URL directory and SHA-256 to `hacore.py` under `WHEELS`. Use the published PyPI digests and verify the downloads. Keep the old entries. For a patch in the same month give the candidate a distinct release key while comparing. Leave Clarity’s independent pin alone.
 
 ```sh
@@ -74,4 +76,14 @@ For each delta, reproduce it with a failing test, implement the pinned behavior,
 
 The maintainer decides whether to wait when a release has unresolved native differences, unreliable references or unclear ownership. List the blockers and their consequences. Keep the shipped default in place until that decision.
 
-Once accepted, set `DEFAULT` to the candidate key in the pin PR, unset `GW_VITRO_PARITY_HA`, reproduce the generated files and full refresh, and repeat the approved env 3 captures. Run `node tools/vitro-parity/locale-data.mjs --check`, `node tools/vitro-parity/branches.mjs --check` and `python3 tools/vitro-parity/sweep.py --check`. Run the scripts tests, full host parity, the device shards and the filtered engine-vitro test shard from `.github/workflows/pr.yml`. Check that explicitly older cases still use their original pins. Attach the report and remaining issue links for review.
+Once accepted, set `DEFAULT` to the candidate key in the pin PR, unset `GW_VITRO_PARITY_HA`, reproduce the generated files and full refresh, and repeat the approved env 3 captures.
+
+Commit every reference the full refresh rewrote, including those whose only change is the `haVersion` stamp. `checkRefProvenance` (corpus-guard.test.mjs) accepts only the versions `RELEASES` pins, so a reference left at the old stamp fails once the old build is gone. A recapture that comes out identical at the new build is a capture of it. Commit the references in three groups, and give each count in the PR body:
+
+- **Pixel-changed:** the PNG differs. Pixel-diff each one, and file an issue for any visible non-text difference outside the intended changes.
+- **JSON-only:** the PNG is byte-identical, but a field other than `haVersion` changed (slots, texts, states, display).
+- **Stamp-only:** only `haVersion` changed. Show that each one's JSON without `haVersion` equals the committed one and its PNG is byte-identical, and give that check's summary in the body.
+
+A full refresh holds every capture until the last one succeeds. To refresh in chunks that let other jobs use the host between them, use a scratch worktree and delete its `refs/shared.json` first. The first chunk writes the new one, and later chunks compare against it. Then check `staleAssets` yourself, since only a single full run removes assets no reference uses. Capture cases whose harness behavior is changing on main (a hold or a wait) after merging main, and recapture any case whose reference main changed during the run.
+
+Run `node tools/vitro-parity/locale-data.mjs --check`, `node tools/vitro-parity/branches.mjs --check` and `python3 tools/vitro-parity/sweep.py --check`. Run the scripts tests, full host parity, the device shards and the filtered engine-vitro test shard from `.github/workflows/pr.yml`. Check that explicitly older cases still use their original pins. Attach the report and remaining issue links for review.

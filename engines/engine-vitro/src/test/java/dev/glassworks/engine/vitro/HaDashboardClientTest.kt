@@ -3875,7 +3875,7 @@ class HaDashboardClientTest {
         // A6: HA's frontend follows the entity, device and area registries all the time; so do the native cards.
         withRegistries()
         server.entityRegistryDisplay = JSONObject(
-            """{"entities": [{"ei": "light.lounge_lamp", "di": "dev-1", "en": "Light"}, {"ei": "sensor.kitchen_temp", "dp": 1}]}""",
+            """{"entities": [{"ei": "light.lounge_lamp", "di": "dev-1", "np": "device", "en": "Light"}, {"ei": "sensor.kitchen_temp", "dp": 1}]}""",
         )
         val c = connected()
         awaitCondition("the display data") { HaDisplay.deviceName("dev-1") == "Ball Lamp" && HaDisplay.areaName("lounge") == "Lounge" }
@@ -3894,7 +3894,7 @@ class HaDashboardClientTest {
 
         // The sensor's display precision changes, and an area is renamed.
         server.entityRegistryDisplay = JSONObject(
-            """{"entities": [{"ei": "light.lounge_lamp", "di": "dev-1", "en": "Light"}, {"ei": "sensor.kitchen_temp", "dp": 2}]}""",
+            """{"entities": [{"ei": "light.lounge_lamp", "di": "dev-1", "np": "device", "en": "Light"}, {"ei": "sensor.kitchen_temp", "dp": 2}]}""",
         )
         server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated").put("data", JSONObject()))
         awaitCondition("the new precision") { HaDisplay.displayPrecision("sensor.kitchen_temp") == 2 }

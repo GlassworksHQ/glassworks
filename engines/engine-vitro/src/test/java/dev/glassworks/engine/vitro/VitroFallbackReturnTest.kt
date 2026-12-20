@@ -12,6 +12,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
@@ -288,6 +289,31 @@ class VitroFallbackReturnTest {
         assertTrue(fb.pages.isEmpty())
     }
 
+    @Test fun assistWithAnUnreadyPanePreservesTheListeningRequestForHomeAssistant() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        host.hasAssistPane = true
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests += it; false }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        assertEquals(listOf(true), requests)
+        verifyAssistOptions(fb, "last_used", listen = true)
+    }
+
+    @Test fun assistDeclinedWhileBusyOpensOnlyOneDialogWithTheMicrophoneIdle() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        host.assist = { listen ->
+            assertTrue(listen)
+            host.typeInstead!!()
+            true
+        }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        verifyAssistOptions(fb, "last_used")
+    }
+
     @Test fun assistTypeInsteadOpensTheLastUsedPipelineWithoutListening() {
         val fb = RecordingEngine()
         host.trust = { true }
@@ -312,7 +338,7 @@ class VitroFallbackReturnTest {
         verifyAssistOptions(fb, "home")
     }
 
-    private fun verifyAssistOptions(fb: RecordingEngine, pipeline: String) {
+    private fun verifyAssistOptions(fb: RecordingEngine, pipeline: String, listen: Boolean = false) {
         val address = fb.pages.single().loads.single()
         val sent = mutableListOf<JSONObject>()
         fb.opens.single().host.onConnect(object : PagePort {
@@ -321,7 +347,7 @@ class VitroFallbackReturnTest {
             override fun post(message: JSONObject) { sent += message }
         })
         val options = sent.single { it.optString("type") == "assist" }
-        assertFalse(options.getBoolean("start_listening"))
+        assertEquals(listen, options.getBoolean("start_listening"))
         assertEquals(pipeline, options.getString("pipeline_id"))
     }
 
@@ -1237,6 +1263,63 @@ class VitroFallbackReturnTest {
     }
 
     // ---- Home Assistant's own More Info dialog ----
+
+    @Test fun homeAssistantsPageWaitsForTheFallbacksSurfaceToHaveASize() {
+        // #2884: HA's frontend opens a deep link's dialog as it boots, and in a window it measures at 0×0 that's a
+        // full-window bottom sheet. The first hand-off creates the fallback's view in the same pass that loads the page.
+        val fb = RecordingEngine(surfaces = true, sized = false)
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        idle()
+        val fp = fb.fallbackPage()
+        assertEquals("not before Gecko's window has its size", emptyList<String>(), fp.loads.toList())
+
+        val holder = shadowOf((fp.view as ViewGroup).getChildAt(0) as SurfaceView).fakeSurfaceHolder
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, 1, 1080, 1920) }
+        idle()
+        assertEquals(listOf("$living?more-info-entity-id=person.alex"), fp.loads.toList())
+    }
+
+    @Test fun aPageHomeAssistantHadntShownIsNotLoadedOnceTheDashboardIsBack() {
+        // #2884 review: back to the native view before HA's page had its surface, a late surface would load it behind
+        // the dashboard, and the next page HA's frontend shows would start with it in its history.
+        val fb = RecordingEngine(surfaces = true, sized = false)
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        idle()
+        val fp = fb.fallbackPage()
+        page.goBack()
+        idle()
+        // A late surface right after the hand-back. HA's page never painted, so nothing fades and its view is hidden at once.
+        val holder = shadowOf((fp.view as ViewGroup).getChildAt(0) as SurfaceView).fakeSurfaceHolder
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, 1, 1080, 1920) }
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(emptyList<String>(), fp.loads.toList())
+    }
+
+    @Test fun aPageStillWaitingWhenTheCurtainGivesUpIsNotLoadedDuringTheFadeBack() {
+        // #2884 review: a surface slower than the curtain's cap shows HA's page unpainted (HandoffCurtain.CAP_MS). Going
+        // back then fades the native view in over it, still shown, and a late surface would load the page left behind.
+        val fb = RecordingEngine(surfaces = true, sized = false)
+        val page = readyPage(fb)
+        // Animations on, so the curtain fades (AnimatorScale).
+        android.provider.Settings.Global.putFloat(page.view.context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        vitroView(page).openMoreInfo("person.alex")
+        idle()
+        val fp = fb.fallbackPage()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.CAP_MS + 2 * HandoffCurtain.FADE_MS))
+        page.goBack()
+        idle()
+        assertTrue("HA's page is under the native view's fade back", fp.view.isShown)
+
+        val holder = shadowOf((fp.view as ViewGroup).getChildAt(0) as SurfaceView).fakeSurfaceHolder
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, 1, 1080, 1920) }
+        idle()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(emptyList<String>(), fp.loads.toList())
+    }
 
     @Test fun aDialogTheSheetDoesntDrawOpensInHomeAssistantsFrontendAndClosingItComesBack() {
         val fb = RecordingEngine()
@@ -2518,6 +2601,22 @@ class VitroFallbackReturnTest {
         assertFalse("nowhere else to go", page.canGoBack)
     }
 
+    @Test fun idleReturnFromANativeViewOpensTheFirstViewAndClearsBackHistory() {
+        val dashboard = "$base/wall-test"
+        val page = readyPage(RecordingEngine(), dashboard)
+        val first = host.locations.last()
+        assertEquals(living, first)
+        page.load(wall)
+        awaitMain("the second view") { host.locations.last() == wall }
+        assertTrue(FrontendUrls.shouldReturnOnIdle(host.locations.last(), dashboard, first))
+
+        page.loadHome("$dashboard?external_auth=1")
+        awaitMain("the starting view") { host.locations.last() == living }
+        assertEquals(0, vitroView(page).currentViewIndex)
+        assertFalse(FrontendUrls.shouldReturnOnIdle(host.locations.last(), dashboard, first))
+        assertFalse(page.canGoBack)
+    }
+
     /**
      * Home (the core's loadHome) is a new start: Back on the dashboard after it doesn't reopen the page Home left, nor
      * the one HA's router sent to its Home panel before it (#1006 review).
@@ -2712,7 +2811,8 @@ class VitroFallbackReturnTest {
     @Test fun aDashboardWhoseConfigFailsToReadIsVitrosAgainOnReload() {
         // A12: an error other than config_not_found is asked again; once the retries are spent HA's frontend shows its
         // error, but only for now: Reload dashboard (or the next connection) gives it back to Vitro.
-        server.configError = "error"
+        server.configError = "private_dashboard"
+        org.robolectric.shadows.ShadowLog.clear()
         val fb = RecordingEngine()
         val e = engine(fb).also { it.configRetryMs = longArrayOf(20, 20) }
         val page = page(e)
@@ -2720,6 +2820,9 @@ class VitroFallbackReturnTest {
         awaitMain("fallback") { fb.opens.isNotEmpty() && fb.fallbackPage().view.visibility == View.VISIBLE }
         val fp = fb.fallbackPage()
         assertEquals("the first ask and two retries", 3, server.commands("lovelace/config").size)
+        val warning = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
+            .single { "didn't give the dashboard config" in it.msg }
+        assertEquals("Home Assistant didn't give the dashboard config for …: other", warning.msg)
         // HA's frontend says where it is: no hand-back to a dashboard whose config just failed.
         fb.fallbackOpen().host.onLocationChange(living)
         idle()

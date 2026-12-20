@@ -15,7 +15,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
  * mode): the styles content.js puts in it are `huiStyles`.
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x, sidebar = null } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -43,7 +43,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
   const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
   const lovelace = shadowOf("hui-root", huiElement);
-  const main = shadowOf("ha-panel-lovelace", lovelace);
+  // [sidebar]: home-assistant-main's ha-sidebar, beside the panel.
+  const main = { shadowRoot: { querySelector: (sel) => (sel === "ha-panel-lovelace" ? lovelace : sel === "ha-sidebar" ? sidebar : null) } };
   main.dispatchEvent = (event) => events.push(event);
   const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", main) };
 
@@ -74,6 +75,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       key: (i) => Object.keys(items)[i] ?? null,
       getItem: (k) => { gets.push(k); return k in items ? items[k] : null; },
       setItem: (k, v) => { items[k] = String(v); },
+      removeItem: (k) => { delete items[k]; },
     },
     CustomEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
     browser: { runtime: { connectNative: () => ({
@@ -372,7 +374,7 @@ test("the copy starts when the app's config asks for it, from the reply or a lat
   p.send({ type: "reply", id: ask.id, config: { pageStorage: true } });
   await new Promise((r) => setImmediate(r)); // the reply's promise settles
   p.advance(5_000);
-  assert.deepEqual(p.storage(), [{ a: "1", dockedSidebar: '"always_hidden"' }]);
+  assert.deepEqual(p.storage(), [{ a: "1", dockedSidebar: '"always_hidden"', glassworksDockedSidebar: "none", glassworksDockMigrated: "1" }]);
   p.send(VITRO_CONFIG); // a second config doesn't start a second watch
   p.items.a = "2";
   p.advance(5_000);
@@ -383,8 +385,10 @@ test("Home Assistant's localStorage is sent without credentials, and again only 
   const p = page({ hass: { themes: {} }, storage: { thc_snooze: '{"h_1":99}', hassTokens: '{"access_token":"x"}', selectedTheme: '"dark"' } });
   p.send(VITRO_CONFIG);
   p.advance(5_000);
-  // The helper's own dockedSidebar is there too: HA's page holds it, so an island sees it as well.
-  assert.deepEqual(p.storage(), [{ dockedSidebar: '"always_hidden"', selectedTheme: '"dark"', thc_snooze: '{"h_1":99}' }]);
+  // The helper's own dockedSidebar is there too: HA's page holds it, so an island sees it as well. So is what HA held
+  // before the kiosk hid it (here nothing), which Vitro reads to bring the sidebar back with Hide sidebar off (#2890),
+  // and the one-time flag for sidebars hidden before that marker.
+  assert.deepEqual(p.storage(), [{ dockedSidebar: '"always_hidden"', glassworksDockedSidebar: "none", glassworksDockMigrated: "1", selectedTheme: '"dark"', thc_snooze: '{"h_1":99}' }]);
   p.advance(5_000);
   assert.equal(p.storage().length, 1, "nothing new: nothing sent");
   p.items.thc_snooze = '{"h_1":99,"h_2":120}';
@@ -520,6 +524,50 @@ test("HA's live recorder read requires a top-level matching origin and returns f
 });
 
 const assistSearch = "?conversation=1&glassworks_assist=1";
+
+test("Assist replays HA's original request after three seconds without options", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const detail = { dialogTag: dialog, dialogParams: { pipeline_id: "last_used", start_listening: false } };
+  const shown = p.fire("show-dialog", detail);
+  p.advance(2999);
+  assert.equal(shown.length, 0);
+  p.advance(1);
+  assert.deepEqual(shown, [detail]);
+  p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+  assert.equal(shown.length, 1);
+  assert.deepEqual(detail.dialogParams, { pipeline_id: "last_used", start_listening: false });
+  p.fire("dialog-closed", { dialog });
+  assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 1);
+});
+
+test("a second early Assist event reaches its own target and only the first gets native options", () => {
+  const p = page({ search: assistSearch });
+  const dialogTag = "ha-voice-command-dialog";
+  const first = p.fire("show-dialog", { dialogTag, dialogParams: {} });
+  const second = p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: true } });
+  assert.equal(first.length, 0);
+  assert.equal(second.length, 0);
+  p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+  p.advance(3000);
+  assert.deepEqual(first, [{ dialogTag, dialogParams: { pipeline_id: "office", start_listening: true } }]);
+  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: false } }]);
+});
+
+test("an Assist timeout silences all later replays but leaves new requests alone", () => {
+  const p = page({ search: assistSearch });
+  const dialogTag = "ha-voice-command-dialog";
+  const request = (pipeline_id) => p.fire("show-dialog", { dialogTag, dialogParams: { pipeline_id, start_listening: true } });
+  const first = p.fire("show-dialog", { dialogTag, dialogParams: {} });
+  p.advance(2999);
+  const second = request("kitchen");
+  const third = request("office");
+  p.advance(1);
+  assert.deepEqual(first, [{ dialogTag, dialogParams: {} }]);
+  assert.deepEqual(second, [{ dialogTag, dialogParams: { pipeline_id: "kitchen", start_listening: false } }]);
+  assert.deepEqual(third, [{ dialogTag, dialogParams: { pipeline_id: "office", start_listening: false } }]);
+  assert.deepEqual(request("new"), [{ dialogTag, dialogParams: { pipeline_id: "new", start_listening: true } }]);
+});
 
 test("an early Assist waits for native options and immediately reports a fast dismissal", () => {
   const p = page({ search: assistSearch });
@@ -751,6 +799,106 @@ test("opening a non-kiosk page keeps the browser's own sidebar preference", asyn
   }
 });
 
+// #2890: turning Hide sidebar off brings back the dock the kiosk hid, and only that one.
+const docks = (p) => p.events.filter((e) => e.type === "hass-dock-sidebar").map((e) => e.detail.dock);
+
+test("turning Hide sidebar off brings back the dock the kiosk hid", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.equal(p.items.glassworksDockedSidebar, '"auto"', "what HA held before");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"auto"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "auto"]);
+});
+
+test("with no dock stored before, turning it off goes back to HA's default", () => {
+  const p = page({ hui: true, hass: {}, storage: {} });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, "none");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, undefined, "no key, as before");
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "docked"]);
+});
+
+test("a user's own Always hide the sidebar stays theirs", () => {
+  // Past the one-time pass below: an always_hidden the kiosk didn't mark is the user's.
+  const p = page({ hui: true, hass: { dockedSidebar: "always_hidden" }, storage: { dockedSidebar: '"always_hidden"', glassworksDockMigrated: "1" } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, undefined, "the kiosk didn't hide it: nothing of its own to undo");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.deepEqual(docks(p), ["always_hidden"]);
+});
+
+test("a dock changed since the kiosk hid it stays as it is", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  p.items.dockedSidebar = '"docked"'; // the user, or HA, since
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"docked"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined, "the marker goes either way");
+  assert.deepEqual(docks(p), ["always_hidden"]);
+});
+
+test("on, off and on again hides it again, and off again brings it back", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "auto" }, storage: { dockedSidebar: '"auto"' } });
+  for (const hide of [true, false, true, false]) p.send({ type: "config", config: { hideSidebar: hide } });
+  assert.equal(p.items.dockedSidebar, '"auto"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "auto", "always_hidden", "auto"]);
+});
+
+test("a page opened after Hide sidebar was turned off brings the dock back from the app's reply", async () => {
+  const p = page({ hui: true, hass: {}, storage: { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"docked"' } });
+  const ask = p.posted.find((m) => m.type === "config");
+  p.send({ type: "reply", id: ask.id, config: { hideSidebar: false } });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(p.items.dockedSidebar, '"docked"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["docked"]);
+});
+
+test("a sidebar the kiosk hid before this update comes back too", () => {
+  // The kiosk used to rewrite always_hidden on every load while Hide sidebar was on, without a marker. The first run of
+  // this code finding it unmarked with the setting on takes it as the kiosk's, once.
+  const p = page({ hui: true, hass: { dockedSidebar: "always_hidden" }, storage: { dockedSidebar: '"always_hidden"' } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, "none", "HA's default before the old kiosk hid it: nothing older is known");
+  assert.equal(p.items.glassworksDockMigrated, "1");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, undefined);
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.deepEqual(docks(p), ["always_hidden", "docked"]);
+});
+
+test("a first run with Hide sidebar off leaves an unmarked always_hidden alone, for good", () => {
+  // Whose it is can't be told, and HA's menu button still opens the sidebar.
+  const p = page({ hui: true, hass: { dockedSidebar: "always_hidden" }, storage: { dockedSidebar: '"always_hidden"' } });
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.equal(p.items.glassworksDockedSidebar, undefined);
+  assert.equal(p.items.glassworksDockMigrated, "1", "the one-time pass is spent");
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.glassworksDockedSidebar, undefined, "turning it on later doesn't claim it");
+  p.send({ type: "config", config: { hideSidebar: false } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.deepEqual(docks(p), ["always_hidden"]);
+});
+
+test("a page opened with ?kiosk=0 or ?edit=1 brings back the dock the kiosk hid", () => {
+  for (const search of ["?kiosk=0", "?edit=1"]) {
+    const storage = { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"auto"', glassworksDockMigrated: "1" };
+    const p = page({ search, hui: true, hass: { dockedSidebar: "always_hidden" }, storage });
+    p.send({ type: "config", config: { hideSidebar: true } });
+    assert.equal(p.items.dockedSidebar, '"auto"', search);
+    assert.equal(p.items.glassworksDockedSidebar, undefined, search);
+    assert.deepEqual(docks(p), ["auto"], search);
+  }
+});
+
 test("sidebar notifications open HA's drawer once, and the dock command only accepts native modes", () => {
   const p = page({ hui: true, hass: {} });
   p.send({ type: "config", config: { hideSidebar: false } });
@@ -774,4 +922,41 @@ test("the wide sidebar handoff stays on HA when the drawer is already docked", (
     for (let i = 0; i < 105; i++) p.advance(50);
     assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 0);
   }
+});
+
+test("a native sidebar hold sends ha-sidebar's menu its own hold once, then waits for HA's editor to close", () => {
+  for (const clone of [(x) => x, null]) {
+    const actions = [];
+    const menu = { dispatchEvent: (event) => actions.push([event.type, event.detail.action]) };
+    const sidebar = { shadowRoot: { querySelector: (sel) => (sel === ".menu" ? menu : null) } };
+    const p = page({ hui: true, sidebar, clone });
+    p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+    p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+    assert.deepEqual(actions, [["action", "hold"]]);
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    p.emit("show-dialog", { dialogTag: "dialog-edit-sidebar" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 0);
+    p.emit("dialog-closed", { dialog: "dialog-edit-sidebar" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("the sidebar hold waits for ha-sidebar to render, and a frame never sends it", () => {
+  const actions = [];
+  const menu = { dispatchEvent: (event) => actions.push(event.detail.action) };
+  let rendered = null;
+  const sidebar = { shadowRoot: { querySelector: (sel) => (sel === ".menu" ? rendered : null) } };
+  const p = page({ hui: true, sidebar });
+  p.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+  p.advance(200);
+  assert.deepEqual(actions, []);
+  rendered = menu;
+  p.advance(50);
+  assert.deepEqual(actions, ["hold"]);
+  const frame = page({ hui: true, frame: true, sidebar: { shadowRoot: { querySelector: () => menu } } });
+  frame.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
+  frame.advance(500);
+  assert.deepEqual(actions, ["hold"]);
 });

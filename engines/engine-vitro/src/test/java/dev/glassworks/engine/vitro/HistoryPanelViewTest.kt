@@ -159,6 +159,20 @@ class HistoryPanelViewTest {
 
     private fun charts(v: View) = all(v).filterIsInstance<ChartView>().toList()
 
+    @Test
+    fun changeSourcesUsesThePlainButtonLabelColor() {
+        // ha-panel-history.ts:429 and wa.globals.ts:12 (20261125.1): plain brand text uses on-primary-normal.
+        fun labelColor(): Int = all(panel("/history", wide = true)).filterIsInstance<TextView>()
+            .single { it.text.toString() == HaText.ui("ui.panel.history.change_sources") }.currentTextColor
+
+        panelTheme = testTheme(dark = false)
+        assertEquals(0xFF009AC7.toInt(), labelColor())
+        panelTheme = testTheme(dark = true)
+        assertEquals(0xFF37C8FD.toInt(), labelColor())
+        panelTheme = panelTheme.copy(vars = panelTheme.vars + ("ha-color-on-primary-normal" to "#123456"))
+        assertEquals(0xFF123456.toInt(), labelColor())
+    }
+
     private fun doorStream(vararg steps: Pair<String, Long>) = JSONObject().put(
         "states",
         JSONObject().put(door, org.json.JSONArray(steps.map { (s, at) -> JSONObject().put("s", s).put("lu", at / 1000.0) })),
@@ -186,6 +200,54 @@ class HistoryPanelViewTest {
         // `_subscribed.catch`: an empty history; the statistics failed too: HA's "nothing found" state.
         assertTrue(texts(view).toString(), HaText.ui("ui.panel.history.no_results_title") in texts(view))
         assertTrue(charts(view).isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-hdpi")
+    fun emptyStateSnapsTheHeadingAndButtonFromTheExactColumnTop() {
+        val view = panel()
+        subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
+        answerStats()
+        fun label(key: String) = all(view).filterIsInstance<TextView>().single {
+            it.text.toString() == HaText.ui("ui.panel.history.$key")
+        }
+        val heading = label("no_results_title")
+        val description = label("no_results")
+        val button = label("change_sources")
+        val col = heading.parent as View
+        val area = col.parent as View
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        val dp = 1.5f
+        for (height in listOf(1920, 1921, 1920)) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1080, height)
+            // 64 px of padding, 64 px icon, three 16 px gaps, 24 px heading, description and 40 px button.
+            val exact = (240f + description.lineCount * 22.4f) * dp
+            val top = (area.height - exact) / 2f
+            val titleY = snap.au(top + 112f * dp, dp) + snap.baselineInLine(heading.paint, 24 * 60, dp)
+            val buttonY = snap.centeredBaseline(snap.au(top + exact - 72f * dp, dp), 40 * 60, 1008, button.paint, dp)
+            assertEquals("heading at $height", snap.snap(titleY, dp), col.top + heading.top + heading.baseline)
+            assertEquals("button at $height", buttonY, col.top + button.top + button.baseline)
+        }
+    }
+
+    /**
+     * #3125 review: on a screen too short for the empty state (here at twice the text size), the column keeps
+     * FrameLayout's place inside the results, its heading in view, rather than a centered top above them.
+     */
+    @Test
+    @Config(qualifiers = "w720dp-h300dp-hdpi")
+    fun aShortScreenKeepsTheEmptyStateInsideTheResults() {
+        panelTheme = testTheme().copy(fontScale = 2f)
+        val view = panel()
+        subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
+        answerStats()
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(450, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1080, 450)
+        val heading = all(view).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.panel.history.no_results_title") }
+        val col = heading.parent as View
+        val area = col.parent as View
+        assertTrue("the column (${col.top}..${col.bottom}) inside its ${area.height} px", col.top >= 0 && col.bottom <= area.height)
     }
 
     @Test
@@ -705,7 +767,7 @@ class HistoryPanelViewTest {
     ): android.graphics.Bitmap {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val theme = testTheme(false).copy(fontScale = scale, vars = vars)
-        val box = dev.glassworks.engine.vitro.panels.SourceCheckbox(testContext(activity, theme = theme), checked, mixed)
+        val box = dev.glassworks.engine.vitro.ui.HaCheckbox(testContext(activity, theme = theme), checked, mixed)
         val spec = View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY)
         box.measure(spec, spec)
         box.layout(0, 0, 20, 20)
@@ -903,7 +965,11 @@ class HistoryPanelViewTest {
 
     @Test
     fun mixedTypeAnnouncesPartialSelectionAndUsesTheTheme() {
-        panelTheme = panelTheme.copy(primaryColor = android.graphics.Color.MAGENTA)
+        // HA's page has `--ha-color-fill-primary-loud-resting` with every theme: the checked box's fill follows it.
+        panelTheme = panelTheme.copy(
+            primaryColor = android.graphics.Color.MAGENTA,
+            vars = panelTheme.vars + ("ha-color-fill-primary-loud-resting" to "#ff00ff"),
+        )
         pickerAsked = arrayListOf()
         (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
             .put("attributes", JSONObject().put("device_class", "window")))
@@ -1274,6 +1340,26 @@ class HistoryPanelViewTest {
     private fun shownItems(view: HistoryPanelView) = view.shownPicker!!.shownRows.mapNotNull { item(it)?.primary }
 
     @Test
+    fun parityFreezesOnlyThePickerCaretAndKeepsTheSearchFocused() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val search = all(view.shownPicker!!.searchField).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(search.requestFocus())
+        search.setText("office")
+        search.setSelection(3)
+        assertTrue(search.isCursorVisible)
+        // The picker overlays the panel as a sibling in the page.
+        dev.glassworks.engine.vitro.device.VitroDump.holdStill(view.parent as ViewGroup)
+        assertFalse(search.isCursorVisible)
+        assertTrue(search.isFocused)
+        assertEquals("office", search.text.toString())
+        assertEquals(3, search.selectionStart)
+    }
+
+    @Test
     fun wideAddTargetOpensThePickerAndAnEntityPickedIsAddedNatively() {
         putDoor()
         pickerAsked = ArrayList()
@@ -1526,6 +1612,34 @@ class HistoryPanelViewTest {
         idle()
         assertEquals(null, view.shownPicker)
         assertEquals(null, picker.parent)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun missingSourcesStackTheirTwoLinesAtGeckoBaselines() {
+        val ids = listOf("sensor.missing_meter", "sensor.missing_lamp", "sensor.missing_door")
+        val view = panel("/history?entity_id=${ids.joinToString("%2C")}&$range", wide = true)
+        store.markSnapshot(emptySet())
+        idle()
+        layout(view)
+        val labels = all(pane(view)).filterIsInstance<TextView>().toList()
+        val names = ids.map { id -> labels.single { it.text.toString() == id } }
+        val warnings = labels.filter { it.text.toString() == HaText.ui("ui.components.target-picker.entity_not_found") }
+        val rows = names.map { it.parent.parent as ViewGroup }
+        val group = rows.first().parent as ViewGroup
+        fun baseline(label: TextView): Int {
+            val rect = android.graphics.Rect()
+            group.offsetDescendantRectToMyCoords(label, rect)
+            return rect.top + label.baseline - rows.first().top
+        }
+        // wide/history-panel-no-results: GeckoView puts the baselines 42 and 72 px down the first
+        // row. The next row starts 65.6 CSS px (98.4 device px) later, before snapping.
+        assertEquals(listOf(98, 99, 98), rows.map { it.height })
+        assertEquals(listOf(42, 140, 239), names.map(::baseline))
+        assertEquals(listOf(72, 170, 269), warnings.map(::baseline))
+        fun childTops(index: Int) = rows.map { it.top - rows.first().top + it.getChildAt(index).top }
+        assertEquals("entity icons", listOf(31, 130, 228), childTops(0))
+        assertEquals("remove buttons", listOf(25, 124, 222), childTops(2))
     }
 
     @Test

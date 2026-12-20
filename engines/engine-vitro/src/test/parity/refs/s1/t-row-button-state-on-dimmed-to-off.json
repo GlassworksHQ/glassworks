@@ -2,8 +2,9 @@
  "case": "t-row-button-state-on-dimmed-to-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d8876ad1cd6c06c4eb748186b61d6f71a5579966710a31e6181145b16d2ba5f2",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "c6c3476c41bc37ed6b1aaf5f8eee2080d37443d1df9d657d8049751d05343a04",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -178,5 +179,24 @@
  "controls": {
   "total": 1,
   "enabled": 1
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

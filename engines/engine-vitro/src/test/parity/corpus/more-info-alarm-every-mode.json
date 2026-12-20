@@ -1,0 +1,36 @@
+{
+ "title": "More Info of a disarmed alarm with every arming mode HA's dialog branches on (#1908's feature gate): Home, Away, Night, Vacation and Custom bypass (supported_features 55; 8, Trigger, draws no mode), with Disarmed filled, in HA's vertical modes select under the state header",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "alarm_control_panel.house"
+ },
+ "more_info": "alarm_control_panel.house",
+ "text_rows": true,
+ "expect": {
+  "alarm_control_panel.house": "disarmed"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "alarm_control_panel.house": {
+    "state": "disarmed",
+    "last_changed": -2700,
+    "attributes": {
+     "supported_features": 55,
+     "code_format": "number",
+     "code_arm_required": true,
+     "friendly_name": "House alarm"
+    }
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
+}

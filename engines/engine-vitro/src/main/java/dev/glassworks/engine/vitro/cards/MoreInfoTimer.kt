@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -75,6 +74,8 @@ internal class MoreInfoTimerView(
 ) : LinearLayout(ctx.context) {
     private val header = MoreInfoStateHeader(ctx)
     private val field = TimerDurationField(ctx)
+    private val fieldRow: LinearLayout
+    private val below: View
     private val actions = TimerFlowRow(ctx, gapCss = 8f, rowGapCss = 8f, maxWidthCss = Float.MAX_VALUE)
     private val presets = TimerFlowRow(ctx, gapCss = 16f, rowGapCss = 16f, maxWidthCss = 384f)
     private var state: EntityState? = null
@@ -94,7 +95,7 @@ internal class MoreInfoTimerView(
         MoreInfoFlex.addGap(this)
         // ha-duration-input, centred as a 190.3 px box: the 188 px field and the 2.3 px GeckoView's number inputs leave
         // past it (the device run: the field 8 device px further right than a 201 px box, which Chromium's 13 px make).
-        val fieldRow = LinearLayout(ctx.context).apply {
+        fieldRow = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(field, LayoutParams(ctx.px(188f), ctx.px(56f)))
@@ -104,7 +105,7 @@ internal class MoreInfoTimerView(
         addView(fieldRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(24f) })
         addView(actions, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(presets, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        MoreInfoFlex.addGap(this)
+        below = MoreInfoFlex.addGap(this)
         field.onChange = { d -> duration = d }
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
             ctx.main.post {
@@ -113,6 +114,22 @@ internal class MoreInfoTimerView(
                 refresh()
             }
         }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // LinearLayout gives the lower gap the odd pixel. HA centers the whole controls block
+        // below the fractional header, then snaps the field and its underline independently.
+        val headerEnd = header.naturalHeightPx
+        val controls = below.top - fieldRow.top
+        val top = headerEnd + ((height - headerEnd - controls) / 2f).coerceAtLeast(0f)
+        val shift = (top.roundToInt() - fieldRow.top).coerceIn(header.bottom - fieldRow.top, below.height)
+        if (shift != 0) {
+            fieldRow.offsetTopAndBottom(shift)
+            actions.offsetTopAndBottom(shift)
+            if (presets.visibility == VISIBLE) presets.offsetTopAndBottom(shift)
+        }
+        field.topRemainder = top - fieldRow.top
     }
 
     fun update(s: EntityState?) {
@@ -273,7 +290,7 @@ internal class MoreInfoTimerView(
             android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
         if (still) return
-        val error = ThemeResolver.parseColor(ctx.theme.vars["error-color"]) ?: 0xFFDB4437.toInt()
+        val error = ctx.theme.color("error-color")
         val base = ctx.theme.primaryTextColor
         finishedPulse = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 500L
@@ -435,6 +452,8 @@ internal class TimerFlowRow(private val ctx: VitroCardContext, gapCss: Float, ro
 @SuppressLint("ViewConstructor")
 internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     var onChange: ((JSONObject) -> Unit)? = null
+    var topRemainder = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
     private val fill = GradientDrawable().apply {
         val r = 4f * ctx.dp
         cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
@@ -474,10 +493,9 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
         }
     }
 
-    private fun v(name: String) = ThemeResolver.parseColor(ctx.theme.vars[name])
-    private fun formBackground() = v("ha-color-form-background") ?: if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()
-    private fun lineColor() = v("ha-color-border-neutral-loud") ?: if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF5E5E5E.toInt()
-    private fun separatorColor() = v("ha-color-text-secondary") ?: if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
+    private fun formBackground() = ctx.theme.color("ha-color-form-background")
+    private val lineColor = ctx.theme.color("ha-color-border-neutral-loud")
+    private fun separatorColor() = ctx.theme.color("ha-color-text-secondary")
 
     /** The floating label's color, as HA's page draws it (155 dark, 94 light). */
     private fun labelColor() = if (ctx.theme.dark) 0xFF9B9B9B.toInt() else 0xFF5E5E5E.toInt()
@@ -603,10 +621,22 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        val focused = inputs.any { it.isFocused }
-        line.color = if (focused) ctx.theme.primaryColor else lineColor()
-        val lh = ctx.px(if (focused) 2f else 1f).coerceAtLeast(1)
-        canvas.drawRect(0f, (height - lh).toFloat(), width.toFloat(), height.toFloat(), line)
+        // ha-base-time-input's separators have a CSS border. Each ha-input instead paints
+        // its own ::after box, whose 1 CSS px height can cover two rows on a 1.5x sheet.
+        val bottom = height.toFloat()
+        val borderTop = bottom - CardSurface.borderPx(1f, ctx.dp)
+        for (i in inputs.indices) {
+            val left = ctx.px(64f * i).toFloat()
+            val right = ctx.px(64f * i + 60f).toFloat()
+            val focused = inputs[i].isFocused
+            line.color = if (focused) ctx.theme.primaryColor else lineColor
+            val top = Math.round(bottom + topRemainder - (if (focused) 2f else 1f) * ctx.dp)
+            canvas.drawRect(left, top.toFloat(), right, bottom, line)
+            if (i < inputs.lastIndex) {
+                line.color = lineColor
+                canvas.drawRect(right, borderTop, ctx.px(64f * (i + 1)).toFloat(), bottom, line)
+            }
+        }
     }
 
     internal fun values(): List<String> = inputs.map { it.text.toString() }

@@ -515,6 +515,10 @@ class KioskPrefs(
             if (v) sp.edit().putBoolean("screen_off_by_request", true).apply() else sp.edit().remove("screen_off_by_request").apply()
         }
 
+    var returnToDashboardOnIdle: Boolean
+        get() = sp.getBoolean("return_to_dashboard_on_idle", true)
+        set(v) = sp.edit().putBoolean("return_to_dashboard_on_idle", v).apply()
+
     override var wakeOnApproach: Boolean
         get() = sp.getBoolean("wake_on_approach", true)
         set(v) = sp.edit().putBoolean("wake_on_approach", v).apply()

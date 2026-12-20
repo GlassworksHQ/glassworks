@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.HeaderAction
@@ -43,28 +44,33 @@ internal class HeaderHandoff(val url: String, private val action: HeaderAction) 
 }
 
 /** A dashboard view, optionally with a dialog or header action, that HA's frontend will draw. */
-internal data class FrontendVisit(val view: ViewConfig?, val reason: String, val action: HeaderAction? = null, val dialog: String? = null) {
+internal data class FrontendVisit(
+    val view: ViewConfig?,
+    val decision: WebFallback.Decision,
+    val action: HeaderAction? = null,
+    val dialog: String? = null,
+) {
     fun target(url: String) = if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
 
 /** The sidebar and toolbar read the same live get_panels answer, including after panels_updated. */
 internal fun VitroView.bindSidebar(
-    client: () -> HaDashboardClient?, displayed: () -> String?, root: () -> String?, notifications: () -> Unit,
+    client: () -> HaDashboardClient?, displayed: () -> String?, root: () -> String?, frontendAction: (HeaderAction) -> Unit,
 ) {
     drawnDashboard = displayed
     dashboardRoot = { "/" + (root() ?: "lovelace") }
     sidebar.panels = { client()?.panels()?.sidebar.orEmpty() }
-    sidebar.notifications = notifications
+    sidebar.frontendAction = frontendAction
     panelTitle = { client()?.panels()?.panelTitle(displayed()) }
     header.yamlDashboard = { client()?.panels()?.yamlDashboard(displayed()) == true }
 }
 
 internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -> Unit) {
-    onWebView = { view, reason -> open(FrontendVisit(view, reason)) }
+    onWebView = { view, decision -> open(FrontendVisit(view, decision)) }
     onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->
         val query = "more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
             (moreInfoView?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
-        open(FrontendVisit(view, reason, dialog = query))
+        open(FrontendVisit(view, WebFallback.Decision(reason), dialog = query))
     }
     header.invokeAction = action@{ item ->
         val config = dashboard ?: return@action
@@ -75,7 +81,7 @@ internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -
             HeaderAction.REFRESH -> refresh()
             // hui-root's _showVoiceCommandDialog uses the last pipeline without starting the mic.
             HeaderAction.ASSIST -> openAssist()
-            else -> open(FrontendVisit(view, item.label, action = item))
+            else -> open(FrontendVisit(view, WebFallback.Decision(item.label), action = item))
         }
     }
 }

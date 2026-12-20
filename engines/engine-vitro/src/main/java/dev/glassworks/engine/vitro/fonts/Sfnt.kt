@@ -128,7 +128,21 @@ object Sfnt {
     class Metrics(
         val unitsPerEm: Int, val hheaAscent: Int, val hheaDescent: Int,
         val typoAscent: Int, val typoDescent: Int, val typoLineGap: Int, val useTypo: Boolean,
+        val axes: Axes = Axes(),
     )
+
+    data class Axes(val weight: Boolean = false, val opticalSize: Boolean = false)
+
+    /** Read the two axes the browser sets automatically, alongside the existing line metrics. */
+    private fun axes(b: ByteBuffer, start: Int?): Axes {
+        if (start == null) return Axes()
+        val offset = b.getShort(start + 4).toInt() and 0xffff
+        val count = b.getShort(start + 8).toInt() and 0xffff
+        val stride = b.getShort(start + 10).toInt() and 0xffff
+        if (offset < 16 || stride < 20 || start.toLong() + offset + count.toLong() * stride > b.limit()) return Axes()
+        fun has(tag: Int) = (0 until count).any { b.getInt(start + offset + it * stride) == tag }
+        return Axes(has(0x77676874), has(0x6f70737a)) // wght, opsz
+    }
 
     /** [sfnt]'s [Metrics] (a single face: not a collection), or null when it has no `head` or `hhea` it can read. */
     fun metrics(sfnt: ByteArray): Metrics? = runCatching {
@@ -152,10 +166,12 @@ object Sfnt {
         val ascent = b.getShort(hhea + 4).toInt()
         val descent = b.getShort(hhea + 6).toInt()
         val os2 = table(TAG_OS2, 78)
-        if (os2 == null) Metrics(units, ascent, descent, ascent, descent, b.getShort(hhea + 8).toInt(), false)
+        val axes = axes(b, table(0x66766172, 16)) // fvar
+        if (os2 == null) Metrics(units, ascent, descent, ascent, descent, b.getShort(hhea + 8).toInt(), false, axes)
         else Metrics(
             units, ascent, descent, b.getShort(os2 + 68).toInt(), b.getShort(os2 + 70).toInt(), b.getShort(os2 + 72).toInt(),
             (b.getShort(os2 + 62).toInt() and 0x80) != 0,
+            axes,
         )
     }.getOrNull()
 

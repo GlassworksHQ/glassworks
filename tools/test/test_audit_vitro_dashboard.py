@@ -22,6 +22,22 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_host_classes_end_at_the_card(self):
+        for selector in (":host(.hero)", ":host(.hero.warn) ha-card", ":host(.hero)>ha-card", ":host(.hero) > ha-card"):
+            with self.subTest(selector=selector):
+                card = {"type": "custom:button-card", "card_mod": {"class": "hero warn", "style": selector + " { opacity: .5 }"}}
+                self.assertIsNone(auditor.card_mod_reason(card, card["type"]))
+                card["card_mod"]["style"] = selector + " .label { opacity: .5 }"
+                self.assertIsNotNone(auditor.card_mod_reason(card, card["type"]))
+
+    def test_iframe_errors_do_not_open_an_island(self):
+        for options, expected in [({}, "-> NATIVE"), ({"url": None}, "-> NATIVE"),
+                                  ({"url": ""}, "[HA FRONTEND]"), ({"url": "/history"}, "[HA FRONTEND]"),
+                                  ({"url": "https://example.com/"}, "[GECKOVIEW]")]:
+            with self.subTest(options=options):
+                _, out, _ = run_audit({"views": [{"cards": [{"type": "iframe", **options}]}]})
+                self.assertIn(expected, out)
+
     def test_plain_native_view_passes(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
         self.assertEqual(rc, 0)
@@ -140,6 +156,20 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 2)
                 self.assertEqual(out, "")
                 self.assertIn(auditor.AUTO_GENERATED_DASHBOARD_ERROR, err)
+
+    def test_auto_entities_inner_lists_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]
+        for case in cases:
+            card = case["card"]
+            if card.get("type") != "custom:auto-entities" or card.get("card_param", "entities") not in card.get("card", {}):
+                continue
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
+                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"

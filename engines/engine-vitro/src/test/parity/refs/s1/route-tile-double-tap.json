@@ -2,8 +2,9 @@
  "case": "route-tile-double-tap",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f3db1fa288884d224cbf6f7c44a307f5bf6b185bd05096d79db393ce5ca9e612",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "fb413b2576d2dd4ade2c7f4f1d67e66e6203d67327159400f96f8b4ccb8cf61e",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -193,5 +194,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

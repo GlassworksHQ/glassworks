@@ -2,8 +2,10 @@
  "case": "s-mushroom-cover-secondary_info-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b7d2327ec2ccc58a7eaaed689f38f3fb010ffd16ea94c10de1e01726730c1d23",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "3589072119b8e464fc449134e71765c3a443804af9d3ccb3d45a3c7ab0766716",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -130,9 +132,29 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

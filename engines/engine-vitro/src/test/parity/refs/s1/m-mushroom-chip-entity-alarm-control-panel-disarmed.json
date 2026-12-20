@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-entity-alarm-control-panel-disarmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9d83b02e78ef43a864f906b30c01d5032ca4f270f7e2d900519ceac0d4b6de07",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "720aedc798b3329b3fe07ee824431fb0c2c3ff91331fb295b0fd11b4ee24585b",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Disarmed",
    "x": 33.39,
    "y": 11.59,
-   "w": 46.45,
+   "w": 46.44,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -125,5 +126,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "route-tile-feature",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1263d9311189b27b564676626850b4633aeaca5061639d27bda54220b897d0ee",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "135912995ce3ebf9985a6c19515f02864ceb5bfd590d94f63aa2fca4e7611860",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Desk Lamp",
    "x": 56,
    "y": 17.61,
-   "w": 70.91,
+   "w": 70.8,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "On",
    "x": 56,
    "y": 37,
-   "w": 15.81,
+   "w": 15.67,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Effect",
    "x": 52,
    "y": 79.5,
-   "w": 36.5,
+   "w": 36.45,
    "h": 15,
    "size": 13.33,
    "weight": 400,
@@ -160,5 +161,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,9 @@
  "case": "s-chip-template-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e9d81072743cad7e225bb8a77b7053d7184744c2ef48625f740cd0e5a43456af",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "353eeccc7166dd6b640b2328c87f43daee09b055dbdf296a9ce97e11dedcebee",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Reading",
    "x": 33.39,
    "y": 11.59,
-   "w": 39.69,
+   "w": 39.67,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -142,5 +143,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

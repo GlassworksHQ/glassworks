@@ -79,6 +79,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The media control card shows Stop for a paused player that can't play. */
     MEDIA_CARD_PAUSED_STOP(2026, 12),
 
+    /** A narrow media control card gives Pause and Stop the play button's 50 px (2026.11's selector missed both). */
+    MEDIA_CARD_NARROW_PAUSE_STOP(2026, 12),
+
     /** A media player's More Info has a row of secondary controls with Stop. */
     MEDIA_MORE_INFO_STOP(2026, 12),
 
@@ -94,9 +97,19 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A gauge's single level starts at `min`; before, at 0. */
     GAUGE_LEVEL_FROM_MIN(2026, 12),
 
-    /** The weather card's high and low count a 0°. */
-    WEATHER_EXTREMA(2026, 12),
-
     /** `update/release_notes` takes the user's `language` (an older HA refuses the key). */
     RELEASE_NOTES_LANGUAGE(2026, 12),
+
+    /**
+     * A camera's badge says whether its stream is live (Live, Connecting, Unavailable, Disconnected) instead of naming
+     * the protocol and the one it upgrades to, and the stream info dialog says why an unavailable or disconnected camera
+     * doesn't stream.
+     */
+    CAMERA_STREAM_STATE(2026, 12),
+
+    /** An unavailable camera's picture is HA's camera placeholder, and no picture is asked for until it's back. */
+    CAMERA_PLACEHOLDER(2026, 12),
+
+    /** A camera's More Info in the bottom sheet fills the sheet with its player, the picture fitted inside. */
+    CAMERA_MORE_INFO_FILL(2026, 12),
 }

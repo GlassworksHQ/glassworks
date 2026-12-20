@@ -2,8 +2,9 @@
  "case": "s-chip-weather-show_temperature-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9dc67fd3f736f70b3ad0bcb084d3e27aa930f6d69c3d75573542009e227595fb",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7a51b84f4094b73880dcc8e667d5545fa5f13851ee25765112b8e0129366df77",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "14.2 °C",
    "x": 33.39,
    "y": 11.59,
-   "w": 35.69,
+   "w": 35.67,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -150,5 +151,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

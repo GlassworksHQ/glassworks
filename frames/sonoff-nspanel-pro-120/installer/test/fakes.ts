@@ -70,11 +70,17 @@ const encText = (s: string) => enc.encode(s);
 /** The root side's files, made up, as the overlay checks them. */
 export const ROOT_FILES = {
   rc: encText('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\nservice glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot\n    oneshot\n    disabled\n'),
-  frameSh: encText('FRAME_ID=sonoff-nspanel-pro-120\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.nspanel_pro_120\n'),
+  frameSh: encText('FRAME_ID=sonoff-nspanel-pro-120\nPKG=dev.glassworks.nspanel_pro_120\n'),
   agentSh: encText('#!/system/bin/sh\necho agent\n'),
   radioSh: encText('# radio helper\n'),
   /** A made-up arm64 ELF standing in for glassworks_serial_bridge-aarch64 (the overlay checks the machine only). */
   serialBridge: elf(EM_AARCH64, encText('serial-bridge')),
+  modesSh: encText('glassworks_modes.sh'),
+  radioTool: elf(EM_AARCH64, encText('radio-tool')),
+  otbrAgent: elf(EM_AARCH64, encText('otbr-agent')),
+  otCtl: elf(EM_AARCH64, encText('ot-ctl')),
+  rcp: encText('rcp.gbl'),
+  router: encText('router.gbl'),
   loaderSh: encText('#!/system/bin/sh\necho loader\n'),
   agentLibSh: encText('# shared agent lib\n'),
   updateSh: encText('#!/system/bin/sh\necho update\n'),
@@ -136,6 +142,7 @@ export class SimPanel implements PanelShell {
     if (cat) return cat[1]! in this.files ? ok(this.files[cat[1]!]) : { code: 1, out: '' };
     const echo = /^echo (\S+) > (\/data\/local\/tmp\/\S+)$/.exec(cmd);
     if (echo) { this.files[echo[2]!] = `${echo[1]}\n`; return ok(); }
+    if (cmd === 'touch /data/local/tmp/glassworks-home-hold') { this.files[cmd.slice(6)] = ''; return ok(); }
     const rm = /^rm -f (\/data\/local\/tmp\/\S+)$/.exec(cmd);
     if (rm) { delete this.files[rm[1]!]; return ok(); }
     if (cmd === `dpm set-active-admin ${a.admin}`) { this.admin = true; return ok(); }

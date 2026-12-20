@@ -2,8 +2,9 @@
  "case": "mushroom-template-weather-icon",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "41ebd232a896dea054049f42b8cea5e13603c32b5be423771df6db16cb876bfb",
- "haVersion": "2026.11.0",
+ "pngSha256": "7de12089a9128f48e9b56a1199f2e24d0ae56bafd8f1caff68bc49ce75db8384",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -80,5 +81,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

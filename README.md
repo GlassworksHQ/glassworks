@@ -118,7 +118,7 @@ Panes are optional features that a panel can enable or turn off at any time:
 - **Assist:** Home Assistant voice assistant with an on-device wake word ([guide](docs/voice-and-timers.md)).
 - **Timers:** On-screen countdown orbs and completion chimes for Home Assistant voice timers ([guide](docs/voice-and-timers.md#voice-timers)).
 - **Music (Sendspin & AirPlay):** Native Music Assistant playback in sync with your other Sendspin speakers ([Sendspin guide](docs/sendspin.md)), plus AirPlay 1 audio and an opt-in What's playing audio halo ([AirPlay guide](docs/airplay.md)).
-- **Video (alpha):** Play video or audio links from Home Assistant (`play_media` ESPHome actions) or cast from a phone over FCast ([guide](docs/video.md)).
+- **Video:** Play video or audio links from Home Assistant (`play_media` ESPHome actions) or cast from a phone over FCast ([guide](docs/video.md)).
 - **Notifications:** Rich Home Assistant alerts over your dashboard with camera snapshots, action buttons, chimes, and full-screen or half-screen views ([guide](docs/notifications.md)).
 - **Radio:** Exposes the Aqara S1 Plus Zigbee/Thread radio as a Zigbee coordinator, Thread border router, or network repeater ([guide](frames/aqara-s1-plus/docs/radio-guide.md)).
 - **Wall base:** Direct local control of the Aqara S1 Plus mains relay base ([entities](docs/esphome.md#wall-base-entities)).

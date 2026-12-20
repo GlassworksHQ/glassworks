@@ -2,8 +2,10 @@
  "case": "s-mushroom-fan-icon-mdi-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "10ded32d0aa5d7e626fd75023caef343bc9db5648c861a5932993e2ba8d8d5e3",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "bb83f394b2f2ff550fdfa75bb51ae982e1bd0efdd24009032cc3c2584a4f309f",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -137,5 +139,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

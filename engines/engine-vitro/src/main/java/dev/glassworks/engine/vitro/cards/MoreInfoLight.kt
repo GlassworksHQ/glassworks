@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -46,10 +47,16 @@ internal object MoreInfoLightPresenter : MoreInfoPresenter {
  * tall within 200–320 px), the `ha-icon-button-group` (power, then the brightness, color and color temperature
  * toggles after a separator, and white after another), and the favorite colors (an entity with a registry entry: its
  * own, else HA's defaults for its color modes). Under them, the effect menu in the select container.
+ *
+ * In a right-to-left language (#3087) the button group's flex row starts at the right (power at the right end), the
+ * color picker's eyedropper sits at its `inset-inline-end`, the top left, and each row of favorites runs from the right.
+ * Android lays every view out left to right on a panel, so these read the page's direction ([pageRtl]).
  */
 internal class MoreInfoLightView(private val host: MoreInfoHost, private val entityId: String) : LinearLayout(host.ctx.context) {
     private val ctx: VitroCardContext = host.ctx
     private val header = MoreInfoStateHeader(ctx)
+    private val aboveControls: View
+    private val belowControls: View
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -83,13 +90,17 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
     private val picker = FrameLayout(ctx.context).apply {
         addView(wheel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(eyedropper, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or Gravity.END))
+        // `.native-color-picker`: `top: 0; inset-inline-end: 0` of the picker's `.color-container`.
+        val end = if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT
+        addView(eyedropper, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or end))
     }
     private var temp: ColorTempSliderView? = null
     private var tempRange: Pair<Int, Int>? = null
     private val bar = LinearLayout(ctx.context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        // [build] orders it from the page's start; Android's row stays left to right.
+        layoutDirection = LAYOUT_DIRECTION_LTR
         background = GradientDrawable().apply {
             cornerRadius = 28f * ctx.dp
             setColor(0x1A8B9197)
@@ -121,9 +132,18 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         orientation = VERTICAL
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.controls` (flex: 1): centred between the header and the effect menu ([MoreInfoFlex]).
-        MoreInfoFlex.addGap(this)
+        aboveControls = MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        MoreInfoFlex.addGap(this)
+        host.onResize {
+            val h = host.controlHeightPx
+            for (view in listOfNotNull(toggle, main, slider, temp, picker)) {
+                val lp = view.layoutParams ?: continue
+                lp.height = h
+                if (view === picker) lp.width = minOf(h, host.contentWidthPx)
+                view.layoutParams = lp
+            }
+        }
+        belowControls = MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: the select container's `<div>` always follows, so 24 px under the controls.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
         effectRow.addView(effect, LayoutParams(WRAP_CONTENT, ctx.px(48f)))
@@ -150,6 +170,19 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("effect", v), null)
         }
         askEntry()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // LinearLayout gives the last weighted gap the odd pixel. Gecko rounds a half-pixel top down the page.
+        val centerOffset = (belowControls.height - aboveControls.height) / 2f
+        val shift = Math.round(centerOffset)
+        controls.offsetTopAndBottom(shift)
+        // The brightness fill is translated from the unsnapped track, then snapped independently.
+        slider.trackTopRemainder = centerOffset - shift
+        if (slider.parent === main && slider.visibility == VISIBLE) {
+            slider.trackLeftRemainder = slider.snapCenteredLeft(main.width)
+        }
     }
 
     /** HA's dialog reads the entity's registry entry (`config/entity_registry/get`): its favorite colors. */
@@ -186,9 +219,6 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         setBackgroundColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
     }
 
-    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
-    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
-
     /** Builds `.controls` for the light's capabilities, again only when they change. */
     private fun build(caps: Caps, s: EntityState) {
         val key = "$caps ${s.attributes["min_color_temp_kelvin"]} ${s.attributes["max_color_temp_kelvin"]}"
@@ -197,16 +227,17 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         controls.removeAllViews()
         main.removeAllViews()
         bar.removeAllViews()
-        val h = ctx.px(controlHeightDp())
+        val h = host.controlHeightPx
         // `.controls > *:not(:last-child)`: 24 px between its children.
         fun add(v: View, lp: LayoutParams) {
             if (controls.childCount > 0) lp.topMargin = ctx.px(24f)
             controls.addView(v, lp)
         }
-        if (!caps.brightness) add(toggle, LayoutParams(ctx.px(130f), h))
+        if (!caps.brightness) add(toggle, LayoutParams(MATCH_PARENT, h))
         if (caps.brightness || caps.color || caps.colorTemp) {
             main.addView(slider, FrameLayout.LayoutParams(ctx.px(130f), h, Gravity.CENTER))
-            if (caps.color) main.addView(picker, FrameLayout.LayoutParams(h, h, Gravity.CENTER))
+            // ha-hs-color-picker keeps its 45vh row and contains the wheel within the padded width.
+            if (caps.color) main.addView(picker, FrameLayout.LayoutParams(minOf(h, host.contentWidthPx), h, Gravity.CENTER))
             if (caps.colorTemp) {
                 val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
@@ -221,18 +252,22 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             }
             add(main, LayoutParams(MATCH_PARENT, h))
             val b = ctx.px(48f)
-            fun sep() = bar.addView(separator(), LayoutParams(ctx.px(1f).coerceAtLeast(1), ctx.px(40f)).apply { setMargins(ctx.px(1f), 0, ctx.px(1f), 0) })
-            if (caps.brightness) bar.addView(power, LayoutParams(b, b))
+            // `ha-icon-button-group`'s flex row, in HA's order from the start: the right end in RTL.
+            val buttons = ArrayList<Pair<View, LayoutParams>>()
+            fun sep() = buttons.add(separator() to LayoutParams(ctx.px(1f).coerceAtLeast(1), ctx.px(40f)).apply { setMargins(ctx.px(1f), 0, ctx.px(1f), 0) })
+            fun button(v: View) = buttons.add(v to LayoutParams(b, b))
+            if (caps.brightness) button(power)
             if (caps.color || caps.colorTemp) {
                 sep()
-                bar.addView(modeButtons.getValue(LightMode.BRIGHTNESS), LayoutParams(b, b))
+                button(modeButtons.getValue(LightMode.BRIGHTNESS))
             }
-            if (caps.color) bar.addView(modeButtons.getValue(LightMode.COLOR), LayoutParams(b, b))
-            if (caps.colorTemp) bar.addView(modeButtons.getValue(LightMode.TEMP), LayoutParams(b, b))
+            if (caps.color) button(modeButtons.getValue(LightMode.COLOR))
+            if (caps.colorTemp) button(modeButtons.getValue(LightMode.TEMP))
             if (caps.white) {
                 sep()
-                bar.addView(white, LayoutParams(b, b))
+                button(white)
             }
+            for ((v, lp) in if (pageRtl(bar)) buttons.asReversed() else buttons) bar.addView(v, lp)
             add(bar, LayoutParams(WRAP_CONTENT, b).apply { gravity = Gravity.CENTER_HORIZONTAL })
             add(favorites, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL })
         }
@@ -446,7 +481,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 /**
  * `ha-more-info-favorites` of `ha-more-info-light-favorite-colors`: `ha-favorite-color-button`s, 40 px circles 16 px
  * apart, wrapped and centred within 250 px; a light color (luminosity over 0.8) gets a 1 px `--divider-color` border.
- * A tap turns the light on in that color (`_apply`: the favorite's own keys).
+ * A tap turns the light on in that color (`_apply`: the favorite's own keys). In RTL each row runs from the right.
  */
 internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     var onPick: ((JSONObject) -> Unit)? = null
@@ -496,12 +531,14 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val perRow = ((ctx.px(250f) + gap) / (size + gap)).coerceAtLeast(1)
         val n = childCount
+        // `.container` is a flex row: in RTL its first item is at the right of each line.
+        val rtl = pageRtl(this)
         for (i in 0 until n) {
             val row = i / perRow
             val inRow = minOf(perRow, n - row * perRow)
             val rowW = inRow * size + (inRow - 1) * gap
             val x0 = (width - rowW) / 2
-            val col = i % perRow
+            val col = if (rtl) inRow - 1 - i % perRow else i % perRow
             val x = x0 + col * (size + gap)
             val y = row * (size + gap)
             getChildAt(i).layout(x, y, x + size, y + size)
@@ -590,5 +627,6 @@ internal class HaControlSwitchView(
         val y = if (checked) paddingTop else paddingTop + h
         button.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         button.layout(paddingLeft, y, paddingLeft + w, y + h)
+        icon.offsetTopAndBottom((h - icon.height + 1) / 2 - icon.top)
     }
 }

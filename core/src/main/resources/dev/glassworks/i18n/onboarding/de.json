@@ -198,5 +198,13 @@
   "onboarding.wifi.progress.waiting": "Warte auf das WLAN…",
   "onboarding.wifi.progress.turning_on": "WLAN wird eingeschaltet…",
   "onboarding.wifi.progress.approve": "Bestätige „Vorgeschlagene WLAN-Netzwerke zulassen?“ in der Benachrichtigungsleiste",
-  "onboarding.lan.code_label": "Dieses Panel von einem Computer aus einrichten"
+  "onboarding.lan.code_label": "Dieses Panel von einem Computer aus einrichten",
+  "onboarding.dashboard.save_failed": "Das Panel konnte dein Dashboard nicht speichern. Versuche es noch einmal.",
+  "onboarding.dashboard.signin_required": "Melde dich zuerst bei Home Assistant an.",
+  "onboarding.dashboard.select": "Wähle ein Dashboard aus der Liste.",
+  "onboarding.dashboard.select_engine": "Wähle Browser oder Vitro.",
+  "onboarding.shards.unavailable": "Dieses Panel kann von hier aus keine Shards installieren.",
+  "onboarding.shards.choose": "Wähle aus, welche Shards installiert werden sollen.",
+  "onboarding.shards.pending": "Die Installation dauert länger als erwartet. Schau in den Einstellungen unter Shards nach.",
+  "onboarding.ha.save_failed": "Das Panel hat die Adresse nicht gespeichert. Versuche es noch einmal."
 }

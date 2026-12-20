@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-entity-light-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "abff5ea5f6e3447d23de3aa772eb0d7406dbd111041a14c30f8b12b03b3fee75",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "957a8fdce327dea21990d5c03f01f8714301b9a1a54a8a92de8c3867cee44612",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -145,5 +146,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -235,6 +235,19 @@ test('actionDialog triggers alarm-modes and lock-commands features and detects d
   });
 });
 
+test('a code dialog capture hides the blinking caret without blurring the input (#2220)', async () => {
+  const input = makeEl('input');
+  input.blur = () => assert.fail('code field lost focus');
+  const field = makeEl('ha-input', { shadow: [input] });
+  const dialog = makeEl('wa-dialog', { shadow: [makeEl('dialog')], children: [field] });
+  await withFakeDom([makeEl('dialog-enter-code', { shadow: [dialog] })], () => {
+    actionDialog({ dialogKind: 'code-text' });
+    assert.equal(input.style.caretColor, undefined);
+    actionDialog({ dialogKind: 'code-text', freeze: true });
+    assert.equal(input.style.caretColor, 'transparent');
+  });
+});
+
 test('pageProbe emits action dialog slot and header/footer/handle regions (#2212)', async () => {
   const handle = makeEl('div', { attrs: { class: 'handle' }, rect: makeBox(0, 760, 720, 16) });
   handle._afterStyle = { width: '40px', height: '4px' };

@@ -198,5 +198,13 @@
   "onboarding.wifi.progress.waiting": "Aguardando Wi-Fi…",
   "onboarding.wifi.progress.turning_on": "Ligando o Wi-Fi…",
   "onboarding.wifi.progress.approve": "Aceite “Permitir redes Wi-Fi sugeridas?” no painel de notificações",
-  "onboarding.lan.code_label": "Configure este painel a partir de um computador"
+  "onboarding.lan.code_label": "Configure este painel a partir de um computador",
+  "onboarding.dashboard.save_failed": "O painel não conseguiu salvar seu dashboard. Tente novamente.",
+  "onboarding.dashboard.signin_required": "Entre primeiro no Home Assistant.",
+  "onboarding.dashboard.select": "Escolha um dashboard na lista.",
+  "onboarding.dashboard.select_engine": "Escolha Navegador ou Vitro.",
+  "onboarding.shards.unavailable": "Este painel não pode instalar shards a partir daqui.",
+  "onboarding.shards.choose": "Escolha quais shards instalar.",
+  "onboarding.shards.pending": "A instalação está demorando mais que o esperado. Confira Shards nas configurações.",
+  "onboarding.ha.save_failed": "O painel não salvou o endereço. Tente novamente."
 }

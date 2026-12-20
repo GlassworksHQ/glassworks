@@ -2,8 +2,9 @@
  "case": "m-tile-vacuum-error",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "70d290a09a821195a253d4b5bf2cb0fdf85b1b63bc5a9131e2f106322cad5ba4",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "14510b342ed4c6497c32fd18d981852a16cb1da29af5f20b172fd343a716c39f",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -122,5 +123,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

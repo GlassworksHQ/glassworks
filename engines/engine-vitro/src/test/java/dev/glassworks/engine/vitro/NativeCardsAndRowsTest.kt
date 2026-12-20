@@ -13,17 +13,25 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlertCardView
+import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.GraphFooterView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
 import dev.glassworks.engine.vitro.cards.ShoppingListCardView
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
+import dev.glassworks.engine.vitro.cards.SmallCardConfigs
 import dev.glassworks.engine.vitro.cards.StatisticCardView
+import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
+import dev.glassworks.engine.vitro.cards.featureCssColor
+import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -38,6 +46,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -441,6 +450,100 @@ class NativeCardsAndRowsTest {
 
     // ---- small cards ----
 
+    // hui-statistic-card.ts:155–157,268–273. A type is required, but the unit defaults to the entity's.
+    @Test fun blankStatisticTypeIsRejected() {
+        val c = card("""{"type":"statistic","entity":"sensor.energy","period":{"calendar":{"period":"month"}},"stat_type":null}""")
+        val view = VitroView(activity, store, Color.BLACK).apply { useTestSession() }
+        val rendered = view.buildCard(c, ctx(), false)
+        idle()
+        assertFalse(ws.any { it.optString("type") == "recorder/statistic_during_period" })
+        assertTrue(all(rendered).any { it is HaErrorCardView })
+        assertEquals("Statistic type must be specified", SmallCardConfigs.statisticError(c))
+    }
+
+    @Test fun blankStatisticUnitUsesTheEntityUnit() {
+        put("sensor.energy", "10", "friendly_name" to "Energy", "unit_of_measurement" to "kWh", "state_class" to "total_increasing")
+        wsAnswer = { m ->
+            if (m.optString("type") == "recorder/statistic_during_period") Triple(true, JSONObject().put("change", 12.5), null)
+            else Triple(true, JSONArray(), null)
+        }
+        val v = StatisticCardView(ctx(), card("""{"type":"statistic","entity":"sensor.energy","stat_type":"change",
+            "period":{"calendar":{"period":"month"}},"unit":null}"""))
+        idle()
+        assertEquals(listOf("Energy", "12.5", "kWh"), texts(v))
+    }
+
+    // hui-iframe-card.ts:55,71–84,125. Only allow uses ?? instead of a truthiness check.
+    @Test fun blankIframeUrlShowsTheConfigErrorWithoutOpeningAPage() {
+        val raw = """{"type":"iframe","url":null}"""
+        assertEquals("URL required", SmallCardConfigs.iframeError(card(raw)))
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[$raw]}"""))
+        assertNull(WebFallback.viewReason(view))
+        assertNull(WebFallback.haIframeReason(view, FakeHaServer.BASE))
+    }
+
+    @Test fun blankIframeRatioAndPermissionsUseTheDefaults() {
+        fun frame(allow: String) = IframeCardView(ctx(), card(
+            """{"type":"iframe","url":"https://example.com/","aspect_ratio":null,"allow":$allow}"""))
+        val v = frame("null")
+        assertEquals(0.5f, v.ratio)
+        assertTrue(v.html.contains("allow=\"fullscreen\""))
+        assertTrue(frame("\"\"").html.contains("allow=\"\""))
+    }
+
+    // auto-entities v1.16.1 main.ts:169 writes the matches to "entities" for a blank card_param.
+    @Test fun blankAutoEntitiesParamUsesEntitiesInBothRoutingAndRendering() {
+        put("light.desk", "on")
+        val c = card("""{"type":"custom:auto-entities","card_param":null,
+            "card":{"type":"entities"},"filter":{"include":[{"entity_id":"light.desk"}]}}""")
+        val matches = AutoEntitiesFilter.evaluate(c.raw, store.ordered(), store::get)
+        val matched = AutoEntitiesFilter.innerCard(c.raw, matches)
+        assertEquals("light.desk", matched.raw.optJSONArray("entities")?.optString(0))
+        assertNull(WebFallback.cardReason(c))
+        c.raw.put("entities", JSONArray().put("cover.new"))
+        assertTrue(WebFallback.cardReason(c).orEmpty().contains("cover"))
+        // Unlike built-ins, custom cards keep arbitrary keys. Only the generated field may be dropped.
+        val custom = card("""{"type":"custom:auto-entities","card_param":null,"entities":["light.desk"],
+            "card":{"type":"custom:row-list","null":"kept"}}""")
+        assertEquals("kept", CardRouter.producedCards(custom).single().value.raw.opt("null"))
+    }
+
+    private fun nullColorContext(): VitroCardContext {
+        val base = ctx()
+        val theme = base.theme.copy(vars = base.theme.vars + ("null-color" to "#ff0000"))
+        return VitroCardContext(base.session, base.scope.withTheme(theme))
+    }
+
+    // hui-area-card.ts:662–664, hui-gauge-card.ts:295–297,343–345 and hui-cover-position-card-feature.ts:121–123.
+    @Test fun blankAreaColorDoesNotResolveTheThemeColorNamedNull() {
+        val context = nullColorContext()
+        HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "kitchen").put("name", "Kitchen").put("icon", "mdi:stove")))
+        fun tint(color: String): Int {
+            val v = AreaCardView(context, card("""{"type":"area","area":"kitchen","color":$color}"""))
+            return all(v).filterIsInstance<MdiIconView>().first { it.icon == "mdi:stove" }.tintColor
+        }
+        assertEquals(context.theme.stateIconColor, tint("null"))
+        assertEquals(Color.RED, tint("\"null\""))
+    }
+
+    @Test fun blankGaugeColorUsesInfoForTheArcAndNeedle() {
+        val context = nullColorContext()
+        fun gauge(color: String) = GaugeCardView(context, card("""{"type":"gauge","entity":"sensor.power","color":$color}"""))
+        val blank = gauge("null")
+        val info = gauge("\"\"").severityOf(10.0)
+        assertEquals(info, blank.severityOf(10.0))
+        assertEquals(info, blank.levels().single().color)
+        assertEquals(Color.RED, gauge("\"null\"").severityOf(10.0))
+    }
+
+    @Test fun blankTileColorLeavesTheCoverPositionColorToTheState() {
+        val context = nullColorContext()
+        fun color(value: String) = TileCardView(context, card("""{"type":"tile","entity":"cover.office",
+            "features":[{"type":"cover-position"}],"color":$value}""")).featureCssColor()
+        assertNull(color("null"))
+        assertEquals(Color.RED, color("\"null\""))
+    }
+
     @Test fun aStatisticCardAsksTheRecorderForItsPeriodAndShowsTheValue() {
         put("sensor.energy", "10", "friendly_name" to "Energy", "unit_of_measurement" to "kWh", "state_class" to "total_increasing")
         wsAnswer = { m ->
@@ -548,6 +651,56 @@ class NativeCardsAndRowsTest {
         assertEquals(listOf(10f, 30f), shrink(listOf(10f, 30f), listOf(0f, 0f), 50f))
     }
 
+    @Test fun aNullToggleGroupTitleLeavesTheStateAsTheOnlyLine() {
+        put("light.a", "off")
+        val v = ToggleGroupCardView(ctx(), card("""{"type":"toggle-group","entities":["light.a"],"title":null}"""))
+        assertEquals(listOf("All off"), texts(v))
+        assertTrue(all(v).any { it.contentDescription == "Turn all on" })
+        put("light.a", "on")
+        idle()
+        assertEquals(listOf("All on"), texts(v))
+        assertTrue(all(v).any { it.contentDescription == "Turn all off" })
+    }
+
+    @Test fun aNullToggleGroupMemberNeverBecomesAnEntityNamedNull() {
+        put("light.a", "on")
+        val config = card("""{"type":"toggle-group","entities":[{"entity":null},{"entity":"light.a"}]}""")
+        val view = ToggleGroupCardView(ctx(), config)
+        assertEquals(listOf("All on"), texts(view))
+        all(view).single { it.contentDescription == "Turn all off" }.performClick()
+        assertEquals("""["light.a"]""", calls.single().third!!.getJSONArray("entity_id").toString())
+    }
+
+    private fun graphRequest(period: Any? = null, unit: Any? = null): JSONObject {
+        ws.clear()
+        val raw = JSONObject("""{"type":"statistics-graph","entities":["sensor.temperature","sensor.other"]}""")
+            .put("period", period).put("unit", unit)
+        activity.setContentView(StatisticsGraphCardView(ctx(), LovelaceParser.parseCard(raw)))
+        idle()
+        return ws.single { it.getString("type") == "recorder/statistics_during_period" }
+    }
+
+    // HA sends null and "" unchanged. Core rejects both (#2440). The hourly fallback needs a patched reference (#2441).
+    @Test fun aNullStatisticsGraphPeriodIsSentAsHaSendsIt() {
+        assertTrue(graphRequest(period = JSONObject.NULL).get("period") === JSONObject.NULL)
+        assertEquals("hour", graphRequest().get("period"))
+        assertEquals("hour", graphRequest(period = "auto").get("period"))
+        assertEquals("day", graphRequest(period = "day").get("period"))
+        assertEquals("", graphRequest(period = "").get("period"))
+    }
+
+    @Test fun aNullStatisticsGraphUnitDoesNotSelectTheLiteralStringNull() {
+        val metadata = JSONArray("""[
+            {"statistic_id":"sensor.temperature","unit_class":"temperature","display_unit_of_measurement":"°C"},
+            {"statistic_id":"sensor.other","unit_class":"length","display_unit_of_measurement":"null"}
+        ]""")
+        put("sensor.other", "1", "unit_of_measurement" to "null")
+        wsAnswer = { Triple(true, metadata, null) }
+        val units = graphRequest(unit = JSONObject.NULL).getJSONObject("units")
+        assertEquals("°C", units.getString("temperature"))
+        assertFalse(units.has("length"))
+    }
+
     @Test fun aToggleGroupTurnsItsEntitiesOnOrOffTogether() {
         put("light.a", "off"); put("light.b", "off")
         val v = ToggleGroupCardView(ctx(), card("""{"type": "toggle-group", "title": "Lights", "entities": ["light.a", "light.b"]}"""))
@@ -573,6 +726,33 @@ class NativeCardsAndRowsTest {
         assertFalse("no action: not a button", plain.isClickable)
         assertEquals(listOf("mdi:link"), icons(plain))
         assertEquals(listOf("Assist"), texts(ShortcutCardView(ctx(), card("""{"type": "shortcut", "tap_action": {"action": "assist"}}"""))))
+    }
+
+    @Test fun aBlankShortcutLabelKeepsTheActionsNameForSightAndSpeech() {
+        val shortcut = ShortcutCardView(ctx(), card("""{"type":"shortcut","tap_action":{"action":"assist"},"label":null}"""))
+        assertEquals(listOf("Assist"), texts(shortcut))
+        assertEquals("Assist", shortcut.contentDescription)
+    }
+
+    @Test fun aBlankShortcutIconKeepsTheActionsIcon() {
+        val shortcut = ShortcutCardView(ctx(), card("""{"type":"shortcut","tap_action":{"action":"assist"},"icon":null}"""))
+        assertEquals(listOf("mdi:microphone"), icons(shortcut))
+    }
+
+    @Test fun aBlankShortcutDescriptionAddsNoSecondLine() {
+        for (description in listOf("null", "\"\"")) {
+            val shortcut = ShortcutCardView(ctx(), card("""{"type":"shortcut","label":"Kitchen","description":$description}"""))
+            assertEquals(listOf("Kitchen"), texts(shortcut))
+            assertEquals(1, all(shortcut).filterIsInstance<TextView>().count { it.isShownIn(shortcut) })
+        }
+    }
+
+    @Test fun aBlankShortcutColorCannotSelectAThemeColorNamedNull() {
+        val base = ctx()
+        val theme = base.theme.copy(vars = base.theme.vars + ("null-color" to "#ff0000"))
+        val themed = VitroCardContext(base.session, base.scope.withTheme(theme))
+        val shortcut = ShortcutCardView(themed, card("""{"type":"shortcut","color":null}"""))
+        assertEquals(theme.primaryColor, all(shortcut).filterIsInstance<MdiIconView>().single().tintColor)
     }
 
     @Test fun anAlertCardWashesTheCardWhileItsEntityAlerts() {

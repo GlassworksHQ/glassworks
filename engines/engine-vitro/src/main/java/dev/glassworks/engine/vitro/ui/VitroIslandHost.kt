@@ -32,7 +32,11 @@ internal fun VitroView.gaveUpReason(view: ViewConfig): String? = islands.gaveUpR
  * failing ([IslandCoordinator.learnedReason]), or null. Any thread, as [gaveUpReason]: what it reads are concurrent maps.
  */
 internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<LovelaceResource> = resourcesList): String? =
-    if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resources) }
+    learnedDecision(view, resources)?.reason
+
+private fun VitroView.learnedDecision(view: ViewConfig, resources: List<LovelaceResource>) =
+    if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null
+    else WebFallback.viewDecision(view) { islands.learnedReason(it, resources) }
 
 /**
  * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), every entity it needs when
@@ -42,12 +46,21 @@ internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<Lovel
  * this Home Assistant at its full address ([haOrigin]), or more island pages than this device runs in one view
  * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
  */
-internal fun VitroView.fallbackReason(view: ViewConfig): String? =
-    panelFrontendReason?.invoke(view) ?: view.webFallbackReason ?: entityReason(view) ?: islands.gaveUpReason(view)
-        ?: (if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
+internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecision(view)?.reason
+
+internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
+    panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
+        ?: view.webFallback
+        ?: entityReason(view)?.let { WebFallback.Decision(it) }
+        ?: islands.gaveUpDecision(view)
+        ?: learnedDecision(view, resourcesList)
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
-        ?: WebFallback.haIframeReason(view, haOrigin())
-        ?: islands.scriptVerdict(view, resourcesList).let { v -> IslandBudget.reason(v.islands, islandBudget) ?: v.bubble }
+            ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
+        ?: WebFallback.haIframeDecision(view, haOrigin())
+        ?: islands.scriptVerdict(view, resourcesList).let { v ->
+            IslandBudget.reason(v.islands, islandBudget)?.let { WebFallback.Decision(it) }
+                ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
+        }
 
 /** An island's [card] threw on something its page doesn't have ([IslandCoordinator.cardFailedInIsland]). */
 internal fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource> = resourcesList) =

@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * HA's `ha-tile-container` with an `ha-tile-icon` and `ha-tile-info`, as the toggle-group, shortcut and alert cards
@@ -158,15 +159,16 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     private val skeleton by lazy {
         val vars = ctx.theme.vars
         HaSkeletonTextDrawable(
-            fill = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-resting"]) ?: 0x1A000000,
-            sheen = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(vars["ha-color-fill-neutral-normal-hover"]) ?: 0x33000000,
+            // ha-skeleton.ts: `--ha-color-fill-neutral-normal-resting`, its sheen `--ha-color-fill-neutral-normal-hover`.
+            fill = ctx.theme.color("ha-color-fill-neutral-normal-resting"),
+            sheen = ctx.theme.color("ha-color-fill-neutral-normal-hover"),
             // `--ha-skeleton-border-radius`, `var(--ha-border-radius-sm)`.
             radius = (vars["ha-border-radius-sm"]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: 4f) * ctx.dp,
             maxWidth = 140f * ctx.dp,
             // `.indicator { height: 0.75em }` of the 12 px line.
             barHeight = 0.75f * 12f * ctx.theme.fontScale * ctx.dp,
             waveWidth = 400f * ctx.dp,
-            rtl = { secondary.layoutDirection == LAYOUT_DIRECTION_RTL },
+            rtl = { pageRtl(secondary) },
             animating = { AnimatorScale.animating(context) },
         )
     }

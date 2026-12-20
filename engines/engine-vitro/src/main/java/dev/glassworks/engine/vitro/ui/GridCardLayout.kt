@@ -103,7 +103,8 @@ class GridCardLayout(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val n = columns.coerceAtLeast(1)
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        // `display: grid` runs from the inline start: the right in a right-to-left page ([pageRtl]).
+        val rtl = pageRtl(this)
         val innerRight = (r - l) - paddingRight
         var top = paddingTop
         shown().forEachIndexed { i, v ->

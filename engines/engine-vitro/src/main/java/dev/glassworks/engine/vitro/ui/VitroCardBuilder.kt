@@ -141,6 +141,16 @@ internal fun VitroView.buildCard(
     }
 }
 
+private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
+    if (card.theme != null && card.theme != ctx.theme.name) ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
+    else ctx.theme
+
+internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) =
+    if (cardVars.isEmpty()) vars else vars + cardVars
+
+internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
+    ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(effectiveTheme(card, ctx).vars))
+
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
     card: CardConfig,
@@ -152,8 +162,8 @@ internal fun VitroView.makeCard(
 ): View {
     // A card with its own `theme:` is built in its parent's scope under that theme: the same session and view build,
     // whatever view is on screen when it's built (a child an auto-entities refresh builds while another view shows).
-    val themedCtx = if (card.theme != null && card.theme != parentCtx.theme.name) {
-        val overrideTheme = ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
+    val overrideTheme = effectiveTheme(card, parentCtx)
+    val themedCtx = if (overrideTheme !== parentCtx.theme) {
         // The card's theme sets the body font for the text inside it only if it sets one; a theme of colors only keeps
         // the font in force outside the card.
         val family = VitroFonts.declaredFamily(overrideTheme) ?: VitroFonts.familyOf(parentCtx.context)
@@ -171,7 +181,7 @@ internal fun VitroView.makeCard(
     val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES) {
         CardModStyle()
     } else {
-        ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
+        ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars())
     }
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
@@ -213,14 +223,18 @@ private val buildFrames = ThreadLocal<ArrayList<View>?>()
 /**
  * HA's stack host (`hui-stack-card`, the vertical and horizontal stacks' and the grid's): its `h1.card-header`
  * title when the config has one, over its `#root` (`flex: 1`, so a stretched stack's cards take the rest of its
- * height). [pad] applies the card's card-mod padding to the outermost view.
+ * height). [pad] applies the card's card-mod padding to the outermost view. Over a vertical stack ([ExactStackColumn]),
+ * the title's column keeps their exact heights too (#2475).
  */
 internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (View) -> Unit, root: View): View {
     val title = card.title?.takeIf { it.isNotEmpty() } ?: return root.also(pad)
-    return LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    val exact = root is ExactStackColumn
+    return (if (exact) ExactStackColumn(context) else LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }).apply {
         pad(this)
-        addView(stackTitle(ctx, title), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val header = stackTitle(ctx, title)
+        // Its 24 and 16 px paddings, and its line box: 1.2 times its font size, as [stackTitle] sets it.
+        val headerView = if (exact) ExactTextBlock(context, header, 24f + 16f, 1.2f * header.textSize) else header
+        addView(headerView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(root, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 }
@@ -317,15 +331,13 @@ internal fun VitroView.buildCardWithVars(
             override fun adoptIsland(key: String): WebIslandCardView.Island? = this@buildCardWithVars.adoptIsland(key)
             // Arbitrary unrecognized custom cards (Tier 3) -> stripped Micro-Web Island
             override fun island(b: CardBuild): View = WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
-            override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+            override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, ExactStackColumn(context).apply {
                 gapBetweenShown(verticalGap, vertical = true)
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
             })
-            override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
+            override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, HorizontalStackRow(context, horizontalGap).apply {
                 gapBetweenShown(horizontalGap, vertical = false)
                 val stretch = card.childCards.size >= 2 || (ctx.viewType == "panel" && card.hasPanelEmptyState())
                 val childH = if (stretch) MATCH_PARENT else WRAP_CONTENT
@@ -430,7 +442,7 @@ internal fun VitroView.wrapVisibility(
 ): View {
     val conds = extra + card.visibility + card.conditionalConditions()
     if (conds.isEmpty()) return view
-    val transitionMs = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), ctx.theme.vars).transitionOpacityMs
+    val transitionMs = layoutStyle(card, ctx).transitionOpacityMs
     return wrapConditions(conds, view, ctx, transitionMs)
 }
 

@@ -2,9 +2,9 @@
  "case": "more-info-media-no-controls-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "03123d17e764022bb3d8b288bdc8484ac760ff7b62979c922f81ba6579124206",
- "captureEnv": 3,
- "haVersion": "2026.12.0b2",
+ "pngSha256": "2ca3a0d046206f2a43e0d0092e848e9f7909cb7ac2246979d78a33accab026a4",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -30,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -40,7 +41,7 @@
    "text": "Lounge",
    "x": 56,
    "y": 18,
-   "w": 48,
+   "w": 46.56,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -53,7 +54,7 @@
    "text": "Speaker",
    "x": 56,
    "y": 34,
-   "w": 73,
+   "w": 72.89,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -66,7 +67,7 @@
    "text": "Spring Day",
    "x": 32,
    "y": 246.22,
-   "w": 96,
+   "w": 97.38,
    "h": 24,
    "size": 20,
    "weight": 700,
@@ -79,7 +80,7 @@
    "text": "Riverside",
    "x": 32,
    "y": 278.48,
-   "w": 64,
+   "w": 64.91,
    "h": 19,
    "size": 16,
    "weight": 400,

@@ -69,7 +69,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val states: JSONArray? = raw.optJSONArray("state")
 
     private val surface = Surface().also { it.cardType = config.type }
-    private val grid = ButtonGridLayout(ctx.context)
+    private val grid = ButtonGridLayout(this)
     private val imgCell = ImgCell(ctx.context)
     private val icon = MdiIconView(ctx.context)
     private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
@@ -693,7 +693,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // the bottom padding takes what rounding both adds (40.3 + 40.3 device px is 40 above and 41 below, not 40 + 40).
         val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp) }
         val (top, bottom) = snapSides(pad[0], pad[2])
-        val (left, right) = snapSides(pad[3], pad[1])
+        val (left, right) = grid.horizontalPadding(pad[3], pad[1])
         surface.cssPadding(listOf(top, right, bottom, left))
         // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the
         // card is that padding and border tall (a 24 px header with button-card's `4% 0` padding is 42 px at 500).

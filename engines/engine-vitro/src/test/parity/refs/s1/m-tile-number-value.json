@@ -2,8 +2,9 @@
  "case": "m-tile-number-value",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f11ca2028a7ecbb0287ab6e21288c274360048d476eff074d8523ff45861745a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0e42da46839ed0dbdfe6e6d45ffebcb44f83024f1c29f605c1d4db04e7a091b0",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -119,5 +120,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

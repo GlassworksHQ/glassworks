@@ -2,8 +2,9 @@
  "case": "t-mushroom-climate-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b88c4e551e3005c8f7212d202c38fe79e5dc378a6bf52786f6a1f0c9c65c9d43",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "c1896ee783c1c25300a1d88342e091a6cd45037bda97d995507ad3ab87e7e04c",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -242,5 +243,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

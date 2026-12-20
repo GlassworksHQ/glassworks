@@ -11,13 +11,15 @@ the part the fake answers with to hacore-<version>.json next to it, which is com
 It also reads, from the same wheel's Python source (parsed, never imported or run), which attributes HA keeps in the
 state of an entity that isn't available (`unavailable`: the shared ones every entity writes, and each domain's
 capability attributes), so the transition cases' unavailable states hold what HA's do (transitions.py). Parsing HA's
-source takes Python 3.12 or newer.
+source takes Python 3.12 or newer, and 3.14 for the pinned cores, 2026.11.3 and 2026.12.2 (their `except A, B:`). Only regenerating needs
+it: CI and the tests read the committed JSON (test_unavailable.py's wheel check, which runs only with the wheel cached,
+fails on an older Python and says to use 3.14).
 
 Touches: downloads the wheel once into the cache Clarity uses (GW_PERF_CACHE, default ~/.cache/glassworks-perf/dl),
 reads it as a zip (nothing in it is run, its source is only parsed), and writes tools/vitro-parity/hacore-<version>.json.
 
   python3 tools/vitro-parity/hacore.py                              # the default release's (Python 3.12+)
-  GW_VITRO_PARITY_HA=2026.11 python3 tools/vitro-parity/hacore.py   # an older release's
+  GW_VITRO_PARITY_HA=2026.11 python3.14 tools/vitro-parity/hacore.py   # an older release's (both need Python 3.14)
 """
 import ast
 import hashlib
@@ -33,10 +35,10 @@ import frontend_pin  # noqa: E402
 
 # The homeassistant wheels of the harness's releases (frontend_pin.RELEASES): version -> (SHA-256, PyPI URL).
 WHEELS = {
-    "2026.12.0b2": ("bfad648f673ef53cb51e79e0a14fe4e9a86ba232b0e5b69bc3604ef431890ae6",
-                    "https://files.pythonhosted.org/packages/c3/99/08d483a1bb5467fa23af8d8c5eda9644ed1dfd1285057830a7c1afcec9d9/"),
-    "2026.11.0": ("7ca5fbde9dea879ac7723949fc84347aac5182e6309c357b2e4973fd391b00f7",
-                  "https://files.pythonhosted.org/packages/28/0a/10c900142dfff3c8bda64e75d0077519c4ee9a3e0f18aabc67c023ac079f/"),
+    "2026.12.2": ("ba1da4daddd82935861078a7dfd118e8e9565b0e0a38bc670c9aa559870ef6e6",
+                  "https://files.pythonhosted.org/packages/d6/81/64b96a81f15c64595a240c7daf5eab7cb960e575a5217adabdb0a4f7d4b2/"),
+    "2026.11.3": ("1812e29d14ae255441427abdbbb14941e753689f7add6c967f9d6075fd97348d",
+                  "https://files.pythonhosted.org/packages/28/03/f6b655bae36492b3c2cfc17145d559309081c68ec21c578bc78e4cb027f3/"),
 }
 # The selected release's core (GW_VITRO_PARITY_HA, as frontend_pin.py reads it).
 VERSION = frontend_pin.HA_VERSION
@@ -52,8 +54,9 @@ CACHE = os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expanduser("~"),
 # words; entity: an integration's own names for its entities, by translation key), and `title` (integration names).
 CATEGORIES = ("entity_component", "entity", "title")
 # The languages the corpus's cases may set as the user's (a fixture's `user_data.language.language`), besides
-# English: their texts come from each integration's translations/<language>.json, in the same categories.
-LANGUAGES = ("de", "fr")
+# English: their texts come from each integration's translations/<language>.json, in the same categories. Hebrew is
+# right to left (#3000), and Russian has few and many plural forms (#2971).
+LANGUAGES = ("de", "fr", "he", "ru")
 # Integrations whose own entity texts (category `entity`) and icons the fixtures may use as a platform. The entity
 # domains' texts (entity_component) are always all in.
 PLATFORMS = ("demo", "template", "sun", "met", "person", "local_calendar", "local_todo", "shopping_list",
@@ -232,7 +235,11 @@ def main():
         raise SystemExit("hacore.py: HA core's source needs Python 3.12 or newer to parse")
     with zipfile.ZipFile(wheel_path()) as z:
         data = extract(z)
-        data["unavailable"] = unavailable_attributes(z)
+        try:
+            data["unavailable"] = unavailable_attributes(z)
+        except SyntaxError as e:
+            raise SystemExit(f"hacore.py: HA core {VERSION}'s source needs a newer Python than {sys.version.split()[0]} "
+                             f"(3.14 for 2026.11.3 and 2026.12): {e}") from e
     doc = {"_comment": f"HA core {VERSION}'s entity texts and icons (homeassistant/components/*/translations/en.json, "
                        f"the LANGUAGES' <language>.json under 'localized', and icons.json, {LICENSE}), and under 'unavailable' the attributes an unavailable entity keeps (helpers/entity.py, each domain's capability_attributes), cut to what the parity harness's fake HA answers with. Written by "
                        "tools/vitro-parity/hacore.py from the PyPI wheel (SHA-256 pinned there); don't edit by hand.",

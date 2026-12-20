@@ -18,5 +18,11 @@
   "timers.board.paused": "Pausiert",
   "timers.board.hide": "Ausblenden",
   "timers.chip.hide": "Timer ausblenden",
-  "timers.chip.drag": "Zum Verschieben ziehen"
+  "timers.chip.drag": "Zum Verschieben ziehen",
+  "timers.unnamed": "Timer",
+  "timers.unit.hours": "{n} h",
+  "timers.unit.minutes": "{n} min",
+  "timers.unit.seconds": "{n} s",
+  "timers.list.separator": ", ",
+  "timers.running": "{name} {time}"
 }

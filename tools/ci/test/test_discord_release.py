@@ -60,7 +60,7 @@ class Webhook(unittest.TestCase):
 class Tags(unittest.TestCase):
     def test_release_tags_are_accepted(self):
         for tag in ('v0.4.4', 'aqara-s1-plus-v1.0.0', 'generic-android-legacy-v0.2.0', 'frames/lululemon-mirror/v1.0.0',
-                    'libs/esphome-api/v0.1.1'):
+                    'frames/lululemon-mirror-1.1/v1.1.6', 'libs/esphome-api/v0.1.1'):
             self.assertTrue(dr.TAG.match(tag), tag)
 
     def test_anything_else_is_refused_before_gh_runs(self):

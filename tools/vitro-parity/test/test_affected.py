@@ -765,6 +765,50 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
 class CorpusTest(unittest.TestCase):
     cases = A.load_cases(A.ROOT)
 
+    def test_kotlin_option_checks_reach_island_cards_but_renderer_edits_do_not(self):
+        path = CARDS + "CustomButtonCard.kt"
+        fixture = "x-census-button-card-js-card-styles"
+        cases = {fixture: self.cases[fixture], "native": {"card": {"type": "custom:button-card"}}}
+        source = """package dev.glassworks.engine.vitro.cards
+class CustomButtonCardView(ctx: Ctx, card: CardConfig, enabled: Boolean)
+object ButtonCardCompat { fun check() = true }
+internal object CustomButtonCardSpec : CardSpec(
+    type = "custom:button-card",
+    build = { CustomButtonCardView(ctx, card, ButtonCardCompat.check()) },
+    optionCheck = { ButtonCardCompat.check() },
+)
+"""
+        m = module(**{path: source})
+
+        def selected(*edits):
+            ranges = [(i, i) for i, line in enumerate(source.splitlines(), 1) if line.strip().startswith(edits)]
+            self.assertEqual(len(ranges), len(edits))
+            result = A.choose(ch(path), cases, kotlin=lambda: ((m, m), {path: (ranges, ranges)}))
+            return set(result.affected)
+
+        self.assertEqual(selected("class CustomButtonCardView"), {"native"})
+        self.assertEqual(selected("optionCheck"), set(cases))
+        # A helper can affect both construction and eligibility. Keep the optionCheck edge.
+        self.assertEqual(selected("object ButtonCardCompat"), set(cases))
+        self.assertEqual(selected("class CustomButtonCardView", "object ButtonCardCompat"), set(cases))
+
+    def test_island_cards_use_the_island_renderer_but_still_follow_routing_changes(self):
+        mushroom = "custom:mushroom-template-card"
+        islands = {"x-census-mushroom-template-cardmod-horizontal-stripe",
+                   "x-census-mushroom-template-cardmod-nav-vertical"}
+        cases = {key: self.cases[key] for key in islands | {"mushroom-template-color"}}
+        self.assertEqual(A.cases_for_types(cases, {mushroom}), {"mushroom-template-color": [mushroom]})
+        self.assertEqual(A.cases_for_types(cases, {A.ISLAND}), {key: ["an island"] for key in islands})
+        resource = A.choose([("M", A.ISLAND_RES + "/frontend-watch.js")], cases)
+        self.assertEqual(set(resource.affected), islands)
+        routing = A.choose([("M", A.NATIVE_OPTIONS)], cases, native_options=lambda: {mushroom})
+        self.assertEqual(set(routing.affected), set(cases))
+
+    def test_an_island_child_does_not_hide_the_native_container(self):
+        cases = {key: self.cases[key] for key in ("mod-card-panel-shape", "x-census-vertical-stack-markdown-mushroom-cardmod")}
+        hit = A.cases_for_types(cases, {"vertical-stack", A.ISLAND})
+        self.assertEqual(hit, {key: ["vertical-stack", "an island"] for key in cases})
+
     def test_the_smoke_set_is_in_the_corpus_and_drawn_on_the_device(self):
         for c in A.SMOKE:
             self.assertIn(c, self.cases)

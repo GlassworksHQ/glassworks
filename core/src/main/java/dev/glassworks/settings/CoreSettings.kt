@@ -132,6 +132,9 @@ class CoreSettings(
         )),
         SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
             idle(),
+            switch(RETURN_TO_DASHBOARD, settingsText("settings.screen.returnToDashboardHint"), { prefs.returnToDashboardOnIdle }) {
+                prefs.returnToDashboardOnIdle = it
+            },
             lock(),
         ) + idleScreens() + brightness() + listOfNotNull(
             rotation(),
@@ -566,6 +569,7 @@ class CoreSettings(
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */
         const val SCREEN = "screen"
         val ACCOUNT_TITLE: String get() = settingsText("settings.dashboard.account")
+        val RETURN_TO_DASHBOARD: String get() = settingsText("settings.screen.returnToDashboard")
         /** The Sound page's id: the master volume. */
         const val SOUND = "sound"
         val SOUND_TITLE: String get() = settingsText("settings.sound.title")

@@ -184,7 +184,7 @@ def camera_level_why(run):
     """(level, why): camera_level, and when the level is open (None, measured), which bar couldn't be
     settled: OPEN_STALLS_NA, OPEN_GOOD_GAP or OPEN_FLUID_TOTAL. why is None otherwise. grade.ts gives
     the same levels; the reasons are the report's."""
-    if not run:
+    if not run or run.get("occluded"):
         return None, None
     if failed_run(run):
         return BELOW, None

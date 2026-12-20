@@ -61,8 +61,8 @@ class GlanceCardTest {
         )
     }
 
-    private fun glance(extra: String = "", entities: String = """["light.kitchen", "switch.patio"]""", cssWidth: Int = 324): GlanceCardView {
-        val card = GlanceCardView(context(), LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": $entities $extra}""")))
+    private fun glance(extra: String = "", entities: String = """["light.kitchen", "switch.patio"]""", cssWidth: Int = 324, ctx: VitroCardContext = context()): GlanceCardView {
+        val card = GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": $entities $extra}""")))
         val dp = activity.resources.displayMetrics.density
         card.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
@@ -129,6 +129,76 @@ class GlanceCardTest {
         assertNull(wide.contentDescription)
     }
 
+    /** The first icon's ink columns (drawn with it, against without it) and its item's box, in [card]'s px. */
+    private fun firstIconInk(card: GlanceCardView): Pair<List<Int>, android.graphics.Rect> {
+        val icon = icons(card).first()
+        val item = icon.parent as View
+        fun draw() = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888).also { card.draw(android.graphics.Canvas(it)) }
+        val with = draw()
+        icon.visibility = View.INVISIBLE
+        val without = draw()
+        icon.visibility = View.VISIBLE
+        val box = android.graphics.Rect(0, 0, item.width, item.height)
+        card.offsetDescendantRectToMyCoords(item, box)
+        return (0 until card.width).filter { x -> (0 until card.height).any { y -> with.getPixel(x, y) != without.getPixel(x, y) } } to box
+    }
+
+    @Test
+    fun anIconWiderThanItsItemDrawsWholeOverItsPaddingAndPastItsEdges() {
+        // #2206: two items in a 71 px glance card (a column of a horizontal stack at 150 px) are 11.5 px inside their
+        // 4 px padding. HA's 24 px icon overflows `.entity` (which has no overflow of its own), centered, and draws
+        // whole; Vitro clipped it to the item's padding, cutting a timer's arcs on both sides.
+        val timer = """{"entity": "light.kitchen", "icon": "mdi:timer-outline"}"""
+        val (ink, item) = firstIconInk(glance(""", "columns": 2""", entities = """[$timer, "switch.patio"]""", cssWidth = 71))
+        val pad = (4 * activity.resources.displayMetrics.density).toInt()
+        assertTrue("the icon's ink $ink, its item's content [${item.left + pad}, ${item.right - pad})",
+            ink.first() < item.left + pad && ink.last() >= item.right - pad)
+        // Four items there are narrower than the glyph itself: it runs past the item on both sides, into the card's
+        // 16 px padding on the left and over the next item on the right.
+        val four = """[$timer, "switch.patio", "light.kitchen", "switch.patio"]"""
+        val (wide, narrow) = firstIconInk(glance(""", "columns": 4""", entities = four, cssWidth = 71))
+        assertTrue("the icon's ink $wide, its item [${narrow.left}, ${narrow.right})", wide.first() < narrow.left && wide.last() >= narrow.right)
+    }
+
+    @Test
+    fun aTitleWordRunningPastTheCardSpillsItAsHaCardClipsNothing() {
+        // glance-title-hebrew-neutral at w150 on the device (#2679): "(הטמפרטורות)" runs past the card's edge, and
+        // GeckoView draws its ")" there (`ha-card` has no `overflow`) where Vitro's card cut it. A word past the card
+        // spills it ([CardSpill]): nothing between the title and the card clips, and the card has no layer to cut it.
+        val dp = activity.resources.displayMetrics.density
+        val card = glance(""", "title": "Temperaturesensor"""", cssWidth = 150)
+        val title = texts(card).first { it.text.toString() == "Temperaturesensor" }
+        assertTrue("the word runs past the card", title.left + title.totalPaddingLeft + title.paint.measureText("Temperaturesensor") > card.width)
+        assertTrue(card.contentSpills)
+        // A word that runs only into the title's end padding ("Downstairs", 1.4 px over its box) stays inside the card:
+        // the card keeps its clip and its layer.
+        assertFalse(glance(""", "title": "Downstairs"""", cssWidth = 150).contentSpills)
+        // Wide enough again, the same card clips as it did.
+        card.measure(View.MeasureSpec.makeMeasureSpec((324 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        assertFalse(card.contentSpills)
+        // Out of the window, the title lets its card go: a card rebuilt around a new title would otherwise stay a
+        // spilling card, with no layer, for a title nobody holds.
+        val held = glance(""", "title": "Temperaturesensor"""", cssWidth = 150)
+        activity.setContentView(held)
+        assertTrue(held.contentSpills)
+        activity.setContentView(View(activity))
+        assertFalse(held.contentSpills)
+    }
+
+    @Test
+    fun aTitleWordPastItsParentOutsideACardUnclipsNothing() {
+        // Outside a card (More Info's vacuum areas, whose dialog clips as HA's `ha-dialog` content does), nothing spills:
+        // no view above the title stops clipping.
+        val dp = activity.resources.displayMetrics.density
+        val parent = android.widget.FrameLayout(activity)
+        val outer = android.widget.FrameLayout(activity).apply { addView(parent) }
+        parent.addView(dev.glassworks.engine.vitro.cards.cssBlockText(context(), 24f, 0xffffffff.toInt()).apply { text = "Temperaturesensor" })
+        outer.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertTrue(parent.getChildAt(0).measuredWidth > parent.measuredWidth)
+        assertTrue(parent.clipChildren && parent.clipToPadding && outer.clipChildren && outer.clipToPadding)
+    }
+
     @Test
     fun aSqueezedItemShowsItsFirstLettersCutAsGeckoViewDoes() {
         val six = """["sensor.living_temp", "light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
@@ -192,6 +262,60 @@ class GlanceCardTest {
         assertEquals(3, warning.left)
     }
 
+    private fun icons(card: View): List<MdiIconView> {
+        val icons = ArrayList<MdiIconView>()
+        fun collect(v: View) { if (v is MdiIconView) icons += v else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
+        collect(card)
+        return icons
+    }
+
+    @Test
+    fun aGlanceColorOnlyTintsActiveIconsOnTheCardOrEntity() {
+        val normal = context().theme.stateIconColor
+        val unavailable = context().theme.disabledTextColor
+        val red = 0xFFF44336.toInt()
+        val custom = 0xFF12AB34.toInt()
+        for ((color, expected) in listOf("red" to red, "#12ab34" to custom)) {
+            for (state in listOf("on", "off", "unavailable")) {
+                val ctx = context()
+                ctx.store.putLocal(EntityState("light.kitchen", state, emptyMap()))
+                ctx.store.putLocal(EntityState("switch.patio", state, emptyMap()))
+                val tint = when (state) {
+                    "on" -> expected
+                    "off" -> normal
+                    else -> unavailable
+                }
+                val card = glance(""", "color": "$color"""", ctx = ctx)
+                assertEquals("$color on card, $state", listOf(tint, tint), icons(card).map { it.tintColor })
+                val entities = """[{"entity":"light.kitchen","color":"$color"},{"entity":"switch.patio","color":"none"}]"""
+                val override = glance(""", "color": "amber"""", entities, ctx = ctx)
+                assertEquals("$color on entity, $state", listOf(tint, if (state == "unavailable") unavailable else normal),
+                    icons(override).map { it.tintColor })
+            }
+        }
+    }
+
+    @Test
+    fun anEmptyGlanceColorUsesTheLightOnlyDefaultEvenOverACardColor() {
+        val expected = listOf(0xFFFFC107.toInt(), context().theme.stateIconColor)
+        val card = glance(""", "color": """"")
+        assertEquals(expected, icons(card).map { it.tintColor })
+        val entities = """[{"entity":"light.kitchen","color":""},{"entity":"switch.patio","color":""}]"""
+        val override = glance(""", "color": "red"""", entities)
+        assertEquals(expected, icons(override).map { it.tintColor })
+    }
+
+    @Test
+    fun aNullGlanceColorLeavesStateColorToLightsUnlessAnEntityOverridesIt() {
+        val amber = 0xFFFFC107.toInt()
+        val normal = context().theme.stateIconColor
+        fun colors(card: View) = icons(card).map { it.tintColor }
+        assertEquals(listOf(amber, amber), colors(glance()))
+        assertEquals(listOf(amber, normal), colors(glance(""", "color": null""")))
+        val overrides = """[{"entity":"light.kitchen","color":"none"},{"entity":"switch.patio","color":"state"}]"""
+        assertEquals(listOf(normal, amber), colors(glance(""", "color": null""", overrides)))
+    }
+
     /**
      * The five `.entity` boxes of a 672 px card are 191.6 device px wide each (a fifth of 958), and GeckoView rounds
      * each icon's left edge to the nearest device px from its exact position: 103, 294, 486, 678 and 869 from the
@@ -202,9 +326,7 @@ class GlanceCardTest {
     fun anIconSitsWhereGeckoViewSnapsIt() {
         val five = """["light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
         val card = glance(entities = five, cssWidth = 672)
-        val icons = ArrayList<MdiIconView>()
-        fun collect(v: View) { if (v is MdiIconView) icons += v else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
-        collect(card)
+        val icons = icons(card)
         assertEquals(5, icons.size)
         assertEquals(1008, card.width)
         val border = card.contentInsetPx

@@ -5,6 +5,11 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.vitro.compat.VitroSupport
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.DashboardConfigRead
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaOversize
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -34,6 +39,35 @@ internal fun forLog(text: String): String =
     text.replace(LOG_QUERY, "?…").replace(LOG_CAPABILITY, "/…").replace(LOG_PROXIED) { "/${it.groupValues[1]}/…" }
         .replace(LOG_AUTHORITY) { "${it.groupValues[1]}…" }
         .replace(LOG_IPV4, "…").replace(LOG_IPV6, "…").replace(LOG_HOST, "…")
+
+/** Even a syntactically valid custom element name can contain private text. */
+internal fun logCardType(type: String): String = when {
+    type in VitroSupport.CORE_CARD_TYPES || type in VitroSupport.HACS_CARD_TYPES -> type
+    type.startsWith("custom:") -> "custom:other"
+    else -> "unknown"
+}
+
+// batches.mjs numbers screens and device.mjs appends a/b or -<index> when splitting a batch.
+private val HARNESS_SCREEN = Regex("""https?://…/vitro-harness/b[0-9]{3,}(?:[ab]|-[0-9]+)*+(?:\?…)?""")
+
+/** A dashboard can have the same path as a test batch. Only the instrumentation run opts in. */
+internal fun logDestination(url: String, parity: Boolean): String =
+    if (parity) forLog(url).takeIf(HARNESS_SCREEN::matches) ?: "…" else "…"
+
+/** HA can send arbitrary text as the error code. Keep only codes the dashboard reader and warm start recognize. */
+internal fun logDashboardError(code: String): String = when (code) {
+    HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED,
+    HaDashboardClient.CONFIG_NOT_FOUND, DashboardConfigRead.UNREADABLE, HaOversize.CODE -> code
+    else -> "other"
+}
+
+/** Keep the card type and screen together for culprits.mjs. The rest of the reason can contain dashboard data. */
+internal fun fallbackLog(url: String, decision: WebFallback.Decision?, parity: Boolean = false): String {
+    val destination = logDestination(url, parity)
+    if (decision == null) return "Routing non-dashboard URL to fallback engine: $destination"
+    val card = decision.cardType?.let { "`${logCardType(it)}`" } ?: "this view"
+    return "Vitro doesn't draw $card; Home Assistant's frontend shows $destination"
+}
 
 /** [a] and [b] are the same page (scheme, host, port and path), whatever their queries. */
 internal fun samePage(a: String, b: String): Boolean {

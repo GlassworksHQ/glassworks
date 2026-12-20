@@ -2,8 +2,9 @@
  "case": "modern-circular-gauge-wide",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "7b85f675e640fff4b33c29bcb5f06e8acead71c689fd3fc5fdbc1458c1033a8b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "61e915d8fa53d937b175d24ed6697ebb33e643d92403ca9875a94e9c81824d50",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -35,9 +36,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living Room Sensor Humidity",
-   "x": 157.64,
+   "x": 157.05,
    "y": 219,
-   "w": 184.7,
+   "w": 185.89,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "47",
-   "x": 211.52,
+   "x": 210.79,
    "y": 88.33,
-   "w": 60,
+   "w": 60.92,
    "h": 63,
    "size": 24,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 275.48,
+   "x": 276.11,
    "y": 97.4,
-   "w": 13,
+   "w": 13.09,
    "h": 21,
    "size": 7.92,
    "weight": 400,
@@ -131,9 +132,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

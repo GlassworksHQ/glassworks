@@ -1,0 +1,119 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.view.View
+import android.widget.LinearLayout
+
+/**
+ * hui-horizontal-stack-card's `#root { display: flex }` with each card `flex: 1 1 0`: every shown card an equal share of
+ * the width less the gaps, a fraction of a device px at 1.5x (71 CSS px of 150 is 106.5), each edge rounded where it
+ * falls, as GeckoView paints them: 107, then 119 past the 12 px gap (#2206). A LinearLayout's weights floor the first
+ * share instead (106, then 118). The gap is whole px ([gapBetweenShown]'s divider), so the LinearLayout's own placement
+ * puts each card at its rounded edge once it has the width between them. Under RTL the first card is on the right and
+ * its edges round where they fall there ([79.5, 151) is [80, 151) in 151 px), so the widths come from physical edges.
+ *
+ * The edges are exact: whole numbers of 1/9600 device px ([UNIT]), in which any whole number of app units (1/60 CSS px,
+ * as Gecko lays flex out) is whole at every `densityDpi / 160`. A float edge lands just short of a tie (405 px, an
+ * 8 px gap and six cards put the third card's end at 198.5, which a float reads as 198.49998). Ties round up, as
+ * GeckoView snaps them (the census card's 106.5 and 118.5 are drawn at 107 and 119). A row that spans its section card
+ * whole shares the card's exact width (a 497.8 CSS px card is 746.7 device px at 1.5x, not its whole 747: GeckoView's
+ * second card there starts at 379, not 380).
+ */
+internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context) {
+    init { orientation = HORIZONTAL }
+
+    // Each card's origin fraction ([ExactOrigin]) rides on its params.
+    override fun generateDefaultLayoutParams() = CarrierParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+    override fun generateLayoutParams(p: android.view.ViewGroup.LayoutParams?) = if (p is LayoutParams) CarrierParams(p) else CarrierParams(p ?: generateDefaultLayoutParams())
+    override fun checkLayoutParams(p: android.view.ViewGroup.LayoutParams?) = p is CarrierParams
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val rowWidth = MeasureSpec.getSize(widthMeasureSpec)
+        val inner = rowWidth - paddingLeft - paddingRight
+        var shown = 0
+        for (i in 0 until childCount) if (getChildAt(i).visibility != GONE) shown++
+        val unbounded = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || inner <= 0
+        val n = shown.toLong().coerceAtLeast(1)
+        val innerU = if (unbounded) 0L else exactInner(rowWidth, inner)
+        // Each edge times n, in UNITs. Gaps wider than the row leave the cards nothing (CSS shrinks them to 0 and the
+        // gaps overflow): never a negative width, which LayoutParams would read as MATCH_PARENT or WRAP_CONTENT.
+        val share = (innerU - gap * UNIT * (n - 1)).coerceAtLeast(0L)
+        val step = share + gap * UNIT * n
+        val den = n * UNIT
+        // The row's own fraction ([ExactOrigin.of]): its cards' edges round where they fall on the page, as GeckoView's do.
+        val origin = Math.round(ExactOrigin.of(this).toDouble() * den)
+        val rtl = pageRtl(this)
+        var k = 0L
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (v.visibility == GONE) continue
+            val lp = v.layoutParams as? LayoutParams ?: continue
+            if (unbounded) {
+                // No width to share (a parent that measures it unbounded): the plain equal weights, as before.
+                lp.width = 0
+                lp.weight = 1f
+                ExactOrigin.give(v, 0f, Float.NaN)
+            } else {
+                // Each physical edge, on the page: the row's fraction plus the edge.
+                val left = origin + if (rtl) innerU * n - (k * step + share) else k * step
+                lp.width = px(left + share, den) - px(left, den)
+                lp.weight = 0f
+                ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den, share.toFloat() / den)
+            }
+            k++
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    // `display: flex` from the inline start: the first card on the right in a right-to-left page ([mirrorChildren]),
+    // inside the row's padding, which a card-mod `padding` sets physically.
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        mirrorChildren(this, withinPadding = true)
+    }
+
+    /**
+     * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]), or
+     * the share of the horizontal stack it's a card of ([CarrierParams.exactWidthPx]), less
+     * the whole-px paddings and margins between them, when the row spans that card whole (they add up to the card's
+     * rounded width); else its own whole px.
+     */
+    private fun exactInner(rowWidth: Int, inner: Int): Long {
+        val whole = inner * UNIT
+        var insets = (rowWidth - inner).toLong()
+        var v: View = this
+        while (true) {
+            val lp = v.layoutParams
+            if (lp is HaGridLayout.LayoutParams) {
+                if (lp.exactWidthCss.isNaN()) return whole
+                val exact = Math.round(lp.exactWidthCss * 60.0) * resources.displayMetrics.densityDpi
+                // The cell is laid out from both its edges where they fall on the page (its fraction, [ExactOrigin]): at
+                // f = -0.5 a 588.9 px cell is 588 px wide, not round_half_up(588.9) (#2921 review).
+                val o = Math.round(lp.originFraction.toDouble() * UNIT)
+                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
+            }
+            // A horizontal stack's card (a stack nested in a stack's card, #2921 review): the outer stack's exact share.
+            if (lp is CarrierParams && !lp.exactWidthPx.isNaN()) {
+                val exact = Math.round(lp.exactWidthPx.toDouble() * UNIT)
+                // From both its edges where they fall on the page, as a section cell's above.
+                val o = Math.round(lp.originFraction.toDouble() * UNIT)
+                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
+            }
+            if (lp is MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
+            val parent = v.parent as? View ?: return whole
+            insets += parent.paddingLeft + parent.paddingRight
+            v = parent
+        }
+    }
+
+    private companion object {
+        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
+        const val UNIT = 9600L
+
+        /** [num] / [den] rounded to the nearest whole, ties up. */
+        fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
+    }
+}

@@ -142,6 +142,8 @@
   "settings.screen.proximity": "Använder närhetssensorn",
   "settings.screen.range": "Närvaroräckvidd",
   "settings.screen.rotation": "Rotation",
+  "settings.screen.returnToDashboard": "Återgå till instrumentpanelen vid inaktivitet",
+  "settings.screen.returnToDashboardHint": "Öppna startvyn endast om en tidsgräns för inaktivitet är inställd",
   "settings.screen.seconds": "Efter {sec} s",
   "settings.screen.sensor": "Använder närvarosensorn",
   "settings.screen.sensorDefault": "Sensorns nuvarande inställning",

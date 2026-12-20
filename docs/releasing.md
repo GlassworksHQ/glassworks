@@ -183,6 +183,15 @@ frame-agent/verify/build.sh --pq --arch aarch64      # the Shelly XL's: ab497999
 Until a new pin is uploaded, the hosted installer's build fails at
 `stage-assets.mjs --remote` with a download error; local builds use `frames/aqara-s1-plus/tools/root/out/` directly.
 
+The NSPanel Pro 120 uses `blobs/nspanel-radio/v<version>` for `radio-tool`, `otbr-agent`, `ot-ctl`,
+`rcp.gbl` and `router.gbl`. Run `frames/sonoff-nspanel-pro-120/tools/radio/build.sh` twice with
+separate empty output directories and compare all five SHA-256 hashes before uploading the files
+and `SHA256SUMS` as a new pre-release. Pin the individual files in `kiln/assets.lock.json` and
+verify with `node kiln/scripts/stage-assets.mjs --remote --out apps/kiln/public/assets`. The `nspanel-radio` check
+rebuilds all five, compares their hashes with the pins and keeps the matching files as its `nspanel-radio` artifact, so the
+pre-release can carry exactly the files CI checked. Frame releases download and verify the pinned files before signing.
+Local builds use `frames/sonoff-nspanel-pro-120/tools/radio/out/`. SONOFF's NCP stays on the panel.
+
 ## 3d. The shard signing key (once)
 
 Shards Glassworks publishes itself are signed with **Glassworks' shard key**, and panels mark them "From Glassworks" ([design](design/shards/README.md#publishing-official-shards)). Shard authors use their own keys; this one is Glassworks' alone. It's a hybrid Ed25519 + SLH-DSA-SHA2-128s pair in the shard format's text file (`GLASSWORKS-SHARD-KEY 1`, then one line per private key), the same kind of file the `dev.glassworks.shard` plugin makes for authors. It is separate from the APK and frame bundle keys on purpose.
@@ -339,6 +348,11 @@ placeholder while *Unreleased* is empty), and warns that the real run would skip
 release, the S1 frame bundle included, can be tried on `main` before any section is cut. Run a dry run on `main`:
 the signing job signs only commits on `main`, and `radio-signing` admits nothing else. On a `test-build/**` branch
 only the generic lines can run (`what: generic-android`).
+
+**A new app line or frame release gets a dry run before its first real one.** Name it in `what`, read its row of the
+plan, and check its artifacts. The NSPanel's first app release (#2186) and the Mirror 1.1's first frame release
+(#2296, #2298) each stopped the real run on something a dry run reaches. `tools/release/test/test_frame_ids.py` runs
+every frame id and line name through the release path's checks in CI, but not the build.
 
 ### What the jobs do
 
@@ -614,35 +628,49 @@ on a line, is a change to the frame's `installer.json` `releases`: write Refract
 ## Google Play
 
 Glassworks for generic Android is also built for Google Play (#1499): the `play` build type of
-`frames/generic-android/android`, as `dev.glassworks.play` (claimed on the Play Console). Not published yet.
+`frames/generic-android/android`, as `dev.glassworks.play` (claimed on the Play Console). In closed testing on Play's alpha track.
 
 ```sh
 ./gradlew :generic-android:bundlePlay     # build/outputs/bundle/play/generic-android-play.aab
 ```
 
-**The bundle to upload.** The Google Play bundle workflow (`play-bundle.yml`) builds it signed from the tag of a published
-stable `generic-android-v<version>` release (the latest unless `version` says another; 1.1.2 is the first with the
-`play` build, and the workflow refuses an older one), checks it with
-`tools/release/check-play-bundle.sh` and keeps it for 7 days. Until `release.yml` uploads through the Play Developer
-API, upload it by hand: Play Console → Test and release → a track → Create new release.
+**Alpha, on its own.** After each Release run that publishes a stable `generic-android-v<version>`, the Google Play
+bundle workflow (`play-bundle.yml`) builds the `play` bundle from that tag, signs it with Glassworks' release key,
+checks it with `tools/release/check-play-bundle.sh`, and sends it to Play's closed testing track (`alpha`) through
+the Play Developer API (`tools/release/play-upload.py`). The release on the track is named `<versionCode> (<version>)` as the Console names one, goes to
+everyone on it, and its notes are the changelog section's summary line with a link to the GitHub release. Dry runs,
+betas and runs that publish other lines only send nothing. Production stays a step in the Play Console: promote the
+alpha release there.
+
+To build one by hand (the artifact is kept for 7 days), or to send a release to alpha again:
 
 ```sh
-gh workflow run play-bundle.yml --ref main
+gh workflow run play-bundle.yml --ref main                               # the latest release, artifact only
+gh workflow run play-bundle.yml --ref main -f version=1.1.8 -f track=alpha  # admins: build it and send it to alpha
 gh run download <run-id> -n glassworks-play-<version>
 ```
 
-A push to `test-build/play-<name>` builds that branch instead, as `glassworks-play-test-<sha>`: a test build, not one
-to upload.
+A push to `test-build/play-<name>` builds that branch instead, as `glassworks-play-test-<sha>`: a test build, never
+uploaded.
 
-Play takes each versionCode once, across every track: the next upload is the next release's version.
+Play takes each versionCode once, across every track: the next upload is the next release's version. An upload of
+a version Play already has only puts it on the track again.
 
-Once Play's production track serves the version (not a test track), add the marker to its release so the app's update
-card offers it (see **The marker** below):
+**The service account.** The upload job is the only one with its key: `PLAY_SERVICE_ACCOUNT_JSON` in the
+`google-play` environment, which admits only `main`. To set it up: in Google Cloud, enable the Google Play Android
+Developer API and make a service account with a JSON key; in the Play Console, Users and permissions → Invite new
+users → the service account's email, with the app's release permissions (release to testing tracks); then
+`gh secret set PLAY_SERVICE_ACCOUNT_JSON --env google-play < key.json` and delete the file.
 
-```sh
-touch google-play-<version>.txt
-gh release upload generic-android-v<version> google-play-<version>.txt
-```
+**The marker, on its own.** Every hour, `play-sync.yml` reads Play's production track
+(`tools/release/play-sync.py`) and adds `google-play-<version>.txt` to the release of each version Play serves to
+everyone there, so the app's update card offers it (see **The marker** below). It counts a version only when Play's
+release list says it's published (not in review, rejected or approved but held back) and its release is rolled out
+to everyone (`completed`, not a staged or halted rollout). It never changes anything on Play and never removes or
+replaces a marker. A version that has no stable release on GitHub gets a warning and no marker. Play keeps one open
+edit per account and a new one invalidates the last, so the sync skips any hour a Google Play bundle run is under way
+(its upload holds an edit). Run it at once
+with `gh workflow run play-sync.yml --ref main`.
 
 **What's different from the GitHub build.**
 
@@ -694,17 +722,15 @@ release key (`GENERIC_*`) as the upload key. The two ids keep a Play install and
 serves that version. Without it a Play build offers nothing newer, so Home Assistant never sends someone to Play
 before Play has the update. A missing marker only costs the card; Play still updates the app on its own.
 
+The store listing (the privacy policy is [glassworks.dev/privacy](https://www.glassworks.dev/privacy)) and the Play
+Console declarations went through Play's review with the first alpha release (1.1.4, 2026-12-13): the foreground
+service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera for
+presence, location, which the Bluetooth proxy's scan needs on Android 12+), device admin and `SYSTEM_ALERT_WINDOW`.
+
 **Still to do** (the rest of #1499):
 
-1. The release side: a `release.yml` job that builds and uploads the signed bundle (as `play-bundle.yml` builds it)
-   through the Play Developer API (a service account's key in the `release-signing` environment), and a scheduled `play-sync.yml` that reads the
-   production track and uploads the marker to each release Play serves.
-2. The store listing (screenshots, feature graphic; the privacy policy is
-   [glassworks.dev/privacy](https://www.glassworks.dev/privacy)) and the Play Console declarations: the foreground
-   service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera for
-   presence, location, which the Bluetooth proxy's scan needs on Android 12+), device admin and `SYSTEM_ALERT_WINDOW`.
-3. A personal developer account's closed test: 12 or more testers opted in for 14 days before production.
-4. A real-device run of the Play build on Android 16 or newer (back, orientation, the update card's Install).
+1. A personal developer account's closed test: 12 or more testers opted in for 14 days before production.
+2. A real-device run of the Play build on Android 16 or newer (back, orientation, the update card's Install).
 
 ## Frame releases
 
@@ -733,6 +759,14 @@ release lines and `stage-assets.mjs` all skip it, and `FrameUpdateTest` checks t
   flashed Mirrors say the version the release names: bump it in the change that cuts the section. The plan fails a
   Mirror frame release at any other version (`versionFile` in its frame's data); a dry run on the Unreleased notes
   only warns.
+
+- **A signed frame's boot stamp.** Kiln builds the boot image from main, so on a frame whose boot image carries every
+  file its bundle does, `BOOT_FRAME_VERSION` in `tools/root/glassworks_frame.sh` must equal the newest release.
+  Bump it in the change that cuts the section, or fresh installs are offered that release over newer files (and a
+  stamp above it hides releases up to the stamp).
+  `kiln/apps/kiln/test/frame-updates-contract.test.ts` fails until you do. A frame whose bundle carries files its
+  boot image leaves out on purpose (`BUNDLE_ONLY` in `kiln/apps/kiln/test/frame-payload.ts`, the S1) keeps its stamp
+  below, so fresh installs are still offered the bundle.
 
 Panels see it within 24 hours, or at once through `homeassistant.update_entity` on the Frame update entity. No
 frame release exists before 1.0.0, so until then every device shows its frame version and no update.

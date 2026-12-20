@@ -25,7 +25,7 @@ object BubbleFallback {
     fun reason(view: ViewConfig, scripts: IslandScripts): String? =
         CardRouter.viewRoots(view).firstNotNullOfOrNull { find(it.card, scripts) }
 
-    private fun find(card: CardConfig, scripts: IslandScripts): String? = when {
+    internal fun find(card: CardConfig, scripts: IslandScripts): String? = when {
         // An island draws it and everything inside it.
         CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND -> null
         card.type == BUBBLE && card.compat.route == CardRoute.ISLAND ->

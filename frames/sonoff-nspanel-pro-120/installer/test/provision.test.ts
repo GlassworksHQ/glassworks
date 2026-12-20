@@ -14,10 +14,17 @@ it('verifies the APK before granting admin, resumes without reinstalling, and re
   await install(p);
   expect(p.home).toBe(app.home);
   expect(p.admin).toBe(true);
+  const hold = '/data/local/tmp/glassworks-home-hold';
+  expect(p.calls.indexOf(`touch ${hold}`)).toBeGreaterThanOrEqual(0);
+  expect(p.calls.indexOf(`touch ${hold}`)).toBeLessThan(p.calls.findIndex(c => c.startsWith('pm install ')));
+  expect(p.calls.indexOf(`rm -f ${hold}`)).toBeGreaterThan(p.calls.indexOf(`cmd package set-home-activity '${app.home}'`));
   expect(p.calls.findIndex(c => c.startsWith('sha256sum '))).toBeLessThan(p.calls.findIndex(c => c.startsWith('dpm ')));
   await install(p);
   expect(p.calls.filter(c => c.startsWith('pm install '))).toHaveLength(1);
   await undo(p);
+  expect(p.calls.lastIndexOf(`touch ${hold}`)).toBeGreaterThan(p.calls.lastIndexOf(`cmd package set-home-activity '${app.home}'`));
+  expect(p.calls.lastIndexOf(`touch ${hold}`)).toBeLessThan(p.calls.indexOf(`cmd package set-home-activity '${STOCK_HOME}'`));
+  expect(p.calls.lastIndexOf(`rm -f ${hold}`)).toBeGreaterThan(p.calls.indexOf(`pm uninstall ${app.package}`));
   expect(p.home).toBe(STOCK_HOME);
   expect(p.visible).toBe(STOCK_HOME);
   expect(p.admin || p.installed).toBe(false);
@@ -196,7 +203,9 @@ it('puts stock back after a failed HOME switch and leaves Undo available', async
   p.run = async (cmd) => cmd === `cmd package set-home-activity '${app.home}'` ? { out: '', code: 0 } : run(cmd);
   await expect(install(p)).rejects.toThrow(/eWeLink is back/);
   expect(p.visible).toBe(STOCK_HOME);
+  expect(p.files['/data/local/tmp/glassworks-home-hold']).toBeDefined();
   await undo(p);
+  expect(p.files['/data/local/tmp/glassworks-home-hold']).toBeUndefined();
   expect(p.installed).toBe(false);
 });
 

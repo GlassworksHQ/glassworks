@@ -15,7 +15,8 @@
 //   - holds HA's page's wall clock (`Date`) at the instant the fake names for the screen, before any of the page's own
 //     code runs (holdClock, below; Vitro's island pages get the same instant from Vitro itself);
 //   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture (below);
-//   - holds HA's marquee (`ha-marquee-text`) at its start from the moment it attaches (holdMarquee, below);
+//   - holds HA's marquee (`ha-marquee-text`) at its start from the moment it attaches (holdAtAttach, below);
+//   - notes the window and the mode each time HA's More Info dialog connects, for the run's report (recordDialogMounts, below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -30,9 +31,10 @@
   // synchronous one held every island page of a screen at its first line behind the card scripts it had already asked
   // the island server for (about 100 on CI's `b120`), for seconds.
   if (!location.pathname.includes("/__vitro/island/")) inject(holdClock());
-  // HA's marquee (`ha-marquee-text`, the clock card's date line) held at its start on every element, on HA's page and
-  // in an island's alike (holdMarquee, below).
-  inject(holdMarquee());
+  // Before HA defines its dialog: what each More Info dialog saw as it connected (#2884).
+  if (!location.pathname.includes("/__vitro/island/")) inject(recordDialogMounts());
+  // Hold the chart window and the marquee before Lit first updates, on both pages.
+  inject(holdAtAttach());
   // A dashboard HA generates from a strategy, generated once HA has its lovelace strings (holdStrategyConfig, below).
   if (!location.pathname.includes("/__vitro/island/")) inject(holdStrategyConfig());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
@@ -380,6 +382,7 @@
     HeldDate.parse = RealDate.parse;
     HeldDate.UTC = RealDate.UTC;
     Object.defineProperty(HeldDate, 'name', { value: 'Date' });
+    Object.defineProperty(HeldDate, '__gwHeld', { value: true });
     globalThis.Date = HeldDate;
   })();`;
   }
@@ -405,7 +408,7 @@
    * it never moves, so GeckoView draws what the probe reads (docs/research/vitro-device-parity.md, "The French clock's
    * date line").
    */
-  function holdMarquee() {
+  function holdAtAttach() {
     return `(() => {
     const E = globalThis.Element;
     const attach = E && E.prototype && E.prototype.attachShadow;
@@ -413,6 +416,26 @@
     const still = () => {};
     E.prototype.attachShadow = function (...a) {
       const root = attach.apply(this, a);
+      // apexcharts-card 2.2.3 uses this one span for its history request and axis. Different
+      // read counts shift the two pages by milliseconds, enough to change which 1 px columns
+      // survive ApexCharts' corner rounding (#1431). Keep the full span and any configured
+      // offset. Calendar boundaries are already independent of the read count.
+      // HA marks its Date only after the fake returns a held instant. WebIslandPage writes
+      // vitroHoldClock only for a frozen screen, after this hook loads but before attachment.
+      if (this.localName === 'apexcharts-card' && typeof this._getSpanDates === 'function' &&
+          (Date.__gwHeld || typeof globalThis.vitroHoldClock === 'function')) {
+        const dates = this._getSpanDates;
+        this._getSpanDates = function () {
+          const range = dates.call(this);
+          const span = this._config?.span;
+          if (!span?.start && !span?.end) {
+            const drift = (range.end.getTime() - (this._offset || 0)) % 1000;
+            range.start.setTime(range.start.getTime() - drift);
+            range.end.setTime(range.end.getTime() - drift);
+          }
+          return range;
+        };
+      }
       // Only where HA's step is there to replace, marked (\`__gwHeld\`, in the probe's dump as \`held\`): a frontend that
       // renamed it would otherwise scroll again unnoticed, since the probe's freeze puts the text back before it reads.
       if (this.localName === 'ha-marquee-text') {
@@ -420,6 +443,43 @@
         else if (globalThis.console) console.warn('vitro-parity: ha-marquee-text has no _animate to hold; it may scroll between screenshots');
       }
       return root;
+    };
+  })();`;
+  }
+
+  /**
+   * What HA's More Info dialog saw each time it connected (#2884), for the probe's dump (`dialogMounts`): when, the
+   * window's size (CSS px), HA's bottom-sheet query and the mode the dialog took. HA's `ha-adaptive-dialog` (frontend
+   * 20261125.1) picks dialog or bottom-sheet once, as it connects, from that query (ADAPTIVE_DIALOG_MEDIA_QUERY), and
+   * again only after a disconnect. CI's hand-off once drew a bottom-sheet on the 1080 x 5400 canvas, where the web drew
+   * a dialog and METIS's three draws drew dialogs at 1080 x 5400 from the page's first line; DeviceParityReportTest
+   * prints these when the two sides' modes differ. A note only: it changes nothing HA draws. The latest 20 are kept: a
+   * reconnect late in a screen's wait is the one that can change the mode.
+   */
+  function recordDialogMounts() {
+    return `(() => {
+    const registry = globalThis.customElements;
+    if (!registry || typeof registry.define !== 'function') return;
+    const QUERY = '(max-width: 870px), (max-height: 500px)';
+    const define = registry.define;
+    registry.define = function (name, cls, ...rest) {
+      if (name === 'ha-adaptive-dialog' && cls && cls.prototype) {
+        const connect = cls.prototype.connectedCallback;
+        cls.prototype.connectedCallback = function (...a) {
+          // HA's own connect first: it picks the mode.
+          const out = connect ? connect.apply(this, a) : undefined;
+          try {
+            const root = this.getRootNode();
+            if (root && root.host && root.host.localName === 'ha-more-info-dialog') {
+              const mounts = window.__gwDialogMounts || (window.__gwDialogMounts = []);
+              mounts.push({ at: Math.round(performance.now()), w: innerWidth, h: innerHeight, sheetQuery: matchMedia(QUERY).matches, mode: String(this.mode) });
+              if (mounts.length > 20) mounts.shift();
+            }
+          } catch (e) { /* a note, never the page's problem */ }
+          return out;
+        };
+      }
+      return define.call(this, name, cls, ...rest);
     };
   })();`;
   }
@@ -634,11 +694,89 @@
         } catch (err) { /* the card's own to handle */ }
       }
     };
+    // Whether each mini-media-player has drawn its track's artwork and the colors it takes from it (#2939): the same
+    // text as tools/vitro-parity/lib/devicepage.mjs's mediaArtPending, which HA's page runs through the probe (a test
+    // checks the two are the same). DeviceParityRun's islandDone waits for none pending. Each card's art is decoded
+    // once a thumbnail, kept here.
+    const artMemo = new WeakMap();
+    function mediaArtPending(root, memo, newImage) {
+      const all = [];
+      const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+      walk(root);
+      const FADES = ['cover', 'cover-gradient', 'entity__artwork'];
+      const fading = (e) => {
+        const sr = e.shadowRoot;
+        const anims = sr && typeof sr.getAnimations === 'function' ? sr.getAnimations() : [];
+        return anims.some((a) => {
+          const target = a.effect && a.effect.target;
+          const classes = target && target.classList;
+          if (!classes || !FADES.some((c) => classes.contains(c))) return false;
+          const timing = a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+          return a.playState === 'running' && !(timing && timing.iterations === Infinity);
+        });
+      };
+      // The card's art fetches in flight: computeArtwork takes a new picture at once and keeps the old thumbnail until
+      // its fetch answers, so between the two a card shows the last track's art with this track's picture. Its class's
+      // method is wrapped once to count the calls still running on each card (__gwArtFetching), which changes nothing
+      // else. A fetch begun before the first probe is the card's first one, with no thumbnail yet.
+      const countFetches = (e) => {
+        let proto = Object.getPrototypeOf(e);
+        while (proto && !Object.prototype.hasOwnProperty.call(proto, 'computeArtwork')) proto = Object.getPrototypeOf(proto);
+        if (!proto || proto.__gwArtWrapped) return;
+        const compute = proto.computeArtwork;
+        proto.computeArtwork = function computeArtwork() {
+          const run = compute.apply(this, arguments);
+          if (run && typeof run.then === 'function') {
+            this.__gwArtFetching = (this.__gwArtFetching || 0) + 1;
+            const end = () => { this.__gwArtFetching--; };
+            run.then(end, end);
+          }
+          return run;
+        };
+        proto.__gwArtWrapped = true;
+      };
+      const waitOf = (e) => {
+        countFetches(e);
+        const p = e.player;
+        if (!p || !p.hasArtwork) return null;
+        if (e.picture !== p.picture || !e.thumbnail || e.__gwArtFetching > 0) return 'fetch';
+        const t = String(e.thumbnail);
+        const src = t.startsWith('url(') && t.endsWith(')') ? t.slice(4, -1) : t;
+        let seen = memo.get(e);
+        if (!seen || seen.src !== src) {
+          seen = { src, decoded: false };
+          memo.set(e, seen);
+          const done = () => { seen.decoded = true; };
+          try {
+            const img = newImage();
+            img.src = src;
+            img.decode().then(done, done);
+          } catch (err) {
+            done();
+          }
+        }
+        if (!seen.decoded) return 'decode';
+        if (typeof e.shouldExtractColors === 'function' && e.shouldExtractColors() && e.foregroundColor === undefined) return 'colors';
+        if (e.isUpdatePending === true || e.hasUpdated === false) return 'render';
+        if (fading(e)) return 'fade';
+        return null;
+      };
+      const cards = [];
+      let pending = 0;
+      for (const e of all) {
+        if (e.localName !== 'mini-media-player' || !e.isConnected) continue;
+        const wait = waitOf(e);
+        if (wait) pending++;
+        if (cards.length < 4) cards.push({ wait, artwork: (e.config && e.config.artwork) || null });
+      }
+      return { pending, cards };
+    }
     const state = () => {
       const all = [];
       const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
       walk(document);
       measureMedia(all);
+      const art = mediaArtPending(document, artMemo, () => new Image());
       const iconsPending = all.filter((e) => {
         if (e.localName !== 'ha-icon') return false;
         const [prefix, name] = String(e.icon || e.getAttribute('icon') || '').split(':', 2);
@@ -671,6 +809,8 @@
         icons,
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
         mediaPending: all.filter(mediaOff).length, mediaNudged,
+        // What each mini-media-player's artwork waits on (the first four), and how many wait (#2939).
+        mediaArtPending: art.pending, mediaArt: art.cards,
         // Each mini-media-player as it lays out now (#1721): its own measure, and the widths of its info and power
         // strip, which share one row (a page whose info took the row drew no power button where HA's page has one).
         // The first four only: a deliberate cap on the diagnostic's size, like the icons' slice(0, 8).

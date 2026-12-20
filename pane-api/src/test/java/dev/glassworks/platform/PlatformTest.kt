@@ -46,12 +46,14 @@ class PlatformTest {
         Triple("hasPaintFontVariations", 26) { it.hasPaintFontVariations },
         Triple("hasPaintWordSpacing", 29) { it.hasPaintWordSpacing },
         Triple("hasDoubleRoundRect", 29) { it.hasDoubleRoundRect },
+        Triple("hasFrameCommitCallbacks", 29) { it.hasFrameCommitCallbacks },
         Triple("hasBoringFallbackLineSpacing", 33) { it.hasBoringFallbackLineSpacing },
         Triple("hasTypefaceBuilder", 26) { it.hasTypefaceBuilder },
         Triple("hasFocusableAuto", 26) { it.hasFocusableAuto },
         Triple("hasDescendantInvalidated", 26) { it.hasDescendantInvalidated },
         Triple("hasFrameMetrics", 26) { it.hasFrameMetrics },
         Triple("hasAccessibilityPaneTitle", 28) { it.hasAccessibilityPaneTitle },
+        Triple("hasAccessibilityHintText", 26) { it.hasAccessibilityHintText },
         Triple("hasWindowInsetsController", 30) { it.hasWindowInsetsController },
         Triple("hasWindowMetrics", 30) { it.hasWindowMetrics },
         Triple("hasStateDescription", 30) { it.hasStateDescription },
@@ -144,6 +146,11 @@ class PlatformOnDeviceTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23], application = Application::class)
 class PlatformApi23Test {
+    @Test
+    fun `a variable font keeps its default face on Android 6`() {
+        assertEquals(null, Platform.typefaceAtWeight(java.io.File("variable.ttf"), 500, false))
+    }
+
     @Test
     fun `the default-network callback falls back to an internet request on Android 6`() {
         assertEquals(23, Platform.apiLevel)

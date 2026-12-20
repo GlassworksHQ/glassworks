@@ -2,8 +2,9 @@
  "case": "x-census-button-card-picture-background",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "468c9ac106cad4dd38cbd2230748e8d1254fbbc2b5189cfdbbaf39a5039b5bd0",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "7b7f51393e496913a98fe884d66319448d5c7da77d3998bd2b7b30e26c58f526",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -16,7 +17,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 278
+  "height": 280
  },
  "docSize": {
   "width": 960,
@@ -27,7 +28,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 261.19,
+   "h": 263.19,
    "type": "button-card"
   }
  ],
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Lounge",
-   "x": 222.27,
-   "y": 220.19,
-   "w": 55.45,
+   "x": 222,
+   "y": 221.19,
+   "w": 56,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -160,5 +161,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

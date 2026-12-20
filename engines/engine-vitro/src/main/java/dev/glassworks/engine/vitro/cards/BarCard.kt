@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 
 /**
  * Native `custom:bar-card` 3.2.0, drawn from its source (`src/bar-card.ts` and `src/styles.ts` at the 3.2.0 tag): an
@@ -190,7 +191,11 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         // `bar-card-name`: `overflow: hidden; text-overflow: ellipsis`, so its least width is 0 and a word cut by it ends
         // in "…"; its words wrap. `bar-card-value`: `white-space: nowrap`, so it never shrinks under its text.
         val name = nameView().takeIf { pos("name") == "outside" || pos("name") == "inside" }
-        val value = text14().takeIf { pos("value") == "outside" || pos("value") == "inside" }?.apply { maxLines = 1 }
+        // The value takes the page's paragraph: "% 74" in a right-to-left page.
+        val value = text14().takeIf { pos("value") == "outside" || pos("value") == "inside" }?.apply {
+            maxLines = 1
+            (this as? GeckoCutText)?.pageParagraph = true
+        }
         // `backgroundMargin`: 13 px to the left only with the icon outside, the name not outside and a value shown.
         val margin = if (pos("icon") == "outside" && pos("name") != "outside" && pos("value") != "off") ctx.px(13f) else 0
 

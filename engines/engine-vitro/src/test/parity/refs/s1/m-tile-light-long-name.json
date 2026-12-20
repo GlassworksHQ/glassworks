@@ -2,8 +2,9 @@
  "case": "m-tile-light-long-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cd43c929470f9478e0ff589889534bacb5bf7414a72106285b3ea561753f2cf6",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a3b12c5ef59c5d375f2a8d8cbf74a18fb33ca7b226c009d06a177528db36026d",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

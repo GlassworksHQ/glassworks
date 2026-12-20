@@ -35,6 +35,11 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -46,6 +51,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.PageParagraph
 
 /**
  * The entities-card rows whose control isn't a switch, as HA's frontend (20261028.5) draws them inside
@@ -110,27 +116,27 @@ internal object EntityRowControls {
 
     /** A plain `ha-button`'s label: `--ha-color-on-primary-normal` (primary 60 dark, 40 light). */
     private fun brandText(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-on-primary-normal") ?: if (ctx.theme.dark) 0xFF37C8FD.toInt() else 0xFF009AC7.toInt()
+        ctx.theme.color("ha-color-on-primary-normal")
 
     /** `variant="danger"`: `--ha-color-on-danger-normal` (red 60 dark, 40 light). */
     private fun dangerText(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-on-danger-normal") ?: if (ctx.theme.dark) 0xFFF3676C.toInt() else 0xFFB30532.toInt()
+        ctx.theme.color("ha-color-on-danger-normal")
 
     /** A disabled plain button's label: `--ha-color-on-disabled-quiet` (neutral 40 dark, 80 light). */
     private fun disabledText(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-on-disabled-quiet") ?: if (ctx.theme.dark) 0xFF5E5E5E.toInt() else 0xFFCCCCCC.toInt()
+        ctx.theme.color("ha-color-on-disabled-quiet")
 
     /** `--ha-color-form-background` (neutral 20 dark, 95 light): a field's fill. */
     private fun formBackground(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-form-background") ?: if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF3F3F3.toInt()
+        ctx.theme.color("ha-color-form-background")
 
     /** `--ha-color-form-background-disabled` (neutral 20 dark, 80 light), drawn at half opacity. */
     private fun formBackgroundDisabled(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-form-background-disabled") ?: if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFCCCCCC.toInt()
+        ctx.theme.color("ha-color-form-background-disabled")
 
     /** `--ha-color-border-neutral-loud` (neutral 70 dark, 40 light): a field's bottom line. */
     private fun fieldLine(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-color-border-neutral-loud") ?: if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF5E5E5E.toInt()
+        ctx.theme.color("ha-color-border-neutral-loud")
 
     /** An `ha-input`'s end slot (the unit): neutral 80 dark, 40 light. */
     private fun unitText(ctx: VitroCardContext) = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
@@ -140,8 +146,7 @@ internal object EntityRowControls {
 
     /** `--disabled-color`: an `ha-slider`'s track. */
     private fun sliderTrack(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-slider-track-color") ?: themeColor(ctx, "disabled-color")
-            ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        themeColor(ctx, "ha-slider-track-color") ?: ctx.theme.color("disabled-color")
 
     /** A one-line text: a [GeckoCutText] when [cut], for an HA element that's `nowrap` and cut with an ellipsis. */
     private fun text(
@@ -271,7 +276,7 @@ internal object EntityRowControls {
      * least, with the label's 4 px above and below. The device run's `entities-buttons` at 150 px has "Cancel 2" as
      * "Cancel" over "2". A button that fits keeps one line, cut with an ellipsis as before.
      */
-    private class ButtonStrip(private val ctx: VitroCardContext, private val rowContentWidth: () -> Int) : LinearLayout(ctx.context) {
+    private class ButtonStrip(private val ctx: VitroCardContext, private val rowContentWidth: () -> Int) : MirrorLinearLayout(ctx.context) {
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -616,6 +621,8 @@ internal object EntityRowControls {
             val left = boxEnd - ctx.px(32f) + (ctx.px(32f) - iconSize) / 2
             val top = (height - iconSize) / 2
             arrow.layout(left, top, left + iconSize, top + iconSize)
+            // The field's label and value start on the right in a right-to-left page, its arrow on the left (#3104).
+            mirrorChildren(this)
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -694,7 +701,7 @@ internal object EntityRowControls {
      * `hui-entities-card.ts`, frontend 20261125.1). A FrameLayout would cut it to the width its parent offers, so the
      * slider was squeezed into the row and the box started 5 px early.
      */
-    private class NumberHolder(context: android.content.Context) : android.widget.FrameLayout(context) {
+    private class NumberHolder(context: android.content.Context) : MirrorFrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val shown = (0 until childCount).map(::getChildAt).firstOrNull { it.visibility != View.GONE } ?: return
@@ -741,7 +748,12 @@ internal object EntityRowControls {
         private val rowContentWidth: () -> Int,
         private val stateCardFlex: (() -> Float)? = null,
     ) : ViewGroup(ctx.context) {
-        val state = text(ctx, 14f, ctx.theme.primaryTextColor).apply { gravity = Gravity.END }
+        // `text-align: end`: the left of its box in a right-to-left page ([pageRtl]), which Android's END doesn't know.
+        val state = text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            gravity = if (rtlByHand(this)) Gravity.LEFT else Gravity.END
+            // `.state` takes the page's paragraph: "C° 21.5" in a right-to-left page.
+            if (this is GeckoCutText) pageParagraph = true else transformationMethod = PageParagraph
+        }
         val slider = HaRowSlider(ctx) { v -> setValue(ctx, entityId, v) }
 
         init {
@@ -807,6 +819,8 @@ internal object EntityRowControls {
             // The view reaches 8 px past the track for the thumb; in the state card the track ends at the state.
             val shift = if (stateCardFlex != null) ctx.px(8f) else 0
             slider.layout(w - stateW - sw + shift, sTop, w - stateW + shift, sTop + slider.measuredHeight)
+            // `.flex` runs from the right in a right-to-left page: the state on the left, the slider to its right.
+            mirrorChildren(this)
         }
     }
 
@@ -876,15 +890,18 @@ internal object EntityRowControls {
             fillPaint.color = ctx.theme.primaryColor
             rect.set(left, cy - track / 2f, right, cy + track / 2f)
             canvas.drawRoundRect(rect, radius, radius, trackPaint)
-            val x = left + (right - left) * fraction
-            rect.set(left, cy - track / 2f, x, cy + track / 2f)
+            // Web Awesome's indicator runs from the inline start: from the right in a right-to-left page.
+            val rtl = pageRtl(this)
+            val x = if (rtl) right - (right - left) * fraction else left + (right - left) * fraction
+            if (rtl) rect.set(x, cy - track / 2f, right, cy + track / 2f) else rect.set(left, cy - track / 2f, x, cy + track / 2f)
             canvas.drawRoundRect(rect, radius, radius, fillPaint)
             canvas.drawCircle(x, cy, 8f * ctx.dp, fillPaint)
         }
 
         private fun dragTo(x: Float) {
             val inset = 8f * ctx.dp
-            val f = ((x - inset) / max(1f, width - 2 * inset)).coerceIn(0f, 1f)
+            val along = if (pageRtl(this)) width - x else x
+            val f = ((along - inset) / max(1f, width - 2 * inset)).coerceIn(0f, 1f)
             value = at(index(lo + f * (hi - lo)))
             invalidate()
         }
@@ -924,6 +941,8 @@ internal object EntityRowControls {
             commit = { i -> if (at(i) != bound) onCommit(at(i)) },
             restore = { value = bound; invalidate() },
             valueText = { i -> HaFormat.formatNumber(at(i)) },
+            // Drawn from the right in a right-to-left page, so its arrow keys swap too, as Web Awesome's do there.
+            mirrored = { pageRtl(this) },
         )
 
         override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {

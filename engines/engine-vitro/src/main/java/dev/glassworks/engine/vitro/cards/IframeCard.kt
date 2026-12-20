@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.truthyText
 
 /** The config checks of HA's small cards' `setConfig`: the error HA's card shows instead, or null when it builds. */
 object SmallCardConfigs {
@@ -39,8 +40,7 @@ object SmallCardConfigs {
 
     /** `hui-date-card`: a `time_zone` must be a zone Intl knows (an IANA name); none is the user's or HA's. */
     fun dateError(card: CardConfig): String? {
-        val tz = card.raw.optString("time_zone", "")
-        if (tz.isEmpty()) return null
+        val tz = card.raw.truthyText("time_zone") ?: return null
         return if (tz in java.util.TimeZone.getAvailableIDs()) null else "Invalid time zone: $tz"
     }
 
@@ -48,7 +48,7 @@ object SmallCardConfigs {
     fun statisticError(card: CardConfig): String? {
         val raw = card.raw
         val entity = card.entity ?: return "Entity must be specified"
-        if (raw.optString("stat_type", "").isEmpty()) return "Statistic type must be specified"
+        if (raw.truthyText("stat_type") == null) return "Statistic type must be specified"
         if (!raw.has("period") || raw.isNull("period") || raw.opt("period") == "") return "Period must be specified"
         if (':' !in entity && !VALID_ENTITY_ID.matches(entity)) return "Invalid entity"
         return null
@@ -72,8 +72,7 @@ object SmallCardConfigs {
 
     /** `hui-iframe-card`: a `url`, and none that would run script (`javascript:` and the like). */
     fun iframeError(card: CardConfig): String? {
-        val url = card.raw.optString("url", "")
-        if (url.isEmpty()) return "URL required"
+        val url = card.raw.truthyText("url") ?: return "URL required"
         if (EntityRowConfig.unsafeUrl(url)) return "Invalid URL"
         return null
     }
@@ -104,10 +103,10 @@ class IframeCardView(
     override val islandConfig: CardConfig get() = config
     private val raw = config.raw
     /** The frame's address, resolved as HA's page resolves it: against the dashboard's own URL (else HA's origin). */
-    internal val url: String = absolute(raw.optString("url", ""), ctx.pageUrl() ?: ctx.haBase)
+    internal val url: String = absolute(raw.truthyText("url").orEmpty(), ctx.pageUrl() ?: ctx.haBase)
 
     /** CSS `padding-top` of the frame as a share of its width, or null when it fills the card. */
-    internal val ratio: Float? = if (fillViewport || ctx.cardLayout == "grid") null else aspect(raw.optString("aspect_ratio", "").ifEmpty { null })
+    internal val ratio: Float? = if (fillViewport || ctx.cardLayout == "grid") null else aspect(raw.truthyText("aspect_ratio"))
 
     private var slotId: String? = null
     private var page: Page? = null
@@ -118,12 +117,15 @@ class IframeCardView(
 
     /** Whether the page is active ([setShown]); a new page starts active. */
     private var pageActive = true
+    private val viewport = IslandViewport(this, ctx.dp, ::activatePage)
+    // The first wake can be lost while Gecko is loading. Retry once for a still-visible card.
+    private val retryShow = Runnable { if (pageActive && isShown) page?.setActive(true) }
 
     /** A release queued by a detach, which an attach before it runs takes back (a layout that moves its cards). */
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
 
     /** The island page's HTML (tests read it). */
-    internal val html: String = islandHtml(url, sandboxOf(raw), raw.optString("allow", "").ifEmpty { "fullscreen" })
+    internal val html: String = islandHtml(url, sandboxOf(raw), raw.nullishText("allow") ?: "fullscreen")
 
     init {
         if (fillViewport || raw.optBoolean("hide_background", false)) {
@@ -183,8 +185,13 @@ class IframeCardView(
             })
             return
         }
-        val handler = object : VitroIslandServer.SlotHandler {
+        val handler = object : VitroIslandServer.IframeSlot {
             override val html: String get() = this@IframeCardView.html
+            override fun onPageVisible() {
+                // Gecko can drop a pause while loading, or activate the session when its surface
+                // returns. Check again on main in case the card came back or gave up its page.
+                ctx.main.post { if (!pageActive) page?.setActive(false) }
+            }
             override fun onConnected(send: (JSONObject) -> Unit) = Unit
             override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) = Unit
             override fun onDisconnected(send: (JSONObject) -> Unit) = Unit
@@ -209,10 +216,14 @@ class IframeCardView(
 
     override fun holds(pages: Set<Page>): Boolean = page?.let { it in pages } == true
 
-    override fun setShown(shown: Boolean) {
+    override fun setShown(shown: Boolean) = viewport.setShown(shown)
+
+    private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
         pageActive = shown
+        ctx.main.removeCallbacks(retryShow)
         page?.setActive(shown)
+        if (shown) ctx.main.postDelayed(retryShow, WebIslandCardView.SHOW_RETRY_MS)
     }
 
     override fun handOff(): WebIslandCardView.Island? {
@@ -221,6 +232,7 @@ class IframeCardView(
         val id = slotId ?: return null
         val server = ctx.islandServer ?: return null
         pageGone = true
+        ctx.main.removeCallbacks(retryShow)
         server.replaceSlot(id, WebIslandCardView.PARKED)
         frame.removeView(p.view)
         page = null
@@ -232,6 +244,7 @@ class IframeCardView(
         ctx.main.removeCallbacks(releaseIfDetached)
         if (pageGone) return
         pageGone = true
+        ctx.main.removeCallbacks(retryShow)
         slotId?.let { ctx.islandServer?.unregisterSlot(it) }
         slotId = null
         page?.close()
@@ -252,11 +265,13 @@ class IframeCardView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        viewport.attach()
         ctx.main.removeCallbacks(releaseIfDetached)
         dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
     }
 
     override fun onDetachedFromWindow() {
+        viewport.detach()
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout that
         // moves its cards between columns detaches and attaches them at once): then it keeps its page.
@@ -273,7 +288,7 @@ class IframeCardView(
 
         /** [keyFor] for a card about to be built in [ctx]. */
         fun keyFor(ctx: VitroCardContext, config: CardConfig, fillViewport: Boolean): String =
-            keyFor(config, fillViewport, absolute(config.raw.optString("url", ""), ctx.pageUrl() ?: ctx.haBase))
+            keyFor(config, fillViewport, absolute(config.raw.truthyText("url").orEmpty(), ctx.pageUrl() ?: ctx.haBase))
 
         /** HA's `IFRAME_SANDBOX`. */
         const val SANDBOX = "allow-forms allow-popups allow-pointer-lock allow-same-origin allow-scripts allow-modals allow-downloads"
@@ -311,7 +326,7 @@ class IframeCardView(
             root.resolve(url.trim()).toString()
         }.getOrDefault(url)
 
-        /** The island page: the frame, filling the page, and nothing else. */
+        /** The wrapper reports its own load and visibility at its local slot, without reading the frame. */
         fun islandHtml(url: String, sandbox: String?, allow: String): String {
             fun attr(s: String) = WebIslandCardView.htmlAttr(s)
             val sandboxAttr = sandbox?.let { " sandbox=${attr(it)}" }.orEmpty()
@@ -326,7 +341,17 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; }
 </style>
 </head>
-<body><iframe src=${attr(url)}$sandboxAttr allow=${attr(allow)}></iframe></body>
+<body><iframe src=${attr(url)}$sandboxAttr allow=${attr(allow)}></iframe>
+<script>
+function reportVisible() {
+  if (!document.hidden) {
+    fetch(location.href, { method: "POST", mode: "same-origin", redirect: "error" }).catch(() => {});
+  }
+}
+window.addEventListener("load", reportVisible);
+document.addEventListener("visibilitychange", reportVisible);
+</script>
+</body>
 </html>
 """.trimStart()
         }
@@ -339,7 +364,7 @@ internal object IframeCardSpec : CardSpec(
         SmallCardConfigs.iframeError(card)?.let { HaErrorCardView(ctx, it) }
             ?: IframeCardView(ctx, card, fillViewport, adopted = adoptIsland(IframeCardView.keyFor(ctx, card, fillViewport)))
     },
-    masonry = MasonrySize.Live { 1 + (raw.optString("aspect_ratio", "").replace("%", "").ifEmpty { "50" }.toDoubleOrNull() ?: 50.0) / 25 },
+    masonry = MasonrySize.Live { 1 + (raw.truthyText("aspect_ratio")?.replace("%", "")?.toDoubleOrNull() ?: 50.0) / 25 },
     // hui-iframe-card: the section's full width, 4 rows.
     gridDefaults = { HaGridSize(12, 4) },
     fullHeight = true,

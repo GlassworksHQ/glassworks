@@ -454,7 +454,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
-        pendingImageLoads.incrementAndGet()
+        val load = ImageLoads.start("image", fullUrl)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
         val generation = VitroImageCache.generation
@@ -464,7 +464,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 try {
                     done(bmp?.takeIf { generation == VitroImageCache.generation })
                 } finally {
-                    pendingImageLoads.decrementAndGet()
+                    ImageLoads.end(load)
                 }
             }
         }
@@ -526,10 +526,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
     private fun fetchDataImage(uri: String, fullColor: Boolean, done: (Bitmap?) -> Unit) {
-        pendingImageLoads.incrementAndGet()
+        val load = ImageLoads.start("data image", uri)
         val generation = VitroImageCache.generation
         DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context) { bmp ->
-            try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() }
+            try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { ImageLoads.end(load) }
         }
     }
 
@@ -570,14 +570,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
+        // Counted in only on a cache miss, below: only then does [deliver] run.
+        var load: ImageLoads.Load? = null
         val deliver: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit = { svg ->
-            main.post { try { done(svg?.takeIf { generation == VitroImageCache.generation }) } finally { pendingImageLoads.decrementAndGet() } }
+            main.post { try { done(svg?.takeIf { generation == VitroImageCache.generation }) } finally { load?.let(ImageLoads::end) } }
         }
         // The same icon on its way for another forecast day waits for that request, as [fetchImage]'s pictures do.
         val key = InFlight.Key(generation, fullUrl)
         val hit = synchronized(SVG_IN_FLIGHT) {
             VitroImageCache.getSvg(fullUrl) ?: run {
-                pendingImageLoads.incrementAndGet()
+                load = ImageLoads.start("svg", fullUrl)
                 if (!SVG_IN_FLIGHT.join(key, deliver)) return
                 null
             }
@@ -625,10 +627,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * [MAX_EMBEDDED_PIXELS], alpha kept (a small icon may carry a large source).
      */
     fun decodeEmbedded(dataUri: String, done: (Embedded?) -> Unit) {
-        pendingImageLoads.incrementAndGet()
+        val load = ImageLoads.start("embedded", dataUri)
         IMAGE_POOL.execute {
             val out = runCatching { decodeEmbeddedRaster(dataUri) }.getOrNull()
-            main.post { try { done(out) } finally { pendingImageLoads.decrementAndGet() } }
+            main.post { try { done(out) } finally { ImageLoads.end(load) } }
         }
     }
 
@@ -664,7 +666,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     companion object {
         /**
          * [loadImage] calls whose bitmap hasn't reached its card yet. A testability hook: the parity harness waits
-         * for zero before it draws (#793), so a late image can't leave a card half drawn.
+         * for zero before it draws (#793), so a late image can't leave a card half drawn. Counted in and out by
+         * [ImageLoads], which names each load counted.
          */
         internal val pendingImageLoads = java.util.concurrent.atomic.AtomicInteger()
 

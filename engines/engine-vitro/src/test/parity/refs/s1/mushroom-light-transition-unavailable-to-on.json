@@ -2,8 +2,9 @@
  "case": "mushroom-light-transition-unavailable-to-on",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "85a6b44fe31c347ad4352d273800e374d63cdc149281891574f414b7a570abfc",
- "haVersion": "2026.11.0",
+ "pngSha256": "7bd56aa0754ce8fad331f5eff46419a370dc11ca30ad02e523ee4fc9d67387e5",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -141,5 +142,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

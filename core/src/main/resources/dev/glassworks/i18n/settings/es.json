@@ -142,6 +142,8 @@
   "settings.screen.proximity": "Usa el sensor de proximidad",
   "settings.screen.range": "Alcance de detección de presencia",
   "settings.screen.rotation": "Rotación",
+  "settings.screen.returnToDashboard": "Volver al panel cuando esté inactivo",
+  "settings.screen.returnToDashboardHint": "Abre la vista inicial solo si hay un tiempo de inactividad configurado",
   "settings.screen.seconds": "Después de {sec} s",
   "settings.screen.sensor": "Usa el sensor de presencia",
   "settings.screen.sensorDefault": "Configuración actual del sensor",

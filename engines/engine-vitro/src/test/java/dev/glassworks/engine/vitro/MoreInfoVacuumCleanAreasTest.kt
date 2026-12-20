@@ -12,6 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.VacuumCleanAreasView
@@ -20,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -208,6 +211,64 @@ class MoreInfoVacuumCleanAreasTest {
         assertFalse("nothing picked: it can't start", s.named("Start cleaning").isEnabled)
         assertFalse("no History in a child view", all(s).any { shown(it) && it.contentDescription == "History" })
         assertTrue("back, not close", all(s).any { shown(it) && it.contentDescription == "Back to info" })
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1280dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theTwoFloorDialogSnapsTheCardsAndFooterToGeckosEdges() {
+        val sheet = sheet().openAreas()
+        sheet.sizeTo(1620, 1920)
+        val areas = all(sheet).filterIsInstance<VacuumCleanAreasView>().single()
+        // GeckoView at 1.5x, two floors with one grid row each. The 1 CSS px borders occupy one device px.
+        val first = sheet.bounds(sheet.areaCard("Kitchen"))
+        val second = sheet.bounds(sheet.areaCard("Office"))
+        val footer = sheet.bounds(areas.footer)
+        assertEquals(listOf(228, 386, 453, 611, 683, 792),
+            listOf(first.top, first.bottom, second.top, second.bottom, footer.top, sheet.surface.bottom))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theEmptyStatesLinesAreGeckoViewsNormalLines() {
+        mapping = emptyList()
+        admin = true
+        val texts = all(sheet().openAreas()).filterIsInstance<TextView>()
+        val title = texts.single { it.text.toString() == "No areas mapped" }
+        val text = texts.single { it.text.startsWith("Map your vacuum") }
+        // #2908: HA's `<p>`s are on `line-height: normal` lines. At 2x GeckoView gives a 14 CSS px Roboto line 37 device px
+        // (HA's reference has the paragraph's two lines 18 CSS px apart), and the 16 px title its own normal line.
+        val fm = title.paint.fontMetrics
+        assertEquals(CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, title.textSize)[0].toInt(), measuredHeight(title, 420 * 2))
+        assertEquals(2, measuredHeight(text, 420 * 2).let { text.lineCount })
+        assertEquals(74, measuredHeight(text, 420 * 2))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theEmptyStateIs420CssPxOfTextInsideItsPadding() {
+        mapping = emptyList()
+        admin = true
+        val s = sheet().openAreas()
+        s.sizeTo(1280 * 2, 800 * 2)
+        val text = all(s).filterIsInstance<TextView>().single { it.text.startsWith("Map your vacuum") }
+        // `.empty { max-width: 420px; padding: 32px 16px }`, content-box: the text gets the whole 420 px (#2908).
+        assertEquals(420 * 2, text.width)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theEmptyStatesConfigureCogIs18Px() {
+        mapping = emptyList()
+        admin = true
+        val configure = all(sheet().openAreas()).filterIsInstance<HaButton>().single { shown(it) }
+        val cog = all(configure).filterIsInstance<MdiIconView>().single { shown(it) }
+        // `.empty ha-button { --mdc-icon-size: 18px }` (#2908): not ha-icon's 24 px.
+        val lp = cog.layoutParams
+        assertEquals(listOf(18 * 2, 18 * 2), listOf(lp.width, lp.height))
     }
 
     private fun measuredHeight(view: View, width: Int): Int {

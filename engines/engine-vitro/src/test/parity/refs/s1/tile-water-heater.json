@@ -2,8 +2,9 @@
  "case": "tile-water-heater",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ab0a074abcaecf58e2f4ad37c661b03357656e01a6e5e89c3500ef58090b3946",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5023cbac67c5cea172245bd413ecdf031881a0d9bd0d8081f87558c30ad6227e",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -162,5 +163,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

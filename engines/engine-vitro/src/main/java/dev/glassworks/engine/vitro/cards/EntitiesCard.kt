@@ -133,14 +133,15 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val titleKey = config.raw.has("title")
         val toggleConfigured = explicitToggle ?: titleKey
         val masterSwitch: HaSwitchView? =
-            if (toggleConfigured && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx) else null
+            if (toggleConfigured && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx, this@EntitiesCardView) else null
         fun shownToggleIds(): List<String> = toggleRows.filter { it.second() }.map { it.first }
         fun headerToggleIds(): List<String> = shownToggleIds().filter { ctx.store[it] != null }.distinct()
         fun headerToggleOn(): Boolean = explicitToggle ?: (titleKey && shownToggleIds().size >= 2)
         // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
         // toggle (parity case s-entities-title-empty, #1044).
         if (nameLine || toggleConfigured) {
-            val header = object : LinearLayout(ctx.context) {
+            // `.card-header`'s flex row runs from the right in a right-to-left page ([MirrorLinearLayout]).
+            val header = object : dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context) {
                 // The header toggle's touch target, a little larger than it ([SwitchTouchTarget]).
                 private val switchTarget = SwitchTouchTarget()
 
@@ -178,6 +179,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(-0.012f)
+                // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
+                ownFontLineHeight()
             }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
@@ -242,6 +245,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val rowViews = ArrayList<View>()
         // One paint for every row this card draws as one view ([EntityRowView]).
         val rowPaint by lazy(LazyThreadSafetyMode.NONE) { EntityRowView.paint(ctx) }
+        val badgeInset by lazy(LazyThreadSafetyMode.NONE) { SpecialRows.badgeIconInsetAu(rowPaint, ctx.dp) }
         // The rows (entity or special) that take the 8 px gap after another row.
         val gapRows = HashSet<View>()
         // The divider lines among them, which take the gap after anything that shows, a section heading included.
@@ -313,13 +317,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
 
         val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         fun resolveRowTint(rowCfg: EntityRowConfig, s: EntityState?, control: EntityRowControls.Control?, mode: EntityRowSupport.RowMode, hasAttrAffix: Boolean): Int {
-            val colored = when (rowCfg.stateColor ?: cardStateColor) {
-                RowStateColor.STATE -> true
-                RowStateColor.NONE -> false
-                RowStateColor.UNSET -> s?.domain == "light"
+            return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: cardStateColor) {
+                if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
             }
-            if (!colored) return if (s?.state == "unavailable") HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor else ctx.theme.stateIconColor
-            return if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
         }
 
         /** Renewing manager for nested `group.*` memberships (avoids dynamic [observe] CME and non-renewable drop). */
@@ -357,9 +357,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val idx = rowViews.size
             val hasSwitch = mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
             val dynamicSwitch = mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
-            val switchView = if (hasSwitch) HaSwitchView(ctx) else null
+            val switchView = if (hasSwitch) HaSwitchView(ctx, this@EntitiesCardView) else null
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
-            val row = EntityRowView(ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart).apply {
+            val row = EntityRowView(
+                ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart, badgeInsetAu = badgeInset,
+            ).apply {
                 isClickable = true
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
@@ -442,7 +444,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
-            val row = EntityRowLayout(ctx.context, ctx.px(8f), ctx.theme.fontScale).apply {
+            val row = EntityRowLayout(ctx.context, ctx.px(8f), ctx.theme.fontScale, badgeInset).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = ctx.px(40f)
@@ -463,11 +465,16 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             }
             val hasSwitch = control == null && (mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
             val dynamicSwitch = control == null && (mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
-            val switchView = if (hasSwitch) HaSwitchView(ctx) else null
+            val switchView = if (hasSwitch) HaSwitchView(ctx, this@EntitiesCardView) else null
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
             val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
             val secondaryView = if (control?.hideName != true && hasSecondary) {
-                textView(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+                textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    // `.secondary` takes the page's paragraph: "21.5 °C" reads "C° 21.5" in a right-to-left page (#3104).
+                    transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
+                }
             } else null
             val secSpec = rowCfg.secondaryInfoSpec ?: rowCfg.secondaryInfo
             val secondaryTicker: ((EntityState, Long) -> String?) = { st, nowMs ->

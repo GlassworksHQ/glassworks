@@ -1,0 +1,9 @@
+{
+ "title": "Area uses its default icon color when color is blank",
+ "frames": ["s1"],
+ "card": {"type": "area", "area": "kitchen", "color": null},
+ "fixture": {
+  "states": {},
+  "areas": [{"area_id": "kitchen", "name": "Kitchen", "icon": "mdi:stove"}]
+ }
+}

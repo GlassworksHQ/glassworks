@@ -783,21 +783,20 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     fun applyCardMod(config: CardConfig, surfaceOnly: Boolean = false) {
         cardModSurfaceOnly = surfaceOnly
         val base = defaultCardModCss
-        val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod")) ?: run { base?.let(::applyStyleCss); return }
-        if ("{{" in rawStyle || "{%" in rawStyle) {
+        fun apply(css: String?) {
+            val style = ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css)
+            if (style != null) applyStyleCss(if (base == null) style else "$base\n$style") else base?.let(::applyStyleCss)
+        }
+        val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
+        if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
+            apply(null)
             val entity = config.entity
             val tpl = if (entity != null && ENTITY_WORD.containsMatchIn(rawStyle)) "{% set entity = '$entity' %}$rawStyle" else rawStyle
-            renewing { ctx.subscribeTemplate(tpl) { r -> ctx.main.post { applyStyleCss(if (base != null) "$base\n$r" else r) } } }
-        } else applyStyleCss(if (base != null) "$base\n$rawStyle" else rawStyle)
+            renewing { ctx.subscribeTemplate(tpl) { r -> ctx.main.post { apply(r) } } }
+        } else apply(rawStyle)
     }
 
-    /**
-     * Only the surface of the card's `card_mod` applies here (its border, radius and shadow, and its fill when opaque),
-     * not its padding or opacity: an island that loads card-mod styles its own `ha-card` with all of it, and this
-     * surface lies under that page, where it has to show what the card's `ha-card` shows (none at all for
-     * `background: none; border: none`), while a padding, an opacity or a translucent fill applied here too would
-     * count twice.
-     */
+    /** The island applies its own padding, opacity and translucent fills. */
     private var cardModSurfaceOnly = false
 
     /** The card's own `card_mod` CSS as last applied (templates rendered), for cards that read more of it. */
@@ -814,7 +813,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
     fun applyStyleCss(css: String) {
         val theme = ctx.theme
-        val mod = ThemeResolver.parseCardMod(css, theme.vars)
+        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars())
         val previous = activeCardMod
         activeCardMod = mod
         activeCardCss = css
@@ -1184,8 +1183,4 @@ internal fun entityNotFoundWarning(ctx: VitroCardContext): View {
 }
 
 /** HA's `--warning-color` in [ctx]'s theme (#ffa600 by default): hui-warning's and hui-warning-element's. */
-internal fun haWarningColor(ctx: VitroCardContext): Int {
-    val vars = ctx.theme.vars
-    return vars[HaErrorSeverity.WARNING.colorVar]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
-        ?: HaErrorSeverity.WARNING.fallback
-}
+internal fun haWarningColor(ctx: VitroCardContext): Int = ctx.theme.color(HaErrorSeverity.WARNING.colorVar)

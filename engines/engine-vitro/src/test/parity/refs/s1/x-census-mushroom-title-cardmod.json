@@ -2,8 +2,9 @@
  "case": "x-census-mushroom-title-cardmod",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bb35c3064289cfc9212aa150a1240b9d361decc0903575feb0fe4cb048491ca8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "bee2ac038cc06aaf3cfa11ad06f3e6b45f539f0a47f19ff2b8e98eb63affcf63",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

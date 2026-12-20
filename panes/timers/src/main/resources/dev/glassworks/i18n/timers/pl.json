@@ -18,5 +18,11 @@
   "timers.board.paused": "Wstrzymany",
   "timers.board.hide": "Ukryj",
   "timers.chip.hide": "Ukryj minutniki",
-  "timers.chip.drag": "Przeciągnij, aby przesunąć"
+  "timers.chip.drag": "Przeciągnij, aby przesunąć",
+  "timers.unnamed": "Minutnik",
+  "timers.unit.hours": "{n} h",
+  "timers.unit.minutes": "{n} min",
+  "timers.unit.seconds": "{n} s",
+  "timers.list.separator": ", ",
+  "timers.running": "{name} {time}"
 }

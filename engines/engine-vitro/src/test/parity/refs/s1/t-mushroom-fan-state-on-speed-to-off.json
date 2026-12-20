@@ -2,8 +2,10 @@
  "case": "t-mushroom-fan-state-on-speed-to-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "97fecd95246188d3abd4ddb70a53de75996f026c6a59b1e99bde0db0e06519ff",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0aca0afd2a80d588309f1f63302831e13d234bc4cdaaa6923ea2dd82752d508c",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -154,5 +156,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

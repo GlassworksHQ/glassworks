@@ -2,9 +2,10 @@
  "case": "markdown-cardmod-line-clamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "138645fcadd75249262145ad4ad1bbee5d39d6ed2d418ea572c0d0cbbff7cd05",
- "captureEnv": 3,
- "haVersion": "2026.12.0b2",
+ "pngSha256": "c593220c9f6938d957b3f468ccf7e369c26a67d05b3ad7c560d46472a4fdb61e",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -39,12 +40,18 @@
    "text": "Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons · Yogurt · Oats · Honey · Spinach · Carrots · Garlic · Onions · Peppers · Mushrooms · Flour · Sugar",
    "x": 4,
    "y": 5,
-   "w": 485,
+   "w": 489.28,
    "h": 60.78,
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    81,
+    165
+   ],
+   "lh": 22.4,
+   "shown": 2
   },
   {
    "slot": 0,
@@ -52,7 +59,7 @@
    "text": "Now playing: Track one",
    "x": 4,
    "y": 55.78,
-   "w": 143,
+   "w": 143.84,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -65,12 +72,17 @@
    "text": "Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons · Yogurt · Oats · Honey · Spinach · Carrots · Garlic · Onions · Peppers · Mushrooms · Flour · Sugar",
    "x": 4,
    "y": 84.17,
-   "w": 485,
+   "w": 489.28,
    "h": 60.78,
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    81,
+    165
+   ],
+   "lh": 22.4
   }
  ],
  "states": {},

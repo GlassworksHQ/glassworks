@@ -198,5 +198,13 @@
   "onboarding.wifi.progress.waiting": "Väntar på wifi…",
   "onboarding.wifi.progress.turning_on": "Slår på wifi…",
   "onboarding.wifi.progress.approve": "Godkänn ”Tillåta föreslagna wifi-nätverk?” i aviseringspanelen",
-  "onboarding.lan.code_label": "Konfigurera den här panelen från en dator"
+  "onboarding.lan.code_label": "Konfigurera den här panelen från en dator",
+  "onboarding.dashboard.save_failed": "Panelen kunde inte spara din instrumentpanel. Försök igen.",
+  "onboarding.dashboard.signin_required": "Logga först in i Home Assistant.",
+  "onboarding.dashboard.select": "Välj en instrumentpanel i listan.",
+  "onboarding.dashboard.select_engine": "Välj Webbläsare eller Vitro.",
+  "onboarding.shards.unavailable": "Den här panelen kan inte installera shards härifrån.",
+  "onboarding.shards.choose": "Välj vilka shards som ska installeras.",
+  "onboarding.shards.pending": "Installationen tar längre tid än väntat. Kolla Shards i inställningarna.",
+  "onboarding.ha.save_failed": "Panelen sparade inte adressen. Försök igen."
 }

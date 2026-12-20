@@ -2,8 +2,9 @@
  "case": "locale-fr-entities",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "2d6a2359540d01d7fae93ceaede916a638f280ac92b177f15689dfde0f25bb4c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "37f26eda94b88bf333f0c704ae893b70dcd9d2155864424ffd1b35aa46cce518",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -488,6 +489,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Désactivé",
     "component.binary_sensor.entity_component._.state.on": "Activé",
+    "component.binary_sensor.entity_component.door.name": "Porte",
     "component.binary_sensor.entity_component.door.state.off": "Fermé",
     "component.binary_sensor.entity_component.door.state.on": "Ouvert",
     "component.input_boolean.entity_component._.state.off": "Désactivé",
@@ -534,7 +536,11 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Mesure",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Mesure d'angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total en augmentation"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total en augmentation",
+    "component.sensor.entity_component.humidity.name": "Humidité",
+    "component.sensor.entity_component.power.name": "Puissance",
+    "component.sensor.entity_component.pressure.name": "Pression",
+    "component.sensor.entity_component.temperature.name": "Température"
    },
    "entity": {
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Boucle de couleur"
@@ -545,5 +551,24 @@
   "language": "fr",
   "number_format": "space_comma",
   "time_format": "24"
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

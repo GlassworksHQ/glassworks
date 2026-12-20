@@ -16,6 +16,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -110,6 +111,17 @@ internal class HaHorizontalSliderView(
     var inactiveColor: Int = ctx.theme.stateInactiveColor
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    // Remainders of a bottom tile feature's left and right edges. Its bottom has the same inset as its right.
+    private var leftRemainder = 0f
+    private var rightRemainder = 0f
+
+    fun tileEdges(left: Float, right: Float) {
+        if (leftRemainder == left && rightRemainder == right) return
+        leftRemainder = left
+        rightRemainder = right
+        invalidate()
+    }
+
     /** Explicit `--control-slider-background` when it differs from [accentColor] (e.g. `target-temperature` slider). */
     var trackColor: Int? = null
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -173,7 +185,7 @@ internal class HaHorizontalSliderView(
      * the left-to-right one mirrored, its drag too; the colour-temperature and tilt gradients flip with it (their
      * `:dir(rtl)` rules). Mushroom's slider (shared/slider.ts) has no RTL rule: it stays left to right.
      */
-    private val mirrored: Boolean get() = !mushroom && layoutDirection == LAYOUT_DIRECTION_RTL
+    private val mirrored: Boolean get() = !mushroom && pageRtl(this)
 
     /** A direction resolved after the first draw (a host turned right to left): drawn again, mirrored or not. */
     override fun onRtlPropertiesChanged(layoutDirection: Int) {
@@ -325,7 +337,18 @@ internal class HaHorizontalSliderView(
                 fillPaint.color = accentColor
                 val br = 8f * ctx.dp
                 canvas.drawRoundRect(end - w, 0f, end, h, br, br, fillPaint)
-                handleRect.set(end - m - hs, h / 4f, end - m, h * 3f / 4f)
+                if (showHandle) {
+                    // ha-control-slider.ts:641-646 centers the 50%-high ::after in the unsnapped bar.
+                    // Snap both edges, so a 31.5 px handle can span 32 full rows without moving the fill.
+                    val origin = if (mirrored) -rightRemainder else leftRemainder
+                    val x = end - m - hs + origin + v * (rightRemainder - leftRemainder)
+                    handleRect.set(
+                        Math.round(x).toFloat(), Math.round(h / 4f + rightRemainder).toFloat(),
+                        Math.round(x + hs).toFloat(), Math.round(h * 3f / 4f + rightRemainder).toFloat(),
+                    )
+                } else {
+                    handleRect.set(end - m - hs, h / 4f, end - m, h * 3f / 4f)
+                }
                 canvas.drawRoundRect(handleRect, hs, hs, handlePaint)
             }
             canvas.restore()
@@ -538,7 +561,7 @@ internal class HaColorTempBarView(
      * Right to left, as ha-control-slider draws it: hui-light-color-temp-card-feature's `ha-control-slider:dir(rtl)`
      * gradient runs `to left`, the cursor sits at `(1 - v)·(W - cursor)`, and a drag and the arrow keys map mirrored.
      */
-    private val mirrored: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
+    private val mirrored: Boolean get() = pageRtl(this)
 
     /** A direction resolved after the first draw: drawn again. */
     override fun onRtlPropertiesChanged(layoutDirection: Int) {

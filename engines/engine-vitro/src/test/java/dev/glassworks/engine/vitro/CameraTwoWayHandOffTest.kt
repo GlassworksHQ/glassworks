@@ -6,7 +6,14 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.view.KeyEvent
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStream
@@ -19,9 +26,11 @@ import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.CameraStreamBadge
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
+import dev.glassworks.engine.vitro.cards.CameraViewport
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
@@ -34,6 +43,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -56,6 +66,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class CameraTwoWayHandOffTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    /**
+     * A test that fails with its sheet open leaves that sheet's Talk player in one of CameraVideoBudget's 4 decoder
+     * slots, so four such failures filled the budget and every later sheet in the run opened no player (#2984). Close
+     * every feed, empty the budget and forget a microphone grant after each test, whatever happened in it.
+     */
+    @After
+    fun releaseFeeds() {
+        LiveCameraFeed.stopAllForTests()
+        dev.glassworks.engine.vitro.camera.CameraVideoBudget.reset()
+        CameraTalkPage.resetForTests()
+    }
     private val store = EntityStore()
     private val id = "camera.front_door"
 
@@ -77,9 +99,10 @@ class CameraTwoWayHandOffTest {
         entities: EntityStore = store,
         base: String = FakeHaServer.BASE,
         pageStorage: () -> JSONObject? = { null },
+        version: String? = null,
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroCardContext(
-        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
+        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }).apply { version?.let { put("version", it) } } },
         callWs = callWs,
         cameraPlayers = players, pageStorage = pageStorage,
         context = activity, haBase = base, store = entities,
@@ -90,21 +113,62 @@ class CameraTwoWayHandOffTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** #2984: four sheets a failed test left open no longer keep the next test's sheet from opening its Talk player. */
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun theTeardownFreesTheSlotsOfSheetsAFailedTestLeftOpen() {
+        var created = 0
+        val streams = ArrayList<LiveCameraFeedTest.FakeStream>()
+        fun openTalkSheet() {
+            val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity).also { streams += it }
+            val factory = object : CameraStreamFactory {
+                override val supportsTalk = true
+                override fun createForTalk(entityId: String): CameraStream {
+                    created++
+                    return stream
+                }
+                override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
+            }
+            val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+            context.session.cameraTalk = CameraTalkPage(RecordingHost())
+            // Its own activity, as each test has: a failed test's window stays up with its sheet in it.
+            val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val sheet = MoreInfoSheet(context) {}
+            host.setContentView(sheet)
+            showWindow(host.window.decorView)
+            sheet.show(id)
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1280, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 720, 1280)
+            idle()
+        }
+        store.putLocal(camera())
+        answer(capabilities(true))
+        repeat(4) { openTalkSheet() }
+        assertEquals("four sheets, each with its Talk player", 4, created)
+        val leftOpen = streams.toList()
+        releaseFeeds()
+        // Closed by the teardown, not only let past it: emptying the budget alone would admit the next player.
+        assertTrue("the teardown closes every player a failed test left open", leftOpen.all { it.closed })
+        openTalkSheet()
+        assertEquals("the next test's sheet still opens its player", 5, created)
+    }
+
     private fun badge(sheet: MoreInfoSheet, aria: String): View? {
         val views = ArrayList<View>()
         sheet.findViewsWithText(views, aria, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
         return views.singleOrNull { it.isShown && it.contentDescription == aria }
     }
 
-    private fun showsLive(sheet: MoreInfoSheet) =
-        badge(sheet, "Streaming with WebRTC. Show connection details") != null
+    private fun showsLive(sheet: MoreInfoSheet) = badge(sheet, "Live") != null
 
     @Test @Config(qualifiers = "mdpi")
     fun streamBadgeFollowsTheVisiblePlayerAndOpensConnectionDetails() {
         val rows = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-badge.json").readText())
-        assertEquals(10, rows.length())
+        assertEquals(16, rows.length())
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
+            // An unavailable camera and a lost connection have no player here: CameraBadgeStateTest covers their badge.
+            if (row.has("unavailable") || row.has("disconnected")) continue
             val kinds = JSONArray()
             if (!row.isNull("type") && row.getString("type") != "mjpeg") kinds.put(row.getString("type"))
             if (row.has("upgrading")) kinds.put(row.getString("upgrading"))
@@ -144,7 +208,9 @@ class CameraTwoWayHandOffTest {
             assertEquals(row.getInt("dot"), dot.measuredWidth)
             val fill = dot.background as android.graphics.drawable.GradientDrawable
             assertEquals(requireNotNull(ThemeResolver.parseColor(row.getString("color"))), fill.color?.defaultColor)
-            assertEquals(row.getBoolean("spinner"), children.getChildAt(2).isShown)
+            // 20261125.5 dropped the upgrade's spinner and second protocol: the dot and the label alone.
+            assertFalse(row.getBoolean("spinner"))
+            assertEquals(2, children.childCount)
             val lp = button.layoutParams as android.view.ViewGroup.MarginLayoutParams
             assertEquals(row.getInt("x"), lp.marginStart)
             assertEquals(row.getInt("y"), lp.topMargin)
@@ -180,10 +246,225 @@ class CameraTwoWayHandOffTest {
             idle()
             clock.idleFor(java.time.Duration.ofSeconds(4))
             assertTrue(button.isShown)
-            assertEquals(if (row.isNull("type") || row.has("upgrading")) 1f else 0f, button.alpha, 0f)
+            // Only a stream that isn't live keeps it over the picture: an upgrade in the background no longer does.
+            assertEquals(if (row.isNull("type")) 1f else 0f, button.alpha, 0f)
             sheet.dismiss()
             idle()
         }
+    }
+
+    private fun playerWithBadge(): CameraStreamBadge {
+        val frame = android.widget.FrameLayout(activity)
+        val poster = android.widget.ImageView(activity)
+        val stream = android.widget.FrameLayout(activity)
+        val button = CameraStreamBadge(ctx()) { null }
+        frame.addView(poster)
+        frame.addView(stream)
+        frame.addView(button, android.widget.FrameLayout.LayoutParams(-2, -2).apply {
+            leftMargin = 12
+            topMargin = 12
+        })
+        activity.setContentView(frame)
+        showWindow(activity.window.decorView)
+        frame.measure(MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(240, MeasureSpec.EXACTLY))
+        frame.layout(0, 0, 360, 240)
+        button.clearFocus()
+        return button
+    }
+
+    private fun View.pixels() = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
+
+    @Test fun aCaptureHoldsTheControlsHiddenThroughAStatusChangeAndThenLetsThemGo() {
+        // A device parity capture settles Vitro's camera controls hidden and holds them so (#2930), as the web probe
+        // settles HA's overlay with `_hideControls` and holds `_showControls` aside (#2940). Outside a capture nothing
+        // changes: the next status change shows them again.
+        val button = playerWithBadge()
+        var overlay: Boolean? = null
+        button.onControls = { overlay = it }
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        assertEquals("shown after a status change", 1f, button.alpha, 0f)
+        val hold = dev.glassworks.engine.vitro.device.CameraControlsHold.hold(sequenceOf(button))
+        assertEquals("hidden at once for the capture", 0f, button.alpha, 0f)
+        assertEquals(false, overlay)
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        button.reveal()
+        idle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
+        assertEquals("a status change mid-capture doesn't show them", 0f, button.alpha, 0f)
+        assertEquals(false, overlay)
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = true))
+        assertEquals("connecting shows the badge, as HA's does", 1f, button.alpha, 0f)
+        assertEquals("but not the controls", false, overlay)
+        hold.close()
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        assertEquals("after the capture a status change shows them again", 1f, button.alpha, 0f)
+        assertEquals(true, overlay)
+    }
+
+    @Test fun aScreenThatFailsMidCaptureLetsTheControlsGo() {
+        // DeviceParityRun closes the hold in the screen's `finally`: a screen that fails halfway leaves no camera held for
+        // the next, as its Talk player (TalkPlayerTest).
+        val button = playerWithBadge()
+        // Past connecting, so a held badge is hidden (a connecting one shows, as HA's does).
+        button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+        val halfway = IllegalStateException("the screen failed mid-capture")
+        val thrown = runCatching {
+            dev.glassworks.engine.vitro.device.CameraControlsHold.hold(sequenceOf(button)).use {
+                assertEquals(0f, button.alpha, 0f)
+                throw halfway
+            }
+        }.exceptionOrNull()
+        assertTrue(thrown === halfway)
+        // 20261125.5 shows the controls when whether it's live changes (not the stream type): away and back.
+        button.update(CameraStatus(connecting = false, unavailable = true))
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        assertEquals("let go: the next status change shows the controls", 1f, button.alpha, 0f)
+    }
+
+    @Test fun nothingOutsideTheHarnessHoldsTheControls() {
+        // The hold is the device parity harness's: product code never turns it on.
+        val setters = java.io.File("src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { Regex("""captureHold\s*=\s*true""").containsMatchIn(it.readText()) }.map { it.path }.toList()
+        assertEquals(emptyList<String>(), setters)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeBorderBlendsOverTheEntireScrimIncludingTheOuterPixel() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.getChildAt(0).setBackgroundColor(0xff37495e.toInt())
+        val pixels = frame.pixels()
+        val x = button.left + button.width / 2
+        // GeckoView at 1.5x, ha-camera-stream-badge.ts. 15% white over 45% black over the picture.
+        assertEquals(0xff404852.toInt(), pixels.getPixel(x, button.top))
+        assertEquals(0xff1e2834.toInt(), pixels.getPixel(x, button.top + 1))
+        assertEquals(13, button.getChildAt(0).left)
+        assertEquals(31, button.getChildAt(1).left)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeKeyboardOutlineLeavesATwoCssPixelGapAndClearsOnBlur() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.setBackgroundColor(Color.BLACK)
+        val x = button.left + button.width / 2
+        assertTrue(button.requestFocusFromTouch())
+        val pixels = frame.pixels()
+        for (offset in 1..6) {
+            assertEquals("offset $offset", if (offset <= 3) Color.BLACK else Color.WHITE, pixels.getPixel(x, button.top - offset))
+        }
+        frame.isFocusableInTouchMode = true
+        assertTrue(frame.requestFocus())
+        assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top - 5))
+    }
+
+    @Test @Config(sdk = [23], qualifiers = "mdpi")
+    fun legacyBadgeDrawsItsOwnWhiteOutlineOnFocus() {
+        val button = playerWithBadge()
+        // Robolectric's API 23 canvas doesn't rasterize the stroke. Check the actual overlay drawable.
+        val ring = org.robolectric.util.ReflectionHelpers.getField<GradientDrawable>(button, "outline")
+        assertNull(ring.callback)
+        assertTrue(button.requestFocusFromTouch())
+        (button.parent as View).pixels()
+        assertTrue("focus attaches the ring to the overlay", ring.callback != null && ring.isVisible)
+        assertEquals(Color.WHITE, shadowOf(ring).strokeColor)
+        assertEquals(2, shadowOf(ring).strokeWidth)
+        assertEquals(button.top - 4, ring.bounds.top)
+    }
+
+    @Test @Config(sdk = [29], qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun keyboardFocusLeavesTheBadgeFillAndCornersAlone() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.setBackgroundColor(0xff37495e.toInt())
+        val x = button.left + 5
+        val y = button.top + button.height / 2
+        assertEquals(0xff1e2834.toInt(), frame.pixels().getPixel(x, y))
+        assertTrue(button.requestFocusFromTouch())
+        assertTrue(button.isFocused)
+        val focused = frame.pixels()
+        assertEquals("45% black over the picture", 0xff1e2834.toInt(), focused.getPixel(x, y))
+        assertEquals("outside the pill", 0xff37495e.toInt(), focused.getPixel(button.left, button.top))
+        assertFalse("only the white outline should indicate focus", button.defaultFocusHighlightEnabled)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun focusedBadgeInvalidatesTheNewOutlineWhenItsStateWidensIt() {
+        val button = playerWithBadge()
+        val frame = button.parent as View
+        // "Live" to the wider "Unavailable" (20261125.5 has no upgrade segment to widen it).
+        fun showHls(unavailable: Boolean) {
+            button.update(if (unavailable) CameraStatus(connecting = false, unavailable = true) else CameraStatus(CameraStreamKind.HLS, connecting = false))
+            frame.measure(MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(240, MeasureSpec.EXACTLY))
+            frame.layout(0, 0, 360, 240)
+        }
+        showHls(false)
+        assertTrue(button.requestFocusFromTouch())
+        val outline = org.robolectric.util.ReflectionHelpers.getField<Drawable>(button, "outline")
+        val overlay = requireNotNull(outline.callback)
+        val old = outline.copyBounds()
+        val damage = Rect()
+        val observer = object : Drawable.Callback by overlay {
+            override fun invalidateDrawable(who: Drawable) {
+                damage.union(who.bounds)
+                overlay.invalidateDrawable(who)
+            }
+        }
+        outline.callback = observer
+        try {
+            showHls(true)
+            assertTrue(button.isFocused)
+            assertTrue(outline.bounds.right > old.right)
+            assertTrue(damage.contains(old))
+            assertTrue("damage $damage must reach ${outline.bounds}", damage.contains(outline.bounds))
+        } finally {
+            outline.callback = overlay
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeKeepsThePictureEdgeSharpLikeTheShippedFrontend() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        frame.getChildAt(0).setBackgroundColor(Color.BLACK)
+        val x = button.left + button.width / 2
+        val stream = frame.getChildAt(1) as android.widget.FrameLayout
+        stream.addView(View(activity).apply { setBackgroundColor(Color.WHITE) })
+        stream.getChildAt(0).layout(x, 0, frame.width, frame.height)
+        val pixels = frame.pixels()
+        // Both Chromium and GeckoView draw a sharp edge under the 45% black scrim.
+        // The 20261125.1 bundle omits the source's backdrop-filter declaration.
+        fun red(dx: Int) = Color.red(pixels.getPixel(x + dx, button.top + 5))
+        assertEquals(0, red(-1))
+        assertEquals(140, red(0))
+        assertEquals(Color.WHITE, pixels.getPixel(x, button.top - 1))
+        stream.visibility = View.GONE
+        assertEquals(Color.BLACK, frame.pixels().getPixel(x, button.top + 5))
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun badgeNeverReadsBackThePlayingCameraTexture() {
+        val button = playerWithBadge()
+        val frame = button.parent as android.widget.FrameLayout
+        val stream = frame.getChildAt(1) as android.widget.FrameLayout
+        var reads = 0
+        val output = object : android.view.TextureView(activity) {
+            override fun isAvailable() = true
+            override fun getBitmap(target: Bitmap): Bitmap {
+                reads++
+                return target
+            }
+        }
+        stream.addView(output)
+        output.layout(0, 0, frame.width, frame.height)
+        frame.pixels()
+        assertEquals(0, reads)
     }
 
     private fun fadedBadge(): CameraStreamBadge {
@@ -350,7 +631,7 @@ class CameraTwoWayHandOffTest {
         showWindow(activity.window.decorView)
         sheet.show(id)
         idle()
-        requireNotNull(badge(sheet, "Connecting to the camera. Show connection details")).performClick()
+        requireNotNull(badge(sheet, "Connecting")).performClick()
         idle()
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         fun visible(label: String): View? {
@@ -367,6 +648,54 @@ class CameraTwoWayHandOffTest {
         assertFalse(sheet.isDismissed)
         sheet.dismiss()
         assertFalse(dialog.isShowing)
+    }
+
+    /**
+     * #2267: at 1.5x, GeckoView draws the pill 80 px of borders, paddings, icon and gap (each 1 px border snapped to a
+     * device pixel) plus its label's exact advance, the sum rounded, and ends it 16 CSS px from the row's end. HA's
+     * pills on the same emulator, narrow (320 CSS px) and regular (560) dialog rows: Stop connecting at 276, Stop on at
+     * 264, Start at 261 in the narrow row. Vitro rounded the label up on its own and drew Stop a pixel wider.
+     */
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w320dp-h640dp-hdpi")
+    fun theTalkPillsStartWhereHasDoAtOneAndAHalf() {
+        val want = mapOf(CameraMicrophone.State.CONNECTING to 276, CameraMicrophone.State.ON to 264, CameraMicrophone.State.OFF to 261)
+        for (dark in listOf(false, true)) for (rowCss in listOf(320, 560)) for ((state, narrowLeft) in want) {
+            val row = CameraTalkRow(ctx(dark = dark)) {}
+            row.update(state, .5f, true, false)
+            val width = (rowCss * 1.5f).toInt()
+            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, width, row.measuredHeight)
+            val b = row.button
+            val label = (0 until b.childCount).map { b.getChildAt(it) }.filterIsInstance<android.widget.TextView>().single()
+            val case = "$state dark=$dark row=$rowCss label='${label.text}' ${label.width} px in a ${b.width} px pill"
+            assertEquals(case, narrowLeft + (rowCss - 320) * 3 / 2, b.left)
+            assertEquals("$case: 16 CSS px from the end", 24, width - b.right)
+            // The label keeps its whole advance: it can run into the end padding by the fraction, never be cut.
+            assertEquals(case, b.contentDescription, label.text.toString())
+            assertTrue("$case: label fits inside the pill", label.right <= b.width)
+            assertEquals("$case: not cut", label.text.toString(), (label.layout?.text ?: label.text).toString())
+        }
+    }
+
+    /** #2267, right to left: the pill still ends 16 CSS px from the row's end, now its left, as HA's does. */
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w320dp-h640dp-hdpi")
+    fun theTalkPillKeepsItsEndInsetRightToLeft() {
+        // Right to left only in an app that says it supports it (the test app doesn't by itself; BarCardLayoutTest).
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            for (state in listOf(CameraMicrophone.State.ON, CameraMicrophone.State.OFF)) {
+                val row = CameraTalkRow(ctx()) {}
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                row.update(state, .5f, true, false)
+                row.measure(MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                row.layout(0, 0, 480, row.measuredHeight)
+                assertEquals("$state", 24, row.button.left)
+                assertEquals("$state: as wide as left to right", if (state == CameraMicrophone.State.ON) 192 else 195, row.button.width)
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
     }
 
     @Test @Config(qualifiers = "mdpi")
@@ -444,7 +773,194 @@ class CameraTwoWayHandOffTest {
         checkTalk(reconnect = true, discardOneWay = true)
     }
 
-    private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false) {
+    private class WaitingCamera(
+        val sheet: MoreInfoSheet,
+        val frame: View,
+        val surface: View,
+        val stream: LiveCameraFeedTest.FakeStream,
+        val layout: () -> Unit,
+    )
+
+    private fun waitingCamera(version: String? = null): WaitingCamera {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String) = stream
+            override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), pageStorage = {
+            JSONObject().put("cameraAspectRatios", JSONObject().put(id, 4).toString())
+        }, version = version)
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        val sheet = MoreInfoSheet(context) {}
+        (activity.window.decorView as android.view.ViewGroup).addView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        fun layout() {
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 960, 480)
+        }
+        layout()
+        val surface = stream.view.parent.parent as View
+        val frame = surface.parent as View
+        return WaitingCamera(sheet, frame, surface, stream, ::layout)
+    }
+
+    /** The bottom sheet's player fills it from 2026.12 (HaChange.CAMERA_MORE_INFO_FILL); before, the stored 4:1 ratio sizes it. */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun theBottomSheetsPlayerFillsItFrom2026_12() {
+        for ((version, height) in listOf("2026.11.3" to 240, "2026.12.2" to 292)) {
+            val camera = waitingCamera(version)
+            (camera.frame as CameraViewport).picture(1600, 900, video = false)
+            camera.layout()
+            assertEquals(version, height, camera.frame.height)
+            camera.sheet.dismiss()
+            (camera.sheet.parent as? android.view.ViewGroup)?.removeView(camera.sheet)
+            idle()
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun storedRatioSizesThePlayerButZoomFollowsThePosterUntilVideoArrives() {
+        val camera = waitingCamera()
+        val sheet = camera.sheet
+        val frame = camera.frame
+        val surface = camera.surface
+        val stream = camera.stream
+        val layout = camera.layout
+        val viewport = frame as CameraViewport
+        viewport.picture(1600, 900, video = false)
+        layout()
+        // 20261125.5 (HA #56199): in this bottom sheet the player fills the sheet; the 4:1 ratio sizes only the dialog's.
+        assertEquals("the bottom sheet's player fills it", 292, frame.height)
+        requireNotNull(badge(sheet, "Full screen")).performClick()
+        layout()
+        assertEquals(480, frame.height)
+        fun zoomLeft() {
+            val now = android.os.SystemClock.uptimeMillis()
+            for (t in listOf(now, now + 100)) {
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val e = MotionEvent.obtain(t, t + 20 * action, action, 50f, 150f, 0)
+                    frame.dispatchTouchEvent(e)
+                    e.recycle()
+                }
+            }
+            assertEquals(2f, surface.scaleX, 0.001f)
+        }
+        zoomLeft()
+        // The 16:9 poster fits to 853.33 px. At 2x its left edge cannot pan past the screen edge.
+        assertEquals(480f * 16 / 9 - 960, surface.translationX, 0.001f)
+        requireNotNull(badge(sheet, "Reset zoom")).performClick()
+        stream.frame(800, 600)
+        layout()
+        viewport.picture(1600, 900, video = false)
+        zoomLeft()
+        assertEquals("a late poster cannot displace live video", -320f, surface.translationX, 0.001f)
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            sheet.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_ESCAPE))
+        }
+        layout()
+        assertFalse(sheet.isDismissed)
+        assertTrue(sheet.headerChromeView.isShown)
+        assertEquals(292, frame.height) // 20261125.5: the bottom sheet's player fills it
+        requireNotNull(badge(sheet, "Full screen")).performClick()
+        layout()
+        assertTrue(frame.keepScreenOn)
+        sheet.dismiss()
+        assertFalse(frame.keepScreenOn)
+        assertTrue(stream.closed)
+        assertFalse("no header flash during the exit animation", sheet.headerChromeView.isShown)
+        assertFalse(sheet.exitCameraFullscreen())
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun aPinchStartingWithOneFingerSlidingDoesNotDragTheSheet() {
+        val camera = waitingCamera()
+        val sheet = camera.sheet
+        val position = android.graphics.Rect()
+        sheet.offsetDescendantRectToMyCoords(camera.frame, position)
+        // Start inside the picture. The first finger moves down past touch slop before the second lands.
+        pinchAndDrag(sheet, android.os.SystemClock.uptimeMillis(), position.top.toFloat(), firstUp = true)
+        assertFalse(sheet.swipeDragging)
+        assertFalse(sheet.isDismissed)
+        assertEquals(0f, sheet.surface.translationY, 0f)
+        assertEquals(2f, camera.surface.scaleX, 0.001f)
+        assertEquals(-240f, camera.surface.translationX, 0.001f)
+        assertEquals(-70f, camera.surface.translationY, 0.001f)
+        sheet.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun cancellingBreaksTheTapPairAndDoubleTapResetKeepsTheControlsVisible() {
+        val camera = waitingCamera()
+        val full = requireNotNull(badge(camera.sheet, "Full screen"))
+        val now = android.os.SystemClock.uptimeMillis()
+        fun tap(ms: Long, up: Int = MotionEvent.ACTION_UP) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, up)) {
+                val event = MotionEvent.obtain(now + ms, now + ms + 10, action, 180f, 120f, 0)
+                camera.frame.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+        tap(0)
+        tap(50, MotionEvent.ACTION_CANCEL)
+        tap(100)
+        assertEquals(1f, camera.surface.scaleX, 0f)
+        assertEquals(1f, full.alpha, 0f)
+        tap(600)
+        tap(700)
+        assertEquals(2f, camera.surface.scaleX, 0f)
+        assertEquals(1f, full.alpha, 0f)
+        tap(1200)
+        tap(1300)
+        assertEquals(1f, camera.surface.scaleX, 0f)
+        assertEquals(1f, full.alpha, 0f)
+        camera.sheet.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun zoomAndFullscreenKeepTheExistingPlayerAndResetWithBack() {
+        checkTalk(reconnect = false, zoom = true)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun fullscreenKeepsAVisibleWorkingStopWhileConnectingAndTalking() {
+        checkTalk(reconnect = false, fullscreen = true)
+    }
+
+    // Two fingers start 100 px apart. Spread to 200 px and move the midpoint from (300,100) to (320,110).
+    private fun pinchAndDrag(frame: View, time: Long, top: Float = 0f, firstUp: Boolean = false) {
+        var remaining = 0
+        fun send(action: Int, vararg points: Pair<Float, Float>) {
+            val ids = Array(points.size) { index -> MotionEvent.PointerProperties().apply { id = index + remaining } }
+            val coords = Array(points.size) { i -> MotionEvent.PointerCoords().apply {
+                x = points[i].first
+                y = top + points[i].second
+            } }
+            val event = MotionEvent.obtain(time, time + 20, action, points.size, ids, coords, 0, 0,
+                1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            frame.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        if (firstUp) {
+            send(MotionEvent.ACTION_DOWN, 250f to 60f)
+            send(MotionEvent.ACTION_MOVE, 250f to 100f)
+        } else send(MotionEvent.ACTION_DOWN, 250f to 100f)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 250f to 100f, 350f to 100f)
+        send(MotionEvent.ACTION_MOVE, 220f to 110f, 420f to 110f)
+        send(if (firstUp) MotionEvent.ACTION_POINTER_UP else MotionEvent.ACTION_POINTER_UP or second, 220f to 110f, 420f to 110f)
+        if (firstUp) remaining = 1
+        val x = if (firstUp) 460f else 260f
+        send(MotionEvent.ACTION_MOVE, x to 130f)
+        send(MotionEvent.ACTION_UP, x to 130f)
+    }
+
+    private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false, fullscreen: Boolean = false, zoom: Boolean = false) {
+        var report: ((CameraMicrophone.State) -> Unit)? = null
         store.putLocal(camera())
         val actions = mutableListOf<String>()
         val page = CameraTalkPage(object : dev.glassworks.engine.PageHost by RecordingHost() {
@@ -468,7 +984,8 @@ class CameraTwoWayHandOffTest {
             override val microphone = object : CameraMicrophone {
                 override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
                     actions += "talk"
-                    state(CameraMicrophone.State.ON)
+                    report = state
+                    state(if (fullscreen) CameraMicrophone.State.CONNECTING else CameraMicrophone.State.ON)
                     level(0.5f)
                 }
                 override fun stop(stopped: () -> Unit) { actions += "stop"; stopped() }
@@ -491,7 +1008,9 @@ class CameraTwoWayHandOffTest {
                 dismiss()
             }
         }
-        activity.setContentView(sheet)
+        // Use the full decor like the immersive app. The test Activity's action bar otherwise clips 48 px.
+        if (fullscreen || zoom) (activity.window.decorView as android.view.ViewGroup).addView(sheet)
+        else activity.setContentView(sheet)
         showWindow(activity.window.decorView)
         sheet.show(id)
         idle()
@@ -513,11 +1032,114 @@ class CameraTwoWayHandOffTest {
             return requireNotNull(find(sheet))
         }
         assertEquals(emptyList<String>(), actions)
+        fun layout(width: Int = 960, height: Int = 480) {
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, width, height)
+        }
+        val surface = stream.view.parent.parent as View
+        val frame = surface.parent as View
+        if (zoom) {
+            layout()
+            val full = requireNotNull(badge(sheet, "Full screen"))
+            assertEquals(40, full.width)
+            assertEquals(40, full.height)
+            assertEquals(952, full.right)
+            assertEquals(284, full.bottom) // 8 px over the filled player's bottom (20261125.5)
+            assertEquals(1f, full.alpha, 0f)
+            val t = android.os.SystemClock.uptimeMillis()
+            fun tap(time: Long) {
+                for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                    val e = android.view.MotionEvent.obtain(time, time + 20 * action, action, 150f, 90f, 0)
+                    frame.dispatchTouchEvent(e)
+                    e.recycle()
+                }
+            }
+            tap(t)
+            tap(t + 100)
+            layout()
+            assertEquals(2f, surface.scaleX, 0.001f)
+            assertEquals(-150f, surface.translationX, 0.001f)
+            assertEquals(-90f, surface.translationY, 0.001f)
+            requireNotNull(badge(sheet, "Reset zoom")).performClick()
+            assertEquals(1f, surface.scaleX, 0.001f)
+            pinchAndDrag(frame, t + 500)
+            assertEquals(2f, surface.scaleX, 0.001f)
+            assertEquals(-240f, surface.translationX, 0.001f)
+            assertEquals(-70f, surface.translationY, 0.001f)
+            full.performClick()
+            assertEquals(1f, surface.scaleX, 0.001f)
+            layout()
+            assertEquals(480, frame.height)
+            assertFalse(sheet.headerChromeView.isShown)
+            assertNull(badge(sheet, "Start talking"))
+            layout(1280, 800)
+            assertEquals(1280, frame.width)
+            assertEquals(800, frame.height)
+            assertEquals(0, sheet.surface.top)
+            assertFalse(sheet.surface.clipToOutline)
+            layout(960, 480)
+            assertEquals(480, frame.height)
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+                sheet.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_BACK))
+            }
+            layout()
+            assertFalse(sheet.isDismissed)
+            assertEquals(292, frame.height)
+            assertTrue(sheet.headerChromeView.isShown)
+            assertTrue(button().isEnabled)
+            assertEquals(1, created)
+            assertTrue(actions.isEmpty())
+            sheet.dismiss()
+            return
+        }
         assertTrue(button().isEnabled)
         button().performClick()
         assertEquals(listOf("pause", "talk"), actions)
+        if (fullscreen) {
+            layout()
+            assertTrue("the open player keeps the screen awake", frame.keepScreenOn)
+            requireNotNull(badge(sheet, "Full screen")).performClick()
+            fun checkStop(w: Int = 960, h: Int = 480) {
+                layout(w, h)
+                assertEquals(w, frame.width)
+                assertEquals(h - 72, frame.height)
+                assertFalse(sheet.headerChromeView.isShown)
+                val stop = button()
+                assertTrue(stop.isShown && stop.isEnabled && stop.isClickable)
+                val rect = android.graphics.Rect()
+                stop.getDrawingRect(rect)
+                sheet.offsetDescendantRectToMyCoords(stop, rect)
+                assertTrue(android.graphics.Rect(0, 0, w, h).contains(rect))
+                if (h == 480) {
+                    assertTrue(stop.getGlobalVisibleRect(rect))
+                    assertEquals(stop.height, rect.height())
+                }
+                assertTrue((stop.parent as CameraTalkRow).button === stop)
+                assertTrue(stop.contentDescription.toString().contains("Stop talking"))
+            }
+            checkStop()
+            requireNotNull(report)(CameraMicrophone.State.ON)
+            checkStop(480, 960)
+            checkStop()
+            assertTrue((button().parent as CameraTalkRow).waves.isShown)
+            button().performClick()
+            layout()
+            assertEquals(listOf("pause", "talk", "stop", "resume"), actions)
+            assertEquals(480, frame.height)
+            assertEquals(960, frame.width)
+            assertEquals(1, created)
+            requireNotNull(badge(sheet, "Exit full screen")).performClick()
+            layout()
+            assertTrue(sheet.headerChromeView.isShown)
+            assertEquals(292, frame.height)
+            assertEquals(1, created)
+            sheet.dismiss()
+            assertFalse(frame.keepScreenOn)
+            return
+        }
         if (!reconnect) {
-            requireNotNull(badge(sheet, "Streaming with WebRTC. Show connection details")).performClick()
+            requireNotNull(badge(sheet, "Live")).performClick()
             idle()
             val details = org.robolectric.shadows.ShadowDialog.getLatestDialog()
             assertTrue(details.isShowing)
@@ -638,9 +1260,13 @@ class CameraTwoWayHandOffTest {
         checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180)
     }
 
+    /**
+     * 580 px of video under the header and Talk: 1031.11 px wide at 16:9 and 773.33 at 4:3, centered in 1280. HA's
+     * dialog spans 124.44..1155.56 and 253.33..1026.67, so 1032 and 774 pixels once Chrome snaps its edges (#2880).
+     */
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun theDialogGrowsWithTheActualCameraAspectRatio() {
-        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304)
+        checkViewport(1280, 800, 1032 to 580, 774 to 580, 1216 to 304)
     }
 
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
@@ -654,8 +1280,8 @@ class CameraTwoWayHandOffTest {
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    fun rotationChangesTheDialogToASheetAndBackWithoutReplacingThePeer() {
-        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304, rotate = true)
+    fun rotationRefitsTheSameCameraDialogWithoutReplacingThePeer() {
+        checkViewport(1280, 800, 1032 to 580, 774 to 580, 1216 to 304, rotate = true)
     }
 
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
@@ -699,10 +1325,18 @@ class CameraTwoWayHandOffTest {
             val talk = body.getChildAt(body.indexOfChild(frame) + 1) as CameraTalkRow
             assertTrue(talk.isShown)
             assertEquals(size.first, panel.width)
-            assertEquals(if (w > 870 && h > 500) 40 else 48, panel.top)
+            assertEquals(if (width > 870 && height > 500) 40 else 48, panel.top)
             assertEquals((w - panel.width) / 2, panel.left)
             assertEquals(size.first, frame.width)
-            assertEquals(size.second, frame.height)
+            // The sheet keeps the mode it opened in (the window's first size), as panel.top above does.
+            if (width <= 870 || height <= 500) {
+                // 20261125.5 (HA #56199): the bottom sheet's player fills the sheet above Talk, the picture fitted inside.
+                assertEquals(body.height - body.paddingTop - body.paddingBottom - talk.height, frame.height)
+            } else {
+                assertEquals(size.second, frame.height)
+            }
+            // The picture's own width rounds: 1031.11 and 773.33 leave the player's black in the frame's last column.
+            assertEquals(mapOf(1032 to 1031, 774 to 773)[size.first] ?: size.first, (stream.view.parent.parent as View).width)
             assertEquals(0, frame.top)
             assertEquals(frame.bottom, talk.top)
             assertEquals(72, talk.height)
@@ -716,11 +1350,6 @@ class CameraTwoWayHandOffTest {
             stream.resize(900, 1600)
             checkFrame(720 to 1060)
             checkFrame(720 to 680, 720, 900)
-        }
-        if (rotate) {
-            stream.resize(1600, 900)
-            checkFrame(start)
-            checkFrame(800 to 450, 800, 1280)
             val down = android.os.SystemClock.uptimeMillis()
             fun touch(action: Int, ms: Long, y: Float) {
                 val event = android.view.MotionEvent.obtain(down, down + ms, action, 300f, y, 0)
@@ -731,11 +1360,17 @@ class CameraTwoWayHandOffTest {
             touch(android.view.MotionEvent.ACTION_MOVE, 40, 212f)
             assertTrue(sheet.swipeDragging)
             assertTrue(sheet.surface.translationY > 0f)
-            checkFrame(start)
+            checkFrame(1280 to 580, 1280, 800)
             touch(android.view.MotionEvent.ACTION_UP, 60, 252f)
-            assertFalse("a drag from the sheet cannot dismiss the dialog", sheet.isDismissed)
+            assertFalse("rotation must cancel the old drag", sheet.isDismissed)
             assertFalse(sheet.swipeDragging)
             assertEquals(0f, sheet.surface.translationY, 0f)
+        }
+        if (rotate) {
+            stream.resize(1600, 900)
+            checkFrame(start)
+            checkFrame(760 to 428, 800, 1280)
+            checkFrame(start)
         }
         if (restart) {
             // Losing the surface can report 0 × 0. Only an actual picture should replace the stored ratio.

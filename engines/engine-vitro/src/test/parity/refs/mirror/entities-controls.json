@@ -2,8 +2,9 @@
  "case": "entities-controls",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "25fb93377287f7f30eec82fe29088f060f7aa6af8bcc89a1b829a9f95aff6ff0",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "3774a94491e4eb7e6508e0f34ec23dfc07768b907ba63886e9d9b9a7b8fd2882",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -360,6 +361,7 @@
   },
   "translations": {
    "entity_component": {
+    "component.button.entity_component.restart.name": "Restart",
     "component.input_number.entity_component._.state_attributes.editable.name": "Managed via UI",
     "component.input_number.entity_component._.state_attributes.editable.state.false": "No",
     "component.input_number.entity_component._.state_attributes.editable.state.true": "Yes",
@@ -398,5 +400,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

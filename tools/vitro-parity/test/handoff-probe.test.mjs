@@ -15,7 +15,7 @@ test('only an explicit More Info hand-off can use the passive reader', () => {
 
 test('passive hand-offs reject subviews that require the probe to interact with the dialog', () => {
   for (const [key, value] of Object.entries({
-    more_info_tab: 'history', more_info_clean_areas: [], more_info_light_color: true,
+    more_info_tab: 'history', more_info_clean_areas: [], more_info_light_color: true, more_info_camera_talk: 'on',
   })) {
     assert.throws(
       () => screenExtras({ ...current, [key]: value }),
@@ -23,6 +23,14 @@ test('passive hand-offs reject subviews that require the probe to interact with 
     );
     assert.deepEqual(screenExtras({ more_info: entity, [key]: value }), { more_info: entity, [key]: value });
   }
+});
+
+test('a two-way camera case tells the device run its camera can talk, with or without a Talk step (#2880)', () => {
+  const cam = 'camera.clarity_hls_1';
+  const twoWay = { fixture: { camera_capabilities: { [cam]: { two_way_audio: true } } } };
+  assert.deepEqual(screenExtras({ more_info: cam, ...twoWay }), { more_info: cam, camera_can_talk: true });
+  assert.deepEqual(screenExtras({ more_info: cam, more_info_camera_talk: 'on', ...twoWay }), { more_info: cam, more_info_camera_talk: 'on', camera_can_talk: true });
+  assert.deepEqual(screenExtras({ more_info: cam, fixture: { camera_capabilities: { [cam]: { two_way_audio: false } } } }), { more_info: cam });
 });
 
 test('a passive probe accepts the fake dashboard without URL.parse and rejects malformed URLs', (t) => {

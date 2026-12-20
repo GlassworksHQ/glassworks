@@ -2,8 +2,9 @@
  "case": "mushroom-chips",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "9821309713458ece0d5492c3d157401bba1e4792cbabc49b64b265fb13c2a68b",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "02a5feb2c19f84c6bc9c83a82abc9c58c2f1fa451371b4b924c6657320f214cc",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -37,7 +38,7 @@
    "text": "21.4 °C",
    "x": 33.39,
    "y": 11.59,
-   "w": 35.69,
+   "w": 35.67,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -48,7 +49,7 @@
    "slot": 0,
    "clipped": false,
    "text": "47%",
-   "x": 120.47,
+   "x": 120.45,
    "y": 11.59,
    "w": 20.38,
    "h": 13,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Fog ⸱ 9.1 °C",
-   "x": 192.23,
+   "x": 192.22,
    "y": 11.59,
-   "w": 56.17,
+   "w": 55.8,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -213,6 +214,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.weather.entity_component._.state.clear-night": "Clear, night",
     "component.weather.entity_component._.state.cloudy": "Cloudy",
     "component.weather.entity_component._.state.exceptional": "Exceptional",
@@ -249,5 +252,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

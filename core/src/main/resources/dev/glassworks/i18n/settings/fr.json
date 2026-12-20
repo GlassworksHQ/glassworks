@@ -142,6 +142,8 @@
   "settings.screen.proximity": "Utilise le capteur de proximité",
   "settings.screen.range": "Portée du détecteur de présence",
   "settings.screen.rotation": "Rotation",
+  "settings.screen.returnToDashboard": "Revenir au tableau de bord en cas d’inactivité",
+  "settings.screen.returnToDashboardHint": "N’ouvre la vue de départ que si un délai d’inactivité est défini",
   "settings.screen.seconds": "Après {sec} s",
   "settings.screen.sensor": "Utilise le capteur de présence",
   "settings.screen.sensorDefault": "Paramètre actuel du capteur",

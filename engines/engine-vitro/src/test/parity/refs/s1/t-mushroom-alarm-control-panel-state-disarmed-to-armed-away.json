@@ -2,8 +2,10 @@
  "case": "t-mushroom-alarm-control-panel-state-disarmed-to-armed-away",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "00a391242ee6a571114c49171f9bd775612a94add50196bfb330d76cc2bacb36",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "48f099257e29d472bd3c42534478b14a6e1ce06151d9439010a5a47acaaa64b6",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +157,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -130,8 +130,12 @@ data class ParityFrame(
  * How far a case may drift before it counts. The host harness judges structure only: the card's bounds, its texts'
  * sizes and the texts it shows. How the card looks is the device run's to judge (DeviceParityReportTest), on Android:
  * desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize.
+ *
+ * [bounds] is 3 CSS px (2 before #3086): the host's references are Chromium's, and a dialog of many lines drifts by
+ * Chromium's per-line rounding, which isn't GeckoView's (Chromium rounds a line's descent to the nearest pixel,
+ * GeckoView rounds it up). The device run judges what a panel draws, with its own limits.
  */
-data class Threshold(val bounds: Double = 2.0, val font: Double = 1.0, val missingText: Int = 0, val extraText: Int = 0) {
+data class Threshold(val bounds: Double = 3.0, val font: Double = 1.0, val missingText: Int = 0, val extraText: Int = 0) {
     companion object {
         fun parse(o: JSONObject?): Threshold {
             val d = Threshold()
@@ -192,8 +196,9 @@ data class ParityCase(
     /** A whole view (`view_config`), for the view layouts: drawn as written, and compared slot by slot and as a page. */
     val viewConfig: JSONObject? = null,
     /**
-     * `more_info`: an entity whose More Info dialog opens over the card's view (#885). The one slot compared is the
-     * dialog's surface (HA's `<dialog>`, Vitro's sheet), and its texts are the dialog's own.
+     * `more_info`: an entity whose More Info dialog opens over the card's view (#885), or over the case's [viewConfig]
+     * when it has no card (an empty view keeps the dashboard out of the 8 px around the dialog, #3056). The one slot
+     * compared is the dialog's surface (HA's `<dialog>`, Vitro's sheet), and its texts are the dialog's own.
      */
     val moreInfo: String? = null,
     /**
@@ -203,6 +208,25 @@ data class ParityCase(
     val moreInfoCleanAreas: List<String>? = null,
     /** Switch the light group to color mode and wait for its member scrubbers (#1899). */
     val moreInfoLightColor: Boolean = false,
+    /**
+     * `more_info_camera_talk` (#2880): the two-way camera's dialog shows its Talk row in this microphone state (`off`,
+     * `connecting` or `on`, [dev.glassworks.engine.vitro.device.CameraTalkProbe]) on a WebRTC stream, as HA's dialog is
+     * sent `ha-camera-player`'s events. Both sides still play the fake's HLS, and no microphone opens.
+     */
+    val moreInfoCameraTalk: String? = null,
+    /**
+     * A two-way camera's case (its fixture's `camera_capabilities`, #2880), with a Talk step or not: Vitro gets a WebRTC
+     * player that can talk and never plays ([dev.glassworks.engine.vitro.device.CameraTalkProbe]), as a panel with
+     * engine-vitro-webrtc has, so it keeps the dialog as HA's does.
+     */
+    val cameraCanTalk: Boolean = false,
+    /**
+     * `more_info_handoff` (#1908): Vitro hands this More Info to HA's own dialog ([dev.glassworks.engine.vitro.cards.MoreInfoRoute]),
+     * at open or once an answer it waits for comes (a camera's capabilities), so it draws no sheet. The host checks
+     * that it hands off, and a sheet drawn instead fails the case, as the device's HandoffProbe fails it there; the
+     * device run compares HA's dialog in Vitro's frontend tab with GeckoView's.
+     */
+    val moreInfoHandoff: Boolean = false,
     /**
      * `route`: where the strict compat rule sends the case's card ([ParityRoute]): `native` (the default), `island`
      * (a custom card the island draws when its script is a Lovelace resource; without one, the native card is what's
@@ -251,6 +275,8 @@ data class ParityCase(
     val panelAction: String? = null,
     val panelSearch: String? = null,
     val recorder: JSONObject? = null,
+    /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
+    val frontendFixture: JSONObject? = null,
 ) {
     /** Mount with the same saved selections for route classification and rendering. */
     fun recorderQuery(now: Long): HistoryQuery {
@@ -299,10 +325,33 @@ data class ParityCase(
                 title = o.optString("title", id),
                 card = o.optJSONObject("card"),
                 dashboard = o.optString("dashboard").ifBlank { null },
-                viewConfig = o.optJSONObject("view_config"),
-                moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
+                viewConfig = o.optJSONObject("view_config").also {
+                    // `"view_config": null` is no view: it would quietly make the case a card case.
+                    require(it != null || !o.has("view_config")) { "$id: `view_config` is a view object, not ${o.opt("view_config")}" }
+                },
+                moreInfo = o.optString("more_info").ifBlank { null }?.also {
+                    require(o.optJSONObject("card") != null || o.optJSONObject("view_config") != null) {
+                        "$id: `more_info` opens over a card's view or a `view_config`: the case needs one"
+                    }
+                },
                 moreInfoLightColor = o.optBoolean("more_info_light_color").also {
                     require(!it || o.optString("more_info").startsWith("light.")) { "$id: color mode needs a light dialog" }
+                },
+                moreInfoHandoff = o.optBoolean("more_info_handoff").also {
+                    require(!it || o.has("more_info")) { "$id: `more_info_handoff` hands a More Info dialog off: the case needs `more_info`" }
+                    // As the device runner refuses them (batches.mjs): each works the dialog, which a hand-off doesn't draw.
+                    require(!it || listOf("more_info_light_color", "more_info_clean_areas", "more_info_tab", "more_info_camera_talk").none(o::has)) {
+                        "$id: a hand-off has no sheet of Vitro's to work (`more_info_light_color`, `more_info_clean_areas`, `more_info_tab`, `more_info_camera_talk`)"
+                    }
+                },
+                cameraCanTalk = o.optJSONObject("fixture")?.optJSONObject("camera_capabilities")?.let { caps ->
+                    caps.keys().asSequence().any { caps.optJSONObject(it)?.optBoolean("two_way_audio") == true }
+                } == true,
+                moreInfoCameraTalk = o.optString("more_info_camera_talk").ifBlank { null }?.also {
+                    require(o.optString("more_info").startsWith("camera.")) { "$id: `more_info_camera_talk` works a camera's dialog: the case needs a camera's `more_info`" }
+                    require(it in dev.glassworks.engine.vitro.device.CameraTalkProbe.STATES) {
+                        "$id: `more_info_camera_talk` is one of ${dev.glassworks.engine.vitro.device.CameraTalkProbe.STATES}, not $it"
+                    }
                 },
                 moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->
                     require(o.has("more_info")) { "$id: `more_info_clean_areas` opens a More Info dialog's view: the case needs `more_info`" }
@@ -315,6 +364,7 @@ data class ParityCase(
                 route = o.optString("route", ParityRoute.NATIVE).also {
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
+                frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
                 compareRouteOnly = when (val c = o.optString("compare", "render")) {
                     "render" -> false
                     "route" -> true.also {
@@ -411,8 +461,32 @@ object ParityRoute {
 /** A text run HA drew: where (CSS px, relative to its card slot), and in what font. */
 data class RefText(
     val slot: Int, val text: String, val box: CssRect, val size: Double, val weight: Int, val transform: String,
-    /** HA cuts this text itself (overflow, an ellipsis): null in references taken before the capture recorded it. */
+    /**
+     * HA cuts this text itself across (overflow, an ellipsis): null in references taken before the capture recorded it.
+     * A text cut vertically isn't: its lines that show are [shown].
+     */
     val clipped: Boolean? = null,
+    /**
+     * Where each later line of HA's wrapped text starts, as offsets into its whitespace-collapsed text (#2589): null for
+     * one line, and in a reference at a text revision before [ParityReference.TEXT_REV_BREAKS].
+     */
+    val breaks: List<Int>? = null,
+    /** HA's line height for a wrapped text (CSS px), recorded with [breaks] (#2589): null where they are. */
+    val lh: Double? = null,
+    /**
+     * How many of a wrapped text's lines show where an ancestor cuts it from below (a line clamp, a max-height that hides
+     * its overflow; #2987): counted from its first line, any an ancestor hides from above too, to its last that shows.
+     * [box], [breaks] and [lh] stay the whole text's. Null where its last line shows, and in a reference at a text
+     * revision before [ParityReference.TEXT_REV_SHOWN], where it isn't known.
+     */
+    val shown: Int? = null,
+    /**
+     * Where a line clamp's ellipsis cuts HA's last line that shows, with [shown] (#2997): an offset into its
+     * whitespace-collapsed text, in UTF-16 units, after the last character the ellipsis leaves showing. Null where no
+     * ellipsis cuts it (a max-height draws none), and in a reference at a text revision before
+     * [ParityReference.TEXT_REV_CUT], where it isn't known.
+     */
+    val cut: Int? = null,
 )
 
 /** What capture.mjs recorded for one case on one frame. */
@@ -420,6 +494,13 @@ class ParityReference(val png: File, val json: JSONObject) {
     val now: Long get() = json.getLong("now")
     val clip: CssRect get() = CssRect.finite(json.getJSONObject("clip"), "clip")
     val stable: Boolean get() = json.optBoolean("stable", true)
+
+    /**
+     * Its text records' revision (#2589): at [TEXT_REV_BREAKS] each wrapped text records its line starts
+     * ([RefText.breaks]) and HA's line height ([RefText.lh]); one taken before (no `textRev`) is revision 1, with only
+     * its texts' heights.
+     */
+    val textRev: Int get() = json.optInt("textRev", 1)
     val states: JSONObject get() = json.optJSONObject("states") ?: JSONObject()
 
     /** A transition case's states before its change (`transition` in the case): what the card drew first. */
@@ -464,7 +545,11 @@ class ParityReference(val png: File, val json: JSONObject) {
                 val size = it.optDouble("size")
                 require(size.isFinite()) { "reference text $i has a missing or invalid size" }
                 RefText(it.optInt("slot"), it.getString("text"), CssRect.finite(it, "text $i"), size, it.optInt("weight", 400), it.optString("transform", "none"),
-                    if (it.has("clipped")) it.optBoolean("clipped") else null)
+                    if (it.has("clipped")) it.optBoolean("clipped") else null,
+                    it.optJSONArray("breaks")?.let { b -> (0 until b.length()).map(b::getInt) },
+                    it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 },
+                    it.optInt("shown").takeIf { n -> n > 0 },
+                    if (it.has("cut")) it.getInt("cut") else null)
             }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
         }.orEmpty()
     }
@@ -478,6 +563,21 @@ class ParityReference(val png: File, val json: JSONObject) {
     companion object {
         /** The most text runs the capture keeps for a page (`lib/texts.mjs`'s `out.slice(0, 300)`). */
         const val TEXT_CAP = 300
+
+        /** The text revision from which a wrapped text records its line starts (lib/args.mjs `TEXT_REV`). */
+        const val TEXT_REV_BREAKS = 2
+
+        /**
+         * The text revision from which a wrapped text an ancestor cuts from below records how many of its lines show
+         * ([RefText.shown]), so one without the count shows its last line (#2987).
+         */
+        const val TEXT_REV_SHOWN = 3
+
+        /**
+         * The text revision from which a text with [RefText.shown] records where a line clamp's ellipsis cuts its last
+         * line that shows ([RefText.cut]), so one with the count and no cut has no ellipsis (#2997).
+         */
+        const val TEXT_REV_CUT = 4
 
         /** Whether [box] (relative to [slot]) overlaps the slot by no more than 1 CSS px on either axis. */
         internal fun touchesOnly(box: CssRect, slot: CssRect): Boolean =

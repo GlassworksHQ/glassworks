@@ -2,8 +2,9 @@
  "case": "t-feature-cover-position-removed-to-added",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "09bf61be3074e14d78afaa4f29624545354db703c7a47e32e8cb9c74f7351ceb",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a4645615766957e515c01cc77190da49716eab32ac669e44e5767c116c537ccb",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Office Blind",
    "x": 56,
    "y": 17.61,
-   "w": 76.2,
+   "w": 74.38,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Open",
    "x": 56,
    "y": 37,
-   "w": 29.61,
+   "w": 29.56,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 89,
+   "x": 88.92,
    "y": 37,
-   "w": 3.42,
+   "w": 3.55,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "40%",
-   "x": 95.81,
+   "x": 95.84,
    "y": 37,
-   "w": 24.2,
+   "w": 23.47,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -156,7 +157,8 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind"
    },
    "entity": {}
   }
@@ -165,5 +167,24 @@
  "controls": {
   "total": 1,
   "enabled": 1
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

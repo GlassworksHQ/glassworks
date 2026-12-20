@@ -18,9 +18,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REFS = join(HERE, '..', '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity', 'refs');
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
 
-test('revision 2 is the environment #1869 made: overlay scrollbars and a CJK font, checked', () => {
-  assert.equal(DEFAULT_CAPTURE_ENV, 2);
-  assert.equal(CAPTURE_ENV, 3);
+test('new references default to revision 5', () => {
+  assert.equal(DEFAULT_CAPTURE_ENV, 5);
+  assert.equal(CAPTURE_ENV, 5);
+});
+
+test('only references captured from the patched fake name the frontend fix', () => {
+  const opts = { fake: true, png: PNG, fields: { case: 'c' } };
+  assert.ok(!Object.hasOwn(buildCaseRef(opts), 'oraclePatch'));
+  const ref = buildCaseRef({ ...opts, oraclePatch: '#123', oraclePatchSha256: 'a'.repeat(64) });
+  assert.equal(ref.oraclePatch, '#123');
+  assert.equal(ref.oraclePatchSha256, 'a'.repeat(64));
+  assert.throws(() => buildCaseRef({ ...opts, oraclePatch: '#123' }), /digest/);
+  assert.throws(() => buildCaseRef({ ...opts, fake: false, oraclePatch: '#123' }), /fake HA/);
 });
 
 test('the capture stamps its environment\'s revision only on case references', () => {
@@ -37,21 +47,21 @@ test('a reference or shared file without a revision is revision 1: taken before 
 });
 
 test('a partial refresh says how many committed references are still an older revision, and goes ahead', () => {
-  const note = captureEnvNote([1, 1, 2, 1, 2]);
-  assert.match(note, /3 committed references are still capture environment revision 1/);
-  assert.match(note, /A full --refresh re-captures them/);
-  assert.match(captureEnvNote([1, 2]), /1 committed reference is still/);
-  assert.equal(captureEnvNote([2, 2]), null);
+  const note = captureEnvNote([1, 2, 3, 4, 5]);
+  assert.match(note, /4 committed references are still capture environment revision 4/);
+  assert.match(note, /--cases and --capture-env/);
+  assert.match(captureEnvNote([4, 5]), /1 committed reference is still/);
+  assert.equal(captureEnvNote([5, 5]), null);
   assert.equal(captureEnvNote([]), null);
 });
 
 test('--frames refuses to leave one case with different revisions on different frames', () => {
   const cases = [{ id: 'a' }, { id: 'b', frames: ['s1', 'tablet'] }, { id: 'c', frames: ['tablet'] }];
   const all = ['s1', 'tablet', 'mirror'];
-  const revs = { 'a/s1': 1, 'a/tablet': 1, 'a/mirror': 2, 'b/s1': 2, 'b/tablet': 1, 'c/tablet': 1 };
+  const revs = { 'a/s1': 1, 'a/tablet': 1, 'a/mirror': 2, 'b/s1': 5, 'b/tablet': 1, 'c/tablet': 1 };
   const revisionOf = (id, frame) => revs[`${id}/${frame}`] ?? null;
   const why = frameMixRefusal({ cases, selected: new Set(['tablet']), allFrames: all, revisionOf });
-  // a would keep revision 1 on s1; b keeps 2 on s1, the capture's own; c is only on tablet: only a mixes.
+  // a would keep revision 1 on s1; b keeps 5 on s1, the capture's own; c is only on tablet: only a mixes.
   assert.match(why, /a on s1 \(revision 1\)/);
   assert.doesNotMatch(why, /\bb on/);
   assert.doesNotMatch(why, /\bc on/);
@@ -61,7 +71,7 @@ test('--frames refuses to leave one case with different revisions on different f
 test('--frames goes ahead when the frames it leaves are current, have no reference, or the case is not on them', () => {
   const all = ['s1', 'tablet', 'mirror'];
   const cases = [{ id: 'a' }, { id: 'c', frames: ['tablet'] }];
-  const revs = { 'a/s1': 2, 'a/tablet': 1, 'c/tablet': 1 };
+  const revs = { 'a/s1': 5, 'a/tablet': 1, 'c/tablet': 1 };
   const revisionOf = (id, frame) => revs[`${id}/${frame}`] ?? null;
   assert.equal(frameMixRefusal({ cases, selected: new Set(['tablet']), allFrames: all, revisionOf }), null);
   // A case on none of the selected frames isn't captured: its older references stay as they are, unmixed.
@@ -83,7 +93,7 @@ test('a revision stamp alone is not a change to HA\'s shared inputs', () => {
 test('capture.mjs notes older references, refuses mixed frames, and compares shared inputs without the stamp', () => {
   const src = readFileSync(join(HERE, '..', 'capture.mjs'), 'utf8');
   assert.doesNotMatch(src, /captureEnvRefusal/);
-  const launchAt = src.indexOf('await launchForCapture()');
+  const launchAt = src.indexOf('await launchForCapture(captureEnv)');
   const noteAt = src.indexOf('captureEnvNote(');
   const mixAt = src.indexOf('frameMixRefusal({');
   assert.ok(noteAt > 0 && noteAt < launchAt, 'the note is printed before the capture');
@@ -133,10 +143,10 @@ test('revision 3 is opt-in for named cases and stamps the selected environment',
   assert.equal(buildCaseRef({ fake: true, png: PNG, fields: {}, captureEnv }).captureEnv, 3);
   assert.ok(!Object.hasOwn(buildSharedRef({ fake: true, captureEnv }), 'captureEnv'));
   assert.throws(() => parseArgs(['capture', '--capture-env', '3']), /--cases/);
-  for (const revision of ['1', '4', '3.0']) {
+  for (const revision of ['1', '6', '3.0']) {
     assert.throws(() => parseArgs(['capture', '--cases', 'c', '--capture-env', revision]), /--capture-env/);
   }
-  assert.match(captureEnvNote([1, 2, 3], captureEnv), /2 committed references.*only to the selected cases/);
+  assert.throws(() => parseArgs(['capture', '--capture-env', '4']), /--cases/);
   const cases = [{ id: 'c' }];
   const selected = new Set(['s1']);
   const allFrames = ['s1', 'tablet'];
@@ -149,6 +159,8 @@ test('a full refresh keeps each case in its own browser environment, even when s
   const allFrames = ['s1', 'tablet'];
   const revisionOf = (id, frame) => ({ a: 2, b: 3, c: frame === 's1' ? 3 : null, legacy: 1 })[id] ?? null;
   const shared = buildSharedRef({ fake: true, haVersion: 'new' });
+  const recorded = captureGroups({ cases: [{ id: 'v4' }], allFrames, revisionOf: () => 4, args: {} });
+  assert.deepEqual([...recorded.keys()], [4]);
   assert.ok(sharedInputsDiffer(JSON.stringify({ ...shared, haVersion: 'old' }), shared));
   const refresh = (argv) => {
     const args = parseArgs(['capture', ...argv]);
@@ -161,10 +173,12 @@ test('a full refresh keeps each case in its own browser environment, even when s
     }
     return result;
   };
-  const expected = { a: 2, b: 3, c: 3, d: 2, legacy: 2 };
+  const expected = { a: 2, b: 3, c: 3, d: 5, legacy: 2 };
   assert.deepEqual(refresh([]), expected);
   assert.deepEqual(refresh(['--cases', '*']), expected);
-  assert.deepEqual(refresh(['--capture-env', '2']), expected);
+  assert.deepEqual(refresh(['--capture-env', '2']), { ...expected, d: 2 });
+  assert.deepEqual(refresh(['--cases', '*', '--capture-env', '5']), { a: 5, b: 5, c: 5, d: 5, legacy: 5 });
+  assert.deepEqual(refresh(['--cases', '*', '--capture-env', '4']), { a: 4, b: 4, c: 4, d: 4, legacy: 4 });
   assert.deepEqual(refresh(['--cases', '*', '--capture-env', '3']), { a: 3, b: 3, c: 3, d: 3, legacy: 3 });
   assert.deepEqual(refresh(['--cases', '*', '--capture-env', '2']), { a: 2, b: 2, c: 2, d: 2, legacy: 2 });
 });
@@ -200,4 +214,20 @@ test('the environment flag only applies to a capture, never prepare or compariso
     rmSync(root, { recursive: true, force: true });
   }
   assert.throws(() => parseArgs(['prepare', '--cases', 'c', '--capture-env', '3']), /--capture-env/);
+});
+
+test('a case reference names its text records\' revision, 4: each wrapped text records its line starts, line height, the lines that show and where an ellipsis cuts them (#2589, #2987, #2997)', () => {
+  // The host compares line starts from revision 2, where a wrapped text without them fails; one taken before (no
+  // textRev) has only the line count its texts' heights give. From 3 a text an ancestor cuts vertically records how
+  // many of its lines show (`shown`), and one without the count shows them all. From 4 one a line clamp's ellipsis cuts
+  // records where (`cut`), and one with the count and no cut has no ellipsis.
+  const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1 } });
+  assert.equal(ref.textRev, 4);
+  // The revision and the environment are the capture's own: a field that carries either (an old reference's, carried
+  // through a refresh) is refused, never written over them.
+  for (const stamp of [{ textRev: 1 }, { captureEnv: 1 }]) {
+    assert.throws(() => buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1, ...stamp }, captureEnv: 4 }), /the capture's own/);
+  }
+  const shared = buildSharedRef({ fake: true, haVersion: 'x', haConfig: {}, themes: {} });
+  assert.ok(!Object.hasOwn(shared, 'textRev'));
 });

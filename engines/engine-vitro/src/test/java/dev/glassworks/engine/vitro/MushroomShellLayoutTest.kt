@@ -12,17 +12,21 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
 import dev.glassworks.engine.vitro.cards.MushroomLightCardView
+import dev.glassworks.engine.vitro.cards.MushroomPersonCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -78,6 +82,109 @@ class MushroomShellLayoutTest {
     }
 
     private fun density() = activity.resources.displayMetrics.density
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun verticalSymbolsAndBadgesSnapIndependentlyOfTheDisc() {
+        put("person.robin", "home")
+        put("cover.office", "open", mapOf("current_position" to 40, "device_class" to "blind", "supported_features" to 15))
+        for ((track, x, badgeX) in listOf(Triple(150f, 94, 120), Triple(324f, 225, 251),
+            Triple(497.8f, 355, 381), Triple(672f, 486, 512))) {
+            for (entity in listOf("cover.office", "person.robin")) {
+                val config = card("""{"type":"custom:mushroom-${entity.substringBefore('.')}-card","entity":"$entity","layout":"vertical"}""")
+                val view = if (entity == "cover.office") TileCardView(ctx(), config) else MushroomPersonCardView(ctx(), config)
+                view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                place(view, Math.round(track * density()), 180)
+                val shape = if (view is TileCardView) all(view).single { view.isIconView(it) } as ViewGroup
+                    else (view as MushroomPersonCardView).iconView as ViewGroup
+                val symbol = shape.getChildAt(0)
+                assertEquals("disc top for $entity at $track", 29, topIn(view, shape))
+                assertEquals("symbol $entity at $track", x to 37, leftIn(view, symbol) to topIn(view, symbol))
+                if (entity == "person.robin") {
+                    val badge = (shape.parent as ViewGroup).getChildAt(1)
+                    assertEquals(View.VISIBLE, badge.visibility)
+                    assertEquals("badge at $track", badgeX to 24, leftIn(view, badge) to topIn(view, badge))
+                }
+                // With an even amount of free space, the centered symbol already lands on the right row.
+                place(view, Math.round(track * density()), 181)
+                assertEquals(38, topIn(view, symbol))
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun anInvisibleBadgeKeepsItsLayoutMargin() {
+        put("person.robin", "home")
+        val view = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin","layout":"vertical"}"""))
+        val badge = (view.iconView.parent as ViewGroup).getChildAt(1)
+        badge.visibility = View.INVISIBLE
+        place(view, 486, 180)
+        assertEquals("invisible badge keeps its layout margin", -4, badge.top)
+    }
+
+    private fun verticalTile(options: String = ""): TileCardView {
+        put("cover.office", "unavailable")
+        return TileCardView(ctx(), card("""{"type":"custom:mushroom-cover-card","entity":"cover.office","layout":"vertical"$options}"""))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun tileCentersOnlyTheVisibleLinesAndSnapsTheUnavailableBadge() {
+        for ((options, symbolY, badgeY) in listOf(
+            Triple("", 37, 24),
+            Triple(""","hide_state":true""", 49, 36),
+            Triple(",\"name\":\"\"", 52, 39),
+            // An empty name has no line, but the enabled primary still creates an info slot and gap.
+            Triple(""","name":"","hide_state":true""", 64, 51),
+        )) {
+            val tile = verticalTile(options)
+            place(tile, 486, 180)
+            val disc = all(tile).single { tile.isIconView(it) } as ViewGroup
+            val badge = (disc.parent as ViewGroup).getChildAt(1)
+            assertEquals("symbol with $options", symbolY, topIn(tile, disc.getChildAt(0)))
+            assertEquals(View.VISIBLE, badge.visibility)
+            assertEquals("badge with $options", 251 to badgeY, leftIn(tile, badge) to topIn(tile, badge))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun iconOnlyShellCentersTheDiscWithoutAnInfoGap() {
+        put("person.robin", "home")
+        val view = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin",
+            "layout":"vertical","primary_info":"none","secondary_info":"none"}"""))
+        val disc = view.iconView as ViewGroup
+        place(view, 486, 180)
+        assertEquals(63, topIn(view, disc))
+        assertEquals(72, topIn(view, disc.getChildAt(0)))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun verticalTileAndShellCenterWithinFractionalPaddingEvenWithoutAUsableTrack() {
+        put("person.robin", "home")
+        for (track in listOf(null, 150f, 324f)) {
+            val tile = verticalTile()
+            val person = MushroomPersonCardView(ctx(), card("""{"type":"custom:mushroom-person-card","entity":"person.robin","layout":"vertical"}"""))
+            for (view in listOf(tile, person)) {
+                if (track != null) view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                view.applyStyleCss("ha-card { padding: 0 2px 0 3px; }")
+                place(view, 486, 180)
+                val disc = if (view === tile) all(tile).single { tile.isIconView(it) } as ViewGroup else person.iconView as ViewGroup
+                val badge = (disc.parent as ViewGroup).getChildAt(1)
+                // (486 + 4.5 - 3) / 2 = 243.75. Rounding the padding first loses a column.
+                assertEquals("symbol at $track", 226, leftIn(view, disc.getChildAt(0)))
+                assertEquals("badge at $track", 251, leftIn(view, badge))
+                view.applyStyleCss("ha-card { padding: 0 3px 0 2px; }")
+                place(view, 486, 180)
+                assertEquals(224, leftIn(view, disc.getChildAt(0)))
+                assertEquals(250, leftIn(view, badge))
+            }
+        }
+    }
+
 
     /**
      * `layout: horizontal`: mushroom-card's halves are `flex: 1` with a 0 basis, and the actions keep their 10 px end
@@ -168,6 +275,119 @@ class MushroomShellLayoutTest {
     private fun place(v: View, w: Int, h: Int) {
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         v.layout(0, 0, w, h)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theSelectArrowFollowsTheExactEndOfTheTrack() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val starts = listOf(150f to 163, 324f to 424, 497.8f to 684, 672f to 946).map { (track, x) ->
+            val view = MushroomSelectCardView(ctx(), card(
+                """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+            view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+            val width = Math.round(track * density())
+            place(view, width, 180)
+            val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+            val menu = arrow.parent as View
+            val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent === menu }
+            // GeckoView's fill is 711 px at 497.8 CSS px, where its host snaps short of Vitro's whole-px card.
+            assertEquals("menu at $track", width - if (track == 497.8f) 36 else 35, menu.width)
+            assertEquals("arrow at $track", x, leftIn(view, arrow))
+            // The first visible column of "Eco" in GeckoView, inside the menu and clear of the arrow.
+            val bitmap = Bitmap.createBitmap(width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val ink = (42..90).first { col -> (114..145).any { y -> android.graphics.Color.red(bitmap.getPixel(col, y)) > 126 } }
+            leftIn(view, value) to ink
+        }
+        assertEquals(List(4) { 47 to 49 }, starts)
+    }
+
+    /**
+     * #2786: GeckoView's filled dropdown spans [18, 729) at 497.8 CSS px (746.7 device px): its host ends at the exact
+     * card end plus the 0.5 px overhang, snapped to 747, where Vitro's whole-px card puts it at 748. At 150, 324 and 672
+     * the two agree. The fill ends with the dropdown's box, so the box and the drawn fill both stop there.
+     */
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theSelectFillEndsAtTheExactEndOfTheTrack() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val spans = listOf(150f, 324f, 497.8f, 672f).map { track ->
+            val view = MushroomSelectCardView(ctx(), card(
+                """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+            view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+            val width = Math.round(track * density())
+            place(view, width, 180)
+            val menu = all(view).filterIsInstance<HaSelectMenuBox>().single()
+            // The card asks for layout on its own (a padding or theme change does): its parent measures and lays it
+            // out again at the same size. The rows' measures come from the cache and their bounds don't change, so
+            // they aren't laid out again and the menu keeps the end the first pass gave it. Shortened from that end
+            // rather than from its measured width, it would lose another pixel (728 at 497.8).
+            view.requestLayout()
+            place(view, width, 180)
+            val left = leftIn(view, menu)
+            val right = left + menu.width
+            // The drawn fill on the menu's middle scanline: its last column differs from the card past it.
+            val bitmap = Bitmap.createBitmap(width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val y = topIn(view, menu) + menu.height / 2
+            val card = bitmap.getPixel(width - 6, y)
+            // Inside the card's own border, which differs from its background too.
+            val lastFill = (left until width - 3).last { bitmap.getPixel(it, y) != card }
+            Triple(left, right, lastFill + 1)
+        }
+        assertEquals(listOf(Triple(18, 208, 208), Triple(18, 469, 469), Triple(18, 729, 729), Triple(18, 991, 991)), spans)
+    }
+
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun theSelectValueKeepsItsWholePixelStart() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val view = MushroomSelectCardView(ctx(), card(
+            """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+        place(view, 324, 120)
+        val value = all(view).filterIsInstance<TextView>().single { it.text.toString() == "Eco" && it.parent is HaSelectMenuBox }
+        assertEquals(32, leftIn(view, value))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theSelectArrowKeepsItsLeftEdgeInRtl() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val bounds = listOf(497.8f, 324f).map { track ->
+                val view = MushroomSelectCardView(ctx(), card(
+                    """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+                view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = track }
+                view.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                place(view, Math.round(track * density()), 180)
+                val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+                assertEquals(View.LAYOUT_DIRECTION_RTL, (arrow.parent as View).layoutDirection)
+                arrow.left to arrow.right
+            }
+            // LinearLayout puts the 20 CSS px arrow after the menu's physical 20 CSS px left padding.
+            assertEquals(listOf(30 to 60, 30 to 60), bounds)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theSelectArrowIgnoresAStaleGridWidthAfterResize() {
+        put("select.pump", "Eco", mapOf("options" to listOf("Eco", "Comfort")))
+        val view = MushroomSelectCardView(ctx(), card(
+            """{"type":"custom:mushroom-select-card","entity":"select.pump","icon_type":"none"}"""))
+        view.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 497.8f }
+        place(view, 747, 180)
+        val arrow = all(view).filterIsInstance<MdiIconView>().single { it.icon == "mdi:menu-down" }
+        place(view, 486, 180)
+        assertEquals(424, leftIn(view, arrow))
+        place(view, 747, 180)
+        assertEquals(684, leftIn(view, arrow))
     }
 
     /**

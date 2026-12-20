@@ -2,8 +2,9 @@
  "case": "t-mushroom-light-state-on-dimmed-to-on-low",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d98fda5397b39ec63421be80e1283ce581a7f8027e8d4c38b636d8d88f191d6e",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5202e02bb37c16e26a1d2693964898bb4985230d97c7dbaa68e4e8a869a33c09",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -175,5 +176,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -37,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -526,6 +527,61 @@ class HacsParityWaveTest {
         )
     }
 
+    // auto-entities v1.16.1 (360722dc5), main.ts:167–171 spreads card last.
+    @Test fun autoEntitiesKeepsTheInnerRowsWhenTheFilterMatchesAnotherEntity() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        val config = card("""{"type":"custom:auto-entities","card":{"entities":["light.porch"]},
+            "filter":{"include":[{"entity_id":"light.desk"}]}}""")
+        val view = AutoEntitiesCardView(context(st), config, builder(st))
+        assertEquals(listOf("light.desk"), view.matchedEntities)
+        assertEquals(listOf("light.porch"), (view.getChildAt(0).tag as CardConfig).entities().map { it.entity })
+    }
+
+    @Test fun autoEntitiesRetainsFixedRowsWhileTheFilterChanges() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        fun fixed(showEmpty: Boolean) = AutoEntitiesCardView(
+            context(st),
+            card("""{"type":"custom:auto-entities","card":{"entities":["light.porch"]},"show_empty":$showEmpty,
+                "filter":{"include":[{"domain":"light","state":"on"}]}}"""),
+            builder(st),
+        )
+        val always = fixed(true)
+        val conditional = fixed(false)
+        val rows = always.getChildAt(0)
+        val conditionalRows = conditional.getChildAt(0)
+
+        st.putLocal(entity("light.hall", "on"))
+        idle()
+        assertEquals(listOf("light.desk", "light.hall"), always.matchedEntities)
+        assertSame(rows, always.getChildAt(0))
+        assertSame(conditionalRows, conditional.getChildAt(0))
+
+        st.putLocal(entity("light.desk", "off"))
+        st.putLocal(entity("light.hall", "off"))
+        idle()
+        assertTrue(always.matchedEntities.isEmpty())
+        assertSame(rows, always.getChildAt(0))
+        assertEquals(View.GONE, conditional.visibility)
+
+        st.putLocal(entity("light.hall", "on"))
+        idle()
+        assertSame(rows, always.getChildAt(0))
+        assertEquals(listOf("light.hall"), conditional.matchedEntities)
+        assertEquals(View.VISIBLE, conditional.visibility)
+        assertNotNull(conditional.getChildAt(0))
+    }
+
+    @Test fun autoEntitiesKeepsTheInnerGridEvenWhenItsCardsAreEmpty() {
+        val st = store(entity("light.desk", "on"), entity("light.porch", "off"))
+        for (items in listOf("""[{"type":"tile","entity":"light.porch"}]""", "[]")) {
+            val config = card("""{"type":"custom:auto-entities","card_param":"cards","card":{"type":"grid","cards":$items},
+                "filter":{"include":[{"entity_id":"light.desk"}]}}""")
+            val view = AutoEntitiesCardView(context(st), config, builder(st))
+            val inner = view.getChildAt(0).tag as CardConfig
+            assertEquals(if (items == "[]") emptyList() else listOf("light.porch"), inner.childCards.map { it.entity })
+        }
+    }
+
     @Test
     fun autoEntitiesValueRulesAndCardsParam() {
         val temps = listOf(
@@ -824,7 +880,7 @@ class HacsParityWaveTest {
         assertEquals(3, LayoutCardView.parseColumns("repeat(auto-fill, minmax(300px, 1fr))", 1280, 30f).size)
         // A percentage is of the grid's width, a fixed size; as a minmax maximum it still sizes the track.
         assertEquals(listOf(LayoutCardView.Track(0f, 200f), LayoutCardView.Track(1f, 0f, autoMin = true)), LayoutCardView.parseColumns("25% 1fr", 800))
-        assertEquals(LayoutCardView.Track(0f, 400f), LayoutCardView.parseColumns("minmax(0px, 50%) 1fr", 800)[0])
+        assertEquals(LayoutCardView.Track(0f, 0f, maxDp = 400f), LayoutCardView.parseColumns("minmax(0px, 50%) 1fr", 800)[0])
         assertEquals(LayoutCardView.Track(1f, 0f, 100f), LayoutCardView.parseColumns("minmax(100px, 1fr)", 800)[0])
 
         // In a half-width column, a percentage track is of the grid's measured width, not the display's.
@@ -841,6 +897,20 @@ class HacsParityWaveTest {
         val first = half.tracks[0].getChildAt(0)
         // grid-layout's 4 px side margins leave 632: the 50% track is 316, and the card's own 4 + 4 margin is in it.
         assertEquals(px(308).toFloat(), first.width.toFloat(), 2f)
+
+        // A fixed minmax() maximum is a growth limit (#814): in 400 dp, past grid-layout's 4 px side margins, two
+        // `minmax(100px, 300px)` tracks share the width, 200 each (Chromium), where Vitro made each 300 and overflowed.
+        val limited = LayoutCardView(
+            context(st),
+            card("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "minmax(100px, 300px) minmax(100px, 300px)", "grid-gap": "0px"},
+                "cards": [{"type": "tile"}, {"type": "tile"}]}"""),
+            builder(st),
+            widthDp = 1280,
+        )
+        limited.measure(View.MeasureSpec.makeMeasureSpec(px(408), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        limited.layout(0, 0, limited.measuredWidth, limited.measuredHeight)
+        // Each card is its 200 track less its own 4 + 4 margin.
+        assertEquals(listOf(px(192), px(192)), (0..1).map { limited.tracks[0].getChildAt(it).width })
 
         val horizontal = LayoutCardView(
             context(st),

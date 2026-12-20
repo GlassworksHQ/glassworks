@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 internal class MoreInfoLogbookView(
     private val ctx: VitroCardContext,
     private val entityId: String,
-    private val capped: Boolean,
+    private var capped: Boolean,
     private val onEntry: (LogbookEntry) -> Unit,
     private val onShowMore: (String) -> Unit,
     private val onUnsupported: (String) -> Unit,
@@ -64,6 +64,14 @@ internal class MoreInfoLogbookView(
         addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
     private val body = FrameLayout(ctx.context)
+
+    /** ha-more-info-logbook.ts changes the scroll limit without restarting the Activity stream. */
+    fun setHeightCap(enabled: Boolean) {
+        if (capped == enabled) return
+        capped = enabled
+        scroll.isVerticalScrollBarEnabled = enabled
+        scroll.requestLayout()
+    }
 
     /** The entries shown, newest first; null until the stream's first message (HA's spinner). */
     private var entries: List<LogbookEntry>? = null
@@ -274,7 +282,7 @@ internal class MoreInfoLogbookView(
             text = time
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             // .time-chip: at least 4.5em (6em with AM/PM), tabular figures.
-            minWidth = px(12f * if (HaFormat.useAmPm()) 6f else 4.5f)
+            minWidth = px(12f * theme.fontScale * if (HaFormat.useAmPm()) 6f else 4.5f)
             maxLines = 1
             fontFeatureSettings = "tnum"
         }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(8f) })
@@ -318,15 +326,15 @@ internal class MoreInfoLogbookView(
         }
         return when (HaLogbook.category(e)) {
             "automation" -> ThemeResolver.parseColor(theme.vars["logbook-category-automation-color"])
-                ?: ThemeResolver.parseColor(theme.vars["light-blue-color"]) ?: LIGHT_BLUE
+                ?: theme.color("light-blue-color")
             "integration" -> ThemeResolver.parseColor(theme.vars["logbook-category-integration-color"])
-                ?: ThemeResolver.parseColor(theme.vars["teal-color"]) ?: TEAL
+                ?: theme.color("teal-color")
             else -> theme.secondaryTextColor
         }
     }
 
     private fun disabledColor(): Int =
-        ThemeResolver.parseColor(theme.vars["disabled-color"]) ?: if (theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        theme.color("disabled-color")
 
     private fun dayOf(ms: Long): Long {
         val tz = HaLocale.timeZone()
@@ -348,8 +356,6 @@ internal class MoreInfoLogbookView(
         const val MAX_HEIGHT = 250f
         const val DAY_MS = 86_400_000L
 
-        private const val LIGHT_BLUE = 0xFF03A9F4.toInt()
-        private const val TEAL = 0xFF009688.toInt()
 
         /**
          * `/logbook?entity_id=…&start_date=…&back=1` as `createSearchParam` writes it, from `startOfYesterday()` on the
@@ -357,11 +363,5 @@ internal class MoreInfoLogbookView(
          */
         fun showMoreHref(entityId: String, nowMs: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String =
             "/logbook" + MoreInfoHistoryView.showMoreHref(entityId, nowMs, zone).removePrefix("/history")
-
-        /**
-         * `ha-logbook`'s list height cap applies unless the window is at most 450 CSS px wide or 500 tall
-         * (`--logbook-max-height: unset` there).
-         */
-        fun capped(widthDp: Int, heightDp: Int): Boolean = widthDp > 450 && heightDp > 500
     }
 }

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.MarkdownInline
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CssBackground
@@ -148,6 +149,7 @@ class ThemeResolverTest {
         assertEquals(argb(0xFFE1E1E1), t.primaryTextColor)
         assertEquals(argb(0xFF9B9B9B), t.secondaryTextColor)
         assertEquals(argb(0xFF6F6F6F), t.disabledTextColor)
+        assertEquals("#464646", t.vars["disabled-color"])
         assertEquals(argb(0x1FE1E1E1), t.dividerColor) // rgba(225, 225, 225, 0.12)
         // ha-card.ts: var(--ha-card-border-color, var(--divider-color)), and HA's page declares no ha-card-border-color.
         assertEquals(argb(0x1FE1E1E1), t.cardBorderColor)
@@ -171,6 +173,7 @@ class ThemeResolverTest {
         assertEquals(argb(0xFF141414), t.primaryTextColor)
         assertEquals(argb(0xFF5E5E5E), t.secondaryTextColor)
         assertEquals(argb(0xFFBDBDBD), t.disabledTextColor)
+        assertEquals("#bdbdbd", t.vars["disabled-color"])
         assertEquals(argb(0x1F000000), t.dividerColor)
         assertEquals(argb(0x1F000000), t.cardBorderColor) // the divider color, as ha-card.ts falls back to it
         assertFalse("ha-card-border-color" in t.vars)
@@ -314,6 +317,13 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun parseColorReadsPercentageRgbChannelsAndRejectsMixedCommaUnits() {
+        assertEquals(argb(0xFF0000FF), ThemeResolver.parseColor("rgb(0%, 0%, 100%)"))
+        assertEquals(argb(0x808040FF), ThemeResolver.parseColor("rgba(50%, 25%, 120%, 50%)"))
+        assertNull(ThemeResolver.parseColor("rgb(0%, 0, 100%)"))
+    }
+
+    @Test
     fun parseColorReadsRgbAndRgba() {
         assertEquals(argb(0xFFFF8000), ThemeResolver.parseColor("rgb(255, 128, 0)"))
         assertEquals(argb(0x80000000), ThemeResolver.parseColor("rgba(0, 0, 0, 0.5)"))
@@ -332,6 +342,59 @@ class ThemeResolverTest {
         assertEquals(argb(0x80FFFFFF), ThemeResolver.parseColor("hsla(0, 0%, 100%, 0.5)"))
         assertEquals(argb(0xFF336699), ThemeResolver.parseColor("hsl(210deg, 50%, 40%)"))
         assertEquals(argb(0xFFFF0000), ThemeResolver.parseColor("hsl(360, 100%, 50%)")) // hue wraps
+    }
+
+    @Test
+    fun cardModUsesCssNamedColorsWithoutChangingTheHomeAssistantPalette() {
+        val style = ThemeResolver.parseCardMod(
+            "ha-card { background: var(--ink); color: red; border: 2px solid RebeccaPurple }",
+            mapOf("ink" to "papayawhip"),
+        )
+        assertEquals(argb(0xFFFFEFD5), style.backgroundColor)
+        assertEquals(argb(0xFFFF0000), style.textColor)
+        assertEquals(argb(0xFF663399), style.borderColor)
+        assertEquals(argb(0xFFF44336), ThemeResolver.parseColor("red"))
+        assertNull(ThemeResolver.parseCardMod("ha-card { background: amber }").backgroundColor)
+    }
+
+    @Test
+    fun aBorderColorCanPrecedeItsStyleOrWidthOnTheCardAndInTheTheme() {
+        for ((value, expected) in listOf(
+            "rebeccapurple solid 2px" to argb(0xFF663399),
+            "2px teal solid" to argb(0xFF008080),
+            "rgb(102, 51, 153) 2px solid" to argb(0xFF663399),
+        )) {
+            val css = "ha-card { border: $value; }"
+            val card = ThemeResolver.parseCardMod(css)
+            val theme = ThemeResolver.parseCardMod(mapOf("card-mod-card" to css))
+            for (style in listOf(card, theme)) {
+                assertEquals(value, expected, style.borderColor)
+                assertEquals(value, 2f, style.borderWidthDp)
+            }
+        }
+    }
+
+    @Test
+    fun aCardModGradientUsesTheSameCssNamesAsASolidFill() {
+        val style = ThemeResolver.parseCardMod("ha-card { background: linear-gradient(red, rebeccapurple) }")
+        assertArrayEquals(intArrayOf(argb(0xFFFF0000), argb(0xFF663399)), style.backgroundGradient?.colors)
+    }
+
+    @Test
+    fun aThemeCardModUsesTheSameCssNamesAsAPerCardStyle() {
+        val theme = ThemeResolver.parseCardMod(
+            mapOf("card-mod-card" to "ha-card { background-color: grey; border: 1px solid PaleTurquoise; }"),
+        )
+        assertEquals(argb(0xFF808080), theme.backgroundColor)
+        assertEquals(argb(0xFFAFEEEE), theme.borderColor)
+    }
+
+    @Test
+    fun markdownResolvesCssColorNamesEvenWhenTheyAlsoNameAnHaPaletteColor() {
+        assertEquals(argb(0xFF008000), MarkdownInline.parseCssColor("green"))
+        assertEquals(argb(0xFF663399), MarkdownInline.parseCssColor("RebeccaPurple !important"))
+        assertEquals(0, MarkdownInline.parseCssColor("transparent"))
+        assertNull(MarkdownInline.parseCssColor("amber"))
     }
 
     @Test
@@ -776,7 +839,9 @@ class ThemeResolverTest {
         val t = resolveWith(
             """{"primary-color": "#ff5722", "card-mod-card": "ha-card { opacity: 0.9; }", "card-mod-card-yaml": "opacity: 0.9", "multi": "a;b\nc"}""",
         )
-        val css = t.toCssRootBlock()
+        assertFalse("setProperty rejects the unquoted semicolon", t.toCssRootBlock().contains("--multi:"))
+        // Inherited card styles still go through the serializer's escaping, outside the page theme.
+        val css = t.toCssRootBlock(mapOf("multi" to "a;b\nc"))
         assertTrue(css.startsWith(":root {\n"))
         assertTrue(css.endsWith("}\n"))
         assertTrue(css.contains("  --primary-color: #ff5722;\n"))

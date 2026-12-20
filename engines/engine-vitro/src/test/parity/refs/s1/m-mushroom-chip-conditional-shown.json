@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-conditional-shown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4478d3831fb73b766f02a9fa213b2cae347bb83967e47522e9dbe7ab378a49df",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "76a507e86d36a4433c1aa066c2dc474433f6de28463282df60053edee01760ce",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Unlocked",
    "x": 33.39,
    "y": 11.59,
-   "w": 45.36,
+   "w": 45.34,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Home",
-   "x": 130.14,
+   "x": 130.13,
    "y": 11.59,
-   "w": 28.94,
+   "w": 28.92,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -156,5 +157,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

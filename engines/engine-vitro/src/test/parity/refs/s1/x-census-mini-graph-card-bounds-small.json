@@ -2,8 +2,9 @@
  "case": "x-census-mini-graph-card-bounds-small",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f8058c33b33ab24fd8c60243e25fbb1f18d35e18fffd0c60325ea2b912e8a1c3",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "75269abbeda9ea3ad64e64e4819bebb9e91e0240e431dadb71fa37690d4f5506",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Remote",
    "x": 17,
    "y": 20.39,
-   "w": 58.25,
+   "w": 60,
    "h": 20,
    "size": 16.8,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "12",
    "x": 17,
    "y": 57.3,
-   "w": 22.36,
+   "w": 22,
    "h": 24,
    "size": 20.16,
    "weight": 300,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 42.86,
+   "x": 42.5,
    "y": 64.67,
-   "w": 8.61,
+   "w": 9,
    "h": 14,
    "size": 11.76,
    "weight": 400,
@@ -144,12 +145,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "rest/history/period",

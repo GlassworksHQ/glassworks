@@ -2,8 +2,9 @@
  "case": "m-tile-binary-sensor-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a39b5dbcb812760806a768f1cc663a2e18553e0358843496fa98f5020d58b8c7",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f510ca7fb70830db4149358caa8090b520723faeb2d4d7b8b255b3e6ec91e779",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -117,10 +118,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

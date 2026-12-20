@@ -142,6 +142,8 @@
   "settings.screen.proximity": "Usa o sensor de proximidade",
   "settings.screen.range": "Alcance do sensor de presença",
   "settings.screen.rotation": "Rotação",
+  "settings.screen.returnToDashboard": "Voltar ao painel quando ocioso",
+  "settings.screen.returnToDashboardHint": "Abre a tela inicial somente se um tempo limite de inatividade estiver definido",
   "settings.screen.seconds": "Após {sec} s",
   "settings.screen.sensor": "Usa o sensor de presença",
   "settings.screen.sensorDefault": "Configuração atual do sensor",

@@ -2,8 +2,9 @@
  "case": "ha2611-tile-cover-gate-no-position",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "058ddec34d384eefc8315942d0e6deea04be7b8aef60fcbfafa883efd1c6bde8",
- "haVersion": "2026.11.0",
+ "pngSha256": "33c9b626eb84a405bd0e6e6e01c4a366b1b6f8c6fee245673e68a9aa87069fef",
+ "captureEnv": 4,
+ "haVersion": "2026.11.3",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -122,9 +123,29 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.gate.name": "Gate"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

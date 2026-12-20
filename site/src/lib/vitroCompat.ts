@@ -45,6 +45,7 @@ const BENIGN_PSEUDO_CLASSES: Record<string, string> = manifest.benignPseudoClass
 const BENIGN_PSEUDO_ELEMENTS: Record<string, string> = manifest.benignPseudoElements;
 const BENIGN_PROPERTIES: Record<string, string> = manifest.benignProperties;
 const BENIGN_VALUES: Record<string, string[]> = manifest.benignValues;
+const LIVE_SURFACE_CLASSES: Record<string, string[]> = manifest.liveSurfaceClasses;
 const KNOWN_GAPS: Record<string, string> = manifest.knownGaps;
 const UNDRAWN_MARKDOWN_TAGS: Record<string, string> = manifest.undrawnMarkdownTags;
 
@@ -580,7 +581,11 @@ function generatedCards(card: Obj): Obj[] {
   return out;
 }
 
-const generatesCards = (card: Obj, type: string) => type === "custom:auto-entities" && optString(card, "card_param", "entities") === "cards";
+// Auto-Entities v1.16.1 main.ts:167–171 spreads the inner config over the generated field.
+function generatedParam(card: Obj): string | undefined {
+  const param = optString(card, "card_param", "entities") || "entities";
+  return isObj(card.card) && has(card.card, param) ? undefined : param;
+}
 
 /** Every card a card's config produces one level down: a container's children, and the cards auto-entities builds. */
 function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
@@ -590,12 +595,10 @@ function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   // Only top-level fields change, so a shallow copy keeps the config as written.
   const inner: Obj = isObj(card.card) ? { ...card.card } : {};
   if (!("type" in inner)) inner.type = "entities";
-  const param = optString(card, "card_param", "entities") || "entities";
-  // auto-entities replaces this field with what it matched, so what the config wrote there never shows.
-  delete inner[param];
+  const param = generatedParam(card);
   // Its explicit `entities:` entries are always among them (the ones a filter adds depend on live states), so the strict
   // rule checks them as the inner card's own, as the engine's WebFallback does. Under `cards`, each is a card.
-  if (param !== "cards" && Array.isArray(card.entities)) inner[param] = card.entities;
+  if (param && param !== "cards" && Array.isArray(card.entities)) inner[param] = card.entities;
   const generated = param === "cards" ? generatedCards(card) : [];
   // Vitro writes this field, so the strict rule doesn't judge it as the user's option (the engine's WebFallback drops it
   // too): it's there for the walk, but not among the card's keys.
@@ -677,7 +680,7 @@ function verdict(card: Obj): Verdict {
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
-  const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
+  const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (own) return { native: false, frontend: true, reasons: [own], notes: [] };
   if (!CORE.has(type) && !HACS.has(type)) {
     const builtIn = wrappedBuiltIn(card);
@@ -1046,9 +1049,8 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
   const cardMod = card.card_mod;
   if (!isObj(cardMod)) return;
   for (const key of Object.keys(cardMod)) {
-    if (key === "style") continue;
-    if (key === "class") notes.add(gap("card_mod.class", "`card_mod.class`"));
-    else if (!has(CARD_MOD_OTHER_KEYS, key)) notes.add(`card_mod \`${key}:\` is ignored`);
+    if (key === "style" || key === "class") continue;
+    if (!has(CARD_MOD_OTHER_KEYS, key)) notes.add(`card_mod \`${key}:\` is ignored`);
   }
   const style = cardMod.style;
   const sheets: [string, string][] = [];
@@ -1086,10 +1088,10 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
     if (notApplied !== null && key === ".") {
       // Vitro doesn't apply this sheet yet: its properties are one known gap. A selector reaching into the card's
       // DOM still needs the island, as it would on any card.
-      checkSheet(type, key, css, sheet, reasons, new Set(), new Set());
+      checkSheet(card, type, key, css, sheet, reasons, new Set(), new Set());
       notes.add(`card_mod on \`${type}\`: known gap, ${plain(notApplied)}`);
     } else {
-      checkSheet(type, key, css, sheet, reasons, reasons, notes);
+      checkSheet(card, type, key, css, sheet, reasons, reasons, notes);
     }
   }
 }
@@ -1274,6 +1276,9 @@ function hasCombinator(s: string): boolean {
 }
 
 /** True when a selector styles the card itself: `ha-card`, `:host`, `:host ha-card`, `ha-card.x` (ThemeResolver.isHostSelector). */
+const CLASS_TEST = /(?:ha-card|:host)(?=[.#:\[(])[^{}]*\./i;
+const CLASS_TARGET = /^(?::host\((?:\.[\w-]+)+\)(?:(?:\s*>\s*|\s+)ha-card)?|ha-card(?:\.[\w-]+)+)$/i;
+
 function isHostSelector(selector: string): boolean {
   return splitTopLevel(selector, ",").some((raw) => {
     const s = raw.trim().toLowerCase().replace(/\s+/g, " ");
@@ -1283,6 +1288,7 @@ function isHostSelector(selector: string): boolean {
       s === "." ||
       s === ":host ha-card" ||
       s === ":host > ha-card" ||
+      CLASS_TARGET.test(s) ||
       (s.startsWith("ha-card") &&
         s.length > 7 &&
         ".[#".includes(s[7]) &&
@@ -1352,7 +1358,8 @@ function classifySelector(sel: string, sheet: Sheet): Sel {
   const norm = sel.toLowerCase().replace(/\s+/g, " ");
   if (sheet === "stack") {
     // A stack has no ha-card of its own: `ha-card …` in its sheet matches nothing in HA either.
-    if (norm === ":host") return { kind: "honored", host: true };
+    if (norm === ":host" || (CLASS_TARGET.test(norm) && norm.endsWith(")"))) return { kind: "honored", host: true };
+    if (CLASS_TARGET.test(norm)) return { kind: "benign" };
     if (norm.startsWith("ha-card") || norm.startsWith(":host ha-card") || norm.startsWith(":host > ha-card")) return { kind: "benign" };
   } else if (isHostSelector(norm)) {
     return { kind: "honored", host: true };
@@ -1381,22 +1388,99 @@ function classifySelector(sel: string, sheet: Sheet): Sel {
   return { kind: "honored", host: false };
 }
 
-function checkSheet(type: string, key: string, rawCss: string, sheet: Sheet, reasons: Set<string>, propertyReasons: Set<string>, notes: Set<string>) {
+// Same two targets and specificity as CardModClasses. Only matching rules can pin a card.
+function placementRank(selector: string, card: Obj, type: string): number {
+  if (!CLASS_TARGET.test(selector)) {
+    return isHostSelector(selector) && !CLASS_TEST.test(selector) ? 0 : -1;
+  }
+  const names = isObj(card.card_mod) ? card.card_mod.class : null;
+  const host = new Set(typeof names === "string" ? names.split(" ") : Array.isArray(names) ? names : []);
+  host.add("type-" + type.replace(":", "-"));
+  const onHost = selector.startsWith(":");
+  const target = onHost ? host : surfaceClasses(card, type, host);
+  const required = selector.match(/\.[\w-]+/g) ?? [];
+  if (!required.every((name) => target.has(name.slice(1)))) return -1;
+  return 2 * (required.length + Number(onHost)) + Number(!selector.endsWith(")"));
+}
+
+function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string> {
+  const names = new Set<string>();
+  const enabled = (key: string, fallback = false) => isObj(card[key]) ? card[key].action !== "none" : fallback;
+  const action = (tap = true) => enabled("tap_action", tap) || enabled("hold_action") || enabled("double_tap_action");
+  if (type === "custom:button-card") {
+    for (const name of host) names.add(name);
+    const blank = card.color_type === "blank-card";
+    if (!blank) names.add("button-card-main");
+    if (!blank && card.section_mode) names.add("section");
+    const child = isObj(card.custom_fields) && Object.values(card.custom_fields).some((field) => isObj(field) && "card" in field);
+    if (blank || !(child || action(Boolean(card.entity)) || enabled("press_action") || enabled("release_action"))) names.add("disabled");
+  } else if (type === "markdown") {
+    if (card.text_only) names.add("text-only");
+    if (card.title) names.add("with-header");
+    if (action(false)) names.add("action");
+  } else if (type === "custom:mushroom-title-card") {
+    names.add("header");
+    if (card.alignment) names.add("align-" + String(card.alignment));
+  } else if (type === "custom:mini-media-player") {
+    const hide = isObj(card.hide) ? card.hide : {};
+    if (card.group) names.add("--group");
+    if (card.background) names.add("--bg");
+    if (enabled("tap_action", true)) names.add("--more-info");
+    if (hide.controls || hide.volume) names.add("--collapse");
+    if (hide.icon && hide.name && hide.info) names.add("--flow");
+  } else if (type === "custom:modern-circular-gauge") {
+    if (card.header_position === "top") names.add("flex-column-reverse");
+    if (action()) names.add("action");
+    if (!card.show_state && card.show_icon !== false) names.add("icon-center");
+  } else if (type.startsWith("custom:mushroom-") && !/^custom:mushroom-(chips|empty|template)-card$/.test(type) && card.fill_container) names.add("fill-container");
+  else if (type === "custom:mini-graph-card") names.add("flex");
+  else if (type === "custom:clock-weather-card" && enabled("tap_action", true)) names.add("clickable");
+  else if ((type === "clock" || type === "date") && card.no_background) names.add("no-background");
+  else if (type === "empty-state" && card.content_only) names.add("content-only");
+  else if ((type === "entity" || type === "gauge") && action()) names.add("action");
+  else if (type === "picture" && action()) names.add("clickable");
+  else if (type === "weather-forecast" && !action()) names.add("no-action");
+  else if (type === "home-summary" && card.summary === "alerts") names.add("alert");
+  else if (type === "iframe" && card.hide_background) names.add("hide-background");
+  else if (type === "logbook" && !card.title) names.add("no-header");
+  else if ((type === "todo-list" || type === "shopping-list") && "title" in card) names.add("has-header");
+  return names;
+}
+
+function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet: Sheet, reasons: Set<string>, propertyReasons: Set<string>, notes: Set<string>) {
   // Template blocks go; expressions become a placeholder so the shape around them still parses.
   const css = stripCssComments(rawCss).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
   for (const at of topLevelAtRules(css)) {
     if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
   const rules = cssRules(css).map(({ selector, decls }) => ({
-    decls,
+    selector, decls,
     verdicts: splitTopLevel(selector, ",")
       .map((p) => p.trim())
       .filter((p) => p !== "")
-      .map((p) => classifySelector(p, sheet)),
+      .map((p) => {
+        if (key === "." && CLASS_TEST.test(p) && isHostSelector(p)) {
+          if (!CLASS_TARGET.test(p)) {
+            notes.add(`card_mod on ${type}: Vitro skips this compound class selector`);
+          } else if (/^ha-card\./i.test(p) && p.split(".").slice(1).some((name) => LIVE_SURFACE_CLASSES[type]?.includes(name))) {
+            notes.add(`card_mod on ${type}: Vitro cannot track a class that depends on state or layout`);
+          }
+        }
+        return classifySelector(p, sheet);
+      }),
   }));
   // Every rule on the card itself merges into one style, so the position that wins there pins the card for all of
   // them; as in the browser, the last `!important` one wins, else the last one. The offsets settle the same way.
-  const hostDecls = rules.filter((r) => r.verdicts.some((v) => v.kind === "honored" && v.host)).flatMap((r) => r.decls);
+  const hostDecls = rules
+    .filter((r) => r.verdicts.some((v) => v.kind === "honored" && v.host))
+    .filter((r) => r.decls.some((d) => PLACEMENT.has(d.name)))
+    .map((r) => ({
+      decls: r.decls,
+      rank: splitTopLevel(r.selector, ",").reduce((best, part) => Math.max(best, placementRank(part.trim(), card, type)), -1),
+    }))
+    .filter((r) => r.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .flatMap((r) => r.decls);
   const hostPlacement: Record<string, string> = {};
   for (const name of PLACEMENT) {
     const all = hostDecls.filter((d) => d.name === name);
@@ -1469,7 +1553,7 @@ function checkDeclarations(
     const shown = () => `\`${name}: ${shownValue(rawValue)}\``;
     const value = rawValue.trim().toLowerCase();
     // On the card itself only the placement that wins the cascade counts.
-    if (host && PLACEMENT.has(name) && hostPlacement[name] !== undefined && value !== hostPlacement[name]) continue;
+    if (host && PLACEMENT.has(name) && value !== hostPlacement[name]) continue;
     // A templated or var() value can't be checked here: the property alone decides.
     const checkable = !value.includes(TPL) && !value.includes("var(");
     if (name.startsWith("--")) {
@@ -1652,7 +1736,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
-  if (type === "iframe") {
+  if (type === "iframe" && card.url) {
     // The view stays native, but the frame's own page runs in a GeckoView island: it isn't browser-free.
     view.tier3++;
     view.triggers.push({ view: view.name, path: loc, type, reasons: ["its page runs in a GeckoView island (the view stays native)"] });
@@ -1667,8 +1751,9 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     if (CORE.has(type)) view.tier1++;
     else view.tier2++;
   }
-  const explicit = generatesCards(card, type) ? (Array.isArray(card.entities) ? card.entities.length : 0) : -1;
-  if (type === "custom:auto-entities") {
+  const param = type === "custom:auto-entities" ? generatedParam(card) : undefined;
+  const explicit = param === "cards" ? (Array.isArray(card.entities) ? card.entities.length : 0) : -1;
+  if (param) {
     // The cards a filter rule's `options` build aren't listed (they depend on live states), but the engine routes them,
     // so one Vitro can't draw sends the view to HA's frontend or itself to an island, as listed cards do.
     // The explicit entries come first, and the inner card's walk below lists them.
@@ -1679,7 +1764,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
       const v = verdict(c);
       if (!v.native) off.push([c, v]);
       // An iframe's page runs in a GeckoView island, as a listed one's does.
-      else if (cardType(c) === "iframe") off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
+      else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
       else for (const [, inner] of producedCards(c, true)) scan(inner);
     };
     for (const [, g] of producedCards(card, true).slice(children.length + (explicit >= 0 ? entries : 0))) scan(g);

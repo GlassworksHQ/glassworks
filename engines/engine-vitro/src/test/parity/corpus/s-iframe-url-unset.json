@@ -10,7 +10,6 @@
    "arm": "unset"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "iframe"
  },

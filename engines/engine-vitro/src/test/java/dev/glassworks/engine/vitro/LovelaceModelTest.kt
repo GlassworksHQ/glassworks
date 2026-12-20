@@ -807,6 +807,21 @@ class LovelaceModelTest {
     }
 
     @Test
+    fun alarmStateIconsFollowHaTable() {
+        // HA core's alarm_control_panel icons (hacore-2026.11.3 and hacore-2026.12.2): arming and disarming
+        // have no state icon and use the default shield; pending uses shield-outline.
+        val expected = listOf(
+            "arming" to "mdi:shield",
+            "disarming" to "mdi:shield",
+            "pending" to "mdi:shield-outline",
+            "armed_home" to "mdi:shield-home",
+        )
+        for ((state, icon) in expected) {
+            assertEquals("AlarmPanelCardView.stateIcon($state)", icon, AlarmPanelCardView.stateIcon(state))
+        }
+    }
+
+    @Test
     fun todoItemsParseFromTheListResult() {
         val items = TodoListCardView.parseItems(
             JSONObject(

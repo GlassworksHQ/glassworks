@@ -6,10 +6,16 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -53,9 +59,9 @@ class TileSourcePortTest {
     /** The clock every card here reads (`VitroCardContext.now`). */
     private val nowMs = 1_800_000_000_000L
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(dark: Boolean = true) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store, now = { nowMs },
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, _ -> calls += "$domain.$service ${data?.optString("entity_id")}" },
         navigate = {}, openMoreInfo = { moreInfo += it },
@@ -277,6 +283,166 @@ class TileSourcePortTest {
         store.putLocal(EntityState("input_boolean.tea", "idle", mapOf("last_transition" to "finished"), lastChanged = nowMs / 1000.0))
         idle(0)
         assertEquals(0, other.blinksStarted)
+    }
+
+    // tile-light and tile-light-off-light-theme, HA 20261125.1 at 1.5x. The off light has no dimmer.
+    private fun lightTile(on: Boolean, width: Int): TileCardView {
+        put("light.reading", if (on) "on" else "off", mapOf(
+            "supported_color_modes" to listOf(if (on) "xy" else "onoff"),
+            "brightness" to if (on) 13 else null, "rgb_color" to listOf(255, 152, 9),
+        ))
+        val c = ctx(dark = on).apply { cardLayout = "grid" }
+        val config = card("""{"type":"tile","entity":"light.reading","name":"Reading","features":[{"type":"light-brightness"}]}""")
+        return TileCardView(c, config).also { layoutTile(it, 180, width) }
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tileLabelsStartAtTheFractionalContentEdge() {
+        for (on in listOf(true, false)) {
+            val tile = lightTile(on, 1008)
+            for (width in listOf(1008, 486, 747, 225)) {
+                layoutTile(tile, 180, width)
+                val lines = all(tile).filterIsInstance<android.widget.TextView>()
+                assertEquals(2, lines.size)
+                val starts = paintedStarts(tile, lines)
+                // GeckoView's text range starts at 85 2/3 CSS px in the tile at x=30.
+                assertEquals("width $width", listOf(83.5f, 83.5f), starts)
+                assertTrue("keep the outline fast path", (lines.first().parent as View).matrix.isIdentity)
+            }
+        }
+    }
+
+    private fun paintedStarts(root: View, lines: List<View>): List<Float> {
+        val starts = mutableListOf<Float>()
+        for (line in lines) {
+            // Sample the software canvas at each label, including any parent drawing offset.
+            line.foreground = object : ColorDrawable() {
+                override fun draw(canvas: Canvas) {
+                    val point = floatArrayOf(0f, 0f)
+                    canvas.matrix.mapPoints(point)
+                    starts.add(point[0])
+                }
+            }
+        }
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        bitmap.recycle()
+        return starts
+    }
+
+    @Test @Config(qualifiers = "208dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tileLabelsUseTheRightEdgeRemainderInRtl() {
+        val app = activity.applicationInfo
+        val flags = app.flags
+        try {
+            app.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val tile = lightTile(true, 421)
+            tile.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutTile(tile, 180, 421)
+            val lines = all(tile).filterIsInstance<android.widget.TextView>()
+            val starts = paintedStarts(lines.first().parent as View, lines)
+            // The right CSS edge extends 0.3 px past the column at 1.3x, opposite the LTR shift.
+            assertEquals(2, starts.size)
+            for (x in starts) assertEquals(0.3f, x, 0.001f)
+        } finally {
+            app.flags = flags
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tileBrightnessHandleSnapsBothEdgesWithoutMovingTheTrack() {
+        for ((w, x) in listOf(1008 to 64, 486 to 43, 747 to 53, 225 to 32)) {
+            val tile = lightTile(true, w)
+            val slider = all(tile).filterIsInstance<HaHorizontalSliderView>().single()
+            assertEquals(18, slider.left)
+            assertEquals(100, slider.top)
+            assertEquals(w - 35, slider.width)
+            assertEquals(63, slider.height)
+            val b = Bitmap.createBitmap(w, 180, Bitmap.Config.ARGB_8888)
+            slider.draw(Canvas(b).apply { translate(slider.x, slider.y) })
+            // The white ::after bar on the orange 5% fill. Sample clear of its rounded corners.
+            val rows = (100..162).filter { Color.blue(b.getPixel(x + 2, it)) > 120 }
+            assertEquals("height at $w", (115..146).toList(), rows)
+            val columns = (x - 1..x + 6).filter { Color.blue(b.getPixel(it, 131)) == 255 }
+            assertEquals("width at $w", (x..x + 5).toList(), columns)
+            b.recycle()
+        }
+    }
+
+    @Test @Config(qualifiers = "208dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun tileBrightnessHandleIncludesTheFractionalFeatureInset() {
+        val slider = all(lightTile(true, 195)).filterIsInstance<HaHorizontalSliderView>().single()
+        // 1.3x: the 12 px inset is 15.6, offset by the container's -0.3. The CSS track
+        // runs from 15.3 to 179.7. At 5%, its 5.2 px handle spans x=27.94..33.14.
+        assertEquals(15, slider.left)
+        assertEquals(165, slider.width)
+        val b = Bitmap.createBitmap(195, slider.height, Bitmap.Config.ARGB_8888)
+        slider.draw(Canvas(b).apply { translate(slider.x, 0f) })
+        val columns = (26..35).filter { Color.blue(b.getPixel(it, b.height / 2)) == 255 }
+        assertEquals((28..32).toList(), columns)
+        val rows = (0 until b.height).filter { Color.blue(b.getPixel(30, it)) > 120 }
+        assertEquals((13..39).toList(), rows)
+        b.recycle()
+    }
+
+    private fun layoutTile(tile: TileCardView, height: Int, width: Int = 360) {
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        tile.measure(exact(width), exact(height))
+        tile.layout(0, 0, width, height)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun verticalAndSingleLineTilesKeepTheirOwnLabelBoxes() {
+        put("lock.front_door", "locked")
+        fun labels(option: String, value: Any): List<android.widget.TextView> {
+            val config = JSONObject().put("type", "tile").put("entity", "lock.front_door").put(option, value)
+            val tile = TileCardView(ctx().apply { cardLayout = "grid" }, LovelaceParser.parseCard(config))
+            layoutTile(tile, 192)
+            return all(tile).filterIsInstance<android.widget.TextView>()
+        }
+
+        // The fixed vertical layout has a 32 dp title and a 2 dp gap.
+        val (title, state) = labels("vertical", true)
+        assertEquals(48, title.height)
+        assertEquals(title.bottom + 3, state.top)
+
+        val (empty, onlyState) = labels("name", "")
+        assertEquals(View.GONE, empty.visibility)
+        assertEquals(0, onlyState.top)
+        assertEquals(onlyState.height, (onlyState.parent as View).height)
+
+        val (onlyTitle, hidden) = labels("hide_state", true)
+        assertEquals(View.GONE, hidden.visibility)
+        assertEquals(onlyTitle.height, (onlyTitle.parent as View).height)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aResizeLeavesTheLastStateBoxAloneWhenHiddenOrReplacedByAWarning() {
+        fun checkResize(warning: Boolean) {
+            val tile = TileCardView(ctx(), card("""{"type":"tile","entity":"lock.front_door"}"""))
+            layoutTile(tile, 84)
+            val state = all(tile).filterIsInstance<android.widget.TextView>()[1]
+            assertTrue(state.height > 0)
+            val top = state.top
+            if (warning) {
+                store.markSnapshot(setOf("lock.front_door"))
+                idle(0)
+                assertTrue(tile.missingWarning != null)
+            } else {
+                // Hide a previously measured label so it still has a text layout.
+                state.visibility = View.GONE
+            }
+            layoutTile(tile, 192)
+            assertEquals(top, state.top)
+        }
+        checkResize(false)
+        checkResize(true)
     }
 
     @Test

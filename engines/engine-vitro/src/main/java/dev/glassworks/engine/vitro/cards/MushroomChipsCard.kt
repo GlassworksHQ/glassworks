@@ -31,7 +31,10 @@ import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
@@ -39,6 +42,7 @@ import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.model.truthyText
 
 /**
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, action, menu, back
@@ -125,7 +129,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             subscriptions.clear()
         }
         // card_mod's padding on the chips card's `ha-card` (Mushroom's own is none).
-        ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).paddingInsets?.let { p ->
+        ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).paddingInsets?.let { p ->
             setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
         }
         val chips = config.raw.optJSONArray("chips")
@@ -139,12 +143,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      * and the card's other declarations (a second pass, so `--a: var(--b)` on the same card works).
      */
     private fun ownVars(ctx: VitroCardContext, config: CardConfig): Map<String, String> {
-        val mod = config.raw.optJSONObject("card_mod")
         // The same scopes as `theme + card vars` and `+ its own`, reusing a map when there's nothing to add, so a
         // parse already made (by the card's surface, or the first pass) is reused.
         val outer = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val first = ThemeResolver.parseCardMod(mod, outer).customProperties
-        return if (first.isEmpty()) first else ThemeResolver.parseCardMod(mod, outer + first).customProperties
+        val first = ThemeResolver.cardStyleForLayout(config.raw, outer).customProperties
+        return if (first.isEmpty()) first else ThemeResolver.cardStyleForLayout(config.raw, outer + first).customProperties
     }
 
     /**
@@ -268,7 +271,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val inner = (r - l - paddingLeft - paddingRight).coerceAtLeast(0).toFloat()
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         var y = paddingTop.toFloat()
         for (line in lines(inner)) {
             val lineH = line.maxOf { if (it in spacers) 0 else it.measuredHeight }
@@ -314,7 +317,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      * border is drawn over it: a stroke inset by half its width over a fill inset the same way left the border's
      * pixels half over the page, a darker ring than HA's.
      */
-    private inner class ChipView(val border: Int, radiusPx: Float, private val st: ChipStyle) : LinearLayout(ctx.context) {
+    private inner class ChipView(val border: Int, radiusPx: Float, private val st: ChipStyle) : MirrorLinearLayout(ctx.context) {
         val icon = MdiIconView(ctx.context)
         val label = TextView(ctx.context)
 
@@ -469,6 +472,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             setTextColor(st.textColor)
             cssTypeface = MdFonts.typeface(ctx.context, st.fontWeight, false, null, st.fontSize)
             includeFontPadding = false
+            transformationMethod = PageParagraph
         }
         val iconSize = chipPx(st.iconSize)
         // ::slotted(*:not(:last-child)) { margin-right: 0.15em }: the gap after the icon when a label follows.

@@ -77,14 +77,12 @@ describes the device's look in millimetres"). Kiln's picker reads it, and glassw
 | `panes` | The panes it rates, by pane id: `{ support, note? }`. Support is a status or `depends`, `unknown`, `no`. The ids are the app's (the pane catalog, below); `base`, the wall base's old id, still works. A pane it doesn't rate is worked out from `provides`, with the reason |
 | `provides` | Optional. The hardware it has, in the pane catalog's words: `microphone`, `speaker`, `silabs-radio`, `s1-wall-base`, `bluetooth-le`, `camera`, `relay`. Leave it out when it varies by device (Generic Android); a pane that needs hardware then reads `depends` |
 | `agent` | Optional. The frame's agent, the service outside the app that does what needs root: `{ "capabilities": [...] }`, in the spec's words (`radio-mode`, `time-zone`, …, [docs/frame-agent.md](../docs/frame-agent.md#capabilities)). Leave it out for a frame without one. Not on a tested device. `agentProblems()` checks it, and the app's agent contract test checks that the frame's code declares the same list |
-| `install` | `{ how, href? }`: one sentence on how it installs. `href` is only for a frame that installs from somewhere other than Kiln; a frame with `kiln` has none (the S1 installs from Kiln) |
+| `install` | `{ how, href?, compatibility? }`: describe how it installs. Optional `compatibility` gives a short firmware note below the install button. `href` is only for a frame that installs from somewhere other than Kiln; a frame with `kiln` has none (the S1 installs from Kiln) |
 | `ratings` | The nine install ratings, each `{ value, detail?, label? }` (`label`: the card's tag in the frame's own words, e.g. the Mirror's reversibility): `difficulty`, `reversible`, `modifiesAndroid`, `root`, `opensDevice`, `vendorApps`, `wipes`, `backup`, `updates` |
 | `ratingsNote`, `notice` | Optional. A sentence of context; something a buyer must know |
 | `legacy` | Optional. One line on the card for a frame that runs the legacy build (Android 6–7, #198): `Legacy: frozen engine, your Home Assistant only` on the Mirror. Generic Android says which devices get it |
 | `unverified` | Optional. `true` when any of it comes from writeups rather than a real device |
 | `credits` | Optional. The outside work the frame stands on, and who made it ([below](#credits)) |
-| `facts` | Optional, not on a tested device. What its panels show, for the checklist ([below](#how-complete-it-is)) |
-| `run` | A tested device only: its run on a real unit, which its checklist comes from ([below](#a-tested-devices-run)) |
 | `tested` | A tested device only, and every one has it: who tested it and on what ([below](#who-tested-it)) |
 | `release` | Optional. What the Release workflow ships for it: the app lines its devices run and its own frame release ([below](#release)) |
 
@@ -133,7 +131,7 @@ picker and glassworks.dev's cards show it under the summary, and the frame's pag
 
 The card's line: *Tested by the community on LineageOS*, *Tested by Glassworks on stock Android*. `testedProblems()`
 ([`packages/frame-card`](../packages/frame-card/README.md)) checks it; glassworks.dev's build and Kiln's
-`frame-designs.test.ts` run it. A device the community tested may have no `run` ([below](#a-tested-devices-run)).
+`frame-designs.test.ts` run it.
 
 People report a device they tried with the **Device report** issue form
 (`.github/ISSUE_TEMPLATE/device-report.yml`): its model, Android, stock or custom OS, the ABI, which Kiln flow,
@@ -291,84 +289,22 @@ it out, and says why:
 4. A frame that lacks something the pane needs can't run it: `no`, "Needs a microphone."
 5. Otherwise it runs at the pane's status (`planned` while the frame doesn't ship): "Has a microphone."
 
-## How complete it is
+## Done for a full frame
 
-Each frame's page on glassworks.dev shows how complete Glassworks is on it: a checklist of eight
-items, and one word above it (maintainer, #423, 2026-11-17). It is not a letter grade: Clarity owns A to
-F. `completeness()` in [`packages/frame-card`](../packages/frame-card/README.md) works both out from
-`frame.json` when the site is built, so they can't drift from the data. Nothing is written by hand
-except a reason the data can't give (`facts.notes`).
+A `kind: "full"` frame (Kiln install, frame agent, signed frame updates) is done when the items below hold. CI
+checks the ones marked with a test. The rest need a person or a real panel.
 
-### The items
-
-Each item is ✓, ✗ or n/a, with a short reason. A fact that is left out is "not checked", and that is
-a ✗, never a ✓.
-
-| Item | Ticked when | From |
-|---|---|---|
-| **Install** | One path in Kiln, nothing to tap on the device's screen, and a way back. Opening the case to press a button (the S1's FEL) is a physical step, which the install ratings show, not a tap | `kiln` (a tested device: its `base`'s), `ratings.reversible` (`yes` or `partly`), `facts.install` |
-| **Silent updates** | Updates install with no touch at all, from Home Assistant's update entity. An update that needs a tap doesn't count, on any Android version | `facts.silentUpdates`: the panel's *Silent updates* sensor, word for word. Ticked on "Yes: …" only |
-| **Hardware** | Everything the device has works in Glassworks | Every word in `provides` needs a pane that runs on the frame now ([above](#the-panes-a-frame-runs)); `facts.hardware` lists the rest that doesn't work yet. A frame without `provides` says "Depends on the device" |
-| **Kiosk** | Our app is the only home screen, no vendor screens show through, it comes back after a reboot, and the screen sleeps and wakes | `facts.kiosk`: `onlyHome`, `noVendorUi`, `survivesReboot`, `sleepsAndWakes` |
-| **Setup** | It sets up without a computer: on its own screen, the setup hotspot, or Bluetooth | `facts.setup`: `screen`, `hotspot`, `bluetooth`, `computer` |
-| **Recovery** | Back to stock, or at least to a working state | `ratings.reversible` and its `detail` |
-| **Branding** | Our boot animation and splash, with no maker's logo after power-on | `facts.branding`: `{ bootAnimation, vendorLogo }`. A tested device has no recipe of its own, so the maker's stay |
-| **Proof** | Clarity graded on a real unit, and the frame's panel runs done | `clarity/clarity.json` ([Clarity](../docs/perf.md)), `facts.panelRuns` |
-
-`facts.na` lists the shown-only items that don't apply (recovery, branding, proof), each with its
-reason in `facts.notes`. An n/a counts as ticked, so an item that decides the word can't be n/a:
-`factProblems()` refuses it, and `completeness()` ignores it. `facts.unverified` lists the items whose facts come from code or notes, not yet from a real
-unit, and the page marks them. A frame with `unverified: true` is unverified throughout.
-
-### The word
-
-Only install, silent updates, hardware, kiosk and setup decide it. Recovery, branding and proof are
-shown and don't count: a stock tablet that does everything but the boot animation doesn't sit a level
-below a rooted panel because the maker's logo shows for five seconds.
-
-| Word | When |
+| Item | Checked by |
 |---|---|
-| **Full** | The frame ships (`status` alpha or later), and every item that counts is ticked or n/a |
-| **Good** | It ships and installs from Kiln, and something that counts is missing |
-| **Basic** | It ships, and doesn't install from Kiln |
-| none ("Not rated yet") | It doesn't ship yet. The checklist still shows, as its to-do list |
-
-When a counted item is unverified, the page says the word is unverified too.
-
-### A tested device's run
-
-A tested device has no frame code, so its facts come from one recorded run on a real unit, like
-Clarity's: Kiln's `--plan` and `--install` results
-([`run-node.ts`](generic-android/installer/run-node.ts)), what the panel reports after, and what the
-person saw. It goes in `run`, and a tested device has no `facts`.
-
-| Field | What | Becomes |
-|---|---|---|
-| `on` | The day it ran, `YYYY-MM-DD`. Without it, the values are what we expect and every item says unverified | Proof's panel run |
-| `app` | The app's version, or the test build, that ran (`test build 9755076`) | |
-| `plan` | From `--plan`: `model`, `android` (the version's name), `sdk`, `abi`, `app` (the package). Nothing else: no serial, fingerprint or address, and `factProblems()` refuses any other key, here and in each part of `install`, `panel` and `seen` | |
-| `install.grants` | From `--install`: `microphone`, `camera`, `secure-settings`, `overlay`, `device-admin`, each `granted`, `not-asked` or `refused` | A refused microphone or camera is missing hardware, unless `seen.hardware` is recorded (below) |
-| `install.silentUpdates` | `silentUpdates.state` in the JSON `--install` prints | |
-| `install.home` | `{ how, state }`: `set-home-activity` or `chooser`, `set` or `unconfirmed` | Kiosk's `onlyHome` (`set`), unless `seen.kiosk` says. USB debugging is always a tap on the device, and the chooser is one more |
-| `install.setupPage` | Kiln handed off to the app's setup page | |
-| `panel.silentUpdates` | Optional until someone reads it: the panel's *Silent updates* sensor afterwards, word for word | Silent updates. Left out, it is ✗ "No panel has reported it yet" |
-| `seen` | What the person saw that neither reports: `hardware`, `kiosk`, `setup`, `notes` | The same items. What they saw last supersedes what Kiln saw at install. `seen.hardware` replaces the install's refusals: a grant given by hand after the install and seen working is `[]`, and a refusal that stayed is written there. `seen.kiosk.onlyHome` replaces the one from `install.home`, e.g. after someone taps Always on Android's chooser |
-
-A device the community tested (`tested.by: community`) may have no `run`: its report is the record. Its
-checklist then reads as what we expect, every item unverified, until someone records a run.
-
-After the run, the root sets `on` and the values it found, and drops the frame's `unverified`. Each
-fact the run didn't cover stays out, and its item says "not checked": a ✗, not an unverified ✓.
-
-`keyProblems()` refuses any top-level key that isn't a `frame.json` field above, so a `serial` can't
-sit beside `run` either. The site's build and Kiln's `frame-designs.test.ts` run it with
-`factProblems()`.
-
-### Where the frames stand
-
-Each frame's page on [glassworks.dev/frames](https://www.glassworks.dev/frames) shows its word and its
-checklist, worked out by `completeness()` from its `frame.json` at every deploy. They aren't copied here,
-where they would fall behind.
+| Kiln's boot image and the signed bundle carry the same runtime files; a file left out on purpose is in `BUNDLE_ONLY` with its reason | `kiln/apps/kiln/test/frame-updates-contract.test.ts` |
+| Every asset the recipe asks for, optional ones too, is staged in `kiln/scripts/stage-assets.mjs` and pinned | same |
+| `BOOT_FRAME_VERSION` equals the newest frame release (below it only with `BUNDLE_ONLY` files); bump it in the change that cuts the section | same |
+| The boot image ships the verifier and keyring from its first release, so the first boot image already installs frame updates | same |
+| `tools/root/test/run.sh` exists (the S1's is `tools/radio/test/run.sh`), is a step of `pr.yml`'s `root` job, and runs from Kiln's assembled overlay | `tools/ci/test/test_changes.py` |
+| The frame id and its app line pass every check on the release path | `tools/release/test/test_frame_ids.py` |
+| The first release of its app line and of its frame gets a dry run before the real one ([releasing.md](../docs/releasing.md#dry-run)) | a person |
+| Setup asks the agent for what needs root (time zone), and the Device page has update channel, silent updates, frame version and frame update | a person |
+| Install, first boot, a reboot, a frame update and Undo, on every stock firmware seen, recorded in `research/` ([hard rule 4](../AGENTS.md)) | a real panel |
 
 ## What came from glassworks.dev
 

@@ -6,9 +6,14 @@ package dev.glassworks.engine.vitro.device
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Paint
+import android.graphics.Path
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.FakeHaServer
+import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.useTestSession
@@ -21,11 +26,95 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroDumpTest {
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun captureReadsTheExistingStatisticsSceneWithoutAssumingTheTickMargin() = captureReadsTheStatisticsScene()
+
+    /**
+     * #2980: the font loader's count ([WebFonts.pending]) is one for the whole test JVM, and an earlier test can leave it
+     * up: work whose result was posted to that test's main looper never comes back (FontViewsTest). This test's own
+     * `fontsReady` reads don't depend on it, and the count is left as the earlier test left it.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun fontWorkLeftByAnEarlierTestDoesntChangeWhatThisOneReads() {
+        // Whatever this JVM's earlier tests left, plus one more as a leaking test leaves it.
+        val left = WebFonts.pending.incrementAndGet()
+        try {
+            captureReadsTheStatisticsScene()
+            assertEquals("the earlier tests' count is left as it was", left, WebFonts.pending.get())
+        } finally {
+            WebFonts.pending.decrementAndGet()
+        }
+    }
+
+    private fun captureReadsTheStatisticsScene() {
+        // Its fontsReady reads count only this test's font work: a count another test left up is set aside meanwhile.
+        val leftover = WebFonts.pending.getAndSet(0)
+        try {
+            readStatisticsScene()
+        } finally {
+            WebFonts.pending.addAndGet(leftover)
+        }
+    }
+
+    private fun readStatisticsScene() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val view = VitroView(activity.get(), EntityStore(), 0xFF000000.toInt())
+            view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            activity.get().setContentView(view)
+            view.holdFirstBuildForStatesMs = 0
+            val dashboard = """{"views":[{"type":"sections","sections":[{"type":"grid","cards":[
+                {"type":"statistics-graph","entities":["sensor.temperature"]}
+            ]}]}]}"""
+            view.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+            ShadowLooper.idleMainLooper()
+            view.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 960, 720)
+            val chart = VitroDump.all(view).filterIsInstance<ChartView>().single()
+            var builds = 0
+            chart.setScene {
+                builds++
+                ChartScene().apply {
+                    val grid = Path().apply { moveTo(25.5f, 60f); lineTo(205f, 60f) }
+                    stroke(ChartScene.Stroke(grid, 0, 1f, null))
+                    text(ChartScene.Text("first", 17.5f, 60f, Paint.Align.RIGHT, 0, false))
+                    text(ChartScene.Text("unit", 25.5f, 10f, Paint.Align.LEFT, 0, false))
+                    text(ChartScene.Text("second", 25.5f, 30f, Paint.Align.RIGHT, 0, false))
+                }
+            }
+            fun sample(capture: Boolean = true) = VitroDump.dump(view, 1f, captureStatistics = capture).getJSONArray("charts").getJSONObject(0)
+            assertFalse(sample(capture = false).has("axis"))
+            val entry = sample()
+            assertEquals(0, entry.getInt("section"))
+            assertEquals(chart.width, entry.getInt("w"))
+            val axis = entry.getJSONObject("axis")
+            assertEquals(25.5, axis.getDouble("gridLeftCss"), 0.001)
+            assertEquals("[17.5,25.5]", axis.getJSONArray("tickXCss").toString())
+            assertTrue(axis.getBoolean("fontsReady"))
+            WebFonts.pending.incrementAndGet()
+            try {
+                assertFalse(sample().getJSONObject("axis").getBoolean("fontsReady"))
+            } finally {
+                WebFonts.pending.decrementAndGet()
+            }
+            assertEquals(1, builds)
+            chart.setScene {
+                ChartScene().apply {
+                    val axisOnly = Path().apply { moveTo(1.5f, 15f); lineTo(1.5f, 200f) }
+                    stroke(ChartScene.Stroke(axisOnly, 0, 1f, null))
+                }
+            }
+            assertTrue(sample().getJSONObject("axis").isNull("gridLeftCss"))
+        }
+    }
+
     @Test
     fun connectingDoesNotSatisfyTheSlotCountBeforeTheDashboardArrives() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->

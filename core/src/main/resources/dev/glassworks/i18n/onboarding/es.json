@@ -198,5 +198,13 @@
   "onboarding.wifi.progress.waiting": "Esperando conexión Wi-Fi…",
   "onboarding.wifi.progress.turning_on": "Activando el Wi-Fi…",
   "onboarding.wifi.progress.approve": "Acepta «¿Permitir redes Wi-Fi sugeridas?» en el panel de notificaciones",
-  "onboarding.lan.code_label": "Configura este panel desde un ordenador"
+  "onboarding.lan.code_label": "Configura este panel desde un ordenador",
+  "onboarding.dashboard.save_failed": "El panel no pudo guardar tu panel de control. Inténtalo de nuevo.",
+  "onboarding.dashboard.signin_required": "Primero inicia sesión en Home Assistant.",
+  "onboarding.dashboard.select": "Elige un panel de control de la lista.",
+  "onboarding.dashboard.select_engine": "Elige Navegador o Vitro.",
+  "onboarding.shards.unavailable": "Este panel no puede instalar shards desde aquí.",
+  "onboarding.shards.choose": "Elige qué shards instalar.",
+  "onboarding.shards.pending": "La instalación está tardando más de lo esperado. Revisa Shards en los ajustes.",
+  "onboarding.ha.save_failed": "El panel no guardó la dirección. Inténtalo de nuevo."
 }

@@ -6,9 +6,11 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
@@ -16,13 +18,17 @@ import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
+import dev.glassworks.engine.vitro.cards.StateCardRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.testing.RepoFiles
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -176,6 +182,56 @@ class MoreInfoStateRowsTest {
     // ---- number, input_number ----
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun numberBoxCentersTheNameAndTimestampLikeStateInfo() {
+        // more-info-input-number-box at 1.5x: the GeckoView row starts at y198. The two
+        // 26 px text ranges start at y219 and y246, with their baselines 20 px below.
+        val id = "input_number.guest_room_target"
+        val state = EntityState(id, "21.5", mapOf(
+            "friendly_name" to "Guest Room Target", "mode" to "box", "min" to 5, "max" to 30, "step" to 0.5,
+        ), lastChanged = now / 1000.0 - 108000)
+        val sheet = open(store(state), id)
+        val row = all(sheet).filterIsInstance<StateCardRow>().single()
+        val labels = all(row.getChildAt(1)).filterIsInstance<TextView>()
+        assertEquals(96, row.height)
+        assertEquals("Guest Room Target", labels.first().text.toString())
+        assertTrue(labels.last().text.isNotEmpty())
+        assertEquals(listOf(41, 68), labels.map { (it.parent as View).top + it.top + it.baseline })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun onlyInputNumberInheritsNormalLineHeightInBothModes() {
+        // state-card-number.ts:156-159 installs haStyle (1.6). state-card-input_number.ts:116
+        // leaves state-info's time on the dialog's normal line (28 device px for 21 px Roboto).
+        for (mode in listOf("box", "slider")) {
+            for ((domain, height) in listOf("number" to 34, "input_number" to 28)) {
+                val state = EntityState("$domain.target", "20", mapOf(
+                    "mode" to mode, "min" to 5, "max" to 30, "step" to 1,
+                ), lastChanged = now / 1000.0 - 108000)
+                val row = all(open(store(state), state.entityId)).filterIsInstance<StateCardRow>().single()
+                val time = all(row.getChildAt(1)).filterIsInstance<TextView>().last()
+                assertEquals("$domain $mode", height, time.height)
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun aTallInputNumberNameIsCenteredOnlyOnce() {
+        val state = EntityState("input_number.target", "20", mapOf("mode" to "box", "min" to 5, "max" to 30, "step" to 1))
+        val row = all(open(store(state), state.entityId)).filterIsInstance<StateCardRow>().single()
+        val name = all(row.getChildAt(1)).filterIsInstance<GeckoCutText>().first()
+        name.typeface = Typeface.createFromFile(File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts/pacifico.ttf"))
+        idle()
+        assertTrue(name.lineBoxShiftPx < 0)
+        assertEquals("GeckoCutText already centers the glyphs inside the first line", 0, name.top)
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the name is wider than the row
     fun aLongNumberNameGivesWayToItsControl() {
         // state-info shrinks to its 120 px min-width and ellipsizes; the `.flex` keeps its content (the slider, the box).
@@ -185,7 +241,7 @@ class MoreInfoStateRowsTest {
             EntityState("number.volume", "40", mapOf("friendly_name" to long, "mode" to "box", "min" to 0, "max" to 100, "step" to 1)),
         )) {
             val sheet = open(store(state), "number.volume")
-            val row = all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.StateCardRow>().single()
+            val row = all(sheet).filterIsInstance<StateCardRow>().single()
             val w = Math.round(400 * activity.resources.displayMetrics.density)
             row.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             row.layout(0, 0, row.measuredWidth, row.measuredHeight)
@@ -200,6 +256,26 @@ class MoreInfoStateRowsTest {
             // Android's ellipsis, or Gecko's cut (the "…" a run of its own where the last kept letter would kern against it).
             assertTrue("the name ellipsizes", (name.layout?.getEllipsisCount(0) ?: 0) > 0 || name.layout?.text?.toString()?.replace("﻿", "")?.endsWith("…") == true)
         }
+    }
+
+    // ---- scene ----
+
+    /**
+     * state-card-scene's row is `.horizontal.justified.layout`, with no `align-items`, so its small Activate button
+     * (32 px) stretches to the 40 px row and draws at the row's top: its label's center is 16 px down, not 20 (#3097:
+     * more-info-scene-members' "Activate" drew 6 device px lower in Vitro than in GeckoView).
+     */
+    @Test
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun aScenesActivateButtonSitsAtTheTopOfItsRow() {
+        val scene = EntityState("scene.lights_on", "2026-11-12T15:00:00+00:00", mapOf("friendly_name" to "Lights on"))
+        val sheet = open(store(scene), scene.entityId)
+        assertEquals("scene", sheet.row().shownType)
+        val button = all(sheet.row()).single { it is HaButton }
+        val row = button.parent as View
+        assertEquals(60, row.height)
+        assertEquals(48, button.height)
+        assertEquals(0, button.top)
     }
 
     // ---- button, input_button ----

@@ -6,8 +6,12 @@
 #
 #   frames/sonoff-nspanel-pro-120/tools/root/test/radio.sh
 set -euo pipefail
+# GW_TEST_SCRIPTS=<dir>: take the scripts under test from Kiln's assembled boot overlay (overlay.d/sbin, written by
+# kiln/apps/kiln/test/frame-updates-contract.test.ts with GW_BOOT_OVERLAY_OUT) instead of the source tree, as CI's root
+# job does: a script the boot image lacks then fails here, as it would on a fresh install.
 here=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(cd "$here/../../../.." && pwd)
+scripts=${GW_TEST_SCRIPTS:-$here} shared=${GW_TEST_SCRIPTS:-$repo/frame-agent}
 T=$(mktemp -d)
 export T GW_SH=${SH:-$(command -v mksh || command -v dash || command -v sh)}
 cleanup() {
@@ -17,8 +21,9 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$T"/{bin,state,ipt,pids,proc/net,run,data,app/files/radio,vendor-data/db}
-cp "$repo/frame-agent/glassworks_agent_lib.sh" "$here/glassworks_radio.sh" "$T/"
+cp "$shared/glassworks_agent_lib.sh" "$scripts/glassworks_radio.sh" "$T/"
 
+cp "$scripts/glassworks_modes.sh" "$T/"
 # Android's property and log commands.
 cat > "$T/bin/getprop" <<'MOCK'
 #!/bin/sh
@@ -41,7 +46,7 @@ fmt, path = sys.argv[2], sys.argv[3]
 try: st = os.lstat(path)
 except OSError: sys.exit(1)
 uid = 10050 if st.st_uid == os.getuid() else st.st_uid
-print({'%u': uid, '%s': st.st_size, '%h': st.st_nlink, '%Y': int(st.st_mtime)}[fmt])
+print({'%a': format(st.st_mode & 0o777,'o'), '%u': uid, '%s': st.st_size, '%h': st.st_nlink, '%Y': int(st.st_mtime)}[fmt])
 MOCK
 # iptables, ip6tables and their -save/-restore, on files in $T/ipt (filter table only). Calls are logged.
 cat > "$T/ipt.py" <<'PY'
@@ -133,12 +138,38 @@ mkdir -p "$GWR_PROC/$$/fd"; ln -s "$GWR_TTY" "$GWR_PROC/$$/fd/3"
 echo $$ > "$T/pids/bridge.$$"
 while :; do sleep 0.1; done
 MOCK
+# Stock 4.x: SONOFF's app runs the Zigbee stack and holds the UART; `am force-stop` ends it.
+cat > "$T/bin/com.eWeLinkControlPanel" <<'MOCK'
+#!/bin/sh
+trap 'rm -rf "$GWR_PROC/$$" "$T/pids/app.$$"; exit 0' TERM
+mkdir -p "$GWR_PROC/$$/fd"; ln -s "$GWR_TTY" "$GWR_PROC/$$/fd/3"
+echo $$ > "$T/pids/app.$$"; echo $$ >> "$T/state/app.starts"
+while :; do sleep 0.1; done
+MOCK
+cat > "$T/bin/am" <<'MOCK'
+#!/bin/sh
+echo "$*" >> "$T/state/am.log"
+[ "$1" = force-stop ] || exit 1
+for f in "$T"/pids/app.*; do [ -e "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done
+exit 0
+MOCK
 chmod +x "$T"/bin/*
 printf 'one device\n' > "$T/vendor-data/db/devices"
 printf 'coordinator\n' > "$T/vendor-data/state"
 
 export PATH="$T/bin:$PATH"
+export GWR_TERMUX="$T/termux" GWA_MAGISK_BB="$T/bin/busybox"
+cat > "$GWA_MAGISK_BB" <<'MOCK'
+#!/bin/sh
+[ "$1 $2 $3 $4 $5" = "timeout 6 $GWA_MAGISK_BB setuidgid 10050:10050" ] || exit 1
+shift 5
+exec "$@"
+MOCK
+chmod +x "$GWA_MAGISK_BB"
 export GWR_PROC="$T/proc" GWR_TTY=/dev/ttyS5 GWR_RUN="$T/run/radio" GWR_DIR="$T/data/radio"
 export GWR_BRIDGE="$T/bin/glassworks_serial_bridge" GWR_VENDOR_DATA="$T/vendor-data" GWR_RESTORE_WAIT=2
+# 3.x (zgateway) unless a case says otherwise: the 4.x cases point this at a path that doesn't exist
+export GWR_HOST_BIN="$T/bin/zgateway"
 export GWA_DIR="$T/data/agent" GWA_APP_DATA="$T/app" GWA_VERIFY="$T/no-verify" GWA_PROC_NET="$T/proc/net"
+python3 "$here/../radio/test-tool.py"
 "$GW_SH" "$here/test/radio-cases.sh"

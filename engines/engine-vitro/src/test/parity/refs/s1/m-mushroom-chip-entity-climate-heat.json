@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-entity-climate-heat",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "93db57ba7171f19c1ec27c6c7df91226d6deacd1b85ac8935decb1a502f5fff7",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ff03c50d7e407c994389e4ad67a23b3bcfda3fbfc3c3c98c8433970f41d57d35",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Heat",
    "x": 33.39,
    "y": 11.59,
-   "w": 22.92,
+   "w": 22.91,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -224,5 +225,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

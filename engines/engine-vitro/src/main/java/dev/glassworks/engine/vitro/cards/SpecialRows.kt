@@ -20,7 +20,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -209,8 +209,7 @@ internal object SpecialRows {
      * units. `vertical-align: middle` puts the icon's top `(xHeight + height) / 2` over the baseline (`nsLineLayout`,
      * integer division), the x-height rounded to app units as `nsFontMetrics` rounds it.
      */
-    private fun haIconParts(paint: android.graphics.Paint, dp: Float): IntArray {
-        val line = GeckoSnap.lineAu(paint, dp)
+    private fun haIconParts(paint: android.graphics.Paint, dp: Float, line: Int = GeckoSnap.lineAu(paint, dp)): IntArray {
         val strutAbove = GeckoSnap.baselineInLine(paint, line, dp)
         val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
         val bounds = android.graphics.RectF().also { x.computeBounds(it, true) }
@@ -240,6 +239,21 @@ internal object SpecialRows {
 
     /** [haIconLineAu] in device px. */
     internal fun haIconLinePx(paint: android.graphics.Paint, dp: Float): Float = haIconLineAu(paint, dp).toFloat() / GeckoSnap.perPx(dp)
+
+    /**
+     * state-badge.ts centers ha-state-icon's line inside 40 CSS px. Its inline SVG sits a little below the
+     * line's top (ha-svg-icon.ts, vertical-align: middle). Keep both steps in app units until the row places it.
+     */
+    internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int {
+        val parts = haIconParts(paint, dp)
+        return (GeckoSnap.au(40f * dp, dp) - lineAuOf(parts)) / 2 + offsetAuOf(parts)
+    }
+
+    /** Device pixel offset of the inline SVG when its parent specifies a CSS line height. */
+    internal fun inlineIconTop(paint: android.graphics.Paint, dp: Float, lineCss: Float): Int {
+        val line = GeckoSnap.au(lineCss * dp, dp)
+        return GeckoSnap.snap(offsetAuOf(haIconParts(paint, dp, line)), dp)
+    }
 
     /** How far below the top of `ha-icon`'s line box ([haIconLineAu]) the icon starts, app units. */
     private fun offsetAuOf(parts: IntArray): Int {
@@ -528,11 +542,11 @@ internal object SpecialRows {
 
     /** `--ha-color-fill-primary-normal-resting`: a filled button's background. */
     private fun fillPrimary(ctx: VitroCardContext): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-primary-normal-resting"]) ?: if (ctx.theme.dark) 0xFF002E3E.toInt() else 0xFFDFF3FC.toInt()
+        ctx.theme.color("ha-color-fill-primary-normal-resting")
 
     /** `--ha-color-on-primary-normal`: a filled button's label. */
     private fun onPrimary(ctx: VitroCardContext): Int =
-        ThemeResolver.parseColor(ctx.theme.vars["ha-color-on-primary-normal"]) ?: if (ctx.theme.dark) 0xFF37C8FD.toInt() else 0xFF006787.toInt()
+        ctx.theme.color("ha-color-on-primary-normal")
 
     /** `display: flex; flex-wrap: wrap; gap`: children in lines, each line as tall as its tallest child. */
     private class WrapRow(context: android.content.Context, private val gap: Int) : ViewGroup(context) {
@@ -586,4 +600,7 @@ internal object SpecialRows {
  * GeckoView cuts it ([GeckoCutText]): drawn without the ellipsis, cut, when the box is too narrow for its first letter
  * and the ellipsis, as GeckoView drops a marker that would leave no character before it.
  */
-internal class CutNameText(context: android.content.Context) : GeckoCutText(context)
+internal class CutNameText(context: android.content.Context) : GeckoCutText(context) {
+    // A card's line: in a right-to-left page its paragraph reads from the right, whatever its first letter.
+    init { pageParagraph = true }
+}

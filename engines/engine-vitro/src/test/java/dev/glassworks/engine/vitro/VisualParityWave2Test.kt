@@ -172,6 +172,19 @@ class VisualParityWave2Test {
     // ---- Mirror polish: clock zone and alignment, icons, markdown images, chip card-mod, to-do limits ----
 
     @Test
+    fun aBlankClockFormatKeepsTheUsersTwelveHourClock() {
+        val locale = dev.glassworks.engine.vitro.data.HaLocale
+        try {
+            locale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "en", timeFormat = "12"), notify = false)
+            val blank = ClockCardView(context(), card("""{"type":"clock","time_format":null,"time_zone":"UTC"}"""))
+            blank.renderAt(java.util.Date.from(java.time.Instant.parse("2026-11-12T20:00:00Z")))
+            assertEquals("8:00", blank.renderedTime)
+        } finally {
+            locale.reset()
+        }
+    }
+
+    @Test
     fun clockFormatsInHomeAssistantsTimeZoneWhenTheUserPicksIt() {
         val prev = java.util.TimeZone.getDefault()
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
@@ -189,6 +202,12 @@ class VisualParityWave2Test {
             )
             la.renderAt(instant)
             assertEquals(laFmt.format(instant), la.renderedTime)
+            val blank = ClockCardView(
+                context(haConfig = JSONObject().put("time_zone", "America/Los_Angeles")),
+                card("""{"type": "clock", "time_format": "12", "time_zone": null}"""),
+            )
+            blank.renderAt(instant)
+            assertEquals(la.renderedTime, blank.renderedTime)
             val utc = ClockCardView(context(haConfig = JSONObject().put("time_zone", "UTC")), card("""{"type": "clock", "time_format": "12"}"""))
             utc.renderAt(instant)
             assertEquals(utcFmt.format(instant), utc.renderedTime)

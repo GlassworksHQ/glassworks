@@ -90,9 +90,15 @@ class RadioDefinition(
     private val signedIn: () -> Boolean = { HaAuth.signedIn },
     /** The frame's agent, which the running [RadioPane]'s controller talks to the radio through ([pane]). */
     private val agent: FrameAgent? = null,
-    /** Modes offered on this frame (default: every mode, as on the S1). */
-    val supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+    /**
+     * Modes offered on this frame now (default: every mode, as on the S1). Read on every use: a frame whose roles
+     * depend on its agent's version offers more once the agent starts, maybe after the app (#2819).
+     */
+    private val modes: () -> Set<RadioMode> = { RadioMode.entries.toSet() },
 ) : PaneDefinition {
+
+    /** The modes this frame offers now ([modes]). */
+    val supportedModes: Set<RadioMode> get() = modes()
 
     override val id = "radio"
     override val requires = setOf(Capability.SILABS_RADIO)
@@ -180,7 +186,7 @@ class RadioDefinition(
      * answers the step; on leaves the mode to the radio's own sub-step under Panes.
      */
     override val setupChoice get() = PaneChoice(
-        title = radioHeading,
+        titleProvider = { radioHeading },
         detail = radioText("radio.devices"),
         on = { readout.mode() != RadioMode.OFF },
         // Off on Panes also lets go of the radio's own step, half answered or not.
@@ -201,7 +207,7 @@ class RadioDefinition(
     private fun keepOrSet(id: String, source: String, panel: Boolean): String? {
         val r = readout.controller()
         val mode = readout.mode()
-        if (r != null && !r.requestPending && mode.id == id &&
+        if (r != null && !r.modeChangePending && mode.id == id &&
             RadioStep.classify(mode, true, r.statusText()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
         ) { stepDone = true; return null }
         return setModeFrom(id, source, panel)
@@ -328,9 +334,11 @@ class RadioDefinition(
         val r = readout.controller() ?: run { done(NOT_RUNNING); return }
         Log.i(MAIN_TAG, "$source: radio request $req")
         when (req) {
-            is RadioFollowUp.Request.Mode -> r.request(req.mode.label, source) { ok ->
+            is RadioFollowUp.Request.Mode -> r.request(req.mode.label, source, req.cancelBackupFor) { ok ->
                 val st = r.statusText(); main.post { done(if (ok) null else st); refresh() }
             }
+            // Only the switch the agent holds now: confirmBackup checks the mode and the agent's status again.
+            is RadioFollowUp.Request.Backup -> r.confirmBackup(req.to) { why -> main.post { done(why); refresh() } }
             is RadioFollowUp.Request.Stack -> r.setZigbeeStack(req.stack.label) { ok ->
                 val why = r.helperStatusText().substringBefore(". v"); main.post { done(if (ok) null else why); refresh() }
             }
@@ -371,6 +379,8 @@ class RadioDefinition(
             save = ::saveAllow,
         ).keyed("IP addresses or ranges, or any")
         val allowedNow = SettingsItem.Note { allowedNow(running, readout.allowedNow()) }
+        // The backup the agent waits for before it replaces the radio's firmware is asked for when it waits (#2821):
+        // the panel's card opens its dialog by itself, and the Manage page's twin offers it only then.
         val items = if (running) listOf(
             // The panel draws the roles and card itself; the Manage page draws their twin (#269).
             SettingsItem.Native(NATIVE_KEY, radioText("radio.roles"), twin = { RadioTwin.items(this) }) { host -> RadioSettingsView(host, this) },
@@ -413,7 +423,7 @@ class RadioDefinition(
         choosing = on && readout.mode() == RadioMode.OFF
         // A role picked a moment ago may still be queued on the radio thread with the mode still Off:
         // send Off anyway, so it runs after that request instead of the radio starting after "Off".
-        val pending = readout.controller()?.requestPending == true
+        val pending = readout.controller()?.modeChangePending == true
         if (on || (readout.mode() == RadioMode.OFF && !pending)) done(null)
         else Thread({ done(setModeFrom(RadioMode.OFF.id, "settings menu")) }, "s1-radio-off").apply { isDaemon = true; start() }
     }
@@ -446,7 +456,7 @@ class RadioDefinition(
 
     /** The device shell's radio pane, which puts its controller where this definition's step and section read it. */
     fun pane(ctx: PaneContext, panelIp: () -> String?): RadioPane =
-        RadioPane(ctx, running, panelIp, requireNotNull(agent) { "the radio pane needs the frame agent (RadioDefinition.app)" }, supportedModes = supportedModes)
+        RadioPane(ctx, running, panelIp, requireNotNull(agent) { "the radio pane needs the frame agent (RadioDefinition.app)" }, supportedModes = modes)
 
     /** The app's: the controller [RadioPane] puts in [running] while it runs. */
     class AppReadout(
@@ -468,6 +478,7 @@ class RadioDefinition(
                 threadStored = r.threadStored(), thread = r.threadRouterState(),
                 haBase = haBase(), panelIp = panelIp(), panelDetail = reading.panelDetail,
                 stackChoiceSupported = stackChoiceSupported,
+                switchedFrom = r.switchedFrom,
             )
         }
 
@@ -485,14 +496,15 @@ class RadioDefinition(
             setUpBefore: () -> Boolean,
             agent: FrameAgent,
             panelIp: () -> String?,
-            supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+            /** The modes the frame offers now: read on every use, not once ([RadioDefinition.modes]). */
+            supportedModes: () -> Set<RadioMode> = { RadioMode.entries.toSet() },
             haBase: () -> String?,
         ): RadioDefinition {
             val running = RunningRadio()
             val stackChoice = AgentCapability.RADIO_FIRMWARE in agent.declared
             return RadioDefinition(
                 prefs, setUpBefore, AppReadout(running, prefs, haBase, panelIp, stackChoiceSupported = stackChoice),
-                running, agent = agent, supportedModes = supportedModes,
+                running, agent = agent, modes = supportedModes,
             )
         }
 

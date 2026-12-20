@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-entity-person-picture",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e4bdaaddeeee513ad48bc6536c2ba1720665abfda08fa071ad908aa8490d35ec",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "08c462f9deea25116f779c92919defca068aa214549fce80c3cd07c48fdcd67b",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Home",
    "x": 33.39,
    "y": 11.59,
-   "w": 28.94,
+   "w": 28.92,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -100,5 +101,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

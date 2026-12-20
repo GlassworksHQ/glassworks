@@ -8,7 +8,6 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -36,9 +35,9 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -46,9 +45,9 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
- * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261028): `ha-adaptive-dialog`'s
+ * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261125.1): `ha-adaptive-dialog`'s
  * centred dialog when the window is wider than 870 and taller than 500 CSS px (580 px wide, 40 px from the top), else
- * its bottom sheet (the window's width, as tall as the window less 48 px), over a 25 % black scrim, on the dialog
+ * its bottom sheet (the window's width, as tall as the window less 48 px), over a themed scrim, on the dialog
  * surface of the user's theme (the view's theme never reaches HA's dialogs). Its header names the entity on two lines,
  * area and device over the entity's own name (#885). Each domain gets HA's own controls (the big vertical brightness
  * and toggle pills, cover buttons, climate stepper, option lists, media transport); a sensor gets HA's state row and
@@ -62,8 +61,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Window viewport size in CSS dp: actual window bounds first (matches CSS vw/vh in multi-window frames), else display metrics. */
     private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
-    /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
-    private val wide get() = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
+    // Seed before layout. GeckoView's vh then follows the page offer, including in split windows.
+    private var controlHeightDp = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
+
+    // ha-adaptive-dialog chooses once. More Info omits allow-mode-change, so a sheet stays a sheet.
+    private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
+
+    // ha-dialog.ts: a standard dialog fills a small window, with no radius or top margin.
+    private val smallWindow get() = viewportDp.first <= 450f || viewportDp.second <= 500f
+    private val fillWindow get() = wide && smallWindow
 
     /** HA's `ha-dialog-header`: 8 px side padding when `(min-width: 450px) and (min-height: 500px)`, else 4 px. */
     private val wideHeader get() = viewportDp.first >= 450f && viewportDp.second >= 500f
@@ -72,14 +78,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Compact landscape wall panels (the S1 Plus at 1440×720 is 480 dp tall): the pills, wheel and dial shrink
      * and the gaps tighten so the header, the control and its dock fit without scrolling.
      */
-    private val compact = viewportDp.second < COMPACT_HEIGHT_DP
-    private val pillW = if (compact) 116f else 132f
-    private val pillH = if (compact) 196f else 276f
-    private val wheelDp = if (compact) 196f else 248f
-    private val dialDp = if (compact) 204f else 260f
-    private val controlGap = if (compact) 10f else 24f
-    private val dockGap = if (compact) 10f else 20f
-    private val dialGap = if (compact) 6f else 12f
+    private val compact get() = viewportDp.second < COMPACT_HEIGHT_DP
+    private val pillW get() = if (compact) 116f else 132f
+    private val pillH get() = if (compact) 196f else 276f
+    private val wheelDp get() = if (compact) 196f else 248f
+    private val dialDp get() = if (compact) 204f else 260f
+    private val controlGap get() = if (compact) 10f else 24f
+    private val dockGap get() = if (compact) 10f else 20f
+    private val dialGap get() = if (compact) 6f else 12f
     private val panel = DialogSurface(ctx.context, wide, ctx.dp) { child?.footer != null }
     private val header = MoreInfoSheetHeader(
         ctx = ctx,
@@ -129,6 +135,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
     private var updater: ((EntityState?) -> Unit)? = null
@@ -144,8 +151,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Closed, or closing: its exit may still be running (VitroView tidies one a detach cut short). */
     val isDismissed: Boolean get() = dismissed
 
-    /** The dimmed backdrop (`--mdc-dialog-scrim-color`, 25 % black); its alpha fades with the sheet. */
-    private val scrim = ColorDrawable(ThemeResolver.parseColor(theme.vars["mdc-dialog-scrim-color"]) ?: SCRIM)
+    private val scrim = MoreInfoScrim(theme.vars, wide)
     private var scrimAnimator: ValueAnimator? = null
     private var enterListener: ViewTreeObserver.OnPreDrawListener? = null
 
@@ -174,6 +180,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // keys, which close it with Close, Back or Escape as HA's dialog does.
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(this)
 
+        // The drawer moves on its own layer. Keep the shadow in the parent in sync, including a snap back.
+        if (!wide) panel.animate().setUpdateListener { invalidate() }
         panel.orientation = LinearLayout.VERTICAL
         panel.isClickable = true // swallows taps so only the scrim dismisses
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(panel)
@@ -193,32 +201,54 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun panelParams(): LayoutParams {
+        if (panel.fullscreen) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         if (!wide) return LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
+        if (fillWindow) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
         return LayoutParams(width, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = ctx.px(DIALOG_MARGIN / 2f)
         }
     }
 
+    private var lastWidth = 0
+    private var lastHeight = 0
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val camera = body.getChildAt(0) as? CameraViewport
-        if (camera != null && !dismissed) guarded("measure") {
-            val w = MeasureSpec.getSize(widthMeasureSpec) / ctx.dp
-            val h = MeasureSpec.getSize(heightMeasureSpec) / ctx.dp
-            if (w > 0 && h > 0 && (w != viewportDp.first || h != viewportDp.second)) {
-                // MainActivity handles rotation in place. Keep the peer and mic attached across the breakpoint.
-                val wasWide = wide
-                viewportDp = w to h
-                header.resize(wideHeader)
-                if (wide != wasWide) {
-                    resetSheetMotion()
-                    panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
-                    panel.layoutParams = panelParams()
-                }
-                camera.resize()
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        // Ignore transient zero sizes. The first measure can offer the whole display in multi-window.
+        if (!dismissed && width > 0 && height > 0 && (width != lastWidth || height != lastHeight)) {
+            val w = width / ctx.dp
+            val h = height / ctx.dp
+            val first = lastWidth == 0
+            // At open either the decor or the offer may still be full-display. Fit the panel
+            // inside both. The 45vh controls use the actual page height independently.
+            val panelWidth = if (first) minOf(w, viewportDp.first) else w
+            val panelHeight = if (first) minOf(h, viewportDp.second) else h
+            if (panelWidth != viewportDp.first || panelHeight != viewportDp.second || h != controlHeightDp) {
+                controlHeightDp = h
+                guarded("measure") { resizeViewport(panelWidth, panelHeight) }
             }
+            lastWidth = width
+            lastHeight = height
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun resizeViewport(w: Float, h: Float) {
+        if (w != viewportDp.first || h != viewportDp.second) {
+            val filled = fillWindow
+            val wasCompact = compact
+            viewportDp = w to h
+            header.resize(wideHeader)
+            if (!wide && lastWidth > 0) resetSheetMotion()
+            if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DIALOG_RADIUS * ctx.dp)
+            if (wide) panel.layoutParams = panelParams()
+            (body.getChildAt(0) as? CameraViewport)?.resize()
+            logbookView?.setHeightCap(!smallWindow)
+            if (compact != wasCompact && controlPadding) pad(MoreInfoPadding.CONTROL)
+        }
+        resizers.forEach { it() }
     }
 
     /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
@@ -234,12 +264,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         showingHistory = false
         leaveChild()
         showCloseHeader()
+        header.setCamera(entityId.takeIf { it.startsWith("camera.") })
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
         // the sheet. Read first, it was never seen, and the sheet stayed on what it read, "Unknown" and no controls for
         // an entity its cards showed (#1701).
-        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
+        // Unsubscribing cannot retract updates already posted by an earlier opening.
+        val generation = ++stateGeneration
+        unsub = ctx.store.subscribe(entityId) { s ->
+            ctx.main.post {
+                if (!dismissed && generation == stateGeneration) guarded("update") { onState(entityId, s) }
+            }
+        }
         routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
         words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
@@ -291,6 +328,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
+        header.updateCamera(s)
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
         if (s != null && !showingHistory) {
@@ -313,6 +351,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
                 when {
+                    exitCameraFullscreen() -> Unit
                     child != null -> closeChild()
                     showingHistory && event.keyCode == android.view.KeyEvent.KEYCODE_BACK -> closeHistory()
                     else -> dismiss()
@@ -325,7 +364,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /**
      * HA 2026's `ha-dialog` / `ha-bottom-sheet` entrance. Narrow: the sheet slides up from its own height over
-     * 240 ms (decelerate) while the scrim fades in. Wide: the card scales 0.94 → 1 and fades in over 200 ms.
+     * 300 ms while the scrim fades in. Wide: the card scales 0.94 → 1 and fades in over 200 ms.
      */
     private fun playEnter() {
         cancelMotion()
@@ -333,8 +372,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.scaleX = 1f
         panel.scaleY = 1f
         panel.translationY = 0f
-        scrim.alpha = 0
-        val duration = if (wide) ENTER_WIDE_MS else ENTER_SHEET_MS
+        scrim.progress = 0
+        val duration = scrim.durationMs
         if (wide) {
             panel.alpha = 0f
             panel.scaleX = ENTER_SCALE
@@ -352,7 +391,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // On a hardware layer while it runs: the panel's content is recorded once and each frame only moves
                 // (or fades) the layer, rather than drawing the whole sheet again over the dashboard's live cameras.
                 // The layer goes when the entrance ends.
-                val anim = panel.animate().setDuration(duration).setInterpolator(HaMotion.decelerate()).withLayer()
+                val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter).withLayer()
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
                     // As the sheet runs it: Android's "Animator duration scale" (0 with "Remove animations").
@@ -363,7 +402,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     anim.withEndAction { t.shown() }
                 }
                 anim.start()
-                fadeScrim(255, duration, HaMotion.decelerate())
+                fadeScrim(255)
                 return true
             }
         }
@@ -371,12 +410,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.viewTreeObserver.addOnPreDrawListener(listener)
     }
 
-    private fun fadeScrim(to: Int, duration: Long, interpolator: android.animation.TimeInterpolator, onEnd: (() -> Unit)? = null) {
+    private fun fadeScrim(to: Int, onEnd: (() -> Unit)? = null) {
         scrimAnimator?.cancel()
-        scrimAnimator = ValueAnimator.ofInt(scrim.alpha, to).apply {
-            this.duration = duration
-            this.interpolator = interpolator
-            addUpdateListener { scrim.alpha = it.animatedValue as Int }
+        scrimAnimator = ValueAnimator.ofInt(scrim.progress, to).apply {
+            duration = scrim.durationMs
+            interpolator = if (to == 0) scrim.exit else scrim.enter
+            addUpdateListener { scrim.progress = it.animatedValue as Int }
             if (onEnd != null) {
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     private var cancelled = false
@@ -389,8 +428,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /**
-     * Closes the sheet. On screen it slides down (narrow) or fades and shrinks to 0.94 (wide) over 180 ms with the
-     * accelerate ease while the scrim fades out, then calls `onDismiss`; off screen it tears down at once.
+     * Slide down (narrow) or fade and shrink (wide) with the scrim. Off screen, close immediately.
      */
     fun dismiss() {
         if (dismissed) return
@@ -403,14 +441,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return
         }
         cancelMotion()
-        val anim = panel.animate().setDuration(EXIT_MS).setInterpolator(HaMotion.accelerate())
+        val anim = panel.animate().setDuration(scrim.durationMs).setInterpolator(scrim.exit)
         if (wide) {
             anim.alpha(0f).scaleX(ENTER_SCALE).scaleY(ENTER_SCALE)
         } else {
             anim.translationY(panel.height.toFloat().coerceAtLeast(EXIT_MIN_DP * ctx.dp)).alpha(0f)
         }
         anim.start()
-        fadeScrim(0, EXIT_MS, HaMotion.accelerate()) {
+        fadeScrim(0) {
             trace?.closed()
             // The host may already have removed us (and opened another sheet): only report while still attached.
             if (isAttachedToWindow) reportDismissed()
@@ -437,13 +475,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
-        dismissed || (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
+        dismissed || (!panel.fullscreen && !wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean = when {
         dismissed -> true
         swipeDragging -> {
             drag.trackSwipe(event)
+            invalidate()
             true
         }
         else -> super.onTouchEvent(event)
@@ -454,7 +493,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss)
     internal val swipeDragging get() = drag.swipeDragging
 
-    /** A drag or snap-back belongs to the old sheet. Its release must not dismiss the new dialog. */
+    /** A drag or snap-back belongs to the old viewport. A late release must not dismiss the resized sheet. */
     private fun resetSheetMotion() {
         cancelMotion()
         drag.reset()
@@ -462,7 +501,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.alpha = 1f
         panel.scaleX = 1f
         panel.scaleY = 1f
-        scrim.alpha = 255
+        scrim.progress = 255
     }
 
     private fun cancelMotion() {
@@ -476,8 +515,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
     private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) }
 
+    private val drawerShadow = if (wide) null else DrawerShadow(theme.dark, ctx.dp)
+
     override fun dispatchDraw(canvas: Canvas) {
-        if (wide) dialogShadow.draw(canvas, panel)
+        drawerShadow?.draw(canvas, panel)
+        if (wide && !fillWindow) dialogShadow.draw(canvas, panel)
         super.dispatchDraw(canvas)
     }
 
@@ -499,6 +541,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        header.setCamera(null)
+        leaveCamera = null
         clockTick.cancel()
         words.release()
         unsub?.invoke()
@@ -508,18 +552,26 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         releaseBody()
     }
 
+    private val resizers = mutableListOf<() -> Unit>()
+    private var controlPadding = false
+
     private fun releaseBody() {
+        resizers.clear()
+        controlPadding = false
         releasers.forEach { runCatching { it() } }
         releasers.clear()
     }
 
     /** The body's padding for [padding] (the History tab has its own). */
-    private fun pad(padding: MoreInfoPadding) = when (padding) {
-        MoreInfoPadding.CAMERA -> body.setPadding(0, 0, 0, 0)
-        MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
-        MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
-        MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
-        MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+    private fun pad(padding: MoreInfoPadding) {
+        controlPadding = padding == MoreInfoPadding.CONTROL
+        when (padding) {
+            MoreInfoPadding.CAMERA -> body.setPadding(0, 0, 0, 0)
+            MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
+            MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
+            MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
+            MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+        }
     }
 
     private fun buildBody() {
@@ -566,9 +618,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
     private var members: MoreInfoMembersView? = null
 
+    private var leaveCamera: (() -> Unit)? = null
+
+    internal fun exitCameraFullscreen(): Boolean {
+        val leave = leaveCamera ?: return false
+        leave()
+        return true
+    }
+
+    private var exactWidthPx = 0f
     private fun setDialogWidth(widthDp: Float) {
-        if (!wide) return
-        val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        if (!wide || fillWindow) return
+        exactWidthPx = minOf(widthDp * ctx.dp, viewportDp.first * ctx.dp * 0.95f)
+        val width = minOf(centeredWidthPx(ctx.px(viewportDp.first), widthDp * ctx.dp), (viewportDp.first * ctx.dp * 0.95f).toInt())
         val lp = panel.layoutParams
         if (lp.width != width) {
             lp.width = width
@@ -578,16 +640,34 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
+        override fun cameraFullscreen(exit: (() -> Unit)?) {
+            val full = exit != null
+            leaveCamera = exit
+            panel.fullscreen = full
+            panel.clipToOutline = !full
+            header.bar.visibility = if (full) GONE else VISIBLE
+            panel.layoutParams = panelParams()
+        }
+
         override fun cameraBounds(aspect: Float, microphone: Boolean): Int {
+            if (panel.fullscreen) return ctx.px(viewportDp.second) - (if (microphone) ctx.px(CameraTalkRow.HEIGHT_DP) else 0)
             // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.
             val height = (viewportDp.second - DIALOG_MARGIN - MoreInfoSheetHeader.HEIGHT_DP -
                 (if (microphone) CameraTalkRow.HEIGHT_DP else 0f)).coerceAtLeast(0f)
             setDialogWidth((height * aspect).coerceIn(DIALOG_WIDTH, 1920f))
             return ctx.px(height)
         }
+        override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else exactWidthPx
+        override val bottomSheet get() = !wide
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
+        override val controlHeightPx get() = Math.round((controlHeightDp * 0.45f).coerceIn(200f, 320f) * ctx.dp)
+        override val contentWidthPx: Int get() {
+            val width = if (wide && !fillWindow) panel.layoutParams.width else ctx.px(viewportDp.first)
+            return (width - body.paddingLeft - body.paddingRight).coerceAtLeast(0)
+        }
+        override fun onResize(resize: () -> Unit) { resizers += resize }
         override val compact: Boolean get() = this@MoreInfoSheet.compact
         override val pillW: Float get() = this@MoreInfoSheet.pillW
         override val pillH: Float get() = this@MoreInfoSheet.pillH
@@ -666,7 +746,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
-    private fun showBackHeader() = header.showBack(layoutDirection == LAYOUT_DIRECTION_RTL)
+    private fun showBackHeader() = header.showBack(pageRtl(this))
 
     /** Header bar for the main dialog view: Close (`×`). */
     private fun showCloseHeader() = header.showClose()
@@ -805,6 +885,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             onToggle = { on -> optimisticToggle(id, domain, on) }
         }
         addPill(pill)
+        host.onResize {
+            pill.layoutParams = (pill.layoutParams as LinearLayout.LayoutParams).apply {
+                width = ctx.px(pillW)
+                height = ctx.px(pillH)
+                topMargin = ctx.px(controlGap)
+            }
+        }
         controlsGap()
         return { s ->
             val on = s?.state == "on"
@@ -927,6 +1014,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         switcher.addView(buttonsBtn, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)).apply { marginStart = ctx.px(4f) })
         showSlider(true)
         addCentered(switcher, topDp = dockGap)
+        host.onResize {
+            slider.layoutParams = LayoutParams(ctx.px(pillW), ctx.px(pillH), Gravity.CENTER)
+            center.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(pillH)).apply { topMargin = ctx.px(controlGap) }
+            switcher.layoutParams = (switcher.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ctx.px(dockGap) }
+            for (i in 0 until buttons.childCount) {
+                val button = buttons.getChildAt(i)
+                button.layoutParams = button.layoutParams.apply { height = ctx.px(if (compact) 56f else 80f) }
+            }
+        }
         // Nothing to switch to: a cover that only sets a position.
         if (actions.isEmpty()) switcher.visibility = GONE
 
@@ -990,9 +1086,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val select = AlarmModesSelect(ctx) { mode, revert -> setAlarmMode(id, mode, revert) }
         val n = AlarmModes.supported(initial).size
         // `height: 45vh` between `max(200px, n * 80px)` and `max(320px, n * 80px)`, 130 px thick.
-        val screenH = viewportDp.second
-        val selectH = (screenH * 0.45f).coerceIn(maxOf(200f, n * 80f), maxOf(320f, n * 80f))
-        addCentered(select, widthDp = 130f, heightDp = selectH)
+        fun selectHeight() = (viewportDp.second * 0.45f).coerceIn(maxOf(200f, n * 80f), maxOf(320f, n * 80f))
+        addCentered(select, widthDp = 130f, heightDp = selectHeight())
+        host.onResize { select.layoutParams = select.layoutParams.apply { height = ctx.px(selectHeight()) } }
         // `.controls:not(:last-child)`: the Disarm container always follows it (empty unless triggered, arming or
         // pending), so the controls keep their 24 px under them.
         (select.layoutParams as LinearLayout.LayoutParams).bottomMargin = ctx.px(24f)
@@ -1057,8 +1153,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** `--disabled-color`: the control buttons' and the select's background, at 20 %. */
     private fun disabledColor(): Int =
-        ThemeResolver.parseColor(theme.vars["disabled-color"]?.let { ThemeResolver.resolveValue(it, theme.vars, 0) })
-            ?: if (theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt()
+        theme.color("disabled-color")
 
     /**
      * HA's `setProtectedAlarmControlPanelMode`: [mode]'s service, after the code when it needs one and the entity
@@ -1097,7 +1192,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // computeShowLogBookComponent: the Activity section after the history (`ha-more-info-logbook`).
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
         if (stateRow) {
-            // state-info: a 40 px badge with its 24 px icon, the name (16.8 px line) over the time (22.4 px line).
+            // state-info: a 40 px badge with its 24 px icon and the name over the time.
             val row = LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1106,7 +1201,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val icon = MdiIconView(ctx.context)
             badge.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             row.addView(badge, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
-            val labels = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
             val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -1118,8 +1212,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
             }
-            labels.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, Math.round(16.8f * ctx.dp)))
-            labels.addView(time, LinearLayout.LayoutParams(MATCH_PARENT, Math.round(22.4f * ctx.dp)))
             val number = id.substringBefore('.') in NUMBER_DOMAINS
             val value = cssText(ctx, 14f, theme.primaryTextColor).apply {
                 maxLines = 1
@@ -1131,6 +1223,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // state-card-number / state-card-input_number: state-info, then the slider and its state (or the box)
                 // in the `.flex` that takes the rest of the row.
                 row.removeView(badge)
+                val labels = NumberStateLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
                 val card = StateCardRow(ctx.context, badge, labels, ctx.dp)
                 val c = EntityRowControls.stateCardNumber(ctx, id, { HaDisplay.nameParts(id, ctx.store[id]?.friendlyName ?: id).let { it.entity ?: it.device ?: id } },
                     rowWidthCss = { card.rowWidthPx / ctx.dp }, flexWidthCss = { card.flexWidthPx / ctx.dp })
@@ -1185,7 +1278,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         if (!logbook) return update
         val view = if (stateRow) "info" else "history"
-        val activity = MoreInfoLogbookView(ctx, id, MoreInfoLogbookView.capped(Math.round(viewportDp.first), Math.round(viewportDp.second)),
+        val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
             onEntry = {
                 // HA's row opens its logbook detail dialog (the entry, its cause, the run's trace), which only HA's
                 // frontend has: its More Info dialog takes over, on the view the entry is in.
@@ -1292,9 +1385,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * HA's 45vh controls fill its sheet, and these smaller ones would centre where HA's sit under the header.
      */
     private fun controlsGap() {
-        if (compact) return
-        MoreInfoFlex.addGap(body)
-        fillHeight()
+        val gap = MoreInfoFlex.gap(ctx.context)
+        body.addView(gap, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        fun resize() {
+            gap.visibility = if (compact) GONE else VISIBLE
+            fillHeight(!compact)
+        }
+        resize()
+        host.onResize(::resize)
     }
 
     /** HA's ripple on a sheet control, clipped to [radiusPx] (a pill or circle by default). */
@@ -1321,6 +1419,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** The dialog's width (`--ha-dialog-width-md`) and the height it leaves the window (`--ha-space-20`). */
         const val DIALOG_WIDTH = 580f
+
         const val DIALOG_MARGIN = 80f
         const val DIALOG_RADIUS = 24f
         const val SHEET_RADIUS = 20f
@@ -1333,11 +1432,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** Below this viewport height (dp) the sheet uses its compact landscape sizes. */
         const val COMPACT_HEIGHT_DP = 580
-        const val SCRIM = 0x40000000
         const val BUTTON_SURFACE = 0x14888888
-        const val ENTER_SHEET_MS = 240L
-        const val ENTER_WIDE_MS = 200L
-        const val EXIT_MS = 180L
         const val CROSS_FADE_MS = 150L
         const val ENTER_SCALE = 0.94f
 
@@ -1356,12 +1451,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val COVER_ACTION_BITS = mapOf("open_cover" to 1, "close_cover" to 2, "stop_cover" to 8)
         const val COVER_SET_POSITION = 4
 
-        fun alarmIcon(state: String): String = when (state) {
-            "disarmed" -> "mdi:shield-off"
-            "armed_home" -> "mdi:shield-home"
-            "triggered" -> "mdi:bell"
-            else -> if (state.startsWith("armed") || state == "arming" || state == "pending") "mdi:shield-lock" else "mdi:shield-home"
-        }
+        fun alarmIcon(state: String): String =
+            MdiIcons.resolveIconName(null, EntityState("alarm_control_panel.", state, emptyMap()))
 
         fun alarmColor(state: String): Int = when {
             state == "triggered" -> 0xFFF44336.toInt()

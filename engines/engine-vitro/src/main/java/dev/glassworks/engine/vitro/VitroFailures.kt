@@ -49,9 +49,10 @@ object VitroFailures {
             val key = "$where|$cardType|${error.javaClass.name}|$site"
             if (logged.size >= MAX_LOGGED || logged.putIfAbsent(key, true) != null) return
             runCatching {
-                val what = cardType?.let { "The $it card" } ?: "A card update"
+                val what = cardType?.let { "The ${logCardType(it)} card" } ?: "A card update"
+                // An exception's message and causes can quote config. Keep the call sites alone.
                 Log.w(TAG, "$what failed in $where and was contained (${error.javaClass.simpleName} at $site); " +
-                    "later failures like it aren't logged", error)
+                    "later failures like it aren't logged\n" + error.stackTrace.joinToString("\n"))
             }
         } catch (e: Throwable) {
             containOrThrow(e)

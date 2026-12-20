@@ -504,6 +504,52 @@ export const PANE_FILES: readonly PaneInfo[] = [
     }
   },
   {
+    "id": "video",
+    "name": "Video",
+    "does": "Plays a video or audio link from Home Assistant or a phone, full screen or as a Now playing card.",
+    "requires": [
+      "speaker"
+    ],
+    "status": "stable",
+    "docs": "docs/video.md",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5.5\" width=\"18\" height=\"13\" rx=\"3\"/><path d=\"M10.5 9.5v5l4-2.5z\"/></svg>",
+    "source": "panes/video/src/main/java/dev/glassworks/video",
+    "words": {
+      "de": {
+        "name": "Video",
+        "does": "Spielt Video- oder Audiolinks von Home Assistant oder einem Handy ab, im Vollbild oder als Wiedergabekarte."
+      },
+      "es": {
+        "name": "Video",
+        "does": "Reproduce enlaces de vídeo o audio enviados desde Home Assistant o un teléfono, a pantalla completa o en la tarjeta «En reproducción»."
+      },
+      "fr": {
+        "name": "Video",
+        "does": "Lit les contenus vidéo ou audio envoyés par lien depuis Home Assistant ou un téléphone, en plein écran ou dans une carte « Lecture en cours »."
+      },
+      "it": {
+        "name": "Video",
+        "does": "Riproduce un link video o audio da Home Assistant o da un telefono, a schermo intero o nella scheda In riproduzione."
+      },
+      "nl": {
+        "name": "Video",
+        "does": "Speelt video of audio af via een link van Home Assistant of een telefoon, op het hele scherm of op de kaart ‘Speelt nu’."
+      },
+      "pl": {
+        "name": "Video",
+        "does": "Odtwarza wideo lub dźwięk z linku przesłanego z Home Assistant lub telefonu, na pełnym ekranie lub na karcie „Teraz odtwarzane”."
+      },
+      "pt-BR": {
+        "name": "Video",
+        "does": "Reproduz um link de vídeo ou áudio do Home Assistant ou de um celular, em tela cheia ou em um cartão Tocando agora."
+      },
+      "sv": {
+        "name": "Video",
+        "does": "Spelar upp video eller ljud via en länk från Home Assistant eller en telefon, i helskärmsläge eller på kortet ”Spelas nu”."
+      }
+    }
+  },
+  {
     "id": "radio",
     "name": "Zigbee / Thread radio",
     "does": "Zigbee coordinator or router, Thread border router.",
@@ -550,48 +596,49 @@ export const PANE_FILES: readonly PaneInfo[] = [
     }
   },
   {
-    "id": "video",
-    "name": "Video",
-    "does": "Plays a video or audio link from Home Assistant or a phone, full screen or as a Now playing card.",
+    "id": "relay",
+    "name": "Relay",
+    "does": "The panel's mains relay, wall switch input, bezel buttons and button LEDs in Home Assistant.",
     "requires": [
-      "speaker"
+      "relay"
     ],
-    "status": "alpha",
-    "docs": "docs/video.md",
-    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5.5\" width=\"18\" height=\"13\" rx=\"3\"/><path d=\"M10.5 9.5v5l4-2.5z\"/></svg>",
-    "source": "panes/video/src/main/java/dev/glassworks/video",
+    "status": "stable",
+    "frame": "shelly-wall-display-xl",
+    "docs": "frames/shelly-wall-display-xl/README.md#relay-pane",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 16h4l7-6M15 16h5\"/><circle cx=\"8\" cy=\"16\" r=\"1.5\"/><circle cx=\"15\" cy=\"16\" r=\"1.5\"/><path d=\"M12 4v3\"/></svg>",
+    "source": "frames/shelly-wall-display-xl/panes/relay/src/main/java/dev/glassworks/shellyxl/relay",
     "words": {
       "de": {
-        "name": "Video",
-        "does": "Spielt Video- oder Audiolinks von Home Assistant oder einem Handy ab, im Vollbild oder als Wiedergabekarte."
+        "name": "Relay",
+        "does": "Relais für Netzspannung, Wandschaltereingang, Rahmentasten und Tasten-LEDs in Home Assistant."
       },
       "es": {
-        "name": "Video",
-        "does": "Reproduce enlaces de vídeo o audio enviados desde Home Assistant o un teléfono, a pantalla completa o en la tarjeta «En reproducción»."
+        "name": "Relay",
+        "does": "En Home Assistant tendrás acceso al relé de alimentación del panel, la entrada del interruptor de pared, los botones del marco y sus LED."
       },
       "fr": {
-        "name": "Video",
-        "does": "Lit les contenus vidéo ou audio envoyés par lien depuis Home Assistant ou un téléphone, en plein écran ou dans une carte « Lecture en cours »."
+        "name": "Relay",
+        "does": "Le relais secteur, l’entrée de l’interrupteur mural, les boutons du cadre et leurs LED dans Home Assistant."
       },
       "it": {
-        "name": "Video",
-        "does": "Riproduce un link video o audio da Home Assistant o da un telefono, a schermo intero o nella scheda In riproduzione."
+        "name": "Relay",
+        "does": "Il relè di alimentazione del pannello, l’ingresso dell’interruttore a parete, i pulsanti della cornice e i rispettivi LED in Home Assistant."
       },
       "nl": {
-        "name": "Video",
-        "does": "Speelt video of audio af via een link van Home Assistant of een telefoon, op het hele scherm of op de kaart ‘Speelt nu’."
+        "name": "Relay",
+        "does": "Het netspanningsrelais van het paneel, de ingang voor de wandschakelaar, de knoppen op de rand en hun leds in Home Assistant."
       },
       "pl": {
-        "name": "Video",
-        "does": "Odtwarza wideo lub dźwięk z linku przesłanego z Home Assistant lub telefonu, na pełnym ekranie lub na karcie „Teraz odtwarzane”."
+        "name": "Relay",
+        "does": "Przekaźnik sieciowy panelu, wejście włącznika ściennego, przyciski na ramce i ich diody LED w Home Assistant."
       },
       "pt-BR": {
-        "name": "Video",
-        "does": "Reproduz um link de vídeo ou áudio do Home Assistant ou de um celular, em tela cheia ou em um cartão Tocando agora."
+        "name": "Relay",
+        "does": "O relé de alimentação do painel, a entrada do interruptor de parede, os botões da moldura e os LEDs dos botões no Home Assistant."
       },
       "sv": {
-        "name": "Video",
-        "does": "Spelar upp video eller ljud via en länk från Home Assistant eller en telefon, i helskärmsläge eller på kortet ”Spelas nu”."
+        "name": "Relay",
+        "does": "Panelens nätspänningsrelä, ingång för väggströmbrytare, knappar på ramen och deras lysdioder i Home Assistant."
       }
     }
   },
@@ -683,53 +730,6 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "sv": {
         "name": "Wall base",
         "does": "Den kabelanslutna väggbasen till S1."
-      }
-    }
-  },
-  {
-    "id": "relay",
-    "name": "Relay",
-    "does": "The panel's mains relay, wall switch input, bezel buttons and button LEDs in Home Assistant.",
-    "requires": [
-      "relay"
-    ],
-    "status": "beta",
-    "frame": "shelly-wall-display-xl",
-    "docs": "frames/shelly-wall-display-xl/README.md#relay-pane",
-    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 16h4l7-6M15 16h5\"/><circle cx=\"8\" cy=\"16\" r=\"1.5\"/><circle cx=\"15\" cy=\"16\" r=\"1.5\"/><path d=\"M12 4v3\"/></svg>",
-    "source": "frames/shelly-wall-display-xl/panes/relay/src/main/java/dev/glassworks/shellyxl/relay",
-    "words": {
-      "de": {
-        "name": "Relay",
-        "does": "Relais für Netzspannung, Wandschaltereingang, Rahmentasten und Tasten-LEDs in Home Assistant."
-      },
-      "es": {
-        "name": "Relay",
-        "does": "En Home Assistant tendrás acceso al relé de alimentación del panel, la entrada del interruptor de pared, los botones del marco y sus LED."
-      },
-      "fr": {
-        "name": "Relay",
-        "does": "Le relais secteur, l’entrée de l’interrupteur mural, les boutons du cadre et leurs LED dans Home Assistant."
-      },
-      "it": {
-        "name": "Relay",
-        "does": "Il relè di alimentazione del pannello, l’ingresso dell’interruttore a parete, i pulsanti della cornice e i rispettivi LED in Home Assistant."
-      },
-      "nl": {
-        "name": "Relay",
-        "does": "Het netspanningsrelais van het paneel, de ingang voor de wandschakelaar, de knoppen op de rand en hun leds in Home Assistant."
-      },
-      "pl": {
-        "name": "Relay",
-        "does": "Przekaźnik sieciowy panelu, wejście włącznika ściennego, przyciski na ramce i ich diody LED w Home Assistant."
-      },
-      "pt-BR": {
-        "name": "Relay",
-        "does": "O relé de alimentação do painel, a entrada do interruptor de parede, os botões da moldura e os LEDs dos botões no Home Assistant."
-      },
-      "sv": {
-        "name": "Relay",
-        "does": "Panelens nätspänningsrelä, ingång för väggströmbrytare, knappar på ramen och deras lysdioder i Home Assistant."
       }
     }
   }

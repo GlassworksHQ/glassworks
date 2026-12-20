@@ -2,8 +2,9 @@
  "case": "tile-person",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bc53525e4306f3738e093c73133fe97fcffee5b98c5ff59d8e2cec09bc8809d8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "6a5e4e5e0c8558f93b706c1e7b53849c426a43b795a90be162a8df5959f56076",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -118,5 +119,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -70,6 +70,7 @@ class WeatherCardTest {
         config: String = """{"type": "weather-forecast", "entity": "weather.home"}""",
         state: String = "sunny",
         now: () -> Long = System::currentTimeMillis,
+        haVersion: String? = null,
     ): WeatherCardView {
         val store = EntityStore()
         store.putLocal(EntityState("weather.home", state, mapOf("temperature" to 12.2, "temperature_unit" to "°C", "humidity" to 76) + attributes))
@@ -78,6 +79,7 @@ class WeatherCardTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = now,
+            haConfig = { JSONObject().apply { haVersion?.let { put("version", it) } } },
         )
         return WeatherCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
     }
@@ -132,33 +134,44 @@ class WeatherCardTest {
         assertTrue(shown.toString(), shown.none { "0.4" in it })
     }
 
+    /**
+     * A 0° high or low shows on every HA release Vitro supports (#2949). HA's own `getWeatherExtrema` dropped a 0° as
+     * "none" (`!tempHigh`) until 20261125.x, and 20261028.8 (HA 2026.11.3) took the fix too: Vitro follows the fix on
+     * every release, as it does for HA's logic bugs.
+     */
     @Test
-    fun extremaBefore202612KeepHasFalsyChecks() {
-        val now = System.currentTimeMillis()
-        fun day(n: Int, t: Double?, low: Double?) = ForecastDay(iso(n, now), "sunny", t, low, null, null)
-        fun extrema(vararg days: ForecastDay) = WeatherCardView.extrema(days.toList(), now, since202612 = false)
-        // Today's entries only, up to the first that isn't today.
-        assertEquals(15.0 to 3.0, extrema(day(0, 12.0, 3.0), day(0, 15.0, 5.0), day(1, 30.0, -9.0)))
-        // No templow: the temperature is the low.
-        assertEquals(12.0 to 7.0, extrema(day(0, 12.0, null), day(0, 7.0, null)))
-        // A 0 °C high or low is "none" in HA 2026.11's JavaScript (`!tempHigh`), so it never shows.
-        assertEquals(null to 4.0, extrema(day(0, 0.0, 4.0)))
-        // A forecast that starts tomorrow has no extrema at all.
-        assertEquals(null to null, extrema(day(1, 12.0, 3.0)))
+    fun aZeroDegreeHighOrLowShowsOnEverySupportedRelease() {
+        // As todayIsTheCardsNowNotTheDevicesClock: the forecast attribute on the card's own day, with three entries
+        // (HA's getLegacyForecast takes a list of more than two).
+        val then = System.currentTimeMillis() + 40L * 86_400_000L
+        fun today(t: Double, low: Double?) = listOf(
+            mapOf("datetime" to iso(0, then), "condition" to "snowy", "temperature" to t, "templow" to low, "precipitation" to 0.4),
+            mapOf("datetime" to iso(1, then), "condition" to "rainy", "temperature" to 12.5, "templow" to 8.7, "precipitation" to 6.1),
+            mapOf("datetime" to iso(2, then), "condition" to "cloudy", "temperature" to 11.0, "templow" to 7.0, "precipitation" to 0.0),
+        )
+        for (version in listOf("2026.11.0", "2026.11.3", "2026.12.0")) {
+            // A 0° low, and a 0° high with no low (the high is then the low too).
+            val low = texts(card(mapOf("forecast" to today(3.0, 0.0), "precipitation_unit" to "mm"), now = { then }, haVersion = version))
+            assertTrue("$version: $low", "3\u00A0°C / 0\u00A0°C" in low)
+            val high = texts(card(mapOf("forecast" to today(0.0, null), "precipitation_unit" to "mm"), now = { then }, haVersion = version))
+            assertTrue("$version: $high", "0\u00A0°C / 0\u00A0°C" in high)
+        }
     }
 
     @Test
-    fun extremaFrom202612CountZeroAndSkipMissingTemperatures() {
+    fun extremaCountZeroAndSkipMissingTemperatures() {
         val now = System.currentTimeMillis()
         fun day(n: Int, t: Double?, low: Double?) = ForecastDay(iso(n, now), "sunny", t, low, null, null)
         fun extrema(vararg days: ForecastDay) = WeatherCardView.extrema(days.toList(), now)
         assertEquals(15.0 to 3.0, extrema(day(0, 12.0, 3.0), day(0, 15.0, 5.0), day(1, 30.0, -9.0)))
         assertEquals(12.0 to 7.0, extrema(day(0, 12.0, null), day(0, 7.0, null)))
-        // HA 2026.12's getWeatherExtrema: a 0 °C high (or low) is a value.
+        // A 0 °C high (or low) is a value.
         assertEquals(0.0 to 4.0, extrema(day(0, 0.0, 4.0)))
         assertEquals(2.0 to 0.0, extrema(day(0, 2.0, 0.0)))
         // An hour without a temperature is skipped, not taken as the high.
         assertEquals(5.0 to -1.0, extrema(day(0, null, null), day(0, 5.0, -1.0)))
+        // Below freezing, a missing hour taken as 0 °C would be the high.
+        assertEquals(-3.0 to -6.0, extrema(day(0, null, null), day(0, -3.0, -6.0)))
         assertEquals(null to null, extrema(day(1, 12.0, 3.0)))
     }
 
@@ -811,7 +824,7 @@ class WeatherCardTest {
                 parseFc("2026-11-12T23:00:00Z", "sunny", 20.0, 10.0), // Nov 12 UTC (today), Nov 13 Tokyo
                 parseFc("2026-11-13T01:00:00Z", "cloudy", 30.0, 5.0), // Nov 13 UTC (tomorrow), Nov 13 Tokyo
             )
-            val (high, low) = WeatherForecastHelpers.extrema(items, nowMs, since202612 = true, roundTemperature = false)
+            val (high, low) = WeatherForecastHelpers.extrema(items, nowMs, roundTemperature = false)
             assertEquals("today's high uses device zone (UTC Nov 12 only)", 20.0, high!!, 0.0)
             assertEquals("today's low uses device zone (UTC Nov 12 only)", 10.0, low!!, 0.0)
             val groups = WeatherForecastHelpers.groupForecastByDay(items)

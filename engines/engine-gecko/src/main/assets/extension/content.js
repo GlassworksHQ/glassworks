@@ -143,16 +143,18 @@
     main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
   }
 
-  let hideDockWhenReady = false;
+  // The dock HA's running page is still to be told: "always_hidden" while the kiosk hides the sidebar, or the
+  // dock it hid once Hide sidebar is off again (#2890).
+  let dockWhenReady = null;
   function apply() {
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
     const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
     // HA can read its stored preference before the app replies. Its sidebar
     // mixin listens on the running page, including on non-Lovelace panels.
-    if (hideDockWhenReady && main) {
-      hideDockWhenReady = false;
-      dockSidebar(main, "always_hidden");
+    if (dockWhenReady && main) {
+      dockSidebar(main, dockWhenReady);
+      dockWhenReady = null;
     }
     const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
     const hui = sr(panel) && sr(panel).querySelector("hui-root");
@@ -163,14 +165,45 @@
     else removeStyle(huiRoot, "glassworks-hui");
   }
 
+  // What HA held before the kiosk hid the sidebar ("none": no key), so turning Hide sidebar off can put it back. Only
+  // the kiosk's own always_hidden is undone: a user who chose "Always hide the sidebar" in HA keeps it (#2890).
+  const KIOSK_DOCK = "glassworksDockedSidebar";
+  const HIDDEN = '"always_hidden"';
+  const DOCKS = ['"docked"', '"auto"'];
+  // Set by the first run of this code on the page's origin, whatever it found.
+  const MIGRATED = "glassworksDockMigrated";
+
   function hideSidebar() {
-    hideDockWhenReady = cfg.hideSidebar && !disabledByUrl && window === window.top;
-    if (!hideDockWhenReady) return;
+    if (window !== window.top) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
-      if (localStorage.getItem("dockedSidebar") !== '"always_hidden"') {
-        localStorage.setItem("dockedSidebar", '"always_hidden"');
+      const now = localStorage.getItem("dockedSidebar");
+      // Before the marker, the kiosk rewrote always_hidden on every load while Hide sidebar was on, so the first run
+      // finding it unmarked with the setting on takes it as the kiosk's. With the setting off, whose it is can't be
+      // told: it stays, and HA's menu button still opens the sidebar. After that, an unmarked always_hidden is the user's.
+      if (localStorage.getItem(MIGRATED) === null) {
+        if (cfg.hideSidebar && now === HIDDEN) localStorage.setItem(KIOSK_DOCK, "none");
+        localStorage.setItem(MIGRATED, "1");
       }
+      // A page opened with ?kiosk=0 or ?edit=1 runs without the kiosk: what it hid comes back there too, and the next
+      // kiosk page hides it again.
+      if (cfg.hideSidebar && !disabledByUrl) {
+        dockWhenReady = "always_hidden";
+        if (now === HIDDEN) return;
+        localStorage.setItem(KIOSK_DOCK, now === null ? "none" : now);
+        localStorage.setItem("dockedSidebar", HIDDEN);
+        return;
+      }
+      // Off: a hide the page hasn't been told yet is no longer wanted.
+      if (dockWhenReady === "always_hidden") dockWhenReady = null;
+      const before = localStorage.getItem(KIOSK_DOCK);
+      if (before === null) return;
+      localStorage.removeItem(KIOSK_DOCK);
+      // Changed since the kiosk hid it (by the user, or by HA): theirs now.
+      if (now !== HIDDEN) return;
+      if (DOCKS.includes(before)) localStorage.setItem("dockedSidebar", before);
+      else localStorage.removeItem("dockedSidebar");
+      dockWhenReady = DOCKS.includes(before) ? JSON.parse(before) : "docked";
     } catch (e) { /* storage unavailable */ }
   }
 
@@ -282,6 +315,17 @@
           main.dispatchEvent(new CustomEvent("hass-show-notifications"));
           return true;
         }
+        if (m.key === "ui.sidebar.edit_sidebar") {
+          // ha-sidebar.ts: a hold on .menu opens showEditSidebarDialog, for any user. Send it the action its own
+          // action handler sends, on whatever panel this is (the sidebar is mounted even while the drawer is shut).
+          const menu = sr(sr(mainElement())?.querySelector("ha-sidebar"))?.querySelector(".menu");
+          if (!menu) return false;
+          const clone = globalThis.cloneInto;
+          const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+          detail.action = "hold";
+          menu.dispatchEvent(new CustomEvent("action", { detail }));
+          return true;
+        }
         const hui = root();
         const bar = sr(hui);
         if (!bar) return false;
@@ -348,31 +392,48 @@
   // show-dialog, so identify the document at document_start, before either side can win the race.
   if (port && window === window.top && params.get("glassworks_assist") === "1" && params.get("conversation") === "1") {
     const dialog = "ha-voice-command-dialog";
-    let options;
-    let resume;
+    const held = [];
+    let timer;
+    let options; // undefined while waiting, null to keep HA's defaults after the deadline.
     let opened = false;
+    const prepareDialog = (detail) => {
+      if (opened) {
+        // Another buffered request keeps its pipeline, but must not start a second microphone.
+        detail.dialogParams.start_listening = false;
+      } else if (options) {
+        detail.dialogParams.pipeline_id = options.pipeline_id;
+        detail.dialogParams.start_listening = options.start_listening === true;
+      }
+      opened = true;
+    };
+    const release = (message) => {
+      if (options !== undefined) return;
+      options = message;
+      clearTimeout(timer);
+      for (const { target, event, detail } of held) {
+        prepareDialog(detail);
+        target.dispatchEvent(event);
+      }
+      held.length = 0;
+    };
     window.addEventListener("show-dialog", (event) => {
       const detail = event.wrappedJSObject?.detail;
       if (opened || detail?.dialogTag !== dialog) return;
-      if (!options) {
+      if (options === undefined) {
         event.stopImmediatePropagation();
+        // A lost port must not strand the tap. Later requests share the first deadline.
+        if (!held.length) timer = setTimeout(() => release(null), 3000);
         // Preserve HA's original target inside its shadow roots and its dialogImport function.
-        const target = event.composedPath()[0];
-        resume ??= () => target.dispatchEvent(event);
+        held.push({ target: event.composedPath()[0], event, detail });
         return;
       }
-      opened = true;
-      detail.dialogParams.pipeline_id = options.pipeline_id;
-      detail.dialogParams.start_listening = options.start_listening === true;
+      prepareDialog(detail);
     }, true);
     window.addEventListener("dialog-closed", (event) => {
       if (opened && event.wrappedJSObject?.detail?.dialog === dialog) port?.postMessage({ type: "assistClosed" });
     }, true);
     portListeners.push((m) => {
-      if (m?.type !== "assist" || options) return;
-      options = m;
-      resume?.();
-      resume = undefined;
+      if (m?.type === "assist") release(m);
     });
   }
 

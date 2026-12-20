@@ -302,6 +302,16 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!vertical || appearance.noContent) return
+        val slot = shape.parent as? View ?: return
+        val item = slot.parent as View
+        val header = item.parent as View
+        val below = container.height - header.height
+        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height - below - item.height) / 2f)
+    }
+
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         val sp = mod.fontSizeSp ?: return
         val scaled = ctx.scaledSp(sp)
@@ -672,8 +682,10 @@ internal class GapRow(context: Context) : LinearLayout(context) {
      */
     var geckoBox: (() -> DoubleArray?)? = null
 
-    /** The shown cells' snapped (left, right) in content px, when [geckoBox] applies to them; else null. */
-    private fun snappedCells(): List<Pair<View, Pair<Int, Int>>>? {
+    private data class Cell(val view: View, val left: Int, val right: Int, val center: Double)
+
+    /** Snap the button edges once, retaining the unsnapped center for the glyph. */
+    private fun snappedCells(): List<Cell>? {
         val box = geckoBox?.invoke() ?: return null
         val cells = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
         if (cells.isEmpty()) return null
@@ -682,14 +694,13 @@ internal class GapRow(context: Context) : LinearLayout(context) {
         val origin = box[0]
         val exactWidth = measuredWidth - paddingLeft - paddingRight + box[1]
         val gap = box[2]
-        val share = ((exactWidth - gap * (cells.size - 1)) / cells.size).coerceAtLeast(0.0)
-        var x = origin
+        val room = (exactWidth - gap * (cells.size - 1)).coerceAtLeast(0.0)
         return cells.mapIndexed { i, c ->
-            if (i > 0) x += gap
-            val left = kotlin.math.floor(x + 0.5).toInt()
-            x += share
-            val right = kotlin.math.floor(x + 0.5).toInt()
-            c to (left to right)
+            // Adding repeated thirds loses the half-pixel tie on the last edge at 324 CSS px.
+            val start = origin + i * gap
+            val left = start + room * i / cells.size
+            val right = start + room * (i + 1) / cells.size
+            Cell(c, floor(left + 0.5).toInt(), floor(right + 0.5).toInt(), (left + right) / 2)
         }
     }
 
@@ -708,8 +719,8 @@ internal class GapRow(context: Context) : LinearLayout(context) {
         }
         shrinkToFit(widthMeasureSpec)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        snappedCells()?.forEach { (c, edges) ->
-            val w = edges.second - edges.first
+        snappedCells()?.forEach { (c, left, right) ->
+            val w = right - left
             if (c.measuredWidth != w) {
                 c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(c.measuredHeight, MeasureSpec.EXACTLY))
             }
@@ -718,8 +729,9 @@ internal class GapRow(context: Context) : LinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        snappedCells()?.forEach { (c, edges) ->
-            c.layout(paddingLeft + edges.first, c.top, paddingLeft + edges.second, c.bottom)
+        snappedCells()?.forEach { (c, left, right, center) ->
+            c.layout(paddingLeft + left, c.top, paddingLeft + right, c.bottom)
+            c.snapMushroomButtonGlyph(center, left)
         }
     }
 
@@ -743,6 +755,16 @@ internal class GapRow(context: Context) : LinearLayout(context) {
             if (lp.width != want) c.layoutParams = lp.apply { width = want }
         }
     }
+}
+
+/** MdiIconView floors its inset inside the snapped button. Center its glyph on the original
+ * fractional box without moving the hit target. [center] and [snappedLeft] share an origin. */
+internal fun View.snapMushroomButtonGlyph(center: Double, snappedLeft: Int) {
+    val icon = (this as? FrameLayout)?.getChildAt(0) as? MdiIconView ?: return
+    if (icon.glyphPx <= 0f) return
+    val inset = floor((icon.width - icon.glyphPx) / 2f).toInt()
+    val x = (center - icon.glyphPx / 2).roundToInt() - snappedLeft - inset
+    icon.offsetLeftAndRight(x - icon.left)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

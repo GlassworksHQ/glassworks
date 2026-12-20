@@ -31,6 +31,7 @@
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
 import { within } from './localestrings.mjs';
+import { oracleStamp } from './args.mjs';
 
 /**
  * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
@@ -61,6 +62,39 @@ const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
  *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
  *   - any other case: [] (runs on [CANVAS]).
  */
+/** The access token More Info's camera gets: made up, and shaped like no real one (hard rule 2, secret scanners). */
+export const PARITY_CAMERA_TOKEN = 'parity-fixture-token';
+
+/**
+ * [fixture] with the access token HA's MJPEG stream needs for More Info's camera [moreInfo]: HA's
+ * computeMJPEGStreamUrl draws the stream only with one (frontend 20261125.1), and the fake camera endpoint takes any
+ * ([PARITY_CAMERA_TOKEN]). A copy, so the case keeps its own fixture; snapshots (no More Info camera), STREAM
+ * cameras, an unavailable camera (HA gives it none) and a camera with a token of its own are left alone. The device batches and the host capture both use it,
+ * so both draw the same camera (#2938: the host refs stayed black at "Connecting" without it).
+ */
+export function withMjpegToken(moreInfo, fixture) {
+  const state = moreInfo?.startsWith('camera.') && fixture?.states?.[moreInfo];
+  // An unavailable entity's state has no state_attributes in HA, so an unavailable camera has no access_token either.
+  if (!state || state.state === 'unavailable' || state.attributes?.supported_features & 2 || state.attributes?.access_token) return fixture;
+  return { ...fixture, states: { ...fixture.states, [moreInfo]: { ...state, attributes: { ...state.attributes, access_token: PARITY_CAMERA_TOKEN } } } };
+}
+
+/**
+ * A reference's recorded [states] (`{s, a, …}` per entity) without the access token [withMjpegToken] gave More Info's
+ * camera [moreInfo] when the case was served: a reference records the case's own states, as its [fixture] has them,
+ * not what the harness adds (a token in a committed reference is a private attribute, and a state out of step with
+ * its fixture: #2948 review). Only the harness's own token is taken out ([PARITY_CAMERA_TOKEN]): one a transition
+ * gives the camera is the case's. A copy when it takes one out; [states] as they are otherwise.
+ */
+export function withoutMjpegToken(states, moreInfo, fixture) {
+  if (withMjpegToken(moreInfo, fixture) === fixture) return states;
+  const shown = states?.[moreInfo];
+  if (shown?.a?.access_token !== PARITY_CAMERA_TOKEN) return states;
+  const a = { ...shown.a };
+  delete a.access_token;
+  return { ...states, [moreInfo]: { ...shown, a } };
+}
+
 export function caseViewports(c) {
   if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
     for (const v of c.device_viewports) {
@@ -256,7 +290,13 @@ export function batchKey(c) {
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
+    // A single page visits one warm-up view before entering this batch.
+    ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
+    // The fake serves one HA release at a time (#2882, lib/fakerelease.mjs): a case of another has screens of its own.
+    ...(c.ha ? { ha: c.ha } : {}),
+    // All the cards on a screen run the same frontend modules.
+    ...(fx.oracle_patch !== undefined ? { oraclePatch: fx.oracle_patch } : {}),
     // A stylesheet reaches every card on its page (a font it declares, a rule it sets): only cases with the same ones
     // share a screen.
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
@@ -297,6 +337,30 @@ export function mergeFixture(into, fx) {
     } else into[k] = fx[k];
   }
   return true;
+}
+
+/**
+ * Keep the finalized screen's profile, defaults and ordering on a retry. A shared entity may
+ * have been inserted first by a case in the other half, and glob filters follow state order.
+ */
+export function splitFixture(parent, cases) {
+  const fixture = { ...parent };
+  for (const [key, value] of Object.entries(parent)) {
+    if (!BY_ID.includes(key) && !Array.isArray(value)) continue;
+    const owners = cases.filter((c) => Object.hasOwn(c.fixture || {}, key));
+    if (!owners.length) {
+      delete fixture[key];
+    } else if (BY_ID.includes(key)) {
+      const ids = new Set(owners.flatMap((c) => Object.keys(c.fixture[key] || {})));
+      fixture[key] = Object.fromEntries(Object.entries(value).filter(([id]) => ids.has(id)));
+    } else if (key in LISTS) {
+      const id = (row) => row[LISTS[key]] ?? JSON.stringify(row);
+      const ids = new Set(owners.flatMap((c) => (c.fixture[key] || []).map(id)));
+      fixture[key] = value.filter((row) => ids.has(id(row)));
+    }
+    // Other lists (including logbook) are identical across all owners by mergeFixture.
+  }
+  return fixture;
 }
 
 /**
@@ -440,7 +504,10 @@ export function planBatches(cases, {
       }
       continue;
     }
-    if (c.view_config || c.more_info || c.dialog) {
+    // A fixed grid slot can be shorter than the chart and its header. Keep its two widths side by side
+    // on their own screen so the chart cannot paint through a transparent island in the next row (#2704).
+    const spillsDown = inIslands(c) && c.card?.type === 'custom:apexcharts-card' && c.card.grid_options?.rows > 0;
+    if (c.view_config || c.more_info || c.dialog || spillsDown || needsClearSides(c).length) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
@@ -484,6 +551,9 @@ export function planBatches(cases, {
   return out.map((b, i) => {
     const first = b.cases[0];
     const fx = b.fixture;
+    // HA's computeMJPEGStreamUrl needs an access_token (withMjpegToken; the host capture uses it too).
+    const tokened = withMjpegToken(first.more_info, fx);
+    if (tokened !== fx) fx.states = tokened.states;
     if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
@@ -503,14 +573,15 @@ export function planBatches(cases, {
 /**
  * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
  * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
- * whose dialog the run opens once the cards have drawn), with the light group's color mode or the vacuum's area picks
- * (`more_info_clean_areas`, #1907).
+ * whose dialog the run opens once the cards have drawn), with the light group's color mode, the vacuum's area picks
+ * (`more_info_clean_areas`, #1907) or the camera's Talk state (`more_info_camera_talk`, #2880).
  */
 export function screenExtras(c) {
   if (c.more_info && c.more_info_handoff === true) {
     const subview = c.more_info_tab ? 'more_info_tab'
       : Array.isArray(c.more_info_clean_areas) ? 'more_info_clean_areas'
-      : c.more_info_light_color ? 'more_info_light_color' : null;
+      : c.more_info_light_color ? 'more_info_light_color'
+      : c.more_info_camera_talk ? 'more_info_camera_talk' : null;
     if (subview) throw new Error(`more_info_handoff cannot be combined with ${subview} on ${c.more_info}`);
   }
   return {
@@ -521,6 +592,9 @@ export function screenExtras(c) {
     ...(c.dialog ? { dialog: c.dialog } : {}),
     ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
+    ...(c.more_info && c.more_info_camera_talk ? { more_info_camera_talk: c.more_info_camera_talk } : {}),
+    // A two-way camera (its fixture's `camera_capabilities`, #2880): Vitro gets a player that can talk, step or not.
+    ...(c.more_info && Object.values(c.fixture?.camera_capabilities || {}).some((cap) => cap?.two_way_audio === true) ? { camera_can_talk: true } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
     ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),
@@ -529,6 +603,14 @@ export function screenExtras(c) {
     ...(c.toast ? { toast: c.toast } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
+}
+
+/** A frontend fix belongs to the reference only. Vitro's own islands and hand-offs run stock HA. */
+export function fixtureForEngine(batch, engine) {
+  if (engine === 'web' || batch.fixture?.oracle_patch === undefined) return batch.fixture;
+  const stock = { ...batch.fixture };
+  delete stock.oracle_patch;
+  return stock;
 }
 
 /**
@@ -540,6 +622,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
   return {
     id: batch.id,
     cases: batch.cases,
+    ...oracleStamp(batch.fixture?.oracle_patch, batch.oraclePatchSha256),
     sections: batchSections(cases),
     view: batch.view,
     canvas: batch.canvas || CANVAS,
@@ -574,8 +657,22 @@ function mergeIn(into, fx) {
   return into;
 }
 
-/** The columns one row of [WIDTHS] takes: the view's `max_columns`. */
+/** The default number of columns in a screen's Sections view (`max_columns`). */
 export const ROW_COLUMNS = GRID.columns;
+
+/**
+ * A column layout centers its minimum column width (300 px by default) even in a narrower slot.
+ * Once the overhang exceeds the section gap, either neighbour can end up under it (#2707).
+ * Island pages clip at their left edge. Grid layouts have their own right-spill rule below.
+ */
+function needsClearSides(c) {
+  const card = c.card;
+  if (inIslands(c) || card?.type !== 'custom:layout-card') return [];
+  if (['grid', 'grid-layout', 'custom:grid-layout'].includes(card.layout_type)) return [];
+  const width = Number(card.layout?.width);
+  const column = width > 0 ? width : 300;
+  return widthsOf(c).filter((w) => w.css + 2 * GRID.gap < column);
+}
 
 /**
  * Whether [c]'s section at [width] paints past its right edge, onto the section after it in its row:
@@ -607,11 +704,11 @@ export function spillsRight(c, width) {
  * section after the one before it when it fits there, else at the next row's start, never back in an earlier row's
  * gap (HA's sections view, Vitro's HaGridLayout).
  */
-export function flowRows(order) {
+export function flowRows(order, columns = GRID.columns) {
   const rows = [];
   let row = null;
   for (const s of order) {
-    if (row && row.used + s.span <= GRID.columns) { row.items.push(s); row.used += s.span; } else { row = { used: s.span, items: [s] }; rows.push(row); }
+    if (row && row.used + s.span <= columns) { row.items.push(s); row.used += s.span; } else { row = { used: s.span, items: [s] }; rows.push(row); }
   }
   return rows;
 }
@@ -654,7 +751,7 @@ function fillColumns(pool, room) {
 }
 
 /**
- * The sections of [cases] ([widthsOf] each), in the order that lays them out in rows of six columns. HA and Vitro place
+ * The sections of [cases] ([widthsOf] each), in the order that lays them out in the view. HA and Vitro place
  * a section after the one before it when it fits there and on the next row when it doesn't ([flowRows]).
  *   - A section that spills past its right edge ([spillsRight]) ends a row, so its spill runs into the canvas's margin
  *     or the row's empty columns, never onto another case: each gets a row of its own, filled from the other sections
@@ -666,6 +763,22 @@ function fillColumns(pool, room) {
  * [{case, width, span}]; DeviceParityReportTest pairs each side's slots by their index here, wherever a section lands.
  */
 export function sectionOrder(cases) {
+  return sectionPlan(cases).order;
+}
+
+function sectionPlan(cases) {
+  const overhang = cases.length === 1 ? needsClearSides(cases[0]) : [];
+  if (overhang.length) {
+    // With six columns, 3 | 4+2 | 1 keeps the narrowest section alone. If the second
+    // also spills, use four columns: each adjacent pair in 3 | 2 | 4 | 1 exceeds four.
+    const [one, two, three, four] = WIDTHS;
+    const isolateAll = overhang.length > 1;
+    const widths = isolateAll ? [three, two, four, one] : [three, four, two, one];
+    return {
+      columns: isolateAll ? four.span : ROW_COLUMNS,
+      order: widths.map((w) => ({ case: cases[0].id, width: w.css, span: w.span })),
+    };
+  }
   const items = cases.flatMap((c) => widthsOf(c).map((w) => ({ case: c.id, width: w.css, span: w.span, spills: spillsRight(c, w.css) })));
   const pool = items.filter((s) => !s.spills).sort((a, b) => b.span - a.span);
   const spillRows = items.filter((s) => s.spills).map((s) => {
@@ -680,7 +793,7 @@ export function sectionOrder(cases) {
   // the corpus: test/batches.test.mjs) goes last, where nothing follows it.
   const blocked = (o) => flowRows(o).flatMap((r) => r.items.slice(0, -1)).filter((s) => s.spills);
   for (const s of blocked(order)) order = [...order.filter((x) => x !== s), s];
-  return order.map(({ spills, ...s }) => s);
+  return { columns: ROW_COLUMNS, order: order.map(({ spills, ...s }) => s) };
 }
 
 /**
@@ -704,13 +817,14 @@ export function batchView(id, cases) {
   if (cases.length === 1 && cases[0].panel) return { title: id, path: id, cards: [] };
   if (cases.length === 1 && cases[0].view_config) return { ...cases[0].view_config, title: id, path: id };
   const c0 = cases[0];
+  const { columns, order } = sectionPlan(cases);
   return {
     title: id,
     path: id,
     type: 'sections',
-    max_columns: ROW_COLUMNS,
+    max_columns: columns,
     theme: gridTheme(c0.theme).name,
-    sections: sectionOrder(cases).map((s) => ({ type: 'grid', column_span: s.span, cards: [sizedCard(cases.find((c) => c.id === s.case).card, s.span)] })),
+    sections: order.map((s) => ({ type: 'grid', column_span: s.span, cards: [sizedCard(cases.find((c) => c.id === s.case).card, s.span)] })),
   };
 }
 

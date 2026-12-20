@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.cards.AreaCardView
@@ -18,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
@@ -259,6 +261,35 @@ class ConfigOptionParityTest {
     }
 
     // --- picture-glance (#1055) ---
+
+    @Test
+    fun aBlankCameraKeepsTheStaticGlanceImageInColor() {
+        // hui-image.ts:259: with no entity there is no off-state filter (#2611).
+        val glance = PictureCardView(ctx(), card("""{"type":"picture-glance","image":"/static/x.png",
+            "camera_image":null,"entities":["light.kitchen"]}"""))
+        assertNull(all(glance).filterIsInstance<ImageView>().first().colorFilter)
+        assertEquals(0, store.listenerCount("null"))
+    }
+
+    @Test
+    fun aBlankCameraStillUsesThePictureEntityCamera() {
+        val picture = PictureCardView(ctx(), card("""{"type":"picture-entity","entity":"camera.porch","camera_image":null}"""))
+        assertTrue(picture.feedForTests != null)
+    }
+
+    @Test
+    fun pictureElementsDoesNotObserveABlankCameraOrIconEntity() {
+        PictureElementsCardView(ctx(), card("""{"type":"picture-elements","camera_image":null,
+            "entity":"light.kitchen","state_image":{"on":"/static/x.png"},
+            "elements":[{"type":"icon","icon":"mdi:home","entity":null}]}"""))
+        assertEquals(0, store.listenerCount("null"))
+    }
+
+    @Test
+    fun pictureElementsUsesTheCameraWhenTheImageKeyIsBlank() {
+        PictureElementsCardView(ctx(), card("""{"type":"picture-elements","image":null,"camera_image":"camera.porch","elements":[]}"""))
+        assertEquals(1, store.listenerCount("camera.porch"))
+    }
 
     @Test
     fun pictureGlanceShowsItsTitleAloneNeverItsEntitysName() {

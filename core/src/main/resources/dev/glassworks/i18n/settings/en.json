@@ -142,6 +142,8 @@
   "settings.screen.proximity": "Uses the proximity sensor",
   "settings.screen.range": "Presence range",
   "settings.screen.rotation": "Rotation",
+  "settings.screen.returnToDashboard": "Return to dashboard when idle",
+  "settings.screen.returnToDashboardHint": "Open the starting view only if an idle timeout is set",
   "settings.screen.seconds": "After {sec} s",
   "settings.screen.sensor": "Uses the presence sensor",
   "settings.screen.sensorDefault": "Sensor's current setting",

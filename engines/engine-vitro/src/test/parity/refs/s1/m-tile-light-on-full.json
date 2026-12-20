@@ -2,8 +2,9 @@
  "case": "m-tile-light-on-full",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "64b67c1c5d95f7750921be039b1a54645d583afd30e55916d11706d17ffaeb17",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "0690eb7c0c2ed7bb7fa193312cd67122110c5ca4589da9b119f6fdb4a6871ea1",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

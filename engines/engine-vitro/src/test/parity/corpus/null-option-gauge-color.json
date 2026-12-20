@@ -1,0 +1,10 @@
+{
+ "title": "Gauge uses its default arc color when color is blank",
+ "frames": ["s1"],
+ "card": {"type": "gauge", "entity": "sensor.tank", "color": null},
+ "fixture": {
+  "states": {
+   "sensor.tank": {"state": "65", "attributes": {"friendly_name": "Tank", "unit_of_measurement": "%"}}
+  }
+ }
+}

@@ -369,8 +369,9 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   weekday and day-period names and week data it formats numbers, dates, times and durations with. They are **Unicode CLDR** data, captured by
   `tools/vitro-parity/locale-data.mjs` from the `Intl` of Chromium 141.0.7390.37, as `languages.json` records (ICU 74
   data with CLDR 44.1, read from that build's `icudtl.dat`), and, for the 16 languages whose tables say
-  `"source":"node"`, from Node.js's ICU, whose version `languages.json` records from the next regeneration on (their
-  narrow unit amounts and list from the Node.js ICU it records as `durationNode`, `locale-data.mjs --duration-only`).
+  `"source":"node"`, from Node.js's ICU, whose version `languages.json` records (ICU 78.3 with CLDR 48.0 since the
+  2026-12-18 capture; a `locale-data.mjs --duration-only` run records the Node.js ICU of their narrow unit amounts
+  and list as `durationNode`).
   - Licence: Unicode-3.0 (`LICENSES/Unicode-3.0.txt`)
   - Copyright: © 1991-2025 Unicode, Inc.
   - Upstream: https://cldr.unicode.org
@@ -573,6 +574,14 @@ and shipped in its signed frame bundle (`bin/glassworks_serial_bridge`).
 - **musl libc** (static), Alpine 3.20: MIT. Copyright © 2005-2020 Rich Felker, et al.
   https://musl.libc.org
 
+### NSPanel Pro 120 radio hosts and application images
+
+The [radio build](frames/sonoff-nspanel-pro-120/tools/radio/build.sh) produces the following for the signed frame bundle and Kiln’s boot image.
+
+- `radio-tool` is this project's MIT code. Like `otbr-agent` and `ot-ctl`, it uses static musl (MIT, Rich Felker and contributors). The arm64 hosts use LLVM 20.1.8 compiler-rt, and the C++ hosts use libc++, libc++abi and libunwind (LLVM contributors, [Apache-2.0](LICENSES/Apache-2.0.txt) with the [LLVM exception](LICENSES/LLVM-exception.txt)).
+- The [OpenThread build](frames/sonoff-nspanel-pro-120/tools/radio/build-otbr.sh) uses the same ot-br-posix, OpenThread, Mbed TLS, cJSON and cpp-httplib revisions and notices as the S1 table above ([BSD-3-Clause](LICENSES/BSD-3-Clause.txt), Apache-2.0 and [MIT](LICENSES/MIT.txt)). No CPC components are linked.
+- `rcp.gbl` and `router.gbl` are application builds for Silicon Labs EFR32MG21. [Nabu Casa silabs-firmware-builder](https://github.com/NabuCasa/silabs-firmware-builder/tree/dc4bdba54a8ed1bdcb255e0e19dd7577a12317c7) is Apache-2.0. The projects use Silicon Labs Simplicity SDK 2026.6.1, including OpenThread (BSD-3-Clause), Silicon Labs platform code ([Zlib](LICENSES/Zlib.txt)), RAIL and EmberZNet ([Silicon Labs MSLA notice](LICENSES/LicenseRef-Silabs-MSLA.txt)). See the [firmware notices](LICENSES/NSPanel-radio.txt). No SONOFF application or bootloader is included.
+
 ### Magisk v31.1
 
 - Licence: GPL-3.0-only. Copyright John Wu (topjohnwu) and contributors.
@@ -755,6 +764,9 @@ renders above:
   **@fontsource/jetbrains-mono** 5.3.0 (OFL-1.1) with **opentype.js** 2.0.0 (MIT, "Copyright (c) 2020
   Frederik De Bleser", https://github.com/opentypejs/opentype.js). opentype.js only runs at build
   time and isn't shipped.
+- **sharp** 0.35.5 (Apache-2.0, Copyright Lovell Fuller and contributors, https://sharp.pixelplumbing.com/)
+  converts blog covers to PNG at build time. The site serves only the resulting images.
+  [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
 - **Pagefind** 1.6.0 (MIT, "Copyright (c) Pagefind", https://github.com/Pagefind/pagefind): the docs'
   search. It builds the index after `next build`, and its browser script, WebAssembly and index are
   served under `/_next/static/pagefind/`.
@@ -847,16 +859,18 @@ Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked
   they draw made-up fixtures: the album art and person picture they show
   (`engines/engine-vitro/src/test/parity/fixtures/images/`) are drawn by `tools/vitro-parity/fixture_images.py`
   (this project's, MIT).
-- **Home Assistant core's English entity texts and icons** (`tools/vitro-parity/hacore-2026.12.0b2.json`, and for the cases that keep HA 2026.11's references `hacore-2026.11.0.json` from the 2026.11.0 wheel (SHA-256 `7ca5fbde…391b00f7`), test
-  data in the repo): the `entity_component`, `entity` and `title` parts of each integration's
-  `translations/en.json` and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut from the
-  `homeassistant` 2026.12.0b2 wheel on PyPI (SHA-256 `bfad648f…f431890ae6`) by `tools/vitro-parity/hacore.py`.
+- **Home Assistant core's entity texts and icons** (`tools/vitro-parity/hacore-2026.12.2.json`, and for the cases
+  that keep HA 2026.11's references `hacore-2026.11.3.json`, test data in the repo): the `entity_component`, `entity`
+  and `title` parts of each integration's `translations/en.json`, and of its German, French, Hebrew and Russian
+  translations, and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut by
+  `tools/vitro-parity/hacore.py` from the `homeassistant` 2026.12.2 wheel on PyPI (SHA-256 `ba1da4da…870ef6e6`) and
+  the 2026.11.3 wheel (SHA-256 `1812e29d…fd97348d`).
   Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
-  https://github.com/home-assistant/core (tag `2026.12.0b2`). **Distributed in the source tree** under Apache-2.0
-  with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the frontend's
-  `frontend/get_translations` and `frontend/get_icons` with it.
-- **Home Assistant frontend's English, German and French UI strings**
-  (`engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale/strings-{en,de,fr}.json`, test data
+  https://github.com/home-assistant/core (tags `2026.12.2` and `2026.11.3`). **Distributed in the source tree** under
+  Apache-2.0 with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the
+  frontend's `frontend/get_translations` and `frontend/get_icons` with it.
+- **Home Assistant frontend's English, German, French and Russian UI strings**
+  (`engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale/strings-{en,de,fr,ru}.json`, test data
   in the repo): the values, unmodified, of the frontend keys Vitro's code names, copied from the pinned frontend
   20261125.1's `static/translations` by `tools/vitro-parity/locale-data.mjs`. Apache-2.0
   ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,

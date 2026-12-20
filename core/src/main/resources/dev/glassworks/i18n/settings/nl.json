@@ -142,6 +142,8 @@
   "settings.screen.proximity": "Gebruikt de nabijheidssensor",
   "settings.screen.range": "Aanwezigheidsbereik",
   "settings.screen.rotation": "Rotatie",
+  "settings.screen.returnToDashboard": "Bij inactiviteit terug naar het dashboard",
+  "settings.screen.returnToDashboardHint": "Open de startweergave alleen als er een inactiviteitstime-out is ingesteld",
   "settings.screen.seconds": "Na {sec} s",
   "settings.screen.sensor": "Gebruikt de aanwezigheidssensor",
   "settings.screen.sensorDefault": "Huidige sensorinstelling",

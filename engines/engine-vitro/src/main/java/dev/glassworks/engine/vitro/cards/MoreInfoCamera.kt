@@ -19,10 +19,13 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
 
 internal interface CameraViewport {
+    fun picture(width: Int, height: Int, video: Boolean)
     fun resize()
 }
 
@@ -63,6 +66,10 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx
+        // 20261125.5 (HA #56199): in the bottom sheet the player fills the sheet's height, the picture fitted in its
+        // middle (`ha-camera-player[fill]`), with the Talk row under it. Before 2026.12 (HaChange.CAMERA_MORE_INFO_FILL)
+        // the picture's ratio sizes the player there too.
+        val fill = host.bottomSheet && HaRelease.has(HaChange.CAMERA_MORE_INFO_FILL, ctx.haConfig())
         val image = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         // The stream sits over its poster. The feed starts once the sheet is in a window
         // that shows, pauses while the window is hidden (the screen off, the app in the background) and goes on when it
@@ -107,6 +114,10 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         val badge = CameraStreamBadge(ctx) { knowledge.capabilities(entityId) }
         streamHost.setOnGuardedClick { badge.toggle() }
         VitroAccess.notAControl(streamHost)
+        var row: CameraTalkRow? = null
+        var micState = CameraMicrophone.State.OFF
+        var fullscreen = false
+        lateinit var overlay: CameraPlayerOverlay
         val ratios = ctx.context.getSharedPreferences("vitro-camera-ratios", Context.MODE_PRIVATE)
         // Android also accepts hosts such as home_assistant. Never keep URL credentials in a preference key.
         val origin = OAuth.origin(ctx.haBase) ?: OAuth.authority(ctx.haBase)?.takeUnless { '@' in it }
@@ -119,12 +130,16 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     runCatching { JSONObject(it).optDouble(entityId).toFloat() }.getOrNull()
                 }?.takeIf { it.isFinite() && it > 0f }
             private var aspect = previous ?: 16f / 9f
-            private var hasVideo = previous != null
+            private var hasVideo = false
+            private var supportsTalk = false
             private var microphone = false
             private var limit = host.cameraBounds(aspect, microphone)
 
-            fun picture(width: Int, height: Int, video: Boolean) {
+            override fun picture(width: Int, height: Int, video: Boolean) {
                 if (width <= 0 || height <= 0 || (!video && hasVideo)) return
+                overlay.picture(width, height)
+                // HA sizes the dialog from a stored ratio, but pans within the actual poster until video arrives.
+                if (!video && previous != null) return
                 hasVideo = video
                 val ratio = width.toFloat() / height
                 if (video && ratioKey != null && ratios.getFloat(ratioKey, 0f) != ratio) {
@@ -136,9 +151,19 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
 
             fun showMicrophone() {
-                if (microphone) return
-                microphone = true
-                resize()
+                supportsTalk = true
+                updateRow()
+            }
+
+            fun updateRow() {
+                // Keep Stop and the recording indicator reachable even in player-only fullscreen.
+                val live = micState == CameraMicrophone.State.CONNECTING || micState == CameraMicrophone.State.ON
+                val show = supportsTalk && (!fullscreen || live)
+                if (show != microphone) {
+                    microphone = show
+                    row?.visibility = if (show) VISIBLE else GONE
+                    resize()
+                }
             }
 
             override fun resize() {
@@ -147,10 +172,21 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
 
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val height = minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
+                val height = when {
+                    fullscreen -> limit
+                    fill && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec)
+                    else -> minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
+                }
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                // The browser snaps each of the dialog's edges but draws the picture at its own width rounded, so a
+                // fractional dialog (1333.33 px in 1334) shows the player's black in its last column (#2880).
+                val picture = host.dialogWidthPx.takeIf { it > 0f }?.let { minOf(measuredWidth, Math.round(it)) } ?: measuredWidth
+                if (picture < measuredWidth) for (v in arrayOf(image, streamHost)) {
+                    v.measure(MeasureSpec.makeMeasureSpec(picture, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY))
+                }
             }
         }.apply {
+            keepScreenOn = true
             setBackgroundColor(Color.BLACK)
             addView(image, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(streamHost, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -158,7 +194,15 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 topMargin = ctx.px(8f); marginStart = ctx.px(8f)
             })
         }
-        host.body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        overlay = CameraPlayerOverlay(ctx, badge, image, streamHost) { full ->
+            fullscreen = full
+            host.cameraFullscreen(if (full) ({ overlay.setFullscreen(false) }) else null)
+            frame.updateRow()
+            frame.resize()
+        }
+        frame.addView(overlay, 2, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (fill) host.fillHeight()
+        host.body.addView(frame, if (fill) LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         var picture: String? = ctx.store[entityId]?.entityPicture
         // It comes first for a video slot: with every slot held by the cards behind, it takes one of theirs.
@@ -173,17 +217,21 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
         var rtc = false
         var unavailable = initial?.state == "unavailable"
-        var micState = CameraMicrophone.State.OFF
         var micLevel = 0f
-        var row: CameraTalkRow? = null
         fun refresh() { row?.update(micState, micLevel, rtc, unavailable) }
-        val talk = page?.open(ctx.haBase) { state, level ->
+        // What a talking player reports: whether its stream is a WebRTC peer's, which has the microphone
+        // (LiveCameraFeed.onMicrophone), and the microphone's state and level (CameraTalk). The parity harness reports
+        // both with no microphone (CameraTalkRow.probeMicrophone, #2880).
+        fun peer(webRtc: Boolean) { rtc = webRtc }
+        fun render(state: CameraMicrophone.State, level: Float) {
             micState = state
+            frame.updateRow()
             micLevel = level
             refresh()
         }
+        val talk = page?.open(ctx.haBase, ::render)
         if (talk != null) {
-            row = CameraTalkRow(ctx, talk::toggle).apply {
+            row = CameraTalkRow(ctx, { state, level -> peer(true); render(state, level) }, talk::toggle).apply {
                 visibility = View.GONE
                 onError = { ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(it)) }
             }
@@ -194,7 +242,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 }
             }
             feed.onMicrophone = { mic ->
-                rtc = mic != null
+                peer(mic != null)
                 talk.attach(mic)
                 refresh()
             }
@@ -223,7 +271,6 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     host.inFrontend(entityId, "info", "More Info: $reason")
                 } else {
                     frame.showMicrophone()
-                    row?.visibility = View.VISIBLE
                 }
             }
         }
@@ -256,6 +303,8 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
 
             override fun release() {
                 open = false
+                frame.keepScreenOn = false
+                overlay.release(dismissing = host.isDismissed)
                 badge.release()
                 stopListening()
                 if (talk != null) page.dismiss(talk)

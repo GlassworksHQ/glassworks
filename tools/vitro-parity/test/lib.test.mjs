@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { parseArgs, pick } from '../lib/args.mjs';
 import { assetDestination } from '../lib/assets.mjs';
-import { denyPattern, referencedEntities, scrubStates, scrubText } from '../lib/scrub.mjs';
-import { ANDROID_SANS_ALIASES, islandFontFaces } from '../lib/panel-fonts.mjs';
+import { denyPattern, referencedEntities, scrubStates, scrubText, scrubTextAt } from '../lib/scrub.mjs';
+import { installCaptureFonts, islandFontFaces } from '../lib/panel-fonts.mjs';
 
 test('parseArgs takes known options with values', () => {
   assert.deepEqual(parseArgs(['capture', '--frames', 's1,tablet', '--root', '/tmp/x']), { cmd: 'capture', frames: 's1,tablet', root: '/tmp/x' });
@@ -62,6 +63,28 @@ test('even demo media choices are scrubbed outside the fake home', () => {
 test('scrub drops API keys at every depth', () => {
   const states = { 'sensor.x': { s: '1', a: { api_key: 'k1', nested: { api_key: 'k2', list: [{ api_key: 'k3', keep: 1 }] } } } };
   assert.deepEqual(scrubStates(states, null)['sensor.x'].a, { nested: { list: [{ keep: 1 }] } });
+});
+
+test('a wrapped text scrubbed keeps its line starts where its words went (#2589)', () => {
+  // HA's "192.168.100.100 X" breaks before "X" (16); scrubbed to "192.0.2.1 X", "X" is at 10.
+  assert.deepEqual(scrubTextAt('192.168.100.100 X', [16], null), { text: '192.0.2.1 X', offsets: [10] });
+  // Before, between and after replacements; one inside an address goes to where its replacement starts.
+  assert.deepEqual(scrubTextAt('a 10.1.2.3 b fe80::1c2b:3cff:fe4d:5e6f c', [0, 2, 11, 13, 39, 41], null),
+    { text: 'a 192.0.2.1 b 2001:db8::1 c', offsets: [0, 2, 12, 14, 26, 28] });
+  assert.deepEqual(scrubTextAt('ip 10.1.2.3', [5], null).offsets, [3]);
+  // A version-like "address" the scrub keeps (999.999.999.999), or a token that is its own replacement, moves nothing.
+  assert.deepEqual(scrubTextAt('999.999.999.999 X', [4, 16], null), { text: '999.999.999.999 X', offsets: [4, 16] });
+  assert.deepEqual(scrubTextAt('a <token> b', [4, 10], { token: '<token>', origin: 'http://ha.example' }), { text: 'a <token> b', offsets: [4, 10] });
+  // The HA origin and token too, and a text with nothing to scrub as it was.
+  const creds = { token: 'tok123', origin: 'http://ha.example:8123' };
+  assert.deepEqual(scrubTextAt('at http://ha.example:8123/x tok123 end', [28, 35], creds), { text: 'at /x <token> end', offsets: [6, 14] });
+  assert.deepEqual(scrubTextAt('alpha beta', [6], creds), { text: 'alpha beta', offsets: [6] });
+  // Every occurrence, each moving what comes after it.
+  assert.deepEqual(scrubTextAt('tok123 x tok123', [7, 9], creds), { text: '<token> x <token>', offsets: [8, 10] });
+  // scrubText is what scrubTextAt writes.
+  for (const s of ['host 10.1.2.3 and 192.0.2.7', 'eyJabcdefghijk.abcdefghijkl.abcdefghijkl x?token=a&b', 'aa:bb:cc:dd:ee:ff']) {
+    assert.equal(scrubTextAt(s, [], null).text, scrubText(s, null));
+  }
 });
 
 test('scrub replaces IPv6 literals, but not times, CSS or the documentation prefix', () => {
@@ -121,6 +144,96 @@ test('run.sh rejects an empty or missing operand instead of selecting everything
     assert.equal(r.status, 2, JSON.stringify(args));
     assert.match(r.stderr, /needs a value/);
   }
+});
+
+test('a warm-up view loads the requested element before navigating to the unmodified case', async () => {
+  const { warmup, enterCase } = await import('../lib/harness.mjs');
+  const card = { type: 'shopping-list', entity: 'todo.chores' };
+  assert.equal(warmup('plain'), null);
+  const { view, navigation } = warmup('b001', card);
+  assert.deepEqual(view.cards[0].cards, [card]);
+  assert.equal(navigation.from, '/vitro-harness/' + view.path);
+  const visits = [];
+  const location = { pathname: navigation.from, search: '?gw_batch=b001' };
+  const page = {
+    location,
+    customElements: new Map(),
+    history: { pushState: (_, __, path) => { visits.push(path); location.pathname = path.split('?')[0]; } },
+    dispatchEvent: (ev) => visits.push(ev.type),
+  };
+  const bounds = { width: 300, height: 120 };
+  const style = { visibility: 'visible' };
+  const element = {
+    localName: 'hui-shopping-list-card', isConnected: true, children: [],
+    getBoundingClientRect: () => bounds,
+  };
+  const stack = { children: [element] };
+  const panel = { children: [{ children: [], shadowRoot: stack }] };
+  page.document = { children: [{ children: [], shadowRoot: { children: [panel] } }] };
+  page.getComputedStyle = () => style;
+  const pending = (reason) => {
+    assert.equal(enterCase({ ...navigation, checkOnly: true }, page), false, reason);
+    assert.equal(enterCase(navigation, page), false, reason);
+    assert.deepEqual(visits, [], reason);
+  };
+  pending('mounted before registration');
+  page.customElements.set('hui-shopping-list-card', class {});
+  stack.children = [];
+  pending('registered but unmounted');
+  stack.children = [{ ...element, localName: 'hui-error-card' }];
+  pending('a different card is visible');
+  stack.children = [element];
+  element.isConnected = false;
+  pending('detached');
+  element.isConnected = true;
+  bounds.height = 0;
+  pending('no height');
+  bounds.height = 120;
+  bounds.width = 0;
+  pending('no width');
+  bounds.width = 300;
+  style.visibility = 'hidden';
+  pending('hidden');
+  style.visibility = 'visible';
+  assert.equal(enterCase({ ...navigation, checkOnly: true }, page), true);
+  assert.deepEqual(visits, [], 'the host can reset its recorder before navigating');
+  assert.equal(enterCase(navigation, page), false);
+  assert.deepEqual(visits, ['/vitro-harness/b001?gw_batch=b001', 'location-changed']);
+  assert.equal(enterCase(navigation, page), true);
+  assert.equal(visits.length, 2, 'another probe must not navigate again');
+});
+
+test('a warm-up subscription cannot supply the measured view’s replay', async () => {
+  const { enterCase, navigateFromWarmup, warmup } = await import('../lib/harness.mjs');
+  const { wsRecorder } = await import('../lib/wsdata.mjs');
+  const { navigation } = warmup('b001', { type: 'shopping-list' });
+  const graphs = wsRecorder();
+  const socket = graphs.socket();
+  const page = {
+    async waitForFunction(fn, options) {
+      assert.equal(fn, enterCase);
+      const id = options.checkOnly ? 1 : 2;
+      socket.sent({ type: 'todo/item/subscribe', entity_id: 'todo.chores', id });
+    },
+  };
+  await navigateFromWarmup(page, navigation, graphs);
+  socket.received({ type: 'event', id: 1, event: 'late warm-up' });
+  socket.received({ type: 'event', id: 2, event: 'target' });
+  assert.deepEqual(graphs.calls.map((call) => call.events), [['target']]);
+});
+
+test('the device probe returns no slots or text while waiting on the warm-up view', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { warmup } = await import('../lib/harness.mjs');
+  const { probeSource } = await import('../lib/devicepage.mjs');
+  const { topLevelViewCards } = await import('../lib/slots.mjs');
+  const { navigation } = warmup('b001', { type: 'shopping-list' });
+  const window = { location: { pathname: navigation.from }, customElements: new Map() };
+  const probe = runInNewContext(probeSource(topLevelViewCards), { window });
+  const result = await probe({ navigation });
+  assert.equal(result.loaded, false);
+  assert.equal(result.slots.length, 0);
+  assert.equal(result.texts.length, 0);
 });
 
 test('a vitro-harness dashboard the tool did not make is never overwritten', async () => {
@@ -578,6 +691,36 @@ test('scrubStates keeps a made-up fixture\'s attributes whole', () => {
   assert.deepEqual(scrubStates(st, null)['media_player.a'].a, {});
 });
 
+test('a masonry iframe can load a fixture on a different origin at the fake HA port', async () => {
+  const { fixtureFrames } = await import('../lib/fixtures.mjs');
+  const src = 'http://localhost:0/local/vitro-harness-fixtures/frame.html';
+  const view = { cards: [
+    { type: 'iframe', url: src, aspect_ratio: null },
+    { type: 'iframe', url: 'http://localhost:0/history' },
+    { type: 'iframe', url: 'http://localhost:0/local/vitro-harness-fixtures/../private' },
+    { type: 'iframe', url: null },
+    { type: 'picture', url: src },
+  ] };
+  const bound = fixtureFrames(view, 8123);
+  assert.deepEqual(bound.cards[0], { ...view.cards[0], url: 'http://localhost:8123/local/vitro-harness-fixtures/frame.html' });
+  assert.deepEqual(bound.cards.slice(1), view.cards.slice(1));
+  assert.equal(view.cards[0].url, src);
+});
+
+test('only the exact localhost:0 fixture prefix changes a fake dashboard view', async () => {
+  const { fixtureFrames, FIXTURE_PREFIX } = await import('../lib/fixtures.mjs');
+  const path = FIXTURE_PREFIX + 'frame.html';
+  const untouched = [
+    'https://example.com', 'http://example.com:0', 'http://127.0.0.1:0',
+    'http://localhost:8123', 'http://localhost:01', 'https://localhost:0', '',
+  ].map((origin) => ({ type: 'iframe', url: origin + path }));
+  const view = { type: 'masonry', cards: untouched };
+  assert.equal(fixtureFrames(view, 8123), view);
+  const mixed = fixtureFrames({ cards: [...untouched, { type: 'iframe', url: 'http://localhost:0' + path }] }, 8123);
+  for (const [i, card] of untouched.entries()) assert.equal(mixed.cards[i], card);
+  assert.equal(mixed.cards.at(-1).url, 'http://localhost:8123' + path);
+});
+
 test('a fixture picture is served to the capture with its image type', async () => {
   const { fixtureFile } = await import('../lib/fixtures.mjs');
   const dir = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity', 'fixtures');
@@ -630,21 +773,79 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall({ request: { type: 'subscribe_events', event_type: 'state_changed' } }, false, { type: 'tile' }), true);
 });
 
-// An island page draws as a panel resolves its families: HA's Roboto under its own name and under each family Android
-// aliases to its sans, so ApexCharts' "Helvetica, Arial, sans-serif" measures Roboto, not the host's DejaVu Sans.
-test('islandFontFaces gives each Roboto weight as Roboto and as each Android sans alias', () => {
+function installedFonts(faces, captureEnv, island = false) {
+  const installed = [];
+  // Like Playwright's addInitScript, run without access to the module's bindings.
+  runInNewContext(`(${installCaptureFonts})({ faces, captureEnv, island })`, {
+    faces, captureEnv, island, atob,
+    document: { fonts: { add: (face) => installed.push({ ...face }) } },
+    FontFace: class {
+      constructor(family, bytes, descriptors) {
+        Object.assign(this, { family, path: Buffer.from(bytes).toString() }, descriptors);
+      }
+
+      load() { return Promise.resolve(this); }
+    },
+  });
+  return installed;
+}
+
+test('older HA captures have no aliases and older islands keep their four original aliases', () => {
+  const faces = [{ family: 'Roboto', weight: '400', data: 'YQ==' }];
+  for (const revision of [undefined, 1, 2]) {
+    const capture = installedFonts(faces, revision);
+    const island = installedFonts(faces, revision, true);
+    assert.deepEqual(capture.map((face) => face.family), ['Roboto']);
+    assert.deepEqual(island.map((face) => face.family).sort(), ['Arial', 'Helvetica', 'Roboto', 'Tahoma', 'Verdana']);
+    for (const face of [...capture, ...island]) assert.equal(face.lineGapOverride, undefined);
+  }
+});
+
+test('the serialized page installer registers each Roboto weight under all panel names', () => {
   const read = (path) => Buffer.from(path);
   const faces = islandFontFaces('/fonts', read);
-  assert.deepEqual(ANDROID_SANS_ALIASES, ['Arial', 'Helvetica', 'Tahoma', 'Verdana']);
-  assert.equal(faces.length, 4 * 5);
-  for (const family of ['Roboto', 'Arial', 'Helvetica', 'Tahoma', 'Verdana']) {
-    assert.deepEqual(faces.filter((f) => f.family === family).map((f) => [f.weight, Buffer.from(f.data, 'base64').toString()]), [
-      ['300', '/fonts/Roboto-Light.woff2'], ['400', '/fonts/Roboto-Regular.woff2'],
-      ['500', '/fonts/Roboto-Medium.woff2'], ['700', '/fonts/Roboto-Bold.woff2'],
+  assert.equal(faces.length, 4);
+  const installed = installedFonts(faces, 3);
+  assert.deepEqual(installedFonts(faces, 3, true), installed);
+  assert.deepEqual(installedFonts(faces, 4), installed);
+  assert.deepEqual(installedFonts(faces, 4, true), installed);
+  assert.equal(installed.length, 4 * 6);
+  for (const family of ['Roboto', 'Arial', 'Helvetica', 'Tahoma', 'Verdana', 'Helvetica Neue']) {
+    const weights = installed.filter((f) => f.family === family);
+    assert.deepEqual(weights.map((f) => [f.weight, f.path]), [
+      ['300', join('/fonts', 'Roboto-Light.woff2')], ['400', join('/fonts', 'Roboto-Regular.woff2')],
+      ['500', join('/fonts', 'Roboto-Medium.woff2')], ['700', join('/fonts', 'Roboto-Bold.woff2')],
     ]);
+    for (const face of weights) assert.equal(face.lineGapOverride, `${100 * 301 / 2048}%`, family);
   }
   // No folder (frontend_pin.py failed): no faces, and the island draws in the host's fonts.
   assert.deepEqual(islandFontFaces(null, read), []);
+});
+
+test('revision 5 adds Noto Sans Hebrew for the Hebrew code points under every Roboto name, and nothing else (#3086)', () => {
+  const faces = islandFontFaces('/fonts', (path) => Buffer.from(path));
+  const env4 = installedFonts(faces, 4);
+  assert.ok(env4.every((f) => f.unicodeRange === undefined), 'revision 4 has no Hebrew faces');
+  for (const island of [false, true]) {
+    const env5 = installedFonts(faces, 5, island);
+    // Revision 4's faces, as they were, then the Hebrew ones.
+    assert.deepEqual(env5.slice(0, env4.length), env4);
+    const hebrew = env5.slice(env4.length);
+    for (const f of hebrew) {
+      assert.equal(f.unicodeRange, 'U+0590-05FF, U+FB1D-FB4F');
+      assert.equal(f.lineGapOverride, undefined, 'Noto Sans Hebrew keeps its own box, as GeckoView uses it');
+      // Android's two faces: up to 500 the Regular (Gecko draws 500 Hebrew in it), above it the Bold.
+      assert.equal(f.path, Number(f.weight) <= 500 ? 'local("Noto Sans Hebrew"), local("NotoSansHebrew")'
+        : 'local("Noto Sans Hebrew Bold"), local("NotoSansHebrew-Bold")', `${f.family} ${f.weight}`);
+    }
+    // Only at the weights of the Roboto faces they join (Chromium matches weight first): the installed ones, and on
+    // HA's page also its own Thin and Black for Roboto.
+    const of = (family) => hebrew.filter((f) => f.family === family).map((f) => f.weight);
+    assert.deepEqual(of('Roboto'), island ? ['300', '400', '500', '700'] : ['100', '300', '400', '500', '700', '900']);
+    for (const family of ['Arial', 'Helvetica', 'Tahoma', 'Verdana', 'Helvetica Neue']) {
+      assert.deepEqual(of(family), ['300', '400', '500', '700'], family);
+    }
+  }
 });
 
 test('referencedEntities keeps the zones a person or device tracker is drawn against, and only then', () => {

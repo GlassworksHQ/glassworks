@@ -164,7 +164,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
      * that line, the icon where it sits in it. The header's thermometer and calendar rows are that tall, as the
      * strip's sunrise arrow is; the device run's w150 header was 2 px short with 14 px rows.
      */
-    private fun iconLine(name: String, weight: Int): View {
+    private fun iconLine(name: String, weight: Int): IconLine {
         val probe = segment(rem, weight)
         val fm = probe.paint.fontMetrics
         // The x-height from the glyph's outline, in float px: getTextBounds rounds the ink to whole px, a third of a px
@@ -172,19 +172,22 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val xHeight = android.graphics.Path().also { probe.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
             .let { path -> android.graphics.RectF().also { r -> @Suppress("DEPRECATION") path.computeBounds(r, true) } }.let { -it.top }
         val size = probe.textSize
-        val half = (size - (fm.descent - fm.ascent)) / 2f
-        val strutTop = fm.ascent - half
-        val strutBottom = fm.descent + half
-        val iconTop = -xHeight / 2f - size / 2f
-        val lineH = max(strutBottom, iconTop + size) - min(strutTop, iconTop)
-        return android.widget.FrameLayout(ctx.context).apply {
-            exacts.set(this, lineH)
+        val iconTop = -(xHeight + size) / 2f
+        fun heightAt(top: Float) = size + kotlin.math.abs(top - iconTop)
+        // Android's header rows still need room for the actual font. The forecast below them
+        // uses Gecko's running sum, which splits the leading around whole-pixel font metrics.
+        val strutTop = fm.ascent - (size - (fm.descent - fm.ascent)) / 2f
+        val lineH = heightAt(strutTop)
+        return IconLine(lineH).apply {
+            exacts.set(this, heightAt(-CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, size)))
             addView(MdiIconView(ctx.context).apply { setIcon(name, text) },
                 android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
             // Its height rounded; in the header the rows' edges are rounded at their exact running sum (HeaderGrid).
             layoutParams = LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
         }
     }
+
+    private inner class IconLine(val lineHeight: Float) : android.widget.FrameLayout(ctx.context)
 
     internal fun segment(size: Float, weight: Int = 400): TextView = cssText(ctx, size, text, weight).apply {
         maxLines = 1
@@ -539,7 +542,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             }
             // The rows' edges where Gecko rounds them: at their exact running sum (two ~22.6 px icon lines, 2 px gaps and
             // the clock's line, 42.48 px at w150), each edge once, not each box.
-            val line = exacts.of(thermometer)
+            val line = thermometer.lineHeight
             val clock = exacts.of(timeView)
             val g = 2f * ctx.dp
             fun r(v: Float) = v.roundToInt()

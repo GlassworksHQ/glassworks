@@ -81,6 +81,7 @@ src/lib/docs/          the docs: sources.ts (repo file → URL and nav group), r
 src/app/docs/          /docs, each doc page, the panes and libraries indexes; the docs' own sidebar
 src/components/search/ the ⌘K search over the Pagefind index that `npm run build` writes
 blog/<YYYY-MM-DD>-<slug>/index.md  a post (front matter: title, date, author, summary, draft); src/lib/blog/posts.ts reads them
+blog/<YYYY-MM-DD>-<slug>/cover.webp  optional hero (set cover_alt). Dev and build generate card.png beside it for social previews. Restart dev after changing a cover.
 src/components/clarity/  the Clarity seal, the frame page's panel, the catalog line
 scripts/brand/banner.mjs  the part banner every banner shares, the mark, each part's light
 scripts/brand/frame.mjs   a frame's README banner, banner-frame-<id>, drawn from its frame.json

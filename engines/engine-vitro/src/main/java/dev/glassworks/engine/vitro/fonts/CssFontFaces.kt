@@ -39,6 +39,8 @@ data class FontFace(
     val sources: List<FontSource>,
     /** `unicode-range` as inclusive code point ranges; empty means every character. */
     val unicodeRanges: List<IntRange> = emptyList(),
+    /** Omitted descriptors match as normal but let a variable file use the requested weight. */
+    val autoWeight: Boolean = false,
 ) {
     val variable: Boolean get() = weightMin < weightMax
 
@@ -48,7 +50,7 @@ data class FontFace(
     /** Every source Vitro can draw, in declaration order: tried one after another until one loads. */
     val supportedUrls: List<String> get() = sources.filter { it.supported }.map { it.url }
 
-    /** Whether the face covers Latin letters: of several faces split by `unicode-range` (Google Fonts), the one to use. */
+    /** Prefer a Latin face when choosing a single file from a family split by `unicode-range`. */
     val coversLatin: Boolean get() = unicodeRanges.isEmpty() || unicodeRanges.any { 'A'.code in it }
 }
 
@@ -169,6 +171,7 @@ object CssFontFaces {
             italic = style.startsWith("italic") || style.startsWith("oblique"),
             sources = sources,
             unicodeRanges = decls["unicode-range"]?.let(::parseUnicodeRanges).orEmpty(),
+            autoWeight = decls["font-weight"].let { it == null || it.trim().equals("auto", ignoreCase = true) },
         )
     }
 

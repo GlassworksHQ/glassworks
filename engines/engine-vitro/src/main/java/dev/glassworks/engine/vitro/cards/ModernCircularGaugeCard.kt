@@ -188,7 +188,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         val text = if (timestamp) McgCountdown.digital(value) else HaFormat.formatNumber(s.state, HaLocale.current, options)
         // `this.unit ?? processedState.unit ?? unit_of_measurement ?? ""` (components/modern-circular-gauge-state.ts l. 114).
         val unit = if (config.raw.has("unit") && !config.raw.isNull("unit")) config.raw.opt("unit").toString() else s.unit.orEmpty()
-        val color = segmentColor(segments, value) ?: HaStateColor.property(ctx, "light-blue-color") ?: LIGHT_BLUE
+        val color = segmentColor(segments, value) ?: HaStateColor.property(ctx, "light-blue-color") ?: ctx.theme.color("light-blue-color")
         // The icon in the middle without the state (`iconCenter`, l. 320), else under it (position 2, no secondary).
         val icon = if (showIcon) MdiIcons.resolveIconName(config.icon, s) else null
         dial.show(
@@ -253,7 +253,6 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         const val PADDING = 10f
         const val NAME_PX = 14f
         const val NAME_LINE = 20f
-        private const val LIGHT_BLUE = 0xFF03A9F4.toInt()
     }
 }
 

@@ -15,16 +15,20 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
 import android.widget.TextView
+import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamInfo
 import dev.glassworks.engine.vitro.cards.DialogSurface
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeDefaults
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +36,20 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+
+// Robolectric has no system bar process. Supply the last insets delivered to the attached API 34 host.
+internal fun Activity.hostBarVisibility(status: Boolean, navigation: Boolean) {
+    val decor = window.decorView
+    val insets = WindowInsets.Builder()
+        .setVisible(WindowInsets.Type.statusBars(), status)
+        .setVisible(WindowInsets.Type.navigationBars(), navigation)
+        .build()
+    org.robolectric.util.ReflectionHelpers.setField(decor.parent, "mLastWindowInsets", insets)
+    assertEquals(status, decor.rootWindowInsets.isVisible(WindowInsets.Type.statusBars()))
+    assertEquals(navigation, decor.rootWindowInsets.isVisible(WindowInsets.Type.navigationBars()))
+}
 
 /** HA 20261125.1 dialog-camera-stream-info, measured with WebRTC in use and HLS unsupported. */
 @RunWith(RobolectricTestRunner::class)
@@ -42,21 +59,24 @@ class CameraStreamInfoTest {
 
     private fun open(dark: Boolean = true): Dialog = details(dark).show()
 
-    private fun details(dark: Boolean): CameraStreamInfo {
+    private fun details(
+        dark: Boolean, status: CameraStatus = CameraStatus(WEB_RTC, false), version: String? = null, catalog: ThemeCatalog = ThemeCatalog(),
+    ): CameraStreamInfo {
         val ctx = VitroCardContext(
+            haConfig = { org.json.JSONObject().apply { version?.let { put("version", it) } } },
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
-            theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
+            theme = ThemeResolver.resolve(catalog, dark), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        return CameraStreamInfo(ctx, CameraStatus(WEB_RTC, false), listOf(WEB_RTC))
+        return CameraStreamInfo(ctx, status, listOfNotNull(status.type, status.upgrading))
     }
 
-    private fun layout(dialog: Dialog): ViewGroup {
+    private fun layout(dialog: Dialog, width: Int = 960, height: Int = 480): ViewGroup {
         val root = dialog.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
         fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
-        root.measure(exact(960), exact(480))
-        root.layout(0, 0, 960, 480)
+        root.measure(exact(width), exact(height))
+        root.layout(0, 0, width, height)
         return root
     }
 
@@ -64,6 +84,19 @@ class CameraStreamInfoTest {
         val views = ArrayList<View>()
         findViewsWithText(views, prefix, View.FIND_VIEWS_WITH_TEXT)
         return views.filterIsInstance<TextView>().single { it.text.startsWith(prefix) }
+    }
+
+    /** Before 2026.12 (HaChange.CAMERA_STREAM_STATE) the dialog has no alert for an unavailable or disconnected camera. */
+    @Test fun theUnavailableAndDisconnectedAlertsComeWith2026_12() {
+        fun alerts(v: View): Int = (if (v is dev.glassworks.engine.vitro.cards.HaAlert) 1 else 0) +
+            ((v as? ViewGroup)?.let { g -> (0 until g.childCount).sumOf { alerts(g.getChildAt(it)) } } ?: 0)
+        for (status in listOf(CameraStatus(connecting = false, unavailable = true), CameraStatus(connecting = false, disconnected = "home_assistant"))) {
+            for ((version, count) in listOf("2026.11.3" to 0, "2026.12.2" to 1)) {
+                val dialog = details(true, status, version).show()
+                assertEquals("$status on $version", count, alerts(layout(dialog)))
+                dialog.dismiss()
+            }
+        }
     }
 
     @Test fun protocolUsesTheListHeadlineAndSupportingTextStylesInBothThemes() {
@@ -95,13 +128,91 @@ class CameraStreamInfoTest {
         assertEquals(16, tag.left - row.getChildAt(1).right)
         assertEquals(22, panel.textView("WebRTC").height)
         val supporting = panel.textView("Real-time video")
-        assertEquals(Math.round(19.2f * supporting.lineCount), supporting.height)
+        // The first 22.4 px line leaves 0.4 px for the supporting block at mdpi.
+        assertEquals(Math.round(22.4f + 19.2f * supporting.lineCount), supporting.bottom)
+        assertEquals(22, supporting.top)
         val expansion = panel.textView("Not supported").parent as View
         assertEquals(50, (expansion.parent as View).height)
         assertEquals(480, panel.bottom)
         assertEquals(68 + panel.textView("Home Assistant starts").height + 8 + row.height + 24 + 50 + 24, panel.height)
         assertEquals(4, (panel.getChildAt(0) as ViewGroup).getChildAt(0).left)
         dialog.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compactProtocolKeepsTheFractionOfTheHeadlineAcrossTwoDescriptionLines() {
+        checkProtocol(1440, 720, lines = 2, top = 305)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun narrowProtocolKeepsTheThirdLineAndSheetPosition() {
+        checkProtocol(1080, 1920, lines = 3, top = 1448)
+    }
+
+    private fun checkProtocol(width: Int, height: Int, lines: Int, top: Int) {
+        for (dark in listOf(false, true)) {
+            val dialog = open(dark)
+            val panel = layout(dialog, width, height).getChildAt(0) as DialogSurface
+            val description = panel.textView("Real-time video")
+            assertEquals(lines, description.lineCount)
+            // ha-row-item stacks the 14 px headline and 12 px supporting text at line-height 1.6.
+            val column = description.parent as View
+            assertEquals(Math.round((14 + 12 * lines) * 1.6f * 1.5f), column.height)
+            assertEquals(column.height, description.bottom)
+            assertEquals(top, panel.top)
+            // GeckoView at 1.5x, inclusive x=1340..1403 compact and 980..1043 narrow.
+            val tag = panel.textView("In use")
+            assertEquals(64, tag.width)
+            assertEquals(1, tag.lineCount)
+            // The 40.45 px label needs 41 px inside the snapped box. Only the end gives up a pixel.
+            assertEquals(12, tag.paddingStart)
+            assertEquals(11, tag.paddingEnd)
+            assertEquals(30, tag.height)
+            val box = android.graphics.Rect(0, 0, tag.width, tag.height)
+            panel.offsetDescendantRectToMyCoords(tag, box)
+            assertEquals(width - 36, box.right)
+            dialog.dismiss()
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun connectingTagRoundsUpAndKeepsBothInsets() {
+        val status = CameraStatus(HLS, connecting = false, upgrading = WEB_RTC)
+        val dialog = details(dark = true, status = status).show()
+        val tag = layout(dialog, 1440, 720).textView("Connecting")
+        // At 1.5x, Roboto Medium's 76.64 px run rounds up to 77 px between two 12 px insets.
+        assertEquals(101, tag.width)
+        assertEquals(12, tag.paddingEnd)
+        assertEquals(1, tag.lineCount)
+        assertEquals(0xff9b9b9b.toInt(), tag.currentTextColor)
+        val fill = tag.background as android.graphics.drawable.GradientDrawable
+        assertEquals(0xff141414.toInt(), fill.color!!.defaultColor)
+        dialog.dismiss()
+    }
+
+    /**
+     * A theme that sets only `primary-color`: from 2026.12 HA derives its primary palette from it, and the "enhanced by
+     * cloud" tag follows (`--ha-color-on-primary-quiet` over `--ha-color-fill-primary-quiet-resting`). Read only where
+     * the theme set the name itself, the tag kept HA's default blue (#3092).
+     */
+    @Test fun cloudTagFollowsAThemesOwnPrimaryColor() {
+        val catalog = ThemeCatalog(defaultTheme = "red", themes = mapOf("red" to ThemeCatalog.ThemeDefinition(base = mapOf("primary-color" to "#d32f2f"))))
+        for (dark in listOf(false, true)) {
+            val theme = ThemeResolver.resolve(catalog, dark)
+            val dialog = details(dark, catalog = catalog).show()
+            val label = HaText.ui("ui.dialogs.camera_stream_info.enhanced_by_cloud")
+            // Shown once HA answers that cloud is on; found here whether or not it shows yet.
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+            val tag = all(layout(dialog)).filterIsInstance<TextView>().single { it.text.toString() == label }
+            assertEquals(theme.color("ha-color-on-primary-quiet"), tag.currentTextColor)
+            assertNotEquals(ThemeDefaults.color("ha-color-on-primary-quiet", dark), tag.currentTextColor)
+            val fill = tag.background as android.graphics.drawable.GradientDrawable
+            assertEquals(theme.color("ha-color-fill-primary-quiet-resting"), fill.color!!.defaultColor)
+            dialog.dismiss()
+        }
     }
 
     @Test fun currentTagUsesTheSuccessQuietPaletteAndTheRowsLineHeight() {
@@ -117,6 +228,7 @@ class CameraStreamInfoTest {
     }
 
     @Test fun detailsHideNavigationAndStatusBarsWithTransientSwipeOnModernAndroid() {
+        activity.hostBarVisibility(status = false, navigation = false)
         val dialog = open()
         val bars = dialog.window!!.insetsController!!
         // API 34's controller tracks the requested types even without a system bar process in Robolectric.

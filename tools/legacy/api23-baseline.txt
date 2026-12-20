@@ -11,7 +11,6 @@
 # EntityRowView.kt: StaticLayout.Builder.setUseLineSpacingFromFallbacks behind Platform.hasFallbackLineSpacing, and
 #   BoringLayout's isBoring and make with fallback line spacing behind Platform.hasBoringFallbackLineSpacing (the
 #   entities row that draws its own text lays it out as a TextView does on each Android).
-# WebFonts.kt: Typeface.Builder (a variable web font at a weight) behind Platform.hasTypefaceBuilder (Vitro, #811).
 # MoreInfoSheet.kt: View.setAccessibilityPaneTitle behind Platform.hasAccessibilityPaneTitle (Vitro a11y, #814), and
 #   WindowManager.getCurrentWindowMetrics / WindowMetrics.getBounds behind Platform.hasWindowMetrics in Api30 (#2122).
 # VitroAccess.kt: View.getFocusable behind Platform.hasFocusableAuto (Vitro a11y, #814).
@@ -51,11 +50,6 @@ dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakItera
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#getLineInstance
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#next
 dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#setText
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#build
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setFontVariationSettings
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setItalic
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setWeight
-dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder()
 dev/glassworks/engine/vitro/ui/CardSurface.kt|android.graphics.drawable.GradientDrawable#getColor
 dev/glassworks/engine/vitro/ui/CardSurface.kt|android.graphics.drawable.GradientDrawable#getColors
 dev/glassworks/engine/vitro/ui/GeckoUnderline.kt|android.graphics.Paint#getUnderlinePosition

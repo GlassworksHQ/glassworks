@@ -798,3 +798,60 @@ disabled.
 - **Real-panel verification (2026-12-14, `verified`):** Reproduced #2346 on a Wall Display XL running Shelly `2.8.6`,
   then ran local Kiln Install → Undo (*Keep your settings*) with this fix; the panel booted straight back into stock
   Shelly `2.8.6` with no reboot loop.
+
+### Shelly 2.8.7 compatibility
+
+**Read, 2026-12-17.** We expect Kiln to install Glassworks and restore stock software on an XL running Shelly
+`2.8.7`. Earlier updates changed how Shelly's launcher (Stargate) claimed Android device ownership,
+which affected both operations. [Shelly's release notes](https://github.com/ShellyGroup/Wall-Display-Changelog#287)
+don't cover that behavior, so we compared the update with the `2.8.6` build tested above.
+
+**Verified on the XL, 2026-12-17.** Read-only checks with ADB 37.0.3 on the dev panel, with
+`$t` set to the Blake transport. The Glassworks app and frame were both `1.1.8`.
+
+```powershell
+adb -t $t shell getprop ro.build.version.incremental
+# vBlake.7a04f24
+adb -t $t shell dumpsys package cloud.shelly.stargate | Select-String 'versionName='
+# 2.8.6-a461cb29b (installed), 2.5.0-579773b3 (factory)
+adb -t $t shell pm list packages -d | Select-String 'shelly'
+# cloud.shelly.stargate, cloud.shelly.placeholder
+adb -t $t shell dumpsys device_policy | Select-String 'Device Owner:|^    package='
+# Device Owner, package=dev.glassworks.shelly_xl
+```
+
+**Package comparison (read).** The `WallDisplayV2` feed timed out and the old CDN URL returned
+404. We used the archived [2.8.6 package](https://panel-assistant.io/hardware/firmware/builds/shelly-wall-display-xl/v2-8-6/)
+and Shelly's [2.8.7 package](https://panel-assistant.io/hardware/firmware/builds/shelly-wall-display-xl/v2-8-7/)
+(`20261215-133330/2.8.7-ae4f77ca9`). Both ZIPs matched the SHA-256 in their original vendor URLs.
+The archived Stargate APK matched the installed APK byte for byte.
+
+To repeat the comparison, extract each ZIP outside the checkout into `286` and `287`. With Android
+SDK Build Tools 36.0.0 on the path, run these commands from their parent directory.
+
+```sh
+diff -qr 286 287
+diff -u 286/META-INF/com/google/android/updater-script 287/META-INF/com/google/android/updater-script
+for v in 286 287; do
+  apk="$v/system/priv-app/Stargate/Stargate.apk"
+  apksigner verify --print-certs "$apk"
+  aapt dump xmltree "$apk" AndroidManifest.xml > "$v.manifest"
+  aapt dump resources "$apk" > "$v.resources"
+  unzip -p "$apk" classes.dex > "$v.dex"
+  dexdump -d "$v.dex" > "$v.instructions"
+done
+```
+
+- Neither ZIP contains a bootloader, boot image or recovery image. The device owner and admin
+  templates are identical. Only Stargate changed among the APKs, and both versions have the same signer.
+- The only change in `updater-script` (lines 36–40) skips forced app compilation. Lines 114–147
+  still try to restore Stargate as device owner and reboot if another app owns the panel. Avoid
+  applying the Shelly update over a running Glassworks installation.
+- In `classes.dex`, the instruction listings for `BootCompletedReceiver`, `DeviceAdminBridge` and
+  `ShellyDeviceAdminReceiver` match after accounting for offsets, reference indices and two
+  renumbered string resources. The resources still resolve to the reboot and admin warning labels.
+  The manifest still declares the same home activity and receivers.
+
+**Untested on 2.8.7.** A full check needs Kiln install, a restart to confirm Glassworks keeps device
+ownership, and Undo with settings preserved. The separate `Blake-Security` feed timed out, so this
+comparison covers only the `WallDisplayV2` update.

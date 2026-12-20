@@ -2,8 +2,10 @@
  "case": "mushroom-entity-not-found",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "98ef56e0d8982b6478f33358c1ecb98c2caa3a3bfd36acbfa95be60a856598b8",
- "haVersion": "2026.11.0",
+ "pngSha256": "f6f0dba0b39c9c8738b26dbf6fd419498590a5e9be2a255ce2abf5c3775ddd14",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -76,5 +78,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

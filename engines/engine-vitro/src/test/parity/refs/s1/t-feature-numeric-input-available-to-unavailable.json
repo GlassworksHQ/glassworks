@@ -2,8 +2,9 @@
  "case": "t-feature-numeric-input-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c8fbd35ea37645ed4b945ff4b4ee8e9809f640bb131a7f5a5eafbde1c6c0da99",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "1bbf39426819c3729bd8fc2b69b1d49bcc16658f3a70db5963d17d741dfb6502",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -151,5 +152,24 @@
  "controls": {
   "total": 2,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -111,6 +111,9 @@ class VitroEngine(
     /** How Clarity's harness reaches its fake Home Assistant ([VitroClarity]); tests give one that touches no network. */
     internal var clarityHttp: ClarityHttp = ClarityHttp.Loopback
 
+    /** DeviceParityRun alone needs the batch number when a view goes to the frontend. */
+    internal var logParityScreens = false
+
     /** How often a page's connection is checked and its token asked for again ([HaDashboardClient]); tests shorten it. */
     internal var keepAliveMs: Long = HaDashboardClient.KEEP_ALIVE_MS
 
@@ -413,7 +416,7 @@ class VitroEngine(
                 if (url != null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
                     handBack.schedule(url) { closedView ->
                         if (disposed || !fallbackInFront()) return@schedule
-                        Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${forLog(url)}")
+                        Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
                         // A dialog closed over this view. Back must not open the dialog again.
                         if (closedView != null) {
                             currentUrl = null
@@ -580,6 +583,10 @@ class VitroEngine(
         private var currentUrl: String? = null
         @Volatile var currentOrigin: String? = null
         @Volatile private var currentDashboardPath: String? = null
+            set(value) {
+                if (field != value) vitroView.scheduler.routeLog.invalidate(replan = false)
+                field = value
+            }
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
@@ -954,8 +961,9 @@ class VitroEngine(
                     handBack.openDialog(url, target)
                 }
                 currentUrl = target
-                if (v == null) openInFallback(target, wholeDashboard(visit.reason))
-                else openInFallback(target, VitroDrawing.frontend(v, visit.reason), v.index)
+                if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason))
+                else openInFallback(target, VitroDrawing.frontend(v, visit.decision.reason), v.index,
+                    decision = if (visit.action == null && visit.dialog == null) visit.decision else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
@@ -967,11 +975,11 @@ class VitroEngine(
             vitroView.bindSidebar(
                 client = { client }, displayed = { displayedDashboard?.second },
                 root = { currentDashboardPath?.takeUnless { it == NO_DASHBOARD } },
-            ) show@{
+            ) show@{ action ->
                 val url = currentUrl ?: return@show
                 if (disposed || fallbackInFront() || !(nativeActive || NativePanels.isOpen(vitroView))) return@show
                 leaveNativeDashboard()
-                toolbarVisit = HeaderHandoff(url, HeaderAction.NOTIFICATIONS)
+                toolbarVisit = HeaderHandoff(url, action)
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
             }
             vitroView.onThemeResolved = { theme ->
@@ -1209,7 +1217,7 @@ class VitroEngine(
                 }
                 return
             }
-            if (vitroView.sidebar.close() || vitroView.header.menu.close() || vitroView.closeMoreInfo()) return
+            if (vitroView.sidebar.close() || vitroView.header.menu.close() || vitroView.backFromMoreInfo()) return
             // A subview goes back as HA's arrow does, shown or not: a kiosk hides it with the header (#1001).
             // Over the native History panel, Back leaves the panel (its own entry) first, not the subview under it.
             if (!NativePanels.isOpen(vitroView) && vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return
@@ -1408,11 +1416,11 @@ class VitroEngine(
                 publishDrawing()
             }
             fallbackFront = false
-            vitroView.visibility = View.VISIBLE
-            vitroView.dashboardShown = true
+            vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
             val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
+            LoadWhenSized.cancel(fp.view) // not loaded during the fade back over a page the curtain gave up on (#2884)
             curtain.back(left && fp.view.visibility == View.VISIBLE) {
                 islandSurfaces.show()
                 // Ask while Gecko still has a surface. The native view already covers it.
@@ -1434,9 +1442,9 @@ class VitroEngine(
          * engine's too (its lockdown allows the dashboard's origin), so the page's WebSocket and its external auth are
          * Home Assistant's own, and its frontend extras (an integration's panel or script) load where HA serves them.
          */
-        private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
+        private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1, decision: WebFallback.Decision? = null) {
             recorder.frontend(url, newDocument = true)
-            Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
+            Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
             frontendDrawn = why
             frontendIndex = viewIndex
@@ -1462,7 +1470,7 @@ class VitroEngine(
             if (!fallbackFresh) fp.restart()
             fallbackFresh = false
             fallbackPainted = false
-            fp.load(url)
+            LoadWhenSized.replace(fp.view) { fp.load(url) } // HA boots at the window's size, not 0×0 (#2884)
         }
 
         /** The native view last built ([VitroView.onMetrics]) and its place, shown again when HA's frontend hands the page back. */
@@ -1768,7 +1776,7 @@ class VitroEngine(
             }
 
             override fun onDashboardRefused(urlPath: String?) {
-                Log.i(logTag, "Dashboard ${urlPath ?: "(default)"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
+                Log.i(logTag, "Dashboard ${if (urlPath == null) "(default)" else "…"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
                 warm.forgetDashboard(urlPath)
                 post {
                     if (urlPath != currentDashboardPath) return@post
@@ -1785,7 +1793,7 @@ class VitroEngine(
             }
 
             override fun onDashboardConfigFailed(urlPath: String?, code: String) {
-                Log.w(logTag, "Home Assistant didn't give the dashboard config for ${urlPath ?: "the default dashboard"}: $code")
+                Log.w(logTag, "Home Assistant didn't give the dashboard config for ${if (urlPath == null) "the default dashboard" else "…"}: ${logDashboardError(code)}")
                 warm.configFailed(urlPath, code)
                 post {
                     if (urlPath != currentDashboardPath) return@post

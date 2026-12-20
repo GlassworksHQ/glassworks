@@ -2,8 +2,9 @@
  "case": "t-feature-light-brightness-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "86f16cef08ba54be11e5934dc486b30388dbb32c8e475ac70914d203ec72da3c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "a6e515ead1fa169b7126db4752eaaf0275c85464eda37e817094280b8a62ab9e",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -173,5 +174,24 @@
  "controls": {
   "total": 1,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

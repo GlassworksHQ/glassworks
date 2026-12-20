@@ -198,5 +198,13 @@
   "onboarding.wifi.progress.waiting": "In attesa di Wi-Fi…",
   "onboarding.wifi.progress.turning_on": "Attivazione del Wi-Fi…",
   "onboarding.wifi.progress.approve": "Approva “Consenti reti Wi-Fi suggerite?” nella barra delle notifiche",
-  "onboarding.lan.code_label": "Configura questo pannello da un computer"
+  "onboarding.lan.code_label": "Configura questo pannello da un computer",
+  "onboarding.dashboard.save_failed": "Il pannello non è riuscito a salvare la plancia. Riprova.",
+  "onboarding.dashboard.signin_required": "Accedi prima a Home Assistant.",
+  "onboarding.dashboard.select": "Scegli una plancia dall’elenco.",
+  "onboarding.dashboard.select_engine": "Scegli Browser o Vitro.",
+  "onboarding.shards.unavailable": "Da qui questo pannello non può installare shard.",
+  "onboarding.shards.choose": "Scegli quali shard installare.",
+  "onboarding.shards.pending": "L’installazione sta richiedendo più tempo del previsto. Controlla Shards nelle impostazioni.",
+  "onboarding.ha.save_failed": "Il pannello non ha salvato l’indirizzo. Riprova."
 }

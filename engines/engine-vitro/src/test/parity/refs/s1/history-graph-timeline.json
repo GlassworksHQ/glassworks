@@ -2,9 +2,10 @@
  "case": "history-graph-timeline",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "5faa0718889945b9cf7d6b4bdf5ee21535037a54a8e96accf97dd7d6a352c142",
- "captureEnv": 3,
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5864ce350e2577906a598bce6200f5753639db20eaa6a5687240ac3ec93cc528",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

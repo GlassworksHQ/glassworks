@@ -2,8 +2,9 @@
  "case": "m-bubble-state-light-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b6a2f62ac86357b26611d289e8cfb0dd1a1c2b81bb6db5fb1a909881bfc130a3",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "1409784c4a84f07053ec95e9543b9ba7fd8a6ff93c3624e5253fd8554dea74ec",
+ "captureEnv": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 60,
    "y": 11,
-   "w": 96.28,
+   "w": 93,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -51,7 +52,7 @@
    "text": "Off",
    "x": 60,
    "y": 30,
-   "w": 16.59,
+   "w": 16,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -158,5 +159,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

@@ -2,8 +2,10 @@
  "case": "m-mushroom-entity-light-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6054d8d48ef0b275c7f55698c69ca9af44243349aadc0d5f4f4358d505b18791",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "4770289825c229464a972a55a4cffe3859cea18bc5f9b7605c56727e441a59a4",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -158,5 +160,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

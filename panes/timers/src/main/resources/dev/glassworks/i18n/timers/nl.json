@@ -18,5 +18,11 @@
   "timers.board.paused": "Gepauzeerd",
   "timers.board.hide": "Verbergen",
   "timers.chip.hide": "Timers verbergen",
-  "timers.chip.drag": "Sleep om te verplaatsen"
+  "timers.chip.drag": "Sleep om te verplaatsen",
+  "timers.unnamed": "Timer",
+  "timers.unit.hours": "{n} h",
+  "timers.unit.minutes": "{n} min",
+  "timers.unit.seconds": "{n} s",
+  "timers.list.separator": ", ",
+  "timers.running": "{name} {time}"
 }

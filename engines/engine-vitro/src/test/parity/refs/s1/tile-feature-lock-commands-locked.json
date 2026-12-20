@@ -2,8 +2,9 @@
  "case": "tile-feature-lock-commands-locked",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9cf6788e5b492700660ec7f98799c3c521b1759df1ad46377652560fd3dea079",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "c642fe595863bed210f19548b43ed5032e66710b3a1a1b985a744936051eb8f5",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Front Door",
    "x": 56,
    "y": 17.61,
-   "w": 68,
+   "w": 67.11,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Locked",
    "x": 56,
    "y": 37,
-   "w": 40.41,
+   "w": 41.08,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -124,5 +125,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

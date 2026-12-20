@@ -163,10 +163,11 @@ class MediaControlCardTest {
     private fun progressOf(card: View): View = all(card).single { it.javaClass.simpleName == "MediaProgressBar" }
     private fun fractionOf(bar: View): Float = bar.javaClass.getDeclaredMethod("getFraction").apply { isAccessible = true }.invoke(bar) as Float
 
-    private fun card(s: EntityState?): MediaControlCardView {
+    private fun card(s: EntityState?, haVersion: String? = null): MediaControlCardView {
         s?.let(store::putLocal)
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
+            haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { d, sv, data, _ -> calls += "$d.$sv ${data ?: ""}" }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -416,6 +417,31 @@ class MediaControlCardTest {
         val dp = activity.resources.displayMetrics.density
         c.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+    }
+
+    /**
+     * hui-media-control-card.ts at 20261125.6 (#56256): a narrow card (300 to 349 px) gives Pause and Stop the play
+     * button's 50 px with a 36 px icon. A missing comma had joined their two selectors into one that matched nothing, so
+     * 2026.11 leaves both at `.narrow ha-icon-button`'s 40 and 28. A card of 350 px and more keeps 56 and 40.
+     */
+    @Test
+    fun aNarrowCardsPauseAndStopTakeThePlayButtonsSize() {
+        val dp = activity.resources.displayMetrics.density
+        fun px(css: Float) = Math.round(css * dp)
+        val pause = MediaControlCardView.PAUSE
+        val stop = MediaControlCardView.STOP
+        for ((features, label) in listOf(pause to "Pause", stop to "Stop")) {
+            for ((version, narrow) in listOf(null to 50f, "2026.12.2" to 50f, "2026.11.3" to 40f)) {
+                for ((width, size) in listOf(300 to narrow, 349 to narrow, 350 to 56f)) {
+                    val c = card(player("playing", features), version)
+                    measureAt(c, width)
+                    val button = all(c).single { it.contentDescription == label }
+                    assertEquals("$label at $width on ${version ?: "the newest"}", px(size), button.layoutParams.width)
+                    val icon = (button as ViewGroup).getChildAt(0)
+                    assertEquals("$label icon at $width on ${version ?: "the newest"}", px(if (size == 50f) 36f else if (size == 56f) 40f else 28f), icon.layoutParams.width)
+                }
+            }
+        }
     }
 
     /**

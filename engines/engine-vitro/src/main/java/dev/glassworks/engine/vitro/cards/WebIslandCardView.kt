@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.logCardType
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -128,7 +129,9 @@ class WebIslandCardView(
      * properties, which card-mod sets on the card's `ha-card` in the island as in HA.
      */
     private val inheritedVars: Map<String, String> = run {
-        val own = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).customProperties.keys
+        // Only the local sheet is applied again inside the island. The page never receives card-mod-card.
+        val own = ThemeResolver.cardStyle(config.raw, emptyMap())
+            ?.let { ThemeResolver.parseCardMod(it, ctx.theme.vars).customProperties.keys }.orEmpty()
         if (own.isEmpty()) ctx.cardVars.toMap() else ctx.cardVars.filterKeys { it !in own }
     }
 
@@ -167,6 +170,7 @@ class WebIslandCardView(
 
     /** Whether the island's page is active ([setShown]); a new page starts active. */
     private var pageActive = true
+    private val viewport = IslandViewport(this, ctx.dp, ::activatePage)
 
     /**
      * Whether the page last said it is hidden (its document's `visibilityState`, the `visibility` message). Main
@@ -207,9 +211,9 @@ class WebIslandCardView(
         page.setActive(true)
         if (why == ShowAsk.CONNECTED) return
         if (why == ShowAsk.RETRY) {
-            android.util.Log.w(TAG, "Island ${config.type}: its page stayed hidden on screen after it was asked to show; asked again")
+            android.util.Log.w(TAG, "Island ${logCardType(config.type)}: its page stayed hidden on screen after it was asked to show; asked again")
         } else {
-            android.util.Log.d(TAG, "Island ${config.type}: its page was hidden while on screen; asked to show again")
+            android.util.Log.d(TAG, "Island ${logCardType(config.type)}: its page was hidden while on screen; asked to show again")
         }
         if (++showRetries < MAX_SHOW_TRIES) ctx.main.postDelayed(showCheck, SHOW_RETRY_MS)
     }
@@ -443,7 +447,9 @@ class WebIslandCardView(
                     }
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
-                    ctx.main.post { showPageAgain(ShowAsk.CONNECTED) }
+                    ctx.main.post {
+                        if (viewport.pausedByScroll) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
+                    }
                 }
 
                 override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
@@ -633,6 +639,8 @@ class WebIslandCardView(
                     if (!hidden) {
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
+                        // A new Gecko surface can show a page that is still scrolled away.
+                        if (viewport.pausedByScroll) islandPage?.setActive(false)
                     } else {
                         showPageAgain(ShowAsk.HIDDEN)
                     }
@@ -719,13 +727,16 @@ class WebIslandCardView(
      * Shows or hides the island's page ([Page.setActive]): a page on a view that isn't on screen stops painting.
      * Main thread.
      */
-    override fun setShown(shown: Boolean) {
+    override fun setShown(shown: Boolean) = viewport.setShown(shown)
+
+    private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
         // Hidden on purpose: no asking it to show again. Shown: a page that says it's still hidden is asked from here on.
         ctx.main.removeCallbacks(showCheck)
         showRetries = 0
         pageActive = shown
         islandPage?.setActive(shown)
+        if (shown && pageHidden) ctx.main.postDelayed(showCheck, SHOW_RETRY_MS)
     }
 
     /**
@@ -808,7 +819,7 @@ class WebIslandCardView(
      */
     internal fun showWaitingError(message: String) {
         if (failure != null || islandGone || waitingError != null) return
-        android.util.Log.i(TAG, "Island ${config.type}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
+        android.util.Log.i(TAG, "Island ${logCardType(config.type)}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
         waitingMessage = message
         val error = errorCardContent(ctx)
         waitingError = error
@@ -894,6 +905,7 @@ class WebIslandCardView(
         // and any concurrent `onDisplay` quiet until the reseed + `noteDisplaySynced()` block below completes (#1771).
         super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
+        viewport.attach()
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
         if (!fillViewport) {
@@ -915,6 +927,7 @@ class WebIslandCardView(
     private var attachedOnce = false
 
     override fun onDetachedFromWindow() {
+        viewport.detach()
         viewTreeObserver.removeOnPreDrawListener(placeWatch)
         viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
         spill.onDetached()

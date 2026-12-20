@@ -101,7 +101,7 @@ class VitroView(
     internal val header = DashboardHeader(this)
     internal val sidebar = DashboardSidebar(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
-    internal val contentHost = FrameLayout(context)
+    internal val contentHost = SafeAreaHost(context) { sidebar.inset }
 
     /**
      * Viewport-pinned cards (`card_mod` `position: fixed`), above the scrolling content and below the More-Info sheet
@@ -118,6 +118,7 @@ class VitroView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
     }
 
+    internal val insetViews = listOf(backdrop, shell, overlayLayer, statusLabel)
     private var moreInfo: MoreInfoSheet? = null
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
@@ -194,6 +195,7 @@ class VitroView(
                 return
             }
             loadedResources = v
+            scheduler.routeLog.invalidate()
             // The islands load the resources into their page: new resources need new pages, pooled ones too.
             dropBuiltViews(keepIslands = false)
             closePooledIslands()
@@ -205,6 +207,7 @@ class VitroView(
 
     /** Re-enter the bounded first-build wait. Even a timeout must not reuse the previous scripts. */
     internal fun awaitFreshResources() {
+        scheduler.routeLog.invalidate()
         scheduler.dropResourceHold()
         dropBuiltViews(keepIslands = false)
         closePooledIslands()
@@ -285,7 +288,7 @@ class VitroView(
      * Such a view is never built: no empty page and no island for a card the island can't draw. Null builds every view
      * as it is (a view with no page).
      */
-    var onWebView: ((ViewConfig, String) -> Unit)? = null
+    var onWebView: ((ViewConfig, WebFallback.Decision) -> Unit)? = null
 
     /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
     internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
@@ -448,7 +451,7 @@ class VitroView(
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {
-            for (child in listOf(backdrop, shell, overlayLayer, statusLabel)) {
+            for (child in insetViews) {
                 val lp = child.layoutParams as LayoutParams
                 lp.marginStart = sidebar.inset
                 lp.resolveLayoutDirection(layoutDirection)
@@ -506,7 +509,7 @@ class VitroView(
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (header.menu.close() || closeMoreInfo()) return true
+        if (header.menu.close() || backFromMoreInfo()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -731,11 +734,10 @@ class VitroView(
         LiveCameraFeed.connectionRestored(store)
     }
 
-    /**
-     * Counts More Info requests: a script's fields lookup ([openMoreInfo]) acts only if no newer request came, nor a
-     * close or a new dashboard, meanwhile.
-     */
+    /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
+
+    internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
 
     fun closeMoreInfo(): Boolean {
         moreInfoRequest++
@@ -1070,7 +1072,7 @@ class VitroView(
             // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
             // card's conditions the card inside it, so returning to the view can't undo a hidden card.
             val frame: FrameLayout = if (built.unwrapMarginFrame() is dev.glassworks.engine.vitro.cards.IslandCard) {
-                FrameLayout(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+                IslandPanelFrame(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
             } else {
                 PanelScrollView(context).apply {
                     // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
@@ -1171,6 +1173,7 @@ class VitroView(
     }
 
     override fun onDetachedFromWindow() {
+        scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
         removeCallbacks(periodicTick)
         super.onDetachedFromWindow()
@@ -1273,6 +1276,3 @@ class VitroView(
         internal const val MAX_BACK_STACK = 16
     }
 }
-
-/** Vertical scroller for a native panel view's single card so tall content scrolls instead of clipping at the viewport. */
-internal class PanelScrollView(context: Context) : android.widget.ScrollView(context)

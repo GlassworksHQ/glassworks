@@ -153,7 +153,7 @@ object SetupChannelServer {
                 val before = prefs.engineStart()
                 prefs.urlSetting = url
                 prefs.engineStart() != before
-            } ?: return SetupChannel.Change(error = "The panel didn't save the address; try again.")
+            } ?: return SetupChannel.Change(error = T("onboarding.ha.save_failed"))
             Log.i(TAG, "Home Assistant address set from the installer: $url${if (restart) " (restarting: the engine starts with it)" else ""}")
             return SetupChannel.Change(afterReply = {
                 InstallerGlue.post(if (restart) 300L else 0L) {

@@ -2,8 +2,9 @@
  "case": "tile-climate",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "89aab9bf33628c32709dfe0d12fddd3d0f22052d679d008f230a4b06dacd1f19",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5dfb917bfccc6a7c9d76e264c870ddb2408028752566b46db39b2eabd575ca9d",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -262,5 +263,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

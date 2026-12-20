@@ -137,6 +137,7 @@ jobs:
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
       vitro_parity: ${{ steps.pick.outputs.vitro_parity }}
       immich_contract: ${{ steps.pick.outputs.immich_contract }}
+      nspanel_radio: ${{ steps.pick.outputs.nspanel_radio }}
       root: ${{ steps.pick.outputs.root }}
       size: ${{ steps.pick.outputs.size }}
       size_generic: ${{ steps.pick.outputs.size_generic }}
@@ -434,6 +435,17 @@ jobs:
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
           retention-days: 7
           if-no-files-found: ignore
+      # The host harness's per-case results alone, on every run that finishes, a passing pull request's too (#3008), so
+      # tools/vitro-parity/report_diff.py can list what a change to the host comparison moves against its base's run.
+      # report.json only, no images: about 1.8 kB a ref, some 4 MB for the ~2,200 refs this shard runs, a tenth of
+      # that zipped.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        with:
+          name: vitro-parity-host-report
+          path: engines/engine-vitro/build/reports/vitro-parity/report.json
+          retention-days: 30
+          if-no-files-found: ignore
       - name: Vitro parity summary
         if: failure() && matrix.shard == 'engine-vitro-parity' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
         env:
@@ -453,10 +465,21 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: fonts-noto-cjk
+      # And "⸱" (U+2E31, Mushroom's joiner) by weight, as a panel's GeckoView draws it from Android's Roboto (#2907):
+      # the fallback a capture host builds, from the same script (Roboto 2.138 by sha256, cut down to that glyph,
+      # family Noto), for the next step only. It also installs Android 10's Noto Sans Hebrew (#3086), by sha256.
+      - name: U+2E31 fallback for the capture's browser check
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fonttools-venv"
+          "$RUNNER_TEMP/fonttools-venv/bin/pip" install --quiet --require-hashes --only-binary :all: \
+            -r tools/vitro-parity/u2e31-requirements.txt
+          "$RUNNER_TEMP/fonttools-venv/bin/python" tools/vitro-parity/u2e31_fallback.py "$RUNNER_TEMP/u2e31"
       - name: The capture's browser, as a panel's
         if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
         env:
           GW_VITRO_CAPTURE_ENV_E2E: '1'
+          FONTCONFIG_FILE: ${{ runner.temp }}/u2e31/fonts.conf
         run: node --test tools/vitro-parity/test/capture-env.e2e.test.mjs
 
       - name: Robolectric's jars, what changed
@@ -1256,6 +1279,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tools/vitro-refactor/test -v
           python3 -m unittest -v tools/vitro/test_showcase_ha.py
+          python3 -m unittest -v tools/vitro/test_tcp_relay.py
       - name: Docs links
         run: python3 tools/check-doc-links.py
       - name: Status labels agree with the data
@@ -1371,7 +1395,7 @@ jobs:
       fail-fast: false
       matrix:
         # Emergency full run only if the planner itself failed. Derive the denominator from the matrix too.
-        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]') }}
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
     env:
       SHARDS: ${{ strategy.job-total }}
@@ -1627,6 +1651,47 @@ jobs:
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+  nspanel-radio:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.nspanel_radio != 'false') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
+      # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '."registry-mirrors" = ["https://mirror.gcr.io"]' | sudo tee "$f.new" >/dev/null
+          sudo mv "$f.new" "$f"
+          sudo systemctl restart docker
+          docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
+      - name: Rebuild the NSPanel Pro 120 radio files and check the release pins
+        working-directory: frames/sonoff-nspanel-pro-120/tools/radio
+        run: |
+          ./build.sh "$RUNNER_TEMP/nspanel-radio"
+          python3 pins.py "$RUNNER_TEMP/nspanel-radio"
+      # The files that matched the pins, for the blobs/nspanel-radio pre-release (docs/releasing.md).
+      - name: Keep the pinned radio files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nspanel-radio
+          path: |
+            ${{ runner.temp }}/nspanel-radio/radio-tool
+            ${{ runner.temp }}/nspanel-radio/otbr-agent
+            ${{ runner.temp }}/nspanel-radio/ot-ctl
+            ${{ runner.temp }}/nspanel-radio/rcp.gbl
+            ${{ runner.temp }}/nspanel-radio/router.gbl
+          if-no-files-found: error
+          retention-days: 30
+
   root:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.root != 'false') }}
@@ -1637,6 +1702,19 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
+      # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '."registry-mirrors" = ["https://mirror.gcr.io"]' | sudo tee "$f.new" >/dev/null
+          sudo mv "$f.new" "$f"
+          sudo systemctl restart docker
+          docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
 
       # The image build-verify.sh builds in. armv8l: the CPU runs it (AArch32); armv7l: QEMU does.
       - name: Does this CPU run 32-bit ARM?
@@ -1657,13 +1735,39 @@ jobs:
       - name: Shared frame-agent tests
         run: frame-agent/test/run.sh
 
+      # The frames' suites below take their scripts from the boot overlay Kiln really assembles (GW_TEST_SCRIPTS), as
+      # a fresh install gets them with no frame bundle: a script missing from Kiln's boot image fails here.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # No dependency needs an install script here (only fsevents, macOS-only, has one).
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Kiln's assembled boot overlays
+        working-directory: kiln/apps/kiln
+        env:
+          GW_BOOT_OVERLAY_OUT: ${{ runner.temp }}/overlays
+        run: npx vitest run test/frame-updates-contract.test.ts
+
       - name: Shelly Wall Display XL root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-xl
         run: frames/shelly-wall-display-xl/tools/root/test/run.sh
 
+      - name: lululemon Studio Mirror 1.1 root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/lululemon-mirror-1.1
+        run: frames/lululemon-mirror-1.1/tools/root/test/run.sh
+
       - name: SONOFF NSPanel Pro 120 root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-120
         run: frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
 
       - name: SONOFF NSPanel Pro 120 radio tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-120
         run: frames/sonoff-nspanel-pro-120/tools/root/test/radio.sh
 
       - name: Build and test the NSPanel Pro 120 serial bridge (host + aarch64)
@@ -2091,6 +2195,19 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
+      # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '."registry-mirrors" = ["https://mirror.gcr.io"]' | sudo tee "$f.new" >/dev/null
+          sudo mv "$f.new" "$f"
+          sudo systemctl restart docker
+          docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
 
       # The versions are the ones in branding/boot/README.md; the outputs are byte-identical on
       # macOS arm64 and in this image (checked 2026-11-13).

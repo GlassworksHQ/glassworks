@@ -18,6 +18,10 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -26,9 +30,12 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -55,6 +62,9 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * spare the badges sit at the row's end.
  */
 internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
+    /** Rounded width of a full, actionable title. Its TextView can be a pixel wider. */
+    var chevronAdvance: Int? = null
+
     /** `.content`, its items centered in the row's own line box ([centerIn]). */
     val content: LinearLayout = object : LinearLayout(ctx.context) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -64,12 +74,21 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
                 val y = centerIn(c.measuredHeight) - top
                 c.layout(c.left, y, c.right, y + c.measuredHeight)
             }
+            // Only the trailing chevron follows the fractional title. A clipped title
+            // uses the space LinearLayout actually gave it, including the ellipsis.
+            val advance = chevronAdvance
+            val extra = if (advance == null) 0 else getChildAt(childCount - 2).width - advance
+            if (extra > 0) {
+                getChildAt(childCount - 1).offsetLeftAndRight(if (layoutDirection == LAYOUT_DIRECTION_RTL) extra else -extra)
+            }
+            // `.content` is a flex row: from the right in a right-to-left page.
+            mirrorChildren(this)
         }
     }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val badgesRow = LinearLayout(ctx.context).apply {
+    private val badgesRow = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
@@ -85,7 +104,9 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            badgesRow.layout(0, 0, badgesRow.measuredWidth, badgesRow.measuredHeight)
+            // `.badges-row` starts at the inline start: the right in a right-to-left page, cut on its left.
+            val x = inlineLeft(pageRtl(this), r - l, 0, badgesRow.measuredWidth)
+            badgesRow.layout(x, 0, x + badgesRow.measuredWidth, badgesRow.measuredHeight)
         }
 
         /**
@@ -100,13 +121,18 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val fade = minOf(w, ctx.px(16f)).toFloat()
             val layer = canvas.saveLayer(0f, 0f, w.toFloat(), height.toFloat(), null)
             super.dispatchDraw(canvas)
-            // The gradient follows the width: made once per width, not every draw.
-            if (fadeShader == null || fadeShaderWidth != w) {
-                fadeShader = LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            // `.scroll-fade-end:dir(rtl)`: `--scroll-fade-direction: to left`, so a right-to-left row fades on the left,
+            // where it's cut (scroll-fade-controller.ts). The gradient follows the width: made once per width and side.
+            val rtl = pageRtl(this)
+            if (fadeShader == null || fadeShaderWidth != w || fadeShaderRtl != rtl) {
+                fadeShader = if (rtl) LinearGradient(fade, 0f, 0f, 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                else LinearGradient(w - fade, 0f, w.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
                 fadeShaderWidth = w
+                fadeShaderRtl = rtl
             }
             fadePaint.shader = fadeShader
-            canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
+            if (rtl) canvas.drawRect(0f, 0f, fade, height.toFloat(), fadePaint)
+            else canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
             canvas.restoreToCount(layer)
         }
 
@@ -114,6 +140,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         private var fadeShader: LinearGradient? = null
         private var fadeShaderWidth = -1
+        private var fadeShaderRtl = false
     }.apply {
         clipChildren = true
         addView(badgesRow)
@@ -200,14 +227,31 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val y = centerIn(v.measuredHeight)
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
-        place(content, paddingLeft)
-        if (hasBadges) place(badges, badgesLeft)
+        // `.container`'s flex row: the content at the inline start and the badges at the end, mirrored in a
+        // right-to-left page.
+        val rtl = pageRtl(this)
+        place(content, inlineLeft(rtl, r - l, paddingLeft, content.measuredWidth))
+        if (hasBadges) place(badges, inlineLeft(rtl, r - l, badgesLeft, badges.measuredWidth))
     }
 }
 
 /** Native HA `heading` card (`custom:mushroom-title-card` is [MushroomTitleCardView]). */
-class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context) {
+class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight {
     private val unsubs = ArrayList<() -> Unit>()
+
+    // What the card's exact height is made of: its row's CSS height, its minimum, the row once added, and whether a
+    // subtitle's line (drawn at whole px) is under it.
+    private var rowCss = 0f
+    private var minCss = 24f
+    private var rowView: View? = null
+    private var subtitled = false
+
+    /**
+     * The card's exact height, device px: the taller of its row (25.6 CSS px with a title) and its minimum (24), 38.4 px
+     * at 1.5x where the view is 38 (#3005). NaN with a subtitle under the row.
+     */
+    override val exactHeightPx: Float
+        get() = if (subtitled) Float.NaN else maxOf(minCss, if (rowView?.parent === this) rowCss else 0f) * ctx.dp
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
     private val binders = ArrayList<() -> (() -> Unit)>()
@@ -232,7 +276,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
         // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
         val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val modHeight = ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), vars)
+        val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars)
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
@@ -267,8 +311,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             return maxOf(if (isSubtitle) 16.8f else 25.6f, if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
+        minCss = cardMinHeight
+        subtitled = subtitle.isNotEmpty()
+        rowView = row
         fun applyRowHeight(height: Float) {
             rowHeight = height
+            rowCss = height
             row.minimumHeight = (height * ctx.dp).roundToInt()
             row.lineBox = height * ctx.dp
             setPadding(ctx.px(4f), ((cardMinHeight - height).coerceAtLeast(0f) * ctx.dp).roundToInt(), ctx.px(4f), 0)
@@ -290,8 +338,16 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // in a 20 px row of badges), so the title's box is the row's, and only the baseline is rounded, once: 2.4 + 19.6
         // px is 22, where rounding each would give 23.
         val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
+        val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
         var title = ""
         fun setTitle(t: String) {
+            if (t != title && headingAction.action != "none") {
+                val au = GeckoSnap.perPx(ctx.dp)
+                row.chevronAdvance = GeckoSnap.snap(GeckoTextCut.cachedAdvances(t, hView.paint, au).sum(), ctx.dp)
+                // A weighted TextView can reuse its width when setText keeps the same height.
+                // Clear its measurement cache too so the row gets the new intrinsic width.
+                hView.requestLayout()
+            }
             title = t
             val titleBox = maxOf(rowHeight * ctx.dp, titleLine)
             val fm = hView.paint.fontMetrics
@@ -309,9 +365,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         content.addView(hView, LayoutParams(0, WRAP_CONTENT, 1f))
         // HA's heading tap_action: `.content` (the icon, the heading and an ha-icon-next chevron after it) is one
         // button, as wide as what it holds; the badges stay at the end.
-        val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
         if (headingAction.action != "none") {
-            content.addView(MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", textColor) },
+            // ha-icon-next: a left chevron in a right-to-left page.
+            content.addView(MdiIconView(ctx.context).apply { setIcon(if (pageRtl(this)) "mdi:chevron-left" else "mdi:chevron-right", textColor) },
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginStart = ctx.px(8f) })
             content.isClickable = true
             content.isFocusable = true
@@ -415,7 +471,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 icon.visibility = VISIBLE
                 state.visibility = VISIBLE
                 state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = ctx.px(3f) }
-                icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: 0xFFF44336.toInt())
+                icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: ctx.theme.color("red-color"))
                 ctx.showRelativeOr(state, null, "-", ticking)
                 return
             }

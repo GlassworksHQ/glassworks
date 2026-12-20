@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-entity-binary-sensor-door-closed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a80d2465e195ef0cf4b2bd5ffc6e0f0374a666d809618347dfbafae4e0058db0",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f3239c14b31c3aaa83f5d70200c86abff2aa6ff981fe896e4dac2d3a9089e525",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -103,10 +104,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

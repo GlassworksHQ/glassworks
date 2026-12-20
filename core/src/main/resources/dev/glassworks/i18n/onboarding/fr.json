@@ -198,5 +198,13 @@
   "onboarding.wifi.progress.waiting": "En attente du Wi-Fi…",
   "onboarding.wifi.progress.turning_on": "Activation du Wi-Fi…",
   "onboarding.wifi.progress.approve": "Dans le volet des notifications, accepte la demande « Autoriser les réseaux Wi-Fi suggérés ? »",
-  "onboarding.lan.code_label": "Configure ce panneau depuis un ordinateur"
+  "onboarding.lan.code_label": "Configure ce panneau depuis un ordinateur",
+  "onboarding.dashboard.save_failed": "Le panneau n’a pas pu enregistrer ton tableau de bord. Réessaie.",
+  "onboarding.dashboard.signin_required": "Connecte-toi d’abord à Home Assistant.",
+  "onboarding.dashboard.select": "Choisis un tableau de bord dans la liste.",
+  "onboarding.dashboard.select_engine": "Choisis Navigateur ou Vitro.",
+  "onboarding.shards.unavailable": "Ce panneau ne peut pas installer de shards d’ici.",
+  "onboarding.shards.choose": "Choisis les shards à installer.",
+  "onboarding.shards.pending": "L’installation prend plus de temps que prévu. Regarde Shards dans les paramètres.",
+  "onboarding.ha.save_failed": "Le panneau n’a pas enregistré l’adresse. Réessaie."
 }

@@ -142,6 +142,8 @@
   "settings.screen.proximity": "Utilizza il sensore di prossimità",
   "settings.screen.range": "Portata del sensore di presenza",
   "settings.screen.rotation": "Rotazione",
+  "settings.screen.returnToDashboard": "Torna alla dashboard quando è inattivo",
+  "settings.screen.returnToDashboardHint": "Apre la vista iniziale solo se è impostato un timeout di inattività",
   "settings.screen.seconds": "Dopo {sec} s",
   "settings.screen.sensor": "Utilizza il sensore di presenza",
   "settings.screen.sensorDefault": "Impostazione corrente del sensore",

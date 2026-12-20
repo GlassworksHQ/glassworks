@@ -6,9 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardModel
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardView
+import dev.glassworks.engine.vitro.cards.ListGrid
 import dev.glassworks.engine.vitro.cards.MeteoconSvg
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -210,6 +213,66 @@ class ClockWeatherCardTest {
         clock = minute + 2
         ShadowLooper.idleMainLooper(5L, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals("10:09 AM", view.timeView.text.toString())
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun narrowForecastRowsSnapFromTheHeaderAndStripTogether() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        fun rows(strip: String): List<Int> {
+            val store = EntityStore()
+            store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 3)))
+            store.putLocal(EntityState("sun.sun", "above_horizon", mapOf("next_setting" to iso(11))))
+            val pushes = ArrayList<(JSONObject) -> Unit>()
+            val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> pushes += onEvent; {} })
+            val sections = JSONObject().put("header", JSONObject().put("hide", strip == "daily").put("animated_icons", false))
+                .put("forecast_strip", if (strip == "none") JSONObject().put("hide", true) else JSONObject().put("forecast_type", strip))
+            val view = ClockWeatherCardView(testContext(activity, store, session = session),
+                CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC").put("sections", sections)))
+            activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(225, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            ShadowLooper.idleMainLooper()
+            val days = org.json.JSONArray()
+                .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
+                .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))
+            pushes.forEach { it(JSONObject().put("forecast", days)) }
+            ShadowLooper.idleMainLooper()
+            fun grid(v: View): ListGrid? = when (v) {
+                is ListGrid -> v
+                is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { grid(v.getChildAt(it)) }
+                else -> null
+            }
+            val list = requireNotNull(grid(view))
+            val here = IntArray(2)
+            list.getLocationInWindow(here)
+            val top = here[1]
+            view.getLocationInWindow(here)
+            val y = top - here[1]
+            val today = list.getChildAt(0)
+            val positions = listOf(y + today.top + today.baseline, y + list.getChildAt(1).top, list.getChildAt(4).top - today.top)
+            fun checkBaselines() {
+                // Each row contains the day, icon, low and high, in that order.
+                for (first in 0 until list.childCount step 4) {
+                    val day = list.getChildAt(first)
+                    for (column in 2..3) {
+                        val temperature = list.getChildAt(first + column)
+                        assertEquals("$strip row ${first / 4} column $column",
+                            day.top + day.baseline, temperature.top + temperature.baseline)
+                    }
+                }
+            }
+            checkBaselines()
+            // Different metrics distinguish a shared baseline from centering each text independently.
+            val low = list.getChildAt(2) as android.widget.TextView
+            low.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, low.textSize - 4f)
+            ShadowLooper.idleMainLooper()
+            checkBaselines()
+            return positions
+        }
+        // GeckoView's 14 px Roboto line has a 20 device px ascent. Today starts at 133.4, 188.225
+        // and 270.275 respectively, with the next label exactly one 42 device px row below it.
+        assertEquals(listOf(listOf(153, 125, 42), listOf(208, 180, 42), listOf(290, 262, 42)),
+            listOf("none", "daily", "hourly").map(::rows))
     }
 
     @Test
@@ -702,12 +765,11 @@ class ClockWeatherCardTest {
         assertEquals((first.height + last.height + view.timeView.height).toFloat() + 4 * dp, details.height.toFloat(), 1.5f)
     }
 
-    @Test
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "hdpi")
-    fun theListsColumnsAreTheirTextsFractionalWidths() {
-        // The device run's w150 daily list at 1.5x: "Today" is 55.95 device px and "9.1°C" 51.45 in HA's max-content
-        // columns. Each text rounded up first put the lows, the bar and today's dot a device px right of HA's.
+    /**
+     * The device run's w150 daily list: no header or strip, unrounded values, three days from today ("Today", "Fri",
+     * "Sat"), laid out in a 150 CSS px card at the test's density. Returns the list's grid and the density.
+     */
+    private fun w150DailyList(): Pair<ViewGroup, Float> {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore()
         store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "°C", "supported_features" to 1)))
@@ -716,18 +778,33 @@ class ClockWeatherCardTest {
         val view = ClockWeatherCardView(testContext(activity, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC").put("round_temperatures", false)
             .put("sections", JSONObject().put("header", JSONObject().put("hide", true)).put("forecast_strip", JSONObject().put("hide", true)))))
         val dp = activity.resources.displayMetrics.density
-        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams((150 * dp).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)) })
         ShadowLooper.idleMainLooper()
         forecast!!.invoke(JSONObject().put("forecast", org.json.JSONArray()
             .put(JSONObject().put("datetime", iso(12)).put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
             .put(JSONObject().put("datetime", "2026-11-13T12:00:00+00:00").put("condition", "rainy").put("temperature", 12.5).put("templow", 8.7))
             .put(JSONObject().put("datetime", "2026-11-14T12:00:00+00:00").put("condition", "cloudy").put("temperature", 11.2).put("templow", 6.4))))
         ShadowLooper.idleMainLooper()
-        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-        val grid = all(view).single { it.javaClass.simpleName == "ListGrid" } as android.view.ViewGroup
-        val texts = all(grid).filterIsInstance<android.widget.TextView>()
+        return allViews(view).single { it is ListGrid } as ViewGroup to dp
+    }
+
+    private fun allViews(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { allViews(g.getChildAt(it)) } } ?: emptyList())
+
+    /** [t]'s width in Gecko's advances (app units, unhinted), as HA's max-content columns size it. */
+    private fun geckoWidth(t: android.widget.TextView, dp: Float): Float {
         val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(dp)
-        fun exactW(t: android.widget.TextView) = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(t.text, t.paint, au).sum().toFloat() / au
+        return dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(t.text, t.paint, au).sum().toFloat() / au
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun theListsColumnsAreTheirTextsFractionalWidths() {
+        // The device run's w150 daily list at 1.5x: "Today" is 55.95 device px and "9.1°C" 51.45 in HA's max-content
+        // columns. Each text rounded up first put the lows, the bar and today's dot a device px right of HA's.
+        val (grid, dp) = w150DailyList()
+        val texts = allViews(grid).filterIsInstance<android.widget.TextView>()
+        fun exactW(t: android.widget.TextView) = geckoWidth(t, dp)
         val labels = texts.filter { it.text.toString() in listOf("Today", "Fri", "Sat") }
         val lows = texts.filter { it.text.toString() in listOf("9.1°C", "8.7°C", "6.4°C") }
         assertEquals(3, lows.size)
@@ -738,10 +815,43 @@ class ClockWeatherCardTest {
     }
 
     @Test
-    fun todaysDotIsAWholePxBoxCenteredUnsnappedOnBothAxes() {
-        // One rule across and down: a 37.2 px dot is a 37 px box around its exact centre (the translate isn't snapped).
+    fun todaysDotIsAWholePxBoxSnappedOnBothAxes() {
+        // One rule across and down: a 37.2 px dot is a 37 px box, its start around the exact centre rounded to a device
+        // px, as GeckoView paints it (#2797: the w150 ring's rows are [228, 265) there, symmetric about 246.5).
         val r = dev.glassworks.engine.vitro.cards.dotBox(android.graphics.RectF(), 228.6f, 201.3f, 37.2f)
-        assertEquals(android.graphics.RectF(210.1f, 182.8f, 247.1f, 219.8f).toShortString(), r.toShortString())
+        assertEquals(android.graphics.RectF(210f, 183f, 247f, 220f).toShortString(), r.toShortString())
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "hdpi")
+    fun todaysDotIsDrawnOnWholeDevicePxAtTheClippedEnd() {
+        // #2797: at w150 the bar is narrower than the dot, so the dot sits at its least centre, 18.6 px past the bar's
+        // fractional start. GeckoView draws its ring on whole device px there; Vitro drew it half a px off on both axes.
+        val (grid, dp) = w150DailyList()
+        val ovals = ArrayList<android.graphics.RectF>()
+        val bitmap = android.graphics.Bitmap.createBitmap(grid.width, grid.height, android.graphics.Bitmap.Config.ARGB_8888)
+        grid.draw(object : android.graphics.Canvas(bitmap) {
+            override fun drawOval(oval: android.graphics.RectF, paint: android.graphics.Paint) {
+                ovals += android.graphics.RectF(oval)
+                super.drawOval(oval, paint)
+            }
+        })
+        // The fill and the ring's stroke, 1 px in: one dot, today's.
+        assertEquals("$ovals", 2, ovals.size)
+        val dot = ovals[0]
+        val texts = allViews(grid).filterIsInstance<android.widget.TextView>()
+        fun exactW(t: android.widget.TextView) = geckoWidth(t, dp)
+        val labels = texts.filter { it.text.toString() in listOf("Today", "Fri", "Sat") }
+        val lows = texts.filter { it.text.toString() in listOf("9.1°C", "8.7°C", "6.4°C") }
+        // The bar starts past the label, icon and low columns and their three gaps; the dot's least centre is half of
+        // its 37.2 px past that, and its 37 px box starts 18.5 px before the centre.
+        val barX = labels.maxOf(::exactW) + 8 * dp + 28 * dp + 8 * dp + lows.maxOf(::exactW) + 8 * dp
+        assertTrue("the bar's start $barX", barX % 1f != 0f)
+        val wholeTop = dot.top == Math.round(dot.top).toFloat()
+        assertEquals("$dot", Triple(Math.round(barX + 0.1f).toFloat(), true, 37f), Triple(dot.left, wholeTop, dot.width()))
+        assertEquals(37f, dot.height())
+        assertEquals(android.graphics.RectF(dot).apply { inset(dp, dp) }.toShortString(), ovals[1].toShortString())
     }
 
     @Test

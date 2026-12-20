@@ -18,7 +18,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewGroup
-import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -28,14 +27,17 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** dialog-camera-stream-info.ts (20261125.1) snapshots the player status at the tap. The player stays mounted. */
 internal class CameraStreamInfo(
@@ -45,16 +47,19 @@ internal class CameraStreamInfo(
 ) {
     private val theme = ctx.theme
     private val context = ctx.context
-    private fun color(name: String, light: Long, dark: Long): Int =
-        ThemeResolver.parseColor(theme.vars[name]?.takeIf { theme.themeVarNames?.contains(name) != false })
-            ?: (if (theme.dark) dark else light).toInt()
+    /**
+     * [name] as the theme resolves it ([dev.glassworks.engine.vitro.theme.ResolvedTheme.color]): its own value, the
+     * palette HA 2026.12 derives from its `primary-color`, else HA's. Read only where the theme set the name itself, the
+     * cloud tag kept HA's default blue under a custom primary color (#3092).
+     */
+    private fun color(name: String): Int = theme.color(name)
 
-    private val primary = color("primary-text-color", 0xff141414, 0xffe1e1e1)
-    private val secondary = color("secondary-text-color", 0xff5e5e5e, 0xff9b9b9b)
-    private val neutral = color("ha-color-fill-neutral-quiet-resting", 0xfff3f3f3, 0xff141414)
+    private val primary = color("primary-text-color")
+    private val secondary = color("secondary-text-color")
+    private val neutral = color("ha-color-fill-neutral-quiet-resting")
     private val cloud = tag(HaText.ui("ui.dialogs.camera_stream_info.enhanced_by_cloud"),
-        color("ha-color-on-primary-quiet", 0xff18bcf2, 0xff7bd4fb),
-        color("ha-color-fill-primary-quiet-resting", 0xffeff9fe, 0xff001721))
+        color("ha-color-on-primary-quiet"),
+        color("ha-color-fill-primary-quiet-resting"))
         .apply { visibility = View.GONE }
 
     internal var exitMotion: ValueAnimator? = null
@@ -151,8 +156,7 @@ internal class CameraStreamInfo(
         }
         dialog.setContentView(root)
         dialog.window?.apply {
-            // Opening connection details must preserve the panel's immersive window.
-            if (!Platform.hideSystemBarsWithInsets(this)) copyLegacyFlags(this)
+            keepPanelFullscreen(ctx.context)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setLayout(MATCH_PARENT, MATCH_PARENT)
@@ -169,22 +173,21 @@ internal class CameraStreamInfo(
         return dialog
     }
 
-    @Suppress("DEPRECATION")
-    private fun copyLegacyFlags(window: Window) {
-        var host = ctx.context
-        while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
-        (host as? android.app.Activity)?.window?.let { owner ->
-            window.setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            window.decorView.systemUiVisibility = owner.decorView.systemUiVisibility
-        }
-    }
-
     private fun content() = column().apply {
         val side = ctx.px(24f)
         setPadding(side, 0, side, side)
         val still = supported?.isEmpty() == true
         addView(text(if (still) HaText.ui("ui.dialogs.camera_stream_info.still_images_only")
             else HaText.ui("ui.dialogs.camera_stream_info.intro")))
+        // 20261125.5 (#56270): why nothing streams. An older Home Assistant has no such alerts.
+        if (HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) when (status.disconnected) {
+            "home_assistant" -> HaText.ui("ui.dialogs.camera_stream_info.disconnected.home_assistant")
+            "stream_failed" -> HaText.ui("ui.dialogs.camera_stream_info.disconnected.stream_failed")
+            else -> null
+        }?.let { addView(HaAlert(ctx, "error").apply { bind(it) }, full(16f)) }
+        if (status.unavailable && HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())) {
+            addView(HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.dialogs.camera_stream_info.unavailable")) }, full(16f))
+        }
         if (status.type == MJPEG && !still) {
             addView(HaAlert(ctx, "info").apply { bind(HaText.ui("ui.dialogs.camera_stream_info.fallback_in_use")) }, full(16f))
         }
@@ -239,24 +242,38 @@ internal class CameraStreamInfo(
         }
         addView(icon(glyph).apply { background = pill(neutral) },
             LayoutParams(ctx.px(40f), ctx.px(40f)).apply { marginEnd = ctx.px(16f) })
-        addView(column().apply {
-            addView(headline(kind))
-            addView(text(description, 12f, line = 1.6f))
+        addView(FractionalColumn(context).apply {
+            // ha-row-item stacks both line boxes before rounding. A wrapped cloud tag can
+            // make the headline taller, in which case FractionalColumn keeps its measured height.
+            val line = 1.6f
+            val title = text(kind.protocol, 14f, primary, line = line)
+            val heading = if (kind == WEB_RTC) cloudHeadline(title) else title
+            val supporting = text(description, 12f, line = line)
+            addView(heading)
+            addView(supporting)
+            exactHeight(heading) { title.textSize * line * title.lineCount }
+            exactHeight(supporting) { supporting.textSize * line * supporting.lineCount }
         }, LayoutParams(0, WRAP_CONTENT, 1f))
         val active = !status.connecting && status.type == kind
         if (active || status.upgrading == kind) {
             val end = if (active) tag(HaText.ui("ui.dialogs.camera_stream_info.in_use"),
-                color("ha-color-on-success-quiet", 0xff00883c, 0xff5dc36f),
-                color("ha-color-fill-success-quiet-resting", 0xffe3f9e3, 0xff031608))
+                color("ha-color-on-success-quiet"),
+                color("ha-color-fill-success-quiet-resting"))
                 else tag(HaText.ui("ui.dialogs.camera_stream_info.connecting"), secondary, neutral)
+            // The row fixes the end edge. Gecko snaps the other edge to the nearest pixel,
+            // while TextView rounds the run up. Let that last fraction use the end padding
+            // so the normal text layout can still fit the whole label on one line.
+            val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
+            val run = GeckoTextCut.cachedAdvances(end.text, end.paint, au).sum() / au.toFloat()
+            val snapped = run.roundToInt()
+            end.width = end.paddingStart + snapped + end.paddingEnd
+            if (snapped < run) end.setPaddingRelative(end.paddingStart, end.paddingTop, end.paddingEnd - 1, end.paddingBottom)
             addView(end, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
         }
     }
 
     /** The cloud tag shares the WebRTC headline until the two no longer fit (HA's flex-wrap). */
-    private fun headline(kind: CameraStreamKind): View {
-        val title = text(kind.protocol, 14f, primary, line = 1.6f)
-        if (kind != WEB_RTC) return title
+    private fun cloudHeadline(title: View): View {
         return object : ViewGroup(context) {
             val gap = ctx.px(8f)
             var wrap = false

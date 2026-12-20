@@ -161,6 +161,8 @@ class ScreenPolicy(
      * end or put off the screensaver. Presence is still reported (the binary_sensor).
      */
     private val followsPresence: Boolean get() = prefs.screenMode != "always"
+
+    private var idleHandledFor = -1L
     /** Why the screen is held ([hold]). Main thread. */
     private val holds = HashSet<String>()
 
@@ -197,6 +199,9 @@ class ScreenPolicy(
         set(v) { field = v; v?.invoke(keepOn) }
     var onBrightness: ((Float) -> Unit)? = null
         set(v) { field = v; if (v != null) sendBrightness() }
+
+    /** Called once per idle period before the timeout puts the screen to sleep. Main thread. */
+    var onIdleTimeout: (() -> Unit)? = null
 
     /** Activity hook: draw black over everything, and wake on a tap, while true ([blackout]). */
     var onBlackout: ((Boolean) -> Unit)? = null
@@ -681,6 +686,11 @@ class ScreenPolicy(
             if ((near && !always) || holds.isNotEmpty() || stays.isNotEmpty() || testHeld) lastActivity = now
             val timeoutSec = if (always) 0 else prefs.idleOffSec
             if (timeoutSec > 0 && keepOn && now - maxOf(lastActivity, followingSince) >= timeoutSec * 1000L) {
+                // lockNow can be retried until SCREEN_OFF arrives, including after an explicit off.
+                if (idleHandledFor != lastActivity) {
+                    idleHandledFor = lastActivity
+                    if (!sleepAsked && pm.isInteractive) onIdleTimeout?.invoke()
+                }
                 sleep("idle ${timeoutSec}s", asked = false)
             } else {
                 onIdle?.invoke(if (keepOn && pm.isInteractive) now - lastActivity else 0L)

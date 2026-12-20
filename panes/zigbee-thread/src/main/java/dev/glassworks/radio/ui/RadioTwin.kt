@@ -28,6 +28,8 @@ object RadioTwin {
     val OFF_TITLE: String get() = radioText("radio.offTitle")
     val OFF_TEXT: String get() = radioText("radio.offBody")
     val PICK: String get() = radioText("radio.pick")
+    val BACKUP_TITLE: String get() = radioText("radio.backupTitle")
+    val BACKUP_BUTTON: String get() = radioText("radio.backupButton")
     /** What the radio's log says a request came from. */
     const val SOURCE = "Manage page"
 
@@ -58,6 +60,7 @@ object RadioTwin {
             state?.let { out += SettingsItem.Status({ it }, { ok }, { health == RadioFollowUp.Health.ERROR }) }
             c.badge?.let { b -> out += SettingsItem.Status({ b }, { f.thread?.joined == true }) }
             if (c.stackChoice) out += stack(def, f, send)
+            if (RadioFollowUp.backupWaiting(f)) out += backup(def, f, send)
         }
         c.actions.forEach { a -> out += action(def, a, f, send) }
         c.note?.let { n -> out += SettingsItem.Note { n } }
@@ -79,6 +82,21 @@ object RadioTwin {
         if (!start(def, r)) return@Choice done(BUSY)
         sending(def, r) { send.send(r) { why -> def.twinGuard.finish(r); if (why == null) def.choosing = false; done(why) } }
     }.keyed("Role")
+
+    /**
+     * The backup the agent waits for before it replaces the radio's firmware (#2821), only while it waits: the
+     * panel's question, with its words. Going back instead is picking the old role above.
+     */
+    private fun backup(def: RadioDefinition, f: RadioFollowUp.Facts, send: Send): SettingsItem.Action {
+        val r = Request.Backup(f.mode, back = null) // Manage's Cancel only closes its confirmation.
+        return SettingsItem.Action(
+            BACKUP_TITLE, { radioText("radio.backupWait", "mode" to RadioStep.shortName(r.to)) },
+            BACKUP_BUTTON, confirm = RadioFollowUp.ask(r, f)?.confirm(), needsCode = true,
+        ) { done ->
+            if (!start(def, r)) return@Action done(BUSY)
+            sending(def, r) { send.send(r) { why -> def.twinGuard.finish(r); done(why) } }
+        }
+    }
 
     private fun roleOf(id: String, def: RadioDefinition) = RadioMode.fromId(id)?.takeIf { it != RadioMode.OFF && it in def.supportedModes }
 

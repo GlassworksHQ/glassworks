@@ -2,8 +2,9 @@
  "case": "t-mushroom-media-player-state-playing-to-paused",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9ffe210e4d658a4f00afe29a10887392171c1f0659635a5687141738d130671c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "33d073f33194fb0fff002151890e1ed51ab0d6d087ebad7be861d9f4c33f51bc",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Den Speaker",
    "x": 56,
    "y": 12,
-   "w": 81.11,
+   "w": 80.06,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Paused",
    "x": 56,
    "y": 31,
-   "w": 43.41,
+   "w": 42.38,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -187,7 +188,8 @@
     "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
     "component.media_player.entity_component._.state_attributes.source.name": "Source",
     "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
-    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker"
    },
    "entity": {}
   }
@@ -216,5 +218,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

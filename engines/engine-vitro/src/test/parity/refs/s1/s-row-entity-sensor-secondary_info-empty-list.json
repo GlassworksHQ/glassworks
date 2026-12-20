@@ -2,8 +2,9 @@
  "case": "s-row-entity-sensor-secondary_info-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "43524bbdf29fd8cac685f3eca762be0ba7a7d763edeb59811d6a3c50cb47b148",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "e8406e2de9a6ae5b5eb5cb7a94655ea08009bb4f778a89c5867c6a9cc04ca5d3",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 73,
    "y": 20,
-   "w": 159,
+   "w": 159.25,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "21.4 °C",
    "x": 73,
    "y": 42.39,
-   "w": 45,
+   "w": 45.08,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 438,
+   "x": 437.92,
    "y": 31.19,
-   "w": 45,
+   "w": 45.08,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -132,9 +133,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

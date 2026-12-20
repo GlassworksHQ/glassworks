@@ -126,10 +126,16 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         shiftY = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
         // The grid's columns run from inline-start: mirrored under RTL.
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        // All three text columns share the same font. Snap their baseline once from the
+        // fractional row center, before subtracting TextView's already rounded baseline.
+        val baseline = labels.firstOrNull()?.let {
+            GeckoSnap.centeredBaseline(GeckoSnap.au(shiftY, ctx.dp), GeckoSnap.au(rowH.toFloat(), ctx.dp),
+                GeckoSnap.au(it.textSize, ctx.dp), it.paint, ctx.dp)
+        } ?: 0
         for (i in labels.indices) {
             val top = shiftY + i * rowH
             fun place(v: View, x: Int, w: Int = v.measuredWidth, h: Int = v.measuredHeight) {
-                val y = (top + (rowH - h) / 2f).roundToInt()
+                val y = if (v is TextView) baseline + i * rowH - v.baseline else (top + (rowH - h) / 2f).roundToInt()
                 val left = if (rtl) width - x - w else x
                 v.layout(left, y, left + w, y + h)
             }
@@ -211,11 +217,14 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
 }
 
 /**
- * Today's dot's box: one rule on both axes. A whole-px box (its 37.2 px is 37), as Gecko sizes the dot's box, centered
- * where `transform: translate(-50%, -50%)` puts it, which Gecko doesn't snap: on the w150 device run the dot is 37 px
- * across, its edge rows and columns half lit where its centre falls between pixels.
+ * Today's dot's box: one rule on both axes. A whole-px box (its 37.2 px is 37), as Gecko sizes the dot's box, placed
+ * where `transform: translate(-50%, -50%)` puts it and snapped to a device px, as GeckoView paints a translated box:
+ * on the December 16 w150 device run its ring's rows are [228, 265), symmetric about 246.5, and its first column is
+ * fully lit, in the base card and the monochrome strip alike (#2797). Unsnapped, Vitro's were half a px off both ways.
  */
 internal fun dotBox(out: RectF, cx: Float, cy: Float, dot: Float): RectF {
-    val half = dot.roundToInt() / 2f
-    return out.apply { set(cx - half, cy - half, cx + half, cy + half) }
+    val size = dot.roundToInt()
+    val left = Math.round(cx - size / 2f).toFloat()
+    val top = Math.round(cy - size / 2f).toFloat()
+    return out.apply { set(left, top, left + size, top + size) }
 }

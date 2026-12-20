@@ -56,7 +56,7 @@ internal class IslandIngressServer(
             port = 0,
             handler = { req -> handle(req).with(mapOf("Referrer-Policy" to "same-origin")) },
             bindAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)),
-            log = log,
+            log = { log(islandHttpLog(it)) },
             maxBody = 256 * 1024,
             workers = 8,
             queued = 64,

@@ -15,6 +15,7 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
@@ -22,9 +23,13 @@ import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
 import dev.glassworks.engine.vitro.panels.RecorderFilterView
 import dev.glassworks.engine.vitro.panels.RecorderIntegrations
-import dev.glassworks.engine.vitro.panels.SourceCheckbox
+import dev.glassworks.engine.vitro.ui.HaCheckbox
+import dev.glassworks.engine.vitro.panels.TargetPickerItems
+import dev.glassworks.engine.vitro.panels.TargetPickerView
 import dev.glassworks.engine.vitro.panels.filterBadge
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -163,11 +168,154 @@ class RecorderChromeTest {
     }
 
     @Test fun theTickIsCenteredInsideTheOddSizedIconBox() {
-        val box = SourceCheckbox(testContext(activity), checked = true, mixed = false)
+        val box = HaCheckbox(testContext(activity), checked = true, mixed = false)
         box.layout(0, 0, 30, 30)
         val (x, y) = inkCenter(box)
         assertEquals(15.28f, x, 0.3f)
         assertEquals(16.59f, y, 0.3f)
+    }
+
+    private fun picker(dark: Boolean, vars: Map<String, String> = emptyMap(), sheet: Boolean = true): TargetPickerView {
+        val ctx = testContext(activity, theme = testTheme(dark).copy(vars = vars))
+        val states = mapOf(
+            "light.ceiling" to JSONObject("""{"state":"on","attributes":{"brightness":200}}"""),
+            "light.rgb" to JSONObject("""{"state":"on","attributes":{"rgb_color":[20,40,60]}}"""),
+            "light.island" to JSONObject("""{"state":"off","attributes":{}}"""),
+            "switch.lost" to JSONObject("""{"state":"unavailable","attributes":{}}"""),
+            "switch.coffee" to JSONObject("""{"state":"on","attributes":{}}"""),
+        )
+        val inputs = TargetPickerItems.Inputs(states, JSONObject(), JSONObject(), JSONObject(), JSONObject(),
+            JSONArray(), emptyMap(), { key, _ -> key })
+        return TargetPickerView(ctx, sheet, null, { inputs }, { _, _ -> }, {})
+    }
+
+    @Test fun pickerPopoverUsesTheQuietBorderOnlyOnTheOuterPixel() {
+        // HA 20261125.1 wa.globals.ts:62–63. At 1.5× the popover starts at x24, the fill at x25.
+        fun check(dark: Boolean, expected: Int, vars: Map<String, String> = emptyMap(), sheet: Boolean = false) {
+            val surface = picker(dark, vars, sheet).sheetSurface
+            val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            surface.background.setBounds(0, 0, 96, 96)
+            surface.background.draw(Canvas(bitmap))
+            for (edge in listOf(0, 95)) {
+                assertEquals(expected, bitmap.getPixel(edge, 48))
+                assertEquals(expected, bitmap.getPixel(48, edge))
+            }
+            assertEquals(testTheme(dark).cardBackgroundColor, bitmap.getPixel(1, 48))
+        }
+        check(true, Color.rgb(94, 94, 94))
+        check(false, Color.rgb(230, 230, 230))
+        check(true, Color.rgb(18, 52, 86), mapOf("ha-color-border-neutral-quiet" to "#123456"))
+        val overrides = mapOf("wa-color-surface-border" to "#456789", "ha-color-border-neutral-quiet" to "#123456")
+        check(false, Color.rgb(69, 103, 137), overrides)
+        check(false, testTheme(false).cardBackgroundColor, overrides, sheet = true)
+    }
+
+    @Test fun pickerBadgesUseTheLightColorAndBrightness() {
+        for (dark in listOf(false, true)) {
+            val picker = picker(dark)
+            // #2188: Ceiling in history-panel-picker, GeckoView at 1.5x. Amber at brightness 200.
+            assertEquals(Color.rgb(227, 172, 6), picker.rowIcon("light.ceiling")!!.second)
+            assertEquals(Color.rgb(20, 40, 60), picker.rowIcon("light.rgb")!!.second)
+        }
+    }
+
+    @Test fun pickerBadgesInheritTheStartColorForInactiveLightsAndActiveSwitches() {
+        val picker = picker(false)
+        for (id in listOf("light.island", "switch.coffee")) {
+            assertEquals(id, testTheme(false).secondaryTextColor, picker.rowIcon(id)!!.second)
+        }
+    }
+
+    @Test fun pickerUnavailableBadgeTakesItsOwnThemeColor() {
+        val picker = picker(true, mapOf("state-unavailable-color" to "#987654"))
+        assertEquals(0xFF987654.toInt(), picker.rowIcon("switch.lost")!!.second)
+    }
+
+    @Test fun pickerSeparatorDrawsTwoOnePixelBordersInTheQuietColor() {
+        for (dark in listOf(false, true)) {
+            val chips = (picker(dark).chipsRow as ViewGroup).getChildAt(0) as ViewGroup
+            val divider = chips.getChildAt(3)
+            val ink = (divider.background as ColorDrawable).color
+            assertEquals(if (dark) 0xFF5E5E5E.toInt() else 0xFFE6E6E6.toInt(), ink)
+            assertEquals(2, divider.layoutParams.width)
+            assertEquals(50, divider.layoutParams.height)
+        }
+    }
+
+    @Test fun pickerPlaceholderUsesTheInputNeutralInBothThemes() {
+        fun hint(picker: TargetPickerView) = descendants(picker.searchField).filterIsInstance<EditText>().single().currentHintTextColor
+        for (dark in listOf(false, true)) assertEquals(0xFF989898.toInt(), hint(picker(dark)))
+        val vars = mapOf("ha-color-neutral-60" to "var(--hint)", "hint" to "#456789")
+        assertEquals(0xFF456789.toInt(), hint(picker(false, vars)))
+    }
+
+    @Test fun pickerSearchCentersTheHintAndMagnifierLikeTheSourcesFilter() {
+        val field = picker(false).searchField
+        field.measure(View.MeasureSpec.makeMeasureSpec(852, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(60, View.MeasureSpec.EXACTLY))
+        field.layout(0, 0, 852, 60)
+        val input = descendants(field).filterIsInstance<EditText>().single()
+        val magnifier = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:magnify" }
+        assertEquals(37 to 17, (input.top + input.baseline) to magnifier.top)
+    }
+
+    private fun searchField(kind: RecorderFilterView.Kind, query: String): ViewGroup {
+        val state = RecorderFilterView.State(kind, emptySet(), query)
+        val filter = RecorderFilterView(testContext(activity), emptyList(), state, null, false,
+            java.util.concurrent.Executor { it.run() }, { error("Unexpected handoff") }, {})
+        filter.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
+        filter.layout(0, 0, 509, 360)
+        return filter.getChildAt(0) as ViewGroup
+    }
+
+    // #2322, GeckoView at hdpi. The 40 CSS px field starts at y=258 in History, y=652 in Activity.
+    @Test fun searchHintAndQueryShareTheGeckoBaseline() {
+        for ((kind, query) in listOf(RecorderFilterView.Kind.TYPE to "", RecorderFilterView.Kind.INTEGRATIONS to "phil")) {
+            val field = searchField(kind, query)
+            val input = descendants(field).filterIsInstance<EditText>().single()
+            assertEquals(60, field.height)
+            assertEquals(37, input.top + input.baseline)
+            assertEquals(query.length, input.selectionStart)
+        }
+    }
+
+    @Test fun searchMagnifierRoundsItsHalfPixelInsetDownThePage() {
+        val field = searchField(RecorderFilterView.Kind.TYPE, "")
+        val magnifier = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:magnify" }
+        assertEquals(27, magnifier.height)
+        assertEquals(17, magnifier.top)
+    }
+
+    private fun clearInk(clear: MdiIconView): Rect {
+        val image = Bitmap.createBitmap(clear.width, clear.height, Bitmap.Config.ARGB_8888)
+        clear.draw(Canvas(image))
+        val bounds = Rect()
+        for (y in 0 until image.height) for (x in 0 until image.width) {
+            if (Color.alpha(image.getPixel(x, y)) > 96) bounds.union(x, y, x + 1, y + 1)
+        }
+        return bounds
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-200dpi")
+    fun clearIconKeepsItsFractionalSizeUntilTheInsetIsRounded() {
+        val field = searchField(RecorderFilterView.Kind.INTEGRATIONS, "phil")
+        val clear = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:close" }
+        // A 22.5px glyph in 30x50 has 3.75px and 13.75px insets. Snap to (4, 14).
+        val bounds = clearInk(clear)
+        assertEquals(15.25f, bounds.exactCenterX(), 0.25f)
+        assertEquals(25.25f, bounds.exactCenterY(), 0.25f)
+    }
+
+    @Test fun searchClearInkIsSnappedInsideTheFullHitTarget() {
+        val field = searchField(RecorderFilterView.Kind.INTEGRATIONS, "phil")
+        val clear = descendants(field).filterIsInstance<MdiIconView>().single { it.icon == "mdi:close" }
+        assertEquals(36, clear.width)
+        assertEquals(60, clear.height)
+        val bounds = clearInk(clear)
+        // Ink covers x=459..473, y=675..689 in the wide Activity capture.
+        assertEquals(466.5f, 12 + clear.left + bounds.exactCenterX(), 0f)
+        assertEquals(682.5f, 652 + clear.top + bounds.exactCenterY(), 0f)
     }
 
     @Test fun integrationRowsDrawTheSelectedDomainWithTheSnappedTick() {
@@ -183,9 +331,9 @@ class RecorderChromeTest {
             View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
         filter.layout(0, 0, 509, 360)
 
-        fun checkbox(domain: String): SourceCheckbox {
+        fun checkbox(domain: String): HaCheckbox {
             val row = descendants(filter).single { it.tag == domain }
-            return descendants(row).filterIsInstance<SourceCheckbox>().single()
+            return descendants(row).filterIsInstance<HaCheckbox>().single()
         }
         val selected = checkbox("hue")
         assertEquals(30, selected.width)
@@ -202,7 +350,7 @@ class RecorderChromeTest {
         for ((dpi, fontScale) in listOf(240 to 1.2f, 200 to 1f, 213 to 1f, 360 to 1f)) {
             val context = activity.createConfigurationContext(Configuration().apply { densityDpi = dpi })
             val ctx = testContext(context, theme = testTheme().copy(fontScale = fontScale))
-            val box = SourceCheckbox(ctx, checked = true, mixed = false)
+            val box = HaCheckbox(ctx, checked = true, mixed = false)
             val side = ctx.px(20f)
             box.layout(0, 0, side, side)
             // The tick occupies 14 of the 16 SVG units. Its ink sits just under one unit

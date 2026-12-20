@@ -25,6 +25,7 @@ internal fun copyKeys(section: String): Map<String, String> = when (section) {
         settingsText("settings.screen.range") to "Presence range",
         settingsText("settings.screen.wake") to "Wake when someone's near",
         settingsText("settings.screen.idle") to "Turn off when idle",
+        settingsText("settings.screen.returnToDashboard") to "Return to dashboard when idle",
         settingsText("settings.screen.auto") to "Auto brightness",
         settingsText("settings.screen.brightness") to "Brightness",
         settingsText("settings.screen.rotation") to "Rotation",

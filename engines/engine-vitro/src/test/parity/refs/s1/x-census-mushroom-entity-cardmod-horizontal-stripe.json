@@ -2,8 +2,10 @@
  "case": "x-census-mushroom-entity-cardmod-horizontal-stripe",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0d9b4d9fddcae0630b6aaf939a5d5661c05c7b24fb1400df6202122a70fc29c2",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5e41c7bed6081e53768780a451854fe940b0f00281ef6ce2af8b456d4a6d8636",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -116,5 +118,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

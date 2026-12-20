@@ -198,5 +198,13 @@
   "onboarding.wifi.progress.waiting": "Wachten op wifi…",
   "onboarding.wifi.progress.turning_on": "Wifi aanzetten…",
   "onboarding.wifi.progress.approve": "Keur “Voorgestelde wifinetwerken toestaan?” goed in het meldingenpaneel",
-  "onboarding.lan.code_label": "Dit paneel instellen vanaf een computer"
+  "onboarding.lan.code_label": "Dit paneel instellen vanaf een computer",
+  "onboarding.dashboard.save_failed": "Het paneel kon je dashboard niet opslaan. Probeer het opnieuw.",
+  "onboarding.dashboard.signin_required": "Log eerst in bij Home Assistant.",
+  "onboarding.dashboard.select": "Kies een dashboard uit de lijst.",
+  "onboarding.dashboard.select_engine": "Kies Browser of Vitro.",
+  "onboarding.shards.unavailable": "Dit paneel kan vanaf hier geen shards installeren.",
+  "onboarding.shards.choose": "Kies welke shards je wilt installeren.",
+  "onboarding.shards.pending": "De installatie duurt langer dan verwacht. Kijk bij Shards in de instellingen.",
+  "onboarding.ha.save_failed": "Het paneel heeft het adres niet opgeslagen. Probeer het opnieuw."
 }

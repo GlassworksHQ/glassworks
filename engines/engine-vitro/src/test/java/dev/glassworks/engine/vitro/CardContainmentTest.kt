@@ -745,6 +745,17 @@ class CardContainmentTest {
         assertEquals(2, contained.size)
     }
 
+    @Test fun containedFailuresNeverLogPrivateCardNamesOrExceptionMessages() {
+        val type = "custom:private-porch"
+        val error = IllegalStateException("bad config: $type")
+        VitroFailures.report("build", type, error)
+        val warning = ShadowLog.getLogsForTag("Vitro").single { it.type == Log.WARN }
+        assertTrue(warning.msg, "The custom:other card failed in build" in warning.msg)
+        assertTrue(warning.msg, "IllegalStateException" in warning.msg)
+        assertFalse(type in warning.msg + Log.getStackTraceString(warning.throwable))
+        assertEquals(Triple("build", type, error), contained.single())
+    }
+
     @Test fun theSameFailureIsLoggedOnceAndCountedEachTime() {
         val e = IllegalStateException("same")
         repeat(5) { VitroFailures.report("update", "tile", e) }

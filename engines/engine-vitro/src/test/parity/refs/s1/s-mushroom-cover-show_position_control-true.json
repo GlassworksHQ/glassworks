@@ -2,8 +2,10 @@
  "case": "s-mushroom-cover-show_position_control-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b6686920586322e78f533c334402bd0c6d21a4f6cd427e1ca98f95c664d78049",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ab6f8b02e1c3b07ce6e8b45c6514d98b98840a5d9213c8c3a005a7bfa9352a58",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,7 +53,7 @@
    "text": "Open ⸱ 40%",
    "x": 56,
    "y": 36,
-   "w": 63.45,
+   "w": 62.45,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -130,9 +132,29 @@
     "component.cover.entity_component._.state_attributes.speed.name": "Speed",
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

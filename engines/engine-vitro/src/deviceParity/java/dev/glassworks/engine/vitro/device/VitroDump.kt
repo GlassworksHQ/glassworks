@@ -4,12 +4,15 @@
 
 package dev.glassworks.engine.vitro.device
 
+import android.graphics.Paint
+import android.graphics.PathMeasure
 import android.graphics.Rect
 import android.os.Build
 import android.text.Layout
 import android.text.TextPaint
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
@@ -17,11 +20,15 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
+import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.cards.isBidiControl
+import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarStackLayout
@@ -38,6 +45,46 @@ import kotlin.math.min
  * tests, which an androidTest APK can't import), repeated here; keep the two in step.
  */
 object VitroDump {
+    /** The action dialog has a separate window. Freeze and await the frame on the same live decor. */
+    internal fun actionDialogRoot(kind: String?): View? = when (kind) {
+        "confirm" -> dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown
+        "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown
+        else -> null
+    }?.takeIf { it.isShowing }?.window?.decorView
+
+    /**
+     * The view whose window a Vitro capture waits on for a fresh frame: an open action dialog's own window (its decor
+     * view) when [dialogKind] names one that is showing, else the page's.
+     */
+    internal fun captureWindowView(pageView: View, dialogKind: String?): View = actionDialogRoot(dialogKind) ?: pageView
+
+    /**
+     * The capture's last resort when no frame came: asks the window its frames are awaited on ([captureWindowView]) to
+     * lay out and draw again. Asking the page's window while a dialog's window held a stale frame drew a page frame,
+     * which passed for the dialog's (#2806).
+     */
+    internal fun forceCaptureLayout(pageView: View, dialogKind: String?) {
+        val root = captureWindowView(pageView, dialogKind).rootView
+        root.requestLayout()
+        root.invalidate()
+    }
+
+    /** Freeze endless animations on the main thread immediately before each capture. */
+    internal fun holdStill(page: View, dialogKind: String? = null) {
+        freezeTree(page)
+        actionDialogRoot(dialogKind)?.let(::freezeTree)
+    }
+
+    private fun freezeTree(v: View) {
+        if (v is HoldsStill) v.holdStill()
+        if (v is EditText) {
+            // Redraw without the blinking caret, preserving focus and selection (#2220).
+            v.isCursorVisible = false
+            v.invalidate()
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) freezeTree(v.getChildAt(i))
+    }
+
     fun all(v: View): Sequence<View> = sequence {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
@@ -157,7 +204,7 @@ object VitroDump {
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
-                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight),
+                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.clipLeft, it.top, it.clipLeft + it.clipWidth, it.top + it.clipHeight),
                         it.exact?.clipRightPx, it.exact, lineShift = it.lineShift) }
                 else -> emptyList()
             }
@@ -193,10 +240,11 @@ object VitroDump {
         val ox = at[0] + d.originX
         // A fractional edge is where the text is cut, with no slack: the half px allowed for a whole-px clip stands for
         // the fraction it can't hold (Gecko's box ends between pixels), which this one holds (ShownChars).
-        val rightEdge = ShownChars.rightEdge(clip.right, d.exactRight?.let { at[0] + it })
+        // The right clip is the view's own (its exact edge rounded) unless an ancestor cuts further in.
+        val edges = ShownChars.Edges(clip.left, clip.right, d.exactRight?.let { at[0] + it }, ownRight = clip.right == at[0] + d.clip.right)
         val oy = at[1] + d.originY
-        val visible = StringBuilder()
-        var lines = 0
+        val read = Lines()
+        val graphemes = ShownChars.Graphemes(text)
         var ellipsized = false
         var box: Rect? = null
         var lineHeight = 0f
@@ -215,9 +263,12 @@ object VitroDump {
             val es = layout.getEllipsisCount(line).takeIf { it > 0 }?.let { start + layout.getEllipsisStart(line) }
             val ec = layout.getEllipsisCount(line)
             val sb = StringBuilder()
+            val sbIn = StringBuilder()
+            val sbOut = StringBuilder()
             var o = start
             var lineLeft = Float.MAX_VALUE
             var lineRight = -Float.MAX_VALUE
+            val bidi = ShownChars.bidi(layout, line)
             while (o < end) {
                 if (es != null && o == es) {
                     sb.append('…')
@@ -228,19 +279,19 @@ object VitroDump {
                     continue
                 }
                 val ch = text[o]
+                val n = graphemes.units(o, if (es != null && es > o) min(end, es) else end)
+                val chars = text.subSequence(o, o + n)
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
-                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact)
-                if (ShownChars.shows(l, r, clip.left, rightEdge)) {
-                    sb.append(ch)
+                val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi, count = n)
+                if (edges.shows(l, r)) {
+                    sb.append(chars)
                     if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
-                o++
+                if (edges.sure(l, r)) sbIn.append(chars)
+                if (edges.may(l, r)) sbOut.append(chars)
+                o += n
             }
-            val s = sb.toString()
-            if (s.isBlank()) continue
-            lines++
-            if (visible.isNotEmpty()) visible.append(' ')
-            visible.append(s)
+            if (!read.add(sb, sbIn, sbOut)) continue
             if (lineRight > lineLeft) {
                 // The box is what Gecko's range rects give (lib/devicepage.mjs): each line's glyph box, the font's ascent
                 // and descent each rounded up to a device pixel, around the baseline. Not the line's own height, which
@@ -260,25 +311,75 @@ object VitroDump {
         // gates leave out. A view placed by its baseline on a CSS line it doesn't lay out says how tall that line is
         // (CssLineHeight).
         val cssLine = (d.view as? CssLineHeight)?.cssLineHeightPx?.takeIf { it > 0f }
+        val lines = read.lines
         val weighBox = box?.takeIf { lines == 1 }?.let { b ->
             RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight, d.paint.textSize).takeIf { (t, h) -> t != b.top || h != b.height() }
                 ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
-        // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length: not something anyone reads.
-        val shown = visible.toString().replace("\uFEFF", "").replace(Regex("[\\s\\u00A0]+"), " ").trim()
+        // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length, and a bidi control (a
+        // CssBlockText's direction mark, #2679) is zero width too: neither is something anyone reads.
+        val shown = readable(read.visible)
         if (shown.isEmpty()) return null
         return JSONObject()
             .put("slot", slotIndex)
-            .put("text", text.toString().replace("\uFEFF", "").replace(Regex("[\\s\\u00A0]+"), " ").trim())
+            .put("text", readable(text))
             .put("visible", shown)
             .put("lines", lines)
             .put("ellipsized", ellipsized)
             .put("box", box?.let(::rect) ?: JSONObject.NULL)
             .apply { weighBox?.let { put("weighBox", rect(it)) } }
+            .apply { read.edgeChars(shown, ellipsized)?.let { (i, o) -> put("inner", i).put("outer", o) } }
             .put("size", (d.paint.textSize / density).toDouble())
             .put("weight", weightOf(d.paint))
             .put("color", String.format("#%08x", d.paint.color))
             .put("view", d.view.javaClass.simpleName)
+    }
+
+    /**
+     * A run's lines as [run] reads them, line by line: [visible] what shows, and [lines] how many lines show a character;
+     * `inner` and `outer` the same lines read with the edges [ShownChars.EDGE] in and out, what shows for sure and what
+     * may (#3079, [edgeChars]). Those keep every line, one that shows no character too: its only character may be on the
+     * edge, as the web probe reads it (lib/devicepage.mjs `spell`, #3089).
+     */
+    internal class Lines {
+        val visible = StringBuilder()
+        private val inner = ArrayList<CharSequence>()
+        private val outer = ArrayList<CharSequence>()
+        var lines = 0
+            private set
+
+        /** One drawn line: what [shown] of it, what [sure], what [may]. Whether a character of it shows. */
+        fun add(shown: CharSequence, sure: CharSequence, may: CharSequence): Boolean {
+            inner += sure
+            outer += may
+            if (shown.isBlank()) return false
+            lines++
+            if (visible.isNotEmpty()) visible.append(' ')
+            visible.append(shown)
+            return true
+        }
+
+        /** The run's `inner` and `outer` ([VitroDump.edgeChars]), [shown] being what [visible] reads. */
+        fun edgeChars(shown: String, ellipsized: Boolean): Pair<String, String>? =
+            edgeChars(shown, ellipsized, inner.joinToString("\n"), outer.joinToString("\n"))
+    }
+
+    /** [text] as a reader reads it: no zero-width U+FEFF or bidi control, each run of white space one space. */
+    internal fun readable(text: CharSequence): String =
+        text.filterNot { it == '\uFEFF' || it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
+
+    /**
+     * A run's `inner` and `outer` (#3079): its characters read [ShownChars.EDGE] inside the clip's edges and outside
+     * them, when a character sits that near an edge (either differs from [shown]); null otherwise, and on a line an
+     * ellipsis cuts, where the "…" decides what shows. [inner] and [outer] keep their lines apart, a "\n" between each
+     * line with a character, so the report counts the lines that may show (ParityGates.edgeLines, #3089).
+     */
+    internal fun edgeChars(shown: String, ellipsized: Boolean, inner: CharSequence, outer: CharSequence): Pair<String, String>? {
+        if (ellipsized) return null
+        fun lined(t: CharSequence) = t.split('\n').map(::readable).filter { it.isNotEmpty() }.joinToString("\n")
+        val i = lined(inner)
+        val o = lined(outer)
+        return if (readable(i) == shown && readable(o) == shown) null else i to o
     }
 
     /**
@@ -357,6 +458,21 @@ object VitroDump {
         }
     }
 
+    // #1333: read the scene that was drawn. Rebuilding it here could hide a stale layout. HaLineChart
+    // starts its first stroke at grid.left, and only the value ticks are right aligned. Both are CSS px.
+    private fun statisticsAxis(chart: ChartView): JSONObject {
+        val scene = chart.builtScene
+        val ticks = JSONArray()
+        scene?.texts?.forEach { if (it.align == Paint.Align.RIGHT) ticks.put(it.x.toDouble()) }
+        // blankStatisticsScene draws only a snapped axis line. It has no horizontal split to measure.
+        val start = FloatArray(2)
+        val grid = scene?.strokes?.firstOrNull()?.path
+        val hasGrid = ticks.length() > 0 && grid != null && PathMeasure(grid, false).getPosTan(0f, start, null)
+        // The chart draws with the synchronous system face. Also record outstanding page font work.
+        return JSONObject().put("gridLeftCss", if (hasGrid) start[0].toDouble() else JSONObject.NULL)
+            .put("tickXCss", ticks).put("fontsReady", WebFonts.pending.get() == 0)
+    }
+
     /**
      * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
      * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
@@ -378,6 +494,7 @@ object VitroDump {
         wantSidebar: Boolean = false,
         toast: Boolean = false,
         toastId: String? = null,
+        captureStatistics: Boolean = false,
     ): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
@@ -603,9 +720,11 @@ object VitroDump {
                     .apply { columns[v]?.let { put("column", it) } })
                 appendTextsAndDescribed(v, i, density, texts, described)
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
-                all(v).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
+                all(v).filterIsInstance<ChartView>().filter { it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
                     val ca = screen(c)
-                    charts.put(JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+                    val box = JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height)
+                    if (captureStatistics && v is StatisticsGraphCardView) box.put("axis", statisticsAxis(c))
+                    charts.put(box)
                 }
                 // Each calendar's month grid: the scroll it draws, which of FullCalendar's outcomes that is, the others,
                 // and whether the run held it at HA's (#1453, CalendarScrollPick), for the report and whoever reads it.
@@ -717,6 +836,30 @@ object VitroDump {
             }
             sleepMs(pollMs)
         }
+    }
+
+    /**
+     * Keeps an open [HaCodeDialog]'s soft keyboard down for the capture, with no blinking cursor, and leaves the field
+     * focused so its focused style stays as HA draws it. HA's page never shows a keyboard, and one in Vitro lifts the
+     * centered dialog by half its height (#2806). Returns false when no code dialog is open.
+     *
+     * Hiding the keyboard once isn't enough. The text dialog's window asks for it (`SOFT_INPUT_STATE_VISIBLE`) when it
+     * gains focus, which can come after the dialog is laid out and after the hide. So the hold also turns that request
+     * to always-hidden. Its adjust mode stays, so the dialog lays out as it does for a user.
+     */
+    fun holdCodeDialogKeyboardDown(): Boolean {
+        val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown ?: return false
+        val view = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView ?: return false
+        if (!dialog.isShowing) return false
+        dialog.window?.let { w ->
+            val adjust = w.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            w.setSoftInputMode(adjust or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        }
+        view.codeInput.isCursorVisible = false
+        view.codeInput.showSoftInputOnFocus = false
+        view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(view.windowToken, 0)
+        return true
     }
 
     /**

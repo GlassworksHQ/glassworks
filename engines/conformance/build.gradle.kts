@@ -1,6 +1,7 @@
 // The engine contract on a real Android runtime (docs/engine-contract.md): one set of checks, in src/androidTest, that
 // every Engine passes on an emulator. CI runs it in core-emulators.yml: the current GeckoView and Vitro over it on
-// API 34, the legacy GeckoView and Vitro over it on API 23. This module ships nothing; it has no main code.
+// API 34, the legacy GeckoView and Vitro over it on API 23. This module ships nothing. Its main code is the test's host
+// activity alone, so a unit test (src/test, Robolectric) can check it on the host.
 //
 //   ./gradlew :engine-conformance:connectedDebugAndroidTest                                   # API 26+ emulator
 //   ./gradlew --init-script tools/legacy/api23-emulator.gradle -PengineConformanceGecko=legacy \
@@ -54,4 +55,10 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestUtil("androidx.test:orchestrator:1.6.1")
     androidTestUtil("androidx.test.services:test-services:1.6.0")
+
+    // The shared test sources every module with unit tests compiles (testing/kotlin) read the core's frame API.
+    testImplementation(project(":glassworks-core"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
+    testImplementation("org.robolectric:robolectric:4.17")
 }

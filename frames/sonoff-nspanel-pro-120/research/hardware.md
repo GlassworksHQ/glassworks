@@ -150,6 +150,9 @@ The [S1 radio](../../aqara-s1-plus/docs/radio.md) uses a different transport. It
 stack selector and router mode assume specific host software and protocol versions.
 Limit setup, Home Assistant options and stored mode requests to roles verified on this frame.
 
+**Stock 4.x (2026-12-15):** no `zgateway`; SONOFF's app runs the Zigbee stack, and the radio reports EZSP v14 /
+EmberZNet 8.0.2. The radio firmware, its UART pins and what Thread would take are in [firmware-4x.md](firmware-4x.md).
+
 **Thread remains unverified.** A Matter bridge alone says nothing about the radio's
 Thread interface. Require evidence of compatible firmware and host transport before
 offering either Thread role. The Android eMMC capture does not establish a recovery

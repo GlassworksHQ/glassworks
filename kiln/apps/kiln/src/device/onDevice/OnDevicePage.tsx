@@ -17,7 +17,7 @@ import { onDevicePrefill } from '../../report/prefill';
 import { readFacts } from './facts';
 import { onDeviceDemo } from './demo';
 import {
-  SETTINGS_LINKS, abiFor, buildFor, download, firstScreen, loadRelease, rail, type Abi, type Line, type Release, type TabletScreen,
+  SETTINGS_LINKS, abiFor, buildFor, download, firstScreen, loadRelease, rail, type Line, type Release, type TabletScreen,
 } from './model';
 import { useText } from '../../i18n/I18n';
 import { useKilnT } from '../../i18n/kiln';
@@ -155,14 +155,15 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
   const tx = useText();
   const { dev } = useWhere();
   const [legacy, setLegacy] = useState(buildFor(on) === 'legacy');
-  // Kiln picks the build from what the browser runs as (issue 700); the person never picks 32 or 64-bit
+  // Kiln picks the build from what the browser runs as (issue 700). Where the browser says nothing (Chrome on Android), the
+  // 32-bit build sits right under the Download, for when Android says "App not installed" (issue 3070)
   const guess = abiFor(on, FRAMES);
   const line = dev.onDevice.lines[legacy ? 'legacy' : 'generic'];
   const r = releases[line] ?? { state: 'loading' };
   const dl = download(r, guess.abi);
-  const other: Abi = guess.abi === 'arm64-v8a' ? 'armeabi-v7a' : 'arm64-v8a';
-  // only where the browser said nothing: the other build, should Android refuse this one
-  const retry = !guess.sure && download(r, other);
+  // unsure always means the 64-bit build first (abiFor), so the fallback is always the 32-bit one
+  const retry = !guess.sure && download(r, 'armeabi-v7a');
+  const report = <ReportButton prefill={onDevicePrefill(on, 'get', dl?.version)}>{t('onDevice.get.letUsKnow')}</ReportButton>;
   const buildSwitch = on.app === 'either' && <button key="build" type="button" className="link" onClick={() => setLegacy(!legacy)}>{legacy ? t('onDevice.get.newer') : t('onDevice.get.older')}</button>;
   const links = (...b: ReactNode[]) => b.filter(Boolean).map((x, i) => <Fragment key={i}><span aria-hidden="true">·</span>{x}</Fragment>);
 
@@ -198,6 +199,15 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
           <a className="btn ember" href={dl.href} download={dl.name}>{t('done.backup.download')}</a>
         </div>
       )}
+      {dl && retry && (
+        <div className="well">
+          <span className="grow">
+            <b className="fg">{t('onDevice.get.retryTitle')}</b>
+            <span className="small">{t('onDevice.get.retryBody', { form: on.form })}</span>
+          </span>
+          <a className="btn ghost" href={retry.href} download={retry.name}>{t('onDevice.get.retryButton')}</a>
+        </div>
+      )}
       <ol className="num">
         {legacy && (
           <li><b>{t('onDevice.get.first')}</b> <Path path={[t('onDevice.path.settings'), t('onDevice.path.security'), t('onDevice.path.unknown')]} /> <a className="link" href={SETTINGS_LINKS.settings}>{t('onDevice.get.openSettings')}</a>
@@ -206,9 +216,9 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
         )}
         <li>{rich(t, 'onDevice.get.open', { open: <b>{t('onDevice.get.open.word')}</b> })}<small>{t('onDevice.get.open.where')}</small></li>
         {!legacy && <li>{rich(t, 'onDevice.get.allow', { allow: <b>{t('onDevice.get.allow.word')}</b> })}<small>{rich(t, 'onDevice.get.allow.how', { settings: <b>{t('onDevice.path.settings')}</b>, source: <b>{t('onDevice.get.allow.source')}</b> })}</small></li>}
-        <li><b>{t('onDevice.get.install')}</b><small>{rich(t, 'onDevice.get.notInstalled', { action: retry
-          ? <a className="link" href={retry.href} download={retry.name}>{t('onDevice.get.otherBuild')}</a>
-          : <ReportButton prefill={onDevicePrefill(on, 'get', dl?.version)}>{t('onDevice.get.letUsKnow')}</ReportButton> })}</small></li>
+        <li><b>{t('onDevice.get.install')}</b><small>{retry
+          ? rich(t, 'onDevice.get.notInstalledRetry', { action: report })
+          : rich(t, 'onDevice.get.notInstalled', { action: report })}</small></li>
       </ol>
       <div className="foot">
         <span className="links">

@@ -2,8 +2,9 @@
  "case": "m-mushroom-chip-weather-sunny",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0a310cfb0ba4c3d76f4253d958bc569425f5e5d81abe812e40ed9e8ec18f883c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f65578d84f586abbe20f29dce72259c8f141ef97b9852b601b5805b04396f5c9",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -38,7 +39,7 @@
    "text": "Sunny ⸱ 14.2 °C",
    "x": 33.39,
    "y": 11.59,
-   "w": 74.48,
+   "w": 74.11,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -150,5 +151,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

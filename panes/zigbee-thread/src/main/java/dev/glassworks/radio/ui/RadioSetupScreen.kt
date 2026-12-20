@@ -33,7 +33,12 @@ class RadioSetupScreen(
     private var problem: String? = null
     private var language = radioText.language()
 
-    private val picker = RadioTechPicker(context, def.supportedModes).apply { onPick = { host.redraw() } }
+    // Setup has no status beside the icon. Put the name there to make room for two rows of roles.
+    private val picker = RadioTechPicker(context, def.supportedModes, compactHeader = true).apply { onPick = { host.redraw() } }
+    private val choices = android.widget.ScrollView(context).apply {
+        setPadding(0, 0, 0, SetupStyle(context).px(16f))
+        addView(picker, android.widget.FrameLayout.LayoutParams(-1, -2))
+    }
     /** The follow-up card. In a preview every request is inert: nothing reaches the radio or Home Assistant. */
     val section = RadioSectionView(context, def.supportedModes).apply {
         onRun = { r, done -> if (host.preview) done(PREVIEW_INERT) else def.run(r, "setup screen", done) { host.redraw() } }
@@ -51,6 +56,7 @@ class RadioSetupScreen(
     }
 
     override fun bind(card: SetupCard, entered: Boolean) {
+        picker.updateModes(def.supportedModes)
         if (language != radioText.language()) {
             language = radioText.language()
             picker.rebind()
@@ -65,7 +71,8 @@ class RadioSetupScreen(
             Phase.CHOOSE, Phase.APPLYING -> {
                 card.title(radioText("radio.choose"))
                 card.body(null)
-                card.content(picker)
+                card.content(choices)
+                card.tightButtons()
                 picker.isEnabled = phase == Phase.CHOOSE
                 when {
                     phase == Phase.APPLYING -> card.status(radioText("radio.startRadio"), SetupCard.Tone.AMBER)
@@ -96,8 +103,12 @@ class RadioSetupScreen(
 
     override fun tick(current: Boolean) {
         if (current && language != radioText.language()) {
+            language = radioText.language()
+            picker.rebind()
             host.redraw()
-        } else if (current && phase == Phase.FOLLOW_UP) {
+        }
+        if (current && phase == Phase.CHOOSE) picker.updateModes(def.supportedModes)
+        if (current && phase == Phase.FOLLOW_UP) {
             if (!host.preview) def.readout.controller()?.refreshSoon() // a preview doesn't poll the helper
             host.redraw()
         }

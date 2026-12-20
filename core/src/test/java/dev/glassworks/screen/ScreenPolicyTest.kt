@@ -1043,6 +1043,62 @@ class ScreenPolicyTest {
     /** Robolectric's lockNow() locks the keyguard; nothing else here does. */
     private fun lockedNow() = context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
 
+    @Test fun idleFiresOnceBeforeLockEvenWhileWaitingForTheScreenOffBroadcast() {
+        activeAdmin()
+        val screen = policy(settings = Settings().apply { idleOffSec = 10 })
+        val lockedAtIdle = mutableListOf<Boolean>()
+        screen.onIdleTimeout = { lockedAtIdle += lockedNow() }
+        screen.start(context)
+
+        advance(9_000)
+        assertTrue(lockedAtIdle.isEmpty())
+        advance(5_000)
+        assertEquals(listOf(false), lockedAtIdle)
+        assertTrue(lockedNow())
+
+        screen.userActivity()
+        advance(9_000)
+        assertEquals(1, lockedAtIdle.size)
+        advance(5_000)
+        assertEquals(2, lockedAtIdle.size)
+        screen.stop()
+    }
+
+    @Test fun powerKeyJustBeforeTheTimeoutDoesNotSignalIdleWhileScreenOffIsQueued() {
+        val screen = policy(settings = Settings().apply { idleOffSec = 10 })
+        var idle = 0
+        screen.onIdleTimeout = { idle++ }
+        screen.start(context)
+        advance(9_990)
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+        advance(20)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        advance(1_000)
+        assertEquals(0, idle)
+        screen.stop()
+    }
+
+    @Test fun manualOffAndDisabledTimeoutsNeverSignalIdle() {
+        activeAdmin()
+        val settings = Settings(screenMode = "always").apply { idleOffSec = 10 }
+        val screen = policy(settings = settings)
+        var idle = 0
+        screen.onIdleTimeout = { idle++ }
+        screen.start(context)
+
+        advance(15_000)
+        settings.screenMode = "presence"
+        settings.idleOffSec = 0
+        advance(15_000)
+        settings.idleOffSec = 10
+        screen.sleep("home assistant")
+        advance(15_000)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        advance(15_000)
+        assertEquals(0, idle)
+        screen.stop()
+    }
+
     @Test fun backlightOffIdleSleepNeverLocksAndKeepsTheDisplayOn() {
         activeAdmin()
         val settings = Settings(autoBrightness = false, manualBrightness = 0.6f).apply { idleOffSec = 30 }
@@ -1152,6 +1208,8 @@ class ScreenPolicyTest {
 
     @Test fun backlightOffAHoldWakesTheScreenAndKeepsIt() {
         val screen = policy(settings = Settings().apply { idleOffSec = 30 }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        var idle = 0
+        screen.onIdleTimeout = { idle++ }
         screen.start(context)
         val h = Hooks(screen)
         screen.sleep("home assistant")
@@ -1161,9 +1219,14 @@ class ScreenPolicyTest {
         assertEquals(listOf(true, false), h.blackout)
         advance(120_000)
         assertEquals("held past the timeout", listOf(true, false), h.blackout)
+        assertEquals(0, idle)
         screen.release("notification")
         advance(31_000)
         assertEquals(listOf(true, false, true), h.blackout)
+        assertEquals(1, idle)
+        screen.wake("touch")
+        advance(31_000)
+        assertEquals(2, idle)
         screen.stop()
     }
 

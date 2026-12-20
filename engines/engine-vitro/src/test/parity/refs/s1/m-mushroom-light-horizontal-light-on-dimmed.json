@@ -2,8 +2,9 @@
  "case": "m-mushroom-light-horizontal-light-on-dimmed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "ede842925a5bf71e190f33493888d182acf47009973b399ff57cedde724151d2",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "ca1af885bbe5fcf3e19f27da6a0bce7495dbba38fefd62e761408227286e62eb",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

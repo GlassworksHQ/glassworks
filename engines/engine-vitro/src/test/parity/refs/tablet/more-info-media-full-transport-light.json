@@ -2,9 +2,9 @@
  "case": "more-info-media-full-transport-light",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "e468c09e243444d3ea8a6e7a03e2338a53d5392da44c35bd7685164d43a03f2f",
- "captureEnv": 3,
- "haVersion": "2026.12.0b2",
+ "pngSha256": "5cef9358f146c5b3a4356a7d90540c21cee5d93ebffd2d0be1ffd7dc76c58546",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 706.27,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -40,7 +41,7 @@
    "text": "Lounge",
    "x": 60,
    "y": 18,
-   "w": 48,
+   "w": 46.56,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -53,7 +54,7 @@
    "text": "Speaker",
    "x": 60,
    "y": 34,
-   "w": 73,
+   "w": 72.89,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -66,7 +67,7 @@
    "text": "Receiver",
    "x": 32,
    "y": 446.27,
-   "w": 59,
+   "w": 60.61,
    "h": 19,
    "size": 16,
    "weight": 400,

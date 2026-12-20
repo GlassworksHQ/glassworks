@@ -75,20 +75,8 @@ open class KioskService : Service() {
     private var wifiRecovery: WifiDriverRecovery? = null
     private var wifiStates: BroadcastReceiver? = null
 
-    /** The scan before each hotspot start, into the runtime's list the setup page reads. */
-    private val scanFirst = dev.glassworks.setup.HotspotScanStep(
-        scan = { done ->
-            ImprovController.scanFromInstaller { nets ->
-                done(nets.map { dev.glassworks.setup.WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") })
-            }
-        },
-        store = { glassworks.hotspotScan = it },
-        log = { Log.i(HOTSPOT_TAG, it) },
-    )
-
     override fun onCreate() {
         super.onCreate()
-        glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         val notification = buildNotification()
         foreground = KioskForeground(
             Platform,
@@ -96,6 +84,8 @@ open class KioskService : Service() {
             startWith = { Platform.startForeground(this, NOTIFICATION_ID, notification, it) },
         )
         promote()
+        // The one-time setup check must precede discovery, but can wait until we are foreground.
+        glassworks.paneDefinitions(this)
         glassworks.screen.start(this)
         frameWork = glassworks.frame.serviceWork(this) { main.post { if (frameWork != null) promote() } }?.also { it.start() }
         runtime.app.serviceStarted(this, runtime)
@@ -154,6 +144,15 @@ open class KioskService : Service() {
             else PortalHotspot(h, CaptivePortal({ ap -> "http://$ap:${OAuth.SIGNIN_PORT}${LanSetup.PAGE}" }, log = { Log.i(HOTSPOT_TAG, it) }), schedule,
                 addresses = { PortalAddresses.now(this) }, log = { Log.i(HOTSPOT_TAG, it) })
         }
+        val scanFirst = dev.glassworks.setup.HotspotScanStep(
+            scan = { done ->
+                ImprovController.scanFromInstaller { nets ->
+                    done(nets.map { dev.glassworks.setup.WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") })
+                }
+            },
+            store = { glassworks.hotspotScan = it },
+            log = { Log.i(HOTSPOT_TAG, it) },
+        )
         val hs = SetupHotspot(
             hotspot = hotspot,
             connected = { NetworkUp.now(this) },
@@ -336,8 +335,12 @@ open class KioskService : Service() {
 
         fun start(context: Context) {
             val i = Intent(context, context.glassworks.components.service)
-            if (Platform.hasForegroundServiceStart) context.startForegroundService(i)
-            else context.startService(i)
+            Log.i("Glassworks", "Requesting KioskService from ${context.javaClass.simpleName}")
+            KioskForeground.startService(
+                Platform,
+                ordinary = { context.startService(i) },
+                foreground = { context.startForegroundService(i) },
+            )
         }
     }
 }

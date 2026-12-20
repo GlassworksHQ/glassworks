@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -95,11 +96,12 @@ class WebFallbackTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
-    private fun page(panel: EngineSettings = settings): Page {
+    private fun page(panel: EngineSettings = settings, parity: Boolean = false): Page {
         val engine = VitroEngine(
             fallback = fallback, settings = { panel }, enabled = { true },
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         ).also { engines += it }
+        if (parity) engine.logParityScreens = true
         return engine.open(activity, host, Color.BLACK).also {
             opened += it
             vitroView(it).hideHeader = false
@@ -221,6 +223,70 @@ class WebFallbackTest {
         pageFallbackHost().onConnect(port)
         pageFallbackHost().onPortMessage(port, JSONObject().put("type", "ready"))
         assertEquals(listOf(HeaderAction.NOTIFICATIONS.key), commands)
+    }
+
+    @Test fun aSidebarHoldOpensHasSidebarEditorOnThePageShownAndComesBackToIt() {
+        // #2197: the hold itself is DashboardSidebarTest's. Here: HA's editor on the view's page, and the native view
+        // again when HA reports its dialog closed.
+        fallback.started = settings
+        val page = openSidebarDashboard()
+        val vv = vitroView(page)
+        vv.sidebar.panels = { listOf(requireNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of(
+            "history", JSONObject("""{"title":"history"}""")))) }
+        fun click(label: String) {
+            awaitMain(label) { treeOf(vv).any { it.isShown && it.contentDescription == label } }
+            treeOf(vv).last { it.isShown && it.contentDescription == label }.performClick()
+            idle()
+        }
+        val commands = mutableListOf<String>()
+        fun document(address: String) = object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") commands += message.getString("key") }
+        }.also {
+            pageFallbackHost().onConnect(it)
+            pageFallbackHost().onPortMessage(it, JSONObject().put("type", "ready"))
+        }
+        val view = requireNotNull(host.locations.lastOrNull())
+        click("Sidebar toggle")
+        vv.sidebar.editSidebar()
+        idle()
+        assertFalse(vv.sidebar.open)
+        awaitMain("the editor over the view") { pageFallback()?.loads?.lastOrNull() == view }
+        val shown = document(view)
+        assertEquals(listOf("ui.sidebar.edit_sidebar"), commands)
+        pageFallbackHost().onPortMessage(shown, JSONObject().put("type", "headerClosed"))
+        awaitMain("the native view again") { vv.isShown && vv.currentViewBuilt }
+        assertEquals(view, host.locations.last())
+    }
+
+    @Test fun aSidebarHoldOnANativePanelOpensHasSidebarEditorOnThatPanel() {
+        fallback.started = settings // a warm frontend can supply History's recorder preferences
+        val vv = vitroView(openSidebarDashboard())
+        vv.sidebar.panels = { listOf(requireNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of(
+            "history", JSONObject("""{"title":"history"}""")))) }
+        fun click(label: String) {
+            awaitMain(label) { treeOf(vv).any { it.isShown && it.contentDescription == label } }
+            treeOf(vv).last { it.isShown && it.contentDescription == label }.performClick()
+            idle()
+        }
+        click("Sidebar toggle")
+        click("History")
+        awaitMain("native History") { dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
+        click("Sidebar toggle")
+        vv.sidebar.editSidebar()
+        idle()
+        val history = "$base/history"
+        awaitMain("the editor over History") { pageFallback()?.loads?.lastOrNull() == history }
+        val commands = mutableListOf<String>()
+        val port = object : PagePort {
+            override val url = history
+            override val topLevel = true
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") commands += message.getString("key") }
+        }
+        pageFallbackHost().onConnect(port)
+        pageFallbackHost().onPortMessage(port, JSONObject().put("type", "ready"))
+        assertEquals(listOf("ui.sidebar.edit_sidebar"), commands)
     }
 
     @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {
@@ -854,7 +920,7 @@ class WebFallbackTest {
         vv.holdFirstBuildForResourcesMs = holdMs
         val web = ArrayList<String>()
         val built = ArrayList<Int>()
-        vv.onWebView = { v, reason -> web += "${v.path}: $reason" }
+        vv.onWebView = { v, decision -> web += "${v.path}: ${decision.reason}" }
         vv.onMetrics = { built += vv.currentViewIndex }
         vv.useTestSession(
             haBase = base,
@@ -1042,6 +1108,128 @@ class WebFallbackTest {
     private val study = """{"type": "custom:better-thermostat-normal-climate-card", "entity": "light.lounge_lamp"}"""
     private val climateView = """{"title": "Climate", "path": "climate", "cards": [$study]}"""
     private val dialTags = listOf("ha-big-number", "ha-control-circular-slider")
+
+    @Test fun handOffLogDoesNotTrustAHarnessShapedDashboardPath() {
+        val url = "$base/vitro-harness/b070"
+        assertEquals("Routing non-dashboard URL to fallback engine: …", fallbackLog(url, null))
+        assertEquals("Vitro doesn't draw `custom:other`; Home Assistant's frontend shows …",
+            fallbackLog(url, WebFallback.Decision("private reason", "custom:private-room")))
+        server.dashboardConfig = views(climateView.replace("\"climate\"", "\"b070\""))
+        val p = page()
+        p.load(url)
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(p)
+        org.robolectric.shadows.ShadowLog.clear()
+        view.cardFailedInIsland(view.dashboard!!.views.single().cards.single(), "private reason")
+        idle()
+        assertEquals(listOf(url), pageFallback()!!.loads)
+        val line = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
+            .single { "Vitro doesn't draw" in it.msg }.msg
+        assertEquals("Vitro doesn't draw `custom:other`; Home Assistant's frontend shows …", line)
+    }
+
+    @Test fun handOffLogKeepsOnlyRecognizedDashboardErrorCodes() {
+        for (code in listOf("config_not_found", "config_unreadable", "message_too_large", "disconnected", "send_failed")) {
+            assertEquals(code, logDashboardError(code))
+        }
+        assertEquals("other", logDashboardError("config_not_found\nprivate"))
+    }
+
+    @Test fun handOffLogOmitsTheOriginQueryAndFreeFormReason() {
+        val url = "$base/vitro-harness/b400?view=other#section"
+        val reason = "on `upstairs`, a `custom:mushroom-template-card` with `sensor.plants` and a private title"
+        assertEquals(
+            "Vitro doesn't draw `custom:mushroom-template-card`; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
+            fallbackLog(url, WebFallback.Decision(reason, "custom:mushroom-template-card"), parity = true),
+        )
+        assertEquals("Vitro doesn't draw this view; Home Assistant's frontend shows http://…/vitro-harness/b400?…",
+            fallbackLog(url, WebFallback.Decision(reason), parity = true))
+        assertEquals("Routing non-dashboard URL to fallback engine: http://…/vitro-harness/b400?…", fallbackLog(url, null, parity = true))
+    }
+
+    @Test fun handOffLogNamesOnlySupportedTypesAndNumberedHarnessScreens() {
+        for ((type, safe) in listOf(
+            "custom:private-room-192-0-2-7" to "custom:other", "custom:a\nb" to "custom:other",
+            "tile" to "tile", "custom:auto-entities" to "custom:auto-entities",
+            "private-room" to "unknown", "tile` from a private title" to "unknown",
+        )) {
+            val decision = WebFallback.Decision("private reason", type)
+            assertEquals("Vitro doesn't draw `$safe`; Home Assistant's frontend shows http://…/vitro-harness/b070a-1b",
+                fallbackLog("$base/vitro-harness/b070a-1b", decision, parity = true))
+            for (path in listOf("private-dashboard/study", "vitro-harness/private-room", "vitro-harness/b012/private")) {
+                assertFalse("dashboard path", "private" in fallbackLog("$base/$path", decision, parity = true))
+                assertFalse("non-dashboard URL", "private" in fallbackLog("$base/$path", null, parity = true))
+            }
+        }
+    }
+
+    private fun loggedHandOff(path: String) = org.robolectric.shadows.ShadowLog.getLogsForTag("Glassworks.Vitro")
+        .map { it.msg }.single { "/vitro-harness/$path" in it }
+
+    @Test fun handOffLogUsesTheFailedCardEvenWhenTheViewNameIsACardType() {
+        server.dashboardConfig = views(climateView.replace("Climate", "tile").replace("\"climate\"", "\"b072\""))
+        val p = page(parity = true)
+        p.load("$base/vitro-harness/b072")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(p)
+        org.robolectric.shadows.ShadowLog.clear()
+        view.cardFailedInIsland(view.dashboard!!.views.single().cards.single(), "view `tile`: the island failed")
+        idle()
+        val line = loggedHandOff("b072")
+        assertTrue(line, "`custom:other`" in line)
+        assertFalse(line, "`tile`" in line)
+    }
+
+    @Test fun handOffLogRedactsANestedMapOutsideTheCoreCardSet() {
+        server.dashboardConfig = views(living, """{"title":"Map","path":"b071","cards":[
+            {"type":"vertical-stack","cards":[{"type":"tile"},{"type":"map"}]}]}""")
+        val p = page(parity = true)
+        p.load("$base/vitro-harness/living")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        org.robolectric.shadows.ShadowLog.clear()
+        tab(vitroView(p), "Map").performClick()
+        idle()
+        val line = loggedHandOff("b071")
+        assertTrue(line, "`unknown`" in line)
+    }
+
+    @Test fun islandHandOffRedactsTheTypeButKeepsTheBatchOnceInTheParityLog() {
+        server.dashboardConfig = views(climateView.replace("\"climate\"", "\"b070\""))
+        val p = page(parity = true)
+        p.load("$base/vitro-harness/b070")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val island = islandOf(vitroView(p), "custom:better-thermostat-normal-climate-card")
+        org.robolectric.shadows.ShadowLog.clear()
+        island.handleIslandMessage(needsFrontend(dialTags, listOf("better-thermostat-normal-climate-card"))) {
+            throw AssertionError("no reply")
+        }
+        idle()
+        assertEquals(listOf("$base/vitro-harness/b070"), pageFallback()!!.loads)
+        val line = loggedHandOff("b070")
+        val sample = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/test/frontend-handoff.txt")
+        assertEquals(sample.readText().trim(), line)
+        assertTrue(line, "`custom:other`" in line)
+    }
+
+    @Test fun islandBuildAndFailureLogsKeepPrivateConfigOutOfLogcat() {
+        val type = "custom:private-room-192-0-2-7"
+        server.dashboardConfig = views("""{"title":"private title","path":"private-room","cards":[{"type":"$type"}]}""")
+        val p = page()
+        org.robolectric.shadows.ShadowLog.clear()
+        p.load("$base/private-dashboard/private-room")
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(p)
+        val card = view.dashboard!!.views.single().cards.single()
+        assertEquals(type, card.type)
+        islandOf(view, type).showWaitingError("private script")
+        view.cardFailedInIsland(card, "private details")
+        idle()
+        val lines = org.robolectric.shadows.ShadowLog.getLogs().map { it.msg }
+        assertTrue(lines.toString(), lines.any { "built in " in it && "islands=1" in it })
+        assertTrue(lines.toString(), lines.any { "Island custom:other: its script" in it })
+        assertTrue(lines.toString(), lines.any { "Island custom:other: handed to HA's frontend" in it })
+        assertTrue(lines.toString(), lines.none { "private" in it })
+    }
 
     @Test fun noCustomCardIsNamedTheIslandsReportIsWhatSendsOne() {
         // No list of cards: Better Thermostat's climate card is an island like any other until its island reports.
@@ -1641,6 +1829,18 @@ class WebFallbackTest {
     }
 
     // ---- Shortcut defaults only HA's frontend knows ----
+
+    @Test fun aBlankShortcutLabelNeedsThePagesTitleEvenWithAnExplicitIcon() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[{"type":"shortcut","label":null,"icon":"mdi:home",
+            "tap_action":{"action":"navigate","navigation_path":"/lovelace/kitchen"}}]}"""))
+        assertEquals("a `shortcut` card that shows the page it opens by its title or icon", WebFallback.viewReason(view))
+    }
+
+    @Test fun aBlankShortcutIconNeedsTheServicesIconEvenWithAnExplicitLabel() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[{"type":"shortcut","icon":null,"label":"Lights out",
+            "tap_action":{"action":"perform-action","perform_action":"light.turn_off"}}]}"""))
+        assertEquals("a `shortcut` card that shows its action's name or icon", WebFallback.viewReason(view))
+    }
 
     @Test fun aShortcutNamedByThePageItOpensGoesToTheFallback() {
         fun reason(card: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}""")))

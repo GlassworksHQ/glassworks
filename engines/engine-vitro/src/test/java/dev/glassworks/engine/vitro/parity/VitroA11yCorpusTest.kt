@@ -107,7 +107,7 @@ internal object A11yWalk {
         case: ParityCase,
         drainTimeoutMs: Long = ParityRenderer.IMAGE_TIMEOUT_MS,
         onBeforeClose: () -> Unit = {},
-        onSheetOpened: () -> Unit = {},
+        onSheetOpened: (VitroView) -> Unit = {},
     ): Walked {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
@@ -123,10 +123,10 @@ internal object A11yWalk {
             view = v
             found += problems(v).map { "${case.id}: $it" }
             // Each entity's More Info sheet, over the same view.
-            val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
+            val ids = ref?.states?.keys()?.asSequence()?.toList() ?: v.store.all().keys.toList()
             for (id in ids) {
                 v.openMoreInfo(id)
-                onSheetOpened()
+                onSheetOpened(v)
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
                 // Drain image/font/graph jobs started by the sheet before walking or destroying the activity (#2199).
                 renderer.drainPending(v, drainTimeoutMs)
@@ -142,7 +142,11 @@ internal object A11yWalk {
             onBeforeClose()
             view?.let { v ->
                 v.closeMoreInfo()
-                runCatching { renderer.drainPending(v, drainTimeoutMs) }.exceptionOrNull()
+                runCatching {
+                    // A picture awaiting whenShown enters the count only on the next looper turn.
+                    shadowOf(Looper.getMainLooper()).idle()
+                    renderer.drainPending(v, drainTimeoutMs)
+                }.exceptionOrNull()
             }
         } finally {
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while

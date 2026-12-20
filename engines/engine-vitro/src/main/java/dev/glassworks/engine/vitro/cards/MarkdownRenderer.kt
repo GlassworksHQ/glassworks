@@ -36,7 +36,7 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderline
@@ -69,26 +69,7 @@ object MarkdownInline {
         return (a shl 24) or (color and 0x00FFFFFF)
     }
 
-    /** CSS colors as HA dashboards write them: `#hex`, `rgb()`, `hsl()` and the CSS / HA named colors. */
-    fun parseCssColor(raw: String): Int? {
-        val s = raw.trim().removeSuffix("!important").trim()
-        ThemeResolver.parseColor(s)?.let { return it }
-        CSS_NAMED[s.lowercase(Locale.ROOT)]?.let { return it }
-        return runCatching { android.graphics.Color.parseColor(s) }.getOrNull()
-    }
-
-    private val CSS_NAMED = mapOf(
-        "gold" to 0xFFFFD700.toInt(), "silver" to 0xFFC0C0C0.toInt(), "maroon" to 0xFF800000.toInt(),
-        "navy" to 0xFF000080.toInt(), "olive" to 0xFF808000.toInt(), "magenta" to 0xFFFF00FF.toInt(),
-        "fuchsia" to 0xFFFF00FF.toInt(), "aqua" to 0xFF00FFFF.toInt(), "brown" to 0xFFA52A2A.toInt(),
-        "darkgreen" to 0xFF006400.toInt(), "darkred" to 0xFF8B0000.toInt(), "darkorange" to 0xFFFF8C00.toInt(),
-        "lightblue" to 0xFFADD8E6.toInt(), "lightgreen" to 0xFF90EE90.toInt(), "lightgray" to 0xFFD3D3D3.toInt(),
-        "lightgrey" to 0xFFD3D3D3.toInt(), "darkgray" to 0xFFA9A9A9.toInt(), "darkgrey" to 0xFFA9A9A9.toInt(),
-        "violet" to 0xFFEE82EE.toInt(), "crimson" to 0xFFDC143C.toInt(), "tomato" to 0xFFFF6347.toInt(),
-        "dodgerblue" to 0xFF1E90FF.toInt(), "limegreen" to 0xFF32CD32.toInt(), "deepskyblue" to 0xFF00BFFF.toInt(),
-        "salmon" to 0xFFFA8072.toInt(), "coral" to 0xFFFF7F50.toInt(), "khaki" to 0xFFF0E68C.toInt(),
-        "gray" to 0xFF808080.toInt(), "grey" to 0xFF808080.toInt(),
-    )
+    fun parseCssColor(raw: String): Int? = CssColors.parse(raw.trim().removeSuffix("!important"))
 }
 
 /** CSS `letter-spacing` as a span: [em] of the text size, or [px] absolute (converted against the text size). */
@@ -327,7 +308,7 @@ class MdImageView(
         val avail = MeasureSpec.getSize(widthMeasureSpec)
         val r = ratio()
         val hPx = cssHeight?.let { (it * dp).roundToInt() }
-        var w = cssWidth?.let { l -> if (l.percent && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() }
+        var w = cssWidth?.let { l -> if (l.relative && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() }
             ?: if (hPx != null && r != null) (hPx * r).roundToInt() else null
             ?: picture.svg?.intrinsicWidth?.let { (it * dp).roundToInt() }
             // The image's own width (an embedded picture past the budget is drawn from a smaller bitmap).
@@ -469,8 +450,8 @@ class CssLineBoxSpan(
          * [ascent] and [descent] are the face's (Android's are its hhea), [sizePx] its size, all in device px.
          * Returns the line's height and how far it reaches above the baseline, in device px.
          */
-        fun normalLine(ascent: Float, descent: Float, sizePx: Float): FloatArray {
-            val face = geckoFace(ascent, descent, sizePx)
+        fun normalLine(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): FloatArray {
+            val face = typeface?.let { byTypeface[it] } ?: geckoFace(ascent, descent, sizePx)
             // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
             // 64th of a pixel over a whole one is that whole one).
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
@@ -542,6 +523,22 @@ class CssLineBoxSpan(
         /** The web fonts' faces, as [registerWebFace] got them; a face is listed once. */
         private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
 
+        // Two versions can have identical ascenders and descenders but different line gaps.
+        // Weak keys also release discarded candidates and styles after a dashboard reset.
+        private val byTypeface = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Typeface, GeckoFace>())
+
+        // Retire only this version and its derived styles. Another file can have equal metrics.
+        internal fun forgetWebFace(typeface: Typeface) = synchronized(byTypeface) {
+            val old = byTypeface.remove(typeface) ?: return@synchronized
+            byTypeface.entries.removeAll { it.value === old }
+        }
+
+        internal fun hasWebFace(typeface: Typeface) = byTypeface.containsKey(typeface)
+
+        internal fun inheritWebFace(base: Typeface, variant: Typeface) {
+            byTypeface[base]?.let { byTypeface[variant] = it }
+        }
+
         /**
          * A web font's metrics, in its font units over [unitsPerEm] ([dev.glassworks.engine.vitro.fonts.Sfnt.metrics]):
          * from now on its text is laid out with them as GeckoView lays it out. A USE_TYPO_METRICS face's ascent and
@@ -549,13 +546,14 @@ class CssLineBoxSpan(
          * out: Comic Neue's 14 px at 1.5x is 19 + 5 px in GeckoView, not 19 + 6 (device parity run `font-markdown`,
          * whose heading then stood 2 px taller in Vitro).
          */
-        fun registerWebFace(unitsPerEm: Int, hheaAscent: Int, hheaDescent: Int, typoAscent: Int, typoDescent: Int, typoLineGap: Int, useTypo: Boolean) {
+        fun registerWebFace(unitsPerEm: Int, hheaAscent: Int, hheaDescent: Int, typoAscent: Int, typoDescent: Int, typoLineGap: Int, useTypo: Boolean, typeface: Typeface? = null) {
             if (unitsPerEm <= 0) return
             val em = unitsPerEm.toFloat()
             val face = GeckoFace(
                 hheaAscent / em, typoAscent / em, -typoDescent / em, (typoAscent - typoDescent + typoLineGap) / em, useTypo,
                 hheaDescent = -hheaDescent / em,
             )
+            if (typeface != null) byTypeface[typeface] = face
             synchronized(webFaces) {
                 if (webFaces.none { it.hheaAscent == face.hheaAscent && it.hheaDescent == face.hheaDescent && it.typoAscent == face.typoAscent &&
                         it.typoDescent == face.typoDescent && it.typoLine == face.typoLine && it.useTypo == face.useTypo }) webFaces += face
@@ -628,17 +626,18 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
         val mode = MeasureSpec.getMode(ws)
         val avail = MeasureSpec.getSize(ws)
         val hPad = paddingLeft + paddingRight
+        fun widthPx(length: CssLen) = length.blockWidthPx(avail, dp).roundToInt() + hPad
         var w: Int? = cssWidth?.let { l ->
-            if (l.percent && mode == MeasureSpec.UNSPECIFIED) null else (l.resolve(avail / dp) * dp).roundToInt() + hPad
+            if (l.relative && mode == MeasureSpec.UNSPECIFIED) null else widthPx(l)
         }
         cssMaxWidth?.let { l ->
-            if (!(l.percent && mode == MeasureSpec.UNSPECIFIED)) {
-                val mx = (l.resolve(avail / dp) * dp).roundToInt() + hPad
+            if (!(l.relative && mode == MeasureSpec.UNSPECIFIED)) {
+                val mx = widthPx(l)
                 w = minOf(w ?: if (mode == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else avail, mx)
             }
         }
         w?.let { ws = MeasureSpec.makeMeasureSpec(if (mode == MeasureSpec.UNSPECIFIED) it else minOf(it, avail), MeasureSpec.EXACTLY) }
-        cssHeight?.takeIf { !it.percent }?.let { hs = MeasureSpec.makeMeasureSpec((it.value * dp).roundToInt() + paddingTop + paddingBottom, MeasureSpec.EXACTLY) }
+        cssHeight?.takeIf { !it.relative }?.let { hs = MeasureSpec.makeMeasureSpec((it.value * dp).roundToInt() + paddingTop + paddingBottom, MeasureSpec.EXACTLY) }
         super.onMeasure(ws, hs)
     }
 }
@@ -865,8 +864,9 @@ class MdTableView(
                     if (!firstRowOnly || ri == 0) {
                         cell.style.width?.let { w ->
                             val pad = padding(cell)
-                            if (w.percent) pct[c] = max(pct[c] ?: 0f, w.value)
-                            else px[c] = max(px[c] ?: 0f, w.value * dp + pad[0] + pad[2])
+                            // A mixed length-percentage on a cell gives no column hint in Gecko or Chromium.
+                            if (w.percentage == null) px[c] = max(px[c] ?: 0f, w.value * dp + pad[0] + pad[2])
+                            else if (w.value == 0f) pct[c] = max(pct[c] ?: 0f, w.percentage)
                         }
                     }
                 }
@@ -894,7 +894,7 @@ class MdTableView(
         }
 
         var tableW: Float = style.width?.let { w ->
-            if (w.percent && mode == MeasureSpec.UNSPECIFIED) null else w.resolve(avail / dp) * dp
+            if (w.relative && mode == MeasureSpec.UNSPECIFIED) null else w.resolve(avail / dp) * dp
         }?.coerceAtMost(avail.toFloat()) ?: minOf(avail.toFloat(), maxC.sum() + spacing)
         val inner = (tableW - spacing).coerceAtLeast(0f)
         val fromMins = !firstRowOnly && minC.any { it > 0f }
@@ -945,12 +945,12 @@ class MdTableView(
                 setCellPadding(cell.view, box[4], pad[1].roundToInt(), box[5], pad[3].roundToInt())
                 cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), unspecified)
                 h = max(h, pad[1] + contentHeight(cell) + pad[3])
-                cell.style.height?.takeIf { !it.percent }?.let { h = max(h, it.value * dp + pad[1] + pad[3]) }
+                cell.style.height?.takeIf { !it.relative }?.let { h = max(h, it.value * dp + pad[1] + pad[3]) }
             }
             rowExact[ri] = h
         }
         var totalExact = if (rows.isEmpty()) 0f else rowExact.sum() + sV * (rows.size + 1)
-        style.height?.takeIf { !it.percent }?.let { hh ->
+        style.height?.takeIf { !it.relative }?.let { hh ->
             val want = hh.value * dp
             if (rows.isEmpty()) totalExact = max(totalExact, want)
             if (want > totalExact && rows.isNotEmpty()) {
@@ -1241,7 +1241,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return when {
             s.display == "table" -> table(node)?.let { Built(it, m[0], m[2], m[3], m[1], shrinks = s.width == null) }
             node.tag == "img" -> blockImage(node)?.let {
-                val full = s.width?.let { w -> w.percent && w.value >= 100f } ?: false
+                val full = s.width?.let { w -> w.percentage != null && w.percentage >= 100f && w.value >= 0f } ?: false
                 Built(it, m[0], m[2], m[3], m[1], shrinks = !full)
             }
             node.tag == "hr" -> {
@@ -1277,7 +1277,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                     bottom = collapse(bottom, lp.bottomMargin / dp)
                     lp.bottomMargin = 0
                 }
-                val shrink = s.width != null && !s.width!!.percent && (m[3].isNaN() || m[1].isNaN())
+                val shrink = s.width != null && !s.width!!.relative && (m[3].isNaN() || m[1].isNaN())
                 Built(box, top, bottom, m[3], m[1], shrinks = shrink)
             }
         }
@@ -1425,7 +1425,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val s = node.style!!
         val src = node.attrs["src"]?.takeIf { it.isNotBlank() } ?: return null
         val picture = picture(src) ?: return null
-        val view = MdImageView(ctx.context, picture, s.width, s.height?.takeIf { !it.percent }?.value, s.borderRadius * dp, dp)
+        val view = MdImageView(ctx.context, picture, s.width, s.height?.takeIf { !it.relative }?.value, s.borderRadius * dp, dp)
         if (!picture.ready) load(src, picture, view) { view.requestLayout(); view.invalidate() }
         if (s.opacity < 1f) view.alpha = s.opacity
         // Its room, nothing drawn; still shown as far as loading goes, so the picture (and its size) arrives.
@@ -1447,7 +1447,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         includeFontPadding = false
         setLineSpacing(0f, 1f)
         setPadding(0, 0, 0, 0)
-        if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
+        if (Platform.hasFallbackLineSpacing) Api28.noFallbackSpacing(this)
         if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
         // `ha-markdown { word-wrap: break-word }` (hui-markdown-card.ts, frontend 20261125.1), inherited by every block:
         // greedy lines, and a word wider than the line broken where it must, a letter a line when nothing more fits
@@ -1549,7 +1549,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             "ha-icon" -> {
                 val icon = n.attrs["icon"]
                 if (!icon.isNullOrBlank()) {
-                    val size = (s.width?.takeIf { !it.percent }?.value ?: 24f)
+                    val size = (s.width?.takeIf { !it.relative }?.value ?: 24f)
                     val px = (size * dp).roundToInt().coerceAtLeast(1)
                     val parentStyle = n.parent?.style ?: s
                     val xh = parentStyle.fontSize * X_HEIGHT * dp
@@ -1566,8 +1566,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 val src = n.attrs["src"]?.takeIf { it.isNotBlank() }
                 val picture = src?.let { picture(it) }
                 val svg = picture?.svg
-                var w = s.width?.takeIf { !it.percent }?.value
-                var h = s.height?.takeIf { !it.percent }?.value
+                var w = s.width?.takeIf { !it.relative }?.value
+                var h = s.height?.takeIf { !it.relative }?.value
                 if (svg != null) {
                     val ratio = if (svg.intrinsicWidth != null && svg.intrinsicHeight != null && svg.intrinsicHeight > 0f) svg.intrinsicWidth / svg.intrinsicHeight else svg.ratio
                     if (w == null && h == null) { w = svg.intrinsicWidth ?: 300f; h = svg.intrinsicHeight ?: (w / ratio) }
@@ -1684,15 +1684,15 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
 
     /** The CSS inline box of text in style [s]: its line height split evenly around the glyphs. */
     private fun lineBox(s: MdStyle, start: Int, end: Int): CssLineBoxSpan.Run {
-        val (ascent, descent, _) = fontMetrics(s)
-        val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(ascent, descent, s.fontSize * dp) else null
+        val tf = typefaceFor(s)
+        val (ascent, descent, _) = fontMetrics(s, tf)
+        val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(ascent, descent, s.fontSize * dp, tf) else null
         val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
         val above = normal?.get(1) ?: CssLineBoxSpan.above(ascent, descent, lh, dp)
         return CssLineBoxSpan.Run(start, end, above, lh - above)
     }
 
-    private fun fontMetrics(s: MdStyle): FloatArray {
-        val tf = typefaceFor(s)
+    private fun fontMetrics(s: MdStyle, tf: Typeface): FloatArray {
         val px = s.fontSize * dp
         val key = (System.identityHashCode(tf).toLong() shl 32) or java.lang.Float.floatToIntBits(px).toLong().and(0xFFFFFFFFL)
         return metricsCache.getOrPut(key) {
@@ -1719,11 +1719,11 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             setLineSpacing(0f, 1f)
             setPadding(0, 0, 0, 0)
             maxLines = 1
-            if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
+            if (Platform.hasFallbackLineSpacing) Api28.noFallbackSpacing(this)
             if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
             val p = TextPaint().apply { cssTypeface = tf; textSize = s.fontSize * dp }
             val fm = p.fontMetrics
-            val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, p.textSize) else null
+            val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, p.textSize, tf) else null
             val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
             val above = normal?.get(1) ?: CssLineBoxSpan.above(-fm.ascent, fm.descent, lh, dp)
             val strut = CssLineBoxSpan.Run(0, 0, above, lh - above)
@@ -1737,6 +1737,17 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         const val X_HEIGHT = 0.528f
         const val RULE_TAG = "md-rule"
         const val IMAGE_TAG = "md-image"
+    }
+
+    /**
+     * Android 9's fallback line spacing call, in a class of its own: Android 8's verifier can't find it, and one
+     * inline would leave the method that makes it uncompiled there, so every markdown text view would be made in the
+     * interpreter (#3059).
+     */
+    private object Api28 {
+        fun noFallbackSpacing(view: TextView) {
+            view.isFallbackLineSpacing = false
+        }
     }
 }
 

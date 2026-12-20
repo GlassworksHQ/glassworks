@@ -2,8 +2,9 @@
  "case": "m-tile-fan-on-no-speed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0a39d7ea4fa83bc04af2ab9b9c80e19c52ff4236239549302879d893b5919aee",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "806240fb7f1badccd3291af27e432df29bc9ab105d1e32682f95e5c82228d103",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -135,5 +136,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

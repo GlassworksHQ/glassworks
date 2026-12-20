@@ -2,8 +2,10 @@
  "case": "s-mushroom-alarm-control-panel-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "420f24073369a11df54b2bb88820df2f3152086fb1656221c3d446414255435c",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "72ddb0d20aa099d9c38cf26fa4692e1a56b69fe9a966fb9b86baec8cf3177525",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -138,5 +140,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

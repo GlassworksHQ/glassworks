@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -10,6 +10,33 @@ const light = (id, state, extra = {}) => ({
   ...extra,
 });
 const sensor = (id) => ({ id, card: { type: 'tile', entity: 'sensor.t' }, fixture: { states: { 'sensor.t': { state: '21' } } } });
+
+test('a frontend patch is isolated to its own reference screen', () => {
+  const cases = [sensor('stock'), sensor('patched'), sensor('other')];
+  cases[1].fixture.oracle_patch = '#123';
+  cases[2].fixture.oracle_patch = '#456';
+  const batches = planBatches(cases, { heightOf: () => 100, budget: 2400 });
+  assert.equal(batches.length, 3);
+  for (const b of batches) {
+    const c = cases.find((candidate) => candidate.id === b.cases[0]);
+    assert.equal(b.fixture.oracle_patch, c.fixture.oracle_patch);
+    if (b.fixture.oracle_patch) b.oraclePatchSha256 = 'a'.repeat(64);
+    const manifest = batchManifest(b, [c]);
+    assert.equal(manifest.oraclePatch, c.fixture.oracle_patch);
+    assert.equal(manifest.oraclePatchSha256, b.oraclePatchSha256);
+  }
+  const b = batches.find((batch) => batch.fixture.oracle_patch === '#123');
+  assert.deepEqual(fixtureForEngine(b, 'vitro'), cases[0].fixture);
+  assert.deepEqual(fixtureForEngine(b, 'web'), cases[1].fixture);
+});
+
+test('only cases entering from the same warm-up card share a device screen', () => {
+  const warm = { type: 'shopping-list', entity: 'todo.chores' };
+  const cases = [sensor('cold'), ...['a', 'b'].map((id) => ({ ...sensor(id), warmup_card: warm })),
+    { ...sensor('other'), warmup_card: { ...warm, entity: 'todo.other' } }];
+  const screens = planBatches(cases, { heightOf: () => 100, budget: 2400 });
+  assert.deepEqual(screens.map((s) => s.cases), [['a', 'b'], ['cold'], ['other']]);
+});
 
 test('fixtures that agree merge; a disagreement leaves the batch alone', () => {
   const into = {};
@@ -194,12 +221,82 @@ test("a spilling section ends its row, so its spill runs onto no other case; the
   assert.ok(sectionOrder([grid('g1'), sensor('s')]).every((s) => !('spills' in s)), 'sections keep their shape');
 });
 
+const parityRoot = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
+const corpusDir = decodeURIComponent(parityRoot.pathname).replace(/^\/([A-Za-z]:)/, '$1');
+
+const corpusCase = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`corpus/${id}.json`, parityRoot), 'utf8')) });
+
+function planPair(pair) {
+  const screens = planBatches(pair, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)) });
+  const orders = screens.map((b) => sectionOrder(pair.filter((c) => b.cases.includes(c.id))));
+  for (const c of pair) {
+    const widths = orders.flat().filter((s) => s.case === c.id).map((s) => s.width);
+    assert.deepEqual(widths.sort((a, b) => a - b), widthsOf(c).map((w) => w.css));
+  }
+  return orders;
+}
+
+test('a centered layout-card column cannot spill left into the Living Room stack (#2707)', () => {
+  const stack = corpusCase('s-horizontal-stack-title-living-room');
+  const layout = corpusCase('s-layout-layout-card-margin-16px-4px');
+  const pair = [stack, layout];
+  const narrow = (s) => s.case === layout.id && s.width === GRID.column;
+  const row = planPair(pair).flatMap((order) => flowRows(order)).find((r) => r.items.some(narrow));
+  assert.ok(narrow(row.items[0]), 'the centered column needs clear space on its left');
+  assert.equal(row.items.length, 1, 'the same column also overhangs on the right');
+  layout.card.layout.width = GRID.column;
+  assert.equal(planPair(pair).length, 1, 'a column fitting the slot can share the screen');
+});
+
+test('a wide layout-card column has a row to itself at every width where it overhangs (#2707)', () => {
+  const layout = corpusCase('s-layout-layout-card-margin-16px-4px');
+  for (const width of [400, 372, 546, 547, 720, 721]) {
+    layout.card.layout.width = width;
+    const [screen] = planBatches([layout], { heightOf: () => 200 });
+    const sections = batchSections([layout]);
+    assert.deepEqual(sections.map((s) => s.width).sort((a, b) => a - b), [150, 324, 498, 672]);
+    const order = screen.view.sections.map((s, i) => ({ span: s.column_span, width: sections[i].width }));
+    const rows = flowRows(order, screen.view.max_columns).map((r) => r.items.map((s) => s.width));
+    for (const row of rows) {
+      for (const slot of row) {
+        if (width > slot + 48) assert.deepEqual(row, [slot], `${width}px column overhangs the ${slot}px slot`);
+      }
+    }
+    if (width === 372) assert.deepEqual(rows, [[498], [672, 324], [150]], 'exactly one gap on either side still fits');
+  }
+});
+
+test('a fixed-row ApexCharts island cannot paint down through a transparent Mushroom title (#2704)', () => {
+  const chart = corpusCase('x-census-apexcharts-card-day-power-annotated');
+  const title = corpusCase('x-census-mushroom-title-cardmod');
+  const pair = [chart, title];
+  for (const order of planPair(pair)) {
+    for (const row of flowRows(order).slice(0, -1)) {
+      assert.ok(!row.items.some((s) => s.case === chart.id), 'the chart must have clear space below it');
+    }
+  }
+  chart.card.grid_options.rows = 'auto';
+  assert.equal(planPair(pair).length, 1, 'an auto-height chart can still share the screen');
+});
+
+test('Bubble Card scrolling and wrapping stay distinct even at the widest device width', () => {
+  const name = (arm) => refOf(corpusDir, `s-bubble-scrolling_effect-${arm}`).texts[0];
+  const wrapped = name('false');
+  const widest = Math.max(...WIDTHS.map((width) => width.css));
+  for (const arm of ['true', 'unset']) {
+    const scrolling = name(arm);
+    assert.equal(scrolling.text, wrapped.text);
+    // Even without the icon and padding, the full line must overflow the card.
+    assert.ok(scrolling.w > widest, `${arm}: ${scrolling.w}px fits a ${widest}px card`);
+    assert.equal(scrolling.clipped, true);
+    assert.ok(wrapped.h > scrolling.h);
+  }
+});
+
 test("on the whole corpus, as the device run packs it, no spilling section has a case after it in its row", () => {
-  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
-  const dir = decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1');
-  const cases = aliasTransitions(loadCases(dir)).filter((c) => !skipReason(c));
+  const cases = aliasTransitions(loadCases(corpusDir)).filter((c) => !skipReason(c));
   const byId = new Map(cases.map((c) => [c.id, c]));
-  const screens = planBatches(cases, { heightOf: (c) => planHeightOf(c, refOf(dir, c.id)), budget: CANVAS.height, maxCards: 60, prefix: 'b' });
+  const screens = planBatches(cases, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)), budget: CANVAS.height, maxCards: 60, prefix: 'b' });
   let spilling = 0;
   for (const b of screens) {
     const cs = b.cases.map((id) => byId.get(id));

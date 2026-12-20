@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
+import android.view.WindowManager
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -24,6 +25,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -149,6 +152,84 @@ class DeviceActionDialogReportTest {
         val visible = (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") }
         assertTrue("expected Unlock title/button in dump: $visible", visible.any { it == "Unlock" })
         assertTrue("expected Cancel button in dump: $visible", visible.any { it == "Cancel" })
+    }
+
+    /**
+     * #2806: on CI the text code dialog's keyboard opened after the runner had hidden it, because the window asks for it
+     * (`SOFT_INPUT_STATE_VISIBLE`) when it gains focus, and that can come after the dialog is laid out. The keyboard
+     * lifted the centered dialog by half its height in Vitro's capture. Holding it down has to take that request off
+     * the window, not only hide a keyboard that's already open.
+     */
+    @Test
+    @Config(qualifiers = "w720dp-h1200dp")
+    fun holdingTheCodeTextKeyboardDownTakesTheWindowsRequestOff() {
+        assertFalse("no code dialog is open", VitroDump.holdCodeDialogKeyboardDown())
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val (_, ctx) = testCardContext(activity)
+        HaCodeDialog.ask(ctx, codeFormat = "text", title = "Unlock", submitText = "Unlock") {}
+        shadowOf(Looper.getMainLooper()).idle()
+        val view = HaCodeDialog.lastView!!
+        val window = HaCodeDialog.lastShown!!.window!!
+        fun state() = window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
+        fun adjust() = window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+        assertTrue("the text field autofocuses at this size", view.autofocus)
+        assertEquals("as shown, the window opens the keyboard when it gains focus",
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE, state())
+
+        assertTrue(VitroDump.holdCodeDialogKeyboardDown())
+
+        assertEquals("a window focus after the hold must not open the keyboard",
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN, state())
+        assertEquals("the dialog still resizes for a keyboard", WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, adjust())
+        assertFalse(view.codeInput.showSoftInputOnFocus)
+        assertFalse(view.codeInput.isCursorVisible)
+    }
+
+    /**
+     * #2806, again after #2811: a code dialog's window stopped drawing, and the capture's last resort laid out the
+     * page's window instead, drew a frame there and took that as the screen's fresh frame. The screenshot then held
+     * the dialog window's stale frame, drawn while a keyboard was up, 284 px above where the dump put the dialog. The
+     * last resort has to ask the window the capture's frames are awaited on: the open dialog's own.
+     */
+    @Test
+    @Config(qualifiers = "w720dp-h1200dp")
+    fun aForcedCaptureLayoutAsksTheOpenDialogsOwnWindow() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val (vv, ctx) = testCardContext(activity)
+        HaCodeDialog.ask(ctx, codeFormat = "text", title = "Unlock", submitText = "Unlock") {}
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialogWindow = HaCodeDialog.lastShown!!.window!!.decorView
+        assertSame("frames are awaited on the dialog's window", dialogWindow, VitroDump.captureWindowView(vv, "code-text"))
+        assertSame("no dialog: the page's window", vv, VitroDump.captureWindowView(vv, null))
+        assertSame("a dialog of another kind isn't showing: the page's window", vv, VitroDump.captureWindowView(vv, "confirm"))
+        fun settle() {
+            layoutDialog(vv.rootView, w = 720, h = 1200)
+            layoutDialog(dialogWindow, w = 720, h = 1200)
+            assertFalse(vv.rootView.isLayoutRequested)
+            assertFalse(dialogWindow.isLayoutRequested)
+        }
+        settle()
+
+        VitroDump.forceCaptureLayout(vv, "code-text")
+
+        assertTrue("the dialog's window lays out again", dialogWindow.isLayoutRequested)
+        assertFalse("the page's window is left alone", vv.rootView.isLayoutRequested)
+
+        settle()
+        VitroDump.forceCaptureLayout(vv, null)
+        assertTrue("with no dialog, the page's window lays out again", vv.rootView.isLayoutRequested)
+    }
+
+    /** The runner's last resort (androidTest, DeviceParityRun) forces and then waits on that same window (#2806). */
+    @Test
+    fun theRunnersLastResortForcesAndAwaitsTheCaptureWindow() {
+        val run = File("src/androidTest/java/dev/glassworks/engine/vitro/device/DeviceParityRun.kt").readText()
+        assertTrue("fresh() waits on the capture window", run.contains("fun fresh(): Boolean = webSurface() || awaitFrame(captureView())"))
+        val lastResort = run.substringAfter("val unframed = engine == \"vitro\" && !framed").substringBefore("val s = screenshot()")
+        assertTrue(lastResort, lastResort.contains("VitroDump.forceCaptureLayout(page.view, if (dialogOpen) actionDialog else null)"))
+        assertTrue(lastResort, lastResort.contains("awaitFrame(captureView(), UNFRAMED_WAIT_MS)"))
+        assertFalse(lastResort, lastResort.contains("page.view.rootView"))
+        assertFalse(lastResort, lastResort.contains("awaitFrame(page.view"))
     }
 
     @Test

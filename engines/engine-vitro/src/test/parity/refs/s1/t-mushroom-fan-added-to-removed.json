@@ -2,8 +2,10 @@
  "case": "t-mushroom-fan-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "01fae5ab19c4636ce802e3ccb0f1b31426466f416d5dcccb6883af264f94913a",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "f2e38403fc46b9ecf2ac9ea16f056e58d2995eb806a24435ae6484950b521812",
+ "captureEnv": 4,
+ "textRev": 3,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -142,5 +144,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

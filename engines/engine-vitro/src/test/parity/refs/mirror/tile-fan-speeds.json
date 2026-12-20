@@ -2,8 +2,9 @@
  "case": "tile-fan-speeds",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "4a637948cd234dbc8318dc71615359adbad14a6b46318a35ab031d44c91f50e8",
- "haVersion": "2026.12.0b2",
+ "pngSha256": "23cc13c79176c362111d37361353bf45b1b63ec514ca156179d877c8c6f789eb",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -160,5 +161,24 @@
     "component.zha.entity.fan.fan.state_attributes.preset_mode.state.smart": "Smart"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

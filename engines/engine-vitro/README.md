@@ -321,11 +321,11 @@ A name or label too long for its line is cut where Home Assistant's page cuts it
 A few details keep this light on a small panel:
 
 - **Nothing is downloaded until it's needed.** A dashboard with no `type: css` resources makes no request at all. Otherwise Vitro reads the stylesheets the first time it draws text, as the browser loads them with the dashboard, but fetches a font only once some text uses it.
-- **Text never waits for a font.** While a font downloads, the text draws in the next family of the list, then draws again once the font arrives, as a browser does with `font-display: swap`. After a restart, fonts load from the panel's storage before the first view is drawn.
+- **Text never waits for a font.** While a font downloads, the text draws in the next family of the list, then draws again once the font arrives, as a browser does with `font-display: swap`. After a restart, fonts load from the panel's storage before the first view is drawn. If a font's server supplied an ETag or Last-Modified date at its original URL, Vitro checks for updates in the background on first use. If the network fails, Vitro keeps the cached face and retries on a later use. The wait starts at 30 seconds and doubles up to five minutes.
 - **There are limits.** Vitro reads up to 8 stylesheets of 512 KB and loads up to 12 font files of 4 MB each, and keeps 24 MB on the panel. A font past a limit draws in its fallback, like a font that failed to load.
 - **Formats:** TrueType, OpenType and WOFF. WOFF2 isn't decoded, so a face that offers only WOFF2 is skipped. Most stylesheets list a WOFF or TTF file next to it, and Google Fonts sends TrueType to Vitro.
 - **Weights** are matched the way CSS matches them, and a missing bold or italic is synthesized, as a browser does. A variable font is drawn at the exact weight on Android 8 and later. On older versions, Vitro uses the family's nearest static face if the stylesheet has one, and otherwise the variable font's default weight.
-- **Character ranges:** when a family is split into `unicode-range` subsets (as Google Fonts does for Latin, Greek or Cyrillic), Vitro uses the Latin subset. Characters outside it are drawn in Android's own fonts, not in the family's other subsets.
+- **Fonts split by script.** On Android 10 and later, Vitro combines `unicode-range` files for the same weight and style. Android looks for each character in the files in reverse CSS order, then uses the system fallback. This works for files containing just their declared characters. Extra glyphs in a file can still win outside its declared range ([#2628](https://github.com/GlassworksHQ/glassworks/issues/2628)). On older versions, or if the whole set can't load within the limits above, Vitro favors the Latin file and uses Android fonts for missing characters.
 
 ## Rendering like Home Assistant does
 
@@ -383,13 +383,16 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `THEME_PRIMARY_PALETTE` | 2026.12 | A custom theme that sets `primary-color` and no palette gets its own primary palette, so switches, filled buttons and links follow it | `theme/ThemeResolver.kt` (through `HaPalette`) |
 | `GROUP_ATTRIBUTE_VALUES` | 2026.12 | A group's attribute value, such as a light group's effect, takes a member's translation and icon | `cards/TileCard.kt`, `cards/HaStateDisplay.kt` (through `HaDisplay`) |
 | `MEDIA_CARD_PAUSED_STOP` | 2026.12 | The media control card shows Stop for a paused player that can't play | `cards/MediaControlCard.kt` |
+| `MEDIA_CARD_NARROW_PAUSE_STOP` | 2026.12 | A narrow media control card gives Pause and Stop the play button's 50 px | `cards/MediaControlCard.kt` |
 | `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoMedia.kt` |
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
 | `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
-| `WEATHER_EXTREMA` | 2026.12 | The weather card's high and low count a reading of 0° | `cards/WeatherCard.kt` |
 | `RELEASE_NOTES_LANGUAGE` | 2026.12 | `update/release_notes` takes the user's `language`. An older Home Assistant refuses the key, so it goes only to one known to be 2026.12 or later | `cards/MoreInfoUpdate.kt` |
+| `CAMERA_STREAM_STATE` | 2026.12 | A camera's badge says whether the stream is live (Live, Connecting, Unavailable, Disconnected) and stays over the picture only while it isn't; before, it names the protocol and, while a faster one loads, that one after a spinner. The stream info dialog explains an unavailable or disconnected camera | `cards/CameraStreamBadge.kt`, `cards/CameraStreamInfo.kt`, `cards/LiveCameraFeed.kt` |
+| `CAMERA_PLACEHOLDER` | 2026.12 | An unavailable camera's picture card shows HA's camera placeholder and asks for no picture until the camera is back | `cards/PictureCard.kt` |
+| `CAMERA_MORE_INFO_FILL` | 2026.12 | A camera's More Info in the bottom sheet fills the sheet with its player; before, the picture's ratio sizes the player there too | `cards/MoreInfoCamera.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 
@@ -433,7 +436,13 @@ A card goes to the island only when the island can draw it. The island runs the 
 
 The checker reports every card Vitro builds in a view, whether it renders natively or in an island, and the exact reason for each island:
 
-- **Logcat:** each time Vitro builds a view, it logs one `Island <where>: <why>` line per fallback under the `Glassworks.Vitro` tag.
+- **Logcat:** each time Vitro builds a view, it logs one `Island <number>: <type>` line per fallback under the `Glassworks.Vitro` tag. The view and its islands are numbered from one. Unrecognized types appear as `custom:other` or `unknown`. The full paths and reasons stay in the checker report.
+- To check unopened views, enable debug logging with `adb shell setprop log.tag.Glassworks.Vitro DEBUG`, then reload the dashboard.
+  In `adb logcat -s Glassworks.Vitro:D`, look for `Config view`. Each line uses the view's one-based index in the
+  dashboard, including hidden views and subviews. For example, `Config view 3 frontend rule=unsupported-card section 2 › card 2 type=unknown`
+  identifies the first blocker inside the second card. Only built-in and custom types in Vitro’s native card sets appear
+  by name. Other types appear as `custom:other` or `unknown`. This is the plan after the resource wait. Live entity matches and
+  island failures can still change the route. Restore the default with `adb shell setprop log.tag.Glassworks.Vitro INFO`.
 - **The test app:** tap the HUD to expand it. It lists the islands in the current view.
 - **From code or a test:** `CompatChecker.check(dashboard, IslandScripts.of(resources)).format()` gives the same report as text, starting with a line such as `116 cards: 116 native, 0 island (fully native)`. Pass the dashboard's Lovelace resources so the report knows which scripts the islands can load. Without them, it assumes every card's script and card-mod are there.
 
