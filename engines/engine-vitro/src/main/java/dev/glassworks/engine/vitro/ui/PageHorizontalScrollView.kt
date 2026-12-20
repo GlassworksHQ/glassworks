@@ -31,7 +31,11 @@ internal open class PageHorizontalScrollView(context: Context) : HorizontalScrol
                 if (scrollX != x) scrollTo(x, 0)
                 // scrollTo leaves the old absolute fling running on Android 10. Rebase it at the restored
                 // position only when the range changes, so an ordinary layout leaves a live fling alone.
-                if (lastRange >= 0 && lastRange != max) fling(0)
+                if (lastRange >= 0 && lastRange != max) {
+                    // fling() also moves keyboard focus. A zero-distance scroll replaces the animation
+                    // without selecting a focus target. In touch mode, finish immediately for the next tap.
+                    if (isInTouchMode) fling(0) else smoothScrollBy(0, 0)
+                }
                 lastRange = max
             }
         } finally {
