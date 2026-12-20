@@ -757,10 +757,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     // HA's clip shows "Boiler s": `calendar-month-bars` at 324 px).
                     val rtl = pageRtl(this)
                     val wPx = MeasureSpec.getSize(widthMeasureSpec).toFloat()
-                    val cw = cell * dp
-                    val left = if (rtl) wPx - cellLeft(run[1], cell) - cw + (if (run[3] == 1) barMargin else 0f) * dp
-                        else cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
-                    val right = left + barWidth(run, cell) * dp
+                    // Mirror the complete bar box from its inline-start cell (FullCalendar uses `inset-inline-start: 0`
+                    // in `o.start` with `computeSpanWidth(o.start, o.end)`), keeping LTR unchanged.
+                    val ltrLeft = cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
+                    val barPx = barWidth(run, cell) * dp
+                    val left = if (rtl) wPx - ltrLeft - barPx else ltrLeft
+                    val right = left + barPx
                     val (leftPad, rightPad) = if (rtl) {
                         val textRight = right - (if (run[2] == 1) border else 0f) - dp
                         (if (run[3] == 1) border.toInt() else 0) to (right.roundToInt() - textRight.roundToInt())
@@ -994,10 +996,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     textAt(n, x)
                 }
             }
-            val m = if (narrow) 1f else 2f
             for (bar in bars) {
                 bar.runs.forEachIndexed { k, run ->
-                    val x = if (rtl) cellX(run[1]) + (if (run[3] == 1) m else 0f) * dp else cellX(run[0]) + (if (run[2] == 1) m else 0f) * dp
+                    val ltrLeft = cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
+                    val x = if (rtl) width - ltrLeft - barWidth(run, cell) * dp else ltrLeft
                     put(bar.pieces[k], x, rowY(bar.row) + (rowDayTops[bar.row] + bar.level * (barCss + 1f)) * dp)
                 }
             }
