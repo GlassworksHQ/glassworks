@@ -203,27 +203,83 @@ class ShardCameraClaimTest {
         a.release()
     }
 
-    @Test fun aFailedRateChangeKeepsThePreviousSinkAndRate() {
+    @Test fun aFailedRateChangeKeepsThePreviousSinkRateAndAnalyzer() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val a = claim.Handle("a", declared = true)
+        assertTrue(a.take())
+        val before = CopyOnWriteArrayList<Int>()
+        val after = CopyOnWriteArrayList<Int>()
+        val done = CountDownLatch(1)
+        a.analyze(ShardCameraClaim.TAKE_FPS) { f ->
+            before += f.width
+            done.countDown()
+        }
+        assertEquals(1, camera.leavingOpen)
+        camera.failOpen = true
+        assertTrue(runCatching { a.analyze(5f) { f -> after += f.width } }.isFailure)
+        camera.failOpen = false
+        assertEquals("previous sink stays open", listOf(ShardCameraClaim.TAKE_FPS), camera.sinks.map { it.first })
+        assertEquals("the indicator stays on for the analyzer that still runs", 1, camera.leavingOpen)
+        camera.send(frame(4))
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals("the previous analyzer keeps its frames (#3250 review)", listOf(4), before.toList())
+        assertEquals(emptyList<Int>(), after.toList())
+        a.analyze(5f) {}
+        assertEquals("rolled-back fps lets a follow-up analyze(5f) reopen at 5 fps", listOf(5f), camera.sinks.map { it.first })
+        a.release()
+    }
+
+    @Test fun aFailedInitialAnalyzeLeavesNoAnalyzerAndIndicatorOff() {
         val camera = Camera()
         val claim = ShardCameraClaim { camera }
         val a = claim.Handle("a", declared = true)
         assertTrue(a.take())
         val widths = CopyOnWriteArrayList<Int>()
-        val done = CountDownLatch(1)
         camera.failOpen = true
-        assertTrue(runCatching {
-            a.analyze(5f) { f ->
-                widths += f.width
-                done.countDown()
-            }
-        }.isFailure)
+        assertTrue(runCatching { a.analyze(5f) { f -> widths += f.width } }.isFailure)
         camera.failOpen = false
-        assertEquals("previous sink stays open", listOf(ShardCameraClaim.TAKE_FPS), camera.sinks.map { it.first })
+        assertEquals("indicator stays off", 0, camera.leavingOpen)
+        assertEquals("take sink stays open", listOf(ShardCameraClaim.TAKE_FPS), camera.sinks.map { it.first })
         camera.send(frame(4))
+        Thread.sleep(150)
+        assertEquals("frames on take sink must not reach a failed initial analyzer", emptyList<Int>(), widths.toList())
+        assertEquals(0, camera.leavingOpen)
+        a.release()
+    }
+
+    @Test fun framesOnReplacementSinkWithoutStartedRestoreIndicatorAndRecovery() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val lost = CopyOnWriteArrayList<Boolean>()
+        val a = claim.Handle("a", declared = true, selfLost = { lost += it })
+        assertTrue(a.take())
+        val oldSink = camera.sinks.single().second
+        val done = CountDownLatch(1)
+        val leavingWhenAnalyzed = java.util.concurrent.atomic.AtomicInteger(-1)
+        a.analyze(ShardCameraClaim.TAKE_FPS) {
+            leavingWhenAnalyzed.set(camera.leavingOpen)
+            done.countDown()
+        }
+        assertEquals(1, camera.leavingOpen)
+        oldSink.lost()
+        assertEquals(0, camera.leavingOpen)
+        assertEquals(listOf(true), lost.toList())
+        // Swap to a new sink; CameraHub starts it with on=true and emits no started() if the gate is unchanged.
+        a.analyze(5f) {
+            leavingWhenAnalyzed.set(camera.leavingOpen)
+            done.countDown()
+        }
+        oldSink.started()
+        assertEquals("stale started() from replaced sink stays ignored", listOf(true), lost.toList())
+        oldSink.frame(frame(6))
+        assertEquals("a frame finishing on the replaced sink recovers nothing", listOf(true), lost.toList())
+        assertEquals(0, camera.leavingOpen)
+        camera.send(frame(6))
         assertTrue(done.await(5, TimeUnit.SECONDS))
-        assertEquals(listOf(4), widths.toList())
-        a.analyze(5f) {}
-        assertEquals("rolled-back fps lets a follow-up analyze(5f) reopen at 5 fps", listOf(5f), camera.sinks.map { it.first })
+        assertEquals("indicator is back on before the frame is analyzed", 1, leavingWhenAnalyzed.get())
+        assertEquals(1, camera.leavingOpen)
+        assertEquals("recovery reported when frames flow on replacement sink", listOf(true, false), lost.toList())
         a.release()
     }
 
