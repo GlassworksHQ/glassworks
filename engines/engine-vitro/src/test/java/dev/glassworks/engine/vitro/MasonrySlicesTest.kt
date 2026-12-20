@@ -67,6 +67,7 @@ class MasonrySlicesTest {
 
     /** The chunks waiting for the main thread ([BuildScheduler.postSlice]), oldest first. */
     private val queued = ArrayDeque<Runnable>()
+    private lateinit var harness: VitroClarity
 
     /** For each chunk posted, whether it waits for the next frame. */
     private val firstAfterFrame = ArrayList<Boolean>()
@@ -584,6 +585,31 @@ class MasonrySlicesTest {
     }
 
     @Test
+    fun clarityRestartBeforeVsyncDoesNotLeaveTwoCallbacks() {
+        val store = EntityStore()
+        val view = vitroView(dashboard("light" to 2), sliced = false, store = store)
+        val probe = VitroClarity("http://homeassistant.local", view, store, "light")
+        ShadowChoreographer.setPaused(true)
+        try {
+            ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+            // Do all three on the same turn. A queued callback can otherwise fire and clear its flag
+            // while the worker is getting to clock sync, even if stopTicks forgot to cancel it.
+            ReflectionHelpers.callInstanceMethod<Unit>(probe, "startTicks")
+            ReflectionHelpers.callInstanceMethod<Unit>(probe, "stopTicks")
+            assertFalse(ReflectionHelpers.getField<Boolean>(probe, "frameCallbackPosted"))
+            ReflectionHelpers.callInstanceMethod<Unit>(probe, "startTicks")
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            val frames = ReflectionHelpers.getField<List<Double>>(probe, "frames")
+            assertTrue("sampling resumed", frames.isNotEmpty())
+            assertEquals("one sample per vsync", frames.distinct().size, frames.size)
+        } finally {
+            ShadowChoreographer.setPaused(false)
+            probe.stop()
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    @Test
     fun clarityStopsSamplingFramesWhileWaitingForTheNextMeasurement() {
         val store = EntityStore()
         val waiting = CountDownLatch(1)
@@ -613,9 +639,8 @@ class MasonrySlicesTest {
             }
         }
         ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
-        lateinit var harness: VitroClarity
         try {
+            ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
             val view = vitroView(dashboard("light" to 2, "heavy" to 80), sliced = true, store = store) { v ->
                 harness = VitroClarity("http://homeassistant.local", v, store, "light", transport = http, log = { lines += it })
                 v.attachClarity(harness)
@@ -624,8 +649,8 @@ class MasonrySlicesTest {
             // The clock sync waits for the fake after the open's blocking span, before the update window.
             // Keep the next chunk queued, so the view is still building with a stable first screen.
             fun advanceTo(stage: CountDownLatch) {
-                var left = 500
-                while (!stage.await(2, TimeUnit.MILLISECONDS) && left-- > 0 && harness.workerAlive) {
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (!stage.await(2, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline && harness.workerAlive) {
                     ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
                 }
                 assertEquals(lines.toString(), 0L, stage.count)
@@ -634,6 +659,7 @@ class MasonrySlicesTest {
             assertTrue(view.buildInProgress)
             val frames = ReflectionHelpers.getField<List<Double>>(harness, "frames")
             assertTrue("the open was sampled", frames.size >= 2)
+            assertFalse("no callback pending during clock sync", ReflectionHelpers.getField<Boolean>(harness, "frameCallbackPosted"))
             val atRest = frames.size
             repeat(60) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS) }
             assertEquals("no frame samples between measurements", 0, frames.size - atRest)
@@ -644,11 +670,11 @@ class MasonrySlicesTest {
             repeat(3) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS) }
             assertEquals("one sample per update frame", 3, frames.size - resumed)
         } finally {
-            harness.stop()
+            ShadowChoreographer.setPaused(false)
+            if (::harness.isInitialized) harness.stop()
             release.countDown()
             finish.countDown()
             ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
-            ShadowChoreographer.setPaused(false)
         }
     }
 
