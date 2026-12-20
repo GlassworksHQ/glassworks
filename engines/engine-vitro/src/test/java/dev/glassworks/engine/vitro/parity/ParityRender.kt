@@ -402,12 +402,19 @@ object ParityViews {
      * The box [l], [t], [r], [b] in [v]'s own px, in [root]'s where it's drawn: through each view's matrix (its
      * translation, and its scale and rotation about its pivot), its place, and its parent's scroll, up to [root]; the
      * bounds of what it covers there. Where nothing is scaled or rotated, [offsetIn] plus the box (#3172).
+     *
+     * Only a box stays a box: a view rotated by other than a quarter turn, or in 3D, would make a clip its bounding box
+     * and count text it hides as shown, so it fails the case instead ("rotated clip not modelled", #3186).
      */
     fun drawnRect(root: View, v: View, l: Float, t: Float, r: Float, b: Float): RectF {
         if (!transformed(root, v)) return offsetIn(root, v).let { (x, y) -> RectF(x + l, y + t, x + r, y + b) }
         val m = android.graphics.Matrix()
         var cur: View? = v
         while (cur != null && cur !== root) {
+            check(cur.rotation % 90f == 0f && cur.rotationX == 0f && cur.rotationY == 0f) {
+                "rotated clip not modelled: ${cur.javaClass.simpleName} is rotated ${cur.rotation}° (${cur.rotationX}° and " +
+                    "${cur.rotationY}° in 3D), so a clip there isn't a box on the screen (#3186)"
+            }
             m.postConcat(cur.matrix)
             m.postTranslate(cur.left.toFloat(), cur.top.toFloat())
             val parent = cur.parent as? View
