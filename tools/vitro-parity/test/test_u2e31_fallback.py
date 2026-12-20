@@ -1,11 +1,13 @@
 """tools/vitro-parity/u2e31_fallback.py's download (#2907): https only, GitHub's release redirect followed by hand, at
-most five hops, each https. A fake connection stands in for the network. And its Noto Sans Hebrew (#3086): pinned to
+most five hops, each https. A fake connection stands in for the network. And its Noto faces (#3086, #3144): pinned to
 an AOSP tag, base64 as Gitiles serves it, refused unless its sha256 is the pinned one."""
 import base64
+import hashlib
 import os
 import tempfile
 import sys
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -98,29 +100,41 @@ class FetchTest(unittest.TestCase):
         self.assertRegex(F.ROBOTO_SHA256, r'^[0-9a-f]{64}$')
 
 
-class HebrewTest(unittest.TestCase):
+class NotoTest(unittest.TestCase):
     def test_the_pinned_faces_are_https_at_an_android_10_tag(self):
-        self.assertEqual(sorted(F.HEBREW_SHA256), ['Bold', 'Regular'])
-        for style, digest in F.HEBREW_SHA256.items():
-            url = F.HEBREW_URL.format(style=style)
-            self.assertTrue(url.startswith('https://android.googlesource.com/'), url)
-            self.assertIn('/refs/tags/android-10.0.0_', url)
-            self.assertTrue(url.endswith(f'NotoSansHebrew-{style}.ttf?format=TEXT'), url)
-            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+        for script in ('Hebrew', 'Thai'):
+            self.assertEqual(sorted(F.NOTO_SHA256[script]), ['Bold', 'Regular'])
+            for style, digest in F.NOTO_SHA256[script].items():
+                url = F.NOTO_URL.format(script=script, style=style)
+                self.assertTrue(url.startswith('https://android.googlesource.com/'), url)
+                self.assertIn('/refs/tags/android-10.0.0_', url)
+                self.assertTrue(url.endswith(f'NotoSans{script}-{style}.ttf?format=TEXT'), url)
+                self.assertRegex(digest, r'^[0-9a-f]{64}$')
+
+    def test_installs_both_thai_faces_and_reuses_verified_copies(self):
+        with tempfile.TemporaryDirectory() as out:
+            os.makedirs(os.path.join(out, 'fonts'))
+            pins = {style: hashlib.sha256(style.encode()).hexdigest() for style in ('Regular', 'Bold')}
+            with patch.dict(F.NOTO_SHA256, {'Thai': pins}):
+                for style in pins:
+                    F.install_noto('Thai', style, out, get=lambda url, data=style.encode(): base64.b64encode(data))
+                    F.install_noto('Thai', style, out, get=self.fail)
+                    with open(os.path.join(out, 'fonts', f'NotoSansThai-{style}.ttf'), 'rb') as f:
+                        self.assertEqual(f.read(), style.encode())
 
     def test_a_download_whose_sha256_differs_stops_the_build(self):
         with tempfile.TemporaryDirectory() as out:
             os.makedirs(os.path.join(out, 'fonts'))
             with self.assertRaises(SystemExit) as stop:
-                F.hebrew_face('Regular', out, get=lambda url: base64.b64encode(b'not the font'))
+                F.install_noto('Hebrew', 'Regular', out, get=lambda url: base64.b64encode(b'not the font'))
             self.assertIn('sha256', str(stop.exception))
-            self.assertIn(F.HEBREW_SHA256['Regular'], str(stop.exception))
+            self.assertIn(F.NOTO_SHA256['Hebrew']['Regular'], str(stop.exception))
 
     def test_an_answer_that_is_not_base64_stops_the_build(self):
         with tempfile.TemporaryDirectory() as out:
             os.makedirs(os.path.join(out, 'fonts'))
             with self.assertRaisesRegex(SystemExit, 'downloading Noto Sans Hebrew Bold'):
-                F.hebrew_face('Bold', out, get=lambda url: b'<html>not base64!</html>')
+                F.install_noto('Hebrew', 'Bold', out, get=lambda url: b'<html>not base64!</html>')
 
     def test_a_cached_copy_that_differs_is_downloaded_again(self):
         with tempfile.TemporaryDirectory() as out:
@@ -133,8 +147,8 @@ class HebrewTest(unittest.TestCase):
                 asked.append(url)
                 return base64.b64encode(b'still wrong')
             with self.assertRaises(SystemExit):
-                F.hebrew_face('Regular', out, get=get)
-            self.assertEqual(asked, [F.HEBREW_URL.format(style='Regular')])
+                F.install_noto('Hebrew', 'Regular', out, get=get)
+            self.assertEqual(asked, [F.NOTO_URL.format(script='Hebrew', style='Regular')])
 
 
 if __name__ == '__main__':

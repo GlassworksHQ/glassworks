@@ -1,5 +1,5 @@
 // The reference capture's check that its browser draws HA's page as a panel does (lib/browser.mjs, #1869): overlay
-// scrollbars, a CJK font, a weight-matched "⸱" (U+2E31, #2907) and Android's Noto Sans Hebrew (#3086). The measurements are METIS's (WSL Ubuntu 24.04,
+// scrollbars, a CJK font, a weight-matched "⸱" (U+2E31, #2907) and Android's Hebrew and Thai faces (#3086, #3144). The measurements are METIS's (WSL Ubuntu 24.04,
 // Playwright's Chromium 141, 2026-12-10 and 17) before and after, and a Mac's. Pure: no browser;
 // capture-env.e2e.test.mjs measures a real one.
 import { test } from 'node:test';
@@ -25,7 +25,8 @@ const NO_JOINER = joiner(BOX, BOX, BOX);
 // canvas's fallback, Ubuntu's DejaVu Sans (METIS, Playwright's Chromium, 2026-12-19).
 const HEBREW = { 400: 52.978515625, 700: 57.177734375 };
 const DEJAVU = { 400: 56.84375, 700: 60.5 };
-const panel = (env) => ({ joiner: JOINER, hebrew: HEBREW, ...env });
+const THAI = { 400: 61.71875, 700: 65.185546875 };
+const panel = (env) => ({ joiner: JOINER, hebrew: HEBREW, thai: THAI, ...env });
 
 test('a panel-like browser: overlay scrollbars and a full-width "国"', () => {
   assert.deepEqual(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12 })), []);
@@ -63,14 +64,14 @@ test('both at once, as METIS was', () => {
 });
 
 test('a measurement that is missing fails rather than passes', () => {
-  assert.equal(captureEnvProblems({}).length, 4);
-  assert.equal(captureEnvProblems({ gutter: Number.NaN, cjkAdvance: Number.NaN }).length, 4);
+  assert.equal(captureEnvProblems({}).length, 5);
+  assert.equal(captureEnvProblems({ gutter: Number.NaN, cjkAdvance: Number.NaN }).length, 5);
   const nan = { advance: Number.NaN, missing: Number.NaN };
   assert.equal(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, joiner: { 400: nan, 500: nan, 700: nan } })).length, 1);
 });
 
 test('no U+2E31 fallback fails the capture, naming the builder and FONTCONFIG_FILE (#2907)', () => {
-  const problems = captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: NO_JOINER }, 'linux');
+  const problems = captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, thai: THAI, joiner: NO_JOINER }, 'linux');
   assert.equal(problems.length, 1);
   assert.match(problems[0], /"⸱" \(U\+2E31\) at 12 px in "Noto" is 7\.20 px at 400, 7\.20 at 500 and 7\.20 at 700/);
   assert.match(problems[0], /not 2\.29, 2\.76 and 3\.19 \(AOSP Roboto's 390, 471 and 545 units of 2048/);
@@ -81,16 +82,16 @@ test('no U+2E31 fallback fails the capture, naming the builder and FONTCONFIG_FI
 
 test('a U+2E31 fallback that one weight lacks, or that ignores weight, fails too', () => {
   const half = { ...JOINER, 700: NO_JOINER[700] };
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: half }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, thai: THAI, joiner: half }).length, 1);
   // A real glyph at both weights but the same advance: the Regular dot in bold text, 0.85 px short on a bold chip.
   const flat = { ...JOINER, 700: { ...JOINER[400] } };
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: flat }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, thai: THAI, joiner: flat }).length, 1);
 });
 
 test('a "Noto" with plausible but wrong U+2E31 advances fails: only AOSP Roboto\'s pass, within 0.02 px', () => {
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.0, 2.5, 3.0) }).length, 1);
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.3, 2.77, 3.2) }).length, 0);
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.31, 2.76, 3.19) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, thai: THAI, joiner: joiner(2.0, 2.5, 3.0) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, thai: THAI, joiner: joiner(2.3, 2.77, 3.2) }).length, 0);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, thai: THAI, joiner: joiner(2.31, 2.76, 3.19) }).length, 1);
 });
 
 test('no Noto Sans Hebrew fails the capture, naming the installer and FONTCONFIG_FILE (#3086)', () => {
@@ -113,8 +114,8 @@ test('a Noto Sans Hebrew without its Bold face, or another version, fails too; h
 
 test('a fallback without a Medium face fails: Mushroom draws some text at 500', () => {
   // No Medium face: 500 resolves to the Regular glyph (or the Bold one), which the capture would draw silently.
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.28515625, 2.28515625, 3.193359375) }).length, 1);
-  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, joiner: joiner(2.28515625, 3.193359375, 3.193359375) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, thai: THAI, joiner: joiner(2.28515625, 2.28515625, 3.193359375) }).length, 1);
+  assert.equal(captureEnvProblems({ gutter: 0, cjkAdvance: 12, hebrew: HEBREW, thai: THAI, joiner: joiner(2.28515625, 3.193359375, 3.193359375) }).length, 1);
 });
 
 /** The features playwright-core's own launch enables (`--enable-features=…` in its chromiumSwitches.js). */
@@ -177,4 +178,14 @@ test('one U+2E31 fallback for every host: the script\'s pins and CI\'s build agr
   const conf = /FONTCONFIG_FILE: \$\{\{ runner\.temp \}\}\/u2e31\/fonts\.conf/;
   assert.match(step, conf, 'the check step, and only it, uses the fallback');
   assert.equal(workflow.split('FONTCONFIG_FILE:').length - 1, 1);
+});
+
+test('missing Thai glyphs and a Regular face used for Bold stop capture (#3144)', () => {
+  const check = (thai) => captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12, thai }));
+  const boxes = check({ 400: 44.3359375, 700: 44.3359375 });
+  assert.equal(boxes.length, 1);
+  assert.match(boxes[0], /Noto Sans Thai.*u2e31_fallback.py.*FONTCONFIG_FILE/);
+  assert.equal(check(undefined).length, 1);
+  assert.equal(check({ 400: THAI[400], 700: THAI[400] }).length, 1);
+  assert.deepEqual(check({ 400: 62, 700: 65 }), []);
 });

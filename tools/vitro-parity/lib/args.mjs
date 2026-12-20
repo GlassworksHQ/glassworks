@@ -251,8 +251,8 @@ export function refSource(fake) {
  * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
  * scrollbars and a CJK font, as a panel draws. 3: the same checks plus Android Roboto leading on normal lines.
  * 4: keep revision 3's leading and aliases, and use fractional text advances (#2640).
- * 5: revision 4, with Hebrew drawn in Android's Noto Sans Hebrew, as a panel draws it (#3086). A page with no Hebrew
- * draws as in 4.
+ * 5: revision 4 with Android's Noto Sans Hebrew (#3086) and Noto Sans Thai (#3144) selected by weight.
+ * Thai coverage starts at 5. No earlier reference uses Thai.
  */
 export const CAPTURE_ENV = 5;
 export const DEFAULT_CAPTURE_ENV = CAPTURE_ENV;
