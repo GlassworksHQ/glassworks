@@ -30,8 +30,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "glassworks"
-include(":kiosk")
-project(":kiosk").projectDir = file("frames/aqara-s1-plus/android")
 // Glassworks for generic Android (#23): its own app, dev.glassworks.generic_android.
 include(":generic-android")
 project(":generic-android").projectDir = file("frames/generic-android/android")
@@ -96,8 +94,6 @@ include(":engine-conformance")
 project(":engine-conformance").projectDir = file("engines/conformance")
 include(":vitro-test")
 project(":vitro-test").projectDir = file("engines/engine-vitro/test-app")
-include(":kiosk-legacy")
-project(":kiosk-legacy").projectDir = file("engines/engine-gecko-legacy/test-app")
 include(":pane-diagnostics")
 project(":pane-diagnostics").projectDir = file("panes/diagnostics")
 include(":pane-bluetooth-proxy")
@@ -114,8 +110,6 @@ include(":pane-sendspin")
 project(":pane-sendspin").projectDir = file("panes/sendspin")
 include(":pane-video")
 project(":pane-video").projectDir = file("panes/video")
-include(":aqara-s1-plus-wall-base")
-project(":aqara-s1-plus-wall-base").projectDir = file("frames/aqara-s1-plus/panes/wall-base")
 include(":pane-zigbee-thread")
 project(":pane-zigbee-thread").projectDir = file("panes/zigbee-thread")
 include(":panel-app")
