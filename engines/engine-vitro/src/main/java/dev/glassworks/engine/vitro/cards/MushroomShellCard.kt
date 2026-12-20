@@ -20,7 +20,10 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -173,6 +176,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             if (vertical) {
                 primary.gravity = Gravity.CENTER
                 secondary.gravity = Gravity.CENTER
+            } else if (rtlByHand(primary)) {
+                primary.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+                secondary.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
             }
             addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -180,7 +186,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // mushroom-state-item: the shape and the info. With `layout: horizontal` it and the actions are flex: 1
         // halves of the row, so a long title truncates at the middle as in HA. `layout: vertical` stacks the shape
         // over the info (`.container.vertical { flex-direction: column }`), both centered, `--spacing` apart.
-        val stateItem = LinearLayout(ctx.context).apply {
+        val stateItem = MirrorLinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             clipChildren = false
             // Its own end padding (horizontal) mustn't cut the badge either.
@@ -189,7 +195,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // `icon_type: none`: mushroom-state-item draws no icon box.
             if (appearance.iconType != "none") {
                 // The shape, and Mushroom's badge on its top right (16 px, 3 px past the shape's edge).
-                addView(FrameLayout(ctx.context).apply {
+                addView(MirrorFrameLayout(ctx.context).apply {
                     clipChildren = false
                     clipToPadding = false
                     addView(shape, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -209,7 +215,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // info box in a 400 px card).
             if (horizontal) setPadding(ctx.px(10f), 0, ctx.px(10f), 0)
         }
-        val header = LinearLayout(ctx.context).apply {
+        val header = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // mushroom-badge-icon sits 3 px past the shape (`top: -3px; right: -3px`), into this padding: drawn there,
@@ -224,7 +230,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             // padding (`--control-spacing`) in a border box, so the halves split what that padding leaves: the state
             // item is (width - 10) / 2 wide and the slider starts 5 px left of the middle. A margin, which the weights
             // share out after, is that padding here.
-            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(10f) })
+            if (horizontal) addView(controls, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (rtlByHand(controls)) leftMargin = ctx.px(10f) else marginEnd = ctx.px(10f) })
         }
         if (hideName) primary.visibility = GONE
         if (hideState) secondary.visibility = GONE
@@ -660,7 +666,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
  * A row of Mushroom controls whose gaps are CSS's: a button registered in [gapBefore] keeps its gap only after another
  * button the row shows, as `mushroom-button-group` spaces the buttons Mushroom renders and no others.
  */
-internal class GapRow(context: Context) : LinearLayout(context) {
+internal class GapRow(context: Context) : MirrorLinearLayout(context) {
     val gapBefore = java.util.WeakHashMap<View, Int>()
 
     /**
@@ -729,9 +735,11 @@ internal class GapRow(context: Context) : LinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        val rtl = rtlByHand(this); val w = r - l
         snappedCells()?.forEach { (c, left, right, center) ->
-            c.layout(paddingLeft + left, c.top, paddingLeft + right, c.bottom)
-            c.snapMushroomButtonGlyph(center, left)
+            val lx = if (rtl) w - paddingLeft - right else paddingLeft + left
+            c.layout(lx, c.top, lx + right - left, c.bottom)
+            c.snapMushroomButtonGlyph(if (rtl) w - center else center, if (rtl) lx else left)
         }
     }
 
