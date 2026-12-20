@@ -1153,7 +1153,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             val old = rec.view as? TextView ?: return false
             if (old.tag == IMAGE_TAG) return false
             val block = MdTreeCompare.nodeAt(root, rec.blockPath)?.style ?: return false
-            val fresh = inlineView(newNodes, block) as? TextView ?: return false
+            val fresh = inlineView(newNodes, block, owner = old) as? TextView ?: return false
             if (fresh.tag == IMAGE_TAG) return false
             // A list item's marker box ([listItem]) stays on the new text's first line.
             fun span(t: CharSequence) = (t as? Spanned)?.getSpans(0, t.length, CssLineBoxSpan::class.java)?.firstOrNull()
@@ -1459,17 +1459,18 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      * A run of inline content (text, inline elements, icons, images, line breaks) as one TextView. [selfClips]: the
      * view cuts a line past its box itself, where no [MdBox] around it does.
      */
-    private fun inlineView(nodes: List<MdNode>, block: MdStyle, selfClips: Boolean = false): View? {
+    private fun inlineView(nodes: List<MdNode>, block: MdStyle, selfClips: Boolean = false, owner: TextView? = null): View? {
         val sb = SpannableStringBuilder()
         val runs = ArrayList<CssLineBoxSpan.Run>()
         val images = ArrayList<MdImageSpan>()
-        val state = InlineState()
+        val tv = textView(block, selfClips)
+        // An in-place update moves the spans into the existing view. Its layout positions the code background.
+        val state = InlineState(owner ?: tv)
         for (n in nodes) inline(n, sb, runs, images, state, 1f)
         // A `<br>` at the very end doesn't open another line; spaces at the end of the block are dropped.
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
-        val tv = textView(block, selfClips)
         val strut = lineBox(block, 0, 0)
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
@@ -1513,7 +1514,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return tv
     }
 
-    private class InlineState {
+    private class InlineState(val view: TextView) {
         var lastSpace = true
 
         /** Text ranges of `visibility: hidden` content: painted invisible, so a link there takes no taps either. */
@@ -1612,7 +1613,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 inlineMargin(sb, s.margin[3])
                 val start = sb.length
                 val mul = alphaMul * s.opacity
+                val code = n.tag == "code" && s.padding.any { it > 0f }
+                if (code) sb.codePadding(s.padding[3] * dp)
                 for (c in n.children) inline(c, sb, runs, images, st, mul)
+                if (code) sb.codePadding(s.padding[1] * dp)
                 // A link to a dashboard path navigates there in place, as HA's markdown does. Other schemes (http,
                 // https, …) stay text: the panel has no browser to send them to.
                 val href = if (n.tag == "a") n.attrs["href"]?.trim() else null
@@ -1628,7 +1632,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 }
                 inlineMargin(sb, s.margin[1])
                 if (s.background != null && !s.hidden && sb.length > start) {
-                    sb.setSpan(BackgroundColorSpan(MarkdownInline.scaleAlpha(s.background!!, mul)), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    val color = MarkdownInline.scaleAlpha(s.background!!, mul)
+                    val fill = if (code) MdCodeBackground(st.view, color, s, dp, fontMetrics(s, typefaceFor(s)))
+                        else BackgroundColorSpan(color)
+                    sb.setSpan(fill, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
         }

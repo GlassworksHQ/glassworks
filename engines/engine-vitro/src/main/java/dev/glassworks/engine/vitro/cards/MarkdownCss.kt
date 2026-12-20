@@ -542,6 +542,7 @@ object MdCascade {
         "ha-font-size-5xl" to "40px", "ha-font-weight-light" to "300", "ha-font-weight-normal" to "400",
         "ha-font-weight-medium" to "500", "ha-font-weight-bold" to "700", "ha-line-height-condensed" to "1.2",
         "ha-line-height-normal" to "1.6", "ha-line-height-expanded" to "2", "ha-font-family-code" to "monospace",
+        "markdown-code-background-color" to "var(--primary-background-color)",
         "ha-border-radius-sm" to "4px", "ha-border-radius-md" to "8px", "ha-border-radius-lg" to "12px",
         "ha-border-radius-xl" to "16px", "ha-space-1" to "4px", "ha-space-2" to "8px", "ha-space-3" to "12px",
         "ha-space-4" to "16px", "ha-space-5" to "20px", "ha-space-6" to "24px", "ha-space-8" to "32px",
