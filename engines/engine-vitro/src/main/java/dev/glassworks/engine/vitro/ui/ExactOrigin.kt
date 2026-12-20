@@ -125,13 +125,21 @@ internal object ExactOrigin {
     }
 
     /**
-     * [relayout] for a new vertical fraction, down to the grids and stacks in [v] ([HandsOnOriginY]): each measures
-     * again and lays out only the cards whose own fraction it changes, so the rest of a section keeps its measure.
+     * [relayout] for a new vertical fraction, only on what reads it and the views between: a card that reads it as it
+     * measures ([MeasuresFromOriginY]) or lays out ([LaysOutFromOriginY]), and down to the grids and stacks in [v]
+     * ([HandsOnOriginY]), each of which measures again and lays out only the cards whose own fraction it changes. A card
+     * that doesn't read it keeps its measure, stretched in its row too (#3235 review). Whether anything in [v] reads it.
      */
-    fun relayoutY(v: View) {
-        v.forceLayout()
-        if (v is HandsOnOriginY) { v.fractionOnly = true; return }
-        if (v is ViewGroup) for (i in 0 until v.childCount) relayoutY(v.getChildAt(i))
+    fun relayoutY(v: View): Boolean {
+        if (v is HandsOnOriginY) {
+            v.forceLayout()
+            v.fractionOnly = true
+            return true
+        }
+        var reads = v is MeasuresFromOriginY || v is LaysOutFromOriginY
+        if (v is ViewGroup) for (i in 0 until v.childCount) if (relayoutY(v.getChildAt(i))) reads = true
+        if (reads) v.forceLayout()
+        return reads
     }
 
     /**

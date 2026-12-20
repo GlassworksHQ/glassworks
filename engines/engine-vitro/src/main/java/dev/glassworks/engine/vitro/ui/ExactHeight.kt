@@ -112,7 +112,7 @@ interface ExactHeight {
                 val p = c.layoutParams as? ExactOrigin.CarrierY
                 if (p != null && p.originFractionY != f) {
                     p.originFractionY = f
-                    ExactOrigin.relayout(c)
+                    ExactOrigin.relayoutY(c)
                     changed = true
                 }
                 if (exactRun) extra += exact - c.measuredHeight
@@ -194,6 +194,12 @@ interface HandsOnOriginY : MeasuresFromOriginY {
      */
     var fractionOnly: Boolean
 }
+
+/**
+ * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it lays out, not as it measures: a glance card's row,
+ * which snaps its names and icons from it (#2933). A new fraction lays it out again ([ExactOrigin.relayoutY]).
+ */
+interface LaysOutFromOriginY
 
 /**
  * Whether [view] or anything in it reads its fraction as it measures: a Markdown card beside another in a horizontal
