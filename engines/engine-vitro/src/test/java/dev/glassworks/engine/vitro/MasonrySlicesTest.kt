@@ -11,6 +11,8 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.clarity.ClarityHttp
+import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -31,7 +33,12 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A masonry view builds its first screen in one pass, so its first frame shows that screen whole, then adds the cards
@@ -573,6 +580,75 @@ class MasonrySlicesTest {
             assertEquals("nothing follows the tile's entity any more", 0, store.listenerCount("light.porch"))
         } finally {
             server.stop()
+        }
+    }
+
+    @Test
+    fun clarityStopsSamplingFramesWhileWaitingForTheNextMeasurement() {
+        val store = EntityStore()
+        val waiting = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val updating = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val lines = CopyOnWriteArrayList<String>()
+        val config = """{"VIEWS":["start","light","heavy"],"HEAD_CARDS":1,"PROTOCOL":1,"CLARITY":1,
+            "HEAD_ENTITIES":{},"LIVE":{"updatesPerS":5,"flipEveryMs":1000},
+            "DIALOG":{"entities":[],"beforeMs":100},"PHASES":{"freeWindowMs":16,"stillAfterUsableMs":0,"scrollRoomScreens":1}}"""
+        val command = """{"nonce":"open","view":"heavy","swipes":0,"dialogs":0}"""
+        val http = ClarityHttp { url, _ ->
+            when {
+                url.endsWith("/config.json") -> 200 to config
+                "/next?" in url -> 200 to command
+                url.endsWith("/time") -> {
+                    waiting.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    204 to null
+                }
+                "/live?" in url -> {
+                    updating.countDown()
+                    finish.await(10, TimeUnit.SECONDS)
+                    200 to """{"gen":1}"""
+                }
+                else -> 204 to null
+            }
+        }
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        lateinit var harness: VitroClarity
+        try {
+            val view = vitroView(dashboard("light" to 2, "heavy" to 80), sliced = true, store = store) { v ->
+                harness = VitroClarity("http://homeassistant.local", v, store, "light", transport = http, log = { lines += it })
+                v.attachClarity(harness)
+            }
+            harness.start()
+            // The clock sync waits for the fake after the open's blocking span, before the update window.
+            // Keep the next chunk queued, so the view is still building with a stable first screen.
+            fun advanceTo(stage: CountDownLatch) {
+                var left = 500
+                while (!stage.await(2, TimeUnit.MILLISECONDS) && left-- > 0 && harness.workerAlive) {
+                    ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+                }
+                assertEquals(lines.toString(), 0L, stage.count)
+            }
+            advanceTo(waiting)
+            assertTrue(view.buildInProgress)
+            val frames = ReflectionHelpers.getField<List<Double>>(harness, "frames")
+            assertTrue("the open was sampled", frames.size >= 2)
+            val atRest = frames.size
+            repeat(60) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS) }
+            assertEquals("no frame samples between measurements", 0, frames.size - atRest)
+
+            release.countDown()
+            advanceTo(updating)
+            val resumed = frames.size
+            repeat(3) { ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS) }
+            assertEquals("one sample per update frame", 3, frames.size - resumed)
+        } finally {
+            harness.stop()
+            release.countDown()
+            finish.countDown()
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            ShadowChoreographer.setPaused(false)
         }
     }
 
