@@ -55,14 +55,14 @@ class TileLightColorTest {
     private fun tile(
         controls: Any? = null, state: String = "on", mode: String = "hs",
         hs: List<Number>? = listOf(330, 63.5), supported: String = "rgbw", gridColumns: Int? = null,
-        inline: Boolean = false, pair: Int = 0, template: Boolean = false,
+        inline: Boolean = false, pair: Int = 0, template: Boolean = false, dark: Boolean = true,
     ): ViewGroup {
         store.putLocal(EntityState(id, state, mapOf(
             "supported_color_modes" to listOf(supported), "color_mode" to mode, "hs_color" to hs,
         )))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { d, s, data, _ -> calls += "$d.$s " + data!!.getString("entity_id") + " " + data.getJSONArray("hs_color") },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -251,6 +251,30 @@ class TileLightColorTest {
     }
 
     @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pairedSaturationPaintsBothOuterCursorEdgesThroughTheWholeTile() {
+        // At 497.8 CSS px Android starts the second slot at 399. HA starts it at 398.35.
+        val edges = mutableListOf<Int>()
+        for (rtl in listOf(false, true)) {
+            HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+            for (pair in 1..2) for (value in listOf(0, 100)) {
+                val feature = tile("saturation", gridColumns = 12, hs = listOf(0, value), pair = pair)
+                val card = feature.layOutTile(497.8f, 747)
+                val bounds = android.graphics.Rect()
+                card.offsetDescendantRectToMyCoords(feature, bounds)
+                val pixels = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+                card.draw(Canvas(pixels))
+                val y = bounds.top + feature.height / 2
+                val atLeft = (value == 0) != rtl
+                val end = bounds.left + feature.width
+                val xs = if (atLeft) bounds.left - 2..bounds.left + 4 else end + 1 downTo end - 5
+                edges += xs.firstOrNull { pixels.getPixel(it, y) == Color.WHITE } ?: -1
+                pixels.recycle()
+            }
+        }
+        assertEquals(listOf(18, 348, 398, 728, 728, 397, 347, 18), edges)
+    }
+
+    @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun spectrumStraddlesTheSelectedRedAtTheExactWindowCenter() {
         val feature = tile(gridColumns = 12, hs = listOf(0, 100))
         val card = feature.layOutTile(324f, 486)
@@ -328,15 +352,18 @@ class TileLightColorTest {
 
     @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun hueWindowCastsItsShadowOutsideTheSelectedColor() {
-        val feature = tile("hue", gridColumns = 12, hs = listOf(30, 70))
-        feature.layOutTile(497.8f, 747)
-        val hue = feature.getChildAt(0)
-        // Orange has red at full intensity. The dark edge belongs outside the white frame only.
-        val pixels = Bitmap.createBitmap(hue.width, hue.height, Bitmap.Config.ARGB_8888)
-        hue.draw(Canvas(pixels))
-        val edge = (hue.width / 2 - 15..hue.width / 2).first { Color.blue(pixels.getPixel(it, hue.height / 2)) > 228 }
-        assertTrue(Color.red(pixels.getPixel(edge - 1, hue.height / 2)) < 245)
-        assertEquals(255, Color.red(pixels.getPixel(edge + 3, hue.height / 2)))
+        for (dark in listOf(true, false)) {
+            val feature = tile("hue", gridColumns = 12, hs = listOf(30, 70), dark = dark)
+            feature.layOutTile(497.8f, 747)
+            val hue = feature.getChildAt(0)
+            // Orange has red at full intensity. The dark edge belongs outside the white frame only.
+            val pixels = Bitmap.createBitmap(hue.width, hue.height, Bitmap.Config.ARGB_8888)
+            hue.draw(Canvas(pixels))
+            val edge = (hue.width / 2 - 15..hue.width / 2).first { Color.blue(pixels.getPixel(it, hue.height / 2)) > 228 }
+            assertTrue(Color.red(pixels.getPixel(edge - 1, hue.height / 2)) < 245)
+            assertEquals(255, Color.red(pixels.getPixel(edge + 3, hue.height / 2)))
+            pixels.recycle()
+        }
     }
 
     @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)

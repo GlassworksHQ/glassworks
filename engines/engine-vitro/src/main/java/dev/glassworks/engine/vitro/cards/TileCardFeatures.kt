@@ -224,16 +224,22 @@ internal fun TileCardView.layoutFeatureTracks(features: TileFeatureViews) {
     for (i in 1 until container.childCount) {
         val row = container.getChildAt(i)
         if (row.visibility == GONE || (row !is TileLightColor && row !is CoverRow)) continue
-        // The column clips the row. Give it the outer edges of the track but keep the fraction inside.
-        val near = ExactOrigin.roundHalfUp(start)
-        val far = ExactOrigin.roundHalfUp(start + track)
-        if (row.left != near || row.right != far) row.layout(near, row.top, far, row.bottom)
+        val origin = row.snapTrack(start, track)
         when (row) {
-            is CoverRow -> row.layoutButtons(start - near, track)
-            is TileLightColor -> row.layoutAxes(start - near, track)
+            is CoverRow -> row.layoutButtons(origin, track)
+            is TileLightColor -> row.layoutAxes(origin, track)
         }
     }
     for (pair in features.inlinePairs) pair.layoutColorAxes(start, track)
+}
+
+// Each parent clips its children. Snap every enclosing box to the same edges as its
+// contents, carrying only the fractional offset down to the next level.
+private fun View.snapTrack(start: Double, track: Double): Double {
+    val near = ExactOrigin.roundHalfUp(start)
+    val far = ExactOrigin.roundHalfUp(start + track)
+    if (left != near || right != far) layout(near, top, far, bottom)
+    return start - near
 }
 
 // The first inline feature stays in its own slot. Below it the grid divides the exact
@@ -243,15 +249,16 @@ private fun InlineFeaturePair.layoutColorAxes(start: Double, track: Double) {
     val both = gutter.visibility != GONE
     val share = if (both) ((track - gapPx) / 2).coerceAtLeast(0.0) else track
     val rtl = pageRtl(line)
-    val x = start - line.left
+    val x = line.snapTrack(start, track)
     if (left is TileLightColor && left.visibility != GONE) {
         val near = if (rtl) x + track - share else x
-        left.layoutAxes(near - left.left, share)
+        left.layoutAxes(left.snapTrack(near, share), share)
     }
     if (right is TileLightColor && right.visibility != GONE) {
         val span = if (both) (share - dividerW).coerceAtLeast(0.0) else share
-        val near = if (rtl) x else x + track - span
-        right.layoutAxes(near - rightWrap.left - right.left, span)
+        val slot = rightWrap.snapTrack(if (rtl) x else x + track - share, share)
+        val near = if (rtl) slot else slot + (share - span)
+        right.layoutAxes(right.snapTrack(near, span), span)
     }
 }
 
