@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
@@ -126,7 +127,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         for (v in listOf(nameView, mediaView, labelView, levelView, elapsedView, remainingView, durationView)) addView(v)
         mediaView.cssWrap()
         // Its line boxes start at its top; a short one is cut at half a unit (`max-height`), under its 22.4 px line.
-        mediaView.gravity = Gravity.TOP or Gravity.START
+        mediaView.gravity = Gravity.TOP or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
         addView(slider)
         sourceButton.isClickable = true
         sourceButton.addView(sourceLabel)
@@ -148,7 +149,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         cssTypeface = VitroFonts.typeface(ctx.context, 400, sizeCss)
         includeFontPadding = false
         // A one-line text sits in the middle of its CSS line box, as the browser splits the leading.
-        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this@MiniMediaPlayerCardView)) Gravity.RIGHT else Gravity.START
         if (cut) {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -289,6 +290,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             } else 0f,
             responsive = responsive,
             flow = c.flow,
+            rtl = pageRtl(this),
         )
         updateProgress()
         setTicking(shouldTick())
@@ -625,11 +627,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val y = r.height - border - barH - 6f - line
         fun w(tv: TextView) = tv.paint.measureText(tv.text.toString()) / ctx.dp
         val right = widthCss - border - 2f - 6f
-        return when (v) {
+        val box = when (v) {
             elapsedView -> MmpBox(border + 2f + 6f, y, w(elapsedView), line)
             durationView -> MmpBox(right - w(durationView), y, w(durationView), line)
             else -> MmpBox(right - w(durationView) - w(remainingView), y, w(remainingView), line)
         }
+        return if (pageRtl(this)) box.copy(x = widthCss - box.x - box.w) else box
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -690,8 +693,11 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val lw = (w - icon - px(16f)).coerceAtLeast(0)
             sourceLabel.measure(MeasureSpec.makeMeasureSpec(lw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             val ly = (h - sourceLabel.measuredHeight) / 2
-            sourceLabel.layout(px(8f), ly, px(8f) + lw, ly + sourceLabel.measuredHeight)
-            sourceIcon.layout(w - px(8f) - icon, (h - icon) / 2, w - px(8f), (h - icon) / 2 + icon)
+            val rtl = pageRtl(this)
+            val lx = if (rtl) w - px(8f) - lw else px(8f)
+            val ix = if (rtl) px(8f) else w - px(8f) - icon
+            sourceLabel.layout(lx, ly, lx + lw, ly + sourceLabel.measuredHeight)
+            sourceIcon.layout(ix, (h - icon) / 2, ix + icon, (h - icon) / 2 + icon)
         } else {
             sourceIcon.layout((w - icon) / 2, (h - icon) / 2, (w - icon) / 2 + icon, (h - icon) / 2 + icon)
         }
@@ -722,27 +728,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
      */
     private val borderCss: Float get() = if (c.group) 0f else drawnBorderPx / ctx.dp
 
-    /** Reported once: a right-to-left page sends its view to HA's frontend. */
-    private var rtlReported = false
-
-    /**
-     * mini-media-player mirrors itself for a right-to-left language (main.ts:405-411, style.ts's `--rtl` rules) and
-     * Vitro's port draws it left to right only: on a right-to-left page the view goes to HA's frontend instead.
-     */
-    private fun leaveIfRtl() {
-        if (rtlReported || layoutDirection != LAYOUT_DIRECTION_RTL) return
-        rtlReported = true
-        ctx.matchedNeedFrontend(config, "mini-media-player in a right-to-left language")
-    }
-
-    override fun onRtlPropertiesChanged(layoutDirection: Int) {
-        super.onRtlPropertiesChanged(layoutDirection)
-        if (isAttachedToWindow) leaveIfRtl()
-    }
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        leaveIfRtl()
         setTicking(shouldTick())
     }
 
