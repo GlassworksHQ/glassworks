@@ -32,12 +32,16 @@ const OUT = join(ROOT, 'engines/engine-vitro/src/main/resources/dev/glassworks/e
 export const EXPECTED_TEMPLATE_COUNT = 35;
 
 export const moreLinkTemplate = (seg) => {
-  const m = seg.match(/[{,]moreLinkText:([a-zA-Z_$][\w$]*)=>(?:(`(?:\\.|[^`\\])*`)(?=[,}])|([^,}]+)(?=[,}]))/);
+  const first = seg.match(/[{,]moreLinkText([:(])/);
+  if (!first) return undefined;
+  if (first[1] === '(') {
+    throw new Error(`moreLinkText isn't a plain string or simple arrow template in ${seg.slice(0, 60)}…`);
+  }
+  const rest = seg.slice(first.index + first[0].length);
+  if (/^"(?:\\.|[^"\\])*"(?=[,}])/.test(rest)) return undefined;
+  const m = rest.match(/^([a-zA-Z_$][\w$]*)=>(?:(`(?:\\.|[^`\\])*`)(?=[,}])|((?:"(?:\\.|[^"\\])*"|[^",}])+)(?=[,}]))/);
   if (!m) {
-    if (/[{,]moreLinkText[:(]/.test(seg) && !/[{,]moreLinkText:"/.test(seg)) {
-      throw new Error(`moreLinkText isn't a plain string or simple arrow template in ${seg.slice(0, 60)}…`);
-    }
-    return undefined;
+    throw new Error(`moreLinkText isn't a plain string or simple arrow template in ${seg.slice(0, 60)}…`);
   }
   const [, param, rawTmpl, expr] = m;
   // Template literal: e=>`+${e}개 더보기` (must end right at `,` or `}`, no escapes, single `${param}`).
@@ -115,7 +119,7 @@ function main() {
     locales[starts[i].code] = entry; // a later locale with the same code wins, as in FullCalendar's map
   }
   const en = locales.en;
-  if (en?.allDay !== 'All-day' || en?.noEvents !== 'No events to display' || en?.moreLink !== 'more') {
+  if (en?.allDay !== 'All-day' || en?.noEvents !== 'No events to display' || en?.moreLink !== 'more' || en?.moreLinkTemplate !== undefined) {
     throw new Error(`FullCalendar's English base: ${JSON.stringify(en)}`);
   }
   if (locales.he?.moreLink !== 'נוספים') throw new Error(`Hebrew: ${JSON.stringify(locales.he)}`);
