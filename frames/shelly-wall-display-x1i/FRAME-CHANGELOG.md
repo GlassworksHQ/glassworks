@@ -7,3 +7,11 @@ frame agent and Shelly Stargate root helper, the Android 11 runtime resource ove
 hybrid-signed frame bundle ([docs/releasing.md](../../docs/releasing.md)).
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-20
+
+**First signed frame bundle for the Shelly Wall Display X1i.**
+
+Carries the shared Shelly Stargate root helper and frame agent, Android 11 runtime resource overlays
+(`hotspot-name` and `boot-strings`), and the upright 720×720 Glassworks boot animation, signed with both Ed25519 and
+SLH-DSA-SHA2-128s and verified by `glassworks_verify` in the boot image before loading.

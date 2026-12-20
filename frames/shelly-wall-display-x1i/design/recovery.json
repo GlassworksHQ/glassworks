@@ -3,9 +3,10 @@
   "name": "Shelly Wall Display X1i",
   "body": { "w": 86.5, "h": 86.5, "thickness": 11 },
   "board": [
-    { "kind": "screen", "at": [7.5, 7.5], "size": [71.5, 71.5] }
+    { "kind": "window", "at": [43.25, 43.25], "r": 25.5 },
+    { "kind": "socket", "at": [35, 21.5], "size": [16.5, 6] }
   ],
-  "button": { "at": [60, 45.5], "what": "the small pinhole button on the back, just above the crossed-out bin icon" },
+  "button": { "at": [60, 48.5], "what": "the small pinhole button on the back, just above the crossed-out bin icon" },
   "port": { "edge": "bottom", "at": 43.25, "kind": "usb-c" },
   "steps": ["hold", "plug"],
   "labels": { "hold": "Hold the rear pinhole button", "plug": "Plug in the USB-C to USB-A cable" },

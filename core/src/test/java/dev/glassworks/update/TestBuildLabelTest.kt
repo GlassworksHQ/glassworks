@@ -30,6 +30,7 @@ class TestBuildLabelTest {
             "dev/glassworks/shards/ShardHost.kt" + // the version a shard's minApp is compared with (#940), not a label
             "dev/glassworks/generic/GenericApp.kt" + // the generic app's KioskApp (#23)
             "dev/glassworks/shellyxl/ShellyXlApp.kt" +
+            "dev/glassworks/shellyx1i/ShellyX1iApp.kt" +
             "dev/glassworks/nspanel120/NsPanelApp.kt"
         val found = RepoFiles.sources(atLeast = 100, inModules = RepoFiles.appModules) { it.extension == "kt" }
             .filter { it.readText().let { s -> "BuildConfig.VERSION_NAME" in s || "build.versionName" in s } }.map(RepoFiles::packagePath).filter { it !in raw }
