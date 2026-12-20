@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
@@ -221,6 +224,43 @@ class CardsRtlMirrorTest {
     }
 
     @Test
+    fun coverStopStartsInsideTheCenteredSvgViewport() {
+        fun check(inline: Boolean, height: Int, top: Int) {
+            val json = JSONObject("""{"type":"tile","entity":"cover.office_blind","features":[{"type":"cover-open-close"}]}""")
+            if (inline) json.put("features_position", "inline")
+            val card = TileCardView(ctx(store(blind())), CardConfig("tile", json))
+            card.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            val stop = described(card, HaText.ui("ui.card.cover.stop_cover")) as ViewGroup
+            assertEquals(height, stop.height)
+            assertEquals("stop top in a $height px button", top, stop.getChildAt(0).top)
+        }
+        // Center the 30 px SVG, then add its snapped 8 px inset.
+        check(inline = false, height = 63, top = 24)
+        check(inline = true, height = 54, top = 20)
+    }
+
+    @Test
+    fun verticalCoverPaintsTheFirstButtonFromItsSnappedLeftEdge() {
+        val json = """{"type":"tile","vertical":true,"entity":"cover.office_blind","features":[{"type":"cover-open-close"}]}"""
+        val card = TileCardView(ctx(store(blind())), CardConfig("tile", JSONObject(json)))
+        card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = 324f; originFraction = -0.25f }
+        card.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(375, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val open = described(card, HaText.ui("ui.card.cover.open_cover"))
+        val box = Rect(0, 0, open.width, open.height)
+        card.offsetDescendantRectToMyCoords(open, box)
+        // 12 CSS px at hdpi, less the 0.5 px border overhang and 0.25 px origin shift, gives 17.25.
+        assertEquals(17, box.left)
+        val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+        card.draw(Canvas(bitmap))
+        val y = box.centerY()
+        val fill = bitmap.getPixel(20, y)
+        assertTrue("button fill differs from the tile", fill != bitmap.getPixel(16, y))
+        assertEquals("the row must not clip the button at x=17", fill, bitmap.getPixel(17, y))
+    }
+
+    @Test
     fun coverWithoutStopSplitsTheTrackFromItsFractionalOrigin() {
         hebrew()
         checkCoverRow(747, 497.8f, listOf(17, 364, 382, 729), listOf(176, 541), stop = false, origin = -0.25f)
@@ -235,7 +275,7 @@ class CardsRtlMirrorTest {
         card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = track; originFraction = origin }
         card.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
         card.layout(0, 0, widthPx, 180)
-        fun left(v: View): Int = android.graphics.Rect().also { card.offsetDescendantRectToMyCoords(v, it) }.left
+        fun left(v: View): Int = Rect().also { card.offsetDescendantRectToMyCoords(v, it) }.left
         val actions = if (stop) listOf("open", "stop", "close") else listOf("open", "close")
         val leftToRight = if (HaLocale.current.language == "he") actions.reversed() else actions
         val buttons = leftToRight.map {
