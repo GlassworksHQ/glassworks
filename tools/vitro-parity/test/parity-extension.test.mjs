@@ -1054,3 +1054,46 @@ test('a decoded island thumbnail reports five opaque patches for the compositor 
   mmp.shadowRoot.querySelector = query;
   assert.deepEqual((await report()).thumbnails, [], 'no sample for a card showing an icon');
 });
+
+for (const mode of ['cover', 'material', 'full-cover', 'full-cover-fit']) {
+  test('a ' + mode + ' island samples the active background behind its icon (#3230)', async () => {
+    const card = Object.assign(miniMediaPlayer({ width: 150, height: 233, broke: true, cardHeight: 233 }), {
+      config: { artwork: mode }, player: { picture: '/album.png', hasArtwork: true },
+      picture: '/album.png', thumbnail: 'url(data:image/png;base64,AAAA)', backgroundColor: 'navy',
+    });
+    const cover = { style: { backgroundImage: card.thumbnail }, getBoundingClientRect: () => ({ x: 10, y: 4, width: 100, height: 100 }) };
+    const query = card.shadowRoot.querySelector;
+    card.shadowRoot.querySelector = (s) => s === '.cover:not(.--prev):not(.--bg)' ? cover : query(s);
+    class Image {
+      naturalWidth = 400;
+      naturalHeight = 100;
+      async decode() {}
+    }
+    const { context, timers } = boot({
+      pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123', elements: [card],
+      stored: { gw_control: 'http://homeassistant.local' }, extra: { Image },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const fills = [];
+    let drawn, state;
+    context.getComputedStyle = () => ({ opacity: '1', backgroundColor: 'rgba(0,0,0,0.5)' });
+    context.document.createElement = () => ({ getContext: () => ({
+      drawImage(img, ...args) { drawn = args; },
+      fillRect() { fills.push(this.fillStyle); },
+      getImageData: () => ({ data: new Uint8ClampedArray(100).fill(255) }),
+    }) });
+    context.window.__vitroIsland = { settled: true };
+    context.customElements = { get: () => true };
+    context.fetch = async (url, init) => { state = JSON.parse(init.body).state; };
+    const tick = timers.find((x) => x.ms === 400);
+    await tick.fn();
+    await tick.fn();
+    assert.deepEqual(state.thumbnails, []);
+    assert.equal(state.covers.length, 1);
+    assert.equal(state.covers[0].length, 9);
+    assert.deepEqual(drawn, mode === 'full-cover-fit' ? [0, 37.5, 100, 25] : [-150, 0, 400, 100]);
+    if (mode === 'cover') assert.equal(fills[0], 'rgba(0,0,0,0.5)');
+    else if (mode === 'material') assert.equal(fills[0], 'navy');
+    else assert.deepEqual(fills, [], 'only cover gets the pseudo-element tint');
+  });
+}

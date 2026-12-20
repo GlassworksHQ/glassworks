@@ -1663,15 +1663,19 @@ test('island artwork samples the displayed cover, including high-frequency detai
   assert.equal(new Set(samples.map(({ x, y }) => x + ',' + y)).size, 5);
 
   // The same decoded image moves behind the controls. Ignore the fading old cover and static background.
-  for (const mode of ['cover', 'material']) {
-    await page.evaluate((mode) => {
+  for (const mode of ['cover', 'material', 'full-cover', 'full-cover-fit']) {
+    const r = await page.evaluate((mode) => {
       const card = document.querySelector('mini-media-player');
       card.config.artwork = mode;
       card.backgroundColor = 'rgb(0, 0, 0)';
       card.shadowRoot.innerHTML = '<style>.cover { width:40px;height:40px } .cover:before { background:rgba(0,0,0,0.5);content:"" }</style>' +
         '<div class="entity__icon"></div><div class="cover --prev"></div><div class="cover --bg"></div><div class="cover"></div>';
-      card.shadowRoot.querySelector('.cover:last-child').style.backgroundImage = card.thumbnail;
+      const el = card.shadowRoot.querySelector('.cover:last-child');
+      el.style.backgroundImage = card.thumbnail;
+      el.style.backgroundSize = mode === 'full-cover-fit' ? 'contain' : 'cover';
       window.report = null;
+      const { x, width } = el.getBoundingClientRect();
+      return { x, width };
     }, mode);
     await page.waitForFunction(() => window.report, null, { timeout: 4000 });
     const state = await page.evaluate(() => window.report);
@@ -1680,7 +1684,7 @@ test('island artwork samples the displayed cover, including high-frequency detai
     const [patches] = state.covers;
     assert.ok(patches.length >= 5);
     for (const { x, rgb } of patches) {
-      const expected = mode === 'cover' ? 64 : 128 * (x - 8) / 40;
+      const expected = mode === 'cover' ? 64 : mode === 'material' ? 128 * (x - r.x) / r.width : 128;
       assert.ok(Math.abs((rgb & 255) - expected) < 8, mode + ' includes the overlay');
     }
   }

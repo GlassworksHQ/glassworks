@@ -772,8 +772,8 @@
       return { pending, cards };
     }
     // A visible page can still have its old speaker icon on the surface after the DOM replaced it (#3230).
-    // Render the decoded image at the thumbnail's device size, with the card's centred cover
-    // crop. Five small patches keep the check stable when scaling blends neighbouring pixels.
+    // Render the decoded image at device size with the card's centred cover crop or
+    // contain fit. Five small patches keep the check stable when scaling blends neighbouring pixels.
     // Only opaque samples and their viewport CSS positions leave the page (#3230).
     const artworkSampler = (img) => {
       let last, samples;
@@ -786,7 +786,8 @@
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext('2d');
-        const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+        const fit = mode === 'full-cover-fit';
+        const scale = (fit ? Math.min : Math.max)(w / img.naturalWidth, h / img.naturalHeight);
         const dw = img.naturalWidth * scale;
         const dh = img.naturalHeight * scale;
         ctx.imageSmoothingQuality = 'high';
@@ -796,7 +797,10 @@
         const columns = mode === 'material' ? [0.5, 0.65, 0.8] : [0.38, 0.5, 0.62];
         const points = mode ? columns.flatMap((u) => [0.4, 0.5, 0.6].map((v) => [u, v]))
           : [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]];
-        for (const [u, v] of points) {
+        for (const [column, row] of points) {
+          // In contain mode probe the image itself, inside any letterboxing.
+          const u = fit ? 0.5 + (column - 0.5) * dw / w : column;
+          const v = fit ? 0.5 + (row - 0.5) * dh / h : row;
           const x = Math.round(u * w) - 2;
           const y = Math.round(v * h) - 2;
           if (tint) {
@@ -830,7 +834,7 @@
       if (!r.width || !r.height) return [];
       const dpr = window.devicePixelRatio || 1;
       try {
-        const tint = mode === 'material' ? e.backgroundColor : mode && getComputedStyle(el, '::before').backgroundColor;
+        const tint = mode === 'material' ? e.backgroundColor : mode === 'cover' && getComputedStyle(el, '::before').backgroundColor;
         return seen.sample(Math.round(r.width * dpr), Math.round(r.height * dpr), mode, tint)
           .map(({ u, v, rgb }) => ({ x: r.x + r.width * u, y: r.y + r.height * v, rgb }));
       } catch (err) {
@@ -849,7 +853,7 @@
       for (const e of all) {
         if (e.localName !== 'mini-media-player' || !e.isConnected || !e.player || !e.player.hasArtwork) continue;
         const mode = e.config && e.config.artwork;
-        if (mode === 'material' || mode === 'cover') {
+        if (mode === 'material' || (typeof mode === 'string' && mode.includes('cover'))) {
           const patches = artwork(e, mode);
           if (patches.length) covers.push(patches);
         } else {

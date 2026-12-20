@@ -324,3 +324,11 @@ test('a stale album cover gets the existing single redraw and the next frame is 
   assert.equal(vitroStep(screen(), stale), 'unsettled');
   assert.equal(vitroStep(screen({ redrawn: 'unsettled' }), stale), 'keep');
 });
+
+test('waitForIslands passes the artwork check into the decision to accept a still frame (#3230)', () => {
+  const src = readFileSync(new URL('../../../engines/engine-vitro/src/androidTest/java/dev/glassworks/engine/vitro/device/DeviceParityRun.kt', import.meta.url), 'utf8');
+  const wait = src.split('private fun waitForIslands(')[1].split('return IslandWait(')[0];
+  assert.match(wait, /val artPending = try\s*\{\s*IslandArtwork\.pending\(islands, states,/);
+  assert.match(wait, /val why = IslandArtwork\.waitOutcome\(crops == prevCrops, artPending, now - inSince, ISLAND_HOLD_MS\)/);
+  assert.match(wait, /if \(why != null\)\s*\{\s*outcome = IslandMiss\.waitOutcome\(why,/);
+});
