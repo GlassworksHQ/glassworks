@@ -1,4 +1,5 @@
 {
+
  "title": "Census shape: a titled markdown card with headings, a list and a table, a full-width row in a section (11 cards in 1 dashboard of the community sample)",
  "generated": "tools/vitro-parity/combos.py",
  "frames": [

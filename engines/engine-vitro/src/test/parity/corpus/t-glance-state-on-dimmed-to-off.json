@@ -1,4 +1,5 @@
 {
+
  "title": "card:glance: light.light_on_dimmed goes from on-dimmed to off (transition)",
  "generated": "tools/vitro-parity/transitions.py",
  "frames": [

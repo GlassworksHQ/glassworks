@@ -1,4 +1,5 @@
 {
+
  "title": "Subview with back_path, the kiosk's header hidden: HA keeps the subview's toolbar, its back arrow and title (#1001)",
  "view_config": {
   "title": "Garden",

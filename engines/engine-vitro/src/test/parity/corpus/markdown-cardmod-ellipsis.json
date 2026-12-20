@@ -1,4 +1,5 @@
 {
+
  "title": "Markdown: one line per paragraph, cut with an ellipsis (card-mod nowrap + text-overflow, each <br> line on its own)",
  "frames": [
   "s1"

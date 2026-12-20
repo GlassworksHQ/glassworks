@@ -1,4 +1,5 @@
 {
+
  "title": "HA's Home overview layout: a responsive welcome header with badges, the sections, and a sidebar shown from two columns (view_columns), its summary section shown instead on one column",
  "view_config": {
   "type": "sections",

@@ -1,4 +1,5 @@
 {
+
  "title": "feature:cover-open-close: minimal config (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [

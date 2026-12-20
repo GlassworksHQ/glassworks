@@ -1,4 +1,5 @@
 {
+
  "title": "feature:cover-open-close: cover.cover_open_position comes back from unavailable (transition)",
  "generated": "tools/vitro-parity/transitions.py",
  "frames": [

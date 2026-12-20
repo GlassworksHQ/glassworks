@@ -1,4 +1,5 @@
 {
+
  "title": "glance: every sensor state (state matrix)",
  "generated": "tools/vitro-parity/matrix.py",
  "frames": [

@@ -1,4 +1,5 @@
 {
+
  "title": "More Info of an update that offers a backup before it installs (BACKUP, #1908's feature gate): HA's dialog, which Vitro hands off to, as its backup switch reads the Supervisor's and the backup integration's settings",
  "frames": [
   "s1",

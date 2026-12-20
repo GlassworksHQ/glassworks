@@ -1,4 +1,5 @@
 {
+
  "title": "A sections view with a header card: Vitro draws the header (hui-view-header), the card over the sections",
  "view_config": {
   "type": "sections",

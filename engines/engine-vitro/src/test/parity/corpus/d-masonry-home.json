@@ -1,4 +1,5 @@
 {
+
  "title": "Whole dashboard: a masonry view of a home (state matrix)",
  "generated": "tools/vitro-parity/matrix.py",
  "view_config": {

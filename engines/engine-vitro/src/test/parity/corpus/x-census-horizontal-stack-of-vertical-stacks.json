@@ -1,4 +1,5 @@
 {
+
  "title": "Census shape: a horizontal stack of two vertical stacks, each a card_mod header over a card_mod glance (6 cards in 1 dashboard of the community sample)",
  "generated": "tools/vitro-parity/combos.py",
  "frames": [

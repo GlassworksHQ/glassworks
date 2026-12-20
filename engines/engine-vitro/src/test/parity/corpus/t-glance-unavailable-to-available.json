@@ -1,4 +1,5 @@
 {
+
  "title": "card:glance: light.light_on_dimmed comes back from unavailable (transition)",
  "generated": "tools/vitro-parity/transitions.py",
  "frames": [

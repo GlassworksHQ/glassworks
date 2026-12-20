@@ -1,4 +1,5 @@
 {
+
  "title": "Climate panel: no floors, an office's temperature with its trend graph, a humidifier and a shutter, a fan in no area (HA's generated view, climate-panel/parity-areas.json)",
  "expect": {
   "sensor.office_temperature": "22.6",

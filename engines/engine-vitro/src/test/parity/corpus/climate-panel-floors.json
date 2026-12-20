@@ -1,4 +1,5 @@
 {
+
  "title": "Climate panel: two floors, an area's temperature and humidity with their trend graphs, a thermostat, a blind, a fan and a window, a water heater in no area (HA's generated view, climate-panel/parity-floors.json)",
  "expect": {
   "sensor.lounge_temperature": "20.5",
