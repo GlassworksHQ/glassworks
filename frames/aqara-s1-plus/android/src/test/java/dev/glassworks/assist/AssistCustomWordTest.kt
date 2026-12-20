@@ -283,11 +283,14 @@ class AssistCustomWordTest {
     }
 
     @Test fun aSelectionWhoseWordWasReplacedFollowsTheNewOneAtStart() {
-        // Stopped after "Hallo Welt" replaced the selected "Hey Computer", before the selection moved: it follows the word.
-        installed()
-        prefs.wakeWord = "custom_hallo_welt"
+        // Stopped after "Hallo Welt" replaced the selected "Hey Computer", before the selection moved: the record is Hallo
+        // Welt's, the selection still Hey Computer's, and the start follows the word.
+        val word = installed()
+        prefs.wakeWord = word.model.id
+        val other = word.copy(model = word.model.copy(id = "custom_hallo_welt", phrase = "Hallo Welt"))
+        file.edit().putString(CustomWords.KEY, other.toJson()).commit()
         pane.start()
-        assertEquals("custom_hey_computer", prefs.wakeWord)
+        assertEquals("custom_hallo_welt", prefs.wakeWord)
     }
 
     @Test fun aSelectionWhoseWordIsGoneGoesBackToTheDefaultAtStart() {

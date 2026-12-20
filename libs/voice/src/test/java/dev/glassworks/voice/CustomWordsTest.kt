@@ -130,6 +130,9 @@ class CustomWordsTest {
     /** A model moved aside that can't be read (an I/O error), while set. */
     @Volatile private var asideUnreadable = false
 
+    /** Bytes the model in place becomes right after it's next hashed: a failed same-phrase commit landing then. */
+    @Volatile private var modelChangesAfterHash: ByteArray? = null
+
     private fun words() = CustomWords(
         dir, prefs,
         fetch = { asked: URL, _: Attempt ->
@@ -146,7 +149,10 @@ class CustomWordsTest {
         },
         validate = { f, m -> loaded += m.id; if (notAModel) throw IllegalArgumentException("input [1, 3]") },
         rename = { from, to -> !(putBackFails && from.name.endsWith(".old")) && from.renameTo(to) },
-        hash = { f -> if (asideUnreadable && f.name.endsWith(".old")) throw IOException("I/O error") else ModelFetcher.sha256(f) },
+        hash = { f ->
+            if (asideUnreadable && f.name.endsWith(".old")) throw IOException("I/O error")
+            ModelFetcher.sha256(f).also { modelChangesAfterHash?.takeIf { f.name.endsWith(".tflite") }?.let { b -> modelChangesAfterHash = null; f.writeBytes(b) } }
+        },
     ).also { w -> w.onChanged = { changes += it } }
 
     private val changes = CopyOnWriteArrayList<Boolean>()
@@ -250,7 +256,11 @@ class CustomWordsTest {
         for (bad in listOf("http://me:pw@homeassistant.local:8123/local/w.json", "https://me@example.org/w.json",
             "http://homeassistant.local:8123/local/w.json?token=abc", "http://homeassistant.local:8123/local/w.json?api_key=abc",
             "http://homeassistant.local:8123/local/w.json?accessToken=abc", "http://homeassistant.local:8123/local/w.json?X-Amz-Signature=abc",
-            "http://homeassistant.local:8123/local/w.json?%74oken=abc")) {
+            "http://homeassistant.local:8123/local/w.json?%74oken=abc", "http://homeassistant.local:8123/local/w.json?authorization=Bearer%20abc",
+            "http://homeassistant.local:8123/local/w.json?authentication=abc", "http://homeassistant.local:8123/local/w.json?oauth=abc",
+            "http://homeassistant.local:8123/local/w.json?bearer=abc", "http://homeassistant.local:8123/local/w.json?session_id=abc",
+            "http://homeassistant.local:8123/local/w.json?sessionid=abc", "http://homeassistant.local:8123/local/w.json?passphrase=abc",
+            "http://homeassistant.local:8123/local/w.json?credentials=abc", "http://homeassistant.local:8123/local/w.json?jwt=abc")) {
             w.add(bad)
             idle(w)
             assertEquals(bad, CustomFailure.Manifest(ManifestProblem.Credentials), w.problem!!.failure)
@@ -585,6 +595,22 @@ class CustomWordsTest {
         w.add("http://homeassistant.local:8123/local/words/offline.json")
         idle(w)
         assertTrue(w.modelFile(word).readBytes().contentEquals(model))
+        assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
+    }
+
+    @Test fun aCopyAsideIsntDeletedForAModelThatChangedAfterItWasHashed() {
+        // A copy of the word's model aside, and the model in place good when first hashed. A same-phrase commit that failed
+        // then leaves the new download in place under the same record: the copy is the word's only good model, and goes
+        // back, not away (#3217 review).
+        serve()
+        val w = words()
+        w.add(url)
+        idle(w)
+        val word = w.word!!
+        w.modelFile(word).copyTo(File(dir, "copy.old"))
+        modelChangesAfterHash = ByteArray(50_000) { 7 }
+        w.recover()
+        assertTrue("the word's model is back in place", w.modelFile(word).readBytes().contentEquals(model))
         assertEquals(listOf("custom_hey_computer.tflite"), dir.list()!!.toList())
     }
 
