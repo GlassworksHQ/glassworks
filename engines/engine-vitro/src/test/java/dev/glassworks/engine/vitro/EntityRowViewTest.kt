@@ -195,7 +195,7 @@ class EntityRowViewTest {
         val rows = all(card).filterIsInstance<EntityRowView>()
         val name = rows.first().drawnTexts().first()
         assertTrue(name.paint.isElegantTextHeight)
-        assertEquals(name.paint.measureText(name.text, 0, name.text.length), name.layout.getLineWidth(0), 0.5f)
+        assertEquals(android.text.Layout.getDesiredWidth(name.layout.text, name.paint), name.layout.getLineWidth(0), 0.5f)
         assertFalse(rows.first().drawnTexts().last().paint.isElegantTextHeight)
         assertFalse(rows.last().drawnTexts().first().paint.isElegantTextHeight)
     }

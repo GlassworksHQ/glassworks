@@ -87,9 +87,11 @@ class ElegantFacesTest {
         val canvasPaint = Paint(view.paint).apply { cssTypeface = view.typeface }
         val bounds = Rect().also { canvasPaint.getTextBounds(text, 0, text.length, it) }
         // Advance includes the two side bearings, even when no ink reaches the edge.
-        val bearings = canvasPaint.measureText(text) - bounds.width()
+        // measureText rounds up to an integer. The layout keeps the fractional run advance.
+        val advance = canvasPaint.getRunAdvance(text, 0, text.length, 0, text.length, true, text.length)
+        val bearings = advance - bounds.width()
         assertEquals("ink extent on the laid-out line", view.layout.getLineWidth(0) - bearings, drawn.width().toFloat(), 2f)
-        assertEquals("same shaping for the canvas", canvasPaint.measureText(text), view.layout.getLineWidth(0), 0.5f)
+        assertEquals("same shaping for the canvas", advance, view.layout.getLineWidth(0), 0.5f)
     }
 
     private val fonts = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts")
