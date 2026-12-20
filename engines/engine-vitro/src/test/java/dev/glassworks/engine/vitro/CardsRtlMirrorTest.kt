@@ -179,6 +179,16 @@ class CardsRtlMirrorTest {
 
     private fun tile(json: String, state: EntityState): View = show(TileCardView(ctx(store(state)), CardConfig("tile", JSONObject(json))), 480)
 
+    @Test fun coverRowButtonsFollowThePageDirection() {
+        val json = """{"type":"entities","entities":["cover.office_blind"]}"""
+        fun order() = entities(json, blind()).let {
+            x(described(it, HaText.ui("ui.card.cover.open_cover"))) < x(described(it, HaText.ui("ui.card.cover.close_cover")))
+        }
+        assertTrue(order())
+        hebrew()
+        assertTrue(!order())
+    }
+
     /** The cover's open, stop and close feature: `ha-control-button-group` runs from the right. */
     @Test
     fun aTileCoverFeatureRunsFromTheRight() {
