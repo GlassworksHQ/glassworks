@@ -45,6 +45,8 @@ public class VoiceEngine internal constructor(
     private val retryDelay: (Int) -> Long = ::retryDelayMs,
     private val download: (URL) -> InputStream = ModelFetcher::httpGet,
     private val launchMicrophone: (Microphone) -> Unit = Microphone::start,
+    /** How a stop waits for the microphone's reader ([Microphone]'s own by default); tests make it a signal (#3256). */
+    private val awaitMicReader: (Thread) -> Unit = { it.join(Microphone.STOP_WAIT_MS) },
     loadDetector: ((WakeWord) -> WakeDetector)?,
 ) : ShareableVoiceInput, VoiceInput.Releasable {
     /**
@@ -372,7 +374,7 @@ public class VoiceEngine internal constructor(
             // onMicFrame copies what it keeps (toBytes for HA, the detectors' own buffers) before it returns: one frame array.
             val m = Microphone(
                 gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame,
-                onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true,
+                onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true, awaitReader = awaitMicReader,
             )
             mic = m
             launchMicrophone(m)

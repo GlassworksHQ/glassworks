@@ -46,11 +46,15 @@ class VoiceEngineSwitchTest {
     private lateinit var engine: VoiceEngine
 
     /** [launch]: by default frames are fed explicitly, without opening Android's recorder; a handoff needs the real one. */
-    private fun engine(word: String = "hey_jarvis", launch: (Microphone) -> Unit = {}): VoiceEngine {
+    private fun engine(
+        word: String = "hey_jarvis",
+        launch: (Microphone) -> Unit = {},
+        awaitReader: (Thread) -> Unit = { it.join(Microphone.STOP_WAIT_MS) },
+    ): VoiceEngine {
         val dir = Files.createTempDirectory("models").toFile()
         // Wake words require an unmuted engine.
         return VoiceEngine(RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = dir, refractoryMs = 0),
-            word, onActiveWordChanged = {}, launchMicrophone = launch) { word ->
+            word, onActiveWordChanged = {}, launchMicrophone = launch, awaitMicReader = awaitReader) { word ->
             when (word.id) {
                 "hey_jarvis" -> jarvis
                 "okay_nabu" -> {
@@ -97,7 +101,11 @@ class VoiceEngineSwitchTest {
     @Test fun aStuckReaderRefusesTheHandoffAndWakeDetectionRecoversWhenItExits() = handoff(timeout = true)
 
     private fun handoff(timeout: Boolean) {
-        val e = engine(launch = Microphone::start)
+        // The stop's wait for the stuck reader ends when the test says, with no clock at all: a slow runner can't let it
+        // time out before the handoff is checked still waiting (#3256). The cleanup below releases it whatever happens.
+        // Without a timeout, it waits for the reader, which the test lets finish.
+        val giveUp = CountDownLatch(1)
+        val e = engine(launch = Microphone::start, awaitReader = { reader -> if (timeout) giveUp.await() else reader.join(10_000) })
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val reading = CountDownLatch(1)
         val interrupted = CountDownLatch(1)
@@ -129,6 +137,7 @@ class VoiceEngineSwitchTest {
             assertFalse(result.isDone)
             assertEquals(AudioRecord.STATE_INITIALIZED, original.state)
             if (timeout) {
+                giveUp.countDown()
                 assertEquals(false to AudioRecord.STATE_INITIALIZED, result.get(5, TimeUnit.SECONDS))
                 assertFalse(e.microphoneReleased)
                 finishRead.countDown()
@@ -142,6 +151,7 @@ class VoiceEngineSwitchTest {
             assertTrue("a new recorder feeds the wake detector", jarvis.detected.await(5, TimeUnit.SECONDS))
             assertEquals(AudioRecord.STATE_UNINITIALIZED, original.state)
         } finally {
+            giveUp.countDown()
             finishRead.countDown()
             caller.shutdownNow()
         }
