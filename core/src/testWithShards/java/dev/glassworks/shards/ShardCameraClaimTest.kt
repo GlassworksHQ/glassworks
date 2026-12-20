@@ -119,6 +119,34 @@ class ShardCameraClaimTest {
         assertEquals(0, camera.leavingOpen)
     }
 
+    @Test fun framesAndStateFromAReplacedSinkAreIgnored() {
+        val camera = Camera()
+        val claim = ShardCameraClaim { camera }
+        val lost = CopyOnWriteArrayList<Boolean>()
+        val a = claim.Handle("a", declared = true, selfLost = { lost += it })
+        assertTrue(a.take())
+        val oldSink = camera.sinks.single().second
+        val got = CopyOnWriteArrayList<String>()
+        val done = CountDownLatch(1)
+        a.analyze(5f) { f ->
+            val y = f.planes[0].buffer
+            got += "${f.width}x${f.height} r${f.rotationDegrees} y${y.get(0)} ${f.planes.size} planes"
+            done.countDown()
+        }
+        assertEquals(1, camera.leavingOpen)
+        // A late frame or status callback finishing on the replaced sink must be ignored (#3249).
+        oldSink.frame(frame(1))
+        oldSink.lost()
+        assertEquals(1, camera.leavingOpen)
+        assertEquals(emptyList<Boolean>(), lost.toList())
+        camera.send(frame(6))
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("6x2 r90 y6 3 planes"), got.toList())
+        oldSink.started()
+        assertEquals(emptyList<Boolean>(), lost.toList())
+        a.release()
+    }
+
     @Test fun aSlowAnalyzerGetsTheNewestFrameNotEveryOne() {
         val camera = Camera()
         val claim = ShardCameraClaim { camera }

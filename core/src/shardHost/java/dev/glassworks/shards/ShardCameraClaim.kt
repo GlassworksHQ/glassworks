@@ -64,6 +64,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
         private var stopped = false
         private var shared: SharedCamera? = null
         private var sink: AutoCloseable? = null
+        private var currentSink: Sink? = null
         private var leaving: AutoCloseable? = null
         private var fps = TAKE_FPS
         /** Grows with each take and release: a take's wait and cleanup act only on the take they belong to. */
@@ -86,8 +87,9 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 if (owner === this) return true
                 if (stopped || !declared || owner != null) return false
                 val cam = camera()?.takeIf { it.usable } ?: return false
+                val s = Sink(first)
                 val opened = try {
-                    cam.open(TAKE_FPS, Sink(first))
+                    cam.open(TAKE_FPS, s)
                 } catch (e: RuntimeException) {
                     // Nothing was taken, so nobody hears of it.
                     EspHomeLog.w("Shard $id: the camera didn't open", e)
@@ -97,6 +99,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 shared = cam
                 fps = TAKE_FPS
                 sink = opened
+                currentSink = s
                 framesLost = false
                 mine = ++generation
                 waitMs = cam.firstFrameMs
@@ -141,8 +144,18 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 if (want != fps) {
                     // The new rate's sink first: the camera stays open across the change.
                     val old = sink
+                    val prevSink = currentSink
+                    val prevFps = fps
+                    val s = Sink(null)
                     fps = want
-                    sink = cam.open(fps, Sink(null))
+                    currentSink = s
+                    sink = try {
+                        cam.open(fps, s)
+                    } catch (e: RuntimeException) {
+                        fps = prevFps
+                        currentSink = prevSink
+                        throw e
+                    }
                     old?.close()
                 }
                 // A shard's frames may leave the panel: the privacy indicator shows, as for a stream, while frames come.
@@ -161,6 +174,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 analyzer = null
                 sink?.close()
                 sink = null
+                currentSink = null
                 leaving?.close()
                 leaving = null
                 shared = null
@@ -188,18 +202,22 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
          */
         private inner class Sink(private val first: CountDownLatch?) : SharedCamera.Sink {
             override fun frame(frame: SharedCamera.Frame) {
+                // Only the current sink delivers: a frame finishing on the take's sink or a previous rate's sink
+                // after analyze() swapped sinks must not reach the analyzer (#3249).
+                if (synchronized(this@ShardCameraClaim) { currentSink === this && analyzer != null }) {
+                    worker.offer(frame, this)
+                }
                 first?.countDown()
-                if (analyzer != null) worker.offer(frame)
             }
 
-            override fun started() = framesChanged(lost = false)
+            override fun started() = framesChanged(this, lost = false)
 
-            override fun lost() = framesChanged(lost = true)
+            override fun lost() = framesChanged(this, lost = true)
         }
 
-        private fun framesChanged(lost: Boolean) {
+        private fun framesChanged(from: Sink, lost: Boolean) {
             synchronized(this@ShardCameraClaim) {
-                if (owner !== this || framesLost == lost) return
+                if (owner !== this || currentSink !== from || framesLost == lost) return
                 framesLost = lost
                 if (lost) {
                     leaving?.close()
@@ -225,17 +243,23 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             private var ended = false
 
             /** On the camera's thread: copies [frame] and keeps it as the newest, over any not yet analyzed. */
-            fun offer(frame: SharedCamera.Frame) {
+            fun offer(frame: SharedCamera.Frame, from: Sink) {
                 val b = synchronized(lock) { if (ended) return; spare.also { spare = null } } ?: Buffered()
                 b.copy(frame)
-                synchronized(lock) {
-                    if (ended) return
-                    pending?.let { spare = it }
-                    pending = b
-                    if (thread == null) {
-                        thread = Thread(::loop, "gw-shard-camera-$id").apply { isDaemon = true; start() }
+                synchronized(this@ShardCameraClaim) {
+                    if (currentSink !== from || analyzer == null) {
+                        synchronized(lock) { if (spare == null) spare = b }
+                        return
                     }
-                    lock.notifyAll()
+                    synchronized(lock) {
+                        if (ended) return
+                        pending?.let { spare = it }
+                        pending = b
+                        if (thread == null) {
+                            thread = Thread(::loop, "gw-shard-camera-$id").apply { isDaemon = true; start() }
+                        }
+                        lock.notifyAll()
+                    }
                 }
             }
 
