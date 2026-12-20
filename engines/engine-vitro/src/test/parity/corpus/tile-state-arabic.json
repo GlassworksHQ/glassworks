@@ -1,0 +1,33 @@
+{
+ "title": "HA 2026.12, vertical tile with an Arabic name and state on an English page. Both lines keep the primary font's baseline (#3133).",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "sensor.room_name",
+  "vertical": true
+ },
+ "text_rows": true,
+ "expect": {
+  "sensor.room_name": "المطبخ"
+ },
+ "fixture": {
+  "states": {
+   "sensor.room_name": {
+    "state": "المطبخ",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "الغرفة"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.room_name",
+    "pl": "template",
+    "en": "الغرفة"
+   }
+  ]
+ }
+}

@@ -11,4 +11,6 @@
     <item name="vitro_load_when_sized" type="id" />
     <!-- True on a view whose touches never drag the More Info sheet (HA's isSwipeLocked). -->
     <item name="vitro_sheet_swipe_locked" type="id" />
+    <!-- Marks the editor's in-place fallback font watcher. -->
+    <item name="vitro_editor_fallback" type="id" />
 </resources>
