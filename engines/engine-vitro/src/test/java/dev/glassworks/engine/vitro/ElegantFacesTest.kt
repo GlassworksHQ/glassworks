@@ -103,7 +103,11 @@ class ElegantFacesTest {
     }
 
     @Test fun narrowArabicWrapMeasuresTheDrawnFace() {
-        val source = "الإلكترونيات المنزلية والإضاءة في المطبخ"
+        checkArabicClamp("الإلكترونيات المنزلية والإضاءة في المطبخ")
+        checkArabicClamp("إضاءة غرفة نوم كبيرة في بيت العائلة")
+    }
+
+    private fun checkArabicClamp(source: String) {
         val label = GeckoWrapText(activity).apply {
             layoutParams = android.view.ViewGroup.LayoutParams(240, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
             textSize = 24f
@@ -119,6 +123,7 @@ class ElegantFacesTest {
             val layout = label.layout
             val shown = layout.text as android.text.Spanned
             assertEquals("width $w: $shown", 2, layout.lineCount)
+            assertTrue("width $w: $shown", " …" !in shown)
             assertEquals(shown.indexOf('\n') + 1, layout.getLineEnd(0))
             if (shown.toString().replace('\n', ' ') != source) assertTrue("width $w: $shown", shown.endsWith("…"))
             for (i in 0..1) {

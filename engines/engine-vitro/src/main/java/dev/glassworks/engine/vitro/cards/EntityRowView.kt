@@ -544,6 +544,7 @@ internal class EntityRowView(
         }
 
         private var elegant: TextPaint? = null
+        private var primaryMetrics: Paint.FontMetricsInt? = null
         var paint: TextPaint = primary
             private set
         var text: CharSequence = ""
@@ -701,7 +702,7 @@ internal class EntityRowView(
         /** Center the primary line, leaving the full fallback layout available for drawing descenders. */
         fun centeredTop(h: Int, box: Int, dir: TextDirectionHeuristic): Int {
             if (paint === primary) return (h - box) / 2
-            val fm = primary.fontMetricsInt
+            val fm = primaryMetrics ?: primary.fontMetricsInt.also { primaryMetrics = it }
             return (h - (fm.descent - fm.ascent)) / 2 - fm.ascent - baseline(dir)
         }
 

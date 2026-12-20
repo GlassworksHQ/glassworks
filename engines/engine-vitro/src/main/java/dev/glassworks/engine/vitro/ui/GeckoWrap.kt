@@ -340,12 +340,14 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         val shown = SpannableStringBuilder(line.text)
         shown.setSpan(GeckoMarkerRun(), shown.length - 1, shown.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (Layout.getDesiredWidth(shown, measure) <= box) return line
-        val boundaries = android.icu.text.BreakIterator.getCharacterInstance()
+        val boundaries = java.text.BreakIterator.getCharacterInstance()
         boundaries.setText(line.text)
         do {
             val end = shown.length - 1
             if (end == 0) break
-            val start = boundaries.preceding(end)
+            var start = boundaries.preceding(end)
+            // Removing a word's last remaining letter can expose a space. Trim it as the initial clamp does.
+            while (start > 0 && shown[start - 1].isWhitespace()) start = boundaries.preceding(start)
             shown.delete(start, end)
         } while (Layout.getDesiredWidth(shown, measure) > box)
         return line.copy(text = shown.toString())
