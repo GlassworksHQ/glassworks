@@ -167,6 +167,39 @@ class MoreInfoSelectOptionsTest {
         assertEquals("3. Wool", services.single().second?.getString("option"))
     }
 
+    /** The sheet's views in or out of touch mode, as a tap or a key last left the window. */
+    private fun touchMode(view: View, on: Boolean) {
+        val info = org.robolectric.util.ReflectionHelpers.getField<Any>(view, "mAttachInfo")
+        org.robolectric.util.ReflectionHelpers.setField(info, "mInTouchMode", on)
+    }
+
+    @Test
+    fun aTappedMenuFocusesNoOptionSoNoRingShows() {
+        // wa-dropdown focuses its first item from script; after a tap that isn't :focus-visible, so HA draws no ring.
+        page("he")
+        val sheet = MoreInfoSheet(context(EntityStore().apply { putLocal(dryer("2. Cotton")) })) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show("input_select.dryer")
+        idleMainLooper()
+        val trigger = all(sheet).single { it is HaSelectMenuBox && it.isShown }
+        touchMode(trigger, true)
+        trigger.performClick()
+        idleMainLooper()
+        val popup = shownPopup()
+        val rows = rows(popup)
+        assertTrue(rows.none { it.isFocused })
+        assertEquals(null, rows[0].background)
+        popup.dismiss()
+        idleMainLooper()
+        // Opened from a key, the first option takes the focus and its ring, as :focus-visible draws it.
+        touchMode(trigger, false)
+        trigger.performClick()
+        idleMainLooper()
+        assertTrue(rows(shownPopup())[0].isFocused)
+        shownPopup().dismiss()
+    }
+
     @Test
     fun aMenuNearTheBottomOpensItsListAboveIt() {
         // wa-popup's flip: the climate mode menu low in a long sheet has no room for its list below, so it opens above.

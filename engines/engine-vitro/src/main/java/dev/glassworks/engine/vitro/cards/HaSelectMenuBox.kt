@@ -59,7 +59,9 @@ internal open class HaSelectMenuBox(context: Context, private val fill: Drawable
         }
         openMenu = window
         window.showAtLocation(this, Gravity.NO_GRAVITY, 0, 0)
-        menu.focusFirstRow()
+        // wa-dropdown's showMenu focuses the first item from script. After a tap that focus isn't `:focus-visible`, so
+        // HA draws no ring and only the selected item's tint shows. Opened from a key, the ring shows and the keys move it.
+        if (!isInTouchMode) menu.focusFirstRow()
     }
 
     override fun onDetachedFromWindow() {
