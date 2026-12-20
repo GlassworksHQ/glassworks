@@ -21,8 +21,8 @@
   },
   "states": {
    "sensor.office_pm25": {
-    "state": "4",
-    "last_changed": -2280,
+    "state": "5.0",
+    "last_changed": -480,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "µg/m³",
