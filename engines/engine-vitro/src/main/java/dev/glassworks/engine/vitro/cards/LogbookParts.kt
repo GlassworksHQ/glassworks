@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
+import android.text.Spanned
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -372,11 +374,37 @@ internal class LogbookListLines(
     /** `.body`'s 1 px border as Gecko draws it: whole device px, at least one. */
     private fun borderAu(dp: Float) = if (border) GeckoSnap.perPx(dp) * maxOf(1, dp.toInt()) else 0
 
+    private var wrappedBaselineAu: Int? = null
+
+    /**
+     * Moving the whole value to the first baseline can put the next one a pixel low. In w150
+     * logbook-list-devices the two lines of “Locked” land 33 px apart even though each is 33.6 px
+     * tall. Keep the first baseline's fraction when the span stacks the remaining lines.
+     */
+    private fun snapWrappedValue(firstAu: Int, lineAu: Int, dp: Float) {
+        if (value.lineCount <= 1 || wrappedBaselineAu == firstAu) return
+        wrappedBaselineAu = firstAu
+        val per = GeckoSnap.perPx(dp).toFloat()
+        val above = firstAu / per
+        val run = CssLineBoxSpan.Run(0, 0, above, lineAu / per - above)
+        val span = CssLineBoxSpan(emptyList(), run, cumulative = true, baselineAbove = above)
+        value.text = SpannableString(value.text.toString()).apply {
+            setSpan(span, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        }
+        // setText can clear a wrap-content layout. The column reads the line count again in
+        // this pass, so rebuild the layout at the same width before it measures the next row.
+        fun fixed(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        value.measure(fixed(value.width), fixed(value.height))
+    }
+
     /** Each line on Gecko's baseline and the chevron on Gecko's px, in [row] whose exact top is [topAu] under its px. */
     fun place(row: View, topAu: Int, dp: Float) {
         val track = trackAu(dp)
         // Each glyph sits in its line by the font it's drawn in (its paint), the line being the one drawn.
-        val primary = GeckoSnap.snap(topAu + PAD_AU + GeckoSnap.baselineInLine(subject.paint, lineAu(PRIMARY_CSS, LINE_HEIGHT, dp), dp), dp)
+        val line = lineAu(PRIMARY_CSS, LINE_HEIGHT, dp)
+        val first = topAu + GeckoSnap.baselineInLine(subject.paint, line, dp)
+        snapWrappedValue(first, line, dp)
+        val primary = GeckoSnap.snap(PAD_AU + first, dp)
         subject.baselineIn(row, primary)
         value.baselineIn(row, primary)
         val secondaryTop = topAu + secondaryTopAu

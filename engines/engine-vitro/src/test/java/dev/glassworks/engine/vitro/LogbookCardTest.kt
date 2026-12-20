@@ -675,6 +675,38 @@ class LogbookCardTest {
     }
 
     @Test @Config(qualifiers = "hdpi")
+    fun anEnglishListCarriesTheFractionThroughItsDividers() {
+        val c = listCard(listOf("lock.front" to "Front door", "binary_sensor.bed_window" to "Bedroom window"),
+            """[{"ei":"lock.front","en":"Front door","ai":"hall"},{"ei":"binary_sensor.bed_window","en":"Bedroom window","ai":"bedroom"}]""",
+            "[]", """[{"area_id":"hall","name":"Hall"},{"area_id":"bedroom","name":"Bedroom"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("binary_sensor.bed_window", "on", 2400.0))
+                .put(change("lock.front", "locked", 7200.0)))
+        showAt(c, 324)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val rows = all(list).filterIsInstance<LogbookRow>()
+        // logbook-list-areas: the date takes 57.6 px, then each single-line row adds 92.4 px plus a 1 px divider.
+        assertEquals(listOf(58, 151, 244), rows.map { it.top })
+        assertEquals(listOf(86, 179, 273), rows.map { GeckoSnap.topIn(all(it).filterIsInstance<MdiIconView>().single(), list) })
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aWrappedListValueSnapsEachBaselineFromTheRowTop() {
+        val c = listCard(listOf("lock.front" to "Front door", "lock.back" to "Back door"),
+            """[{"ei":"lock.front","en":"Lock","di":"d1","np":"device"},{"ei":"lock.back","en":"Lock","di":"d2","np":"device"}]""",
+            """[{"id":"d1","name":"Front door","area_id":"hall"},{"id":"d2","name":"Back door","area_id":"hall"}]""",
+            """[{"area_id":"hall","name":"Hall"}]""",
+            JSONArray().put(change("lock.front", "unlocked", 600.0)).put(change("lock.back", "locked", 3600.0)))
+        showAt(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val value = all(list).filterIsInstance<TextView>().single { it.text.toString() == "Locked" }
+        // w150 logbook-list-devices. GeckoView puts the two baselines 33 px apart, even though
+        // both lines use 33.6 px line boxes. The first baseline already rounded up.
+        val layout = value.layout
+        assertEquals(2, layout.lineCount)
+        assertEquals(33, layout.getLineBaseline(1) - layout.getLineBaseline(0))
+    }
+
+    @Test @Config(qualifiers = "hdpi")
     fun aMirroredListStacksItsChevronsAndTimesFromTheExactRowTops() {
         val previous = HaLocale.current
         try {
@@ -698,7 +730,7 @@ class LogbookCardTest {
             assertEquals(listOf(136, 263, 374), links.map { GeckoSnap.topIn(it, list) })
             assertEquals(listOf(197, 324, 417), times.map { GeckoSnap.topIn(it, list) + it.baseline })
         } finally {
-            HaDisplay.forgetTranslations()
+            HaDisplay.reset()
             HaLocale.set(previous, notify = false)
         }
     }
