@@ -6,14 +6,30 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.text.Spanned
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
+import dev.glassworks.engine.vitro.cards.MdColumn
+import dev.glassworks.engine.vitro.cards.MdImageView
+import dev.glassworks.engine.vitro.cards.MdLinkSpan
+import dev.glassworks.engine.vitro.cards.MdSheet
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -109,4 +125,136 @@ class MarkdownBlockStackTest {
         // GeckoView's card: 296.43 CSS px, 444.65 device px, drawn 445 (the dump's slot, w324); whole-px blocks: 443.
         assertEquals(445, card(md).measuredHeight)
     }
+
+    // ---- #3235 review ----
+
+    /** [md] rendered as a card does it ([MarkdownRenderer.render]) into a column [width] CSS px wide, laid out. */
+    private fun rendered(renderer: MarkdownRenderer, into: LinearLayout, md: String, sheet: String, width: Int = 324): LinearLayout {
+        renderer.render(md, into, renderer.defaultRootStyle(), MdSheet.parse(sheet))
+        into.measure(MeasureSpec.makeMeasureSpec(width * 3 / 2, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        into.layout(0, 0, into.measuredWidth, into.measuredHeight)
+        return into
+    }
+
+    @Test fun aCutBlockOnAFractionalTopSnapsItsBaselinesFromThatTop() {
+        // `white-space: nowrap` draws a paragraph as a cut text (MdLineText): its second block's top is 33.6 px down, its
+        // baseline 57, as a wrapping one's (Grok, #3235).
+        val lines = baselines(card("Kitchen\n\nHall", "ha-markdown-element p { margin: 0; white-space: nowrap }"))
+        assertEquals(listOf("Kitchen", "Hall"), lines.map { it.first })
+        assertEquals(33, lines[1].second - lines[0].second)
+    }
+
+    @Test fun aBlockImageHandsOnItsExactHeight() {
+        // A 21 CSS px image is 31.5 device px: the paragraph under it starts there, drawn at 32, its baseline at
+        // 31.5 + 23.8 = 55.3, 55 px under the image's top, where its whole 32 px put it at 56.
+        val card = card("![x](/local/x.png)\n\nHall", "ha-markdown-element p { margin: 0 } ha-markdown-element img { display: block; width: 10px; height: 21px }")
+        val image = all(card).filterIsInstance<MdImageView>().single()
+        val hall = baselines(card).single { it.first == "Hall" }.second
+        assertEquals(55, hall - top(card, image))
+    }
+
+    @Test fun aNestedListInAQuoteStacksFromTheQuotesFractionalPadding() {
+        // A quote 0.4 CSS px (0.6 device px) padded over a list of 22.4 px items, one nested: the items' tops at 0.6, 34.2
+        // and 67.8 px, their baselines 24, 58 and 92 px under the quote's top (whole-px padding: 25, 59, 93).
+        val card = card(
+            "> - a\n>   - b\n> - c",
+            "ha-markdown-element blockquote { margin: 0; padding: 0.4px 0 } ha-markdown-element ul { margin: 0; padding-left: 0; list-style: none }",
+        )
+        val quote = all(card).first { it is dev.glassworks.engine.vitro.cards.MdBox && all(it).any { t -> t is TextView && t.text.toString() == "a" } }
+        val lines = baselines(card)
+        assertEquals(listOf(24, 58, 92), listOf("a", "b", "c").map { n -> lines.single { it.first == n }.second - top(card, quote) })
+    }
+
+    @Test fun anInPlaceUpdateSnapsTheBlocksUnderItAgain() {
+        // The first paragraph grows from one line to several in place (the same text views): the quoted "Hall" under it,
+        // a block in a nested box, takes its new exact top's fraction, its baseline 33.6 x lines + 23.8 down (Codacy).
+        val renderer = MarkdownRenderer(testContext(activity, theme = testTheme(true)))
+        val into = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val sheet = "ha-markdown-element p { margin: 0 } ha-markdown-element blockquote { margin: 0; padding: 0 }"
+        rendered(renderer, into, "Kitchen\n\n> Hall", sheet, width = 150)
+        val hallView = all(into).filterIsInstance<TextView>().single { it.text.toString() == "Hall" }
+        rendered(renderer, into, "Kitchen lamps and the hall lights are on\n\n> Hall", sheet, width = 150)
+        assertSame("updated in place", hallView, all(into).filterIsInstance<TextView>().single { it.text.toString() == "Hall" })
+        val first = all(into).filterIsInstance<TextView>().first { it.text.startsWith("Kitchen") }
+        val n = first.layout.lineCount
+        assertTrue("it wraps", n > 1)
+        val lines = baselines(into)
+        val hall = lines.single { it.first == "Hall" }.second
+        assertEquals(Math.floor(33.6 * n + 23.8 + 0.5).toInt() - 24, hall - lines.first().second)
+    }
+
+    @Test fun aRenderOfOneBlockOrTwoKeepsOneColumnAndItsLinks() {
+        val navigated = ArrayList<String>()
+        val renderer = MarkdownRenderer(testContext(activity, theme = testTheme(true), session = testSession(navigate = { navigated += it })))
+        val into = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        for (md in listOf("[go](/lovelace/a)", "Kitchen\n\n[go](/lovelace/a)", "[go](/lovelace/a)")) {
+            rendered(renderer, into, md, "")
+            assertEquals(md, 1, into.childCount)
+            assertTrue(md, into.getChildAt(0) is MdColumn)
+            val link = all(into).filterIsInstance<TextView>().single { it.text.toString() == "go" }
+            val span = (link.text as Spanned).getSpans(0, link.text.length, MdLinkSpan::class.java).single()
+            assertEquals("/lovelace/a", span.href)
+            // A tap on it goes there: its touch listener is the new view's.
+            val x = link.totalPaddingLeft + link.layout.getLineWidth(0) / 2f
+            val y = link.totalPaddingTop + (link.layout.getLineTop(0) + link.layout.getLineBottom(0)) / 2f
+            val t = SystemClock.uptimeMillis()
+            val before = navigated.size
+            link.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+            link.dispatchTouchEvent(MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_UP, x, y, 0))
+            assertEquals(md, before + 1, navigated.size)
+        }
+    }
+
+    /** A view [exact] device px tall in a stack, laid out at its rounded height: a card above at a fractional height. */
+    private class Above(context: android.content.Context, override val exactHeightPx: Float) : View(context), ExactHeight {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(exactHeightPx))
+    }
+
+    @Test fun aCardOfOneBlockSnapsFromItsCellsFractionAsACardOfTwoDoes() {
+        // Under a 0.6 px block in a stack, a card's exact top is 0.6, drawn at 1: its first baseline 0.6 + 23.8 = 24.4
+        // past its content's top, 23 under the drawn one, whether it holds one block or two (Grok, Codacy #3235).
+        fun firstBaseline(md: String): Int {
+            val stack = ExactStackColumn(activity)
+            stack.addView(Above(activity, 0.6f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val config = JSONObject().put("type", "markdown").put("content", md)
+            val card = MarkdownCardView(testContext(activity, theme = testTheme(true)), LovelaceParser.parseCard(config))
+            stack.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            stack.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
+            stack.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
+            val root = all(card).filterIsInstance<MdColumn>().single()
+            return baselines(card).first().second - top(card, root)
+        }
+        val one = firstBaseline("Kitchen")
+        val two = firstBaseline("Kitchen\n\nHall")
+        assertEquals(two, one)
+        assertEquals(23, one)
+    }
+
+    @Test fun aSingleBlocksFractionalTopMarginReachesItsBaseline() {
+        // A lone paragraph 0.4 CSS px (0.6 device px) down: drawn at 1, its baseline at 0.6 + 23.8 = 24.4, 24 under the
+        // content's top, where a margin rounded first put it at 1 + 24 (Codacy #3235).
+        val card = card("Kitchen", "ha-markdown-element > p:first-child { margin-top: 0.4px }")
+        val root = all(card).filterIsInstance<MdColumn>().single()
+        assertEquals(24, baselines(card).single().second - top(card, root))
+    }
+
+    @Test fun marginsThatPullTheBottomAboveTheTopLeaveAnEmptyColumn() {
+        // Two paragraphs, each 200 CSS px of negative margin under it: the column is 0 tall, never less, and the second
+        // paragraph sits where its margins put it, over the first (Codacy #3235).
+        val card = card("Kitchen\n\nHall", "ha-markdown-element p { margin: 0 0 -200px }")
+        val root = all(card).filterIsInstance<MdColumn>().single()
+        // A negative measured height would read as a huge one (View keeps only its size bits): exactly 0.
+        assertEquals(0, root.measuredHeight)
+        assertEquals(0f, root.stack.exactHeight)
+        val kitchen = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Kitchen" }
+        val hall = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Hall" }
+        assertTrue("Hall ${top(card, hall)} over Kitchen ${top(card, kitchen)}", top(card, hall) < top(card, kitchen))
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun top(root: View, v: View): Int = if (v === root) 0 else v.top + top(root, v.parent as View)
 }
