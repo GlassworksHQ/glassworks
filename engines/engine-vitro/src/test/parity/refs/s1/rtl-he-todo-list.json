@@ -2,7 +2,7 @@
  "case": "rtl-he-todo-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "cefa62e4e7a698d6dc786b17f0a67e9aec377cbd0b9dccf38fdbbbbea67641db",
+ "pngSha256": "fdeaef97661ac95a1736b47f6f3be02a50ff7644eb6a36a79b53b4300bd35246",
  "captureEnv": 5,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -115,10 +115,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "מחר",
-   "x": 394.8,
+   "text": "בעוד שבועיים",
+   "x": 349.92,
    "y": 262.16,
-   "w": 22.2,
+   "w": 67.08,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -312,7 +312,7 @@
        "summary": "לבדוק את גלאי העשן",
        "uid": "item-5",
        "status": "needs_action",
-       "due": "2026-11-13",
+       "due": "2026-11-24",
        "description": null
       },
       {

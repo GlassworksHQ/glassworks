@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FavoriteColorsView
+import dev.glassworks.engine.vitro.cards.ForecastFadeBox
 import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoWeatherView
@@ -105,6 +106,83 @@ class MoreInfoWeatherLightRtlTest {
         val ctx = ctx(lang, days)
         val sheet = open(ctx, WEATHER, widthPx = 500)
         return all(sheet).filterIsInstance<MoreInfoWeatherView>().single() to ctx
+    }
+
+    private fun forecastRow(lang: String): ForecastFadeBox {
+        ctx(lang)
+        return ForecastFadeBox(activity).apply {
+            // HorizontalScrollView measures its child with an unbounded width.
+            addView(View(activity).apply { minimumWidth = 900 }, 900, 100)
+            resize(300)
+        }
+    }
+
+    private fun ForecastFadeBox.resize(width: Int) {
+        measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        layout(0, 0, width, 100)
+    }
+
+    private fun ForecastFadeBox.frame() {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(32))
+        computeScroll()
+    }
+
+    @Test @Config(sdk = [29, 34])
+    fun resizingASettledForecastKeepsFocusOnTheSelectedButton() {
+        val row = forecastRow("he")
+        val button = android.widget.Button(activity)
+        val parent = android.widget.FrameLayout(activity)
+        parent.addView(button)
+        parent.addView(row, 300, 100)
+        activity.setContentView(parent)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(button.requestFocusFromTouch())
+        assertTrue("keyboard navigation", !row.isInTouchMode)
+        row.scrollTo(520, 0)
+        row.resize(500)
+        repeat(4) { row.frame() }
+        assertEquals(320, row.scrollX)
+        assertTrue("a resize must not take keyboard focus", button.hasFocus())
+    }
+
+    @Test @Config(sdk = [29, 34])
+    fun anEnglishForecastKeepsItsOffsetFromTheLeft() {
+        val row = forecastRow("en")
+        assertEquals(0, row.scrollX)
+        row.scrollTo(80, 0)
+        row.resize(500)
+        row.frame()
+        assertEquals(80, row.scrollX)
+    }
+
+    @Test @Config(sdk = [29, 34])
+    fun anOrdinaryLayoutLetsTheForecastKeepFlinging() {
+        val row = forecastRow("he")
+        row.fling(-1800)
+        row.frame()
+        val x = row.scrollX
+        assertTrue(x in 1..599)
+        row.requestLayout()
+        row.resize(300)
+        row.frame()
+        assertTrue("a layout with the same range keeps the fling", row.scrollX < x)
+    }
+
+    @Test @Config(sdk = [29, 34])
+    fun aFlingCannotUndoTheRightEdgeAfterTheForecastResizes() {
+        val scroll = forecastRow("he")
+        assertEquals(600, scroll.scrollX)
+        scroll.fling(-1800)
+        scroll.frame()
+        val fromEnd = 600 - scroll.scrollX
+        assertTrue("a fling is in progress", fromEnd in 1..399)
+        scroll.resize(500)
+        assertEquals(400 - fromEnd, scroll.scrollX)
+        repeat(4) {
+            scroll.frame()
+            assertEquals("the old trajectory must not resume", 400 - fromEnd, scroll.scrollX)
+        }
     }
 
     @Test fun weatherMirrorsItsPictureRowsTabsAndForecastInHebrew() {
