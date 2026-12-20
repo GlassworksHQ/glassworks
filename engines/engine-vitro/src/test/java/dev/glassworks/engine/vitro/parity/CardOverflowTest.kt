@@ -63,6 +63,65 @@ class CardOverflowTest {
 
     private fun extents(px: IntArray, cell: IntArray) = CardOverflow.extents(px, w, h, cell, listOf(owner, victim).filter { it !== cell })
 
+    /**
+     * #3205 (w324 s-layout-layout-margin-0px-4px-0px-4px): the owner's tile overflows under the victim, and its top and
+     * bottom borders (#343434) run on, through the gap, into the victim's own tile border of the same color, in one run.
+     * The tile starts [tileLeft] in the owner's cell, where its left border runs down the owner's cell. The engines place
+     * that corner 2 px apart.
+     */
+    private fun tileUnder(tileLeft: Int) = IntArray(w * h) { i ->
+        val x = i % w; val y = i / w
+        val border = 0xFF343434.toInt()
+        val ramp = intArrayOf(0xFF161616.toInt(), 0xFF212121.toInt(), 0xFF282828.toInt(), 0xFF2E2E2E.toInt(), 0xFF323232.toInt())
+        when {
+            // The tile's top border, antialiased where its corner starts, run on into the victim's own border.
+            y == 50 && x in tileLeft until tileLeft + ramp.size -> ramp[x - tileLeft]
+            y == 50 && x in tileLeft + ramp.size..480 -> border
+            // Its fill below, down the owner's cell, under the ink threshold as a dark tile's is.
+            y in 51..110 && x in tileLeft..480 -> card
+            cells(owner, victim)(x, y) -> card
+            else -> bg
+        }
+    }
+
+    /**
+     * The victim's left overflow doesn't follow the owner's tile edge into the owner's cell: the run's far end there is
+     * the owner's shape, whose left border goes on down its cell past the rows that cross the gap. Each screen measures
+     * the victim to the gap, so a 2 px difference in where the owner's corner sits isn't the victim's overflow (#3205).
+     * Claimed as the victim's by the row's lead (189 px in its cell, 60 in the owner's), it measured 2 px apart.
+     */
+    @Test
+    fun aNeighboursTileEdgeRunningIntoTheCardsBorderIsntTheCardsOverflow() {
+        val (web, vitro) = pair(tileUnder(190), tileUnder(192), victim, owner)
+        assertEquals("the same overflow on both screens", 0.0, CardOverflow.worst(web.extents, vitro.extents, m).first, 1e-9)
+        assertTrue("measured to the gap, not into the owner's cell (${web.extents[0]})", web.extents[0] <= victim[0] - (owner[0] + owner[2]) + 1)
+    }
+
+    /**
+     * The victim's own pill runs left out of it, through the gap and into the owner's cell, 6 px further on one screen. Its
+     * far end is the pill's own: the rows it crosses the gap on are all it has, so it stays the victim's overflow, and the
+     * 6 px fail (#3205 keeps #3078's check).
+     */
+    @Test
+    fun aPillOfTheCardsRunningIntoTheNeighboursCellStillFailsByItsLength() {
+        fun screen(end: Int) = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y in 60..70 && x in end..360 -> pill
+                // Its antialiased tip: a px deeper, a row below the rows it crosses the gap on. Within those rows' [BAND]
+                // of them, it's still the pill's end, not a surface of the owner's running on.
+                y == 71 && x == end - 1 -> 0xFFE08800.toInt()
+                cells(owner, victim)(x, y) -> card
+                else -> bg
+            }
+        }
+        val (web, vitro) = pair(screen(230), screen(224), victim, owner)
+        val (d, side) = CardOverflow.worst(web.extents, vitro.extents, m)
+        assertEquals("left", side)
+        assertEquals(6.0, d, 0.5)
+        assertTrue(d > ParityGates.MAX_OVERFLOW_PX)
+    }
+
     @Test
     fun vitrosOwnOverflowGrowingPastTheMarginFailsTheOwner() {
         // HA's pill ends 20 px past the card, Vitro's 30: 8 and 18 px past the margin, which no crop judges.
