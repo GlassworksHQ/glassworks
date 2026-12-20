@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.GlanceLine
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -123,6 +124,50 @@ class DashboardRtlMirrorTest {
         val state = all(card).filterIsInstance<TextView>().first { it.text.toString().contains("21") }
         // HA's line inherits `direction: rtl`: "21.5 °C" reads from the right, as "C° 21.5", against the box's right.
         assertEquals("${state.text}: a right-to-left paragraph", Layout.DIR_RIGHT_TO_LEFT, state.layout.getParagraphDirection(0))
+    }
+
+    /** Android's END ellipsis hides the wrong side of an embedded left-to-right run (#3111). */
+    private fun visible(layout: Layout) = layout.text.toString().filterNot { it in "\u200e\u200f\ufeff" }
+
+    @Test fun aNarrowHebrewTileKeepsTheEndOfItsEnglishName() {
+        hebrew()
+        val raw = JSONObject("""{"type":"tile","entity":"light.salon_lamp","name":"Kitchen ceiling light"}""")
+        val tile = show(TileCardView(ctx(store(lamp())), CardConfig("tile", raw)), 225)
+        val name = all(tile).filterIsInstance<TextView>().first { it.text.toString() == "Kitchen ceiling light" }
+        val shown = visible(name.layout)
+        assertTrue(shown, shown.endsWith("light…") && !shown.contains("Kitchen"))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, name.layout.getParagraphDirection(0))
+    }
+
+    @Test fun aShortFinalLetterFitsTheRowEvenWhenTheFirstLetterDoesNot() {
+        hebrew()
+        val raw = JSONObject("""{"type":"entities","entities":[{"entity":"light.salon_lamp","name":"Kitchen ceiling light"}]}""")
+        val card = show(EntitiesCardView(ctx(store(lamp())), LovelaceParser.parseCard(raw)), 225)
+        val row = all(card).filterIsInstance<EntityRowView>().single()
+        val line = row.drawnTexts().first().layout
+        assertEquals("t…", visible(line))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, line.getParagraphDirection(0))
+    }
+
+    @Test fun theSecondaryLineKeepsTheRightEndOfAnEntityId() {
+        hebrew()
+        val raw = JSONObject("""{"type":"entities","entities":[{"entity":"switch.coffee_maker","secondary_info":"entity-id"}]}""")
+        val coffee = EntityState("switch.coffee_maker", "off", mapOf("friendly_name" to "מכונת קפה"))
+        val card = show(EntitiesCardView(ctx(store(coffee)), LovelaceParser.parseCard(raw)), 225)
+        val id = all(card).filterIsInstance<TextView>().first { it.text.toString() == "switch.coffee_maker" }
+        assertEquals("r…", visible(id.layout))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, id.layout.getParagraphDirection(0))
+    }
+
+    @Test fun aGlanceStateKeepsItsRightmostDigitOrPercentSign() {
+        hebrew()
+        for ((text, end) in listOf("21.4 °C" to "4", "47%" to "%", "10:08" to ":08")) {
+            val v = GlanceLine(ctx(store())).apply { this.text = text }
+            val width = kotlin.math.ceil(v.paint.measureText("$end…")).toInt() + 1
+            show(v, width)
+            assertEquals(text, "$end…", visible(v.layout))
+            assertEquals(Layout.DIR_RIGHT_TO_LEFT, v.layout.getParagraphDirection(0))
+        }
     }
 
     private fun row(widthPx: Int = 480): EntityRowView {
