@@ -286,8 +286,15 @@ object ParityGates {
      * same line), only the pixels between the background and that color count ([INK_DIRECTION], [INK_OVER]), and the
      * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
      * ink nor the peak the ink is measured against.
+     *
+     * Pixels inside any box of [otherBoxes] (another text run's known box from the same slot, [neighbourBoxes]) are
+     * excluded before picking the peak and measuring ink (#3226). Nothing is trimmed geometrically, so a run's own
+     * detached dots, accents, or descenders always survive.
      */
-    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false): Profile? {
+    fun inkProfile(
+        px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
+        otherBoxes: List<IntArray> = emptyList(),
+    ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
         if (x1 <= x0 || y1 <= y0) return null
@@ -297,12 +304,21 @@ object ParityGates {
         val bgColor = background(sub)
         val bg = luma(bgColor)
         val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
+        val boxW = x1 - x0
+        for (ob in otherBoxes) {
+            val mx0 = max(x0, ob[0]) - x0
+            val my0 = max(y0, ob[1]) - y0
+            val mx1 = min(x1, ob[0] + ob[2]) - x0
+            val my1 = min(y1, ob[1] + ob[3]) - y0
+            for (dy in my0 until my1) for (dx in mx0 until mx1) contrast[dy * boxW + dx] = 0.0
+        }
         val peak = if (color != null) {
             val tc = abs(luma(color) - bg) / 255.0
             if (tc < NO_INK) return Profile(0.0, 0, 0)
             val dr = (r(color) - r(bgColor)).toDouble(); val dg = (g(color) - g(bgColor)).toDouble(); val db = (b(color) - b(bgColor)).toDouble()
             val dn = sqrt(dr * dr + dg * dg + db * db)
             for (i in sub.indices) {
+                if (contrast[i] == 0.0) continue
                 val p = sub[i]
                 val vr = (r(p) - r(bgColor)).toDouble(); val vg = (g(p) - g(bgColor)).toDouble(); val vb = (b(p) - b(bgColor)).toDouble()
                 val vn = sqrt(vr * vr + vg * vg + vb * vb)
@@ -313,28 +329,16 @@ object ParityGates {
             contrast.maxOrNull() ?: 0.0
         }
         if (peak < NO_INK) return Profile(0.0, 0, 0)
-        val boxW = x1 - x0
-        val boxH = y1 - y0
-        val rowHasInk = BooleanArray(boxH)
-        k = 0
-        for (dy in 0 until boxH) for (dx in 0 until boxW) {
-            if (min(1.0, contrast[k++] / peak) >= INK_CUT) rowHasInk[dy] = true
-        }
-        val rows = ownInkRows(rowHasInk)
         val columns = if (withColumns) DoubleArray(boxW) else null
         var mass = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
-        for (dy in rows) {
-            val y = y0 + dy
-            val rowOffset = dy * boxW
-            for (dx in 0 until boxW) {
-                val c = min(1.0, contrast[rowOffset + dx] / peak)
-                if (c < INK_CUT) continue
-                val x = x0 + dx
-                mass += c
-                if (columns != null) columns[dx] += c
-                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
-            }
+        k = 0
+        for (y in y0 until y1) for (x in x0 until x1) {
+            val c = min(1.0, contrast[k++] / peak)
+            if (c < INK_CUT) continue
+            mass += c
+            if (columns != null) columns[x - x0] += c
+            minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
         if (maxX < 0) return Profile(0.0, 0, 0)
         val shares = if (columns == null) emptyList() else (minX..maxX).map { columns[it - x0] / mass }
@@ -342,32 +346,19 @@ object ParityGates {
     }
 
     /**
-     * Drops ink bands that touch the box's top or bottom edge when blank rows separate them from the run's own interior
-     * ink (#3226). A `line-height: 1` run's font box can overlap a neighbour row's descenders or ascenders across
-     * blank rows (w324 clock-weather `"10:08"` caught the foot of `'ת'` from `"מעונן חלקית"` 12 blank rows above).
-     * Interior bands (like the two dots of `':'`) are always kept together.
+     * Other runs' known boxes from the same slot that may intrude into [target]'s top or bottom edge (#3226).
+     * Larger runs are skipped so a big glyph's empty box overhang (e.g. a 56 px clock reaching over a 14 px row)
+     * never masks a smaller neighbour's own strokes, and runs sharing [target]'s exact rect are skipped.
      */
-    private fun ownInkRows(rowHasInk: BooleanArray): IntRange {
-        val h = rowHasInk.size
-        if (h == 0) return IntRange.EMPTY
-        val bands = ArrayList<IntRange>()
-        var dy = 0
-        while (dy < h) {
-            if (!rowHasInk[dy]) { dy++; continue }
-            val start = dy
-            while (dy < h && rowHasInk[dy]) dy++
-            bands += start until dy
+    fun neighbourBoxes(target: Run, slotRuns: List<Run>): List<IntArray> {
+        val tb = target.weighBox ?: target.box ?: return emptyList()
+        return slotRuns.mapNotNull { other ->
+            if (other === target) return@mapNotNull null
+            val ob = other.box ?: return@mapNotNull null
+            if (ob[0] == tb[0] && ob[1] == tb[1] && ob[2] == tb[2] && ob[3] == tb[3]) return@mapNotNull null
+            if (target.size > 0.0 && other.size > target.size) return@mapNotNull null
+            if (ob[1] + ob[3] <= tb[1] + tb[3] / 4 || ob[1] >= tb[1] + tb[3] * 3 / 4) ob else null
         }
-        if (bands.size <= 1) return 0 until h
-        var lo = 0
-        var hi = bands.lastIndex
-        while (lo < hi && bands[lo].first == 0 && bands[hi].last < h - 1) lo++
-        while (lo < hi && bands[hi].last == h - 1 && bands[lo].first > 0) hi--
-        // When both edges touch, drop them only if at least one interior band remains.
-        if (lo < hi && bands[lo].first == 0 && bands[hi].last == h - 1 && hi - lo >= 2) {
-            lo++; hi--
-        }
-        return bands[lo].first..bands[hi].last
     }
 
     /** Cumulative ink share inside each column, interpolating across its width. */
@@ -419,12 +410,14 @@ object ParityGates {
      */
     fun rowProblems(
         pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
-        notes: MutableList<String>? = null,
+        notes: MutableList<String>? = null, webRuns: List<Run> = emptyList(), vitroRuns: List<Run> = emptyList(),
     ): List<String> = pairs.mapNotNull { p ->
         val v = p.vitro ?: return@mapNotNull null
         if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return@mapNotNull null
-        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color, withColumns = true)
-        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color, withColumns = true)
+        val pw = inkProfile(web, ww, wh, p.web.weighBox ?: p.web.box ?: return@mapNotNull null, p.web.color, withColumns = true,
+            otherBoxes = neighbourBoxes(p.web, webRuns))
+        val pv = inkProfile(vitro, vw, vh, v.weighBox ?: v.box ?: return@mapNotNull null, v.color, withColumns = true,
+            otherBoxes = neighbourBoxes(v, vitroRuns))
         val inkless = listOfNotNull("the web's".takeIf { pw == null || pw.height == 0 }, "Vitro's".takeIf { pv == null || pv.height == 0 })
         if (inkless.isNotEmpty()) {
             notes?.add("rows not measured: “${norm(p.web.visible).take(40)}” has no ink in ${inkless.joinToString(" or ")} box")
