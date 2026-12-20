@@ -18,8 +18,10 @@ import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoTimerView
+import dev.glassworks.engine.vitro.cards.TimerFlowRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -243,6 +245,36 @@ class MoreInfoTimerTest {
         s.button("Start").performClick()
         val d = calls.single().second!!.getJSONObject("duration")
         assertEquals(listOf(0, 6, 30), listOf(d.getInt("hours"), d.getInt("minutes"), d.getInt("seconds")))
+    }
+
+    @Test
+    fun timerRowsFollowThePageOnEachLineButTheDurationStillRunsLeftToRight() {
+        val previous = HaLocale.current
+        try {
+            for (language in listOf("he", "en")) {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                val presets = JSONArray(listOf(45, 60, 300, 900, 3600))
+                val entry = JSONObject().put("options", JSONObject().put("timer", JSONObject().put("presets", presets)))
+                val s = sheet(timer("paused"), ctx(entry))
+                s.sizeTo(480, 800)
+                val rows = all(s.view()).filterIsInstance<TimerFlowRow>()
+                assertEquals(listOf(4, 5), rows.map { it.childCount })
+                for (row in rows) {
+                    val children = List(row.childCount) { row.getChildAt(it) }
+                    if (row.childCount == 5) assertTrue(children.last().top > children.first().top)
+                    for ((a, b) in children.zipWithNext()) {
+                        if (a.top != b.top) assertTrue(a.bottom < b.top)
+                        else assertTrue(if (language == "he") b.right < a.left else a.right < b.left)
+                    }
+                }
+                val inputs = all(s.view().durationField).filterIsInstance<EditText>()
+                assertTrue(inputs.zipWithNext().all { (a, b) -> a.right < b.left })
+                rows.last().getChildAt(2).performClick()
+                assertEquals(300, calls.last().second!!.getInt("duration"))
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test
