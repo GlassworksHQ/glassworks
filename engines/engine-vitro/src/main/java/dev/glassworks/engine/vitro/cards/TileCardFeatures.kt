@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
@@ -231,11 +232,20 @@ private class CoverRow(private val tile: TileCardView) : LinearLayout(tile.conte
         if (!tile.isTile || parent.parent !== tile) layoutButtons(0.0, width.toDouble())
     }
 
+    // GeckoView keeps a full row at the grid's left edge even in RTL. The rounded tracks can
+    // fall short of the grid (746.7 of 747 px), so the right-aligned cell's fraction differs.
+    private fun trackOrigin(): Float {
+        val grid = tile.parent as? HaGridLayout ?: return ExactOrigin.of(tile)
+        val cell = tile.layoutParams as? HaGridLayout.LayoutParams
+        if (cell == null || (!cell.full && cell.span < grid.columns) || !pageRtl(tile)) return ExactOrigin.of(tile)
+        return ExactOrigin.of(grid) + (grid.paddingLeft - tile.left)
+    }
+
     fun layoutTrack(container: LinearLayout) {
         val margin = FEATURE_SIDE_PAD_CSS.toDouble() * tile.cardContext.dp + tile.containerMarginPx
         val cardWidth = ExactOrigin.exactWidthOf(tile) ?: tile.width.toFloat()
         val inset = tile.paddingLeft + margin
-        val start = ExactOrigin.of(tile) + inset - container.left
+        val start = trackOrigin() + inset - container.left
         val track = (cardWidth - tile.paddingRight - margin - inset).coerceAtLeast(0.0)
         // The column clips the row itself. Give it the same outer edges as the first and last buttons.
         val near = ExactOrigin.roundHalfUp(start)

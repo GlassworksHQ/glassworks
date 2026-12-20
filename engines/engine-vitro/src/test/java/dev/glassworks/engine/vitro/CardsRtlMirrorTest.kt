@@ -197,6 +197,29 @@ class CardsRtlMirrorTest {
     }
 
     @Test
+    fun hebrewCoverInAFullThreeSectionGridSnapsTheStopSquareInsideItsSvg() {
+        hebrew()
+        val json = """{"type":"tile","entity":"cover.office_blind","features":[{"type":"cover-open-close"}],"grid_options":{"columns":"full"}}"""
+        val card = TileCardView(ctx(store(blind())), CardConfig("tile", JSONObject(json)))
+        val grid = HaGridLayout(activity, 36, 12, 12, stretch = true)
+        grid.setPadding(3, 0, 3, 0)
+        grid.addView(card, HaGridLayout.LayoutParams(span = 36, fixedHeight = 180, full = true))
+        fun stopLeft(origin: Float): Int {
+            grid.layoutParams = HaGridLayout.LayoutParams(span = 3).apply { originFraction = origin }
+            grid.measure(View.MeasureSpec.makeMeasureSpec(753, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            val stop = described(card, HaText.ui("ui.card.cover.stop_cover")) as ViewGroup
+            val bounds = Rect()
+            grid.offsetDescendantRectToMyCoords(stop.getChildAt(0), bounds)
+            return bounds.left - grid.paddingLeft
+        }
+        // At w498 the 36 tracks occupy 746.7 device px. The 30 px SVG starts at 358.35, the square 8 px inside.
+        assertEquals(366, stopLeft(0f))
+        // Keep the parent grid's own fraction even when the cell snaps to the next whole pixel.
+        assertEquals(367, stopLeft(0.25f))
+    }
+
+    @Test
     fun coverButtonsSnapTheirEdgesAndIconsSeparatelyInBothDirections() {
         // The device run's w498 track is 497.8 CSS px. The other three widths have whole device px.
         for (rtl in listOf(false, true)) {
