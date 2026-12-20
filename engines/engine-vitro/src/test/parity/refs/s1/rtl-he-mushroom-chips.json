@@ -1,0 +1,285 @@
+{
+ "case": "rtl-he-mushroom-chips",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "35c6721df8ee3099a63ddad08baa281f87af4c2a672b02d9333c3d42438ebe68",
+ "captureEnv": 5,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 54
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 38,
+   "type": "mushroom-chips-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.4 °C",
+   "x": 430.91,
+   "y": 11.59,
+   "w": 35.7,
+   "h": 13,
+   "size": 10.8,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "47%",
+   "x": 359.14,
+   "y": 11.59,
+   "w": 20.38,
+   "h": 13,
+   "size": 10.8,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ערפל ⸱ 9.1 °C",
+   "x": 244.09,
+   "y": 11.59,
+   "w": 63.66,
+   "h": 13,
+   "size": 10.8,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.living_room_humidity": {
+   "s": "47.3",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "%",
+    "device_class": "humidity",
+    "friendly_name": "Living Room Sensor Humidity"
+   },
+   "lc": 1794490800,
+   "lu": 1794490800
+  },
+  "sensor.living_room_temperature": {
+   "s": "21.42",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Living Room Sensor Temperature"
+   },
+   "lc": 1794491820,
+   "lu": 1794491820
+  },
+  "weather.forecast_home": {
+   "s": "fog",
+   "a": {
+    "temperature": 9.1,
+    "dew_point": 7.8,
+    "temperature_unit": "°C",
+    "humidity": 92,
+    "cloud_coverage": 99.2,
+    "uv_index": 0,
+    "pressure": 1021.3,
+    "pressure_unit": "hPa",
+    "wind_bearing": 110.4,
+    "wind_speed": 16.6,
+    "wind_speed_unit": "km/h",
+    "visibility_unit": "km",
+    "precipitation_unit": "mm",
+    "friendly_name": "Home",
+    "supported_features": 3,
+    "attribution": "Weather forecast from met.no, delivered by the Norwegian Meteorological Institute."
+   },
+   "lc": 1794490140,
+   "lu": 1794490140
+  }
+ },
+ "templates": {
+  "{{ states('sensor.living_room_humidity') | float(0) | round(0) | int }}%": {
+   "result": "47%"
+  }
+ },
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.living_room_humidity",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "device-1",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   },
+   {
+    "ei": "weather.forecast_home",
+    "pl": "met",
+    "di": "device-2",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Living Room Sensor"
+   },
+   {
+    "id": "device-2",
+    "name": "Home"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor",
+    "weather"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    },
+    "weather": {
+     "_": {
+      "default": "mdi:weather-partly-cloudy",
+      "state": {
+       "clear-night": "mdi:weather-night",
+       "cloudy": "mdi:weather-cloudy",
+       "exceptional": "mdi:alert-circle-outline",
+       "fog": "mdi:weather-fog",
+       "hail": "mdi:weather-hail",
+       "lightning": "mdi:weather-lightning",
+       "lightning-rainy": "mdi:weather-lightning-rainy",
+       "pouring": "mdi:weather-pouring",
+       "rainy": "mdi:weather-rainy",
+       "snowy": "mdi:weather-snowy",
+       "snowy-rainy": "mdi:weather-snowy-rainy",
+       "sunny": "mdi:weather-sunny",
+       "windy": "mdi:weather-windy",
+       "windy-variant": "mdi:weather-windy-variant"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "כבוי",
+    "component.sensor.entity_component._.state.on": "מופעל",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "איפוס אחרון",
+    "component.sensor.entity_component._.state_attributes.options.name": "מצבים אפשריים",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "מצב מחלקה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "זווית מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "סה\"כ",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "סה\"כ גידול",
+    "component.sensor.entity_component.humidity.name": "לחות",
+    "component.sensor.entity_component.temperature.name": "טמפרטורה",
+    "component.weather.entity_component._.state.clear-night": "לילה בהיר",
+    "component.weather.entity_component._.state.cloudy": "מעונן",
+    "component.weather.entity_component._.state.exceptional": "יוצא דופן",
+    "component.weather.entity_component._.state.fog": "ערפל",
+    "component.weather.entity_component._.state.hail": "ברד",
+    "component.weather.entity_component._.state.lightning": "ברקים",
+    "component.weather.entity_component._.state.lightning-rainy": "ברקים, גשום",
+    "component.weather.entity_component._.state.partlycloudy": "מעונן חלקית",
+    "component.weather.entity_component._.state.pouring": "גשם זלעפות",
+    "component.weather.entity_component._.state.rainy": "גשום",
+    "component.weather.entity_component._.state.snowy": "מושלג",
+    "component.weather.entity_component._.state.snowy-rainy": "מושלג, גשום",
+    "component.weather.entity_component._.state.sunny": "שמשי",
+    "component.weather.entity_component._.state.windy": "סוער",
+    "component.weather.entity_component._.state.windy-variant": "סוער, מעונן",
+    "component.weather.entity_component._.state_attributes.apparent_temperature.name": "טמפרטורה מורגשת",
+    "component.weather.entity_component._.state_attributes.cloud_coverage.name": "כיסוי עננים",
+    "component.weather.entity_component._.state_attributes.dew_point.name": "טמפרטורת נקודת הטל",
+    "component.weather.entity_component._.state_attributes.forecast.name": "תחזית",
+    "component.weather.entity_component._.state_attributes.humidity.name": "לחות",
+    "component.weather.entity_component._.state_attributes.ozone.name": "אוזון",
+    "component.weather.entity_component._.state_attributes.precipitation_unit.name": "יחידת משקעים",
+    "component.weather.entity_component._.state_attributes.pressure.name": "לחץ",
+    "component.weather.entity_component._.state_attributes.pressure_unit.name": "יחידת לחץ",
+    "component.weather.entity_component._.state_attributes.temperature.name": "טמפרטורה",
+    "component.weather.entity_component._.state_attributes.temperature_unit.name": "יחידת טמפרטורה",
+    "component.weather.entity_component._.state_attributes.uv_index.name": "מדד קרינה אולטרה סגולה",
+    "component.weather.entity_component._.state_attributes.visibility.name": "ראות",
+    "component.weather.entity_component._.state_attributes.visibility_unit.name": "יחידת ראות",
+    "component.weather.entity_component._.state_attributes.wind_bearing.name": "כיוון הרוח",
+    "component.weather.entity_component._.state_attributes.wind_gust_speed.name": "מהירות משב הרוח",
+    "component.weather.entity_component._.state_attributes.wind_speed.name": "מהירות הרוח",
+    "component.weather.entity_component._.state_attributes.wind_speed_unit.name": "יחידת מהירות הרוח"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}
