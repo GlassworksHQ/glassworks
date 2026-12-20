@@ -17,6 +17,7 @@ internal open class PageHorizontalScrollView(context: Context) : HorizontalScrol
     /** In a right-to-left page, how far the row is scrolled from its right end, px. */
     private var fromEnd = 0
     private var laying = false
+    private var lastRange = -1
 
     private fun maxScroll() = ((getChildAt(0)?.width ?: 0) - width).coerceAtLeast(0)
 
@@ -28,6 +29,10 @@ internal open class PageHorizontalScrollView(context: Context) : HorizontalScrol
                 val max = maxScroll()
                 val x = max - fromEnd.coerceAtMost(max)
                 if (scrollX != x) scrollTo(x, 0)
+                // scrollTo leaves the old absolute fling running on Android 10. Rebase it at the restored
+                // position only when the range changes, so an ordinary layout leaves a live fling alone.
+                if (lastRange >= 0 && lastRange != max) fling(0)
+                lastRange = max
             }
         } finally {
             laying = false
