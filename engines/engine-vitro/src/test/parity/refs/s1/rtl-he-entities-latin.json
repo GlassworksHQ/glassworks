@@ -2,7 +2,7 @@
  "case": "rtl-he-entities-latin",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "612e27fe1d121ff01e78a47f4eecf1e25e05048d3615dc20acbef924121f4f09",
+ "pngSha256": "3be08bf8452d42b594d8ee7e4d4cbc542c0dd81de93418d708e5ebf4020649c8",
  "captureEnv": 5,
  "textRev": 4,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 187
+  "height": 240
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 170.8,
+   "h": 223.58,
    "type": "hui-entities-card"
   }
  ],
@@ -37,10 +37,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Kitchen",
-   "x": 404.56,
+   "text": "Kitchen ceiling light",
+   "x": 281.08,
    "y": 21,
-   "w": 78.44,
+   "w": 201.92,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -85,6 +85,32 @@
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מכונת קפה",
+   "x": 362.14,
+   "y": 164.8,
+   "w": 64.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "switch.coffee_maker",
+   "x": 297.55,
+   "y": 187.19,
+   "w": 129.45,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
   }
  ],
  "states": {
@@ -112,6 +138,14 @@
    },
    "lc": 1794498960,
    "lu": 1794498960
+  },
+  "switch.coffee_maker": {
+   "s": "off",
+   "a": {
+    "friendly_name": "מכונת קפה"
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
   }
  },
  "templates": {},
@@ -127,13 +161,19 @@
     "pl": "template",
     "dp": 1,
     "en": "Kitchen temperature sensor"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "demo",
+    "en": "מכונת קפה"
    }
   ],
   "devices": [],
   "requested": {
    "domains": [
     "light",
-    "sensor"
+    "sensor",
+    "switch"
    ],
    "platforms": []
   },
@@ -161,6 +201,14 @@
      },
      "temperature": {
       "default": "mdi:thermometer"
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
      }
     }
    },
@@ -208,7 +256,9 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "זווית מדידה",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "סה\"כ",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "סה\"כ גידול",
-    "component.sensor.entity_component.temperature.name": "טמפרטורה"
+    "component.sensor.entity_component.temperature.name": "טמפרטורה",
+    "component.switch.entity_component._.state.off": "כבוי",
+    "component.switch.entity_component._.state.on": "מופעל"
    },
    "entity": {}
   }
