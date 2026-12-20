@@ -536,6 +536,7 @@ class MasonrySlicesTest {
         var now = 100L
         vv.scheduler.sliceClock = { now += 10; now }
         while (vv.buildInProgress && sizes.size <= remaining) {
+            assertTrue("a build in progress has its next chunk waiting", queued.isNotEmpty())
             vv.scheduler.frameWorkStartedAt = now - 50
             chunk()
             layOut(vv)
@@ -549,13 +550,30 @@ class MasonrySlicesTest {
     }
 
     @Test
+    fun aCancelledChunkCannotSpendTheNewBuildsFrameBudget() {
+        val view = vitroView(dashboard("heavy" to 80, "next" to 80), sliced = true)
+        val scheduler = view.scheduler
+        val old = queued.first()
+        assertTrue(view.navigateToView("next"))
+        val next = checkNotNull(scheduler.building)
+        scheduler.sliceClock = { 100L }
+        scheduler.frameWorkStartedAt = 40L
+        // Simulate a late delivery after cancellation. The new build still gets its first slow frame.
+        old.run()
+        assertEquals(8L, scheduler.restBudget(next))
+        scheduler.frameWorkStartedAt = 40L
+        assertEquals(16L, scheduler.restBudget(next))
+    }
+
+    @Test
     fun aFastFrameEndsTheRunOfSlowTraversals() {
         val view = vitroView(dashboard("heavy" to 80), sliced = true)
         val scheduler = view.scheduler
+        val build = checkNotNull(scheduler.building)
         scheduler.sliceClock = { 100L }
         fun budget(frameMs: Long): Long {
             scheduler.frameWorkStartedAt = 100L - frameMs
-            return scheduler.restBudget()
+            return scheduler.restBudget(build)
         }
         assertEquals(listOf(8L, 16L, 24L, 8L), listOf(60L, 60L, 2L, 60L).map(::budget))
     }
