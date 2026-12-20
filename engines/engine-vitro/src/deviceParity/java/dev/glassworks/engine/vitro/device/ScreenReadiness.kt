@@ -113,6 +113,13 @@ object ScreenReadiness {
     fun cameraPending(before: JSONObject?, after: JSONObject?): Boolean =
         before?.optBoolean("cameraPending") == true || after?.optBoolean("cameraPending") == true
 
+    /** A later ready poll cannot explain why the screenshot was rejected. Keep the pending side's reason. */
+    fun cameraWait(before: JSONObject?, after: JSONObject?): String {
+        val waiting = after?.takeIf { it.optBoolean("cameraPending") } ?: before?.takeIf { it.optBoolean("cameraPending") }
+        return waiting?.optString("cameraWait", "waiting for the camera frame")
+            ?: "decoded frame never painted (the stream box stayed one flat fill)"
+    }
+
     /** How far a pixel may stray from the box's first one, red, green and blue summed, and still be one fill (as DeviceParityRun's `flat`). */
     const val FLAT_TOLERANCE = 24
 

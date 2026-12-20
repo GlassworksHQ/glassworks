@@ -45,6 +45,17 @@ class ScreenReadinessTest {
     }
 
     @Test
+    fun aCameraTimeoutNamesTheConditionOnThePendingSideOfTheScreenshot() {
+        val ready = JSONObject().put("cameraPending", false)
+        val poster = JSONObject().put("cameraPending", true).put("cameraWait", "waiting for a presented frame")
+        val controls = JSONObject().put("cameraPending", true).put("cameraWait", "controls still visible")
+        assertEquals("waiting for a presented frame", ScreenReadiness.cameraWait(poster, ready))
+        assertEquals("controls still visible", ScreenReadiness.cameraWait(poster, controls))
+        assertEquals("controls still visible", ScreenReadiness.cameraWait(null, controls))
+        assertTrue(ScreenReadiness.cameraWait(ready, ready).contains("never painted"))
+    }
+
+    @Test
     fun aStreamRestartEitherSideOfTheScreenshotMakesTheCapturePending() {
         val ready = JSONObject().put("cameraPending", false)
         val waiting = JSONObject().put("cameraPending", true)

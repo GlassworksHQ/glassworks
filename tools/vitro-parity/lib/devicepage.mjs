@@ -27,6 +27,28 @@ import { enterCase } from './harness.mjs';
  */
 export async function pageProbe(opts, topLevelViewCards) {
   let lockPulse;
+  const upComposed = (n) => (n && (n instanceof ShadowRoot || n.nodeType === 11) ? n.host : n && n.parentNode);
+  const inHost = (e, host) => { for (let n = e; n; n = upComposed(n)) if (n === host) return true; return false; };
+  let dialogOwner = opts?.dialog?.el;
+  for (let n = dialogOwner; n; n = upComposed(n)) {
+    if (n.localName === (opts.dialog.host || 'ha-more-info-dialog')) { dialogOwner = n; break; }
+  }
+  const cameraDialog = opts?.moreInfo?.startsWith('camera.') && !opts.moreInfoTab;
+  // loadeddata can leave the poster on screen. Observe a frame submitted to the compositor for
+  // this exact source. A late callback only marks its own record. Keep URLs out of the dump.
+  const presented = (video) => {
+    if (typeof video.requestVideoFrameCallback !== 'function') return false;
+    const frames = window.__gwPresented || (window.__gwPresented = new WeakMap());
+    let record = frames.get(video);
+    if (!record || record.src !== video.currentSrc || record.stream !== video.srcObject) {
+      if (!record) video.addEventListener?.('emptied', () => frames.delete(video), { once: true });
+      record = { src: video.currentSrc, stream: video.srcObject, shown: false };
+      frames.set(video, record);
+      video.requestVideoFrameCallback(() => { record.shown = true; });
+    }
+    return record.shown;
+  };
+
   // The videos a capture's frozen probes paused (below) play again on any probe that isn't one, so a hold never outlives
   // its capture into a later readiness wait or case on the same page (#2863).
   // HA's camera players a capture held with their overlay hidden (below) get their own `_showControls` back on any probe
@@ -134,7 +156,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const p of players) {
       // HA's timer may already have cleared the flag while Lit still has the old class on screen.
       // A subsequent probe reads false through the held accessor even if Lit last rendered Live and fullscreen.
-      if (p.shadowRoot?.querySelector?.('.overlay.visible')) p.requestUpdate?.();
+      if (cameraDialog && inHost(p, dialogOwner) && p.shadowRoot?.querySelector('.overlay.visible')) p.requestUpdate?.();
       try { await p.updateComplete; } catch (e) { /* not HA's player */ }
     }
     // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
@@ -194,6 +216,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       for (const v of root.querySelectorAll('video')) {
         // One already held that HA's player started again is paused again, and held once.
         if (v.paused || !(v.readyState >= 2)) continue;
+        // A source can also change between the last ordinary poll and a frozen probe.
+        if (cameraDialog && inHost(v, dialogOwner) && !presented(v)) continue;
         try {
           if (!root.__gwHoldPauseUnseen) {
             root.addEventListener('pause', (e) => {
@@ -412,15 +436,13 @@ export async function pageProbe(opts, topLevelViewCards) {
   const hass = document.querySelector('home-assistant')?.hass;
   // HA 20261125.1: ha-camera-stream uses MJPEG without STREAM (2). Like computeMJPEGStreamUrl,
   // derive this poll's URL from the current attributes. Keep it in the page, out of the dump.
-  const cameraState = opts?.moreInfo?.startsWith('camera.') && !opts.moreInfoTab
-    ? hass?.states?.[opts.moreInfo] : null;
+  const cameraState = cameraDialog ? hass?.states?.[opts.moreInfo] : null;
   const camera = cameraState?.attributes;
-  const expectedHls = cameraState?.state !== 'unavailable' && (camera?.supported_features & 2)
-    && camera.frontend_stream_type === 'hls';
+  const expectedVideo = cameraState?.state !== 'unavailable' && (camera?.supported_features & 2);
   const expectedMjpeg = camera?.access_token && !(camera.supported_features & 2)
     ? hass.hassUrl(`/api/camera_proxy_stream/${opts.moreInfo}?token=${camera.access_token}`) : null;
   // A missing dialog must not settle via the zero-slot fallback. fakehome serves unavailable cameras too.
-  let cameraPending = !!(expectedMjpeg || expectedHls);
+  let cameraWait = expectedMjpeg || expectedVideo ? 'waiting for the camera dialog' : null;
   // The stream image's box (CSS px), while there is one to show: decoded is not painted. GeckoView once held a decoded
   // frame and drew its box one black fill for as long as the run looked (CI's narrow/more-info-camera-still, #2846), so
   // the run checks this box's pixels on its screenshot too (ScreenReadiness.streamPending).
@@ -429,10 +451,8 @@ export async function pageProbe(opts, topLevelViewCards) {
   const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
   const dialogOpenElapsedMs = askedDialog && typeof askedDialog.firstAt === 'number' ? Math.max(0, Math.round(nowMono - askedDialog.firstAt)) : 0;
-  const upComposed = (n) => (n && (n instanceof ShadowRoot || n.nodeType === 11) ? n.host : n && n.parentNode);
   const dialogHost = dialogMode ? all.find((e) => e.localName === 'ha-more-info-dialog') || null : null;
   const dialogPresent = !!(dialogMode && (opts.dialog || dialogHost));
-  const inHost = (e, host) => { for (let n = e; n; n = upComposed(n)) if (n === host) return true; return false; };
   if (dialogMode && opts.dialog) {
     const r = opts.dialog.el.getBoundingClientRect();
     const hostTag = opts.dialog.host || 'ha-more-info-dialog';
@@ -443,30 +463,38 @@ export async function pageProbe(opts, topLevelViewCards) {
       ...(opts.dialog.historyEmpty ? { historyEmpty: true } : {}),
       section: -1,
     });
-    let owner = opts.dialog.el;
-    for (let n = opts.dialog.el; n; n = upComposed(n)) if (n.localName === hostTag) { owner = n; break; }
+    const owner = dialogOwner;
     let media;
-    if (expectedHls) {
-      // The poster can look exactly like the fake's HLS frame. HA clears Connecting on loadeddata, separately
-      // from its controls timer. Check this dialog's video and player again on both sides of the screenshot (#3248).
+    if (expectedVideo) {
+      // HA may switch from WebRTC to HLS. Read the visible player, even without frontend_stream_type.
       const player = all.find((e) => e.localName === 'ha-camera-player' && inHost(e, owner));
-      const hls = all.find((e) => e.localName === 'ha-hls-player' && e.entityid === opts.moreInfo && inHost(e, player));
-      media = hls?.shadowRoot?.querySelector('video');
+      const stream = all.find((e) => (e.localName === 'ha-hls-player' || e.localName === 'ha-web-rtc-player')
+        && e.entityid === opts.moreInfo && !e.classList.contains('hidden') && inHost(e, player));
+      media = stream?.shadowRoot?.querySelector('video');
       const status = player?._status;
-      cameraPending = !(media?.readyState >= 2 && media.videoWidth > 0 && media.videoHeight > 0 && !media.error
-        && status?.connecting === false && !status.unavailable && !status.disconnected);
-      // A normal poll must let HA show its controls. Only a frozen capture promises they have faded out.
-      if (opts.freeze && !cameraPending) {
-        const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control');
-        cameraPending = [...controls].some((el) => Number(getComputedStyle(el).opacity) > 0);
+      if (!media) cameraWait = 'waiting for the dialog video';
+      else if (media.error) cameraWait = 'video playback failed';
+      else if (!(media.readyState >= 2 && media.videoWidth > 0 && media.videoHeight > 0)) cameraWait = 'waiting for a decoded frame';
+      else if (status?.unavailable || status?.disconnected) cameraWait = 'stream unavailable or disconnected';
+      else if (status?.connecting !== false) cameraWait = 'stream still connecting';
+      else if (typeof media.requestVideoFrameCallback !== 'function') cameraWait = 'video frame callbacks unavailable';
+      else if (!presented(media)) cameraWait = 'waiting for a presented frame';
+      else {
+        cameraWait = null;
+        // A normal poll allows controls. A pinned control stays visible even after HA's timer expires.
+        if (opts.freeze) {
+          const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control:not(.pinned)');
+          if ([...controls].some((el) => Number(getComputedStyle(el).opacity) > 0)) cameraWait = 'controls still visible';
+        }
       }
     } else if (expectedMjpeg) {
       const player = all.find((e) => e.localName === 'ha-mjpeg-player' && inHost(e, owner));
       const img = player?.shadowRoot?.querySelector('img#stream');
       // Multipart streams never complete. Like ha-mjpeg-player._checkLoaded, require a decoded
       // frame. The player's request, the image and its decoded response can change at different times.
-      cameraPending = !(img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
-        && img.currentSrc === img.src && img.src === player.src && img.src === expectedMjpeg);
+      const decoded = img?.naturalWidth > 0 && img.naturalHeight > 0 && !img.classList.contains('loading')
+        && img.currentSrc === img.src && img.src === player.src && img.src === expectedMjpeg;
+      cameraWait = decoded ? null : 'waiting for the current MJPEG frame';
       media = img;
     }
     if (media) {
@@ -1555,7 +1583,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
