@@ -296,6 +296,14 @@ class ClockWeatherRtlTest {
             ?: throw AssertionError("no ':' run in narrow dump: layout='${narrowLayout.text}' w=${narrowTime.width} texts=${narrowTexts.map { "${it.getString("text")}->${it.getString("visible")}" }}")
         val narrowVis = narrowRun.getString("visible")
         assertTrue("narrow Hebrew clock cuts from the left keeping ':08' with '…' (got '$narrowVis', layout='${narrowLayout.text}')", narrowVis.contains("08") && narrowVis.contains("…"))
+        val details = (narrowTime.parent as View).parent as View
+        val box = narrowRun.getJSONObject("box")
+        val runRight = box.getInt("x") + box.getInt("w")
+        val detailsRight = x(details) + details.width
+        assertTrue(
+            "cut RTL time sits flush with details' right edge (runRight=$runRight detailsRight=$detailsRight)",
+            kotlin.math.abs(runRight - detailsRight) <= 1,
+        )
     }
 
     @Test
@@ -347,10 +355,21 @@ class ClockWeatherRtlTest {
         val scroll = all(view).filterIsInstance<HorizontalScrollView>().single()
         val row = scroll.getChildAt(0) as ViewGroup
         val t0 = all(row.getChildAt(0)).filterIsInstance<TextView>().first { it.text.toString() == "14.7°C" }
+        val t1 = all(row.getChildAt(1)).filterIsInstance<TextView>().first { it.text.toString() == "12.5°C" }
         val t2 = all(row.getChildAt(2)).filterIsInstance<TextView>().first { it.text.toString() == "11.2°C" }
         val pitch2 = x(t2) - x(t0)
-        // Expected exact pitch: 2 * (paint.measureText("14.7°C") + 14dp), rounded; must not drift to 2 * (ceil + 21).
-        val expected = Math.round(2f * (t0.paint.measureText("14.7°C") + 14f * 1.5f))
+        val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(1.5f)
+        val exactW = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances("14.7°C", t0.paint, au).sum().toFloat() / au
+        val expected = Math.round(2f * (exactW + 14f * 1.5f))
         assertTrue("daily strip 3rd item pitch=$pitch2 should be within 1 px of exact $expected (not drifting right)", kotlin.math.abs(pitch2 - expected) <= 1)
+        val texts = org.json.JSONArray().also { out ->
+            dev.glassworks.engine.vitro.device.VitroDump.appendTextsAndDescribed(view, 0, 1.5f, out, org.json.JSONArray())
+        }.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        val t2Run = texts.firstOrNull { it.getString("text") == "11.2°C" }
+        assertEquals(
+            "w150 daily strip shows clipped '1' of '11.2°C' as GeckoView does (exactW=$exactW t0x=${x(t0)} t1x=${x(t1)} t2x=${x(t2)} scrollW=${scroll.width})",
+            "1",
+            t2Run?.getString("visible"),
+        )
     }
 }

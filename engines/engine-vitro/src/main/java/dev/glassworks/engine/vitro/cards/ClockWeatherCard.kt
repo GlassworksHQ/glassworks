@@ -592,6 +592,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val cqi = w / ctx.dp / 100f
             val size = min(rem * 4, 24 * cqi)
+            // Cut RTL time (":08…") stays flush with the details box's right edge; uncut time is centered by r2.
+            val tg = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+            if (timeView.gravity != tg) timeView.gravity = tg
             if (size != timeSize) {
                 timeSize = size
                 clockSize = size
@@ -704,11 +707,12 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private fun exactWidth(i: Int): Float {
             val v = getChildAt(i)
             if (v !is ViewGroup) return v.measuredWidth.toFloat()
+            val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(ctx.dp)
             var inner = 40f * ctx.dp
             for (j in 0 until v.childCount) {
                 val c = v.getChildAt(j)
                 val w = if (c is TextView) {
-                    val raw = c.paint.measureText(c.text, 0, c.text.length)
+                    val raw = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(c.text, c.paint, au).sum().toFloat() / au
                     if (c.maxWidth in 1 until Int.MAX_VALUE) min(raw, c.maxWidth.toFloat()) else raw
                 } else {
                     c.measuredWidth.toFloat()
@@ -743,7 +747,12 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             val rtl = pageRtl(this)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                val left = if (rtl) (r - l) - x.roundToInt() - c.measuredWidth else x.roundToInt()
+                val padStart = if (i == 0) 0f else 7f * ctx.dp
+                val padEnd = if (i == childCount - 1) 0f else 7f * ctx.dp
+                val content = widths[i] - padStart - padEnd
+                // Center each item's drawn content on its unrounded CSS content center (stripItem pads 10/11 at 1.5x).
+                val center = if (rtl) (r - l) - (x + padStart + content / 2f) else x + padStart + content / 2f
+                val left = (center - (c.paddingLeft + (c.measuredWidth - c.paddingLeft - c.paddingRight) / 2f)).roundToInt()
                 c.layout(left, 0, left + c.measuredWidth, c.measuredHeight)
                 x += widths[i] + step
             }
