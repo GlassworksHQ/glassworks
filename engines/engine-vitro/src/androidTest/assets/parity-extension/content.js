@@ -776,11 +776,11 @@
     // crop. Five small patches keep the check stable when scaling blends neighbouring pixels.
     // Only opaque samples and their viewport CSS positions leave the page (#3230).
     const artworkSampler = (img) => {
-      let width, height, samples;
-      return (w, h) => {
-        if (width === w && height === h) return samples;
-        width = w;
-        height = h;
+      let last, samples;
+      return (w, h, mode, tint) => {
+        const key = [w, h, mode, tint].join('/');
+        if (last === key) return samples;
+        last = key;
         samples = [];
         const canvas = document.createElement('canvas');
         canvas.width = w;
@@ -791,8 +791,20 @@
         const dh = img.naturalHeight * scale;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
-        for (const [u, v] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]]) {
-          const { data } = ctx.getImageData(Math.round(u * w) - 2, Math.round(v * h) - 2, 5, 5);
+        // A background can sit behind a label or a control. Spread the probes across its
+        // centre and let the runner judge a majority. Material fades out towards the left.
+        const columns = mode === 'material' ? [0.5, 0.65, 0.8] : [0.38, 0.5, 0.62];
+        const points = mode ? columns.flatMap((u) => [0.4, 0.5, 0.6].map((v) => [u, v]))
+          : [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]];
+        for (const [u, v] of points) {
+          const x = Math.round(u * w) - 2;
+          const y = Math.round(v * h) - 2;
+          if (tint) {
+            ctx.fillStyle = tint;
+            ctx.globalAlpha = mode === 'material' ? 1 - u : 1;
+            ctx.fillRect(x, y, 5, 5);
+          }
+          const { data } = ctx.getImageData(x, y, 5, 5);
           let red = 0, green = 0, blue = 0, alpha = 0;
           for (let i = 0; i < data.length; i += 4) {
             red += data[i];
@@ -808,16 +820,18 @@
         return samples;
       };
     };
-    const thumbnail = (e) => {
+    const artwork = (e, mode) => {
       const seen = artMemo.get(e);
       if (!seen || !seen.sample) return [];
-      const el = e.shadowRoot && e.shadowRoot.querySelector('.entity__artwork');
-      if (!el) return [];
+      const selector = mode ? '.cover:not(.--prev):not(.--bg)' : '.entity__artwork';
+      const el = e.shadowRoot && e.shadowRoot.querySelector(selector);
+      if (!el || (mode && (!el.style.backgroundImage || getComputedStyle(el).opacity === '0'))) return [];
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) return [];
       const dpr = window.devicePixelRatio || 1;
       try {
-        return seen.sample(Math.round(r.width * dpr), Math.round(r.height * dpr))
+        const tint = mode === 'material' ? e.backgroundColor : mode && getComputedStyle(el, '::before').backgroundColor;
+        return seen.sample(Math.round(r.width * dpr), Math.round(r.height * dpr), mode, tint)
           .map(({ u, v, rgb }) => ({ x: r.x + r.width * u, y: r.y + r.height * v, rgb }));
       } catch (err) {
         // Cross-origin artwork can display without allowing canvas readback.
@@ -830,6 +844,18 @@
       walk(document);
       measureMedia(all);
       const art = mediaArtPending(document, artMemo, () => new Image(), artworkSampler);
+      const thumbnails = [];
+      const covers = [];
+      for (const e of all) {
+        if (e.localName !== 'mini-media-player' || !e.isConnected || !e.player || !e.player.hasArtwork) continue;
+        const mode = e.config && e.config.artwork;
+        if (mode === 'material' || mode === 'cover') {
+          const patches = artwork(e, mode);
+          if (patches.length) covers.push(patches);
+        } else {
+          thumbnails.push(...artwork(e, null));
+        }
+      }
       const iconsPending = all.filter((e) => {
         if (e.localName !== 'ha-icon') return false;
         const [prefix, name] = String(e.icon || e.getAttribute('icon') || '').split(':', 2);
@@ -864,7 +890,7 @@
         mediaPending: all.filter(mediaOff).length, mediaNudged,
         // What each mini-media-player's artwork waits on (the first four), and how many wait (#2939).
         mediaArtPending: art.pending, mediaArt: art.cards,
-        thumbnails: all.filter((e) => e.localName === 'mini-media-player' && e.isConnected).flatMap(thumbnail),
+        thumbnails, covers,
         // Each mini-media-player as it lays out now (#1721): its own measure, and the widths of its info and power
         // strip, which share one row (a page whose info took the row drew no power button where HA's page has one).
         // The first four only: a deliberate cap on the diagnostic's size, like the icons' slice(0, 8).

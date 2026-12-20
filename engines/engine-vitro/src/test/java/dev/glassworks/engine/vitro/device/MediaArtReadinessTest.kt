@@ -6,7 +6,9 @@ package dev.glassworks.engine.vitro.device
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -130,5 +132,41 @@ class MediaArtReadinessTest {
         for (states in listOf(reports, JSONObject(), null)) {
             assertFalse(IslandArtwork.pending(listOf(slot), states, 1.5f, 80, 80) { _, _ -> error("off screen") })
         }
+    }
+
+    @Test
+    fun aStillSpeakerWithTheMeanColourOfTheAlbumIsNotReady() {
+        // b591's centre patch averages #293a48. Even the furthest patch is within 48 per channel.
+        val slots = listOf(JSONObject("""{"islandIds":["a"],"islandRects":[[0,0,60,60]]}"""))
+        val samples = JSONArray()
+        val speaker = listOf(0x293a48, 0x242d36, 0x1c1c1c, 0x34506a, 0x242d36)
+        for (i in speaker.indices) samples.put(JSONObject().put("x", i * 10 + 5).put("y", 30).put("rgb", speaker.first()))
+        val reports = JSONObject().put("a", report("thumbnails" to samples))
+        assertTrue(IslandArtwork.pending(slots, reports, 1f, 60, 60) { x, _ -> speaker[x / 10] })
+        assertFalse(IslandArtwork.pending(slots, reports, 1f, 60, 60) { _, _ -> speaker.first() })
+    }
+
+    @Test
+    fun coveredControlsCanOccludeSomeBackgroundPatchesButNotTheWholeAlbum() {
+        val slots = listOf(JSONObject("""{"islandIds":["a"],"islandRects":[[0,0,60,60]]}"""))
+        val covers = JSONArray("""[[{"x":10,"y":30,"rgb":16777215},{"x":30,"y":30,"rgb":16777215},{"x":50,"y":30,"rgb":16777215}]]""")
+        val reports = JSONObject().put("a", report("covers" to covers))
+        assertTrue(IslandArtwork.pending(slots, reports, 1f, 60, 60) { _, _ -> 0x1c1c1c })
+        assertFalse(IslandArtwork.pending(slots, reports, 1f, 60, 60) { x, _ -> if (x < 20) 0x44739e else 0xffffff })
+    }
+
+    @Test
+    fun twoIdenticalFramesCannotEndTheIslandHoldWhileTheArtworkIsStale() {
+        val slots = listOf(JSONObject("""{"islandIds":["a"],"islandRects":[[0,0,60,60]]}"""))
+        val reports = JSONObject().put("a", report("thumbnails" to JSONArray("""[{"x":30,"y":30,"rgb":16766584}]""")))
+        fun pass(still: Boolean, colour: Int, held: Long): String? {
+            val pending = IslandArtwork.pending(slots, reports, 1f, 60, 60) { _, _ -> colour }
+            return IslandArtwork.waitOutcome(still, pending, held, 5_000)
+        }
+        assertNull(pass(true, 0x44739e, 4_999))
+        assertEquals("out of time waiting for island artwork", pass(true, 0x1c1c1c, 5_001))
+        assertNull(pass(false, 0xffd678, 1_000))
+        assertEquals("in and still", pass(true, 0xffd678, 1_200))
+        assertEquals("in, still changing after 5000 ms", pass(false, 0xffd678, 5_001))
     }
 }

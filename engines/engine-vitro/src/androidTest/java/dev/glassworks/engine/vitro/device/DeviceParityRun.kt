@@ -1185,9 +1185,8 @@ class DeviceParityRun {
             if (shown == total && pagesIn) {
                 if (inSince == 0L) inSince = now
                 // Named for what decided it: the fallback with no time left for the pixels is a wait that ran out.
-                if (!artPending && crops == prevCrops) { outcome = IslandMiss.waitOutcome("in and still", fallback, deadline - now, ISLAND_PASS_MS); break }
-                if (now - inSince > ISLAND_HOLD_MS) {
-                    val why = if (artPending) "out of time waiting for island artwork" else "in, still changing after ${ISLAND_HOLD_MS} ms"
+                val why = IslandArtwork.waitOutcome(crops == prevCrops, artPending, now - inSince, ISLAND_HOLD_MS)
+                if (why != null) {
                     outcome = IslandMiss.waitOutcome(why, fallback, deadline - now, ISLAND_PASS_MS)
                     break
                 }

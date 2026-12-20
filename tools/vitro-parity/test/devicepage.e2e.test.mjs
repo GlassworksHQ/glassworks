@@ -1634,7 +1634,7 @@ test('island artwork samples the displayed cover, including high-frequency detai
   await page.setContent('<mini-media-player></mini-media-player>');
   await page.evaluate(() => {
     window.__vitroIsland = { settled: true };
-    window.fetch = async (_, options) => { window.samples = JSON.parse(options.body).state.thumbnails; };
+    window.fetch = async (_, options) => { window.report = JSON.parse(options.body).state; };
     const canvas = document.createElement('canvas');
     canvas.width = 480;
     canvas.height = 240;
@@ -1655,10 +1655,33 @@ test('island artwork samples the displayed cover, including high-frequency detai
     card.attachShadow({ mode: 'open' }).append(art);
   });
   await page.addScriptTag({ content: script('http://homeassistant.local', 'sample') });
-  await page.waitForFunction(() => window.samples?.length, null, { timeout: 4000 });
-  const samples = await page.evaluate(() => window.samples);
+  await page.waitForFunction(() => window.report?.thumbnails.length, null, { timeout: 4000 });
+  const samples = await page.evaluate(() => window.report.thumbnails);
   for (const { rgb } of samples) {
     for (const shift of [0, 8, 16]) assert.ok(Math.abs(((rgb >> shift) & 255) - 128) < 8, 'downsampled stripes are grey');
   }
   assert.equal(new Set(samples.map(({ x, y }) => x + ',' + y)).size, 5);
+
+  // The same decoded image moves behind the controls. Ignore the fading old cover and static background.
+  for (const mode of ['cover', 'material']) {
+    await page.evaluate((mode) => {
+      const card = document.querySelector('mini-media-player');
+      card.config.artwork = mode;
+      card.backgroundColor = 'rgb(0, 0, 0)';
+      card.shadowRoot.innerHTML = '<style>.cover { width:40px;height:40px } .cover:before { background:rgba(0,0,0,0.5);content:"" }</style>' +
+        '<div class="entity__icon"></div><div class="cover --prev"></div><div class="cover --bg"></div><div class="cover"></div>';
+      card.shadowRoot.querySelector('.cover:last-child').style.backgroundImage = card.thumbnail;
+      window.report = null;
+    }, mode);
+    await page.waitForFunction(() => window.report, null, { timeout: 4000 });
+    const state = await page.evaluate(() => window.report);
+    assert.equal(state.thumbnails.length, 0);
+    assert.equal(state.covers?.length, 1, mode + ' reports its active cover');
+    const [patches] = state.covers;
+    assert.ok(patches.length >= 5);
+    for (const { x, rgb } of patches) {
+      const expected = mode === 'cover' ? 64 : 128 * (x - 8) / 40;
+      assert.ok(Math.abs((rgb & 255) - expected) < 8, mode + ' includes the overlay');
+    }
+  }
 });
