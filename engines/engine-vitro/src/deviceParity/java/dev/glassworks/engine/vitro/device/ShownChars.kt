@@ -81,16 +81,21 @@ internal object ShownChars {
         return min(x0, x1) to max(x0, x1)
     }
 
-    /** One iterator per run. A clip keeps or drops the entire flag, joined emoji or accented letter (#3135). */
-    class Graphemes(text: CharSequence) {
-        private val following: (Int) -> Int = if (Build.VERSION.SDK_INT >= 24) {
-            android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
-        } else {
-            java.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
-        }
-
+    /**
+     * One iterator per run. A clip keeps or drops the entire flag, joined emoji or accented letter (#3135). [following]:
+     * the break after an offset, the platform's own unless a test stands in for an older ICU.
+     */
+    class Graphemes(private val text: CharSequence, private val following: (Int) -> Int = platform(text)) {
         /** Never read through an ellipsis or into the next line. */
         fun units(offset: Int, end: Int): Int = min(following(offset), end) - offset
+
+        private companion object {
+            fun platform(text: CharSequence): (Int) -> Int = if (Build.VERSION.SDK_INT >= 24) {
+                android.icu.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+            } else {
+                java.text.BreakIterator.getCharacterInstance(Locale.ROOT).also { it.setText(text.toString()) }::following
+            }
+        }
     }
 
     /** Whether [line] of [layout] is laid out right to left, or holds a right-to-left char ([span]). */

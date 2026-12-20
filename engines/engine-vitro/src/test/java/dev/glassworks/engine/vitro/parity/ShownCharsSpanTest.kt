@@ -64,6 +64,53 @@ class ShownCharsSpanTest {
         }
     }
 
+    /**
+     * The device image's ICU 63 (API 29): a grapheme is a char and the marks after it, so it breaks a conjunct after
+     * its virama. This test's Robolectric ICU already joins one as Unicode 15.1 does, so it stands in for the device's.
+     */
+    private fun icu63(text: String): (Int) -> Int = { from ->
+        var i = from + Character.charCount(text.codePointAt(from))
+        while (i < text.length && (text[i] == '\u200D' || Character.getType(text[i]).let {
+                it == Character.NON_SPACING_MARK.toInt() || it == Character.COMBINING_SPACING_MARK.toInt()
+            })) i++
+        i
+    }
+
+    private fun units(text: String, offset: Int, end: Int, icu: Boolean = false) =
+        (if (icu) ShownChars.Graphemes(text) else ShownChars.Graphemes(text, icu63(text))).units(offset, end)
+
+    /**
+     * A conjunct (consonant, virama, consonant) is one grapheme, as the web's Intl.Segmenter reads it (Unicode 15.1),
+     * though the device image's ICU (63 on API 29, 72 on API 34) breaks after the virama (#3157).
+     */
+    @Test
+    fun aConjunctIsOneGraphemeAsOnTheWeb() {
+        for (icu in listOf(false, true)) {
+            val on = if (icu) "this ICU" else "ICU 63"
+            assertEquals("क्ष on $on", 3, units("क्ष", 0, 3, icu))
+            // कक्षा: क, then क्षा, its vowel sign included.
+            assertEquals("कक्षा on $on", 4, units("कक्षा", 1, 5, icu))
+            // A nukta between the consonant and its virama: क़्ष.
+            assertEquals("nukta on $on", 4, units("क\u093C\u094Dष", 0, 4, icu))
+            assertEquals("ক্ষ on $on", 3, units("ক্ষ", 0, 3, icu))
+            // Never through a run's end, the clip's ellipsis or the next line.
+            assertEquals("end on $on", 2, units("क्ष", 0, 2, icu))
+        }
+    }
+
+    /**
+     * Where Unicode 15.1 joins nothing, neither does the device: Tamil's virama, a virama before a space, and two
+     * consonants with no virama between them (#3157).
+     */
+    @Test
+    fun aViramaThatJoinsNothingOnTheWebJoinsNothingHere() {
+        for (icu in listOf(false, true)) {
+            assertEquals("कष", 1, units("कष", 0, 2, icu))
+            assertEquals("க்ஷ", 2, units("க்ஷ", 0, 3, icu))
+            assertEquals("space", 2, units("क् ष", 0, 4, icu))
+        }
+    }
+
     @Test
     fun aPairOnARightToLeftLineIsMeasuredWhole() {
         val text = "אבג \uD83D\uDCA1 דהו"
