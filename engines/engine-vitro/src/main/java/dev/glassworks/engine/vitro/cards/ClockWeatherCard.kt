@@ -134,15 +134,15 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 rightOffset = 0
             }
             val target = (max - rightOffset).coerceIn(0, max)
-            if (scrollX != target) {
-                syncing = true
-                try {
-                    scrollTo(target, scrollY)
-                    // Replace any active OverScroller fling so its next frame doesn't jump back to the pre-resize X.
-                    fling(0)
-                } finally {
-                    syncing = false
-                }
+            syncing = true
+            try {
+                if (scrollX != target) scrollTo(target, scrollY)
+                // Stop any running OverScroller unconditionally: onLayout can clamp scrollX onto target, and
+                // Android 12+ can absorb fling(0) during an edge stretch. Two zero-delta calls hit abortAnimation().
+                smoothScrollBy(0, 0)
+                smoothScrollBy(0, 0)
+            } finally {
+                syncing = false
             }
         }
     }

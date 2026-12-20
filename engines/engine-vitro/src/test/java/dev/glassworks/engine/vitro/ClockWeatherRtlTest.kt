@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -251,6 +252,44 @@ class ClockWeatherRtlTest {
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50))
         scroll.computeScroll()
         assertEquals("active fling does not jump back after resize correction", correctedX, scroll.scrollX)
+
+        // Widening while at the right edge lets HorizontalScrollView.onLayout clamp scrollX onto the new target
+        // while OverScroller is still running; the fling must still be aborted unconditionally.
+        val scroller = android.widget.HorizontalScrollView::class.java.getDeclaredField("mScroller")
+            .apply { isAccessible = true }.get(scroll) as android.widget.OverScroller
+        scroll.scrollTo(maxAfterNarrow, 0)
+        ShadowLooper.idleMainLooper()
+        scroll.fling(-1000)
+        assertFalse("fling is running before widen clamp", scroller.isFinished)
+        relayout(340)
+        val maxAfterWiden = (row.width - scroll.width).coerceAtLeast(0)
+        assertTrue("widening decreases maxScroll (maxAfterNarrow=$maxAfterNarrow, maxAfterWiden=$maxAfterWiden)", maxAfterWiden < maxAfterNarrow)
+        assertEquals("widening clamps scrollX to the new right edge", maxAfterWiden, scroll.scrollX)
+        assertTrue("widen clamp aborts OverScroller unconditionally", scroller.isFinished)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50))
+        scroll.computeScroll()
+        assertEquals("active fling does not jump off right edge after widen clamp", maxAfterWiden, scroll.scrollX)
+
+        // Resize while a right-edge stretch is active: fling(0) can be absorbed on Android 12+, whereas smoothScrollBy aborts.
+        scroll.fling(-1000)
+        assertFalse("fling is running before edge-stretch resize", scroller.isFinished)
+        var edgeAbsorbed = false
+        val edgeRight = object : android.widget.EdgeEffect(scroll.context) {
+            override fun isFinished(): Boolean = false
+            override fun getDistance(): Float = 0.5f
+            override fun onAbsorb(velocity: Int) { edgeAbsorbed = true }
+        }
+        android.widget.HorizontalScrollView::class.java.getDeclaredField("mEdgeGlowRight")
+            .apply { isAccessible = true }.set(scroll, edgeRight)
+        assertFalse("right edge stretch is active", edgeRight.isFinished)
+        relayout(380)
+        val maxAfterStretch = (row.width - scroll.width).coerceAtLeast(0)
+        assertTrue("widening with stretch decreases maxScroll ($maxAfterStretch < $maxAfterWiden)", maxAfterStretch < maxAfterWiden)
+        assertFalse("resize with active edge stretch does not absorb into EdgeEffect", edgeAbsorbed)
+        assertTrue("resize with active edge stretch aborts OverScroller", scroller.isFinished)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(50))
+        scroll.computeScroll()
+        assertEquals("active fling with edge stretch stops after resize", maxAfterStretch, scroll.scrollX)
     }
 
     @Test
@@ -358,16 +397,14 @@ class ClockWeatherRtlTest {
         val t1 = all(row.getChildAt(1)).filterIsInstance<TextView>().first { it.text.toString() == "12.5°C" }
         val t2 = all(row.getChildAt(2)).filterIsInstance<TextView>().first { it.text.toString() == "11.2°C" }
         val pitch2 = x(t2) - x(t0)
-        val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(1.5f)
-        val exactW = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances("14.7°C", t0.paint, au).sum().toFloat() / au
-        val expected = Math.round(2f * (exactW + 14f * 1.5f))
-        assertTrue("daily strip 3rd item pitch=$pitch2 should be within 1 px of exact $expected (not drifting right)", kotlin.math.abs(pitch2 - expected) <= 1)
+        // Fixed expectation from HA's w150/clock-weather-card-monochrome-daily-strip ref (193.70 - 25.00 = 168.70 px).
+        assertTrue("daily strip 3rd item pitch=$pitch2 should be within 1 px of HA's 169 px (not drifting right)", kotlin.math.abs(pitch2 - 169) <= 1)
         val texts = org.json.JSONArray().also { out ->
             dev.glassworks.engine.vitro.device.VitroDump.appendTextsAndDescribed(view, 0, 1.5f, out, org.json.JSONArray())
         }.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
         val t2Run = texts.firstOrNull { it.getString("text") == "11.2°C" }
         assertEquals(
-            "w150 daily strip shows clipped '1' of '11.2°C' as GeckoView does (exactW=$exactW t0x=${x(t0)} t1x=${x(t1)} t2x=${x(t2)} scrollW=${scroll.width})",
+            "w150 daily strip shows clipped '1' of '11.2°C' as GeckoView does (t0x=${x(t0)} t1x=${x(t1)} t2x=${x(t2)} scrollW=${scroll.width})",
             "1",
             t2Run?.getString("visible"),
         )
