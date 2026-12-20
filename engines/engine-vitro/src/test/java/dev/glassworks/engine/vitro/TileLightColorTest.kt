@@ -19,10 +19,13 @@ import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -44,7 +47,10 @@ class TileLightColorTest {
     private val calls = mutableListOf<String>()
     private val id = "light.desk"
 
-    @After fun forget() = HaDisplay.reset()
+    @After fun forget() {
+        HaDisplay.reset()
+        HaLocale.set(FrontendLocale(), notify = false)
+    }
 
     private fun tile(
         controls: Any? = null, state: String = "on", mode: String = "hs",
@@ -179,6 +185,65 @@ class TileLightColorTest {
         tile(gridColumns = 3).getChildAt(0).tap(270)
         tile(gridColumns = 12).getChildAt(0).tap(270)
         assertEquals(listOf("light.turn_on light.desk [15,63.5]", "light.turn_on light.desk [60,63.5]"), calls)
+    }
+
+    // GeckoView, 1.5x, tile-color-{hue,hue-saturation,saturation}-on, both themes (#2239).
+    // Read the white edges across the middle of the actual feature, in card coordinates.
+    private fun markerColumns(controls: String): List<List<Int>> =
+        listOf(150f to 225, 324f to 486, 497.8f to 747, 672f to 1008).map { (css, width) ->
+            val feature = tile(controls, gridColumns = 12, hs = listOf(30, 70))
+            val card = generateSequence<View>(feature) { it.parent as? View }.filterIsInstance<TileCardView>().single()
+            card.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = css }
+            card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+            card.layout(0, 0, width, 180)
+            val axis = feature.getChildAt(0)
+            val offset = android.graphics.Rect().also { card.offsetDescendantRectToMyCoords(axis, it) }.left
+            val pixels = Bitmap.createBitmap(axis.width, axis.height, Bitmap.Config.ARGB_8888)
+            axis.draw(Canvas(pixels))
+            val center = if (controls == "saturation") (axis.width * 0.7f).toInt() else axis.width / 2
+            val white = (center - 20..center + 20).filter {
+                val color = pixels.getPixel(it, axis.height / 2)
+                minOf(Color.red(color), Color.green(color), Color.blue(color)) > 228
+            }
+            white.map { it + offset }
+        }
+
+    private fun window(l: Int, r: Int) = listOf(l, l + 1, l + 2, r - 3, r - 2, r - 1)
+
+    @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hueWindowSnapsEachEdgeFromTheExactTrackCenter() {
+        assertEquals(listOf(window(100, 125), window(230, 256), window(361, 386), window(491, 517)), markerColumns("hue"))
+    }
+
+    @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hueBesideThePreviewUsesTheExactRemainingTrack() {
+        assertEquals(listOf(window(59, 85), window(190, 215), window(320, 345), window(451, 476)), markerColumns("hue_saturation"))
+    }
+
+    @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun saturationCursorAndItsCenterBarSnapIndependently() {
+        fun cursor(l: Int, bar: Int, r: Int) = (l until bar).toList() + (bar + 6 until r).toList()
+        assertEquals(listOf(cursor(139, 144, 155), cursor(322, 327, 338), cursor(505, 510, 520), cursor(688, 692, 703)),
+            markerColumns("saturation"))
+    }
+
+    @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewPreviewReservesTheLeftSideBeforeSnappingTheWindow() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        assertEquals(listOf(window(140, 166), window(271, 296), window(401, 426), window(532, 557)),
+            markerColumns("hue_saturation"))
+    }
+
+    @Test @Config(sdk = [29, 34], qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hueWindowCastsItsShadowOutsideTheSelectedColor() {
+        val hue = tile("hue", hs = listOf(30, 70)).getChildAt(0)
+        // Orange has red at full intensity. The dark edge belongs outside the white frame only.
+        val pixels = Bitmap.createBitmap(hue.width, hue.height, Bitmap.Config.ARGB_8888)
+        hue.draw(Canvas(pixels))
+        val edge = (hue.width / 2 - 15..hue.width / 2).first { Color.blue(pixels.getPixel(it, hue.height / 2)) > 228 }
+        assertTrue(Color.red(pixels.getPixel(edge - 1, hue.height / 2)) < 245)
+        assertEquals(255, Color.red(pixels.getPixel(edge + 3, hue.height / 2)))
     }
 
     @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)

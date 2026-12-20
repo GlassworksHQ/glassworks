@@ -16,10 +16,11 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
-import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
 /**
@@ -705,7 +706,10 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
     private val bounds = RectF()
     private val cursorRect = RectF()
 
-    fun draw(canvas: Canvas, w: Float, h: Float, fraction: Float?) {
+    fun draw(
+        canvas: Canvas, w: Float, h: Float, fraction: Float?,
+        trackStart: Double = 0.0, exactWidth: Double = Double.NaN,
+    ) {
         val r = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
         clipPath.reset()
@@ -736,16 +740,20 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
         if (fraction != null) {
             // `.slider-track-cursor`: --cursor-size = thickness / 4, left = value · (100% − cursor).
             val cs = h / 4f
-            val left = fraction.coerceIn(0f, 1f) * (w - cs)
-            cursorRect.set(left, 0f, left + cs, h)
+            // The tile snaps the white cursor and its centered bar separately from the same CSS box.
+            val snap = !exactWidth.isNaN()
+            val value = fraction.coerceIn(0f, 1f)
+            val left = if (snap) trackStart + value * (exactWidth - cs) else (value * (w - cs)).toDouble()
+            fun edge(x: Double) = if (snap) ExactOrigin.roundHalfUp(x).toFloat() else x.toFloat()
+            cursorRect.set(edge(left), 0f, edge(left + cs), h)
             val cr = minOf(4f * ctx.dp, r)
             if (shadows) cursorPaint.setShadowLayer(2.89f * ctx.dp, 0f, 2f * ctx.dp, CURSOR_SHADOW) else cursorPaint.clearShadowLayer()
             canvas.drawRoundRect(cursorRect, cr, cr, cursorPaint)
             // `:after`: 4 px wide, half the height, centered, in --secondary-text-color.
             val hs = 4f * ctx.dp
             barPaint.color = ctx.theme.secondaryTextColor
-            val cx = cursorRect.centerX()
-            canvas.drawRoundRect(cx - hs / 2f, h / 4f, cx + hs / 2f, h * 3f / 4f, hs, hs, barPaint)
+            val cx = if (snap) left + cs / 2 else cursorRect.centerX().toDouble()
+            canvas.drawRoundRect(edge(cx - hs / 2), h / 4f, edge(cx + hs / 2), h * 3f / 4f, hs, hs, barPaint)
         }
         canvas.restore()
     }

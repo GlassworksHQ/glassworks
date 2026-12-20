@@ -209,11 +209,33 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
 }
 
 /** Full-width rows need the container's final left after the tile aligns its content. */
-internal fun LinearLayout.layoutCoverRows() {
-    for (i in 1 until childCount) {
-        val row = getChildAt(i)
-        if (row is CoverRow && row.visibility != GONE) row.layoutTrack(this)
+internal fun TileCardView.layoutFeatureTracks(container: LinearLayout) {
+    for (i in 1 until container.childCount) {
+        val row = container.getChildAt(i)
+        if (row.visibility == GONE || (row !is CoverRow && row !is TileLightColor)) continue
+        val margin = FEATURE_SIDE_PAD_CSS.toDouble() * ctx.dp + containerMarginPx
+        val cardWidth = ExactOrigin.exactWidthOf(this) ?: width.toFloat()
+        val inset = paddingLeft + margin
+        val start = trackOrigin() + inset - container.left
+        val track = (cardWidth - paddingRight - margin - inset).coerceAtLeast(0.0)
+        // The column clips the row. Give it the outer edges of the track but keep the fraction inside.
+        val near = ExactOrigin.roundHalfUp(start)
+        val far = ExactOrigin.roundHalfUp(start + track)
+        if (row.left != near || row.right != far) row.layout(near, row.top, far, row.bottom)
+        when (row) {
+            is CoverRow -> row.layoutButtons(start - near, track)
+            is TileLightColor -> row.layoutAxes(start - near, track)
+        }
     }
+}
+
+// GeckoView keeps a full row at the grid's left edge even in RTL. The rounded tracks can
+// fall short of the grid (746.7 of 747 px), so the right-aligned cell's fraction differs.
+private fun TileCardView.trackOrigin(): Float {
+    val grid = parent as? HaGridLayout ?: return ExactOrigin.of(this)
+    val cell = layoutParams as? HaGridLayout.LayoutParams
+    if (cell == null || (!cell.full && cell.span < grid.columns) || !pageRtl(this)) return ExactOrigin.of(this)
+    return ExactOrigin.of(grid) + (grid.paddingLeft - left)
 }
 
 /**
@@ -232,29 +254,7 @@ private class CoverRow(private val tile: TileCardView) : LinearLayout(tile.conte
         if (!tile.isTile || parent.parent !== tile) layoutButtons(0.0, width.toDouble())
     }
 
-    // GeckoView keeps a full row at the grid's left edge even in RTL. The rounded tracks can
-    // fall short of the grid (746.7 of 747 px), so the right-aligned cell's fraction differs.
-    private fun trackOrigin(): Float {
-        val grid = tile.parent as? HaGridLayout ?: return ExactOrigin.of(tile)
-        val cell = tile.layoutParams as? HaGridLayout.LayoutParams
-        if (cell == null || (!cell.full && cell.span < grid.columns) || !pageRtl(tile)) return ExactOrigin.of(tile)
-        return ExactOrigin.of(grid) + (grid.paddingLeft - tile.left)
-    }
-
-    fun layoutTrack(container: LinearLayout) {
-        val margin = FEATURE_SIDE_PAD_CSS.toDouble() * tile.cardContext.dp + tile.containerMarginPx
-        val cardWidth = ExactOrigin.exactWidthOf(tile) ?: tile.width.toFloat()
-        val inset = tile.paddingLeft + margin
-        val start = trackOrigin() + inset - container.left
-        val track = (cardWidth - tile.paddingRight - margin - inset).coerceAtLeast(0.0)
-        // The column clips the row itself. Give it the same outer edges as the first and last buttons.
-        val near = ExactOrigin.roundHalfUp(start)
-        val far = ExactOrigin.roundHalfUp(start + track)
-        if (left != near || right != far) layout(near, top, far, bottom)
-        layoutButtons(start - near, track)
-    }
-
-    private fun layoutButtons(start: Double, track: Double) {
+    fun layoutButtons(start: Double, track: Double) {
         val count = (0 until childCount).count { getChildAt(it).visibility != GONE }
         if (count == 0) return
         val dp = tile.cardContext.dp
