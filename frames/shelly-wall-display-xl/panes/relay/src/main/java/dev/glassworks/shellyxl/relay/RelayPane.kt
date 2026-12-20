@@ -37,6 +37,7 @@ class RelayPane(
     private val pollMs: Long = POLL_MS,
     private val leds: List<LedDriver> = emptyList(),
     private val config: RelayConfig = MemoryRelayConfig(),
+    private val buttonCount: Int = RelayKeys.BUTTONS.size,
 ) : Pane {
     override val id = "relay"
 
@@ -55,11 +56,11 @@ class RelayPane(
     val lastPress: String? get() = last?.let { (n, long) -> if (long) T("relay.press.long", "n" to n.toString()) else T("relay.press.short", "n" to n.toString()) }
 
     private val lock = Any()
-    private val ledStates = arrayOfNulls<Boolean>(RelayKeys.BUTTONS.size)
+    private val ledStates = arrayOfNulls<Boolean>(buttonCount)
     private var polling: ScheduledFuture<*>? = null
     private val presses = ButtonPresses()
 
-    /** The bezel LED [n] (`1..4`) as last read: true lit, false off, null unknown. */
+    /** The bezel LED [n] (`1..buttonCount`) as last read: true lit, false off, null unknown. */
     fun ledOn(n: Int): Boolean? = synchronized(lock) { ledStates.getOrNull(n - 1) }
 
     val relayEntity = SwitchEntity(
@@ -69,11 +70,11 @@ class RelayPane(
 
     val switchEntity = BinarySensorEntity(SWITCH_INPUT_1, "Wall switch", "mdi:light-switch", get = { switchClosed })
 
-    val buttonEntities: List<EventEntity> = (1..RelayKeys.BUTTONS.size).map { n ->
+    val buttonEntities: List<EventEntity> = (1..buttonCount).map { n ->
         EventEntity(buttonId(n), "Button $n", "mdi:gesture-tap-button", deviceClass = "button", eventTypes = ButtonPresses.EVENT_TYPES)
     }
 
-    val ledEntities: List<SwitchEntity> = (1..RelayKeys.BUTTONS.size).map { n ->
+    val ledEntities: List<SwitchEntity> = (1..buttonCount).map { n ->
         SwitchEntity(ledId(n), "Button $n LED", "mdi:led-on", get = { ledOn(n) == true }, set = { on -> setLed(n, on) })
     }
 
@@ -86,7 +87,7 @@ class RelayPane(
         },
     ).apply { authOnly = true }
 
-    val buttonModeEntities: List<SelectEntity> = (1..RelayKeys.BUTTONS.size).map { n ->
+    val buttonModeEntities: List<SelectEntity> = (1..buttonCount).map { n ->
         SelectEntity(
             buttonModeId(n), "Button $n mode", "mdi:tune", EntityCategory.CONFIG,
             options = ButtonMode.LABELS,
@@ -195,7 +196,7 @@ class RelayPane(
     }
 
     private fun syncRelayLedsLocked(on: Boolean) {
-        for (n in 1..RelayKeys.BUTTONS.size) {
+        for (n in 1..buttonCount) {
             if (config.buttonMode(n) == ButtonMode.RELAY) writeLedLocked(n, on)
         }
     }

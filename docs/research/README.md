@@ -259,6 +259,8 @@ This page is the index of every note. Notes about one device live with its frame
 | [gecko-hidden-tab-memory.md](gecko-hidden-tab-memory.md) | Why the S1's page process grew to 1.4 GB behind another app: GeckoView hides a backgrounded page itself, but a page reopened in the background stayed shown (fixed); the page still grows while hidden, and the panel plan to find where (read from the S1's log, GeckoView 159/144 and HA's frontend, #829) |
 | [airplay2.md](airplay2.md) | AirPlay 2 audio without FairPlay code or GPL: the receiver's steps, the licence map, why `/fp-setup` still needs replies from a real FairPlay server, our attempt to record them from receivers on the LAN (blocked so far: every one needs a one-time pairing or has no fp-setup), PTP on UDP 319/320, and the build plan |
 | [airplay-dacp.md](airplay-dacp.md) | Pausing and skipping an AirPlay 1 sender from the panel (DACP): the `DACP-ID` and `Active-Remote` headers (verified against pyatv), the `_dacp._tcp` lookup and the `/ctrl-int/1/` commands (verified with an iPhone on the Shelly XL), why the token goes only to the sender's own address (as in shairport-sync), why `pause` and `play` by name beat the toggle |
+| [sonoff-nspanel-pro-86-bringup.md](sonoff-nspanel-pro-86-bringup.md) | Phase 0 pre-hardware recon for the SONOFF NSPanel Pro 86 (`NSPanel86PW`/`NSPanel86PB`, FCC `2APN5NSPANELPRO`): PX30, 2 GB RAM, Android 8.1 `userdebug`, 480×480, EFR32MG21 Zigbee, no relays, differences vs. our beta NSPanel Pro 120, and Day-1 runbook (read, untested) |
+| [sonoff-nspanel-pro-gen2-bringup.md](sonoff-nspanel-pro-gen2-bringup.md) | Phase 0 pre-hardware recon for the SONOFF NSPanel Pro Gen2 (`NSPanel86PB-Relay`/`NSPanel86PW-Relay`): RK3326-S, 2 GB RAM, 32 GB eMMC, Android 11 `userdebug` (unlocked/permissive/`su`), 480×480, dual 5 A relays (`/sys/class/st_relay`), EFR32MG24 radio, `ps_stk3acx` ranged proximity, brightness flicker quirk, and Day-1 runbook (read, untested) |
 
 ### Aqara S1 Plus ([`frames/aqara-s1-plus/`](../../frames/aqara-s1-plus/README.md#research-notes))
 
@@ -342,6 +344,12 @@ This page is the index of every note. Notes about one device live with its frame
 | [firmware-4x.md](../../frames/sonoff-nspanel-pro-120/research/firmware-4x.md) | Stock 4.5.3 and the 4.10.0 update: SONOFF's app downloads updates by itself, the update stops at its `boot` check over a Kiln install, 4.10.0's U-Boot patches like 4.5.3's, Zigbee now runs inside SONOFF's app (EZSP v14 / EmberZNet 8.0.2), the radio firmware and its UART pins, and SONOFF's unprompted root daemon |
 | [thread-rcp.md](../../frames/sonoff-nspanel-pro-120/research/thread-rcp.md) | Can the SM-044 run Thread and return to Zigbee? Stock pinout, two offline OpenThread RCP builds, Android OTBR and an untested recovery plan for 4.5.3 |
 | [transparent-region-walks.md](../../frames/sonoff-nspanel-pro-120/research/transparent-region-walks.md) | Why every layout walked the whole view tree while the heavy dashboard opened (#2800): the video overlay's hidden SurfaceView, which Android never forgets once attached. The view-tree and SurfaceFlinger dumps, the framework lines, and base-against-fix profiles: the walk was 52% of `performTraversals`, and the fix blocks the main thread about 15% less |
+
+### Shelly Wall Display X1i ([`frames/shelly-wall-display-x1i/`](../../frames/shelly-wall-display-x1i/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/shelly-wall-display-x1i/research/hardware.md) | Day-1 bench bring-up on the RK3326-based Shelly Wall Display X1i (`SAWD-6A1XX10EU0`, codename `Cally`): rear pinhole RockUSB Loader (`2207:330d`), unsigned dual-copy legacy `LOADER` U-Boot with 32 MiB read wall lifted by `@glassworks/rockusb`, verified full stock backup + restore, Stargate 2.7.1 Device Owner guard, and hardware interface inventory (active-high `/sys/class/strelay/relay1..2`, inverted proximity, `event5` `KEY_F11`/`KEY_F12`, `/dev/ttyS5`, upright 720×720 RSCE splash, FBE `/data`) (verified, 2026-12-20) |
 
 ### Shelly Wall Display XL ([`frames/shelly-wall-display-xl/`](../../frames/shelly-wall-display-xl/))
 
