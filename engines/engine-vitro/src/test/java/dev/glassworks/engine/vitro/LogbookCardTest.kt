@@ -347,6 +347,28 @@ class LogbookCardTest {
     }
 
     @Test @Config(qualifiers = "hdpi")
+    fun theHeaderLinkCentersItsLineAndAlignsItsGlyphToTheText() {
+        val previous = HaLocale.current
+        try {
+            fun linkTop(language: String, title: String, width: Int): Int {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                val c = card(JSONArray(), title = title)
+                showAt(c, width)
+                val header = all(c).filterIsInstance<dev.glassworks.engine.vitro.cards.CardHeaderRow>().single()
+                val link = header.getChildAt(1)
+                return link.top - header.paddingTop
+            }
+            // rtl-he-logbook and s-logbook-title-living-room: the 36 px icon starts 7 px into a
+            // 43.2 px line. With two lines, the link's own line starts 21.6 px further down.
+            assertEquals(7, linkTop("he", "\u05D9\u05D5\u05DE\u05DF", 150))
+            assertEquals(7, linkTop("en", "Living Room", 324))
+            assertEquals(28, linkTop("en", "Living Room", 150))
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test @Config(qualifiers = "hdpi")
     fun aTwoLineTitlesUnroundedLinesPushTheListsRowsDownTheTenthsTheyLeftOut() {
         // `s-logbook-title-living-room` at 150: the title's two lines are 43.2 px each in Gecko and 43 here, so the list
         // starts 0.4 px lower than the px it sits on, and every row rounds from there: all of them lay a px high without it.
