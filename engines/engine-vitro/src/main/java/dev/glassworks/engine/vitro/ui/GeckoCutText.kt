@@ -38,9 +38,8 @@ import kotlin.math.min
  * In a left-to-right page its paragraph is left to right, as HA's text is (the page's `direction`), never its first
  * strong letter's, Android's default: a Hebrew name in a box wider than it starts at the box's left edge and a cut one
  * ends in a "…" at the right, as GeckoView draws them (#2828). The text then shows behind a left-to-right mark
- * ([Directed]), which [getText] doesn't answer. In a right-to-left page (HA's language) the paragraph stays Android's:
- * HA sets `direction: ltr` on some values there (an entities row's state, a sensor card's value), so the page's
- * direction isn't every text's.
+ * ([Directed]), which [getText] doesn't answer. On a right-to-left page, [pageParagraph] labels keep the clusters
+ * at the right edge. HA gives some values their own direction, such as the left-to-right state in an entities row.
  */
 open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /** Opt in at construction for short lists such as More Info menus. Only overflowing labels pay for app-unit advances. */
@@ -650,13 +649,19 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             exactEllipsis -> GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
             else -> NativeCut.keep(shown, paint, box)
         }
-        if (afterInline && box != null && keep == GeckoTextCut.CLIP) keep = inlineKeep(shown, box)
+        if (!cutFromRight && afterInline && box != null && keep == GeckoTextCut.CLIP) keep = inlineKeep(shown, box)
         // In RTL the first logical letter can be wider or narrower than the
         // rightmost glyph. Only the full-line fit is independent of that order.
         val rtl = if (cutFromRight && box != null && keep != GeckoTextCut.WHOLE) {
             val prefix = GeckoTextCut.rtlPrefix(shown, paint, box, resources.displayMetrics.density)
-            keep = if (prefix.isEmpty()) GeckoTextCut.CLIP else 0
-            prefix
+            if (prefix.isEmpty() && afterInline) {
+                // An icon already supplies visible content. Keep its following spaces and marker if they fit.
+                keep = inlineKeep(shown, box)
+                shown.take(keep.coerceAtLeast(0)).toString()
+            } else {
+                keep = if (prefix.isEmpty()) GeckoTextCut.CLIP else 0
+                prefix
+            }
         } else null
         if (rtlEllipsis) gravity = Gravity.CENTER_VERTICAL or (if (rtl == null) Gravity.LEFT else Gravity.RIGHT)
         // A left-to-right line with right-to-left text (#3045): Gecko's ellipsis hides what is at the line's right

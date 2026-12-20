@@ -583,6 +583,8 @@ internal class EntityRowView(
         /** The width [kept] was found for, or -1. */
         private var keptFor = -1
         private var kept = GeckoTextCut.WHOLE
+        private var prefixRtl: Boolean? = null
+        private var keptPrefix: String? = null
 
         /** [text]'s width in [paint], spans left out, once per text (NaN until asked). */
         private var plain = Float.NaN
@@ -608,7 +610,17 @@ internal class EntityRowView(
             if (keptFor == width) return kept
             kept = NativeCut.keep(text, paint, width.toFloat(), plainWidth())
             keptFor = width
+            prefixRtl = null
             return kept
+        }
+
+        /** The squeeze check and layout share the visual cut, including a bare clip (null). */
+        private fun visualPrefix(rtl: Boolean): String? {
+            if (prefixRtl != rtl) {
+                keptPrefix = RowTextCut.prefix(text, paint, keptFor, density, rtl)
+                prefixRtl = rtl
+            }
+            return keptPrefix
         }
 
         private fun relayoutText() {
@@ -729,7 +741,7 @@ internal class EntityRowView(
             val keep = cutKeep(width)
             val rtl = RowTextCut.fromRight(dir)
             if (RowTextCut.applies(text, keep, dir)) {
-                val prefix = RowTextCut.prefix(text, paint, width, density, rtl) ?: return null
+                val prefix = visualPrefix(rtl) ?: return null
                 return RowTextCut.layout(prefix, paint, width, alignment, if (rtl) TextDirectionHeuristics.RTL else dir)
             }
             if (dir.isRtl(text, 0, text.length)) return null
@@ -746,7 +758,7 @@ internal class EntityRowView(
         fun cutsBare(width: Int, dir: TextDirectionHeuristic): Boolean {
             val keep = cutKeep(width)
             val rtl = RowTextCut.fromRight(dir)
-            return if (RowTextCut.applies(text, keep, dir)) RowTextCut.prefix(text, paint, width, density, rtl) == null else keep == GeckoTextCut.CLIP
+            return if (RowTextCut.applies(text, keep, dir)) visualPrefix(rtl) == null else keep == GeckoTextCut.CLIP
         }
 
         /**
