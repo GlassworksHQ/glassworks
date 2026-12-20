@@ -115,27 +115,25 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        placeSteppers()
+        placeDialContent()
     }
 
     /**
-     * The − and + where GeckoView snaps them (#2235 (d)). HA's `.controls` gaps share the column's leftover as
-     * fractions, and `.buttons` sits 10 px over the dial's bottom from that fractional top, its border box snapped to
-     * the nearest device px. [MoreInfoFlex]'s weights truncate the first gap, and Vitro's sizes are whole px (the
-     * current values' 67 for HA's 67.2 at 1.5x), so the dial can sit up to a px over HA's (narrow sheet: 771 for 771.6)
-     * and the buttons a whole px high (1164 for 1164.6, snapped to 1165). HA's places come from CSS sizes alone, at this
-     * density: the column's height less its content ([exactContent]) is the leftover, half of it over the dial; only
-     * the buttons' margin maps that to Vitro's px. A local fix that #2989 (exact flex gaps) would replace. Measure only:
-     * the frame is measured again when the margin changes.
+     * HA shares the unused height equally above and below the dial. Android rounds the current readings
+     * (67.2 device px at 1.5x) and truncates the first gap. The temperature needs the fractional top until
+     * each baseline snaps, since even 0.2 px changes the unit's row (#2235). The buttons sit 10 CSS px
+     * above the dial's bottom and snap as one box. Remeasure the frame if their margin changes.
      */
-    private fun placeSteppers() {
+    private fun placeDialContent() {
         val dp = ctx.dp
         val (above, content) = exactContent()
         // No leftover while the column wraps its content (its gaps took none), as HA's flex has none to share.
         val leftover = if (gapAbove.measuredHeight + gapBelow.measuredHeight == 0) 0f else (measuredHeight - content).coerceAtLeast(0f)
         // `.buttons`: 10 px over the bottom of the 320 px dial, 48 px tall.
-        val exactTop = above + leftover / 2f + (320f - 10f - 48f) * dp
+        val exactDialTop = above + leftover / 2f
+        val exactTop = exactDialTop + (320f - 10f - 48f) * dp
         val dialTop = current.measuredHeight + (current.layoutParams as LayoutParams).bottomMargin + gapAbove.measuredHeight
+        temperature.numberTopOffset = exactDialTop - dialTop
         for ((frame, steps) in listOf(temperatureFrame to temperatureSteps, humidityFrame to humiditySteps)) {
             val lp = steps.layoutParams as FrameLayout.LayoutParams
             // Gecko snaps the border box's top to the nearest device px; the margin puts Vitro's top there.
