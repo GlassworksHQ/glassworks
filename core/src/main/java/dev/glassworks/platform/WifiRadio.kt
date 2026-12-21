@@ -6,7 +6,6 @@ package dev.glassworks.platform
 
 import android.app.admin.DevicePolicyManager
 import android.content.Context
-import android.net.wifi.WifiManager
 import android.provider.Settings
 
 /** The Wi-Fi radio: the user's switch, and whether this app may turn it on. */
@@ -39,19 +38,5 @@ object WifiRadio {
         if (platform.appCanEnableWifi) return true
         val ctx = context.applicationContext
         return runCatching { ctx.getSystemService(DevicePolicyManager::class.java)?.isDeviceOwnerApp(ctx.packageName) }.getOrNull() == true
-    }
-
-    /**
-     * Switches Wi-Fi on where this app may ([PlatformApi.appCanEnableWifi], or the device owner), so a setup hotspot
-     * started there can scan and join (#418 verifier, A-N2). True when the switch is on after the call; a switch
-     * that is already on is left alone. Where the app may not, it changes nothing and says false: [lockedOff] keeps the
-     * hotspot from starting then.
-     */
-    @Suppress("DEPRECATION") // setWifiEnabled: the call this is about
-    fun ensureOn(context: Context, platform: PlatformApi = Platform): Boolean {
-        if (!switchedOff(context)) return true
-        if (lockedOff(context, platform)) return false
-        val wifi = context.applicationContext.getSystemService(WifiManager::class.java) ?: return false
-        return runCatching { wifi.setWifiEnabled(true) }.getOrDefault(false)
     }
 }

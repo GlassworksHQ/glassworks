@@ -18,7 +18,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /**
- * The Wi-Fi radio as the setup hotspot needs it (#197), on Robolectric: what counts is the user's switch
+ * The Wi-Fi radio, on Robolectric: what counts is the user's switch
  * (`Settings.Global.WIFI_ON`), not the client's state, which Android parks while our own access point runs.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -35,22 +35,18 @@ class WifiRadioTest {
         .setDeviceOwner(ComponentName(app.packageName, "Admin"))
 
     @Test
-    fun `the S1 retest - switch on, client parked for our own AP - is not off, and nothing touches it`() {
+    fun `the S1 retest - switch on, client parked for our own AP - is not off`() {
         switch(1)
         client(false)
         assertFalse(WifiRadio.switchedOff(app))
         assertFalse(WifiRadio.lockedOff(app, PlatformApi(29)))
-        assertTrue(WifiRadio.ensureOn(app, PlatformApi(29)))
-        assertFalse("left alone: no setWifiEnabled while our AP holds the radio", wifi.isWifiEnabled)
     }
 
     @Test
-    fun `switched off from Android 10 is locked for an ordinary app, and stays off`() {
+    fun `switched off from Android 10 is locked for an ordinary app`() {
         switch(0)
         client(false)
         assertTrue(WifiRadio.lockedOff(app, PlatformApi(29)))
-        assertFalse(WifiRadio.ensureOn(app, PlatformApi(34)))
-        assertFalse(wifi.isWifiEnabled)
     }
 
     @Test
@@ -62,22 +58,18 @@ class WifiRadioTest {
     }
 
     @Test
-    fun `switched off on Android 9 and older isn't locked, and comes on`() {
+    fun `switched off on Android 9 and older isn't locked`() {
         switch(0)
         client(false)
         assertFalse(WifiRadio.lockedOff(app, PlatformApi(28)))
-        assertTrue(WifiRadio.ensureOn(app, PlatformApi(28)))
-        assertTrue(wifi.isWifiEnabled)
     }
 
     @Test
-    fun `the device owner may switch it on from Android 10 too, and does`() {
+    fun `the device owner may switch it on from Android 10 too`() {
         switch(0)
         client(false)
         owner()
         assertFalse(WifiRadio.lockedOff(app, PlatformApi(29)))
-        assertTrue(WifiRadio.ensureOn(app, PlatformApi(29)))
-        assertTrue(wifi.isWifiEnabled)
     }
 
     @Test
