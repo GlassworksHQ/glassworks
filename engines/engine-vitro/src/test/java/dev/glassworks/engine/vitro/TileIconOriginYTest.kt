@@ -45,8 +45,8 @@ class TileIconOriginYTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp get() = activity.resources.displayMetrics.density
 
-    private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE,
+    private fun ctx(haConfig: JSONObject = JSONObject()) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, haConfig = { haConfig },
         store = EntityStore().apply { putLocal(EntityState("lock.back_door", "locked", mapOf("friendly_name" to "Back door"))) },
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -180,6 +180,50 @@ class TileIconOriginYTest {
             assertEquals("at $top", rhu(top.toDouble()), l.tile.top)
             assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
         }
+    }
+
+    @Test
+    fun aFixedInfoVerticalTileKeepsItsGlyphInItsShape() {
+        // HA 2026.8's `.vertical.fixed-info-height` tile in a sections grid (a 2 px gap, a 48 px info block): a block the
+        // shape's exact top isn't modelled for, so the shape stays where the view puts it and its glyph inside it. The
+        // host harness's vertical tiles had their glyph centred as if the shape had no lines under it, out of the shape.
+        for (top in listOf(86f, 86.4f)) {
+            val c = ctx(JSONObject().put("version", "2026.12.0")).apply { cardLayout = "grid" }
+            val t = TileCardView(c, LovelaceParser.parseCard(JSONObject(
+                """{"type": "tile", "entity": "lock.back_door", "vertical": true, "grid_options": {"rows": 2}}""")))
+            val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+                addView(Above(activity, top), HaGridLayout.LayoutParams(1))
+                addView(t, HaGridLayout.LayoutParams(1, fixedHeight = Math.round(120 * dp), rowSpan = 2))
+            }
+            pass(grid)
+            val frame = field(t, "iconFrame")
+            val glyph = field(t, "iconBadge")
+            val inFrame = topIn(glyph, frame)
+            assertEquals("the glyph inside its 36 px shape at $top: $inFrame", true, inFrame in 0..(frame.height - glyph.height))
+        }
+    }
+
+    @Test
+    fun aTileInAStackInAGridLaysItsGlyphOutAgainForAFractionOnlyChange() {
+        // A grid gives the stack in its cell a new fraction only: the stack measures again for it (fractionOnly) and
+        // skips the tile, which reads it only as it lays out; the stack lays it out again once placed.
+        val t = tile()
+        val above = Above(activity, 86f)
+        val stack = ExactStackColumn(activity).apply {
+            addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(stack, HaGridLayout.LayoutParams(1))
+        }
+        pass(grid)
+        val l = Laid(grid, above, t)
+        assertEquals(rhu(86 + 23.625), where(l).first)
+        above.exact = 85.6f
+        above.requestLayout()
+        pass(grid)
+        assertEquals(86, topIn(t, grid))
+        assertEquals(rhu(85.6 + 23.625), where(l).first)
     }
 
     @Test

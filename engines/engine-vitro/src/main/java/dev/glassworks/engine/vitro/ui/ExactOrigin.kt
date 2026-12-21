@@ -202,7 +202,8 @@ internal object ExactOrigin {
      * tile at 86.4 draws its glyph at round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110
      * (`sections-sidebar-tabs`' Back door). The shape's exact top is where the row centres it, unrounded: `ha-tile-container`
      * [containerShiftPx] from where the view puts it (its -1 px margin past the snapped border), then the row's room, split evenly round the shape,
-     * and round a vertical tile's gap and its lines' exact [linesExactPx] too (NaN: a row with the shape alone). A tile
+     * and round a vertical tile's gap and its lines' exact [linesExactPx] too (0 for a horizontal row, the shape alone;
+     * NaN for a layout this doesn't model, whose shape stays at the view's whole top). A tile
      * in a 56 px row has it at a whole 10 CSS px; one with features under it, or a vertical one, at a fraction.
      * Moves only the [glyph], to snap(f, exact) less the shape's whole top: a pass that lays nothing out again leaves
      * it. Layout only; the inset is worked out once per theme and density ([tileSvgInsetAu]).
@@ -219,9 +220,11 @@ internal object ExactOrigin {
         // The row is as tall as the view lays it out: a cell's rows, or its content at its own height (a stack), which
         // GeckoView's -1 px container margins take half a px off at 1.5x (the shape at 14.5 there, 15 in a 56 px row).
         val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
-        val content = if (linesExactPx.isNaN()) frame.height.toDouble()
-            else frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
-        val shape = containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
+        // A layout this doesn't model (NaN: a vertical tile's fixed info block) keeps the shape where the view put it.
+        val shape = if (linesExactPx.isNaN()) (rowTop + frame.top).toDouble() else {
+            val content = frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
+            containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
+        }
         val exact = shape + tileSvgInsetAu(ctx).toDouble() / GeckoSnap.perPx(ctx.dp)
         val at = snap(ofY(card), exact) - (rowTop + frame.top + wrap.top)
         if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
