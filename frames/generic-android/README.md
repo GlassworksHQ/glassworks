@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>Any Android device, installed as a standard app with no root required</b><br>
-  Glassworks Core plus every pane your hardware supports—great for tablets, old phones, and off-the-shelf Android panels.
+  Glassworks Core for tablets, old phones, and off-the-shelf Android panels.
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 ### What the Generic Android app includes
 
-The app bundles Glassworks Core with the hardware-neutral panes: **Assist** (with **Timers**), **Sendspin**, **Notifications**, **Bluetooth proxy**, **Camera**, and **Diagnostics**. Any pane whose required hardware is missing (such as a microphone, speaker, Bluetooth LE, or camera) is hidden automatically from setup, settings, the Manage page, and Home Assistant.
+The app is Glassworks Core: a full-screen Home Assistant dashboard, the on-panel settings, the Manage page and one ESPHome device. It has no optional panes.
 
 The app offers **Vitro (Beta)**, which draws supported dashboard cards with Android views. Choose it in *Settings → Home Assistant & dashboard*. Browser stays the default. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
 
@@ -63,8 +63,6 @@ Key behaviors to know on non-rooted Android tablets and phones:
 - **Screen and sensors:** Uses Android's built-in proximity sensor (short-range hand wave, typically under 5 cm) and ambient light sensor when available. To wake the screen as someone walks up, enable the **Camera** pane for motion-based wake on approach (on a phone it works alongside the proximity sensor's hand wave), or simply let the screen sleep after your idle timeout and wake on touch. The screen stays awake until initial setup finishes and until you configure an idle timeout under **Settings → Screen → Turn off when idle**.
 - **Return to dashboard when idle** opens your saved dashboard when that timeout expires. If you saved a specific view, the tablet returns to that view. To pick up where you left off, turn this switch off under **Screen** on the tablet or in Manage. If **Turn off when idle** is set to **Never**, the page stays open.
 - **Screen lock warning:** If your Android device has a PIN, pattern, or password enabled, turning the screen off locks Android and requires unlocking on wake. Both Screen settings and the Manage page display an amber reminder explaining how to disable the lock screen or keep the display awake.
-- **Bluetooth proxy:** Without a root helper to read the Bluetooth adapter's hardware MAC, Home Assistant keys the scanner on the panel's ESPHome MAC.
-- **Non-touch displays:** On touchless screens, high or critical notifications without a `timeout` or `tag` dismiss automatically after 2 minutes.
 - **Intent security:** Configuration extras (`adb shell am start -n dev.glassworks.generic_android/dev.glassworks.MainActivity --es …`) require Android's `WRITE_SECURE_SETTINGS` permission (available to `adb shell` only). The launcher icon uses a separate alias that strips extras so other installed apps cannot modify Glassworks settings.
 
 The app automatically adapts to the device without requiring custom per-device code:
@@ -77,7 +75,7 @@ The app automatically adapts to the device without requiring custom per-device c
 | Component | Support |
 |---|---|
 | Radio | None |
-| Presence | Built-in proximity sensor and front camera (if present) |
+| Presence | Built-in proximity sensor (if present) |
 | Audio | Built-in microphone and speaker (if present) |
 | Root | Not required |
 
@@ -110,7 +108,7 @@ Android prevents uninstalling an app while it is an active device admin. Open An
 
 Look up the model number under **Settings → About tablet**. Tablets with the same screen size can have different button positions and charging ports. [Worm Pop Labs’ tablet mount finder](https://wormpoplabs.com/pages/tablet-mounts) is one place to check which mounts the vendor offers for your model.
 
-Before mounting, try the tablet in its final orientation with the cable connected. Leave the power button accessible and the front camera clear if you use wake on approach.
+Before mounting, try the tablet in its final orientation with the cable connected. Leave the power button accessible.
 
 ## Updates
 
@@ -147,21 +145,6 @@ Local release signing reads environment variables (if none are set, Gradle build
 | `GENERIC_KEYSTORE_FILE` | Path to the PKCS12 keystore |
 | `GENERIC_KEYSTORE_PASSWORD`, `GENERIC_KEY_ALIAS`, `GENERIC_KEY_PASSWORD` | Keystore password, alias (`glassworks`), and key password (must match for PKCS12) |
 | `GENERIC_REQUIRE_RELEASE_SIGNING=true` | Fail the build instead of producing an unsigned APK if credentials are missing |
-
-## Panes
-
-| Pane | Support | Notes |
-|---|---|---|
-| Assist | Depends on device | Requires a microphone |
-| Timers | Depends on device | Requires Assist |
-| Sendspin | Depends on device | Requires a speaker |
-| Diagnostics | Stable | Included in both builds (no CPU temperature sensor without a frame-defined thermal zone) |
-| Bluetooth proxy | Depends on device | Requires Bluetooth LE; included in both builds |
-| Notifications | Stable | Included in both builds |
-| Video | Depends on device | Requires a speaker. Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge (on a touchscreen, pull it up for the controls); off by default |
-| Camera | Depends on device | Requires a camera; included in both builds |
-
-Panes without an explicit override in `frame.json` derive their compatibility automatically from device hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 
 ## Tests
 
