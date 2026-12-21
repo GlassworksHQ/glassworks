@@ -60,7 +60,21 @@ internal object CardOverflow {
      * Per side, left, top, right, bottom, keyed by a row's place along the side from the cell's start ([side]'s `p -
      * from`): whose each row that crosses the whole gap is ([lead]), and which rows to check for a matching tip ([seeded]).
      */
-    class Hints(val lead: List<HashMap<Int, Byte>> = List(4) { HashMap() }, val seeded: List<HashSet<Int>> = List(4) { HashSet() })
+    class Hints(
+        val lead: List<HashMap<Int, Byte>> = List(4) { HashMap() },
+        val seeded: List<HashSet<Int>> = List(4) { HashSet() },
+    ) {
+        val tips: List<MutableList<Tip>> = List(4) { mutableListOf() }
+    }
+
+    // A separate component just outside BAND. Its rows are those within PEER_BAND, relative to
+    // the start of the cell. Its full bounds distinguish an outline from a single bar of the same width.
+    class Tip(val first: Int, val last: Int, val start: Int, val length: Int, val color: Int, val rows: List<Int>) {
+        fun matches(other: Tip): Boolean =
+            abs(first - other.first) <= 1 && abs(last - other.last) <= 1 &&
+                abs(start - other.start) <= 1 && abs(length - other.length) <= 1 &&
+                NeighbourSpill.channelDiff(color, other.color) <= NeighbourSpill.EDGE_INK
+    }
 
     /** One screen of a pair ([measurePair]): its pixels, size, the card's cell and the other cells. */
     class Screen(val px: IntArray, val w: Int, val h: Int, val cell: IntArray, val others: List<IntArray>)
@@ -77,8 +91,30 @@ internal object CardOverflow {
      * ending 2 px out wasn't (#3118).
      */
     fun measurePair(a: Screen, b: Screen): Pair<Reach, Reach> {
-        val agreed = agree(measure(a.px, a.w, a.h, a.cell, a.others).hints, measure(b.px, b.w, b.h, b.cell, b.others).hints)
-        return measure(a.px, a.w, a.h, a.cell, a.others, agreed) to measure(b.px, b.w, b.h, b.cell, b.others, agreed)
+        val x = measure(a.px, a.w, a.h, a.cell, a.others).hints
+        val y = measure(b.px, b.w, b.h, b.cell, b.others).hints
+        val agreed = agree(x, y)
+        // Only the side with a matching tip gets to follow it one row away. Never propagate
+        // the added rows back into the original seeds or use them to admit another shape.
+        fun follow(screen: Screen, own: Hints, peer: Hints): Reach {
+            val seeds = List(4) { side ->
+                val direct = agreed.seeded[side]
+                if (own.tips[side].isEmpty() || peer.tips[side].isEmpty()) return@List direct
+                val allowed = HashSet(direct)
+                for (tip in own.tips[side]) {
+                    if (tip.rows.any { it in direct }) continue
+                    for (other in peer.tips[side]) {
+                        if (!tip.matches(other)) continue
+                        val row = other.rows.firstOrNull { it in direct && (it - 1 in tip.rows || it + 1 in tip.rows) } ?: continue
+                        allowed.add(if (row - 1 in tip.rows) row - 1 else row + 1)
+                        break
+                    }
+                }
+                allowed
+            }
+            return measure(screen.px, screen.w, screen.h, screen.cell, screen.others, Hints(agreed.lead, seeds))
+        }
+        return follow(a, x, y) to follow(b, y, x)
     }
 
     /**
@@ -262,21 +298,6 @@ internal object CardOverflow {
             }
             return false
         }
-        // When a separate stroke enters the peer band on a seeded row, its corner can land a row higher or lower
-        // on the other screen. In a narrow area stack the light reaches the edge and the switch is 2 px out on
-        // that row in HA, 3 px out one row up in Vitro. A lone edge mark gives no reason to follow adjacent rows.
-        fun seed(r: Int, k: Int, key: Int) {
-            hints.seeded[side] += key
-            var gap = false
-            for (j in k + 1 until min(PEER_BAND, caps[r])) {
-                if (!ink(r, j)) gap = true
-                else if (gap) {
-                    hints.seeded[side] += key - 1
-                    hints.seeded[side] += key + 1
-                    return
-                }
-            }
-        }
         val seen = BitSet()
         val shape = BitSet()
         val kept = BitSet()
@@ -285,16 +306,36 @@ internal object CardOverflow {
         val maxK = IntArray(rows) { -1 }
         val count = IntArray(rows)
         val whose = ByteArray(rows)
+        fun clearShape(low: Int, high: Int) {
+            shape.clear(low * depth, (high + 1) * depth)
+            minK.fill(Int.MAX_VALUE, low, high + 1)
+            maxK.fill(-1, low, high + 1)
+            count.fill(0, low, high + 1)
+        }
+        // Keep the strongest stroke color rather than sampling an antialiased corner.
+        fun recordTip(low: Int, high: Int) {
+            val near = (low..high).filter { it in first until last && minK[it] < PEER_BAND }
+            val start = near.minOf { minK[it] }
+            val end = (low..high).maxOf { maxK[it] }
+            var strongest = shape.nextSetBit(low * depth)
+            var i = shape.nextSetBit(strongest + 1)
+            while (i >= 0) {
+                if (diff(i / depth, i % depth) > diff(strongest / depth, strongest % depth)) strongest = i
+                i = shape.nextSetBit(i + 1)
+            }
+            val color = px[at(w, h, cell, side, lo + strongest / depth, strongest % depth)]
+            hints.tips[side] += Tip(low - first, high - first, start, end - start + 1, color, near.map { it - first })
+        }
         var queue = IntArray(256)
         var peak = (first until last).maxOf { diff(it, -1) }
         var most = 0.0
         for (r0 in first until last) {
             val key = lo + r0 - from
-            // Check all the tips in a matching row without searching deeper into the gap.
-            val peer = agreed?.seeded?.get(side)?.contains(key) == true
+            // Discover possible counterparts in the first pass, count them only on agreed rows in the second.
+            val peer = agreed == null || key in agreed.seeded[side]
             for (k0 in 0 until min(if (peer) PEER_BAND else BAND, caps[r0])) {
                 if (!ink(r0, k0)) continue
-                if (k0 < BAND) seed(r0, k0, key)
+                if (k0 < BAND) hints.seeded[side] += key
                 if (seen[r0 * depth + k0]) continue
                 seen.set(r0 * depth + k0)
                 queue[0] = r0 * depth + k0
@@ -323,6 +364,14 @@ internal object CardOverflow {
                         }
                         queue[(head + size) % queue.size] = i
                         size++
+                    }
+                }
+                if (k0 >= BAND && (low..high).none { it in first until last && minK[it] < BAND }) {
+                    // A shape that reaches the opposite cell is judged by rowOwner, not as detached ink.
+                    if ((low..high).none { caps[it] == gaps[it] && maxK[it] >= caps[it] - BAND }) recordTip(low, high)
+                    if (agreed == null) {
+                        clearShape(low, high)
+                        continue
                     }
                 }
                 for (r in low..high) {
@@ -360,10 +409,7 @@ internal object CardOverflow {
                     }
                     i = shape.nextSetBit(i + 1)
                 }
-                shape.clear(low * depth, (high + 1) * depth)
-                minK.fill(Int.MAX_VALUE, low, high + 1)
-                maxK.fill(-1, low, high + 1)
-                count.fill(0, low, high + 1)
+                clearShape(low, high)
             }
         }
         var i = kept.nextSetBit(0)
@@ -460,6 +506,27 @@ internal object CardOverflow {
         return if (d >= 0) d else -1
     }
 
+
+    // Two independently seeded strokes can end at the same depth without being counterparts.
+    // Compare an unmatched stroke against empty space when both sides have separate ink there.
+    fun worst(web: Reach, vitro: Reach, m: Int): Pair<Double, String> {
+        var result = worst(web.extents, vitro.extents, m)
+        for (side in SIDES.indices) {
+            val a = web.hints.tips[side]
+            val b = vitro.hints.tips[side]
+            if (a.isEmpty() || b.isEmpty()) continue
+            fun check(tips: List<Tip>, others: List<Tip>) {
+                for (tip in tips) {
+                    val end = tip.start + tip.length
+                    if (end - m <= result.first || others.none { abs(it.start + it.length - end) <= 1 }) continue
+                    if (others.none { tip.matches(it) }) result = (end - m).toDouble() to SIDES[side]
+                }
+            }
+            check(a, b)
+            check(b, a)
+        }
+        return result
+    }
 
     /**
      * The worst difference between [web]'s and [vitro]'s [extents] past the margin ([m] px, which the crops judge), device

@@ -27,7 +27,7 @@ class OverflowSeedTest {
 
     private fun delta(a: IntArray, b: IntArray): Double {
         val (one, two) = CardOverflow.measurePair(screen(a), screen(b))
-        return CardOverflow.worst(one.extents, two.extents, 12).first
+        return CardOverflow.worst(one, two, 12).first
     }
 
     @Test fun theSwitchOnePixelUpAndRightIsMeasuredOnBothScreens() {
@@ -80,7 +80,7 @@ class OverflowSeedTest {
     }
 
     @Test fun aBarAsWideAsTheMissingSwitchCannotStandInForItsOutline() {
-        for (y in listOf(102, 103, 105, 106)) {
+        for (y in 102..106) {
             val bar = vitro.clone()
             for (row in 77..105) bar.fill(0xff1c1c1c.toInt(), row * w + 246, row * w + 272)
             bar.fill(0xffd7d7d7.toInt(), y * w + 247, y * w + 265)
@@ -115,5 +115,19 @@ class OverflowSeedTest {
         }
         assertTrue(delta(web, clipped) > ParityGates.MAX_OVERFLOW_PX)
         assertTrue(delta(web, pushed) > ParityGates.MAX_OVERFLOW_PX)
+    }
+
+    @Test fun aNeighboursBarAcrossTheGapIsStillTheNeighbours() {
+        fun fromNextCell(color: Int) = stroke(80, 3).also {
+            it.fill(color, 80 * w + right + 3, 80 * w + right + 45)
+        }
+        assertEquals(0.0, delta(fromNextCell(-1), fromNextCell(0xffff0000.toInt())), 0.0)
+    }
+
+    @Test fun aShorterAdjacentStrokeCannotMatchByItsFarEndAlone() {
+        val short = stroke(79, 3)
+        val end = 79 * w + right + 21
+        short.fill(short[0], end - 2, end)
+        assertEquals(8.0, delta(stroke(80, 2), short), 0.0)
     }
 }
