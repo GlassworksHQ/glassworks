@@ -7,11 +7,14 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -24,6 +27,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +39,9 @@ import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -43,12 +51,14 @@ class AreaCameraTest {
     private val store = EntityStore()
     private val requests = CopyOnWriteArrayList<String>()
     private val streams = mutableListOf<LiveCameraFeedTest.FakeStream>()
+    private val releaseLatePicture = CountDownLatch(1)
     private val server = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
         val png = android.util.Base64.decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", 0,
         )
         createContext("/") { ex ->
             requests += ex.requestURI.path
+            if (ex.requestURI.path == "/late") releaseLatePicture.await(10, TimeUnit.SECONDS)
             ex.sendResponseHeaders(200, png.size.toLong())
             ex.responseBody.use { it.write(png) }
         }
@@ -59,6 +69,7 @@ class AreaCameraTest {
     @After
     fun close() {
         activity.setContentView(View(activity))
+        releaseLatePicture.countDown()
         server.stop(0)
         HaDisplay.reset()
     }
@@ -68,10 +79,10 @@ class AreaCameraTest {
         main.idle()
     }
 
-    private fun show(options: String): AreaCardView {
+    private fun show(options: String, layout: String? = null, state: String = "idle"): AreaCardView {
         HaDisplay.applyAreas(JSONArray("""[{"area_id":"garden","name":"Garden","icon":"mdi:flower"}]"""))
         HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"camera.porch","ai":"garden"}]}"""))
-        camera("idle")
+        camera(state)
         val factory = object : CameraStreamFactory {
             override fun create(entityId: String, kind: CameraStreamKind) =
                 LiveCameraFeedTest.FakeStream(kind, activity).also { streams += it }
@@ -83,6 +94,7 @@ class AreaCameraTest {
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             cameraPlayers = CameraPlayers(mapOf(CameraStreamKind.MJPEG to factory)),
         )
+        ctx.cardLayout = layout
         val card = AreaCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"garden",$options}""")))
         activity.setContentView(card, FrameLayout.LayoutParams(300, 250))
         showWindow(activity.window.decorView)
@@ -164,5 +176,40 @@ class AreaCameraTest {
         assertTrue("active false" in stream.calls)
         activity.setContentView(View(activity))
         assertTrue(stream.closed)
+    }
+
+    private fun cameraView(root: View): AreaCamera? {
+        if (root is AreaCamera) return root
+        if (root is ViewGroup) for (index in 0 until root.childCount) {
+            cameraView(root.getChildAt(index))?.let { return it }
+        }
+        return null
+    }
+
+    @Test
+    fun delayedSnapshotCannotPaintOverAnotherCamera() {
+        val header = requireNotNull(cameraView(show(""""display_type":"camera"""")))
+        val still = header.getChildAt(0) as ImageView
+        assertNotNull(still.drawable)
+        camera("idle", "/late")
+        main.idleFor(Duration.ofSeconds(10))
+        awaitCondition("second snapshot in flight") { "/late" in requests }
+        // The replacement has no snapshot yet. Deliver the first camera's bytes after rebinding.
+        header.bind("camera.replacement")
+        releaseLatePicture.countDown()
+        settle()
+        assertNull(still.drawable)
+    }
+
+    @Test
+    fun gridAndPanelIgnoreConfiguredRatioForTheInitialUnavailableImage() {
+        for (layout in listOf("grid", "panel")) {
+            val card = show(""""display_type":"camera","aspect_ratio":"1:1"""", layout, "unavailable")
+            val header = requireNotNull(cameraView(card))
+            val placeholder = header.getChildAt(header.childCount - 1)
+            assertTrue(placeholder.isShown && header.width > 0)
+            assertEquals(layout, (header.width * 9f / 16f).roundToInt(), placeholder.height)
+        }
+        assertTrue(requests.isEmpty())
     }
 }
