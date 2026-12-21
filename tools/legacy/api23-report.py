@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """The API 23 report (#198, MIT): every call in the Glassworks modules that needs more than Android 6 (API 23), the
-floor of the legacy build. The checklist for making the app run on Android 6-7, and a CI guard against new ones.
+floor of the libraries. A CI guard against new ones.
 
 It runs lint's NewApi check on every Android library module with minSdk lowered to 23 for this run only
-(tools/legacy/api23-lint.gradle, a Gradle init script: no build file changes), and on the apps' legacy builds
-(APPS: the generic app's `legacy` build type, minSdk 23 of its own), then reads lint's XML reports. Touches only
+(tools/legacy/api23-lint.gradle, a Gradle init script: no build file changes), then reads lint's XML reports. Touches only
 build outputs.
 
   python3 tools/legacy/api23-report.py                         # the table, Markdown, on stdout
@@ -26,14 +25,13 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 INIT = os.path.join("tools", "legacy", "api23-lint.gradle")
 SKIP = {":engine-gecko"}
-# The apps' legacy builds: (gradle path, folder, variant). Lint sees only the app's own sources there
-# (checkDependencies off); the libraries it uses are linted above.
-APPS = [(":generic-android", "frames/generic-android/android", "legacy")]
+# No app is linted: the generic app has no build below Android 10.
+APPS = []
 
 
 def read(path):
     with open(path) as f:
-        return f.read()  # the current engine (API 26); its sources are linted inside :engine-gecko-legacy
+        return f.read() 
 
 
 def modules():
