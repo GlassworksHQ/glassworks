@@ -39,6 +39,31 @@ class OverflowSeedTest {
         }
     }
 
+    private fun fadeCap(px: IntArray, row: Int) = px.clone().apply {
+        fill(0xff1c1c1c.toInt(), row * w + right + 2, row * w + right + 22)
+    }
+
+    @Test fun fadingTheVitroTopCapKeepsTheSwitch() {
+        val faded = fadeCap(vitro, 77)
+        assertEquals(0.975, delta(web, faded), 0.001)
+        assertEquals(0.975, delta(faded, web), 0.001)
+    }
+
+    @Test fun fadingTheWebBottomCapKeepsTheSwitch() {
+        val faded = fadeCap(web, 105)
+        assertEquals(0.975, delta(faded, vitro), 0.001)
+        assertEquals(0.975, delta(vitro, faded), 0.001)
+    }
+
+    @Test fun aFaintExtraRowDoesNotMakeAStrokeTaller() {
+        val outline = stroke(80, 2, 2)
+        val capped = outline.clone()
+        val start = 82 * w + right + 2
+        capped.fill(0xff3a3a3a.toInt(), start, start + 18)
+        assertEquals(0.0, delta(outline, capped), 0.0)
+        assertEquals(0.0, delta(capped, outline), 0.0)
+    }
+
     @Test fun aLongerStrokeStillFails() {
         val longer = vitro.clone()
         val start = (20 + 70) * w + right + 20

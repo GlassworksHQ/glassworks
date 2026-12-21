@@ -151,7 +151,7 @@ class PrTypes(unittest.TestCase):
             self.assertIn('vitro_parity', running(f), f)
         # The device comparison's own objects: the spill masks DeviceParityReportTest scores with (PR #799's review,
         # finding 6), its gates and its crops.
-        for name in ('DeviceParityReportTest', 'DeviceTextRuns', 'NeighbourSpill', 'ParityGates', 'ParityDiff'):
+        for name in ('DeviceParityReportTest', 'DeviceTextRuns', 'NeighbourSpill', 'CardOverflow', 'ParityGates', 'ParityDiff'):
             f = f'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{name}.kt'
             self.assertIn('vitro_parity', running(f), f)
         # A test with a drawing change beside it still runs it.

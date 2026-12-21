@@ -68,7 +68,7 @@ internal object CardOverflow {
     }
 
     // A separate component just outside BAND. Its rows are those within PEER_BAND, relative to
-    // the start of the cell. Its full bounds distinguish an outline from a single bar of the same width.
+    // the start of the cell. Its solid rows distinguish an outline from a single bar of the same width.
     class Tip(val first: Int, val last: Int, val start: Int, val length: Int, val color: Int, val rows: List<Int>) {
         fun matches(other: Tip): Boolean =
             abs(first - other.first) <= 1 && last - first == other.last - other.first &&
@@ -324,7 +324,14 @@ internal object CardOverflow {
                 i = shape.nextSetBit(i + 1)
             }
             val color = px[at(w, h, cell, side, lo + strongest / depth, strongest % depth)]
-            hints.tips[side] += Tip(low - first, high - first, start, end - start + 1, color, near.map { it - first })
+            // The outer antialiasing row can disappear in one renderer. Match height
+            // on rows within EDGE_INK of the peak, keeping every pixel for reach and seeds.
+            val solid = diff(strongest / depth, strongest % depth) - NeighbourSpill.EDGE_INK
+            var top = shape.nextSetBit(low * depth)
+            while (diff(top / depth, top % depth) < solid) top = shape.nextSetBit(top + 1)
+            var bottom = shape.previousSetBit((high + 1) * depth - 1)
+            while (diff(bottom / depth, bottom % depth) < solid) bottom = shape.previousSetBit(bottom - 1)
+            hints.tips[side] += Tip(top / depth - first, bottom / depth - first, start, end - start + 1, color, near.map { it - first })
         }
         var queue = IntArray(256)
         var peak = (first until last).maxOf { diff(it, -1) }
