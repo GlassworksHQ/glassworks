@@ -95,6 +95,17 @@
    "lc": 1794496680,
    "lu": 1794496680
   },
+  "scene.evening": {
+   "s": "2026-11-12T18:00:00+00:00",
+   "a": {
+    "entity_id": [
+     "light.bedroom_accent"
+    ],
+    "friendly_name": "Evening"
+   },
+   "lc": 1794449280,
+   "lu": 1794449280
+  },
   "sensor.printer_black_ink": {
    "s": "74",
    "a": {
@@ -142,6 +153,7 @@
   "requested": {
    "domains": [
     "light",
+    "scene",
     "sensor"
    ],
    "platforms": [

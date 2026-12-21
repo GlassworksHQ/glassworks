@@ -81,6 +81,16 @@
      "unit_of_measurement": "%",
      "friendly_name": "Office Printer Black ink"
     }
+   },
+   "scene.evening": {
+    "state": "2026-11-12T18:00:00+00:00",
+    "last_changed": "-14h",
+    "attributes": {
+     "entity_id": [
+      "light.bedroom_accent"
+     ],
+     "friendly_name": "Evening"
+    }
    }
   },
   "entities": [
