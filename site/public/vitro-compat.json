@@ -8108,9 +8108,7 @@
               "navigate": {
                 "keys": {
                   "action": "any",
-                  "navigation_path": {
-                    "pattern": "^/"
-                  },
+                  "navigation_path": "@navigationPath",
                   "haptic": "any"
                 }
               },

@@ -471,6 +471,8 @@
       "card": { "type": "custom:bar-card", "columns": 2, "height": "24px", "align": "split", "title_position": "inside", "padding": "4px", "positions": { "icon": "inside", "indicator": "inside" }, "entities": ["sensor.a", { "entity": "sensor.b", "severity": [{ "from": 0, "to": 20, "color": "var(--label-badge-red)" }, { "value": 50, "color": "red" }] }] } },
     { "what": "B5: mini-media-player", "route": "native",
       "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen" } },
+    { "what": "mini-media-player taps can navigate relative to the current dashboard", "route": "native",
+      "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "tap_action": { "action": "navigate", "navigation_path": "kitchen" } } },
     { "what": "B5: mini-media-player with material artwork", "route": "island",
       "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "artwork": "material" } },
     { "what": "B5: mini-media-player with an icon from a custom icon pack", "route": "island",

@@ -2678,7 +2678,7 @@
           "why": "the card runs its own tap actions (src/utils/handleClick.js)",
           "cases": {
             "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}, "haptic": "any"}},
-            "navigate": {"keys": {"action": "any", "navigation_path": {"pattern": "^/"}, "haptic": "any"}},
+            "navigate": {"keys": {"action": "any", "navigation_path": "@navigationPath", "haptic": "any"}},
             "url": {"keys": {"action": "any", "url": "any", "haptic": "any"}},
             "none": {"keys": {"action": "any", "haptic": "any"}}
           }

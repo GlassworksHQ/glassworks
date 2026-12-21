@@ -73,14 +73,20 @@ internal fun fallbackLog(url: String, decision: WebFallback.Decision?, parity: B
 
 /**
  * HA passes navigation_path to history.pushState or replaceState. Resolve against the view on screen
- * at the tap, keeping the current path for a query alone. Hash-only actions need the frontend's listeners.
+ * at the tap. A query alone keeps the path, and a fragment alone keeps both path and query.
+ * Declared hash actions still use the frontend for its listeners. Dynamic actions can reach us here.
  */
 internal fun navigationPath(raw: String, pageUrl: String?): String? {
     val target = ImageBody.browserUrl(raw)
-    if (target.isEmpty() || target.startsWith('#') || target.startsWith("//") || NAV_SCHEME.containsMatchIn(target)) return null
+    if (target.isEmpty() || target.startsWith("//") || NAV_SCHEME.containsMatchIn(target)) return null
     val path = target.substringBefore('#').substringBefore('?')
-    val current = pageUrl?.let { Uri.parse(it).encodedPath }.orEmpty().ifEmpty { "/" }
-    if (path.isEmpty()) return current + target
+    val page = pageUrl?.let(Uri::parse)
+    val current = page?.encodedPath.orEmpty().ifEmpty { "/" }
+    if (path.isEmpty()) {
+        if (current.startsWith("//")) return null
+        val query = if (target.startsWith('#')) page?.encodedQuery?.let { "?$it" }.orEmpty() else ""
+        return current + query + target
+    }
     val absolute = if (path.startsWith('/')) path else current.substringBeforeLast('/') + "/" + path
     val parts = absolute.drop(1).split('/')
     val result = mutableListOf<String>()

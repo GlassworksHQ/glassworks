@@ -16,6 +16,7 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.headerBorder
@@ -292,6 +293,80 @@ class SubviewBackTest {
         p.view.hideHeader = true
         idle()
         assertSame(arrow, p.arrows().single())
+    }
+
+    @Test
+    fun sameViewHashTapsKeepTheViewAndThePreviousBackTarget() {
+        val p = Panel(at("home"), hidden = false)
+        p.open(at("other"))
+        val scroll = checkNotNull(p.view.currentScroll())
+        val session = checkNotNull(p.view.session)
+        val target = at("other") + "#popup"
+        p.host.pageStarts.clear()
+        repeat(51) {
+            session.navigate("/wall-test/other#popup")
+            idle()
+            assertSame(scroll, p.view.currentScroll())
+            assertEquals(View.VISIBLE, scroll.visibility)
+        }
+        assertEquals(target, p.host.locations.last())
+        assertEquals(target, session.pageUrl())
+        assertTrue(p.host.pageStarts.isEmpty())
+        assertTrue("Back still reaches Home", p.page.canGoBack)
+        p.back()
+        assertEquals("Home", p.title)
+        assertFalse(p.page.canGoBack)
+    }
+
+    @Test
+    fun sameViewHashReplaceKeepsTheLocationForFurtherActions() {
+        val p = Panel(at("other"), hidden = false)
+        val session = checkNotNull(p.view.session)
+        val ctx = testContext(activity, session = session)
+        fun tap(path: String, replace: Boolean = false) {
+            ctx.performAction(ActionConfig("navigate", navigationPath = path, replace = replace), null)
+            idle()
+        }
+        p.host.pageStarts.clear()
+        tap("#popup", replace = true)
+        assertEquals(at("other") + "#popup", p.host.locations.last())
+        assertEquals(p.host.locations.last(), session.pageUrl())
+        assertTrue(p.host.pageStarts.isEmpty())
+        assertFalse(p.page.canGoBack)
+        tap("?at=2")
+        assertEquals(at("other") + "?at=2", p.host.pageStarts.single())
+        tap("#popup")
+        tap("home")
+        assertEquals(at("home"), p.host.pageStarts.last())
+        assertEquals("Home", p.title)
+    }
+
+    @Test
+    fun sameViewHashStillHonorsRedirectsAndLoadsChangedQueries() {
+        val p = Panel(at("other"), hidden = false)
+        val session = checkNotNull(p.view.session)
+        p.host.pageStarts.clear()
+        session.navigate("/wall-test/other?at=2#popup")
+        idle()
+        assertEquals(at("other") + "?at=2#popup", p.host.pageStarts.single())
+        p.host.redirectTo = { if (it == at("other") + "#popup") at("home") else null }
+        session.navigate("/wall-test/other#popup")
+        idle()
+        assertEquals("Home", p.title)
+    }
+
+    @Test
+    fun sameViewHashReloadReturnsToTheSelectedTab() {
+        val p = Panel(at("home"), hidden = false)
+        p.open(at("other"))
+        val session = checkNotNull(p.view.session)
+        session.navigate("/wall-test/other#popup")
+        idle()
+        assertEquals(at("other") + "#popup", session.pageUrl())
+        val before = p.host.messages("ready").size
+        p.page.reload()
+        awaitCondition("the dashboard reloaded", tick = { idle() }) { p.host.messages("ready").size > before }
+        assertEquals("Other", p.title)
     }
 
     @Test

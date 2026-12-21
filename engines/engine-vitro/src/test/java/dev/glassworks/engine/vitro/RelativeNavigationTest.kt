@@ -20,9 +20,30 @@ class RelativeNavigationTest {
         assertEquals("/lovelace/room/", navigationPath(".", page))
         assertEquals("/lovelace/?at=12:00#../lamp", navigationPath("..?at=12:00#../lamp", page))
         assertEquals("/lovelace/room/%D7%90%2Fb", navigationPath("א%2Fb", page))
-        for (invalid in listOf("#popup", "//example.test", "https://example.test", "../..//example.test")) {
+        // A browser keeps ../..//example.test on HA, but its resulting // path can be read as a host.
+        // Refuse it here, just as FrontendUrls.pathOn does.
+        for (invalid in listOf("//example.test", "https://example.test", "../..//example.test")) {
             assertEquals(null, navigationPath(invalid, page))
         }
+    }
+
+    @Test fun aFragmentReplacesOnlyTheHash() {
+        val page = "https://homeassistant.local/dashboard-wall/living?old=1#old"
+        assertEquals("/dashboard-wall/living?old=1#popup", navigationPath("#popup", page))
+        assertEquals("/path%2Fpart?q=%26#pop%20up", navigationPath("#pop up", "https://homeassistant.local/path%2Fpart?q=%26#before"))
+        assertEquals("/lovelace/0#popup", navigationPath("#popup", "/lovelace/0#before"))
+    }
+
+    @Test fun aHashTapReachesNavigationWithoutAMissingPathToast() {
+        val paths = mutableListOf<String>()
+        var toasts = 0
+        val ctx = testContext(RuntimeEnvironment.getApplication(), session = testSession(
+            pageUrl = { "https://homeassistant.local/dashboard-wall/living?old=1#old" },
+            navigate = { paths += it }, showToast = { toasts++ },
+        ))
+        ctx.performAction(ActionConfig("navigate", navigationPath = "#popup"), null)
+        assertEquals(0, toasts)
+        assertEquals(listOf("/dashboard-wall/living?old=1#popup"), paths)
     }
 
     @Test fun navigateUsesTheViewOnScreenAtTapTimeForBothHistoryOperations() {
