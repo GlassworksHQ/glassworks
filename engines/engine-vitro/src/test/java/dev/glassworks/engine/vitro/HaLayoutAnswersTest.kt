@@ -69,11 +69,15 @@ class HaLayoutAnswersTest {
     }
 
     @Test fun fractionalMarkdownSizesFillAColumnBeforeTheNextCard() {
-        val cards = listOf(2.5, 2.5, 24.0).map { size ->
+        fun cards(vararg sizes: Double) = sizes.map { size ->
             LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"Card","card_size":$size}"""))
         }
-        assertEquals(listOf(0, 0, 1), HaMasonry.place(cards, 1280).first.toList())
-        assertEquals(listOf(2.5, 2.5, 24.0), cards.map { HaCardSize.of(it) })
+        val positive = cards(2.5, 2.5, 24.0)
+        assertEquals(listOf(0, 0, 1), HaMasonry.place(positive, 1280).first.toList())
+        assertEquals(listOf(2.5, 2.5, 24.0), positive.map { HaCardSize.of(it) })
+        // -1.5 + 6 leaves the first column below five. Truncating to -1 fills it too soon.
+        val negative = cards(-1.5, 6.0, 1.0, 1.0)
+        assertEquals(listOf(0, 0, 0, 1), HaMasonry.place(negative, 1280).first.toList())
     }
 
     @Test fun everyCardAnswersAsHaDoes() {

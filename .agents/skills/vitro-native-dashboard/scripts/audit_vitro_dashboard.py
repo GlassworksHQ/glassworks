@@ -376,7 +376,10 @@ class _Walk:
                     n = float(value.strip())
             except OverflowError:
                 n = None  # a number too large for a double, as Kotlin and JavaScript read it: not finite
-            if n is None or not math.isfinite(n) or (lo is not None and n < lo) or (hi is not None and n > hi):
+            exclusive = spec.get("exclusive", [])
+            if (n is None or not math.isfinite(n)
+                    or (lo is not None and (n <= lo if "min" in exclusive else n < lo))
+                    or (hi is not None and (n >= hi if "max" in exclusive else n > hi))):
                 # Never the value itself: a number that isn't one may be any text of the dashboard's.
                 self.fail(path, "not a number in range", why)
         elif "entity" in spec:
