@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 
@@ -15,7 +16,11 @@ internal class CameraSnapshots(
     private val onBitmap: (Bitmap) -> Unit,
     private val onError: () -> Unit,
 ) {
-    private class Request(val frame: Int, val session: Int = VitroImageCache.generation)
+    private class Request(val frame: Int) {
+        val session = VitroImageCache.generation
+        val startedAt = SystemClock.uptimeMillis()
+    }
+
     private var pending: Request? = null
 
     private fun Request.current() = session == VitroImageCache.generation && frame == streamFrames()
@@ -24,11 +29,14 @@ internal class CameraSnapshots(
         pending = null
     }
 
-    /** hui-image._updateCameraImageSrcAtInterval reports a timeout before asking for the next URL. */
-    fun expire() {
-        val request = pending ?: return
+    /** Time left on the current GET, on the same clock as the handler. Report its timeout before replacing it. */
+    fun expireIfDue(timeoutMs: Long): Long {
+        val request = pending ?: return 0L
+        val remaining = request.startedAt + timeoutMs - SystemClock.uptimeMillis()
+        if (remaining > 0) return remaining
         invalidate()
         if (request.current()) onError()
+        return 0L
     }
 
     fun load(picture: String) {

@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -243,8 +244,10 @@ class AreaCameraTest {
     @Test
     fun aMidIntervalSnapshotGetsExactlyTenSecondsBeforeReplacement() {
         val header = snapshotJustBeforePoll()
+        // Updating the entity can also advance Robolectric to the next layout frame.
+        val deadline = SystemClock.uptimeMillis() + LiveCameraFeed.SNAPSHOT_MS
         camera("idle", "/next-held")
-        main.idleFor(Duration.ofMillis(9_999))
+        main.idleFor(Duration.ofMillis(deadline - SystemClock.uptimeMillis() - 1))
         assertEquals(pending + 1, VitroCardContext.pendingImageLoads.get())
         assertEquals(View.GONE, header.getChildAt(2).visibility)
         main.idleFor(Duration.ofMillis(1))

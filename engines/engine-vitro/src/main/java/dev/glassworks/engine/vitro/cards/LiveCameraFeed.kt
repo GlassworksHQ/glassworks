@@ -225,8 +225,12 @@ internal class LiveCameraFeed(
     private val pollTick = object : Runnable {
         override fun run() {
             if (!polling) return
-            // Only auto snapshots use hui-image's ten-second deadline. Live fallback polls more often.
-            if (!stream) snapshots.expire()
+            // A URL can first arrive between ticks. Give that GET its full interval, even across a poll.
+            val remaining = if (stream) 0L else snapshots.expireIfDue(pollMs)
+            if (remaining > 0) {
+                ctx.main.postDelayed(this, remaining)
+                return
+            }
             if (!polling) return
             snapshot()
             ctx.main.postDelayed(this, pollMs)
