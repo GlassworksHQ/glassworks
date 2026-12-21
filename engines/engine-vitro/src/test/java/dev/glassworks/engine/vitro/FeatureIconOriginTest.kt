@@ -114,6 +114,26 @@ class FeatureIconOriginTest {
         }
     }
 
+    /** The hvac row, the fan row and the preset dropdown, how far each icon is drawn under its row's top. */
+    private fun insets(card: View): List<Int> = card.all().filterIsInstance<MdiIconView>().mapNotNull { i ->
+        val up = generateSequence(i as View) { it.parent as? View }.takeWhile { it !== card }.toList()
+        val row = up.indexOfFirst { it is dev.glassworks.engine.vitro.cards.HaControlSelect || it is dev.glassworks.engine.vitro.cards.HaSelectMenuBox }
+        if (row < 0 || up.any { it.visibility != View.VISIBLE }) null else up.take(row).sumOf { it.top + it.translationY.toInt() }
+    }.distinctUntilNew()
+
+    private fun List<Int>.distinctUntilNew() = filterIndexed { i, v -> i == 0 || this[i - 1] != v }
+
+    /** Firefox at each density, both cards at a whole top. A plain icon on a tile stays where centering it puts it. */
+    private fun atDensity(tile: List<Int>, thermostat: List<Int>) {
+        val f = features("climate-hvac-modes", "climate-fan-modes", """{"type":"climate-preset-modes","style":"dropdown"}""")
+        assertEquals("tile", tile, insets(laid(tile(f), rows = 4)))
+        assertEquals("thermostat", thermostat, insets(laid("""{"type":"thermostat","entity":"climate.hall","features":$f}""", rows = 7)))
+    }
+
+    @Test @Config(qualifiers = "w960dp-h1200dp-land-mdpi") fun at1x() = atDensity(listOf(11, 12, 11), listOf(11, 12, 11))
+    @Test fun at1Point5x() = atDensity(listOf(16, 17, 16), listOf(17, 18, 17))
+    @Test @Config(qualifiers = "w960dp-h1200dp-land-xhdpi") fun at2x() = atDensity(listOf(22, 24, 22), listOf(22, 24, 22))
+
     @Test fun aThermostatsAndHumidifiersIconsRoundFromTheirWholeRows() {
         // Rows at 446, 527, 608, 689 and 770 of an 852 px card: 462.5, 543.5, 625.95, 706.95 and 786.5.
         val dropdown = { t: String -> """{"type":"$t","style":"dropdown"}""" }
