@@ -574,25 +574,24 @@ class MdTableView(
     }
 
     /**
-     * The height of [cell]'s content as GeckoView stacks it, unrounded: a text's lines at their exact line boxes
-     * ([CssLineBoxSpan.exactHeight]); anything else at its measured height.
+     * The height of [cell]'s content as GeckoView stacks it, unrounded, summed as the cell's own stack sums it
+     * ([MdStack.measured], #3292): each block's exact margins ([MdBlockParams]) and exact height ([MdStack.exactOf]: a
+     * text's line boxes as laid out, a cut copy's too, a list's or a nested box's stack, a table's, an image's or a
+     * rule's), so a list beside a text cell doesn't make the row a px taller with its whole-px margins.
      */
     private fun contentHeight(cell: Cell): Float {
         val v = cell.view
         if (v.childCount == 0) return (v.measuredHeight - v.paddingTop - v.paddingBottom).toFloat()
-        var h = 0f
+        var h = 0.0
         for (i in 0 until v.childCount) {
             val c = v.getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as? MarginLayoutParams
-            h += (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
-            val exact = (c as? TextView)?.let { tv ->
-                (tv.text as? Spanned)?.getSpans(0, tv.text.length, CssLineBoxSpan::class.java)?.singleOrNull()?.exactHeight
-                    ?.takeIf { it > 0f }?.let { it + tv.compoundPaddingTop + tv.compoundPaddingBottom }
-            }
-            h += exact ?: c.measuredHeight.toFloat()
+            h += (lp as? MdBlockParams)?.exactTop ?: (lp?.topMargin ?: 0).toFloat()
+            h += MdStack.exactOf(c)
+            h += (lp as? MdBlockParams)?.exactBottom ?: (lp?.bottomMargin ?: 0).toFloat()
         }
-        return h
+        return h.toFloat()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
