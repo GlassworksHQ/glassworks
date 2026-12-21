@@ -1,5 +1,5 @@
 {
- "title": "More Info header on a Hebrew page with numbered Latin device and entity names (#3027)",
+ "title": "More Info header on a Hebrew page for an admin with numbered Latin names and no recorder (#3027)",
  "frames": [
   "s1"
  ],
@@ -11,8 +11,28 @@
  "expect": {
   "light.living_room": "off"
  },
+ "masks": [
+  {
+   "x": 0,
+   "y": 6,
+   "w": 108,
+   "h": 56,
+   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
+  }
+ ],
  "fixture": {
   "admin": true,
+  "components": [
+   "api",
+   "auth",
+   "config",
+   "frontend",
+   "http",
+   "hue",
+   "light",
+   "lovelace",
+   "websocket_api"
+  ],
   "user_data": {
    "language": {
     "language": "he",

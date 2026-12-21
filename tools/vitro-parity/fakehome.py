@@ -265,13 +265,17 @@ def _domains():
 
 def config():
     c = HOME["config"]
-    platforms = {e.get("pl") for e in fixture().get("entities") or [] if e.get("pl")}
+    components = fixture().get("components")
+    if components is None:
+        platforms = {e.get("pl") for e in fixture().get("entities") or [] if e.get("pl")}
+        components = sorted(set(_domains()) | platforms | {
+            "frontend", "lovelace", "history", "recorder", "logbook", "http", "api", "websocket_api", "config", "auth", "stream",
+        })
     return dict(_clarity.config(), version=HA_VERSION, location_name=c.get("location_name", "Home"),
                 time_zone=c.get("time_zone", "UTC"), unit_system=c.get("unit_system", _clarity.config()["unit_system"]),
                 language=c.get("language", "en"), country=c.get("country", "US"), currency=c.get("currency", "USD"),
                 latitude=c.get("latitude", 40.0), longitude=c.get("longitude", -100.0),
-                components=sorted(set(_domains()) | platforms | {"frontend", "lovelace", "history", "recorder", "logbook",
-                                                                 "http", "api", "websocket_api", "config", "auth", "stream"}))
+                components=components)
 
 
 _SERVICES = {
