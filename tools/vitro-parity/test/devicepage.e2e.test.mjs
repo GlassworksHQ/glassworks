@@ -1797,25 +1797,32 @@ test('align: a cell holding a tile at any depth keeps its exact top, mixed or no
     const page = await browser.newPage({ viewport: { width: 400, height: 600 }, deviceScaleFactor: 1.5 });
     await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section>');
     await page.evaluate(() => {
-      // A stack's cards sit in its shadow root, each in its hui-card, as HA renders them.
-      const stack = (inner) => {
-        const s = document.createElement('hui-vertical-stack-card');
-        s.style.display = 'block';
-        s.attachShadow({ mode: 'open' }).innerHTML = `<div id="root">${inner}</div>`;
+      // A stack's cards sit in its shadow root, each in its hui-card, as HA renders them. Built node by node.
+      const el = (name, style, ...kids) => {
+        const e = document.createElement(name);
+        if (style) e.style.cssText = style;
+        e.append(...kids);
+        return e;
+      };
+      const tileCard = () => el('hui-card', '', el('hui-tile-card', 'display:block;height:56px'));
+      const heading = () => el('hui-card', '', el('hui-heading-card', 'display:block;height:40px'));
+      const stack = (...cards) => {
+        const s = el('hui-vertical-stack-card', 'display:block');
+        const inner = el('div', '', ...cards);
+        inner.id = 'root';
+        s.attachShadow({ mode: 'open' }).append(inner);
         return s;
       };
-      const tileCard = '<hui-card><hui-tile-card style="display:block;height:56px"></hui-tile-card></hui-card>';
       const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
-      root.innerHTML = '<style>.card{position:relative;display:block}</style><div class="container"></div>';
-      const container = root.querySelector('.container');
-      const heading = '<hui-card><hui-heading-card style="display:block;height:40px"></hui-heading-card></hui-card>';
-      for (const inner of [tileCard + tileCard, tileCard + heading, heading]) {
-        const cell = document.createElement('div');
+      const css = document.createElement('style');
+      css.textContent = '.card{position:relative;display:block}';
+      const container = el('div', '');
+      container.className = 'container';
+      root.append(css, container);
+      for (const cards of [[tileCard(), tileCard()], [tileCard(), heading()], [heading()]]) {
+        const cell = el('div', '', el('hui-card', '', stack(...cards)));
         cell.className = 'card';
-        const card = document.createElement('hui-card');
-        card.appendChild(stack(inner));
-        cell.appendChild(card);
-        container.appendChild(cell);
+        container.append(cell);
       }
     });
     const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
