@@ -2,6 +2,7 @@
 
 import runpy
 import unittest
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -218,6 +219,28 @@ class RunWeightTest(unittest.TestCase):
         self.assertGreater(self.ratio(field(False), field(True)), 1.06)
         self.assertLess(self.ratio(field(True), field(False)), .94)
 
+    def test_two_row_bar_at_fringe_contrast(self):
+        def bar(level):
+            def shade(x, y):
+                if 6 <= x <= 12 and 9 <= y <= 10:
+                    return level
+                if x >= 20 or not 2 <= y <= 17:
+                    return 28
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        plain, faint, bright = bar(28), bar(130), bar(131)
+        for a, b, mass in ((plain, faint, 14 * 102 / 227), (faint, bright, 14 / 227)):
+            with self.subTest(mass=mass):
+                for left, right in ((a, b), (b, a)):
+                    x, y = reader["paired"](left, right, details=True)
+                    self.assertAlmostEqual(mass, abs(y[0] - x[0]))
+                    change = abs(y[-1] / x[-1] - 1)
+                    if a is plain:
+                        self.assertGreater(change, .06)
+                    else:
+                        self.assertLess(change, .001)
+
     def test_matching_hairlines_can_straddle_half_contrast(self):
         def field(stems, shade, edge=130, panel=False, dx=0, dy=0, bars=2):
             def pixel(x, y):
@@ -233,14 +256,13 @@ class RunWeightTest(unittest.TestCase):
         for count in (2, 3, 4):
             bars = 2 if count == 4 else 1
             faint = field(count, 141, bars=bars)
-            for dx in range(-1, 2):
-                for dy in range(-1, 2):
-                    bright = field(count, 142, dx=dx, dy=dy, bars=bars)
-                    for a, b in ((faint, bright), (bright, faint)):
-                        with self.subTest(count=count, dx=dx, dy=dy, reversed=a is bright):
-                            x, y = reader["paired"](a, b, details=True)
-                            self.assertLess(abs(y[-1] / x[-1] - 1), 0.001)
-                            self.assertAlmostEqual(12 * bars / 227, abs(y[0] - x[0]))
+            for dx, dy, shade in product(range(-2, 3), range(-2, 3), (141, 142)):
+                bright = field(count, shade, dx=dx, dy=dy, bars=bars)
+                for a, b in ((faint, bright), (bright, faint)):
+                    with self.subTest(count=count, dx=dx, dy=dy, shade=shade, reversed=a is bright):
+                        x, y = reader["paired"](a, b, details=True)
+                        self.assertLess(abs(y[-1] / x[-1] - 1), 0.001)
+                        self.assertAlmostEqual(12 * bars * (shade - 141) / 227, abs(y[0] - x[0]))
         self.assertAlmostEqual(1.0208, self.ratio(field(4, 130, bars=1), field(4, 180, bars=1)), delta=.0001)
 
         # Shared hairlines should not prevent removing an unrelated one-sided fill.

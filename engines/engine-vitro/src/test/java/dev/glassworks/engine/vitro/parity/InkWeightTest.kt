@@ -512,6 +512,28 @@ class InkWeightTest {
         assertEquals(marked to plain, stems(bars, stemCrop(45)))
     }
 
+    private fun twoRowBar(shade: Int) = patch(6..12, 9..10, shade).apply {
+        for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + 20, row * 50 + 50)
+    }
+
+    @Test fun aMissingTwoRowBarStillFailsWeight() {
+        val plain = twoRowBar(28)
+        val marked = twoRowBar(130)
+        val (a, b) = stems(plain, marked)
+        assertEquals(14 * 102 / 227.0, b.mass - a.mass, 1e-9)
+        assertTrue(1 - a.weight / b.weight > ParityGates.MAX_WEIGHT)
+        assertEquals(b to a, stems(marked, plain))
+    }
+
+    @Test fun aTwoRowBarCanBeBrighterThanTheAdjacentFringe() {
+        val faint = twoRowBar(130)
+        val bright = twoRowBar(131)
+        val (a, b) = stems(faint, bright)
+        assertEquals(14 / 227.0, b.mass - a.mass, 1e-9)
+        assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
+        assertEquals(b to a, stems(bright, faint))
+    }
+
     @Test fun matchingHairlinesCanStraddleHalfContrast() {
         fun crop(count: Int, shade: Int, bars: Int, dx: Int = 0, dy: Int = 0) = stemCrop(45).apply {
             for (row in 0..19) {
@@ -525,10 +547,10 @@ class InkWeightTest {
         for (count in 2..4) {
             val bars = if (count == 4) 2 else 1
             val faint = crop(count, 141, bars)
-            for (dx in -1..1) for (dy in -1..1) {
-                val bright = crop(count, 142, bars, dx, dy)
+            for (dx in -2..2) for (dy in -2..2) for (shade in 141..142) {
+                val bright = crop(count, shade, bars, dx, dy)
                 val (a, b) = stems(faint, bright)
-                assertEquals(12 * bars / 227.0, b.mass - a.mass, 1e-9)
+                assertEquals(12 * bars * (shade - 141) / 227.0, b.mass - a.mass, 1e-9)
                 assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
                 assertEquals(b to a, stems(bright, faint))
             }
