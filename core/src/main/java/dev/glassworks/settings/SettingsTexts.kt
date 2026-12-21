@@ -22,27 +22,9 @@ internal fun copyKeys(section: String): Map<String, String> = when (section) {
         settingsText("settings.dashboard.hosts") to "Secure hosts",
     )
     CoreSettings.SCREEN -> mapOf(
-        settingsText("settings.screen.range") to "Presence range",
-        settingsText("settings.screen.wake") to "Wake when someone's near",
-        settingsText("settings.screen.idle") to "Turn off when idle",
-        settingsText("settings.screen.returnToDashboard") to "Return to dashboard when idle",
         settingsText("settings.screen.auto") to "Auto brightness",
         settingsText("settings.screen.brightness") to "Brightness",
         settingsText("settings.screen.rotation") to "Rotation",
-    )
-    CoreSettings.SOUND -> mapOf(
-        settingsText("settings.sound.volume") to "Volume",
-        settingsText("settings.sound.mute") to "Mute",
-    )
-    CoreSettings.APPEARANCE -> mapOf(
-        settingsText("settings.appearance.theme") to "Theme",
-        settingsText("settings.appearance.follow") to "Follow Home Assistant's dark mode",
-        settingsText("settings.appearance.dark") to "Custom theme, dark",
-        settingsText("settings.appearance.light") to "Custom theme, light",
-        settingsText("settings.appearance.accent") to "Accent",
-        settingsText("settings.appearance.second") to "Second accent",
-        settingsText("settings.appearance.background") to "Background",
-        settingsText("settings.appearance.assist") to "Assist",
     )
     else -> emptyMap()
 }

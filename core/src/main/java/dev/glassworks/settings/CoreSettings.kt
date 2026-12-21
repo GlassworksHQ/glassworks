@@ -262,10 +262,6 @@ class CoreSettings(
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */
         const val SCREEN = "screen"
         val ACCOUNT_TITLE: String get() = settingsText("settings.dashboard.account")
-        /** The Sound page's id: the master volume. */
-        const val SOUND = "sound"
-        /** The Appearance page's id (#691). */
-        const val APPEARANCE = "appearance"
         val AUTO_BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.auto")
         val BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.brightness")
         val ROTATION_TITLE: String get() = settingsText("settings.screen.rotation")
