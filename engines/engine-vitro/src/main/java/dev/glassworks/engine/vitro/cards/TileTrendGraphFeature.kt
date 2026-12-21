@@ -282,21 +282,44 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     private val clipRect = RectF()
 
     /**
-     * How far GeckoView draws the path off the whole px this view sits at, device px: hui-graph-base's svg path isn't
-     * snapped, so it follows the tile's exact top ([ExactOrigin.ofY], in [-0.5, 0.5)), where the view sits at its
-     * round_half_up. A tile at 5799.7 has its border at 5800 and its line 0.3 px higher (#3298's device run, w498: a px
-     * of the line's ink). The feature's own offset in a tile is whole CSS px (12 px padding, 42 px features), which is
-     * whole device px too at 1.5x and 2x. Read as the tile lays out ([readOriginY]); a new one redraws.
+     * How far GeckoView draws the path off where this view draws it at a whole card top, whole device px. GeckoView
+     * snaps hui-graph-base's svg origin to the device grid from the tile's exact top ([ExactOrigin.ofY]): its offset in
+     * the card is the card's height less its bottom inset (the border and `.features`' 12 px padding) and what's under
+     * it, which at 1.5x is a half px (120 - 1 - 12 - 42 = 65 CSS px, 97.5), so a tile at 5799.7 draws it a px higher than
+     * one at a whole 5800 (#3298's device run, w498: GeckoView's line -1.0 px; a sub-px translate moved Vitro's 0.3). A
+     * whole top draws what this view draws ([ExactOrigin.snap] at 0), so that stays as it is. Read as the tile lays out
+     * ([readOriginY]); a new one redraws.
      */
-    private var originShiftY = 0f
+    private var originShiftY = 0
 
-    /** Reads [originShiftY] from where the tile now sits, and redraws for a new one. Layout only, no allocation. */
-    internal fun readOriginY() {
-        val f = ExactOrigin.ofY(this)
-        if (f == originShiftY) return
-        originShiftY = f
+    /** Reads [originShiftY] in [card], where the tile now sits, and redraws for a new one. Layout only, no allocation. */
+    internal fun readOriginY(card: View) {
+        var laid = 0
+        var v: View = this
+        var column: View = this
+        while (v !== card) {
+            laid += v.top
+            column = v
+            v = v.parent as? View ?: return
+        }
+        // The tile's column (the card's child): its last shown row ends the features.
+        var end = 0
+        if (column is android.view.ViewGroup) for (i in 0 until column.childCount) {
+            val row = column.getChildAt(i)
+            if (row.visibility != GONE) end = maxOf(end, column.top + row.bottom)
+        }
+        val laidInset = card.height - end
+        val exactInset = (ctx.theme.cardBorderWidthDp + 12f) * dp
+        val exact = laid + laidInset - exactInset.toDouble()
+        val f = ExactOrigin.ofY(card)
+        val shift = ExactOrigin.snap(f, exact) - ExactOrigin.snap(0f, exact)
+        if (shift == originShiftY) return
+        originShiftY = shift
         invalidate()
     }
+
+    /** Tests: the whole px the path is drawn off this view's top. */
+    internal val originShiftForTests: Int get() = originShiftY
 
     override fun onDraw(canvas: Canvas) {
         error?.let {
@@ -318,7 +341,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         clip.addRoundRect(clipRect, floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r), Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clip)
-        canvas.translate(0f, originShiftY)
+        canvas.translate(0f, originShiftY.toFloat())
         fill?.let { canvas.drawPath(it, fillPaint) }
         canvas.drawPath(l, linePaint)
         canvas.restore()

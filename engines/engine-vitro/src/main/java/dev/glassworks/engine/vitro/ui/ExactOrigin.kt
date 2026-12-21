@@ -227,6 +227,38 @@ internal object ExactOrigin {
         if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
     }
 
+    /**
+     * A horizontal tile's name and state, from the card's exact-top fraction (#3298's device run, w498: GeckoView drew
+     * "Lounge Temperature" a px higher in a tile at 5799.7 than at a whole 5800, its state where it was). GeckoView
+     * snaps each line's baseline to the device grid from the card's exact top. The info column centres the two line
+     * boxes ([lines]: the primary's and the secondary's, exact device px) in the row's room, as the icon's shape is
+     * centred ([alignTileIconY]), and a baseline is its line box's top plus GeckoView's ascent on that line
+     * ([dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove]). Each line moves by how far its baseline's whole px
+     * moves from the one a whole top gives it, which is where the view draws it. Layout only.
+     */
+    fun alignTileTextY(card: View, title: android.widget.TextView, state: android.widget.TextView, containerShiftPx: Float, lines: Pair<Float, Float>) {
+        val column = title.parent as? View ?: return
+        val row = column.parent as? ViewGroup ?: return
+        var rowTop = 0
+        var v: View = row
+        while (v !== card) {
+            rowTop += v.top
+            v = v.parent as? View ?: return
+        }
+        val showsState = state.visibility != View.GONE
+        val (primary, secondary) = lines
+        val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
+        val top = containerShiftPx + rowTop + row.paddingTop + (room - primary - (if (showsState) secondary else 0f)) / 2.0
+        val f = ofY(card)
+        fun shift(view: android.widget.TextView, lineTop: Double, line: Float): Float {
+            val fm = view.paint.fontMetrics
+            val base = lineTop + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
+            return (snap(f, base) - snap(0f, base)).toFloat()
+        }
+        title.translationY = if (title.visibility == View.GONE) 0f else shift(title, top, primary)
+        state.translationY = if (showsState) shift(state, top + primary, secondary) else 0f
+    }
+
     private var insetTheme: ResolvedTheme? = null
     private var insetDp = 0f
     private var insetModPx: Float? = null
