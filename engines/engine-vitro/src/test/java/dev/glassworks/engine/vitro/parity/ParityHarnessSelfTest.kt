@@ -168,6 +168,29 @@ class ParityHarnessSelfTest {
         assertEquals(Color.MAGENTA, c.getPixel(9, 9))
     }
 
+    @Test
+    fun aCasesOwnThemeIsItsThemeVarsOverItsNamedTheme() {
+        // #3438: capture.mjs has the fake HA serve the case's own theme (lib/batches.mjs caseTheme); the host render adds
+        // the same one to the shared themes, and the case's view names it.
+        val shared = JSONObject("""{"themes": {"Glass": {"primary-color": "red", "ha-section-grid-row-gap": "4px"}}, "default_theme": "default"}""")
+        val vars = JSONObject("""{"ha-section-grid-row-height": "64px", "ha-section-grid-row-gap": "12px"}""")
+        val plain = case("c")
+        assertTrue("no theme of its own: the shared themes as they are", plain.themesFor(shared) === shared)
+        assertFalse(plain.dashboardJson(File(".")).getJSONArray("views").getJSONObject(0).has("theme"))
+        val own = plain.copy(themeVars = vars)
+        val themes = own.themesFor(shared)
+        assertEquals("""{"ha-section-grid-row-height":"64px","ha-section-grid-row-gap":"12px"}""", themes.getJSONObject("themes").getJSONObject("Parity case c").toString())
+        assertEquals("default", themes.getString("default_theme"))
+        assertFalse("the shared themes are a copy", shared.getJSONObject("themes").has("Parity case c"))
+        assertEquals("Parity case c", own.dashboardJson(File(".")).getJSONArray("views").getJSONObject(0).getString("theme"))
+        // Over a named theme's variables: the case's win, the rest stay.
+        val over = own.copy(theme = "Glass").themesFor(shared).getJSONObject("themes").getJSONObject("Parity case c")
+        assertEquals("red", over.getString("primary-color"))
+        assertEquals("12px", over.getString("ha-section-grid-row-gap"))
+        assertEquals("Parity case c", own.copy(theme = "Glass").viewTheme)
+        assertEquals("Glass", plain.copy(theme = "Glass").viewTheme)
+    }
+
     // ---- verdicts and the baseline ----
 
     private val frame = ParityFrame("s1", "S1", 960, 480, 1.5f, "w960dp-h480dp-land-hdpi")

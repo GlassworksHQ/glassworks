@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, caseTheme, CASE_THEME_PREFIX, viewThemeOf, withCaseThemes, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -183,6 +183,15 @@ test('every case is a section a width, three cases filling whole rows of six col
   assert.equal(themes[gridTheme('Glass').name]['primary-color'], 'red');
   assert.equal(themes[gridTheme('Glass').name]['ha-view-sections-column-max-width'], `${GRID.column}px`);
   assert.equal(themes[GRID_THEME]['ha-view-sections-column-min-width'], `${GRID.column}px`);
+  // A case's own theme variables (#3438) are a theme named after it, with the grid over it, and a screen of their own.
+  const themeRows = { 'ha-section-grid-row-height': '64px', 'ha-section-grid-row-gap': '12px' };
+  const own = { ...sensor('r'), theme_vars: themeRows };
+  assert.equal(batchView('b4', [own]).theme, gridTheme(`${CASE_THEME_PREFIX}r`).name);
+  assert.notEqual(batchKey(own), batchKey(sensor('a')));
+  assert.notEqual(batchKey(own), batchKey({ ...sensor('a'), theme_vars: themeRows }));
+  const withOwn = withGridThemes(withCaseThemes([own, sensor('a')], { Glass: { 'primary-color': 'red' } }));
+  assert.deepEqual(withOwn[gridTheme(`${CASE_THEME_PREFIX}r`).name], { ...themeRows, ...withOwn[GRID_THEME] });
+  assert.equal(withOwn.Glass['primary-color'], 'red');
   // A whole view is its own screen, as written, at the canvas's width.
   const view = { id: 'd-x', view_config: { type: 'masonry', cards: [] }, fixture: { states: {} } };
   assert.equal(batchView('b2', [view]).type, 'masonry');
@@ -818,4 +827,23 @@ test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sideba
     assert.equal(forCase[1].viewport, 'narrow', `${id}: narrow viewport screen planned`);
     assert.deepEqual(forCase[1].canvas, VIEWPORTS.narrow, `${id}: narrow canvas dimensions`);
   }
+});
+
+test('a case\'s own theme is its theme_vars over its named theme, for a card case only (#3438)', () => {
+  const rows = { 'ha-section-grid-row-height': '64px', 'ha-section-grid-row-gap': '12px' };
+  const themes = { Glass: { 'primary-color': 'red', 'ha-section-grid-row-gap': '4px' } };
+  const card = { id: 'c', card: { type: 'tile' } };
+  assert.equal(caseTheme(card, themes), null);
+  assert.equal(viewThemeOf(card), null);
+  assert.equal(viewThemeOf({ ...card, theme: 'Glass' }), 'Glass');
+  assert.deepEqual(caseTheme({ ...card, theme_vars: rows }, themes), { name: 'Parity case c', vars: rows });
+  // Over the named theme's variables: the case's win.
+  assert.deepEqual(caseTheme({ ...card, theme: 'Glass', theme_vars: rows }, themes).vars, { 'primary-color': 'red', ...rows });
+  assert.equal(viewThemeOf({ ...card, theme: 'Glass', theme_vars: rows }), 'Parity case c');
+  assert.deepEqual(withCaseThemes([card, { ...card, id: 'd', theme_vars: rows }], themes), { ...themes, 'Parity case d': rows });
+  for (const bad of [[], {}, 'x', { '--row-height': '64px' }, { 'row-height': 64 }]) {
+    assert.throws(() => caseTheme({ ...card, theme_vars: bad }), /theme/);
+  }
+  assert.throws(() => caseTheme({ id: 'v', view_config: { cards: [] }, theme_vars: rows }), /card case/);
+  assert.throws(() => caseTheme({ id: 'p', panel: '/history', theme_vars: rows }), /card case/);
 });

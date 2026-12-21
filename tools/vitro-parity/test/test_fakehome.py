@@ -59,7 +59,7 @@ def call(msg):
 class Home(unittest.TestCase):
     def setUp(self):
         H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "user": {"id": "parity-user", "name": "Parity"}})
-        H.CASE.update(id=None, fixture={})
+        H.CASE.update(id=None, fixture={}, themes={})
 
     def case(self, fx):
         H.CASE.update(id="t", fixture=fx)
@@ -540,6 +540,28 @@ class Home(unittest.TestCase):
         self.assertEqual((code, ctype), (200, "image/png"))
         self.assertEqual(H.http_get("/local/vitro-harness-fixtures/../home.json", {})[0], 404)
         self.assertIsNone(H.http_get("/lovelace/0", {}))
+
+    def test_a_cases_own_theme_is_served_beside_the_shared_ones_until_the_next_case(self):
+        # #3438: capture.mjs reads the shared themes before any case, and posts a themed case's own with the case.
+        shared = {"themes": {"Glass": {"primary-color": "red"}}, "default_theme": "default", "default_dark_theme": None}
+        old = H.HOME["themes"]
+        H.set_home({"themes": shared})
+        import fakeha
+        hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
+        try:
+            self.assertEqual(call({"type": "frontend/get_themes"})[0]["result"], shared)
+            own = {"Parity case c": {"ha-section-grid-row-height": "64px"}}
+            H.http_post("/vitro-parity/case", json.dumps({"id": "c", "fixture": {}, "themes": own}))
+            got = call({"type": "frontend/get_themes"})[0]["result"]
+            self.assertEqual(got["themes"], {**shared["themes"], **own})
+            self.assertEqual(got["default_theme"], "default")
+            # The shared themes themselves are untouched, and the next case has none of its own.
+            self.assertEqual(H.HOME["themes"], shared)
+            H.http_post("/vitro-parity/case", json.dumps({"id": "next", "fixture": {}}))
+            self.assertEqual(call({"type": "frontend/get_themes"})[0]["result"], shared)
+        finally:
+            fakeha.Handler.hub = hub
+            H.HOME["themes"] = old
 
     def test_the_held_instant_a_screen_holds_its_pages_at(self):
         # The device run holds a screen's clocks (POST /vitro-parity/held as each engine's screen begins), and HA's page
