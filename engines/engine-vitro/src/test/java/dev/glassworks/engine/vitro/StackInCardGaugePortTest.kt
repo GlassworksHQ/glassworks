@@ -269,12 +269,12 @@ class StackInCardGaugePortTest {
         assertTrue("entity-filter keeps border", !ef.borderless && ef.drawnBorderSides.sum() > 0)
 
         // Child 4: auto-entities inner card keeps its border on first draw and after rebuild.
-        val ae = vsic.children[4] as dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
+        val ae = vsic.children[4].all().filterIsInstance<dev.glassworks.engine.vitro.cards.AutoEntitiesCardView>().single()
         val aeInner1 = ae.getChildAt(0) as CardSurface
         assertTrue("auto-entities inner card keeps border", !aeInner1.borderless && aeInner1.drawnBorderSides.sum() > 0)
 
         // Child 5: layout-card inner tiles keep their borders.
-        val lc = vsic.children[5] as dev.glassworks.engine.vitro.cards.LayoutCardView
+        val lc = vsic.children[5].all().filterIsInstance<dev.glassworks.engine.vitro.cards.LayoutCardView>().single()
         val lcCards = lc.all().filterIsInstance<CardSurface>()
         assertEquals(2, lcCards.size)
         lcCards.forEachIndexed { idx, c -> assertTrue("layout-card tile $idx keeps border", !c.borderless && c.drawnBorderSides.sum() > 0) }
@@ -320,7 +320,8 @@ class StackInCardGaugePortTest {
             null,
         )
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        vv.layoutAt(302)
+        // Sections view has 8 px horizontal padding on each side (16 px) plus the card's 1 px borders (2 px) -> 300 px inner.
+        vv.layoutAt(318)
         val vsic = vv.all().filterIsInstance<VerticalStackInCardView>().single()
         // 300 px inner width split evenly across 3 visible flex items: tile, empty auto-entities, divider (100 px each);
         // hidden conditional takes 0 px.
