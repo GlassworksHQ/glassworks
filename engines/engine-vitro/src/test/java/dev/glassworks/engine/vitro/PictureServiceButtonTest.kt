@@ -75,6 +75,9 @@ class PictureServiceButtonTest {
         assertEquals((40 * dp).toInt(), buttons[0].height)
         assertEquals(listOf("Party", ""), buttons.map { b -> all(b).filterIsInstance<TextView>().single().text.toString() })
         assertTrue(all(card).filterIsInstance<TextView>().none { it.text.toString() == "Run" })
+        // No title: HA draws no text and gives no name; TalkBack reads HA's words for the action (#3404 CI).
+        assertEquals("Party", buttons[0].contentDescription.toString())
+        assertEquals("Perform action light.turn_off", buttons[1].contentDescription.toString())
     }
 
     @Test
