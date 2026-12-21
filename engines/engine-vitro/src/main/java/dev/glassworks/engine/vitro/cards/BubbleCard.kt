@@ -110,14 +110,16 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     }
 
     /**
-     * `--row-height` and `--row-gap`: a sections view's grid sets them from the theme's `--ha-section-grid-row-height`
-     * and `--ha-section-grid-row-gap` (hui-grid-section.ts:227-229, frontend 20261125.5: 56 and 8 px by default);
-     * elsewhere each of Bubble Card's stylesheets keeps its own fallback (#3325).
+     * `--row-height` and `--row-gap` in a sections view: what's in force for the card ([VitroCardContext.cardVars]: the
+     * view header's, the view's own `--ha-view-sections-row-height` and `-row-gap`, hui-sections-view.ts:548-549), else
+     * the grid section's, from the theme's `--ha-section-grid-row-height` and `-row-gap` (hui-grid-section.ts:227-229,
+     * frontend 20261125.5: 56 and 8 px by default). Elsewhere each of Bubble Card's stylesheets keeps its own fallback
+     * (#3325).
      */
-    private val rowHeightVar: Float? =
-        if (ctx.viewType == "sections") ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-section-grid-row-height"], 56f) else null
-    private val rowGap: Float =
-        if (ctx.viewType == "sections") ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-section-grid-row-gap"], 8f) else 8f
+    private fun rowVar(name: String, grid: String, default: Float): Float =
+        ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
+    private val rowHeightVar: Float? = if (ctx.viewType == "sections") rowVar("row-height", "ha-section-grid-row-height", 56f) else null
+    private val rowGap: Float = if (ctx.viewType == "sections") rowVar("row-gap", "ha-section-grid-row-gap", 8f) else 8f
 
     /**
      * `applyRowSize`: the card's `rows` or `grid_options.rows` as `--row-size` (a number; `auto` leaves it). The compat
@@ -218,7 +220,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val eid = config.entity
         // `.bubble-container`: 50 px; `.large`: `calc(var(--row-height,56px) * var(--row-size,1) + var(--row-gap,8px) *
         // (var(--row-size,1) - 1))`. Its corners: `--bubble-button-border-radius`, `--bubble-border-radius`, else half of
-        // `--row-height` (56 px unless a grid sets it).
+        // `--row-height` ([rowHeightVar] in a sections view, else 56 px).
         val height = if (large) {
             val size = rowSize(1f, BUBBLE_MIN_ROWS)
             (rowHeightVar ?: 56f) * size + rowGap * (size - 1f)

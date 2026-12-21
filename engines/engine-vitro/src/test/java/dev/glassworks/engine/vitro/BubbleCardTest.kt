@@ -142,6 +142,24 @@ class BubbleCardTest {
         // Masonry: no grid sets them, so Bubble Card's fallbacks: 56 * 1.3 + 8 * 0.3 = 75.2, and 44 * 0.8 + 8 * -0.2 = 33.6.
         assertEquals(75.2f * dp, laid("masonry", button).exact(), 1e-2f)
         assertEquals(33.6f * dp, laid("masonry", separator).exact(), 1e-2f)
+        // A panel view isn't a grid either: the fallbacks.
+        assertEquals(75.2f * dp, laid("panel", button).exact(), 1e-2f)
+        // A whole number of rows has no gap of its own to add: 2 rows are 64 * 2 + 12 = 140.
+        assertEquals(140f * dp, laid("sections", button.replace("1.3", "2")).exact(), 1e-2f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aThemeThatSetsOnlyTheRowHeightKeepsTheGridsGap() {
+        // #3437 review: `--ha-section-grid-row-height: 64px` alone: the gap is the grid's 8 px, 64 * 1.3 + 8 * 0.3 = 85.6.
+        val st = store(entity("light.lamp", "on"))
+        val rows = ThemeResolver.resolve(ThemeCatalog(), true).let { t -> t.copy(vars = t.vars + ("ha-section-grid-row-height" to "64px")) }
+        val ctx = context(st, theme = rows).apply { viewType = "sections" }
+        val b = BubbleCardView(ctx, card("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "large", "rows": 1.3}"""))
+        ShadowLooper.idleMainLooper()
+        b.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+        assertEquals(85.6f * activity.resources.displayMetrics.density, b.exactHeightPx, 1e-2f)
     }
 
     @Test
