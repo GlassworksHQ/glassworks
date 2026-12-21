@@ -203,40 +203,23 @@ object ParityGates {
         }
         fun mean(c: IntArray) = (0xff shl 24) or ((c[1] / c[0]) shl 16) or ((c[2] / c[0]) shl 8) or (c[3] / c[0])
         if (textColor == null) return mean(counts.values.maxByOrNull { it[0] }!!)
-        // If two buckets tie, use the lower RGB key regardless of pixel or hash order.
-        val best = counts.maxWith(compareBy({ it.value[0] }, { -it.key })).value
-        val bg = mean(best)
-        if (best[0] * 2 > px.size) return bg
-        // Do not let an unrelated color between two similar shades in the histogram split them.
-        val pooled = mutableListOf(best)
-        var population = best[0]
-        val base = luma(bg)
-        val fg = luma(textColor)
-        val contrast = distance(bg, textColor)
-        for (bucket in counts.values) {
-            if (bucket === best) continue
-            val shade = mean(bucket)
-            val y = luma(shade)
-            if (abs(base - y) >= INK_CUT * min(abs(fg - base), abs(fg - y))) continue
-            if (distance(bg, shade) >= INK_CUT * min(contrast, distance(shade, textColor))) continue
-            population += bucket[0]
-            pooled.add(bucket)
+        return InkBackground.pick(counts, px.size, textColor)
+    }
+
+    /** Test a pixel against the direction of a background-to-text blend in RGB. */
+    internal class InkDirection(private val bg: Int, color: Int) {
+        private val dr = (r(color) - r(bg)).toDouble()
+        private val dg = (g(color) - g(bg)).toDouble()
+        private val db = (b(color) - b(bg)).toDouble()
+        private val dn = sqrt(dr * dr + dg * dg + db * db)
+
+        fun accepts(p: Int): Boolean {
+            val vr = (r(p) - r(bg)).toDouble()
+            val vg = (g(p) - g(bg)).toDouble()
+            val vb = (b(p) - b(bg)).toDouble()
+            val vn = sqrt(vr * vr + vg * vg + vb * vb)
+            return vn > 0 && dn > 0 && (vr * dr + vg * dg + vb * db) / (vn * dn) >= INK_DIRECTION
         }
-        if (population * 2 <= px.size) return bg
-        // Give two shades equal weight when their areas are within a factor of two.
-        // A sparse tint then gets at most twice its relative area instead of half the vote.
-        // Gradients still cap each shade at the average bucket population.
-        val cap = if (pooled.size == 2) (best[0] + 1) / 2 else px.size / counts.size
-        val total = IntArray(4)
-        for (bucket in pooled) {
-            val votes = min(bucket[0], cap)
-            val shade = mean(bucket)
-            total[0] += votes
-            total[1] += votes * r(shade)
-            total[2] += votes * g(shade)
-            total[3] += votes * b(shade)
-        }
-        return mean(total)
     }
 
     /** Which pixels of [px] are ink: visibly off its background (pixelmatch's threshold, [ParityDiff.MAX_DELTA]). */
@@ -368,13 +351,9 @@ object ParityGates {
         val peak = if (color != null) {
             val tc = abs(luma(color) - bg) / 255.0
             if (tc < NO_INK) return Profile(0.0, 0, 0)
-            val dr = (r(color) - r(bgColor)).toDouble(); val dg = (g(color) - g(bgColor)).toDouble(); val db = (b(color) - b(bgColor)).toDouble()
-            val dn = sqrt(dr * dr + dg * dg + db * db)
+            val direction = InkDirection(bgColor, color)
             for (i in sub.indices) {
-                val p = sub[i]
-                val vr = (r(p) - r(bgColor)).toDouble(); val vg = (g(p) - g(bgColor)).toDouble(); val vb = (b(p) - b(bgColor)).toDouble()
-                val vn = sqrt(vr * vr + vg * vg + vb * vb)
-                if (vn == 0.0 || (vr * dr + vg * dg + vb * db) / (vn * dn) < INK_DIRECTION || contrast[i] > tc * INK_OVER) contrast[i] = 0.0
+                if (!direction.accepts(sub[i]) || contrast[i] > tc * INK_OVER) contrast[i] = 0.0
             }
             min(tc, contrast.maxOrNull() ?: 0.0)
         } else {

@@ -41,30 +41,51 @@ def background(sub, color):
         k = ((p[0] >> 4) << 8) | ((p[1] >> 4) << 4) | (p[2] >> 4)
         c = counts.setdefault(k, [0, 0, 0, 0])
         c[0] += 1; c[1] += p[0]; c[2] += p[1]; c[3] += p[2]
-    winner = max(counts, key=lambda k: (counts[k][0], -k))
+    def rank(key):
+        return counts[key][0], -key
+
+    def majority(anchor):
+        base_color = mean(counts[anchor])
+        pooled = {anchor: (base_color, counts[anchor][0])}
+        base, fg = luma(base_color), luma(color)
+        contrast = distance(base_color, color)
+        for key, bucket in counts.items():
+            if key == anchor:
+                continue
+            shade = mean(bucket)
+            y = luma(shade)
+            if abs(base - y) >= INK_CUT * min(abs(fg - base), abs(fg - y)):
+                continue
+            if distance(base_color, shade) >= INK_CUT * min(contrast, distance(shade, color)):
+                continue
+            pooled[key] = (shade, bucket[0])
+        return pooled if sum(n for _, n in pooled.values()) * 2 > len(sub) else None
+
+    winner = max(counts, key=rank)
     bg = mean(counts[winner])
-    population = counts[winner][0]
-    if population * 2 > len(sub):
+    if counts[winner][0] * 2 > len(sub):
         return bg
-    pooled = [(bg, population)]
-    base, fg = luma(bg), luma(color)
-    contrast = distance(bg, color)
-    for key, bucket in counts.items():
-        if key == winner:
-            continue
-        shade = mean(bucket)
-        y = luma(shade)
-        if abs(base - y) >= INK_CUT * min(abs(fg - base), abs(fg - y)):
-            continue
-        if distance(bg, shade) >= INK_CUT * min(contrast, distance(shade, color)):
-            continue
-        population += bucket[0]
-        pooled.append((shade, bucket[0]))
-    if population * 2 <= len(sub):
+    group = majority(winner) or majority(max(counts.keys() - {winner}, key=rank))
+    if not group:
         return bg
-    cap = (counts[winner][0] + 1) // 2 if len(pooled) == 2 else len(sub) // len(counts)
+    pooled = list(group.values())
+    if len(pooled) == 2:
+        (a, _), (b, _) = pooled
+        key = max(counts.keys() - group.keys(), key=rank, default=None)
+        if key is not None:
+            accent = mean(counts[key])
+            if aligned(a, color, accent) != aligned(b, color, accent):
+                return max((a, b), key=lambda shade: abs(luma(shade) - luma(color)))
+    cap = (pooled[0][1] + 1) // 2 if len(pooled) == 2 else len(sub) // len(counts)
     votes = sum(min(count, cap) for _, count in pooled)
     return tuple(sum(shade[i] * min(count, cap) for shade, count in pooled) // votes for i in range(3))
+
+
+def aligned(bg, color, pixel):
+    d = [c - b for c, b in zip(color, bg)]
+    v = [p - b for p, b in zip(pixel, bg)]
+    norm = math.sqrt(sum(t * t for t in d)) * math.sqrt(sum(t * t for t in v))
+    return norm > 0 and sum(x * y for x, y in zip(d, v)) / norm >= INK_DIRECTION
 
 
 def profile(im, box, color, details=False):
@@ -79,12 +100,8 @@ def profile(im, box, color, details=False):
     bg = luma(bgc)
     con = [abs(luma(p) - bg) / 255 for p in sub]
     tc = abs(luma(color) - bg) / 255
-    d = [color[i] - bgc[i] for i in range(3)]
-    dn = math.sqrt(sum(v * v for v in d))
     for i, p in enumerate(sub):
-        v = [p[j] - bgc[j] for j in range(3)]
-        vn = math.sqrt(sum(t * t for t in v))
-        if dn == 0 or vn == 0 or sum(v[j] * d[j] for j in range(3)) / (vn * dn) < INK_DIRECTION or con[i] > tc * INK_OVER:
+        if not aligned(bgc, color, p) or con[i] > tc * INK_OVER:
             con[i] = 0
     peak = min(tc, max(con))
     columns = [0.0] * w
