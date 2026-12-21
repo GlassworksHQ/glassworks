@@ -112,5 +112,55 @@ MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
 check "Glassworks device_owner_2.xml preserved" grep -q 'dev.glassworks.shelly_x1i' "$SYS/device_owner_2.xml"
 check "mixed device_admins.xml preserves unrelated admin" grep -q 'com.example.other/Admin' "$SYS/device_admins.xml"
 
+# 4. Verify x1i_zram_tune resizes a 484 MiB zram0 to 1024 MiB and leaves an already-sized zram0 untouched
+ZSYS="$T/zram-sys"; mkdir -p "$ZSYS"
+echo "507310080" > "$ZSYS/disksize"
+echo "lzo [lz4]" > "$ZSYS/comp_algorithm"
+: > "$ZSYS/reset"
+for c in swapoff mkswap swapon log; do
+  cat > "$BIN/$c" <<EOF
+#!/bin/sh
+echo "$c \$*" >> "$T/zram.log"
+exit 0
+EOF
+done
+chmod +x "$BIN"/*
+cat > "$T/agent_stub.sh" <<'EOF'
+gw_prepare_dir() { :; }
+gw_announce_agent() { :; }
+tz_start() { :; }
+portal_start() { :; }
+ov_apply() { :; }
+adb_harden() { :; }
+adb_restore() { :; }
+adb_start() { :; }
+adb_request() { :; }
+adb_dialog_close() { :; }
+adb_list() { :; }
+bt_publish() { :; }
+loops_stop() { :; }
+adb_sleep() { :; }
+EOF
+cat > "$T/sg_stub.sh" <<'EOF'
+stargate_owner_cleanup() { :; }
+EOF
+PATH="$BIN:$PATH" GW_AGENT_LIB="$T/agent_stub.sh" GW_SHELLY_LIB="$T/sg_stub.sh" \
+  GW_ZRAM_DEV="$T/zram0" GW_ZRAM_SYS="$ZSYS" GWA_ONCE=1 \
+  "$SH" "$ROOT/glassworks_agent.sh"
+assert_eq "$(cat "$ZSYS/disksize")" "1073741824" "zram0 resized from 484 MiB to 1024 MiB"
+check "zram0 swapoff/mkswap/swapon ran" grep -q "swapon $T/zram0" "$T/zram.log"
+: > "$T/zram.log"
+PATH="$BIN:$PATH" GW_AGENT_LIB="$T/agent_stub.sh" GW_SHELLY_LIB="$T/sg_stub.sh" \
+  GW_ZRAM_DEV="$T/zram0" GW_ZRAM_SYS="$ZSYS" GWA_ONCE=1 \
+  "$SH" "$ROOT/glassworks_agent.sh"
+assert_eq "$(cat "$T/zram.log")" "" "already-1024 MiB zram0 skipped without swapoff"
+echo 0 > "$ZSYS/disksize"
+: > "$T/zram.log"
+PATH="$BIN:$PATH" GW_AGENT_LIB="$T/agent_stub.sh" GW_SHELLY_LIB="$T/sg_stub.sh" \
+  GW_ZRAM_DEV="$T/zram0" GW_ZRAM_SYS="$ZSYS" GWA_ONCE=1 \
+  "$SH" "$ROOT/glassworks_agent.sh"
+assert_eq "$(cat "$ZSYS/disksize")" "1073741824" "uninitialized 0-byte zram0 sized to 1024 MiB without swapoff"
+check "uninitialized zram0 skipped swapoff" sh -c '! grep -q "^swapoff " "'"$T/zram.log"'"'
+
 echo "X1i root tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
