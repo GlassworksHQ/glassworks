@@ -41,7 +41,7 @@ into newer Android rules on newer devices. It doesn't change which devices can i
 Raise it once a year, when a new Android version comes out. Generic Android devices on Android 12+
 install updates without a tap only if the new APK targets a recent enough API, and each Android
 version raises that bar by one level (Android 17 needs 35;
-[frames/generic-android](../frames/generic-android/README.md#silent-self-update-android-12)).
+[frames/generic-android](../frames/generic-android/README.md#updates)).
 
 1. Read Android's "behaviour changes for apps targeting" page for the new level, and note in the PR
    which items apply to the app and how each is handled.
