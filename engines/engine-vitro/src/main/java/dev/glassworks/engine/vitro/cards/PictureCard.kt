@@ -20,8 +20,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
-import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -107,14 +105,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * video-off icon in the secondary text color on `--ha-color-fill-neutral-normal-resting` takes the picture's box (its
      * ratio, else the last picture's height, else 16:9), and no picture is asked for until the camera is back.
      */
-    private val placeholder: FrameLayout? = cameraImage?.takeIf { HaRelease.has(HaChange.CAMERA_PLACEHOLDER, ctx.haConfig()) }?.let {
-        FrameLayout(ctx.context).apply {
-            visibility = GONE
-            setBackgroundColor(ctx.theme.color("ha-color-fill-neutral-normal-resting"))
-            addView(dev.glassworks.engine.vitro.ui.MdiIconView(ctx.context).apply { setIcon("mdi:video-off-outline", ctx.theme.secondaryTextColor) },
-                LayoutParams(ctx.px(40f), ctx.px(40f), android.view.Gravity.CENTER))
-        }
-    }
+    private val placeholder = cameraImage?.let { cameraPlaceholder(ctx) }
     private var cameraUnavailable = false
 
     private fun setCameraUnavailable(unavailable: Boolean, picture: String?) {

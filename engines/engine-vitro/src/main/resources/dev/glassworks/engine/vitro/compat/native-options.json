@@ -1859,10 +1859,7 @@
               "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
             },
             "show_current": {"values": [true, false]},
-            "forecast_slots": {
-              "range": [1, null],
-              "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
-            },
+            "forecast_slots": {"range": [null, null]},
             "secondary_info_attribute": "text",
             "round_temperature": {"values": [true, false]},
             "tap_action": "@action",
@@ -2031,8 +2028,8 @@
         "name": "text",
         "color": "@cssColor",
         "navigation_path": {"pattern": "^/", "why": "a path that isn't absolute resolves against the current page in HA"},
-        "display_type": {"values": ["picture", "compact"], "why": "the camera picture isn't refreshed every 10 s as hui-image does"},
-        "show_camera": {"values": [false]},
+        "display_type": {"values": ["picture", "compact", "camera"]},
+        "show_camera": "@bool",
         "camera_view": "any",
         "aspect_ratio": "@aspectRatio",
         "sensor_classes": {"list": "text"},
@@ -2769,10 +2766,7 @@
         "cards": "any",
         "parameters": "any",
         "start_card": {"range": [1, null]},
-        "reset_after": {
-          "range": [0.1, null],
-          "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once"
-        }
+        "reset_after": {"range": [null, null]}
       }
     },
     "custom:weather-card": {

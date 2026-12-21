@@ -5488,10 +5488,9 @@
               },
               "forecast_slots": {
                 "range": [
-                  1,
+                  null,
                   null
-                ],
-                "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+                ]
               },
               "secondary_info_attribute": "text",
               "round_temperature": {
@@ -5945,15 +5944,11 @@
           "display_type": {
             "values": [
               "picture",
-              "compact"
-            ],
-            "why": "the camera picture isn't refreshed every 10 s as hui-image does"
-          },
-          "show_camera": {
-            "values": [
-              false
+              "compact",
+              "camera"
             ]
           },
+          "show_camera": "@bool",
           "camera_view": "any",
           "aspect_ratio": "@aspectRatio",
           "sensor_classes": {
@@ -8393,10 +8388,9 @@
           },
           "reset_after": {
             "range": [
-              0.1,
+              null,
               null
-            ],
-            "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once"
+            ]
           }
         }
       },

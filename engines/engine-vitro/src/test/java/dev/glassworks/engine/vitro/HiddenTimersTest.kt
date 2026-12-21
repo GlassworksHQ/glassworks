@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.AlertCardView
@@ -277,6 +278,72 @@ class HiddenTimersTest {
         decor.visibility = View.VISIBLE
         assertFalse("checked as the decor shows, before the first frame", shownWithin(morning(), chips))
         assertTrue(chips.timedTickPosted)
+    }
+
+    private fun swipeToSecondPage(resetAfter: String, holdMs: Long = 0): SwipeCardView {
+        val vv = vitroView(EntityStore(), """{"type":"custom:swipe-card","reset_after":$resetAfter,"parameters":{"speed":0},
+            "cards":[{"type":"markdown","content":"First"},{"type":"markdown","content":"Next"}]}""")
+        val swipe = only<SwipeCardView>(vv)
+        fun touch(action: Int, fraction: Float) {
+            val event = MotionEvent.obtain(0, 0, action, swipe.width * fraction, 10f, 0)
+            try { swipe.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        touch(MotionEvent.ACTION_DOWN, 0.95f)
+        touch(MotionEvent.ACTION_MOVE, 0.4f)
+        if (holdMs > 0) idleFor(Duration.ofMillis(holdMs))
+        touch(MotionEvent.ACTION_MOVE, 0.05f)
+        touch(MotionEvent.ACTION_UP, 0.05f)
+        idleFor(Duration.ofMillis(50))
+        return swipe
+    }
+
+    @Test
+    fun zeroResetLeavesTheSelectedPageVisible() {
+        val swipe = swipeToSecondPage("0")
+        assertTrue(swipe.width > 0)
+        idleFor(Duration.ofSeconds(10))
+        assertEquals(0, swipe.getChildAt(1).left)
+    }
+
+    @Test
+    fun quotedZeroAlsoLeavesTheSelectedPageVisible() {
+        val swipe = swipeToSecondPage(""""0"""")
+        assertEquals(0, swipe.getChildAt(1).left)
+        idleFor(Duration.ofSeconds(10))
+        assertEquals(0, swipe.getChildAt(1).left)
+    }
+
+    @Test
+    fun aParentTakingTheGestureRestartsTheResetDelay() {
+        val swipe = swipeToSecondPage("0.5")
+        assertEquals(0, swipe.getChildAt(1).left)
+        // A vertical scroll hands this child a cancel instead of an up.
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL)) {
+            val event = MotionEvent.obtain(0, 0, action, 10f, 10f, 0)
+            try { swipe.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        idleFor(Duration.ofSeconds(1))
+        assertEquals(0, swipe.getChildAt(0).left)
+    }
+
+    @Test
+    fun autoplayAlsoStartsTheResetDelay() {
+        val vv = vitroView(EntityStore(), """{"type":"custom:swipe-card","reset_after":0.5,
+            "parameters":{"speed":0,"autoplay":{"delay":2000}},
+            "cards":[{"type":"markdown","content":"First"},{"type":"markdown","content":"Next"}]}""")
+        val swipe = only<SwipeCardView>(vv)
+        idleFor(Duration.ofMillis(2100))
+        assertEquals(0, swipe.getChildAt(1).left)
+        idleFor(Duration.ofMillis(600))
+        assertEquals(0, swipe.getChildAt(0).left)
+    }
+
+    @Test
+    fun aPositiveResetReturnsToTheStartAfterTheDelay() {
+        val swipe = swipeToSecondPage("0.5", holdMs = 600)
+        assertEquals(0, swipe.getChildAt(1).left)
+        idleFor(Duration.ofSeconds(1))
+        assertEquals(0, swipe.getChildAt(0).left)
     }
 
     @Test

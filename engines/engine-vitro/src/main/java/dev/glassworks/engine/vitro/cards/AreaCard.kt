@@ -70,6 +70,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val header = FrameLayout(ctx.context)
     private val headerIcon = MdiIconView(ctx.context)
     private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
+    private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, raw.text("camera_view") == "live") else null
     private val alerts = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
@@ -102,6 +103,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
             header.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             header.addView(headerIcon, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.CENTER))
+            cameraView?.let { header.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
             header.addView(alerts, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
@@ -140,6 +142,15 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // The area and its entities arrive with HA's registries: the store renotifies its listeners then.
         observe(EntityStore.DISPLAY_KEY) { render() }
         renewing { ctx.store.subscribeAny { changed -> if (changed.any { it in watched }) ctx.main.post { render() } } }
+    }
+
+    override fun onCardFailed() {
+        cameraView?.bind(null)
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        cameraView?.paused = paused
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -247,10 +258,10 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if (fixedInfo && nameView.text.isNotEmpty()) lineBox(ctx, nameView, 16f / ctx.theme.fontScale, 1f, cumulative = true)
         val icon = area?.icon
         tileIcon.setIcon(icon ?: "mdi:texture-box", tileColor)
-        headerIcon.visibility = if (icon != null) VISIBLE else GONE
         icon?.let { headerIcon.setIcon(it, tileColor) }
 
-        val members = if (area != null) HaDisplay.areaEntityIds(areaId).filter { it !in excluded } else emptyList()
+        val ids = if (area != null) HaDisplay.areaEntityIds(areaId) else emptyList()
+        val members = ids.filter { it !in excluded }
         val sensors = sensorLine(area, members)
         secondaryView.text = sensors
         if (fixedInfo) {
@@ -270,9 +281,14 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         } else {
             renderAlerts(active)
         }
-        val camera = cameraEntity()
-        watched = (members + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
-        if (displayType != "compact") showPicture(camera?.let { ctx.store[it]?.entityPicture } ?: area?.picture)
+        // HA selects the camera independently of the sensor and alert exclusions.
+        val camera = cameraEntity(ids)
+        watched = (ids + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
+        if (displayType != "compact") {
+            showPicture(if (camera == null) area?.picture else null)
+            cameraView?.bind(camera)
+            headerIcon.visibility = if (camera == null && icon != null && picture.visibility != VISIBLE) VISIBLE else GONE
+        }
         contentDescription = listOf(nameView.text, sensors).filter { it.isNotEmpty() }.joinToString(", ")
         // The header's own button (`.picture`, role="button") has no name on HA's page: TalkBack reads it after what
         // it opens, the camera's More Info for a camera area, else (or while that camera isn't known) the area, as
@@ -330,9 +346,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     /** The area's first camera, for `display_type: camera`. */
-    private fun cameraEntity(): String? =
+    private fun cameraEntity(ids: List<String> = HaDisplay.areaEntityIds(areaId)): String? =
         if (displayType != "camera" || HaDisplay.areas[areaId] == null) null
-        else HaDisplay.areaEntityIds(areaId).firstOrNull { it.startsWith("camera.") && ctx.store[it] != null }
+        else ids.firstOrNull { it.startsWith("camera.") && ctx.store[it] != null }
 
     /** The `sensor_classes` line: per class, the area's temperature/humidity sensor, else the median (or sum). */
     private fun sensorLine(area: HaDisplay.Area?, members: List<String>): String {

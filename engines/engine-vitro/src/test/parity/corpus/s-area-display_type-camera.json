@@ -10,7 +10,6 @@
    "arm": "camera"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "area",
   "area": "kitchen",
