@@ -18,6 +18,7 @@ import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.MdSizeSpan
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.WebFonts
@@ -158,6 +159,17 @@ class VitroDumpTest {
             listOf("Before" to "#ffe1e1e1", label to "#ff009ac7", "after" to "#ffe1e1e1"),
             markdownRuns("Before [$label](/config) after"),
         )
+    }
+
+    @Test
+    fun overlappingForegroundsFollowAndroidDrawOrder() {
+        val label = SpannableString("Link after")
+        val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        label.setSpan(MdSizeSpan(21f), 0, label.length, flags)
+        label.setSpan(ForegroundColorSpan(Color.BLUE), 0, 4, flags)
+        // Android applies the higher priority first, even when it was added last.
+        label.setSpan(ForegroundColorSpan(Color.GRAY), 0, label.length, flags or (1 shl Spanned.SPAN_PRIORITY_SHIFT))
+        assertEquals(listOf(RunColor(0, 4, Color.BLUE), RunColor(4, 10, Color.GRAY)), RunColor.ranges(label, Color.BLACK))
     }
 
     @Test

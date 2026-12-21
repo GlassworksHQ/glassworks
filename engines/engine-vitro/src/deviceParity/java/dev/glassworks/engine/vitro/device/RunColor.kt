@@ -5,11 +5,22 @@
 package dev.glassworks.engine.vitro.device
 
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
+import android.text.style.MetricAffectingSpan
 import dev.glassworks.engine.vitro.cards.MdSizeSpan
 
 /** Offsets into the original layout. A link can change the ink without changing the line. */
 internal data class RunColor(val start: Int, val end: Int, val color: Int) {
+    /** Android applies the paint spans in getSpans order. Keep the view paint untouched. */
+    fun paint(text: CharSequence, base: TextPaint): TextPaint {
+        if (text !is Spanned || start == end || start == 0 && end == text.length) return base
+        return TextPaint().apply {
+            set(base)
+            for (span in text.getSpans(start, start + 1, MetricAffectingSpan::class.java)) span.updateMeasureState(this)
+        }
+    }
+
     companion object {
         fun ranges(text: CharSequence, base: Int): List<RunColor> {
             // MarkdownRenderer.styleRun supplies a size and foreground for every styled piece.
@@ -21,9 +32,13 @@ internal data class RunColor(val start: Int, val end: Int, val color: Int) {
             var start = 0
             while (start < text.length) {
                 val end = text.nextSpanTransition(start, text.length, ForegroundColorSpan::class.java)
-                val color = text.getSpans(start, end, ForegroundColorSpan::class.java).lastOrNull()?.foregroundColor ?: base
-                // A weight or font change alone does not split the paragraph.
                 val previous = ranges.lastOrNull()
+                // Android draws these in getSpans order, so the last foreground wins.
+                // A clamp can append an unstyled marker just beyond the link's spans.
+                val foreground = text.getSpans(start, end, ForegroundColorSpan::class.java).lastOrNull()
+                val marker = end == start + 1 && text[start] == '…'
+                val color = foreground?.foregroundColor ?: if (marker && previous != null) previous.color else base
+                // A weight or font change alone does not split the paragraph.
                 if (previous?.color == color) ranges[ranges.lastIndex] = previous.copy(end = end)
                 else ranges += RunColor(start, end, color)
                 start = end

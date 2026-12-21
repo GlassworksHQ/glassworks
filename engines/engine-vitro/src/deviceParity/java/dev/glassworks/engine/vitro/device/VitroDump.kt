@@ -248,7 +248,8 @@ object VitroDump {
         var ellipsized = false
         var box: Rect? = null
         var lineHeight = 0f
-        val fm = d.paint.fontMetrics
+        val paint = part.paint(text, d.paint)
+        val fm = paint.fontMetrics
         for (line in 0 until layout.lineCount) {
             // Where the line is drawn: a wrapped state's lines sit 22.4 px apart, not at the layout's own height.
             val shift = d.lineShift(line)
@@ -277,7 +278,7 @@ object VitroDump {
                     sb.append('…')
                     ellipsized = true
                     val x = ox + layout.getPrimaryHorizontal(o)
-                    val ew = d.paint.measureText("…")
+                    val ew = paint.measureText("…")
                     // In an RTL paragraph Android draws the ellipsis to the left of the truncation caret.
                     if (layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT) {
                         lineLeft = min(lineLeft, x - ew); lineRight = max(lineRight, x)
@@ -319,7 +320,7 @@ object VitroDump {
         val cssLine = (d.view as? CssLineHeight)?.cssLineHeightPx?.takeIf { it > 0f }
         val lines = read.lines
         val weighBox = box?.takeIf { lines == 1 }?.let { b ->
-            RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight, d.paint.textSize).takeIf { (t, h) -> t != b.top || h != b.height() }
+            RunBox.cut(b.top, b.bottom, cssLine ?: lineHeight, paint.textSize).takeIf { (t, h) -> t != b.top || h != b.height() }
                 ?.let { (t, h) -> Rect(b.left, t, b.right, t + h) }
         }
         // TextUtils.ellipsize pads the cut text with U+FEFF (zero width) to keep its length, and a bidi control (a
@@ -336,8 +337,8 @@ object VitroDump {
             .put("box", box?.let(::rect) ?: JSONObject.NULL)
             .apply { weighBox?.let { put("weighBox", rect(it)) } }
             .apply { read.edgeChars(shown, ellipsized)?.let { (i, o) -> put("inner", i).put("outer", o) } }
-            .put("size", (d.paint.textSize / density).toDouble())
-            .put("weight", weightOf(d.paint))
+            .put("size", (paint.textSize / density).toDouble())
+            .put("weight", weightOf(paint))
             .put("color", String.format("#%08x", part.color))
             .put("view", d.view.javaClass.simpleName)
     }
