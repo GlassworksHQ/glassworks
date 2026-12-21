@@ -68,10 +68,16 @@ internal object CardOverflow {
     }
 
     // A separate component just outside BAND. Its rows are those within PEER_BAND, relative to
-    // the start of the cell. Its solid rows distinguish an outline from a single bar of the same width.
-    class Tip(val first: Int, val last: Int, val start: Int, val length: Int, val color: Int, val rows: List<Int>) {
+    // the start of the cell. Its ink coverage distinguishes an outline from a single bar of the same width.
+    class Tip(
+        val first: Int, val last: Int, val start: Int, val length: Int,
+        val color: Int, val rows: List<Int>, val coverage: Double,
+    ) {
         fun matches(other: Tip): Boolean =
-            abs(first - other.first) <= 1 && last - first == other.last - other.first &&
+            // A single fading cap can move one end an extra row. The other end must still align.
+            abs((last - first) - (other.last - other.first)) <= 1 &&
+                min(abs(first - other.first), abs(last - other.last)) <= 1 &&
+                abs(coverage - other.coverage) <= ROW_SLACK &&
                 abs(start - other.start) <= 1 && abs(length - other.length) <= 1 &&
                 NeighbourSpill.channelDiff(color, other.color) <= NeighbourSpill.EDGE_INK
     }
@@ -317,21 +323,23 @@ internal object CardOverflow {
             val near = (low..high).filter { it in first until last && minK[it] < PEER_BAND }
             val start = near.minOf { minK[it] }
             val end = (low..high).maxOf { maxK[it] }
-            var strongest = shape.nextSetBit(low * depth)
-            var i = shape.nextSetBit(strongest + 1)
+            // Count equivalent full rows above the same ink floor that formed this component.
+            // A rounded cap covers only part of a row even when its middle is quite bright.
+            var mass = 0.0
+            var peak = 0
+            var color = 0
+            var i = shape.nextSetBit(low * depth)
             while (i >= 0) {
-                if (diff(i / depth, i % depth) > diff(strongest / depth, strongest % depth)) strongest = i
+                val ink = diff(i / depth, i % depth) - NeighbourSpill.EDGE_INK
+                mass += ink
+                if (ink > peak) {
+                    peak = ink
+                    color = px[at(w, h, cell, side, lo + i / depth, i % depth)]
+                }
                 i = shape.nextSetBit(i + 1)
             }
-            val color = px[at(w, h, cell, side, lo + strongest / depth, strongest % depth)]
-            // The outer antialiasing row can disappear in one renderer. Match height
-            // on rows within EDGE_INK of the peak, keeping every pixel for reach and seeds.
-            val solid = diff(strongest / depth, strongest % depth) - NeighbourSpill.EDGE_INK
-            var top = shape.nextSetBit(low * depth)
-            while (diff(top / depth, top % depth) < solid) top = shape.nextSetBit(top + 1)
-            var bottom = shape.previousSetBit((high + 1) * depth - 1)
-            while (diff(bottom / depth, bottom % depth) < solid) bottom = shape.previousSetBit(bottom - 1)
-            hints.tips[side] += Tip(top / depth - first, bottom / depth - first, start, end - start + 1, color, near.map { it - first })
+            val length = end - start + 1
+            hints.tips[side] += Tip(low - first, high - first, start, length, color, near.map { it - first }, mass / peak / length)
         }
         var queue = IntArray(256)
         var peak = (first until last).maxOf { diff(it, -1) }
@@ -479,6 +487,10 @@ internal object CardOverflow {
      * such a row reached a layout-card's tile 14 px further out on one screen only (#3118's replay).
      */
     private const val PEER_BAND = BAND + 2
+
+    // The b003 switch differs by at most 0.61 full rows when a cap fades. An extra row
+    // across the stroke at that same cap gray adds 0.70 rows.
+    private const val ROW_SLACK = 2.0 / 3
 
     /** How many px of the next cell's ink [side]'s `runsOnPast` follows from a crossing row's far end before it stops. */
     private const val RUN_ON_LIMIT = 4096

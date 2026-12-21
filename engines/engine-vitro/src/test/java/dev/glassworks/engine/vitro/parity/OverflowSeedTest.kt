@@ -55,6 +55,13 @@ class OverflowSeedTest {
         assertEquals(0.975, delta(vitro, faded), 0.001)
     }
 
+    @Test fun fadingACapCanAddToTheOneRowShift() {
+        for ((a, b) in listOf(fadeCap(web, 78) to vitro, web to fadeCap(vitro, 104))) {
+            assertEquals(0.975, delta(a, b), 0.001)
+            assertEquals(0.975, delta(b, a), 0.001)
+        }
+    }
+
     @Test fun aFaintExtraRowDoesNotMakeAStrokeTaller() {
         val outline = stroke(80, 2, 2)
         val capped = outline.clone()
@@ -63,6 +70,25 @@ class OverflowSeedTest {
         assertEquals(0.0, delta(outline, capped), 0.0)
         assertEquals(0.0, delta(capped, outline), 0.0)
     }
+
+    private fun checkCap(paper: Int, ink: Int, cap: Int, expected: Double, rows: Int = 2) {
+        fun gray(level: Int) = 0xff000000.toInt() or (level * 0x10101)
+        fun bar(height: Int) = stroke(80, 2, height).apply {
+            for (i in indices) this[i] = gray(if (this[i] == -1) ink else paper)
+        }
+        val a = bar(rows)
+        val b = bar(2)
+        val start = 82 * w + right + 2
+        b.fill(gray(cap), start, start + 18)
+        assertEquals(expected, delta(a, b), 0.0)
+        assertEquals(expected, delta(b, a), 0.0)
+    }
+
+    @Test fun anExtraLightGrayRowOnWhiteStillFails() = checkCap(0x11, 0xff, 0xd0, 8.0)
+    @Test fun anExtraRowJustBelowTheOldCutStillFails() = checkCap(0x1c, 0xd7, 0xb6, 8.0)
+    @Test fun anExtraRowAtTheSwitchCapColorStillFails() = checkCap(0x1c, 0xd7, 0xa9, 8.0)
+    @Test fun aSlightlyFainterThirdRowStillMatches() = checkCap(0x1c, 0xd7, 0xb6, 0.0, rows = 3)
+    @Test fun aDimStrokeCanHaveAFaintCap() = checkCap(0x11, 0x40, 0x33, 0.0)
 
     @Test fun aLongerStrokeStillFails() {
         val longer = vitro.clone()
