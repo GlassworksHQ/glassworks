@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import android.text.Layout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.parity.ParityCompare.haCuts
@@ -32,6 +33,60 @@ internal fun VitroRender.horizontalBounds(vt: VitroText, start: Int, end: Int): 
 }
 
 internal data class TextMatch(val run: VitroText, val start: Int, val elided: Boolean)
+
+/**
+ * A fallback font with different advances moves the left edge of a right-aligned label, or a suffix after
+ * a word. Check the anchored edge or gap as well before reporting a translation. Keep the original dx
+ * in the report and never correct independent views, separate lines or the position of a clipped range.
+ */
+internal fun VitroRender.anchorOffset(
+    i: Int, refs: List<RefText>, matches: Map<Int, TextMatch>, needles: List<String>, dx: Double,
+): Double? {
+    val (vt, index) = matches.getValue(i)
+    val layout = vt.layout ?: return null
+    val ref = refs[i]
+    val length = needles[i].length
+    val start = vt.offsets[index]
+    val line = layout.getLineForOffset(start)
+    if (ref.breaks != null || layout.getLineForOffset(vt.offsets[index + length - 1]) != line) return null
+    val rightAligned = when (layout.alignment) {
+        Layout.Alignment.ALIGN_NORMAL -> layout.getParagraphDirection(line) < 0
+        Layout.Alignment.ALIGN_OPPOSITE -> layout.getParagraphDirection(line) > 0
+        else -> false
+    }
+    val slot = slots[ref.slot]
+    val offset = if (rightAligned && length == vt.normalized.length) {
+        val right = horizontalBounds(vt, start, vt.offsets.last() + 1)?.second ?: return null
+        right - slot.x - ref.box.right
+    } else {
+        val previous = matches[i - 1] ?: return null
+        val before = refs[i - 1]
+        if (previous.run !== vt || previous.elided || before.slot != ref.slot || before.breaks != null ||
+            haCuts(before, slot) || before.box.right > ref.box.x || before.box.y >= ref.box.bottom ||
+            ref.box.y >= before.box.bottom || previous.start >= index) return null
+        val from = vt.offsets[previous.start]
+        if (layout.getLineForOffset(from) != line) return null
+        val after = previous.start + needles[i - 1].length
+        if (after > index || vt.normalized.substring(after, index).isNotBlank()) return null
+        val end = vt.offsets[after - 1] + 1
+        val right = horizontalBounds(vt, from, end)?.second ?: return null
+        dx - (right - slot.x - before.box.right)
+    }
+    return offset.takeIf { abs(it) < abs(dx) }
+}
+
+/** A pair shares a row on only one side and its change of separation accounts for the slot resize.
+ * A taller slot alone says nothing about whether an individual text moved. */
+internal fun TextCheck.changedRow(runs: List<TextCheck>, resize: Double): Boolean {
+    val y = haMid ?: return false
+    val offset = dy ?: return false
+    return runs.any { other ->
+        if (other.slot != slot || other.haMid == null || other.dy == null) return@any false
+        val before = abs(y - other.haMid)
+        val after = abs(y + offset - (other.haMid + other.dy))
+        (before <= POSITION_LIMIT) != (after <= POSITION_LIMIT) && abs(after - before - resize) <= POSITION_LIMIT
+    }
+}
 
 /** Pair runs before judging their metrics. Each slot has its own search cursors. */
 internal fun matchTexts(

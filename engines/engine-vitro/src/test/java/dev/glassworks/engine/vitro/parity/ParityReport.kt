@@ -20,6 +20,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+internal const val POSITION_LIMIT = 8.0
+
 enum class ParityStatus(val label: String) {
     REGRESSION("regression"), ERROR("error"), NO_REFERENCE("no reference"), OPEN("open bug"), DRIFT("known drift"), MATCH("match"), COLLECTED("collected"),
 }
@@ -39,6 +41,10 @@ data class TextCheck(
     val nativeInputDx: Double? = null,
     /** HA and Vitro break this text into lines differently: where (#2589, [ParityCompare.wrapDiff]), or null. */
     val wrap: String? = null,
+    val slot: Int = 0,
+    val haMid: Double? = null,
+    /** Offset of the aligned edge or inline gap when font advances explain part of [dx]. */
+    val anchorDx: Double? = null,
 ) {
     val found get() = sizeVitro != null || described || elided
 }
@@ -69,6 +75,28 @@ data class ParityMeasure(
 
     val fontDelta: Double get() = texts.mapNotNull { t -> t.sizeVitro?.let { abs(it - t.sizeHa) } }.maxOrNull() ?: 0.0
     val positionDelta: Double get() = texts.maxOfOrNull { max(abs(it.dx ?: 0.0), abs(it.dy ?: 0.0)) } ?: 0.0
+    /** A slot can change height by a row when Chromium and Android fit different numbers of
+     * labels across it. Bounds judge the resize. Keep checking the positions of unchanged rows. */
+    private fun displacement(run: TextCheck): Double {
+        val delta = max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(run.dy ?: 0.0))
+        if (delta <= POSITION_LIMIT) return delta
+        val ha = haSlots.getOrNull(run.slot) ?: return delta
+        val vitro = vitroSlots.getOrNull(run.slot) ?: return delta
+        val resize = vitro.h - ha.h
+        if (abs(resize) <= POSITION_LIMIT || !run.changedRow(texts, resize)) return delta
+        // A label in a split or joined row may stay at its old height or move with the slot's bottom.
+        val dy = run.dy ?: return delta
+        return minOf(abs(dy), abs(dy - resize))
+    }
+
+    val placementDelta: Double get() = texts.maxOfOrNull(::displacement) ?: 0.0
+
+    fun positionFailure(): String? {
+        val worst = texts.maxByOrNull(::displacement) ?: return null
+        val delta = displacement(worst)
+        return if (delta > POSITION_LIMIT) "text position Δ${num2(delta)} px > ${num(POSITION_LIMIT)} for “${worst.text.take(40)}”" else null
+    }
+
     val missingTexts: List<String> get() = texts.filter { !it.found }.map { it.text }
 
     /** Texts HA and Vitro break into lines differently ([TextCheck.wrap]): always a failure, never a known drift. */
@@ -79,6 +107,7 @@ data class ParityMeasure(
 
     fun over(t: Threshold): List<String> = buildList {
         if (bounds > t.bounds) add("bounds Δ${num(bounds)} px > ${num(t.bounds)}")
+        positionFailure()?.let { add(it) }
         if (fontDelta > t.font) add("font Δ${num(fontDelta)} px > ${num(t.font)}")
         if (missingTexts.size > t.missingText) add("${missingTexts.size} HA text(s) not found in Vitro's views")
         if (extraTexts.size > t.extraText) add("${extraTexts.size} Vitro text(s) HA doesn't show: ${extraTexts.take(3).joinToString { "“${it.take(40)}”" }}")
@@ -260,8 +289,11 @@ object ParityCompare {
             val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, vt.offsets[idx + needle.length - 1] + 1)) {
                 t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
             } else t.box.y + t.box.h / 2
+            val anchor = if (fieldDx == null && rawDx != null && abs(rawDx) > POSITION_LIMIT) {
+                render.anchorOffset(i, references, matches, needles, rawDx)
+            } else null
             texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
-                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap)
+                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap, slot = t.slot, haMid = haMid, anchorDx = anchor)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
@@ -539,6 +571,7 @@ class ParityBaseline(private val file: File) {
         fun worseThan(b: JSONObject, m: ParityMeasure, t: Threshold = Threshold()): List<String> = buildList {
             val known = boundsOf(b)
             if (m.bounds > known + BOUNDS_SLACK) add("bounds Δ${num(m.bounds)} > baseline ${num(known)}")
+            m.positionFailure()?.let { add(it) }
             if (m.fontDelta > b.optDouble("font", 0.0) + FONT_SLACK) add("font Δ${num(m.fontDelta)} > baseline ${num(b.optDouble("font"))}")
             if (m.missingTexts.size > b.optInt("missingText", 0)) add("${m.missingTexts.size} texts missing > baseline ${b.optInt("missingText")}")
             if (m.extraTexts.size > b.optInt("extraText", 0)) add("${m.extraTexts.size} extra Vitro texts > baseline ${b.optInt("extraText")}")
@@ -632,11 +665,13 @@ object ParityReportWriter {
             put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("meanLuma", m.pixel.meanLuma)
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
+            put("placementDelta", m.placementDelta)
             put("extraTexts", JSONArray(m.extraTexts))
             put("texts", JSONArray(m.texts.map { t ->
                 JSONObject().apply {
                     put("text", t.text); put("sizeHa", t.sizeHa); put("sizeVitro", t.sizeVitro ?: JSONObject.NULL)
                     put("dx", t.dx ?: JSONObject.NULL); put("dy", t.dy ?: JSONObject.NULL)
+                    t.anchorDx?.let { put("anchorDx", it) }
                     t.nativeInputDx?.let { put("nativeInputDx", it) }
                     if (t.described) put("described", true)
                     t.wrap?.let { put("wrap", it) }
@@ -653,7 +688,7 @@ object ParityReportWriter {
     private fun markdown(results: List<ParityResult>, haVersion: String) = buildString {
         appendLine("# Vitro parity report")
         appendLine()
-        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
+        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, text position, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
         appendLine()
         appendLine("| Status | Frame | Case | Pixels | Region Δ | Bounds Δ | Font Δ | Texts | Why |")
         appendLine("|---|---|---|---:|---:|---:|---:|---:|---|")

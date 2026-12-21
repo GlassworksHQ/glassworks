@@ -78,6 +78,68 @@ class ParityPositionTest {
     }
 
     @Test
+    fun translationsPastEightCssPixelsFailOnEitherAxisEvenWithKnownDrift() {
+        label("Moved", 0)
+        val stable = measure(ha("Moved", 20))
+        val known = JSONObject().put("bounds", 1)
+        for ((dx, dy) in listOf(8.0 to -8.0, -8.01 to 0.0, 0.0 to 8.01)) {
+            val m = stable.copy(texts = listOf(stable.texts.single().copy(dx = dx, dy = dy)))
+            val fails = m.positionDelta > 8
+            assertEquals(fails, m.over(Threshold()).any { "position" in it })
+            assertEquals(fails, ParityBaseline.worseThan(known, m).any { "position" in it })
+        }
+    }
+
+    @Test
+    fun aRightAlignedLabelKeepsItsRightEdgeWhenFallbackAdvancesChange() {
+        label("آبان", 0) {
+            textDirection = View.TEXT_DIRECTION_RTL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        val still = measure(ha("آبان", 20, left = 140))
+        assertTrue(still.positionDelta > 8)
+        assertEquals(0.0, still.texts.single().anchorDx!!, 1.0)
+        assertEquals(emptyList<String>(), still.over(Threshold()))
+        val shifted = measure(ha("آبان", 20, left = 112))
+        assertEquals(28.0, shifted.placementDelta, 1.0)
+        assertTrue(shifted.over(Threshold()).any { "position" in it })
+    }
+
+    @Test
+    fun aSuffixTracksTheGapAfterTheWordButAnIndependentUnitDoesNot() {
+        label("Kitchen °C", 0)
+        val view = slot.getChildAt(0) as TextView
+        val word = ha("Kitchen", 20).put("w", view.paint.measureText("Kitchen") + 20)
+        val x = view.paint.measureText("Kitchen ").toInt() + 20
+        val still = measure(word, ha("°C", 20, x))
+        assertTrue(still.positionDelta > 18)
+        assertEquals(0.0, still.texts.last().anchorDx!!, 1.0)
+        assertEquals(emptyList<String>(), still.over(Threshold()))
+        assertEquals(28.0, measure(word, ha("°C", 20, x + 28)).placementDelta, 1.0)
+        slot.removeAllViews()
+        label("Kitchen", 0)
+        label("°C", 0) { translationX = x - 20f }
+        val independent = measure(word, ha("°C", 20, x))
+        assertEquals(20.0, independent.placementDelta, 1.0)
+    }
+
+    @Test
+    fun aRowThatReflowsDoesNotMaskMovementElsewhereInTheSameSlot() {
+        label("Title", 0)
+        label("First", 80)
+        label("Second", 80) { translationX = 120f }
+        val m = measure(ha("Title", 20), ha("First", 100, 60), ha("Second", 132, 60))
+        assertTrue(m.over(Threshold()).any { "position" in it })
+        val reflow = m.copy(bounds = 32.0, vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
+        assertTrue(reflow.over(Threshold()).single().startsWith("bounds"))
+        val known = JSONObject().put("bounds", 32)
+        for ((x, y) in listOf(28.0 to 0.0, 0.0 to -28.0)) {
+            val moved = reflow.copy(texts = listOf(m.texts.first().copy(dx = x, dy = y)) + m.texts.drop(1))
+            assertTrue(ParityBaseline.worseThan(known, moved).any { "position" in it })
+        }
+    }
+
+    @Test
     fun numberFieldPositionUsesTheUnitBoundaryEvenWhenTheEditorMoves() {
         // Like entities-controls-light: the value ends 27 px before the unit, which starts at x=150.
         val value = ha("16.5", 20, 95).put("w", 28)
@@ -88,6 +150,7 @@ class ParityPositionTest {
             label("kg", 0, width = 30) { translationX = 150f }
             val m = measure(value, unit)
             assertEquals(kotlin.math.abs(shift.toDouble()), m.positionDelta, 1.0)
+            assertEquals(shift != 0, m.over(Threshold()).any { "position" in it })
             assertEquals(shift.toDouble(), m.texts.first().dx!!, 0.001)
             assertTrue(m.texts.first().nativeInputDx!! > shift + 15)
             assertEquals(0.0, m.texts.last().dx!!, 0.001)
@@ -184,6 +247,7 @@ class ParityPositionTest {
         val m = measure(ha("Thursday November 12", 20, left = -19, clipped = true))
         assertNull(m.texts.single().dx)
         assertEquals(20.0, m.positionDelta, 1.0)
+        assertTrue(m.over(Threshold()).any { "position" in it })
     }
 
     @Test

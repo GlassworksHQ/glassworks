@@ -83,7 +83,8 @@ export const slotTexts = (slot) => {
   };
   const inputRun = (n) => {
     if (!TEXT_INPUTS.has(n.type)) return null;
-    const text = String(n.value ?? '').replace(/\s+/g, ' ').trim();
+    const value = String(n.value ?? '');
+    const text = value.replace(/\s+/g, ' ').trim();
     if (!text || !visible(n)) return null;
     const s = getComputedStyle(n);
     if (clear(s.color) || clear(s.webkitTextFillColor || s.color)) return null;
@@ -97,19 +98,23 @@ export const slotTexts = (slot) => {
     const area = textArea(n, s, right - left);
     if (rtl) left = right - area; else right = left + area;
     // Measured as it draws: a text-transform changes the glyphs (the run keeps the value and records the transform).
-    const drawn = s.textTransform === 'uppercase' ? text.toUpperCase() : s.textTransform === 'lowercase' ? text.toLowerCase()
-      : s.textTransform === 'capitalize' ? text.replace(/(^|\s)(\p{L})/gu, (_, a, c) => a + c.toUpperCase()) : text;
+    const drawn = s.textTransform === 'uppercase' ? value.toUpperCase() : s.textTransform === 'lowercase' ? value.toLowerCase()
+      : s.textTransform === 'capitalize' ? value.replace(/(^|\s)(\p{L})/gu, (_, a, c) => a + c.toUpperCase()) : value;
     const m = measure.measureText(drawn);
-    const w = widthOf(drawn, s);
+    // Match the normalized words, but place them using all the spaces the editor draws. Android's
+    // matched range includes internal spaces and excludes the spaces before and after the words.
+    const full = widthOf(drawn, s);
+    const w = widthOf(drawn.trim(), s);
+    const inset = full - widthOf(rtl ? drawn.trimEnd() : drawn.trimStart(), s);
     const h = (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) || px(s.fontSize);
     const align = s.textAlign === 'end' ? (rtl ? 'left' : 'right') : s.textAlign === 'start' ? (rtl ? 'right' : 'left') : s.textAlign;
-    const x = align === 'right' ? right - w : align === 'center' ? (left + right - w) / 2 : left - n.scrollLeft;
+    const x = inset + (align === 'right' ? right - full : align === 'center' ? (left + right - full) / 2 : left - n.scrollLeft);
     const y = (top + bottom - h) / 2;
     const r = { left: x, top: y, right: x + w, bottom: y + h, width: w, height: h };
     const shows = showing(n, r);
     if (!within(shows)) return null;
     // Cut by its own text area, or by an ancestor that hides its overflow (what shows of it is narrower than it).
-    return { clipped: w > right - left + 0.5 || shows.left > r.left + 0.5 || shows.right < r.right - 0.5,
+    return { clipped: x < left - 0.5 || x + w > right + 0.5 || shows.left > r.left + 0.5 || shows.right < r.right - 0.5,
       text, x: x + scrollX - slot.x, y: y + scrollY - slot.y, w, h,
       size: px(s.fontSize), weight: +s.fontWeight || 400, color: s.color, transform: s.textTransform,
     };
