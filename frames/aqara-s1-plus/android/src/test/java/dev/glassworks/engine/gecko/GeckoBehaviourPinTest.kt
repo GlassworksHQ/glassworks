@@ -865,14 +865,24 @@ class GeckoBehaviourPinTest {
     // ---- page <-> app messages (content.js's native port)
 
     @Test
-    fun `a port gets the panel state as soon as it connects`() = harness().use { h ->
+    fun `a port gets the panel state and the app's settings as soon as it connects`() = harness().use { h ->
         val port = h.connect(dash)
-        val m = port.posted.single()
-        assertEquals("state", m.getString("type"))
-        val state = m.getJSONObject("state")
+        assertEquals(listOf("state", "config"), port.posted.map { it.getString("type") })
+        val state = port.posted[0].getJSONObject("state")
         assertEquals(setOf("presence", "proximityRaw", "lux", "screenOn", "voice"), state.keys().asSequence().toSet())
         assertEquals("off", state.getString("voice"))
+        assertEquals("""{"hideHeader":true,"hideSidebar":true,"pageStorage":false}""", port.posted[1].getJSONObject("config").toString())
     }
+
+    @Test
+    fun `a port that connects after a restart with Full screen off gets that setting at once (#3383)`() =
+        harness(prefs = { p -> configured(p); p.hideHeader = false; p.hideSidebar = false }).use { h ->
+            // The app sends a config otherwise only when a setting changes: nothing has since this start.
+            val port = h.connect(dash)
+            val config = port.posted.single { it.getString("type") == "config" }.getJSONObject("config")
+            assertEquals(false, config.getBoolean("hideHeader"))
+            assertEquals(false, config.getBoolean("hideSidebar"))
+        }
 
     @Test
     fun `config, state and unknown requests are answered on the port with their id`() = harness().use { h ->
@@ -994,12 +1004,13 @@ class GeckoBehaviourPinTest {
         val a = h.connect(dash)
         val b = h.connect(dash)
         h.activity.glassworks.screen.onStateChanged!!.invoke()
-        assertEquals(listOf("state", "state"), a.posted.map { it.getString("type") })
+        // The greeting (its state and the settings), then the state that changed.
+        assertEquals(listOf("state", "config", "state"), a.posted.map { it.getString("type") })
         h.newIntent(Intent().putExtra("hide_header", false))
         assertEquals("""{"type":"config","config":{"hideHeader":false,"hideSidebar":true,"pageStorage":false}}""", b.posted.last().toString())
         b.delegate!!.onDisconnect(b)
         h.activity.glassworks.screen.onStateChanged!!.invoke()
-        assertEquals(4, a.posted.size)
-        assertEquals(3, b.posted.size)
+        assertEquals(5, a.posted.size)
+        assertEquals(4, b.posted.size)
     }
 }
