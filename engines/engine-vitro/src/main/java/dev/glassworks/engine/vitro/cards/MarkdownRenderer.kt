@@ -511,26 +511,38 @@ class MdTableView(
         val v = cell.view
         val pad = padding(cell)
         val padH = pad[0] + pad[2]
-        val texts = ArrayList<TextView>()
-        collectTexts(v, texts)
         val onlyText = v.childCount > 0 && (0 until v.childCount).all { v.getChildAt(it) is TextView }
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         v.measure(unspecified, unspecified)
         val max = if (onlyText) {
-            texts.maxOfOrNull { tv -> android.text.Layout.getDesiredWidth(tv.text, tv.paint) + tv.compoundPaddingLeft + tv.compoundPaddingRight } ?: 0f
+            (0 until v.childCount).maxOf {
+                val tv = v.getChildAt(it) as TextView
+                if (tv.text.isEmpty()) 0f else android.text.Layout.getDesiredWidth(tv.text, tv.paint) + tv.compoundPaddingLeft + tv.compoundPaddingRight
+            }
         } else {
             (v.measuredWidth - v.paddingLeft - v.paddingRight).toFloat()
         }
-        val min = if (cell.style.noWrap) max else minOf(max, texts.maxOfOrNull { widestWord(it) } ?: 0f)
+        val min = if (cell.style.noWrap) max else minOf(max, widestChild(v))
         return floatArrayOf(padH + min, padH + max)
     }
 
-    private fun collectTexts(v: View, out: MutableList<TextView>) {
-        if (v is TextView) {
-            if (v.text.isNotEmpty()) out += v
-            return
+    /**
+     * [intrinsic] adds the cell's own padding. Inside it each block needs room for its padding beside its
+     * widest word, including a list's indent. The hanging bullet or number already sits in that indent (#3300).
+     */
+    private fun widestChild(group: ViewGroup): Float {
+        var widest = 0f
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            val width = when (child) {
+                is TextView -> widestWord(child)
+                is MdListFrame -> widestChild(child.content)
+                is ViewGroup -> widestChild(child) + child.paddingLeft + child.paddingRight
+                else -> 0f
+            }
+            widest = max(widest, width)
         }
-        if (v is ViewGroup) for (i in 0 until v.childCount) collectTexts(v.getChildAt(i), out)
+        return widest
     }
 
     /** [tv]'s widest run between two line-break opportunities, unrounded, with its spans (a bold `th`), trailing spaces out. */

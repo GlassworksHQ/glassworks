@@ -17,7 +17,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 
 /** A list item's content sets the height of its hanging bullet, even inside a table cell of fixed height. */
-internal class MdListFrame(private val content: View) : FrameLayout(content.context) {
+internal class MdListFrame(val content: MdBox) : FrameLayout(content.context) {
     init {
         clipChildren = false
         clipToPadding = false
