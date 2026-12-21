@@ -36,10 +36,7 @@ import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.frame.systemSettings
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.device.PanelDevice
-import dev.glassworks.device.SecretHandoverServer
-import dev.glassworks.improv.AdbSocketServer
 import dev.glassworks.manage.CodeOverlay
-import dev.glassworks.setup.SetupChannelServer
 
 private val T = Catalog("panel")
 
@@ -58,7 +55,6 @@ open class KioskService : Service() {
     /** Cancels the start-up work still waiting for the first dashboard frame ([AfterFirstFrame]). */
     private val deferred = ArrayList<() -> Unit>()
     /** The ESPHome API key's hand-over over adb, for a reflash (#574). */
-    private var secretHandover: AdbSocketServer? = null
     private var frameWork: ServiceWork? = null
     private var codeOverlay: CodeOverlay? = null
     private lateinit var foreground: KioskForeground
@@ -110,8 +106,6 @@ open class KioskService : Service() {
             runtime.device = dev
             deferred += glassworks.afterFirstFrame.run("ESPHome device and panes") { dev.start() }
         }
-        SetupChannelServer.start(this, glassworks)
-        secretHandover = SecretHandoverServer.create(this).also { it.start() }
         watchWifiDriver()
         Log.i("Glassworks", "KioskService started")
     }
@@ -155,9 +149,6 @@ open class KioskService : Service() {
         wifiRecovery?.close()
         wifiRecovery = null
         glassworks.voiceCancel = null
-        SetupChannelServer.stop()
-        secretHandover?.stop()
-        secretHandover = null
         runtime.device = null
         device?.stop()
         device = null

@@ -137,49 +137,6 @@ class SecretPrefs(
         }
     }.toMap()
 
-    /** What [carryOver] did. */
-    enum class CarryOver {
-        /** Stored: nothing was there, or a value sealed with a key this app no longer has. */
-        STORED,
-        /** The same value was there already (a hand-over tried again); stored again. */
-        SAME,
-        /** Another value is stored and opens: it is in use, so it stays. */
-        DIFFERENT,
-        /** The key store can't seal or open now (an outage): nothing changed. */
-        UNAVAILABLE,
-        /** The file couldn't be written. */
-        NOT_STORED,
-    }
-
-    /**
-     * Stores [value] as the secret [key], with [extra]'s other settings in the same commit, unless another value is
-     * in use. Made for an installer that copies the app's data across an uninstall (#584): Android deleted the old
-     * install's Keystore key with it, so the copied secrets can never open, and the installer hands their values back
-     * in the clear. Replaces a stored value only when it fails to open with the key the new value is sealed with,
-     * which is the case for a value sealed by an earlier install. Never replaces a value that opens to something
-     * else, or one the key store can't open now. Sealing first makes the key when the app has none yet, as any first
-     * secret does.
-     */
-    fun carryOver(key: String, value: String, extra: (SharedPreferences.Editor) -> Unit = {}): CarryOver {
-        require(key in secrets) { "$file/$key isn't a secret" }
-        return synchronized(lock) {
-            val sealed = store.seal(value, scope(key))
-            if (sealed == null && store.present()) return@synchronized CarryOver.UNAVAILABLE
-            val result = when (val now = stored(key)) {
-                null -> CarryOver.STORED
-                else -> when (val o = if (SecretStore.isSealed(now)) store.open(now, scope(key)) else SecretStore.Opened.Value(now)) {
-                    is SecretStore.Opened.Value -> if (o.text == value) CarryOver.SAME else return@synchronized CarryOver.DIFFERENT
-                    SecretStore.Opened.Lost -> CarryOver.STORED
-                    SecretStore.Opened.Unavailable -> return@synchronized CarryOver.UNAVAILABLE
-                }
-            }
-            val e = edit()
-            e.putString(key, value)
-            extra(e)
-            if (e.commit()) result else CarryOver.NOT_STORED
-        }
-    }
-
     override fun getStringSet(key: String, defValues: Set<String>?): Set<String>? = raw.getStringSet(key, defValues)
     override fun getInt(key: String, defValue: Int) = raw.getInt(key, defValue)
     override fun getLong(key: String, defValue: Long) = raw.getLong(key, defValue)

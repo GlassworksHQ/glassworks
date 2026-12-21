@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import dev.glassworks.i18n.Catalog
-import dev.glassworks.improv.AdbSocketServer
 import dev.glassworks.Glassworks
 import dev.glassworks.InstallerGlue
 import dev.glassworks.KioskPrefs
@@ -19,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 private val T = Catalog("onboarding")
 
 /**
- * The setup channel on `@s1kiosk_setup` (adb `localabstract:`), started by KioskService. Thin glue:
+ * The setup channel for the LAN page (LanSetup). Thin glue:
  * the protocol is [SetupChannel]; this reads the app's state and applies changes the same way the
  * panel itself does. The panes' setup steps (Glassworks.paneDefinitions) bring their own state
  * and requests; the Panes step is the panel screen's own (Glassworks.panesStep).
@@ -27,26 +26,9 @@ private val T = Catalog("onboarding")
 object SetupChannelServer {
     private const val TAG = "Glassworks.SetupChannel"
 
-    /** Improv's scan waits up to 15 s (it may turn Wi-Fi on first); a second more for the answer. */
-    private const val SCAN_WAIT_MS = 16_000L
-
-    // Leave ten seconds for Kiln to get a reply before its 180-second timeout.
-    private const val INSTALL_WAIT_SECONDS = 170L
-
-    private var server: AdbSocketServer? = null
-
-    fun start(context: Context, runtime: Glassworks) {
-        if (server != null) return
-        val app = context.applicationContext
-        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output ->
-            val backend = AndroidBackend(app, runtime, SetupVia.COMPUTER) { true }
-            channels(app, runtime, backend)({ true }).serve(input, output)
-        }.also { it.start() }
-    }
-
     /**
      * Makes a channel per connection, over the panes' steps as setup takes them (Glassworks.setupSteps). [mayChange]
-     * is the LAN's pairing gate; over USB every request may run. Public for tests.
+     * is the LAN's pairing gate. Public for tests.
      */
     fun channels(context: Context, runtime: Glassworks, backend: SetupChannel.Backend): (mayChange: () -> Boolean) -> SetupChannel {
         val steps = runtime.setupSteps(context)
@@ -55,8 +37,7 @@ object SetupChannelServer {
     }
 
     /**
-     * The setup channel's loop for the LAN's WebSocket (dev.glassworks.setup.LanSetup): the same channel as USB's,
-     * gated by the browser's pairing.
+     * The setup channel's loop for the LAN's WebSocket (dev.glassworks.setup.LanSetup), gated by the browser's pairing.
      */
     fun lan(context: Context, runtime: Glassworks): (InputStream, OutputStream, () -> Boolean) -> Unit {
         // Wi-Fi on this page is the hotspot's case: a panel on a network skips the step.
@@ -65,11 +46,6 @@ object SetupChannelServer {
             val backend = AndroidBackend(app, runtime, SetupVia.SETUP_PAGE, mayChange)
             channels(app, runtime, backend)(mayChange).serve(input, output)
         }
-    }
-
-    fun stop() {
-        server?.stop()
-        server = null
     }
 
     /** [via]: where this channel's Wi-Fi comes from, for the panel's done card. */
