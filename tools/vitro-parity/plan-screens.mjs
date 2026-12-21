@@ -46,8 +46,8 @@ const rows = screens.map((b, k) => {
   const cs = b.cases.map((id) => byId.get(id));
   return {
     id: b.id, shard: assignment[k], cases: cs.length,
-    islands: cs.reduce((n, c) => n + islandCards(c), 0),
-    area: Math.round(cs.reduce((a, c) => a + islandArea(c, height(c) / rowsOf(c)), 0)),
+    islands: cs.reduce((n, c) => n + islandCards(c, b.onlyWidth), 0),
+    area: Math.round(cs.reduce((a, c) => a + islandArea(c, height(c) / rowsOf(c), b.onlyWidth), 0)),
     match: want ? cs.filter((c) => want.test(c.id)).map((c) => c.id) : [],
   };
 }).filter((r) => !want || r.match.length);
