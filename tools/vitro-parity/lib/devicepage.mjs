@@ -538,12 +538,15 @@ export async function pageProbe(opts, topLevelViewCards) {
       cameraWait = decoded && !status?.connecting ? null : 'waiting for the current MJPEG frame';
       media = img;
     }
-    if (!cameraWait && media && opts.freeze && player?.shadowRoot) {
-      // A pinned control stays visible even after HA's timer expires.
+    // Fullscreen fades even without a stream (#3451). HA 20261125.5 pins buttons with .pinned,
+    // but keeps the badge .visible for these statuses even when the overlay is hidden.
+    if (!cameraWait && opts.freeze && player?.shadowRoot) {
+      const persistentBadge = status?.connecting || status?.unavailable || status?.disconnected;
       const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control');
-      if ([...controls].some((el) => !el.classList.contains('pinned') && Number(getComputedStyle(el).opacity) > 0)) {
-        cameraWait = 'controls still visible';
-      }
+      if ([...controls].some((el) => {
+        if (el.localName === 'ha-camera-stream-badge' && persistentBadge) return false;
+        return !el.classList.contains('pinned') && Number(getComputedStyle(el).opacity) > 0;
+      })) cameraWait = 'controls still visible';
     }
     // A fresh More Info tab can present the stream before the dashboard snapshots under its scrim
     // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
