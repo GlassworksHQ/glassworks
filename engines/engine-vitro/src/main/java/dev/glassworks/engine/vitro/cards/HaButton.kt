@@ -40,6 +40,9 @@ internal class HaButton(
     }
     private val wraps = wraps
 
+    /** The label: its lines, which a wrapping button spills past its pill ([PictureServiceButton]'s hit area). */
+    internal val labelView: android.view.View get() = label
+
     override fun minContentWidth(): Int {
         if (!wraps) return 0
         val t = label.text.toString()

@@ -54,7 +54,7 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
         if (title == null) button.contentDescription = HaText.ui("ui.panel.lovelace.cards.picture-elements.perform_action", "name" to call.joinToString("."))
         // ha-progress-button's `ha-button { width: 100% }`: the pill is as wide as the element ([FloorplanLayout]); without
         // a width from it, as wide as its title.
-        addView(button, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(40f)))
+        addView(button, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(40f), Gravity.CENTER_VERTICAL))
         // `.progress`: a box over the whole button, its icon centered (ha-svg-icon's 24 px) in `--white-color`.
         addView(resultIcon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
@@ -63,6 +63,38 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
         clipChildren = false
         clipToPadding = false
         button.setGuardedClickListener { press() }
+    }
+
+    /**
+     * As tall as the button's lines when they spill past its 40 px pill, the pill centred on them: HA's label is still
+     * in ha-button, so a tap on a spilled line reaches the element's action. The floorplan places this box by its
+     * middle, the pill's, so nothing moves.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val lines = button.labelView.measuredHeight
+        if (lines > measuredHeight) setMeasuredDimension(measuredWidth, lines)
+    }
+
+    private val hit = android.graphics.Rect()
+    private val scratch = android.graphics.Rect()
+
+    /**
+     * A tap on the label's box or the pill presses the pill ([TouchDelegate]): its ripple stays on the pill, as HA's
+     * `.button` box takes `:active`. A tap beside the label in a spilled line's row, past the label's box, hits nothing.
+     */
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val label = button.labelView
+        val l = button.left + label.left
+        val t = button.top + label.top
+        scratch.set(l, t, l + label.width, t + label.height)
+        scratch.union(button.left, button.top, button.right, button.bottom)
+        // A new delegate only when the area moves: layout passes allocate nothing otherwise.
+        if (scratch != hit) {
+            hit.set(scratch)
+            touchDelegate = android.view.TouchDelegate(android.graphics.Rect(hit), button)
+        }
     }
 
     /** Its widest word with the button's padding: how narrow the floorplan may make it ([FloorplanLayout]). */
