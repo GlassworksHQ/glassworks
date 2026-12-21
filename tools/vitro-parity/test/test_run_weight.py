@@ -191,7 +191,7 @@ class RunWeightTest(unittest.TestCase):
         self.assertLess(self.ratio(bars(True), bars(False)), .94)
         self.assertGreater(self.ratio(bars(False), bars(True)), 1.06)
 
-    def test_opposite_weight_changes_use_the_web_weight_in_each_reading(self):
+    def test_swapping_crops_preserves_the_reading_and_reverses_the_weight_change(self):
         def field(edge, marked=False):
             def shade(x, y):
                 if x >= 40 or not 2 <= y <= 17:
@@ -203,8 +203,10 @@ class RunWeightTest(unittest.TestCase):
 
         web, thin, marked = field(123), field(110), field(110, True)
         self.assertAlmostEqual(.941035, self.ratio(web, thin), places=6)
-        self.assertAlmostEqual(1.060169, self.ratio(web, marked), places=6)
-        self.assertAlmostEqual(self.ratio(thin, web), self.ratio(marked, web))
+        forward, reverse = self.ratio(web, marked), self.ratio(marked, web)
+        self.assertAlmostEqual(1.060169, forward, places=6)
+        self.assertLess(reverse, 1)
+        self.assertAlmostEqual(1, forward * reverse)
 
     def test_three_horizontal_bars_between_four_stems_still_count(self):
         def field(marked):

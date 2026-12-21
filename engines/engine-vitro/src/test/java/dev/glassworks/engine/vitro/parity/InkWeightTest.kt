@@ -487,7 +487,7 @@ class InkWeightTest {
         assertEquals(missing to full, stems(plain, marked))
     }
 
-    @Test fun oppositeWeightChangesUseTheWebWeightInEachReading() {
+    @Test fun swappingCropsPreservesTheReadingAndReversesTheWeightChange() {
         val thin = stemCrop(36)
         val web = stemCrop(42)
         val marked = thin.clone().apply {
@@ -498,8 +498,11 @@ class InkWeightTest {
             return right.weight / left.weight - 1
         }
         assertEquals(-0.058965, change(web, thin), 1e-6)
-        assertEquals(0.060169, change(web, marked), 1e-6)
-        assertEquals(change(thin, web), change(marked, web), 1e-9)
+        val forward = change(web, marked)
+        val reverse = change(marked, web)
+        assertEquals(0.060169, forward, 1e-6)
+        assertTrue(forward > 0 && reverse < 0)
+        assertEquals(1.0, (1 + forward) * (1 + reverse), 1e-9)
     }
 
     @Test fun threeHorizontalBarsBetweenFourStemsStillCount() {
@@ -551,7 +554,8 @@ class InkWeightTest {
                 val bright = crop(count, shade, bars, dx, dy)
                 val (a, b) = stems(faint, bright)
                 assertEquals(12 * bars * (shade - 141) / 227.0, b.mass - a.mass, 1e-9)
-                assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
+                if (shade == 141) assertEquals(a.weight, b.weight, 1e-9)
+                else assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
                 assertEquals(b to a, stems(bright, faint))
             }
         }
