@@ -2,6 +2,7 @@
   "version": 1,
   "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
   "defs": {
+    "navigationPath": {"pattern": "^(?![A-Za-z][A-Za-z0-9+.-]*:|//|[# ])[^\\\\\\x00-\\x1f\\x7f]+$", "why": "Vitro navigates within HA. URLs with an authority or scheme and hash-only actions need the frontend"},
     "configString": {"pattern": "^", "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"},
     "action": {
       "by": "action",
@@ -16,7 +17,7 @@
         "navigate": {
           "keys": {
             "action": "any",
-            "navigation_path": {"pattern": "^/", "why": "a path that isn't absolute resolves against the current page in HA"},
+            "navigation_path": "@navigationPath",
             "navigation_replace": "any",
             "confirmation": "@confirmation"
           }
@@ -69,7 +70,7 @@
       "cases": {
         "none": {"keys": {"action": "any"}},
         "assist": {"keys": {"action": "any", "start_listening": "@bool", "pipeline_id": "@configString", "confirmation": "@confirmation"}},
-        "navigate": {"keys": {"action": "any", "navigation_path": {"pattern": "^/", "why": "a path that isn't absolute resolves against the current page in HA"}, "navigation_replace": "any", "confirmation": "@confirmation"}},
+        "navigate": {"keys": {"action": "any", "navigation_path": "@navigationPath", "navigation_replace": "any", "confirmation": "@confirmation"}},
         "url": {"keys": {"action": "any", "url_path": "any", "confirmation": "@confirmation"}},
         "perform-action": {"keys": {"action": "any", "perform_action": "any", "service": "any", "data": "any", "service_data": "any", "target": "any", "confirmation": "@confirmation"}},
         "call-service": {"keys": {"action": "any", "perform_action": "any", "service": "any", "data": "any", "service_data": "any", "target": "any", "confirmation": "@confirmation"}}
@@ -88,7 +89,7 @@
       "cases": {
         "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}}},
         "none": {"keys": {"action": "any"}},
-        "navigate": {"keys": {"action": "any", "navigation_path": {"pattern": "^/", "why": "a path that isn't absolute resolves against the current page"}}},
+        "navigate": {"keys": {"action": "any", "navigation_path": "@navigationPath"}},
         "url": {"keys": {"action": "any", "url": "any"}},
         "call-service": {"keys": {"action": "any", "service": "any", "service_data": "any"}}
       }
@@ -1628,6 +1629,7 @@
         "padding": "@cssBox"
       }
     },
+    "columnCount": {"range": [1, 2147483647], "integer": true, "numberOnly": true, "why": "the column count must be a positive whole number"},
     "layoutCardColumns": {
       "keys": {
         "width": {"range": [1, null]},
@@ -1702,7 +1704,7 @@
         "show_name": {"values": [true, false]},
         "show_state": {"values": [true, false]},
         "show_icon": {"values": [true, false]},
-        "columns": {"values": [1, 2, 3, 4, 5, 6], "why": "Vitro lays out 1 to 6 whole columns"},
+        "columns": "@columnCount",
         "state_color": {"values": [true]},
         "color": "@glanceColor"
       }
@@ -2029,7 +2031,7 @@
         "area": "text",
         "name": "text",
         "color": "@cssColor",
-        "navigation_path": {"pattern": "^/", "why": "a path that isn't absolute resolves against the current page in HA"},
+        "navigation_path": "@navigationPath",
         "display_type": {"values": ["picture", "compact", "camera"]},
         "show_camera": "@bool",
         "camera_view": "any",
@@ -2149,10 +2151,7 @@
         "cards": "any",
         "title": "any",
         "square": "any",
-        "columns": {
-          "values": [1, 2, 3, 4, 5, 6, "1", "2", "3", "4", "5", "6"],
-          "why": "Vitro clamps the grid to 1-6 whole columns"
-        }
+        "columns": {"range": [1, 2147483647], "integer": true, "why": "the grid's repeat count must be a positive integer"}
       }
     },
     "conditional": {"keys": {"conditions": {"list": "@condition"}, "card": "any"}},
@@ -2679,7 +2678,7 @@
           "why": "the card runs its own tap actions (src/utils/handleClick.js)",
           "cases": {
             "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}, "haptic": "any"}},
-            "navigate": {"keys": {"action": "any", "navigation_path": {"pattern": "^/"}, "haptic": "any"}},
+            "navigate": {"keys": {"action": "any", "navigation_path": "@navigationPath", "haptic": "any"}},
             "url": {"keys": {"action": "any", "url": "any", "haptic": "any"}},
             "none": {"keys": {"action": "any", "haptic": "any"}}
           }
@@ -2805,7 +2804,7 @@
       "cards": "any",
       "sections": {"list": "@section"},
       "badges": {"list": "@badge"},
-      "max_columns": {"values": [1, 2, 3, 4, 5, 6], "why": "Vitro clamps to 1-6 whole columns"},
+      "max_columns": "@columnCount",
       "subview": "@displayFlag",
       "back_path": "text",
       "visible": {"anyOf": ["any"], "why": "only the tab bar reads it; the view is drawn the same"},

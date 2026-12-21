@@ -7,9 +7,8 @@
 // density, as tall as an API 29 emulator draws reliably), and every card is drawn at each of [WIDTHS]. A Sections
 // view does the sizing, as HA's frontend and Vitro both lay it out: a theme pins its six columns to [GRID]
 // (`--ha-view-sections-column-min-width` = max-width), and each width is a section of its own `column_span`, 1 to 4.
-// Its card fills the section (`grid_options.columns: full`), so the card is that wide on both sides. Six columns and
-// four-column sections are as far as Vitro lays out (its compat rule hands a view of more to HA's frontend), so the
-// widths are a series of one column's step, and the canvas is narrow and tall.
+// Its card fills the section (`grid_options.columns: full`), so the card is that wide on both sides. Six columns
+// fit this canvas. Vitro accepts wider views too, but a section still spans at most four columns here.
 //
 // The rules that keep a batch's cards from changing each other:
 //   - One card per section: a case's four sections, three cases' at a time, fill whole rows of the six columns

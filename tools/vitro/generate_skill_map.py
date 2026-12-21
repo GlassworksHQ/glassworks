@@ -30,6 +30,9 @@ def option(key, rule):
     if isinstance(rule, dict):
         if "gap" in rule:
             return f"`{key}` (falls back)"
+        if rule.get("integer"):
+            low, high = rule["range"]
+            return f"`{key}` (whole numbers from {low:,} to {high:,})"
         if "values" in rule:
             values = " | ".join(map(scalar, rule["values"]))
             return f"`{key}: {values}`"
@@ -111,7 +114,7 @@ def support(rules):
     yield f"**Picture elements** — {names(supported(defs['pictureElement']['cases']))}"
     yield "## Views and conditions"
     yield f"**View types** — {names(view['type']['values'])}"
-    yield f"**`max_columns`** — {names(view['max_columns']['values'])}"
+    yield option("max_columns", resolve(defs, view["max_columns"]))
     yield f"**Section `column_span`** — {names(defs['section']['keys']['column_span']['values'])}"
     yield f"**Condition types** — {names(supported(defs['condition']['cases']))}"
 

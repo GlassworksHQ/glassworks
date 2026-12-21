@@ -55,13 +55,15 @@ class GridCardLayout(
         val padY = paddingTop + paddingBottom
         val inner = (MeasureSpec.getSize(widthMeasureSpec) - padX).coerceAtLeast(0)
         // `minmax(0, 1fr)`: equal tracks of what the gaps leave, edges rounded so the tracks tile the width exactly.
-        val track = max(0f, (inner - gap * (n - 1)).toFloat() / n)
+        val track = max(0f, (inner - gap.toFloat() * (n - 1)) / n)
         this.track = track
-        colLeft = IntArray(n) { (it * (track + gap)).roundToInt() }
-        colRight = IntArray(n) { (it * (track + gap) + track).roundToInt() }
-
+        // Empty tracks affect the width, but only occupied columns need coordinates.
         val cards = shown()
-        val rows = (cards.size + n - 1) / n
+        val occupied = min(n, cards.size)
+        colLeft = IntArray(occupied) { (it * (track + gap)).roundToInt() }
+        colRight = IntArray(occupied) { (it * (track + gap) + track).roundToInt() }
+
+        val rows = if (cards.isEmpty()) 0 else 1 + (cards.size - 1) / n
         val heights = IntArray(rows)
         val childHeightSpec = getChildMeasureSpec(heightMeasureSpec, padY, LayoutParams.WRAP_CONTENT)
         cards.forEachIndexed { i, v ->

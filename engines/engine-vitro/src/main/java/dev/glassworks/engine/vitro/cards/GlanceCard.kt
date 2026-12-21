@@ -109,7 +109,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // which colors only lights by default. An entity's own color takes precedence over the card's.
         val cardColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         val entities = config.entities().filter { it.isEntity }
-        val cols = config.raw.optInt("columns", minOf(entities.size.coerceAtLeast(1), 5)).coerceIn(1, 6)
+        val cols = config.raw.optInt("columns", minOf(entities.size.coerceAtLeast(1), 5)).coerceAtLeast(1)
 
         entities.chunked(cols).forEach { chunk ->
             // `.entities` is a flex row: from the right in a right-to-left page (#3104).

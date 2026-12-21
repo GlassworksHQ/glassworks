@@ -987,10 +987,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page in HA"
-              },
+              "navigation_path": "@navigationPath",
               "navigation_replace": "any",
               "confirmation": "@confirmation"
             }
@@ -1094,10 +1091,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page in HA"
-              },
+              "navigation_path": "@navigationPath",
               "navigation_replace": "any",
               "confirmation": "@confirmation"
             }
@@ -1176,10 +1170,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page"
-              }
+              "navigation_path": "@navigationPath"
             }
           },
           "url": {
@@ -4791,6 +4782,15 @@
           "padding": "@cssBox"
         }
       },
+      "columnCount": {
+        "range": [
+          1,
+          2147483647
+        ],
+        "integer": true,
+        "numberOnly": true,
+        "why": "the column count must be a positive whole number"
+      },
       "layoutCardColumns": {
         "keys": {
           "width": {
@@ -4907,6 +4907,10 @@
           0
         ],
         "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
+      },
+      "navigationPath": {
+        "pattern": "^(?![A-Za-z][A-Za-z0-9+.-]*:|//|[# ])[^\\\\\\x00-\\x1f\\x7f]+$",
+        "why": "Vitro navigates within HA. URLs with an authority or scheme and hash-only actions need the frontend"
       }
     },
     "common": {
@@ -5071,17 +5075,7 @@
               false
             ]
           },
-          "columns": {
-            "values": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6
-            ],
-            "why": "Vitro lays out 1 to 6 whole columns"
-          },
+          "columns": "@columnCount",
           "state_color": {
             "values": [
               true
@@ -5978,10 +5972,7 @@
           "area": "text",
           "name": "text",
           "color": "@cssColor",
-          "navigation_path": {
-            "pattern": "^/",
-            "why": "a path that isn't absolute resolves against the current page in HA"
-          },
+          "navigation_path": "@navigationPath",
           "display_type": {
             "values": [
               "picture",
@@ -6242,21 +6233,12 @@
           "title": "any",
           "square": "any",
           "columns": {
-            "values": [
+            "why": "the grid's repeat count must be a positive integer",
+            "range": [
               1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              "1",
-              "2",
-              "3",
-              "4",
-              "5",
-              "6"
+              2147483647
             ],
-            "why": "Vitro clamps the grid to 1-6 whole columns"
+            "integer": true
           }
         }
       },
@@ -8126,9 +8108,7 @@
               "navigate": {
                 "keys": {
                   "action": "any",
-                  "navigation_path": {
-                    "pattern": "^/"
-                  },
+                  "navigation_path": "@navigationPath",
                   "haptic": "any"
                 }
               },
@@ -8482,17 +8462,7 @@
         "badges": {
           "list": "@badge"
         },
-        "max_columns": {
-          "values": [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6
-          ],
-          "why": "Vitro clamps to 1-6 whole columns"
-        },
+        "max_columns": "@columnCount",
         "subview": "@displayFlag",
         "back_path": "text",
         "visible": {
