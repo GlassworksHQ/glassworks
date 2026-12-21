@@ -75,22 +75,6 @@ object HaAuth {
     var manage: ManagePage? = null
         private set
 
-    /**
-     * "Join Home Assistant's Thread network" (ThreadJoin): the panel's own token first, else a one-off
-     * administrator sign-in through the sign-in server's `/thread`. The service sets [ThreadJoin.deliver].
-     */
-    val threadJoin: ThreadJoin = ThreadJoin(
-        client = HaThreadClient { url -> WsHaSocket.connect(url) },
-        tokens = tokens,
-        haBase = { if (::prefs.isInitialized) prefs.haBase else null },
-        panelToken = { done ->
-            if (!signedIn) done(null)
-            else accessToken(force = false) { a -> done((a as? Access.Ok)?.accessToken) }
-        },
-        tokenBase = { signedInBase },
-        exec = exec,
-    )
-
     @Volatile private var app: Context? = null
 
     /** The refresh token this process last saw stored, or null when none or not read yet: whether a new one replaced it. */
@@ -178,7 +162,7 @@ object HaAuth {
         val states = signInStates ?: signInStates(prefs).also { signInStates = it }
         // A sign-in started while a .local Home Assistant had no address yet trades its code through the one found since.
         // Once signed in, only a Manage session may replace the sign-in (signedIn).
-        val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states, thread = threadJoin,
+        val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states,
             reach = prefs::route, signedIn = { signedIn })
         // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.
         val m = manage ?: orWithout("The Manage page", { AuthLog.w(it) }) {

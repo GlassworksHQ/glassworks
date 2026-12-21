@@ -50,8 +50,8 @@ class SignInLocalNameTest {
     private var signedIn: StoredAuth? = null
 
     /** The panel's server as HaAuth builds it: [setting] is the dashboard's Home Assistant, routed as KioskPrefs.route. */
-    private fun server(lan: Lan, api: Int, setting: String = name, waitMs: Long = 0, thread: ThreadJoin? = null) = SignInServer(
-        0, { setting }, HaTokenClient(lan), { auth, _ -> signedIn = auth }, thread = thread,
+    private fun server(lan: Lan, api: Int, setting: String = name, waitMs: Long = 0) = SignInServer(
+        0, { setting }, HaTokenClient(lan), { auth, _ -> signedIn = auth },
         reach = { LocalName.route(it, found, PlatformApi(api).resolvesLocalNames) }, addressWaitMs = waitMs,
     )
 
@@ -149,23 +149,5 @@ class SignInLocalNameTest {
         assertEquals(200, s.get("/callback?code=c0de&state=$state").status)
         assertEquals(listOf("$address/auth/token"), lan.posts.toList())
         assertEquals(address, signedIn!!.haBase)
-    }
-
-    @Test fun theThreadJoinTradesAtTheAddressFoundSinceToo() {
-        val lan = Lan()
-        val sockets = Collections.synchronizedList(ArrayList<String>())
-        val join = ThreadJoin(HaThreadClient { url -> sockets += url; HaThreadClientTest.FakeHa(token = "AT") }, HaTokenClient(lan),
-            { name }, { done -> done(null) }, { it.run() })
-        join.deliver = { null }
-        val s = server(lan, api = 23, thread = join)
-        join.arm()
-        val state = s.begin(SignInServer.THREAD_CONTINUE)
-        found = address
-
-        val r = s.get("${ThreadJoin.CALLBACK}?code=adm1n&state=$state")
-        assertEquals(r.text(), 200, r.status)
-        assertEquals(listOf("$address/auth/token", "$address/auth/revoke"), lan.posts.toList())
-        assertTrue(sockets.toString(), sockets.isNotEmpty() && sockets.all { URI(it).host == "192.0.2.10" })
-        assertFalse(lan.posts.any { it.contains(".local") })
     }
 }

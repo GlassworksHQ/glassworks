@@ -22,7 +22,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
         }
 
     override fun currentUser(haBase: String, accessToken: String): HaUser? {
-        val url = HaThreadClient.websocketUrl(haBase) ?: return null
+        val url = HaWebSocket.url(haBase) ?: return null
         // Any failure to connect is an unknown user: the lookup's own thread must not die of it.
         val ws = try { connect(url) } catch (e: Exception) { return null }
         try {
@@ -149,7 +149,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
         haBase: String, token: String, refusedMeans: T? = null, current: () -> Boolean = { true },
         body: (HaSocket, JSONObject) -> T?,
     ): T? {
-        val url = HaThreadClient.websocketUrl(haBase) ?: return null
+        val url = HaWebSocket.url(haBase) ?: return null
         val ws = try { connect(url) } catch (e: Exception) { return null }
         try {
             if (next(ws)?.optString("type") != "auth_required" || !current()) return null

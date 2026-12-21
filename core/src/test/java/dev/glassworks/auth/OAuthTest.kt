@@ -124,7 +124,7 @@ class OAuthTest {
         val first = store()
         val a = first.create("cid", "redir", "http://ha", then = Then.SETUP)
         now += 1_000
-        val b = first.create("cid", "redir", "http://ha", PendingSignIn.PURPOSE_THREAD)
+        val b = first.create("cid", "redir", "http://ha", "other")
         val second = store()
         assertEquals(2, second.size())
         assertNull("a thread state is still no good for a sign-in", second.consume(b.state))

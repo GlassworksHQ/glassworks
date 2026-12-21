@@ -127,8 +127,7 @@ to read from HA what ESPHome can't carry: the preferred Thread network (the radi
 camera's stream. It never uses it to control HA, or to watch entities in place of ESPHome.
 
 When a read needs an administrator and the panel's user isn't one, ask an admin to sign in once,
-use the token for that read and revoke it straight away, as
-[`ThreadJoin.kt`](../../../../../../core/src/main/java/dev/glassworks/auth/ThreadJoin.kt) does. The panel keeps no admin
+use the token for that read and revoke it straight away. The panel keeps no admin
 credentials.
 
 A *person* signed in on the Manage page is different: they act with their own HA rights, like the

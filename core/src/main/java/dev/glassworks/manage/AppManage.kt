@@ -394,7 +394,7 @@ open class AppManage(
      * The panel is set up, so `/` is the Manage page and not the QR sign-in: its dashboard is signed in,
      * or setup has passed Home Assistant ([SetupState.setUpBefore]: added, keyed or skipped), which also
      * covers a panel that signed in on its own screen ("Sign in on this panel instead") and so holds no
-     * HA credentials. Every QR code names its own path (`/signin`, `/thread`), so none of them needs `/`.
+     * HA credentials. Every QR code names its own path (`/signin`), so none of them needs `/`.
      */
     fun setUp(): Boolean =
         HaAuth.signedIn || SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped)

@@ -133,8 +133,8 @@ object OAuth {
 }
 
 /**
- * One pending sign-in: what /signin (or /thread) promised HA, needed again at its callback.
- * [purpose] keeps the two flows apart: a /signin state is refused at /thread/callback and back.
+ * One pending sign-in: what /signin promised HA, needed again at its callback.
+ * [purpose] keeps the two flows apart: a state made for another purpose is refused.
  */
 data class PendingSignIn(
     val clientId: String, val redirectUri: String, val haBase: String, val createdAt: Long,
@@ -157,7 +157,6 @@ data class PendingSignIn(
 
     companion object {
         const val PURPOSE_SIGNIN = "signin"
-        const val PURPOSE_THREAD = "thread"
     }
 }
 

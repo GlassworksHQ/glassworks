@@ -81,7 +81,6 @@ open class MainActivity : Activity() {
     private lateinit var settingsOverlay: KioskSettingsOverlay
     /** The panes' layers over the dashboard, bottom first ([AppParts.overlays]). */
     private var overlays: List<PaneOverlay> = emptyList()
-    private lateinit var threadJoinOverlay: dev.glassworks.setup.ThreadJoinOverlay
     private lateinit var setupOverlay: SetupOverlay
     private lateinit var wifiStatus: WifiSetupStatus
     private lateinit var root: android.widget.FrameLayout
@@ -171,32 +170,6 @@ open class MainActivity : Activity() {
     }
 
     private val setupSignalListener: () -> Unit = { refreshSetup() }
-
-    /**
-     * "Join Home Assistant's Thread network" (auth/ThreadJoin), from the settings menu, the setup
-     * screen or Home Assistant's button: the QR code shows whenever an administrator's sign-in is
-     * needed; how it ends shows only if the overlay is already up.
-     */
-    private val threadJoinListener: (dev.glassworks.auth.ThreadJoin.State) -> Unit = { s ->
-        handler.post { if (!isDestroyed) showThreadJoin(s) }
-    }
-
-    private fun showThreadJoin(s: dev.glassworks.auth.ThreadJoin.State) {
-        val url = dev.glassworks.auth.ThreadJoin.url(dev.glassworks.platform.PanelAddress.now(this))
-        when {
-            s is dev.glassworks.auth.ThreadJoin.State.NeedsAdmin -> {
-                if (settingsOverlay.isShowing) settingsOverlay.hide()
-                threadJoinOverlay.render(s, url)
-            }
-            s is dev.glassworks.auth.ThreadJoin.State.Idle -> threadJoinOverlay.hide()
-            // How it ended, also when the panel's own sign-in did it (no QR code was up).
-            s is dev.glassworks.auth.ThreadJoin.State.Joined || s is dev.glassworks.auth.ThreadJoin.State.Failed -> {
-                if (settingsOverlay.isShowing) settingsOverlay.hide()
-                threadJoinOverlay.render(s, url)
-            }
-            threadJoinOverlay.isShowing -> threadJoinOverlay.render(s, url)
-        }
-    }
 
     private var setupWakeHeld = false
 
@@ -311,9 +284,6 @@ open class MainActivity : Activity() {
             onPanesDone = { if (!setupPreview) refreshSetup() }
             onStepDone = { refreshSetup() }
         }
-        threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
-            onClose = { HaAuth.threadJoin.disarm(); hide() }
-        }
         settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess }
         wifiStatus = dev.glassworks.setup.ConnectivityWifiStatus(this)
         root = android.widget.FrameLayout(this)
@@ -328,7 +298,6 @@ open class MainActivity : Activity() {
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
             overlays.filterNot { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) }
             addView(settingsOverlay, android.widget.FrameLayout.LayoutParams(-1, -1)) // 24 dp
-            addView(threadJoinOverlay, android.widget.FrameLayout.LayoutParams(-1, -1)) // 26 dp
             overlays.filter { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) } // never covered (the camera's dot, 30 dp)
         })
         // The launch backdrop (res/drawable/launch_backdrop.xml) covers the cold start; once our own
@@ -340,9 +309,6 @@ open class MainActivity : Activity() {
             else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
         )
         HaAuth.addListener(authListener)
-        HaAuth.threadJoin.addListener(threadJoinListener)
-        // Recreated while the QR code was up: show it again (posted, so a newer update still wins).
-        (HaAuth.threadJoin.state as? dev.glassworks.auth.ThreadJoin.State.NeedsAdmin)?.let(threadJoinListener)
         SetupSignals.addListener(setupSignalListener)
         wifiStatus.observe { refreshSetup() }
         glassworks.screen.start(this)
@@ -985,7 +951,7 @@ open class MainActivity : Activity() {
     }
 
     private fun returnAfterIdle() {
-        if (!prefs.returnToDashboardOnIdle || !pageShown || usePanelLogin || beforeNotificationPage != null || threadJoinOverlay.isShowing) return
+        if (!prefs.returnToDashboardOnIdle || !pageShown || usePanelLogin || beforeNotificationPage != null) return
         val dashboard = homeTarget() ?: return
         if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, firstDashboardView)) loadDashboard(home = true)
     }
@@ -1216,8 +1182,7 @@ open class MainActivity : Activity() {
     private fun syncCornerHint() {
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
-        val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
-            threadJoinOverlay.isShowing || glassworks.screen.testDashboard != null
+        val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing || glassworks.screen.testDashboard != null
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
@@ -1769,7 +1734,6 @@ open class MainActivity : Activity() {
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
         overlays.forEach { it.destroy() }
-        HaAuth.threadJoin.removeListener(threadJoinListener)
         SetupSignals.removeListener(setupSignalListener)
         wifiStatus.observe(null)
         glassworks.screen.onKeepScreenOn = null

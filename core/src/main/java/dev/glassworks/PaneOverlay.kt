@@ -15,7 +15,7 @@ interface PaneOverlay {
     /** How the activity lays [view] out in its full-screen frame. */
     val layoutParams: FrameLayout.LayoutParams
 
-    /** Above the settings menu and the Thread join screen, never covered (the camera's privacy dot). */
+    /** Above the settings menu, never covered (the camera's privacy dot). */
     val aboveMenus: Boolean get() = false
 
     /** The screen's state changed (on, off, dimmed). Main thread. */

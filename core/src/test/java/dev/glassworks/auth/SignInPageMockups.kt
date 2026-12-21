@@ -25,16 +25,11 @@ class SignInPageMockups {
         save("01-sign-in", server.handle(SignInServer.Request("GET", "/signin", emptyMap(), emptyMap())))
         save("02-signed-in", SignInServer.page(200, "OK", "Panel signed in", "It's loading your dashboard now. You can close this page.", Look.DONE,
             tile = SignInServer.haTile(ha, dot = true)))
-        save("03-thread", SignInServer.page(200, "OK", "Share your Thread network", "The panel joins it as a Thread router.", Look.START,
-            tile = SignInServer.infoTile("Sign in as a Home Assistant <b>administrator</b>. The panel uses it once to copy the network's settings, then signs out."),
-            button = SignInServer.button("Continue to Home Assistant", SignInServer.THREAD_CONTINUE), foot = "Your network key is never shown or logged."))
-        save("04-joining", SignInServer.page(200, "OK", "Joining Example Thread", "The panel has the network's settings and is joining as a router. You can close this page.",
-            Look.DONE, tile = SignInServer.networkTile("Example Thread", 15)))
         save("05-expired", server.handle(SignInServer.Request("GET", "/callback", mapOf("state" to "nope", "code" to "x"), emptyMap())))
         save("06-ha-not-found", SignInServer(0, { null }, HaTokenClient(UrlConnectionPoster()), { _, _ -> })
             .handle(SignInServer.Request("GET", "/signin", emptyMap(), emptyMap())))
         save("07-cancelled", server.handle(SignInServer.Request("GET", "/callback", mapOf("error" to "access_denied"), emptyMap())))
-        save("08-not-waiting", SignInServer(0, { ha }, HaTokenClient(UrlConnectionPoster()), { _, _ -> }, thread = null)
+        save("08-not-found", SignInServer(0, { ha }, HaTokenClient(UrlConnectionPoster()), { _, _ -> })
             .handle(SignInServer.Request("GET", "/nope", emptyMap(), emptyMap())))
         // A sign-in the setup page started (#453): its errors lead back to the setup page.
         val fromSetup = mapOf("cookie" to "${SignInServer.HANDOFF}0=nope")

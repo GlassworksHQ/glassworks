@@ -23,7 +23,7 @@ private val T = Catalog("auth")
 class HaBlueprintClient(private val connect: (url: String) -> HaSocket) {
 
     fun check(haBase: String, accessToken: String): BlueprintAccess {
-        val url = HaThreadClient.websocketUrl(haBase) ?: return BlueprintAccess.Off(NOT_HTTP)
+        val url = HaWebSocket.url(haBase) ?: return BlueprintAccess.Off(NOT_HTTP)
         val ws = try { connect(url) } catch (e: IOException) { return BlueprintAccess.Off(UNREACHABLE) }
         return try {
             run(ws, accessToken)
