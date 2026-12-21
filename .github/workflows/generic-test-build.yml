@@ -106,14 +106,15 @@ jobs:
           # The XL has its own release line (0.x while generic is 1.x): the `version` input never sets it, since an XL
           # given a generic-sized versionCode would refuse its own releases after it.
           sx="$(latest shelly-wall-display-xl-v)"
+          sx1="$(latest shelly-wall-display-x1i-v)"
           sn="$(latest sonoff-nspanel-pro-120-v)"
           nv=""; nl=""
           valid "$v" && nv=$(next "$v"); valid "$l" && nl=$(next "$l")
-          for x in "$v" "$nv" "$l" "$nl" "$sx" "$sn"; do
+          for x in "$v" "$nv" "$l" "$nl" "$sx" "$sx1" "$sn"; do
             valid "$x" || { echo "::error::version '$x' is not MAJOR.MINOR.PATCH (major < 10000, minor/patch < 100), or has no successor"; exit 1; }
           done
-          { echo "VERSION=$v"; echo "NEXT_VERSION=$nv"; echo "LEGACY_VERSION=$l"; echo "LEGACY_NEXT=$nl"; echo "SHELLY_XL_VERSION=$sx"; echo "NSPANEL_VERSION=$sn"; } >> "$GITHUB_ENV"
-          echo "Generic $v (and $nv), legacy $l (and $nl), Shelly Wall Display XL $sx, NSPanel Pro 120 $sn" >> "$GITHUB_STEP_SUMMARY"
+          { echo "VERSION=$v"; echo "NEXT_VERSION=$nv"; echo "LEGACY_VERSION=$l"; echo "LEGACY_NEXT=$nl"; echo "SHELLY_XL_VERSION=$sx"; echo "SHELLY_X1I_VERSION=$sx1"; echo "NSPANEL_VERSION=$sn"; } >> "$GITHUB_ENV"
+          echo "Generic $v (and $nv), legacy $l (and $nl), Shelly Wall Display XL $sx, Shelly Wall Display X1i $sx1, NSPanel Pro 120 $sn" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build, one APK per ABI and version
         env:
@@ -141,6 +142,10 @@ jobs:
           ./gradlew --no-daemon :shelly-xl:assembleRelease -Ps1Abi=arm64-v8a -PshellyXlVersion="$SHELLY_XL_VERSION" -Ps1TestBuild="$SHORT_SHA"
           cp frames/shelly-wall-display-xl/android/build/outputs/apk/release/shelly-xl-release.apk \
             "generic-dist/glassworks-shelly-xl-test-$SHELLY_XL_VERSION-arm64-v8a-$SHORT_SHA.apk"
+          # The Shelly Wall Display X1i's app, for its ABI, with the same key.
+          ./gradlew --no-daemon :shelly-x1i:assembleRelease -Ps1Abi=arm64-v8a -PshellyX1iVersion="$SHELLY_X1I_VERSION" -Ps1TestBuild="$SHORT_SHA"
+          cp frames/shelly-wall-display-x1i/android/build/outputs/apk/release/shelly-x1i-release.apk \
+            "generic-dist/glassworks-shelly-x1i-test-$SHELLY_X1I_VERSION-arm64-v8a-$SHORT_SHA.apk"
           # The SONOFF NSPanel Pro 120's app, for the panel's ABI, with the same key.
           ./gradlew --no-daemon :nspanel-pro-120:assembleRelease -Ps1Abi=arm64-v8a -PnspanelVersion="$NSPANEL_VERSION" -Ps1TestBuild="$SHORT_SHA"
           cp frames/sonoff-nspanel-pro-120/android/build/outputs/apk/release/nspanel-pro-120-release.apk \
@@ -161,6 +166,7 @@ jobs:
             case "$apk" in
               glassworks-generic-legacy-test-*) app=generic-android-legacy ;;
               glassworks-shelly-xl-test-*) app=shelly-wall-display-xl ;;
+              glassworks-shelly-x1i-test-*) app=shelly-wall-display-x1i ;;
               glassworks-nspanel-pro-120-test-*) app=sonoff-nspanel-pro-120 ;;
               *) app=generic-android ;;
             esac
@@ -173,6 +179,7 @@ jobs:
               glassworks-generic-legacy-test-*) id=dev.glassworks.generic_android.legacy min=23 settings=yes
                 unzip -l "$apk" | grep -q "lib/arm64-v8a/libxul.so" || { echo "::error::$apk has no arm64-v8a GeckoView"; exit 1; } ;;
               glassworks-shelly-xl-test-*) id=dev.glassworks.shelly_xl min=26 settings=no ;;
+              glassworks-shelly-x1i-test-*) id=dev.glassworks.shelly_x1i min=26 settings=no ;;
               glassworks-nspanel-pro-120-test-*) id=dev.glassworks.nspanel_pro_120 min=26 settings=no ;;
               *) id=dev.glassworks.generic_android min=26 settings=no ;;
             esac
@@ -189,7 +196,7 @@ jobs:
             asks=no; grep -q "^uses-permission: name='android.permission.WRITE_SETTINGS'" <<< "$badging" && asks=yes
             [ "$asks" = "$settings" ] || { echo "::error::$apk: asks for WRITE_SETTINGS: $asks, should: $settings"; exit 1; }
             # versionCode = major*10000 + minor*100 + patch, so 0.1.1 installs over 0.1.0 in place.
-            IFS=. read -r major minor patch <<< "$(sed -E 's/^glassworks-(generic-legacy|generic|shelly-xl|nspanel-pro-120)-test-([0-9.]+)-.*/\2/' <<< "$apk")"
+            IFS=. read -r major minor patch <<< "$(sed -E 's/^glassworks-(generic-legacy|generic|shelly-xl|shelly-x1i|nspanel-pro-120)-test-([0-9.]+)-.*/\2/' <<< "$apk")"
             grep -q "versionCode='$((major * 10000 + minor * 100 + patch))'" <<< "$badging" || { echo "::error::$apk: unexpected versionCode"; exit 1; }
             sha256sum "$apk" | tee "$apk.sha256"
             echo "- \`$apk\` ($(stat -c %s "$apk") bytes)" >> "$GITHUB_STEP_SUMMARY"

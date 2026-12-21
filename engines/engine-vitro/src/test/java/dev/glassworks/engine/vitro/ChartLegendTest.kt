@@ -109,6 +109,101 @@ class ChartLegendTest {
         assertEquals(false, reported)
     }
 
+    /**
+     * A Hebrew profile (#3027): HA's legend `ul` wraps from the right, each entry's toggle sits right of its name, the
+     * name and value are right-to-left paragraphs, and the chip reads HA's Hebrew ("עוד (N)", then "פחות").
+     */
+    @Test
+    fun aRightToLeftLegendRunsFromTheRightInItsLanguage() {
+        val he = org.json.JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/locale/strings-he.json")!!.readBytes().toString(Charsets.UTF_8))
+        dev.glassworks.engine.vitro.data.HaText.install("he", he.keys().asSequence().associateWith { he.getString(it) })
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val ctx = ctx()
+            val legend = ChartLegendView(ctx)
+            legend.setItems((1..6).map { LegendItem("sensor.room_$it", "Room $it temperature sensor with a long name", 0xFF4269D0.toInt(), "21.$it °C") })
+            fun layout() {
+                legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(466 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+            }
+            layout()
+            val entries = (0 until legend.childCount).map { legend.getChildAt(it) }.filterIsInstance<LinearLayout>()
+                .filter { it.visibility == View.VISIBLE && (0 until it.childCount).any { i -> (it.getChildAt(i) as? TextView)?.text?.startsWith("Room 1 ") == true || (it.getChildAt(i) as? TextView)?.text?.startsWith("Room 2 ") == true } }
+            val first = entries.first { e -> (0 until e.childCount).any { (e.getChildAt(it) as? TextView)?.text?.startsWith("Room 1 ") == true } }
+            val second = entries.first { e -> (0 until e.childCount).any { (e.getChildAt(it) as? TextView)?.text?.startsWith("Room 2 ") == true } }
+            if (first.top == second.top) assertTrue("the first entry right of the second (${first.left} > ${second.left})", first.left > second.left)
+            val name = (0 until first.childCount).map { first.getChildAt(it) }.filterIsInstance<TextView>().first()
+            val toggle = first.getChildAt((0 until first.childCount).first { first.getChildAt(it) is dev.glassworks.engine.vitro.ui.MdiIconView })
+            assertTrue("the toggle right of the name (${toggle.left} > ${name.left})", toggle.left > name.left)
+            assertEquals("the name is right to left", android.text.Layout.DIR_RIGHT_TO_LEFT, name.layout.getParagraphDirection(0))
+            val chipText = shownTexts(legend).last()
+            assertTrue(chipText, chipText.startsWith(he.getString("ui.components.history_charts.expand_legend") + " ("))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaText.reset()
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
+    /**
+     * Laid out right to left by Android itself (an app that declares `supportsRtl`, a view under an RTL parent), the
+     * legend still wraps from the right: it places its rows by hand, which Android's direction doesn't flip, so it reads
+     * the page's direction ([pageRtl][dev.glassworks.engine.vitro.ui.pageRtl]), not only a right-to-left language's.
+     */
+    @Test
+    fun aLegendLaidOutRightToLeftByAndroidStillRunsFromTheRight() {
+        val ctx = ctx()
+        val activity = ctx.context as Activity
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val legend = ChartLegendView(ctx)
+            legend.setItems(listOf("A", "B", "C").map { LegendItem("sensor.$it", it, 0xFF4269D0.toInt(), "1 °C") })
+            val host = android.widget.FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            activity.setContentView(host)
+            host.addView(legend)
+            legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(466 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+            assertEquals("Android lays it out right to left", View.LAYOUT_DIRECTION_RTL, legend.layoutDirection)
+            fun entry(name: String) = (0 until legend.childCount).map { legend.getChildAt(it) }.filterIsInstance<LinearLayout>()
+                .first { e -> (0 until e.childCount).any { (e.getChildAt(it) as? TextView)?.text?.toString() == name } }
+            val (a, b, c) = listOf("A", "B", "C").map(::entry)
+            assertEquals("one row", listOf(a.top, a.top), listOf(b.top, c.top))
+            assertTrue("A right of B right of C (${a.left}, ${b.left}, ${c.left})", a.left > b.left && b.left > c.left)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    /** Wrapped under Android's own right-to-left direction, each row fills from the right, the second as the first (#3222). */
+    @Test
+    fun aLegendLaidOutRightToLeftByAndroidWrapsEachRowFromTheRight() {
+        val ctx = ctx()
+        val activity = ctx.context as Activity
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val names = (1..6).map { "Room $it temperature" }
+            val legend = ChartLegendView(ctx)
+            legend.setItems(names.mapIndexed { i, n -> LegendItem("sensor.room_$i", n, 0xFF4269D0.toInt(), "21.$i °C") })
+            val host = android.widget.FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            activity.setContentView(host)
+            host.addView(legend)
+            legend.measure(View.MeasureSpec.makeMeasureSpec(Math.round(466 * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+            fun entry(name: String) = (0 until legend.childCount).map { legend.getChildAt(it) }.filterIsInstance<LinearLayout>()
+                .firstOrNull { e -> e.visibility == View.VISIBLE && (0 until e.childCount).any { (e.getChildAt(it) as? TextView)?.text?.toString() == name } }
+            val shown = names.mapNotNull { n -> entry(n) }
+            val rows = shown.groupBy { it.top }.toSortedMap().values.toList()
+            assertTrue("the entries wrap: ${rows.map { it.size }}", rows.size >= 2 && rows[1].isNotEmpty())
+            for ((n, row) in rows.withIndex()) {
+                val lefts = row.map { it.left }
+                assertTrue("row ${n + 1} runs from the right: $lefts", lefts.zipWithNext().all { (a, b) -> a > b })
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
     @Test
     fun aLegendThatFitsHasNoChip() {
         val ctx = ctx()

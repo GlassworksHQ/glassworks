@@ -41,6 +41,16 @@ export const words3: Loaders = {
   "sv": () => import("../../../frames/lululemon-mirror-1.1/design/words/sv.json"),
 };
 export const words4: Loaders = {
+  "de": () => import("../../../frames/shelly-wall-display-x1i/design/words/de.json"),
+  "fr": () => import("../../../frames/shelly-wall-display-x1i/design/words/fr.json"),
+  "es": () => import("../../../frames/shelly-wall-display-x1i/design/words/es.json"),
+  "nl": () => import("../../../frames/shelly-wall-display-x1i/design/words/nl.json"),
+  "it": () => import("../../../frames/shelly-wall-display-x1i/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/shelly-wall-display-x1i/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/shelly-wall-display-x1i/design/words/pl.json"),
+  "sv": () => import("../../../frames/shelly-wall-display-x1i/design/words/sv.json"),
+};
+export const words5: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-xl/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-xl/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-xl/design/words/es.json"),
@@ -50,7 +60,7 @@ export const words4: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-xl/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-xl/design/words/sv.json"),
 };
-export const words5: Loaders = {
+export const words6: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/es.json"),
@@ -124,6 +134,7 @@ export const FRAME_WORDS: Readonly<Record<string, Loaders>> = {
   "generic-android": words1,
   "lululemon-mirror": words2,
   "lululemon-mirror-1.1": words3,
-  "shelly-wall-display-xl": words4,
-  "sonoff-nspanel-pro-120": words5,
+  "shelly-wall-display-x1i": words4,
+  "shelly-wall-display-xl": words5,
+  "sonoff-nspanel-pro-120": words6,
 };

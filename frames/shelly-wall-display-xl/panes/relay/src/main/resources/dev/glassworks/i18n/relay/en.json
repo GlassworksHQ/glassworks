@@ -9,6 +9,7 @@
   "relay.mode.relay.summary": "Short press toggles the relay · LED follows relay",
   "relay.buttons.none": "Home Assistant gets each press as an event",
   "relay.detail": "Mains relay, wall switch, buttons and LEDs",
+  "relay.detail.no_buttons": "Mains relay and wired wall switch",
   "relay.button": "Button {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relay",
@@ -24,5 +25,6 @@
   "relay.link.detail": "Flipping the wired wall switch toggles the relay locally, even without Home Assistant",
   "relay.bezel": "Bezel buttons",
   "relay.title": "Relay",
-  "relay.off_note": "The relay pane is off. The relay stays as it is, and the relay, wall switch, buttons and LEDs are unavailable in Home Assistant until you turn it on."
+  "relay.off_note": "The relay pane is off. The relay stays as it is, and the relay, wall switch, buttons and LEDs are unavailable in Home Assistant until you turn it on.",
+  "relay.off_note.no_buttons": "The relay pane is off. The relay stays as it is, and the relay and wall switch are unavailable in Home Assistant until you turn it on."
 }

@@ -529,7 +529,7 @@ class DeviceParityReportTest {
                     // A text cut where the text gate allows it ([ParityGates.cutWithinSlack]): its characters past
                     // the shorter cut differ by design, so the region color leaves both its boxes out, as the ink and the
                     // shape leave every text box out. Device px in the crop.
-                    val slackCuts = pairs.filter { p -> p.problems.isEmpty() && p.vitro != null && p.web.visible.trim() != p.vitro.visible.trim() &&
+                    val slackCuts = pairs.filter { p -> p.problems.isEmpty() && p.vitro != null && !ParityGates.samePairedText(p) &&
                         (p.web.visible.trimEnd().endsWith('…') || p.vitro.visible.trimEnd().endsWith('…')) }
                         .flatMap { p -> listOfNotNull(
                             p.web.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) },
@@ -742,7 +742,7 @@ class DeviceParityReportTest {
     ): List<Pair<String, Pair<Double, Double>>> =
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
-            if (p.problems.isNotEmpty() || p.web.visible.trim() != v.visible.trim()) return@mapNotNull null
+            if (p.problems.isNotEmpty() || !ParityGates.samePairedText(p)) return@mapNotNull null
             val (pw, pv) = ParityGates.pairedProfiles(p, a, aw, ah, b, bw, bh, density, webRuns, vitroRuns)
                 ?: return@mapNotNull null
             if (pw == null || pv == null) return@mapNotNull null

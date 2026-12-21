@@ -16,7 +16,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFrontend
@@ -291,7 +290,7 @@ internal fun selectMenuFill(ctx: VitroCardContext): GradientDrawable = GradientD
  * `ha-control-select-menu` (no arrow): a 48 px row with `--ha-border-radius-lg` corners on `--disabled-color` at 20 %,
  * padded 6 × 10 px, its 20 px icon, then the label (12 px) over the selected option's label (14 px), 10 px apart. The
  * fill draws over the text, as HA's `.select-anchor::before` does, and the icon over the fill ([HaSelectMenuBox]). A tap lists the
- * options ([PopupMenu], as HA's dropdown lists them), the selected one checked; picking one calls [onPick].
+ * options ([showOptions]: HA's dropdown, in the page's direction), the selected one highlighted; picking one calls [onPick].
  */
 internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: String, label: String) :
     HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
@@ -469,22 +468,10 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     }
 
     private fun open() {
-        if (!isEnabled || options.isEmpty()) return
-        val menu = PopupMenu(ctx.context, this)
+        if (!isEnabled) return
         // The options as the menu shows them: a pick means what the user saw, even if a bind changes them meanwhile.
-        val shown = options.toList()
-        shown.forEachIndexed { i, (value, label) ->
-            menu.menu.add(0, i, i, label).apply {
-                isCheckable = true
-                isChecked = value == selected
-            }
-        }
         // The menu is a window of its own: its pick runs outside the sheet's touch dispatch.
-        menu.setOnMenuItemClickListener { item ->
-            sheetGuarded("action") { shown.getOrNull(item.itemId)?.first?.let { v -> onPick?.invoke(v) } }
-            true
-        }
-        menu.show()
+        showOptions(ctx.theme, options.toList(), selected) { v -> sheetGuarded("action") { onPick?.invoke(v) } }
     }
 }
 

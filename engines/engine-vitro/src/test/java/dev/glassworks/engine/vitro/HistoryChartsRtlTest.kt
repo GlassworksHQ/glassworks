@@ -123,6 +123,64 @@ class HistoryChartsRtlTest {
     }
 
     @Test
+    fun theUnitTakesThePagesParagraphAsEChartsCanvasDoes() {
+        // ECharts' canvas inherits the page's direction: in Hebrew `°C` reads `C°`, the sign on the right (device parity,
+        // #3222). The unit label is drawn in the page's paragraph; its text stays the unit.
+        val ctx = chartTestContext(end)
+        HaLocale.set(FrontendLocale(), notify = false)
+        assertEquals(false, HaLineChart.scene(lineSpec(), 466f, ctx).texts.single { it.text == "hPa" }.rtl)
+        hebrew()
+        assertEquals(true, HaLineChart.scene(lineSpec(), 466f, ctx).texts.single { it.text == "hPa" }.rtl)
+    }
+
+    /** Whether the leftmost ink of `°C`, drawn with [rtl], reaches the text's lower half: the C's does, the sign's doesn't. */
+    private fun leftGlyphIsTall(rtl: Boolean): Boolean {
+        val ctx = chartTestContext(end)
+        val chart = ChartView(ctx.context, 1.5f)
+        chart.setScene { _ -> ChartScene().apply { text(ChartScene.Text("°C", 4f, 12f, Paint.Align.LEFT, Color.BLACK, false, size = 16f, rtl = rtl)) } }
+        chart.layout(0, 0, 90, 40)
+        val bitmap = Bitmap.createBitmap(90, 40, Bitmap.Config.ARGB_8888)
+        chart.draw(Canvas(bitmap))
+        val ink = (0 until 90).flatMap { x -> (0 until 40).filter { y -> Color.alpha(bitmap.getPixel(x, y)) > 64 }.map { x to it } }
+        assertTrue("drawn", ink.isNotEmpty())
+        val mid = (ink.minOf { it.second } + ink.maxOf { it.second }) / 2
+        val left = ink.minOf { it.first }
+        return ink.any { (x, y) -> x <= left + 1 && y > mid }
+    }
+
+    @Test
+    fun aStatisticsGraphWithNothingToDrawTakesThePagesParagraphToo() {
+        // statistics-chart with no series still draws its unit: in Hebrew, `°C` reads `C°` there too (#3222 review).
+        val ctx = chartTestContext(end)
+        HaLocale.set(FrontendLocale(), notify = false)
+        assertEquals(false, dev.glassworks.engine.vitro.cards.HaLineChart.blankStatisticsScene("°C", 466f, 233f, ctx).texts.single().rtl)
+        hebrew()
+        assertEquals(true, dev.glassworks.engine.vitro.cards.HaLineChart.blankStatisticsScene("°C", 466f, 233f, ctx).texts.single().rtl)
+    }
+
+    @Test
+    fun aHebrewChartDrawsItsUnitAndStillDescribesItAsItIs() {
+        // End to end: a Hebrew line chart drawn, its unit leading with a right-to-left mark only where it's drawn; what it
+        // says to a screen reader is the unit as written (HaChart's contentDescription joins the texts).
+        val ctx = chartTestContext(end)
+        hebrew()
+        val line = ChartLine(doubleArrayOf(start.toDouble(), end.toDouble()), doubleArrayOf(20.0, 22.0), Color.BLUE, 1.5f)
+        val spec = LineChartSpec(listOf(line), start, end, "°C", 233f, containLabel = false)
+        val chart = ChartView(ctx.context, 1.5f)
+        chart.setScene { w -> HaLineChart.scene(spec, w, ctx) }
+        chart.layout(0, 0, 700, 350)
+        chart.draw(Canvas(Bitmap.createBitmap(700, 350, Bitmap.Config.ARGB_8888)))
+        val said = chart.contentDescription.toString()
+        assertTrue(said, said.split(", ").contains("°C") && '\u200F' !in said)
+    }
+
+    @Test
+    fun aRightToLeftUnitIsDrawnWithItsSignOnTheRight() {
+        assertTrue("right to left: C first, the sign on its right", leftGlyphIsTall(rtl = true))
+        assertTrue("left to right: the sign first", !leftGlyphIsTall(rtl = false))
+    }
+
+    @Test
     fun hebrewLineChartMovesYAxisAndTicksToRightAndKeepsTimeLeftToRight() {
         val ctx = chartTestContext(end)
         val width = 466f

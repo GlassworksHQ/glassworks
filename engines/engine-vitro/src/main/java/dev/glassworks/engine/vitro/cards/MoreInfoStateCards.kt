@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -361,7 +360,8 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
      * with `--ha-border-radius-lg` corners, drawn over the value and the arrow as HA's `.select-anchor::before` is
      * ([HaSelectMenuBox]); its icon box empty (only its 10 px gap shows), the selected option's label (14 px), and a
      * 20 px `mdi:menu-down` 10 px from the end. The label (the entity's name) is visually hidden: it names
-     * the menu for TalkBack. A tap lists the options, the selected one checked; another one picked is selected.
+     * the menu for TalkBack. A tap lists the options ([showOptions]), the selected one highlighted; another one picked is
+     * selected.
      */
     @SuppressLint("ViewConstructor")
     private inner class SelectMenu : HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
@@ -407,22 +407,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         }
 
         private fun open() {
-            if (options.isEmpty()) return
-            val shown = options.toList()
-            runCatching {
-                PopupMenu(ctx.context, this).apply {
-                    shown.forEachIndexed { i, (v, l) ->
-                        menu.add(0, i, i, l).apply {
-                            isCheckable = true
-                            isChecked = v == selected
-                        }
-                    }
-                    setOnMenuItemClickListener { item ->
-                        sheetGuarded("action") { shown.getOrNull(item.itemId)?.first?.let { EntityRowControls.choose(ctx, entityId, it) } }
-                        true
-                    }
-                }.show()
-            }
+            // The options as the menu shows them: a pick means what the user saw, even if a bind changes them meanwhile.
+            // The menu is a window of its own: its pick runs outside the sheet's touch dispatch.
+            showOptions(theme, options.toList(), selected) { v -> sheetGuarded("action") { EntityRowControls.choose(ctx, entityId, v) } }
         }
     }
 

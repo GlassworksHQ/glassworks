@@ -1,0 +1,119 @@
+{
+  "$comment": "Kiln's install for this frame, as data. Format: docs/design/kiln/frames-as-data.md. Over the RockUSB Loader (transport rockusb) on the shared wizard, with this frame's recipe (installer/src/recipe.ts).",
+  "route": "/shelly-wall-display-x1i",
+  "releases": [
+    { "line": "shelly-wall-display-x1i", "tag": "^shelly-wall-display-x1i-v(\\d+\\.\\d+\\.\\d+)$", "assets": ["glassworks-shelly-wall-display-x1i-{abi}-{version}.apk"], "why": "Glassworks for the Shelly Wall Display X1i: shelly-wall-display-x1i-vX.Y.Z, arm64-v8a APK" }
+  ],
+  "apk": { "line": "shelly-wall-display-x1i", "asset": "x1i-apk", "why": "The app is the newest Shelly Wall Display X1i release's APK, read when someone installs, so a release reaches Kiln with no deploy. A staged x1i-apk (local build) still wins for testing." },
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "Holding the rear pinhole button while plugging in USB-C starts the RockUSB Loader (2207:330d): no case to open (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "x1i-rc", "x1i-frame-sh", "shelly-stargate-lib-sh", "loader-sh", "agent-lib-sh", "x1i-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
+        { "id": "unlock", "route": "install", "title": "Install", "transport": "rockusb", "checks": ["copy-a-read-back", "copy-b-stock"], "writes": true, "reboots": true },
+        { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["x1i-bootanimation", "x1i-splash"] },
+        { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "Kiln bakes its ADB public key into the boot image, masks Stargate's owner templates, closes TCP ADB, and enforces ro.adb.secure=1 before adbd starts." } },
+        { "id": "app", "route": "set-up", "transport": "adb", "writes": true, "inputs": ["locale", "timezone", "clock"], "downloads": ["x1i-apk"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": {
+    "how": "restore-backup",
+    "depths": ["keep"],
+    "why": "No recovery --wipe_data via misc: wiping /data on Shelly WallDisplayV2 panels deletes shellyCloudDeviceKey, leaving Shelly's launcher stuck on its factory ShellyProvisioning dialog. Undo removes Glassworks and restores Shelly's launcher over ADB before flashing stock boot and U-Boot; if Android won't start, recovery-only restore skips ADB without erasing /data."
+  },
+  "words": {
+    "name": "Shelly Wall Display X1i",
+    "short": "Wall Display X1i",
+    "the": "the panel",
+    "app": "Glassworks",
+    "photoAlt": "Back of the Shelly Wall Display X1i showing the USB-C cable at the bottom and the small pinhole button just above the crossed-out bin icon.",
+    "asks": {
+      "fastboot": {
+        "title": "One click to continue",
+        "body": "The panel restarted into Kiln's temporary installer.",
+        "pick": "Rockchip Loader (2207:330d)"
+      },
+      "adb": {
+        "title": "One last click",
+        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "pick": "Cally (2207:0006)"
+      },
+      "connect": {
+        "title": "Connect to your panel",
+        "body": "Plug it into this computer with Glassworks running.",
+        "pick": "Cally (2207:0006)"
+      }
+    },
+    "time": {
+      "total": "about 10 minutes",
+      "why": "total: 40 MiB boot (read twice) and 96 MiB recovery over USB 2, Magisk boot patch, first start, and app provisioning"
+    },
+    "recoveryNote": {
+      "title": "Use a USB-C to USB-A data cable",
+      "body": "USB-C to USB-C cables do not power or enumerate this panel — use a USB-C to USB-A data cable."
+    },
+    "recoverySteps": [
+      "**Detach the display from its power base** and unplug USB-C.",
+      "**Press and hold the small pinhole button** on the back (just above the crossed-out bin icon, under the \"when base-powered\" text).",
+      "**Plug the USB-C to USB-A cable in** from this computer while you hold it.",
+      "**Let go after about 2 seconds.** The screen stays dark, which is normal."
+    ],
+    "felPick": "Rockchip Loader (2207:330d)",
+    "drivers": {
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+    },
+    "help": {
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x1i/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x1i/README.md#status",
+      "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x1i/README.md#status",
+      "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x1i/README.md"
+    },
+    "undo": {
+      "factory": {
+        "title": "Restore original software (recovery only)",
+        "detail": "Restores Shelly's original software directly in recovery mode—use this if Android won't start. Leaves your data intact so Shelly's cloud provisioning key is preserved; use Factory reset in Shelly's settings afterward to start fresh.",
+        "restored": "Your panel is restarting with Shelly's original software. To factory reset while keeping Shelly Cloud provisioning intact, use Factory reset in Shelly's settings."
+      },
+      "keep": {
+        "title": "Keep your settings",
+        "detail": "Restores Shelly's original software and launcher while keeping your Wi-Fi and panel settings.",
+        "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
+      },
+      "giveBack": {
+        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and turns Shelly's launcher back on before restoring your backup.",
+        "giving": "Removing Glassworks",
+        "back": "Glassworks is removed and Shelly's launcher is back on",
+        "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "On",
+        "tone": "y",
+        "line": "Updates from Home Assistant install automatically in the background."
+      },
+      "missing": {
+        "word": "A tap each",
+        "tone": "n",
+        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+      },
+      "unknown": {
+        "word": "Not confirmed",
+        "tone": "n",
+        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
+      "Nothing to open: detach from the power base and hold the rear pinhole button"
+    ],
+    "wayBack": "Kiln backs up the panel before writing anything, and Undo restores its original software.",
+    "why": "The picker's What you'll need bar, verified on a real X1i on 2026-12-20 (rear pinhole enters RockUSB Loader 2207:330d)."
+  }
+}
