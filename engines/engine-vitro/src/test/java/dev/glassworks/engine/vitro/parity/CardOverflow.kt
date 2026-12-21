@@ -71,7 +71,7 @@ internal object CardOverflow {
     // the start of the cell. Its full bounds distinguish an outline from a single bar of the same width.
     class Tip(val first: Int, val last: Int, val start: Int, val length: Int, val color: Int, val rows: List<Int>) {
         fun matches(other: Tip): Boolean =
-            abs(first - other.first) <= 1 && abs(last - other.last) <= 1 &&
+            abs(first - other.first) <= 1 && last - first == other.last - other.first &&
                 abs(start - other.start) <= 1 && abs(length - other.length) <= 1 &&
                 NeighbourSpill.channelDiff(color, other.color) <= NeighbourSpill.EDGE_INK
     }
