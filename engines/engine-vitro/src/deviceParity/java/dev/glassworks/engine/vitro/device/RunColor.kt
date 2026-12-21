@@ -10,37 +10,41 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
 import dev.glassworks.engine.vitro.cards.MdSizeSpan
 
-/** Offsets into the original layout. A link can change the ink without changing the line. */
-internal data class RunColor(val start: Int, val end: Int, val color: Int) {
-    /** Android applies the paint spans in getSpans order. Keep the view paint untouched. */
-    fun paint(text: CharSequence, base: TextPaint): TextPaint {
-        if (text !is Spanned || start == end || start == 0 && end == text.length) return base
-        return TextPaint().apply {
-            set(base)
-            for (span in text.getSpans(start, start + 1, MetricAffectingSpan::class.java)) span.updateMeasureState(this)
-        }
-    }
+/** Positions in the original layout, with the metrics Android applies to this piece of Markdown. */
+internal data class RunColor(val start: Int, val end: Int, val color: Int, val paint: TextPaint) {
+    private fun sameMetrics(other: TextPaint): Boolean =
+        paint.textSize == other.textSize && paint.typeface == other.typeface &&
+            paint.isFakeBoldText == other.isFakeBoldText && paint.textSkewX == other.textSkewX &&
+            paint.textScaleX == other.textScaleX && paint.letterSpacing == other.letterSpacing &&
+            paint.baselineShift == other.baselineShift && paint.isElegantTextHeight == other.isElegantTextHeight
 
     companion object {
-        fun ranges(text: CharSequence, base: Int): List<RunColor> {
+        fun ranges(text: CharSequence, base: TextPaint): List<RunColor> {
             // MarkdownRenderer.styleRun supplies a size and foreground for every styled piece.
             // Leave other views (including the logbook's composite labels) as one run.
             if (text !is Spanned || text.getSpans(0, text.length, MdSizeSpan::class.java).isEmpty()) {
-                return listOf(RunColor(0, text.length, base))
+                return listOf(RunColor(0, text.length, base.color, base))
             }
             val ranges = mutableListOf<RunColor>()
             var start = 0
             while (start < text.length) {
-                val end = text.nextSpanTransition(start, text.length, ForegroundColorSpan::class.java)
+                val nextColor = text.nextSpanTransition(start, text.length, ForegroundColorSpan::class.java)
+                val end = text.nextSpanTransition(start, nextColor, MetricAffectingSpan::class.java)
                 val previous = ranges.lastOrNull()
-                // Android draws these in getSpans order, so the last foreground wins.
-                // A clamp can append an unstyled marker just beyond the link's spans.
                 val foreground = text.getSpans(start, end, ForegroundColorSpan::class.java).lastOrNull()
-                val marker = end == start + 1 && text[start] == '…'
-                val color = foreground?.foregroundColor ?: if (marker && previous != null) previous.color else base
-                // A weight or font change alone does not split the paragraph.
-                if (previous?.color == color) ranges[ranges.lastIndex] = previous.copy(end = end)
-                else ranges += RunColor(start, end, color)
+                val metrics = text.getSpans(start, end, MetricAffectingSpan::class.java)
+                val color = foreground?.foregroundColor ?: base.color
+                // MdLineText can append a bare marker beyond the styled text. Keep it with the cut run.
+                val marker = end == start + 1 && text[start] == '…' && foreground == null && metrics.isEmpty()
+                val paint = TextPaint().apply {
+                    set(base)
+                    for (span in metrics) span.updateMeasureState(this)
+                }
+                if (previous != null && (marker || (previous.color == color && previous.sameMetrics(paint)))) {
+                    ranges[ranges.lastIndex] = previous.copy(end = end)
+                } else {
+                    ranges += RunColor(start, end, color, paint)
+                }
                 start = end
             }
             return ranges

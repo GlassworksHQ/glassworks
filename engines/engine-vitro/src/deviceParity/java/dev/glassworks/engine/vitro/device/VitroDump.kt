@@ -248,7 +248,7 @@ object VitroDump {
         var ellipsized = false
         var box: Rect? = null
         var lineHeight = 0f
-        val paint = part.paint(text, d.paint)
+        val paint = part.paint
         val fm = paint.fontMetrics
         for (line in 0 until layout.lineCount) {
             // Where the line is drawn: a wrapped state's lines sit 22.4 px apart, not at the layout's own height.
@@ -308,6 +308,8 @@ object VitroDump {
                 // holds the leading too (a 22.4 px line of 14 px text is 33.6 device px; its glyph box is 26): a box
                 // that tall takes in whatever sits under the text, and the weight gate counts that as ink (#1116).
                 val baseline = oy + shift + layout.getLineBaseline(line)
+                // The box uses the run metrics, including for a bare marker. Elegant fallback reapplies each
+                // glyph’s spans to the view paint once, so relative sizes and baseline shifts are not doubled.
                 val r = RunBox.glyphs(lineLeft, lineRight, baseline, fm, d.paint, text, start, end)
                 box = box?.apply { union(r) } ?: r
                 lineHeight = bottom - top
@@ -748,7 +750,7 @@ object VitroDump {
         overlayRect: Rect? = null,
     ) {
         val runs = drawnTexts(root).flatMap { d ->
-            RunColor.ranges(d.text, d.paint.color).map { d to it }
+            RunColor.ranges(d.text, d.paint).map { d to it }
         }.mapNotNull { (d, part) ->
             val r = run(d, part, root, slotIndex, density) ?: return@mapNotNull null
             if (overlayHost != null && overlayRect != null && !isDescendantOf(d.view, overlayHost)) {

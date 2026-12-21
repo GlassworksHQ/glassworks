@@ -230,9 +230,9 @@ class VitroDumpTest {
         label.setSpan(ForegroundColorSpan(Color.BLUE), 0, 4, flags)
         // Android applies the higher priority first, even when it was added last.
         label.setSpan(ForegroundColorSpan(Color.GRAY), 0, label.length, flags or (1 shl Spanned.SPAN_PRIORITY_SHIFT))
-        val ranges = RunColor.ranges(label, Color.BLACK)
-        assertEquals(listOf(RunColor(0, 4, Color.BLUE), RunColor(4, 10, Color.GRAY)), ranges)
-        val paint = ranges.first().paint(label, TextPaint())
+        val ranges = RunColor.ranges(label, TextPaint())
+        assertEquals(listOf(0 to Color.BLUE, 4 to Color.GRAY), ranges.map { it.start to it.color })
+        val paint = ranges.first().paint
         assertEquals(21f, paint.textSize, 0f)
         assertTrue(paint.typeface.isBold)
     }
@@ -241,7 +241,8 @@ class VitroDumpTest {
     fun otherCompositeLabelsKeepTheirSingleRun() {
         val label = SpannableString("One label")
         label.setSpan(ForegroundColorSpan(Color.BLUE), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        assertEquals(listOf(RunColor(0, label.length, Color.WHITE)), RunColor.ranges(label, Color.WHITE))
+        val base = TextPaint().apply { color = Color.WHITE }
+        assertEquals(RunColor(0, label.length, Color.WHITE, base), RunColor.ranges(label, base).single())
     }
 
     @Test
