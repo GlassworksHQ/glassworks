@@ -49,24 +49,14 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
 
     // ------------------------------------------------------------------ sign in
 
-    /**
-     * "Manage this panel." One form: HA's button posts to `/manage/ha`, the code link to `/manage/code`, so
-     * the remember switch counts for both. [haOk]: HA's address is known and local, so HA's button shows.
-     */
-    fun signIn(name: String, next: String, haOk: Boolean, problem: String? = null): String {
+    /** "Manage this panel." One form: the code button posts to `/manage/code`, and the remember switch counts for it. */
+    fun signIn(name: String, next: String, problem: String? = null): String {
         val remember = """<div class="rem"><label class="sw"><input type="checkbox" name="remember" value="1" checked> ${esc(manageText("manage.signIn.remember"))}</label></div>"""
-        val form = """<form method="post" action="/manage/ha"><input type="hidden" name="next" value="${esc(next)}">""" +
-            (if (haOk) """<button class="btn" type="submit">${esc(manageText("manage.signIn.continue"))} <span aria-hidden="true">↗</span></button>$remember
-<div class="rule"></div><p class="alt">${esc(manageText("manage.signIn.down"))} <button class="lk" type="submit" formaction="/manage/code">${esc(manageText("manage.signIn.show"))}</button></p>"""
-            else """<button class="btn" type="submit" formaction="/manage/code">${esc(manageText("manage.signIn.show"))}</button>$remember""") + "</form>"
-        val text = when {
-            problem != null -> esc(problem)
-            haOk -> esc(manageText("manage.signIn.admin"))
-            else -> esc(manageText("manage.signIn.code"))
-        }
+        val form = """<form method="post" action="/manage/code"><input type="hidden" name="next" value="${esc(next)}">""" +
+            """<button class="btn" type="submit">${esc(manageText("manage.signIn.show"))}</button>$remember</form>"""
+        val text = if (problem != null) esc(problem) else esc(manageText("manage.signIn.code"))
         return PageShell.qrPage(name, manageText("manage.signIn.title"), text, if (problem != null) Look.PROBLEM else Look.START, button = form, extraCss = SIGN_IN_CSS).inPanelLanguage()
     }
-
     /** The code dialog over [behind] (#33's drawing 07): six boxes, Cancel and the action. */
     fun codeDialog(name: String, title: String, text: String, action: String, actionLabel: String, cancel: String,
                    hidden: Map<String, String>, problem: String?, danger: Boolean, behindHtml: String = ""): String {
@@ -96,7 +86,7 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
         return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
-<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}""" +
+<nav>${item("/", manageText("manage.nav.overview"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
             """<h3>${esc(manageText("manage.nav.system"))}</h3>${n.system.joinToString("") { item("/" + it.id, it.title) }}</nav>
@@ -561,28 +551,6 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main)
     }
 
-    /**
-     * All panels (#466): every panel in Home Assistant, each with Manage, and Copy settings. The browser fills
-     * both in ([PANELS_SCRIPT]) with its own Home Assistant sign-in at [ha], this panel's local Home Assistant
-     * address; null when it has none, and the page says so. [session]: this browser's Manage session's public id: the
-     * tab keeps its Home Assistant sign-in for that session only, so a later sign-in here can't use it.
-     */
-    fun panels(s: PanelStatus, v: Viewer, ha: String?, session: String, noHa: String? = null, haSignIn: Boolean = false): String {
-        val first = when {
-            ha != null -> FINDING
-            noHa != null -> noHa
-            else -> manageText("manage.panels.noHa")
-        }
-        val scriptText = if (ha == null) "" else
-            """ data-words="${esc(panelWords().toString())}" data-start-error="${esc(manageText("manage.panels.startError"))}" """
-        val main = """<h1 class="ph">${esc(manageText("manage.nav.panels"))}</h1><p class="sub">${esc(manageText("manage.panels.intro"))}</p>
-<div id="gw-panels" data-ha="${esc(ha.orEmpty())}" data-session="${esc(session)}" data-ha-signin="${if (haSignIn) "1" else ""}" data-csrf="${esc(v.csrf)}"$scriptText><section class="card list" id="gw-list"><div class="lh"><b>${esc(manageText("manage.panels.heading"))}</b></div>
-<div class="row static note"><span>${esc(first)}</span></div></section><section class="card list" id="gw-copy" hidden></section></div>
-${if (ha == null) "" else """<noscript><style>#gw-list .note{display:none}</style><section class="card list"><div class="row static note"><span>${esc(NEEDS_SCRIPT)}</span></div></section></noscript>"""}
-${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script type="module" src="$PANELS_SCRIPT"></script>"""}"""
-        return frame(s, PANELS, manageText("manage.nav.panels"), v, main, css = PANELS_CSS)
-    }
-
     fun notFound(s: PanelStatus, v: Viewer): String =
         frame(s, "", manageText("manage.missing.title"), v, """<h1 class="ph">${esc(manageText("manage.missing.title"))}</h1><p class="sub">${esc(manageText("manage.missing.text"))} <a href="/">${esc(manageText("manage.missing.home"))}</a>.</p>""")
 
@@ -619,27 +587,8 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
 
-        /** All panels (#466), after the Overview in the nav. */
-        const val PANELS = "/panels"
-        const val PANELS_SCRIPT = "/manage/js/panels.js"
-        /** Says so if [PANELS_SCRIPT] can't start, rather than "Finding your panels…" for good. */
-        const val PANELS_BOOT = "/manage/js/panels-boot.js"
         /** Disables Manage → Security submit buttons while a frame-agent ADB action is in flight. */
         const val SECURITY_SCRIPT = "/manage/js/security.js"
-
-        /** All panels while its script starts (a slow panel or phone can take seconds), and without scripts (#466 run). */
-        val FINDING: String get() = manageText("manage.panels.find")
-        val NEEDS_SCRIPT: String get() = manageText("manage.panels.script")
-
-        /** All panels' own: the copy card's pickers and rows. */
-        val PANELS_CSS = """
-.lh .lk{background:none;border:0;padding:0;font:inherit;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lh .lk:hover{color:var(--fg)}.row .pill{white-space:nowrap}.pill.sm:disabled{opacity:.45;cursor:not-allowed}
-.cph{display:flex;align-items:flex-end;gap:16px;padding:16px 0;border-bottom:1px solid var(--edge)}.cph label{flex:1;display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:14px}
-.cph .arrow{color:var(--faint);font-size:22px;padding-bottom:12px}.cph select.fld{font-size:16px;padding:11px 14px}
-label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:var(--sky);flex:none}.row.cp.bad span{color:var(--rose)}
-.cpa{margin:14px 0;padding:14px 18px;border-radius:16px;border:1px solid rgba(251,113,133,.45)}.cpa b{font-weight:500}.cpa p{color:var(--muted);margin:6px 0;font-size:15px}
-.cpf{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0 12px;color:var(--muted);font-size:15px}
-@media (max-width:900px){.cph{flex-direction:column;align-items:stretch}.cph .arrow{display:none}.cpf{flex-direction:column;align-items:stretch}}"""
 
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
         /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */

@@ -5,6 +5,7 @@
 package dev.glassworks.auth
 
 import android.app.Application
+import org.junit.After
 import dev.glassworks.KioskPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +22,14 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class HaAuthLongLivedTest {
+    @After
+    fun forgetTheSignIn() {
+        HaAuth.init(RuntimeEnvironment.getApplication())
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        done.await(5, TimeUnit.SECONDS)
+    }
+
     @Test
     fun onlyTheLongLivedClientIdMarksALongLivedToken() {
         assertTrue(StoredAuth("http://ha.local:8123", StoredAuth.CLIENT_LONG_LIVED, "t").longLived)

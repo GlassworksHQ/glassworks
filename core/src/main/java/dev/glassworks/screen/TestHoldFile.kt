@@ -4,7 +4,7 @@
 
 package dev.glassworks.screen
 
-import dev.glassworks.manage.HaSignIn
+import dev.glassworks.manage.isLocalAddress
 import java.io.File
 import java.net.InetAddress
 import java.net.URI
@@ -47,7 +47,7 @@ internal class TestHoldFile(private val file: File) {
         /**
          * A test's dashboard is on this device or the local network: http(s) on a loopback address, where Clarity
          * serves its fake Home Assistant through `adb reverse`, or on a local network IP address (private, link-local
-         * or unique local, as [HaSignIn.isLocalAddress] reads one), where Clarity serves it on a device whose
+         * or unique local, as [isLocalAddress] reads one), where Clarity serves it on a device whose
          * `adb reverse` doesn't work (the lululemon Mirror's Android 6 over network adb, `run.sh --ha-transport lan`).
          * An address, never a name, so nothing is resolved; nothing on the internet, so the extra can't point a panel
          * at another site. It lasts only while a test holds the screen ([ScreenPolicy.setTestDashboard]).
@@ -71,7 +71,7 @@ internal class TestHoldFile(private val file: File) {
                 else -> null
             } ?: return false
             val a = runCatching { InetAddress.getByName(literal) }.getOrNull() ?: return false
-            return HaSignIn.isLocalAddress(a)
+            return isLocalAddress(a)
         }
 
         /** An IPv6 literal, its embedded IPv4 part (`::ffff:10.0.0.1`), if any, under [IPV4]'s rule too. */

@@ -13,7 +13,6 @@ import android.os.SystemClock
 import android.util.Log
 import dev.glassworks.manage.AdbComputers
 import dev.glassworks.manage.AdbKey
-import dev.glassworks.manage.HaSignIn
 import dev.glassworks.manage.LogEntry
 import dev.glassworks.manage.LogcatTail
 import dev.glassworks.manage.ManageHost
@@ -129,7 +128,6 @@ open class AppManage(
         setUp = ::setUp,
         sessions = SessionStore(File(dir, "sessions.json")),
         code = runtime.panelCode,
-        signIn = HaSignIn(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }, warn = { Log.w(TAG, it) }),
         log = log,
         qrPaths = setOf("/signin", SignInServer.CONTINUE, "/callback") + own.qrPaths,
         qr = { req -> qr(signIn, req) },
@@ -206,7 +204,6 @@ open class AppManage(
 
     override fun stop() {
         stopLog() // the log tail and the USB debugging listener (#435), as before one sign-in (CodeRabbit on #534)
-        server.stop()
     }
 
     private inner class Host : ManageHost {

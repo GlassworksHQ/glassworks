@@ -55,22 +55,6 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
     override fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean =
         tokens.revoke(StoredAuth(haBase, clientId, refreshToken))
 
-    override fun createLongLived(haBase: String, accessToken: String, name: String, days: Int): String? =
-        signedIn(haBase, accessToken) { ws, _ ->
-            val m = ask(ws, 1, JSONObject().put("type", "auth/long_lived_access_token").put("lifespan", days).put("client_name", name))
-            m?.takeIf { it.optBoolean("success", false) }?.optString("result")?.takeIf { it.isNotEmpty() }
-        }
-
-    override fun endLongLived(haBase: String, token: String): Boolean =
-        signedIn(haBase, token, refusedMeans = true) { ws, _ ->
-            // This connection is signed in with the token itself, so HA lists it as the current one: its id is all we need.
-            val list = ask(ws, 1, JSONObject().put("type", "auth/refresh_tokens"))?.takeIf { it.optBoolean("success", false) }
-                ?.optJSONArray("result") ?: return@signedIn false
-            val id = (0 until list.length()).map { list.getJSONObject(it) }.firstOrNull { it.optBoolean("is_current") }
-                ?.optString("id")?.takeIf { it.isNotEmpty() } ?: return@signedIn false
-            ask(ws, 2, JSONObject().put("type", "auth/delete_refresh_token").put("refresh_token_id", id))?.optBoolean("success", false) == true
-        } ?: false
-
     /**
      * Fetches the Lovelace dashboards visible to [accessToken]'s user (`auth/current_user` + `lovelace/dashboards/list`),
      * leaving out `require_admin` dashboards for non-administrators just like the kiosk web extension does.

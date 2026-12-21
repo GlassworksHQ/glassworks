@@ -87,7 +87,7 @@ object HaAuth {
 
     @Synchronized
     fun init(context: Context) {
-        if (!::prefs.isInitialized) prefs = KioskPrefs(context.applicationContext)
+        if (!::prefs.isInitialized || app !== context.applicationContext) prefs = KioskPrefs(context.applicationContext)
         app = context.applicationContext
     }
 
