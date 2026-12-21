@@ -107,6 +107,45 @@ class VitroDumpTest {
         )
     }
 
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun arabicFallbackKeepsTheEnglishPrefixInTheSameRun() {
+        assertEquals(listOf("Kitchen يومي" to "#ffe1e1e1"), markdownRuns("Kitchen يومي"))
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun thaiFallbackKeepsTheEnglishPrefixInTheSameRun() {
+        assertEquals(listOf("Boost ไฟห้องครัว" to "#ffe1e1e1"), markdownRuns("Boost ไฟห้องครัว"))
+    }
+
+    @Test
+    fun ellipsisPaddingDoesNotCountAsADrawnLine() {
+        val lines = VitroDump.Lines()
+        for (blank in listOf("\uFEFF", "\t\u00A0\uFEFF ", "\u2028\u2029")) {
+            assertFalse(lines.add(blank, blank, blank))
+        }
+        assertTrue(lines.add("…\uFEFF", "", ""))
+        assertEquals(1, lines.lines)
+        assertEquals("…", VitroDump.readable(lines.visible))
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wrappedAndRtlLinksKeepTheirStyledMetrics() {
+        val css = "ha-markdown-element a { font-size:28px; font-weight:700; }"
+        val label = "Open settings for the living room"
+        val wrapped = markdownDump("Before [$label](/config) after", css, width = 420)
+        val link = wrapped.single { it.getString("visible") == label }
+        assertTrue(link.toString(), link.getInt("lines") > 1)
+        assertMetrics(link, 28, 700)
+        val rtl = markdownDump("בית [הגדרות](/config)", css)
+        assertMetrics(rtl.single { it.getString("visible") == "הגדרות" }, 28, 700)
+    }
+
     private fun clockSheet(extra: String = "") =
         "ha-markdown-element p{margin:0;font-size:18px;font-weight:500;color:#8a95a8;$extra}" +
             " ha-markdown-element strong{font-size:28px;font-weight:700;color:#ffffff;}"
