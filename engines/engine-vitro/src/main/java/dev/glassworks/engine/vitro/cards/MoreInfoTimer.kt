@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
@@ -253,14 +254,17 @@ internal class MoreInfoTimerView(
         gravity = Gravity.CENTER
         minWidth = ctx.px(72f)
         setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
-        background = GradientDrawable().apply {
-            cornerRadius = 18f * ctx.dp
+        // ha-control-button's positioned ::before fill paints over the text, below the ripple.
+        val radius = 18f * ctx.dp
+        val fill = GradientDrawable().apply {
+            cornerRadius = radius
             setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
         }
+        // LayerDrawable reads changingConfigurations immediately, before a lazy HaRipple has a drawable.
+        foreground = LayerDrawable(arrayOf(fill, HaRipple(radius, ctx.theme.dark).ripple()))
         contentDescription = HaText.ui("ui.dialogs.more_info_control.timer.preset.set", "value" to label)
         isClickable = true
         isFocusable = true
-        applyHaRipple(this, 18f * ctx.dp, ctx.theme.dark)
         setOnGuardedClick { start(null, raw = seconds) }
         setOnGuardedLongClick {
             // An admin's hold is HA's edit mode; anyone else's is a tap, as HA's action handler without a hold.

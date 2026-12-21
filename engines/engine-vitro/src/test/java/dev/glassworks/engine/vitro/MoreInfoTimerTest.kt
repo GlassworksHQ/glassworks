@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.View
@@ -52,17 +53,21 @@ class MoreInfoTimerTest {
     private val looper get() = shadowOf(android.os.Looper.getMainLooper())
 
     /** [answerWs] false: HA never answers (the registry entry never comes). */
-    private fun ctx(entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject()), admin: Boolean = false, answerWs: Boolean = true) =
-        VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
-            callWs = { _, done ->
-                if (!answerWs) Unit else if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found"))
-            },
-            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            haUser = { JSONObject().put("is_admin", admin) }, now = { nowReads++; now },
-        )
+    private fun ctx(
+        entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject()),
+        admin: Boolean = false,
+        answerWs: Boolean = true,
+        dark: Boolean = true,
+    ) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
+        callWs = { _, done ->
+            if (!answerWs) Unit else if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found"))
+        },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        haUser = { JSONObject().put("is_admin", admin) }, now = { nowReads++; now },
+    )
 
     private fun timer(state: String, vararg attrs: Pair<String, Any?>) =
         EntityState(ID, state, mapOf("duration" to "0:05:00", "remaining" to "0:05:00", "friendly_name" to "Pasta") + attrs)
@@ -295,6 +300,31 @@ class MoreInfoTimerTest {
         }
         assertEquals(1, frontend.size)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun darkPresetLabelIsUnderTheFill() = checkPresetInk(true, 194, 0xFF37C8FD.toInt())
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lightPresetLabelIsUnderTheFill() = checkPresetInk(false, 54, 0xFF009AC7.toInt())
+
+    private fun checkPresetInk(dark: Boolean, expected: Int, actionColor: Int) {
+        val entry = JSONObject().put("options", JSONObject().put("timer", JSONObject().put("presets", JSONArray(listOf(300)))))
+        val s = sheet(timer("paused"), ctx(entry, dark = dark))
+        s.sizeTo(480, 800)
+        for (action in listOf("Set", "Start", "Cancel", "Finish")) {
+            val label = all(s.button(action)).filterIsInstance<TextView>().single()
+            assertEquals(action, actionColor, label.currentTextColor)
+        }
+        val pill = all(s.view()).filterIsInstance<TextView>().single { it.text.toString() == "5:00" }
+        val bitmap = Bitmap.createBitmap(pill.width, pill.height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(if (dark) Color.BLACK else Color.WHITE)
+        pill.draw(Canvas(bitmap))
+        val pixels = IntArray(pill.width * pill.height)
+        bitmap.getPixels(pixels, 0, pill.width, 0, 0, pill.width, pill.height)
+        bitmap.recycle()
+        val ink = if (dark) pixels.maxOf { Color.red(it) } else pixels.minOf { Color.red(it) }
+        assertEquals("label after the 20% fill", expected.toDouble(), ink.toDouble(), 1.0)
     }
 
     @Test
