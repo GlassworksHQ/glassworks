@@ -60,11 +60,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items"), null)
     private val activeBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val completedDivider = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
+    private val completedMenu = HaDropdownPopup()
     private val completedHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.checked_items")) { anchor ->
-        android.widget.PopupMenu(ctx.context, anchor).apply {
-            menu.add(HaText.ui("ui.panel.lovelace.cards.todo-list.clear_items")).setOnMenuItemClickListener { clearCompleted(); true }
-            show()
-        }
+        val label = HaText.ui("ui.panel.lovelace.cards.todo-list.clear_items")
+        completedMenu.dangerAction(anchor, ctx.theme, "delete-sweep", label, ::clearCompleted)
     }
     private val completedBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val input = EditText(ctx.context)

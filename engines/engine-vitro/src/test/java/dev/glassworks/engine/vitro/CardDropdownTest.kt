@@ -1,0 +1,227 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.drawable.GradientDrawable
+import android.text.Layout
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
+import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.HaDropdown
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import org.robolectric.util.ReflectionHelpers
+
+internal fun Activity.shownDropdown(): PopupWindow =
+    shadowOf(application).latestPopupWindow.also { assertTrue(it.isShowing) }
+
+internal fun PopupWindow.dropdownRows(): List<LinearLayout> {
+    val list = (contentView as HaDropdown).surface.getChildAt(0) as ViewGroup
+    return List(list.childCount) { list.getChildAt(it) as LinearLayout }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h800dp-port-mdpi")
+class CardDropdownTest {
+    private val previous = HaLocale.current
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val names = listOf("1. Day", "2. Night")
+    private val store = EntityStore()
+    private val services = mutableListOf<String>()
+    private val ctx by lazy {
+        testContext(activity, store, session = testSession(store, haConfig = { JSONObject().put("version", "2026.12.0") },
+            callService = { _, service, _, _ -> services += service },
+            callWs = { msg, done ->
+                if (msg.optString("type") == "call_service") services += msg.getString("service")
+                done(true, null, null)
+            }))
+    }
+
+    @Before fun setup() {
+        dev.glassworks.engine.vitro.ui.MdiIcons.init(activity)
+        HaLocale.set(previous.copy(language = "he"), notify = false)
+        store.putLocal(EntityState("input_select.mode", names.last(), mapOf("options" to names)))
+        store.putLocal(EntityState("climate.hall", "cool", mapOf("hvac_modes" to listOf("heat", "cool"))))
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("supported_features" to (152511 or 65536 or 2048),
+            "source_list" to names, "source" to names.last(), "sound_mode_list" to names, "sound_mode" to names.last())))
+        store.putLocal(EntityState("todo.home", "0", mapOf("supported_features" to 2)))
+    }
+
+    @After fun restore() = HaLocale.set(previous, notify = false)
+
+    private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) List(v.childCount) { all(v.getChildAt(it)) }.flatten() else emptyList()
+
+    private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
+
+    private fun attach(view: View): List<View> {
+        activity.setContentView(view)
+        showWindow(activity.window.decorView)
+        if (view is MoreInfoSheet) view.show("media_player.den")
+        if (view is TodoListCardView) view.setItemsForTest(listOf(TodoItem("a", "Done", true)))
+        idleMainLooper()
+        return all(view).filter { it.isShown }
+    }
+
+    private fun open(view: View, name: String, tap: Boolean = true): PopupWindow {
+        val info = ReflectionHelpers.getField<Any>(view, "mAttachInfo")
+        ReflectionHelpers.setField(info, "mInTouchMode", tap)
+        assertTrue(view.performClick())
+        idleMainLooper()
+        val window = activity.shownDropdown()
+        assertTrue(name, window.contentView is HaDropdown)
+        return window
+    }
+
+    private fun checkOptions(trigger: View, name: String, selected: Int = 1) {
+        val popup = open(trigger, name)
+        val rows = popup.dropdownRows()
+        val list = rows.first().parent as View
+        assertEquals(2, list.createAccessibilityNodeInfo().collectionInfo.rowCount)
+        assertEquals(rows[selected], rows.single { it.isSelected })
+        assertTrue(rows[selected].createAccessibilityNodeInfo().isChecked)
+        assertTrue(rows.none { it.isFocused })
+        rows.forEach {
+            val label = it.getChildAt(0) as TextView
+            assertEquals(Layout.DIR_RIGHT_TO_LEFT, label.layout.getParagraphDirection(0))
+            assertEquals(it.width - it.paddingRight, label.right)
+        }
+        val surface = (popup.contentView as HaDropdown).surface
+        when (name) {
+            "media", "mini" -> assertEquals(screenRight(trigger), screenRight(surface))
+            else -> assertTrue(surface.width >= trigger.width)
+        }
+        if (name == "mini") {
+            assertEquals(0x267f7f7f, (rows[selected].background as GradientDrawable).color!!.defaultColor)
+            assertEquals(148, surface.width)
+        } else {
+            assertEquals(ctx.theme.primaryColor, (rows[selected].getChildAt(0) as TextView).currentTextColor)
+        }
+        popup.dismiss()
+        idleMainLooper()
+        rows.first().performClick()
+        assertTrue(services.isEmpty())
+        val key = open(trigger, name, tap = false)
+        assertTrue(key.dropdownRows().first().isFocused)
+        activity.setContentView(View(activity))
+        assertFalse(key.isShowing)
+    }
+
+    private fun screenRight(view: View) = IntArray(2).also { view.getLocationOnScreen(it) }[0] + view.width
+
+    @Test fun entityField() {
+        val views = attach(EntitiesCardView(ctx, card("""{"type":"entities","entities":["input_select.mode"]}""")))
+        checkOptions(views.filterIsInstance<TextView>().single { it.text.toString() == names.last() }.parent as View, "entity")
+    }
+
+    @Test fun tileSelect() {
+        val config = card("""{"type":"tile","entity":"input_select.mode","features":[{"type":"select-options"}]}""")
+        checkOptions(attach(TileCardView(ctx, config)).filterIsInstance<HaSelectMenuBox>().single(), "tile")
+    }
+
+    // HA's HVAC ordering puts cool first, regardless of the source array order.
+    @Test fun climate() {
+        val config = card("""{"type":"tile","entity":"climate.hall","features":[{"type":"climate-hvac-modes","style":"dropdown"}]}""")
+        checkOptions(attach(TileCardView(ctx, config)).filterIsInstance<HaSelectMenuBox>().single(), "climate", selected = 0)
+    }
+
+    @Test fun mushroom() {
+        val config = card("""{"type":"custom:mushroom-select-card","entity":"input_select.mode"}""")
+        checkOptions(attach(MushroomSelectCardView(ctx, config)).filterIsInstance<HaSelectMenuBox>().single(), "mushroom")
+    }
+
+    @Test fun media() {
+        val sheet = MoreInfoSheet(ctx) {}
+        val views = attach(sheet)
+        val source = views.single { it is MdiIconView && it.icon == "mdi:login-variant" }
+        checkOptions(if (source.isClickable) source else source.parent as View, "media")
+    }
+
+    @Test fun closingMediaSheetRejectsDelayedSoundModePicks() {
+        val sheet = MoreInfoSheet(ctx) {}
+        val sound = attach(sheet).single { it is MdiIconView && it.icon == "mdi:music-note-eighth" }
+        val popup = open(sound.parent as View, "sound")
+        val first = popup.dropdownRows().first()
+        sheet.dismiss()
+        assertFalse(popup.isShowing)
+        first.performClick()
+        assertTrue(services.isEmpty())
+    }
+
+    @Test fun englishOptionsStartOnTheLeftAndRotationClosesTheWindow() {
+        HaLocale.set(previous.copy(language = "en"), notify = false)
+        val views = attach(EntitiesCardView(ctx, card("""{"type":"entities","entities":["input_select.mode"]}""")))
+        val anchor = views.filterIsInstance<TextView>().single { it.text.toString() == names.last() }.parent as View
+        val popup = open(anchor, "english")
+        val row = popup.dropdownRows().first()
+        val label = row.getChildAt(0) as TextView
+        assertEquals(Layout.DIR_LEFT_TO_RIGHT, label.layout.getParagraphDirection(0))
+        assertEquals(row.paddingLeft, label.left)
+        popup.contentView.dispatchConfigurationChanged(activity.resources.configuration)
+        assertFalse(popup.isShowing)
+    }
+
+    @Test fun miniMedia() {
+        val config = card("""{"type":"custom:mini-media-player","entity":"media_player.den"}""")
+        checkOptions(attach(MiniMediaPlayerCardView(ctx, config)).single { it.contentDescription == "Source: 2. Night" }, "mini")
+    }
+
+    @Test fun completedItems() {
+        val views = attach(TodoListCardView(ctx, card("""{"type":"todo-list","entity":"todo.home"}""")))
+        val anchor = views.single { it.isClickable && it.contentDescription?.toString()?.endsWith(" menu") == true }
+        val popup = open(anchor, "todo")
+        val row = popup.dropdownRows().single()
+        val icon = row.getChildAt(0) as MdiIconView
+        val label = row.getChildAt(1) as TextView
+        assertEquals("mdi:delete-sweep", icon.icon)
+        assertEquals(ctx.theme.color("ha-color-on-danger-normal"), icon.tintColor)
+        assertTrue(icon.left > label.right)
+        assertEquals(ctx.theme.color("ha-color-on-danger-normal"), label.currentTextColor)
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, label.layout.getParagraphDirection(0))
+        assertFalse(row.isFocused)
+        val surface = (popup.contentView as HaDropdown).surface
+        assertEquals((screenRight(anchor) - anchor.width).coerceAtLeast(10), screenRight(surface) - surface.width)
+        assertEquals(1, (row.parent as View).createAccessibilityNodeInfo().collectionInfo.rowCount)
+        popup.dismiss()
+        idleMainLooper()
+        row.performClick()
+        assertTrue(services.isEmpty())
+        val key = open(anchor, "todo", tap = false)
+        val focused = key.dropdownRows().single()
+        assertTrue(focused.isFocused)
+        focused.performClick()
+        assertFalse(key.isShowing)
+        assertEquals(listOf("remove_completed_items"), services)
+    }
+}

@@ -34,7 +34,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowPopupMenu
 
 /**
  * Native mini-media-player's controls, each checked against the service mini-media-player 1.16.12 calls for it
@@ -225,17 +224,17 @@ class MiniMediaPlayerCardTest {
     @Test
     fun theSourceMenuSelectsAnotherSource() {
         val v = card(store(entity("playing", *playing, "source_list" to listOf("Radio", "Turntable"), "source" to "Radio")))
+        activity.setContentView(v)
         val button = v.find("Source: Radio")
         assertNotNull(button)
         button!!.performClick()
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        assertNotNull(menu)
-        val listener = org.robolectric.Shadows.shadowOf(menu).onMenuItemClickListener
+        val menu = activity.shownDropdown()
         // dropdown.js onChange: the selected source sends nothing; another one `select_source` (model.ts:276-278).
         val before = calls.size
-        listener.onMenuItemClick(menu.menu.getItem(0))
+        menu.dropdownRows()[0].performClick()
         assertEquals(before, calls.size)
-        listener.onMenuItemClick(menu.menu.getItem(1))
+        button.performClick()
+        activity.shownDropdown().dropdownRows()[1].performClick()
         assertEquals("media_player.select_source", calls.last().service)
         assertEquals("Turntable", calls.last().data.getString("source"))
     }
@@ -245,10 +244,11 @@ class MiniMediaPlayerCardTest {
         // A `source_list` entry that's null (#1666): dropdown.js draws an item with no label (its label span only when
         // `item.name` is set), never the text "null"; picking it sends sourceMenu.ts's `id`, null, to select_source.
         val v = card(store(entity("playing", *playing, "source_list" to listOf("Radio", null), "source" to "Radio")))
+        activity.setContentView(v)
         v.find("Source: Radio")!!.performClick()
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        assertEquals(listOf("Radio", ""), (0 until menu.menu.size()).map { menu.menu.getItem(it).title.toString() })
-        org.robolectric.Shadows.shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(1))
+        val menu = activity.shownDropdown()
+        assertEquals(listOf("Radio", ""), menu.dropdownRows().map { it.contentDescription.toString() })
+        menu.dropdownRows()[1].performClick()
         assertEquals("media_player.select_source", calls.last().service)
         assertTrue("source is null: ${calls.last().data}", calls.last().data.has("source") && calls.last().data.isNull("source"))
     }
@@ -895,10 +895,10 @@ class MiniMediaPlayerCardTest {
         activity.setContentView(v)
         ShadowLooper.idleMainLooper()
         v.find("Source: Radio")!!.performClick()
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        assertTrue(org.robolectric.Shadows.shadowOf(menu).isShowing)
+        val menu = activity.shownDropdown()
+        assertTrue(menu.isShowing)
         activity.setContentView(View(activity))
-        assertFalse(org.robolectric.Shadows.shadowOf(menu).isShowing)
+        assertFalse(menu.isShowing)
     }
 
     @Test

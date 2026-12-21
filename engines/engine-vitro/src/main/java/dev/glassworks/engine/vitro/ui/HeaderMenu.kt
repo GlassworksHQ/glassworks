@@ -61,35 +61,45 @@ internal class HeaderMenu(private val owner: VitroView) {
 
 /** HA's bottom-end ha-dropdown (20261125.1), shared by the dashboard and More Info.
  * Web Awesome shifts the menu away from the viewport edge by at least 10 CSS px.
- * [centred] is `ha-control-select-menu`'s `placement="bottom"` (20261125.5): the menu is centred under the trigger
+ * [Placement.Select] is `ha-control-select-menu`'s `placement="bottom"` (20261125.5): the menu is centred under the trigger
  * and at least as wide as it (`min-width: var(--control-select-menu-width)`), in either direction. */
 internal class HaDropdown(
     private val anchor: View,
     private val theme: ResolvedTheme,
     initialHost: View? = null,
-    private val centred: Boolean = false,
+    private val placement: Placement = Placement.Overflow,
     private val close: () -> Unit,
 ) : ViewGroup(anchor.context) {
+    sealed interface Placement {
+        object Overflow : Placement // Header and camera menus use the last known inset if their trigger disappears.
+        object Select : Placement
+        object Start : Placement // Web Awesome defaults to bottom-start (media source and sound mode).
+        object End : Placement // The completed-items action specifies bottom-end.
+        data class MiniSource(val unit: Float) : Placement
+    }
+
+    private val sourceUnit = (placement as? Placement.MiniSource)?.unit
     private val dp = resources.displayMetrics.density
     private fun px(value: Float) = (value * dp).toInt()
     private val originalBackground = anchor.background
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-md"], 8f) * dp
     private val iconColor = theme.color("ha-color-on-neutral-normal")
-    private val size = theme.headerSize(false)
+    private val size = sourceUnit?.times(.35f) ?: theme.headerSize(false)
+    private val itemInset = px(if (sourceUnit == null) size else 10f)
+    private val itemRadius = (if (sourceUnit == null) 4f else 6f) * dp
     private val shadow = DialogShadow(theme.dark, dp, radius, theme.cardBackgroundColor, medium = true)
-    private var options = 0
     private val rows = OptionList(context).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
         clipToPadding = false
-        val pad = px(5f)
+        val pad = px(if (sourceUnit == null) 5f else 4f)
         setPadding(pad, pad, pad, pad)
     }
     val surface = ScrollView(context).apply {
         background = GradientDrawable().apply {
             setColor(theme.cardBackgroundColor)
             cornerRadius = radius
-            setStroke(px(1f), theme.color("ha-color-border-neutral-quiet"))
+            if (sourceUnit == null) setStroke(px(1f), theme.color("ha-color-border-neutral-quiet"))
         }
         addView(rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
@@ -116,6 +126,11 @@ internal class HaDropdown(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         setOnClickListener { close() }
         addView(surface)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        if (placement != Placement.Overflow) close()
     }
 
     override fun onAttachedToWindow() {
@@ -154,26 +169,39 @@ internal class HaDropdown(
         val rtl = pageRtl(this)
         val below = height - menuTop - inset
         var up = false
-        val x = if (centred) {
+        fun measure(room: Int, least: Int, tall: Int) {
+            surface.measure(atMost(room), atMost(tall))
+            if (surface.measuredWidth < least) surface.measure(MeasureSpec.makeMeasureSpec(least, MeasureSpec.EXACTLY), atMost(tall))
+        }
+        val x = if (sourceUnit != null) {
+            // dropdown.js positions the content box at physical right: 0 with 4px padding all round.
+            measure(minOf(width, px(248f)), minOf(width, px(148f)), minOf(height - menuTop - px(2f), px(328f)))
+            (anchorLeft + anchor.width - surface.measuredWidth).coerceIn(0, width - surface.measuredWidth)
+        } else if (placement != Placement.Overflow) {
             val room = width - 2 * inset
-            val least = minOf(anchor.width, room)
-            fun measure(tall: Int) {
-                surface.measure(atMost(room), atMost(tall))
-                if (surface.measuredWidth < least) surface.measure(MeasureSpec.makeMeasureSpec(least, MeasureSpec.EXACTLY), atMost(tall))
-            }
+            val least = if (placement == Placement.Select) minOf(anchor.width, room) else 0
             // wa-popup's `flip` with `flip-fallback-strategy="best-fit"`: a menu that doesn't fit below the trigger opens
             // above it when there's more room there; then `auto-size="vertical"` fits it to that side, 10 px from the edge.
-            measure(height - 2 * inset)
+            measure(room, least, height - 2 * inset)
             val above = menuTop - anchor.height - inset
             up = surface.measuredHeight > below && above > below
-            measure(if (up) above else below)
-            // Web Awesome's shift keeps the centred menu 10 px inside either edge.
-            (anchorLeft + (anchor.width - surface.measuredWidth) / 2).coerceAtMost(width - inset - surface.measuredWidth).coerceAtLeast(inset)
+            measure(room, least, if (up) above else below)
+            val left = when {
+                placement == Placement.Select -> anchorLeft + (anchor.width - surface.measuredWidth) / 2
+                // START aligns left in LTR, END aligns left in RTL.
+                (placement == Placement.Start) != rtl -> anchorLeft
+                else -> anchorLeft + anchor.width - surface.measuredWidth
+            }
+            left.coerceAtMost(width - inset - surface.measuredWidth).coerceAtLeast(inset)
         } else {
             surface.measure(atMost(width - endInset - inset), atMost(below))
             if (rtl) endInset else width - endInset - surface.measuredWidth
         }
-        val y = if (up) menuTop - anchor.height - surface.measuredHeight else menuTop
+        val y = when {
+            up -> menuTop - anchor.height - surface.measuredHeight
+            sourceUnit != null -> menuTop + px(2f)
+            else -> menuTop
+        }
         surface.layout(x, y, x + surface.measuredWidth, y + surface.measuredHeight)
         val shift = labelInset()
         for (label in labels) label.translationX = if (rtl) -shift else shift
@@ -206,15 +234,22 @@ internal class HaDropdown(
         super.dispatchDraw(canvas)
     }
 
-    fun addItem(icon: String, label: String): View {
-        val item = row(label, null)
+    fun addItem(icon: String, label: String, danger: Boolean = false): View {
+        val dangerColor = if (danger) theme.color("ha-color-on-danger-normal") else null
+        val item = if (danger) {
+            rows.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            row(label, null, MirrorLinearLayout(context))
+        } else row(label, null)
         // #icon ::slotted(*) has margin-inline-end: .75em. HA 20261125.1 leaves
         // --wa-font-size-smaller unset, so the slotted SVG inherits the item size.
-        item.addView(MdiIconView(context).apply { setIcon("mdi:" + icon, iconColor) },
+        item.addView(MdiIconView(context).apply { setIcon("mdi:" + icon, dangerColor ?: iconColor) },
             LinearLayout.LayoutParams(px(24f), px(24f)).apply { marginEnd = px(size * .75f) })
-        item.addView(label(label, 400, theme.primaryTextColor, item).apply {
+        item.addView(label(label, 400, dangerColor ?: theme.primaryTextColor, item).apply {
             labels.add(this)
-            isSingleLine = true
+            if (danger) {
+                maxLines = 1
+                transformationMethod = PageParagraph
+            } else isSingleLine = true
         })
         rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
         return item
@@ -227,18 +262,25 @@ internal class HaDropdown(
      * `--ha-color-fill-primary-quiet-resting`. HA doesn't add a check mark.
      */
     fun addOption(label: String, selected: Boolean): View {
-        val item = row(label, if (selected) theme.color("ha-color-fill-primary-quiet-resting") else null, OptionRow(context, options++, selected))
+        val fill = when {
+            !selected -> null
+            sourceUnit != null -> 0x267f7f7f
+            else -> theme.color("ha-color-fill-primary-quiet-resting")
+        }
+        val item = row(label, fill, OptionRow(context, rows.childCount, selected))
         // A plain group isn't in TalkBack's tree (`IMPORTANT_FOR_ACCESSIBILITY_AUTO` takes only actionable views), so
         // the list says it is, or its "list, N items" never reaches TalkBack.
         rows.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         item.isSelected = selected
         // Android lays the row out left to right on a panel (no supportsRtl), so the page's inline start is put by hand.
         if (pageRtl(this)) item.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
-        item.addView(label(label, if (selected) 500 else 400, if (selected) theme.primaryColor else theme.primaryTextColor, item).apply {
+        val primary = selected && sourceUnit == null
+        item.addView(label(label, if (primary) 500 else 400, if (primary) theme.primaryColor else theme.primaryTextColor, item).apply {
             maxLines = 1
             transformationMethod = PageParagraph
         })
-        rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
+        if (sourceUnit != null) item.minimumHeight = px(sourceUnit * .8f)
+        rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, if (sourceUnit != null) WRAP_CONTENT else px(40f)))
         return item
     }
 
@@ -246,11 +288,11 @@ internal class HaDropdown(
     private fun row(label: String, fill: Int?, item: LinearLayout = LinearLayout(context)) = item.apply {
         contentDescription = label
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(px(size), 0, px(size), 0)
+        setPadding(itemInset, 0, itemInset, 0)
         isFocusable = true
         val rest = {
-            background = fill?.let { GradientDrawable().apply { cornerRadius = 4f * dp; setColor(it) } }
-            applyHaRipple(this, 4f * dp, theme.dark)
+            background = fill?.let { GradientDrawable().apply { cornerRadius = itemRadius; setColor(it) } }
+            applyHaRipple(this, itemRadius, theme.dark)
         }
         rest()
         // ha-dropdown-item :focus-visible paints the outline outside the row. A selected item keeps its fill
@@ -261,7 +303,7 @@ internal class HaDropdown(
                 val ring = px(2f)
                 row.background = InsetDrawable(GradientDrawable().apply {
                     // GradientDrawable measures the radius to the stroke center.
-                    cornerRadius = 4f * dp + ring / 2f
+                    cornerRadius = itemRadius + ring / 2f
                     setColor(fill ?: theme.color("ha-color-fill-neutral-normal-resting"))
                     setStroke(ring, theme.color("ha-color-focus"))
                 }, -ring)
@@ -270,7 +312,7 @@ internal class HaDropdown(
                 rest()
             }
             // InsetDrawable reports the outline as negative padding. Keep the 1em item inset.
-            row.setPadding(px(size), 0, px(size), 0)
+            row.setPadding(itemInset, 0, itemInset, 0)
         }
     }
 
@@ -278,7 +320,7 @@ internal class HaDropdown(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         ellipsize = TextUtils.TruncateAt.END
         this.text = text
-        textSize = size
+        if (sourceUnit == null) textSize = size else setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
         cssTypeface = VitroFonts.typeface(context, weight, textSize / dp, fontFamily = VitroFonts.familyFor(theme))
         setTextColor(color)
         // Gecko centers the CSS line box before snapping the baseline.
@@ -310,14 +352,16 @@ internal class HaDropdown(
 
     /**
      * The options' list for TalkBack, as the PopupMenu it replaces read: a list of so many items, one of them selected.
-     * A menu of actions (the header's, the camera's) has no options and stays a plain group.
+     * The to-do action has no selection. Header and camera menus stay plain groups.
      */
     private inner class OptionList(context: android.content.Context) : LinearLayout(context) {
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)
-            if (options == 0) return
+            if (placement == Placement.Overflow) return
             info.className = "android.widget.ListView"
-            info.collectionInfo = AccessibilityNodeInfo.CollectionInfo.obtain(options, 1, false, AccessibilityNodeInfo.CollectionInfo.SELECTION_MODE_SINGLE)
+            val mode = if (placement == Placement.End) AccessibilityNodeInfo.CollectionInfo.SELECTION_MODE_NONE
+                else AccessibilityNodeInfo.CollectionInfo.SELECTION_MODE_SINGLE
+            info.collectionInfo = AccessibilityNodeInfo.CollectionInfo.obtain(childCount, 1, false, mode)
         }
     }
 
@@ -334,8 +378,10 @@ internal class HaDropdown(
     }
 
     fun restoreTrigger() {
-        anchor.isSelected = false
-        anchor.background = originalBackground
+        if (placement == Placement.Overflow) {
+            anchor.isSelected = false
+            anchor.background = originalBackground
+        }
         if (anchor.isShown && !anchor.isInTouchMode) anchor.requestFocus()
     }
 }
