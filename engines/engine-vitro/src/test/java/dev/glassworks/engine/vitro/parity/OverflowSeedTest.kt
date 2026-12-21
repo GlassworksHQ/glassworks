@@ -55,12 +55,34 @@ class OverflowSeedTest {
         assertEquals(7.864, delta(web, missing), 0.001)
     }
 
-    private fun stroke(row: Int, offset: Int): IntArray {
+    private fun stroke(row: Int, offset: Int, height: Int = 1): IntArray {
         val px = IntArray(w * h) { 0xff111111.toInt() }
         px[80 * w + right] = -1
-        val start = row * w + right + offset
-        px.fill(-1, start, start + 18)
+        for (y in row until row + height) {
+            val start = y * w + right + offset
+            px.fill(-1, start, start + 18)
+        }
         return px
+    }
+
+    private fun checkShorterTip(height: Int, start: Int) {
+        val outline = stroke(80, 2, height)
+        val fragment = stroke(start, 2, height - 1)
+        assertEquals(8.0, delta(outline, fragment), 0.0)
+        assertEquals(8.0, delta(fragment, outline), 0.0)
+    }
+
+    @Test fun losingTheFirstRowOfAnOutlineStillFails() = checkShorterTip(2, 81)
+    @Test fun losingTheLastRowOfAnOutlineStillFails() = checkShorterTip(2, 80)
+    @Test fun aTwoRowFragmentCannotMatchAThreeRowOutline() = checkShorterTip(3, 81)
+
+    @Test fun aWholeStrokeCanShiftByOneRow() {
+        for (height in 1..3) {
+            val outline = stroke(80, 2, height)
+            val shifted = stroke(81, 2, height)
+            assertEquals(0.0, delta(outline, shifted), 0.0)
+            assertEquals(0.0, delta(shifted, outline), 0.0)
+        }
     }
 
     @Test fun cornersCanMoveOneRowEitherWayButNoFarther() {
