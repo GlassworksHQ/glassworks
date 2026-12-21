@@ -7,7 +7,7 @@ plugins {
     id("dev.glassworks.shard") version "0.1.0"
 }
 
-val shardVersion = "0.1.0"
+val shardVersion = "1.0.0"
 
 // native/build.sh's output for API 26: <abi>/libre.so, libbaresip.so, libintercom.so (and the test CLI, left out).
 val nativeOut = layout.projectDirectory.dir(providers.gradleProperty("intercom.native").orElse("native/build/api26"))

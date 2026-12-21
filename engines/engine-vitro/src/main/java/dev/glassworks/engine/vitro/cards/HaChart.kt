@@ -650,8 +650,11 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         }
     }
 
+    /** A stack of history charts snaps consecutive edges together. ECharts still sees the CSS height. */
+    internal var snappedHeightPx = -1
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(hCss * density))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), if (snappedHeightPx >= 0) snappedHeightPx else Math.round(hCss * density))
     }
 
     /**

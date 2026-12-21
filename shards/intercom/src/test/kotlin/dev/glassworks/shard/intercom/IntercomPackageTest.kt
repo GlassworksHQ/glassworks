@@ -13,7 +13,7 @@ import java.io.File
 
 /** Opens the package this build made, as a panel will. */
 class IntercomPackageTest {
-    private val file = File(System.getProperty("intercom.package") ?: "build/outputs/shard/intercom-0.1.0.gwp")
+    private val file = File(System.getProperty("intercom.package") ?: "build/outputs/shard/intercom-1.0.0.gwp")
 
     @Test fun `the package opens, with baresip for each ABI and nothing else native`() {
         val shard = ShardPackage.open(file)
