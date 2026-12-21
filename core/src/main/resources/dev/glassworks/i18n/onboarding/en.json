@@ -8,5 +8,7 @@
   "onboarding.offline.no_network": "No network yet",
   "onboarding.offline.wifi_off": "Wi-Fi is off",
   "onboarding.offline.setup_hint": "Set it up from the setup screen, or from Home Assistant.",
-  "onboarding.offline.setup_action": "Set up Wi-Fi"
+  "onboarding.offline.setup_action": "Set up Wi-Fi",
+  "onboarding.setup.detail": "On a phone or computer on the same network, open http://{ip}:{port}",
+  "onboarding.setup.title": "Set up this panel"
 }

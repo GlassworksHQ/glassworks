@@ -295,6 +295,7 @@ open class MainActivity : Activity() {
         val url = prefs.url
         if (url.isEmpty()) {
             Log.i(TAG, "No dashboard URL yet (auto, Home Assistant not found)")
+            if (hasNetwork()) showSetUp()
             return
         }
         val route = prefs.dashboardRoute
@@ -436,6 +437,12 @@ open class MainActivity : Activity() {
         hideLoadingBar(null)
         loadingOverlay.show(s)
         dropHold(fade = false) // under the screen now
+    }
+
+    /** A panel with no dashboard yet: say where on the network to open Manage. */
+    private fun showSetUp() {
+        val t = OfflineText.setUp(dev.glassworks.platform.PanelAddress.now(this), dev.glassworks.auth.OAuth.SIGNIN_PORT) ?: return
+        showLoadingScreen(LoadingOverlay.State.Connecting(t.title, t.detail, host = false))
     }
 
     /** Which picture request is current: an answer to an older one is dropped. */

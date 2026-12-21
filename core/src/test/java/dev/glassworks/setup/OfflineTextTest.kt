@@ -110,4 +110,17 @@ class OfflineTextTest {
         assertNull(text(stuck.copy(wifiEnabled = false), Input.NONE).action)
         assertNull("connecting has no button", text(boot).action)
     }
+
+    @Test
+    fun aPanelWithNoDashboardYetShowsWhereToOpenManage() {
+        val t = OfflineText.setUp("192.168.1.5", 8099)!!
+        assertEquals(OfflineText.SETUP_TITLE, t.title)
+        assertTrue(t.detail.contains("http://192.168.1.5:8099"))
+        assertTrue(t.connecting)
+    }
+
+    @Test
+    fun withoutAnAddressThereIsNothingToShow() {
+        assertNull(OfflineText.setUp(null, 8099))
+    }
 }
