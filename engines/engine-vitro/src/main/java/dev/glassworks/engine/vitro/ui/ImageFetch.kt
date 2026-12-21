@@ -13,7 +13,8 @@ import java.util.concurrent.Executors
 
 /** Cancellation for a single uncached camera GET, including each redirect and spool retry. */
 internal class SnapshotFetch {
-    @Volatile private var cancelled = false
+    @Volatile var cancelled = false
+        private set
     @Volatile private var connection: HttpURLConnection? = null
 
     // Enqueued and cancelled on the main thread. Once a worker takes the task, only that worker finishes it.
@@ -26,8 +27,15 @@ internal class SnapshotFetch {
     }
 
     fun track(conn: HttpURLConnection) {
-        connection = conn
-        checkActive()
+        synchronized(this) {
+            if (!cancelled) {
+                connection = conn
+                return
+            }
+        }
+        // HaFetch is still configuring this hop. Nobody else owns it if cancellation won the race.
+        conn.disconnect()
+        throw InterruptedIOException("Snapshot cancelled")
     }
 
     fun release() {
@@ -35,10 +43,14 @@ internal class SnapshotFetch {
     }
 
     fun cancel() {
-        cancelled = true
+        val conn = synchronized(this) {
+            cancelled = true
+            connection.also { connection = null }
+        }
         dropQueued?.invoke()
         dropQueued = null
-        val conn = connection ?: return
+        ImageBody.cancelSpoolWait(this)
+        if (conn == null) return
         // Disconnect can block on a read. Never queue it on the main thread or behind the GETs it must free.
         disconnects.execute { runCatching { conn.disconnect() } }
     }
