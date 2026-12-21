@@ -15,7 +15,6 @@ enum class AgentCapability(val id: String) {
     FRAME_BUNDLE("frame-bundle"),
     APP_UPDATES("app-updates"),
     TIME_ZONE("time-zone"),
-    HOTSPOT_PORTAL("hotspot-portal"),
     HOTSPOT_NAME("hotspot-name"),
     BLUETOOTH_ADDRESS("bluetooth-address"),
 

@@ -57,7 +57,6 @@ declares only the ones it implements.
 | `frame-bundle` | Checks and installs a signed frame bundle: the agent's own scripts, binaries and firmware | A staged bundle | The installed bundle `<ok\|bad\|none> <version> <floor>`, from a file only root can write, and the last install's result | A bad bundle falls back to the boot image's copy. The floor refuses older ones |
 | `app-updates` | Installs a downloaded app update without Android's confirmation | A staged APK | `<running\|ok\|error>: <detail>` | Without it, the app installs with Android's PackageInstaller. An older version is refused, as Android does |
 | `time-zone` | Keeps the owner's time zone where the vendor's firmware resets it | An Olson zone id, or `(off)` | `<ok\|error\|none> [<id>][: detail]` | `(off)`: the agent lets go and keeps no zone |
-| `hotspot-portal` | While the app's setup hotspot is up, sends its DNS (udp 53) and web (tcp 80) to the app's portal (udp 8053, tcp 8098), so a phone opens the setup page by itself | Passive: the app listening on those ports on the hotspot's address is the request | `off`, `on <iface>`, `error: <why>` | The rules go within seconds of the listeners closing |
 | `hotspot-name` | Makes Android name the setup hotspot `Glassworks_NNNN` from the next restart | On by default with the bundle's overlay; `android` to undo | `glassworks`, `android`, `… after a restart`, `error: <why>` | `android`, then a restart |
 | `bluetooth-address` | Publishes the Bluetooth adapter's address, which Android 10 hides from apps, for the Bluetooth proxy | None: the agent does it once Android knows a real address | The address, from a file only root can write. Never logged | Read only; nothing to undo |
 | `loader-install` | Installs the frame loader into the boot partition from a signed bundle (#139). **Planned**: no frame declares it yet | A staged, signed loader image | Planned | A backup of the partition before the write, a read-back after it, and the frame's own recovery path |
@@ -153,7 +152,6 @@ never stages its old radio bundle: `BundleAgent.format` names the bundle the age
 | `frame-bundle` | stage `files/radio/bundle-in`, `sys.s1kiosk.bundle.status=requested`, `ctl.start s1kiosk_bundle` | `/data/s1kiosk-pub/radio-bundle` (root-owned), `sys.s1kiosk.bundle.status` | `sys.s1kiosk.bundle.loader` is `1` (init sets it at boot when the service exists) and the root-owned file holds a state |
 | `app-updates` | file `files/update/pending.apk`, `sys.s1kiosk.update.status=requested`, `ctl.start s1kiosk_update` | `sys.s1kiosk.update.status` | `sys.s1kiosk.update.version` is 1 or more |
 | `time-zone` | `persist.s1kiosk.timezone` | `sys.s1kiosk.timezone.status` | version 4 and up |
-| `hotspot-portal` | the app listens on udp 8053 and tcp 8098 | `sys.s1kiosk.portal.status` | the status is set |
 | `hotspot-name` | `persist.s1kiosk.hotspot_name` (`android` undoes) | `sys.s1kiosk.hotspot_name.status` | the status is set |
 | `bluetooth-address` | none | `/data/s1kiosk-pub/bluetooth-address` (root-owned) | the file holds an address. It is the adapter's own, so it stays true when an undo keeps `/data` |
 
@@ -166,7 +164,7 @@ difference: both are capabilities of the S1's agent.
 
 The XL's agent ([frames/shelly-wall-display-xl/tools/root](../frames/shelly-wall-display-xl/tools/root)) uses the
 S1 frame loader's names above (contract 5), with its own app (`dev.glassworks.shelly_xl`) and no radio. It declares
-`app-updates`, `time-zone`, `bluetooth-address`, `hotspot-portal`, `hotspot-name` and `frame-bundle`, reports
+`app-updates`, `time-zone`, `bluetooth-address`, `hotspot-name` and `frame-bundle`, reports
 version `1` in `sys.glassworks.agent.version`, and is offered when `init.svc.glassworks_agent` is set. `time-zone`
 goes with the agent itself; `frame-bundle`'s marker is `ro.glassworks.frame.id` = `shelly-wall-display-xl`. Its
 `hotspot-name` puts two overlays on `/product` in one Magisk module: the hotspot's name, and the boot screen's
@@ -177,7 +175,7 @@ app's side is `ShellyXlAgent`, with its contract driver `ShellyXlAgentContractTe
 
 The NSPanel Pro 120's agent ([frames/sonoff-nspanel-pro-120/tools/root](../frames/sonoff-nspanel-pro-120/tools/root))
 uses the shared frame-loader names on Android 8.1 (API 27) with its own app (`dev.glassworks.nspanel_pro_120`). It
-declares `time-zone`, `app-updates`, `bluetooth-address`, `hotspot-portal`, `hotspot-name`, `frame-bundle`,
+declares `time-zone`, `app-updates`, `bluetooth-address`, `hotspot-name`, `frame-bundle`,
 `radio-mode`, and `radio-firewall`, reports contract version `2` (or `3` with the radio bundle and a SONOFF rollback image on 4.x) in `sys.glassworks.agent.version`, and is offered
 when `ro.glassworks.frame.id` = `sonoff-nspanel-pro-120` and `init.svc.glassworks_agent` is `running`. No first-boot
 job changes HOME, device policy, or SONOFF's reboot counter; SONOFF's `rootservice` keeps
@@ -221,7 +219,7 @@ The core's side is `dev.glassworks.frame.FrameAgent`, reached as `frame.agent`:
 
 `NoAgent` is the frame without one: nothing declared, no version, nothing offered. Frames that don't
 override `Frame.agent` get it. A pane checks `offers` (or `declared`, for a passive capability such as
-`hotspot-portal`), never the frame's id.
+`bluetooth-address`), never the frame's id.
 
 The radio and time zone panes talk to their root side only through these (maintainer, 2026-11-19).
 They hold no property, path or service name. A frame whose agent uses Android properties, init services

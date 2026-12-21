@@ -434,13 +434,11 @@ fresh
   gw_prepare_dir
   gw_announce_agent
   setp test.long "$(printf "%0100d" 0)"
-  echo "ip4=$(hex_ip4 012BA8C0) net=$(ip4_net 192.168.43.1 24) ip6=$(ip6_canon 2001:db8::1)" > "$T/helpers.out"
 '
 eq "agent_lib: gw_announce_agent sets version" "$(prop sys.glassworks.agent.version)" 3
 eq "agent_lib: gw_announce_agent sets source" "$(prop sys.glassworks.agent.source)" "bundle 1.2.3"
 longv=$(prop test.long)
 eq "agent_lib: setp truncates >91 bytes with ..." "${#longv}" 91
-eq "agent_lib: address helpers" "$(cat "$T/helpers.out")" "ip4=192.168.43.1 net=192.168.43.0 ip6=2001:db8:0:0:0:0:0:1"
 
 # Time zone: adopt mode vs explicit mode
 setp persist.sys.timezone Antarctica/Casey
@@ -475,29 +473,6 @@ eq "tz (off_as_none=1): (off) -> none: off" "$(prop sys.glassworks.timezone.stat
   tz_check
 '
 eq "tz (off_as_none=0): (off) -> error for legacy S1 contract" "$(prop sys.glassworks.timezone.status)" "error: '(off)' is not a time zone id"
-rm -rf "$T"
-
-# 4b. Captive portal: portal_has_nat6 auto-detection via $PROC_NET/ip6_tables_names
-fresh
-printf 'filter\nmangle\nraw\n' > "$T/net/ip6_tables_names"
-touch "$T/no-ip6-nat"
-"$SH" -c '
-  DIR="$T/agent"; GWA_PROC_NET="$T/net"
-  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
-  echo "$(portal_families)" > "$T/fam.out"
-  portal_check
-'
-eq "portal: detects missing ip6tables nat from ip6_tables_names" "$(cat "$T/fam.out")" 4
-eq "portal (no ip6 nat): portal_check succeeds with off" "$(prop sys.glassworks.portal.status)" off
-
-printf 'filter\nnat\n' > "$T/net/ip6_tables_names"
-rm -f "$T/no-ip6-nat"
-"$SH" -c '
-  DIR="$T/agent"; GWA_PROC_NET="$T/net"
-  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
-  echo "$(portal_families)" > "$T/fam.out"
-'
-eq "portal: includes family 6 when ip6_tables_names lists nat" "$(cat "$T/fam.out")" "4 6"
 rm -rf "$T"
 
 # 4c. RRO overlays: custom partition dir (/vendor/overlay), multi-overlay + in-place atomic APK swap
