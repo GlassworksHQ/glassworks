@@ -4,8 +4,7 @@
 -keeppackagenames dev.glassworks.engine.vitro.**
 # - Vitro's code stays in Vitro's classes. Without this, R8 inlines Vitro methods into callers elsewhere and merges
 #   Vitro's lambdas into other packages' classes (1,444 methods in one build, #2287), and a card's timer that throws
-#   there would show another class's name. R8 still removes what's unused and renames the rest. The Play bundle check
-#   (tools/release/check-play-bundle.sh) fails if any Vitro method lands outside the package again.
+#   there would show another class's name. R8 still removes what's unused and renames the rest.
 -keep,allowshrinking,allowobfuscation class dev.glassworks.engine.vitro.** { *; }
 
 # MarkdownRenderer's in-place updates compare two MdStyle values field by field, finding the fields by reflection
