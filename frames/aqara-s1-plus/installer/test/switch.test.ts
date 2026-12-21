@@ -112,7 +112,8 @@ class SwitchPanel implements PanelShell {
     return s;
   }
 
-  async run(cmd: string) {
+  async run(cmd: string, signal?: AbortSignal) {
+    void signal;
     this.cmds.push(cmd);
     if (this.installed !== 'none' && !this.disabled && this.fresh && this.backup && !this.guarded) this.ranUnkeyed.push(cmd);
     const ok = (out = '') => ({ out, code: 0 });
@@ -599,14 +600,14 @@ describe('undo keeps the panel on its Wi-Fi', () => {
     home = 'sh.edm.s1kiosk/.MainActivity';
     /** Glassworks stays a HOME app (it wasn't disabled): Android shows the chooser. */
     chooser = false;
-    override async run(cmd: string) {
+    override async run(cmd: string, signal?: AbortSignal) {
       if (cmd.startsWith('cmd package set-home-activity com.aqara')) {
         this.cmds.push(cmd);
         this.home = this.chooser ? 'android/com.android.internal.app.ResolverActivity' : 'com.aqara.inhome.launcher/.MainActivity';
         return { out: '', code: 0 };
       }
       if (cmd.startsWith('cmd package resolve-activity')) { this.cmds.push(cmd); return { out: `${this.home}\n`, code: 0 }; }
-      return super.run(cmd);
+      return super.run(cmd, signal);
     }
   }
 
@@ -837,10 +838,11 @@ describe('undo keeps the panel on its Wi-Fi', () => {
     };
     let statusPolls = 0;
     let fwStaged = false;
+    const signals: (AbortSignal | undefined)[] = [];
     const baseRun = p.run.bind(p);
     p.run = async (cmd, signal) => {
       if (cmd.startsWith('getprop ')) {
-        expect(signal).toBeInstanceOf(AbortSignal);
+        signals.push(signal);
         p.cmds.push(cmd);
         const key = cmd.slice(8);
         if (key === 'sys.glassworks.radio.fw' && fwStaged) {
@@ -853,17 +855,19 @@ describe('undo keeps the panel on its Wi-Fi', () => {
         return { out: `${props[key] ?? ''}\n`, code: 0 };
       }
       if (cmd.startsWith('su -c ') && cmd.includes('fw-request')) {
-        expect(signal).toBeInstanceOf(AbortSignal);
+        signals.push(signal);
         p.cmds.push(cmd);
         fwStaged = true;
         return { out: '', code: 0 };
       }
-      return baseRun(cmd);
+      return baseRun(cmd, signal);
     };
 
     const result = await unprovision(p, () => {}, noSleep, 5_000, 10, 5_000);
     expect(result).toEqual({ app: 'removed', note: 'Glassworks is removed.' });
     expect(statusPolls).toBeGreaterThanOrEqual(2);
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
     expect(p.cmds).not.toContain('setprop ctl.restart glassworks_agent');
   });
 

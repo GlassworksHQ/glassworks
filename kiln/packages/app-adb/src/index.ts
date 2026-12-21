@@ -225,7 +225,8 @@ export async function restoreRadioOff(
     const c = new AbortController();
     const t = setTimeout(() => c.abort(new Error(`Timed out waiting for the panel over ADB (${cmd}). Check the USB cable and retry Undo.`)), cmdTimeoutMs);
     try {
-      return await p.run(cmd, c.signal);
+      const res = await p.run(cmd, c.signal);
+      return res;
     } finally {
       clearTimeout(t);
     }
