@@ -1,8 +1,8 @@
 {
- "title": "Heading: a state expression appears as written",
+ "title": "Heading: an arithmetic expression appears as written",
  "card": {
   "type": "heading",
-  "heading": "{{ states('sensor.x') }}"
+  "heading": "{{ 6 * 7 }}"
  },
  "fixture": {
   "states": {},

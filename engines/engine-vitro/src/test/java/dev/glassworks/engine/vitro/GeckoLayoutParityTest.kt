@@ -154,7 +154,7 @@ class GeckoLayoutParityTest {
     @Test
     fun headingsAndSectionTitlesWithBracesStayLiteral() {
         val sent = mutableListOf<String>()
-        for (title in listOf("{{ states('sensor.x') }}", "{% if light %}On{% endif %}")) {
+        for (title in listOf("{{ 6 * 7 }}", "{{ states('sensor.x') }}", "{% if light %}On{% endif %}")) {
             val heading = card("""{"type":"heading","heading":"$title","heading_style":"subtitle","tap_action":{"action":"more-info"}}""")
             val view = LovelaceParser.parseView(0, JSONObject("""{"type":"sections","sections":[
                 {"type":"grid","title":"$title","cards":[]}]}"""))
