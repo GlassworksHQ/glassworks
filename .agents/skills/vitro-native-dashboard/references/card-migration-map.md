@@ -273,7 +273,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false`, `title`, `url`
 - `light` — `double_tap_action`, `entity`, `hold_action`, `icon`, `name`, `tap_action`
 - `logbook` — `entities`, `hours_to_show`, `name_detail: auto`, `state_filter`, `target`, `title`
-- `markdown` — `card_size: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20`, `content`, `double_tap_action`, `entity_id`, `entity_ids`, `hold_action`, `show_empty: true`, `tap_action`, `text_only: true | false`, `title`
+- `markdown` — `card_size`, `content`, `double_tap_action`, `entity_id`, `entity_ids`, `hold_action`, `show_empty: true`, `tap_action`, `text_only: true | false`, `title`
 - `media-control` — `entity`, `name`
 - `picture` — `alt_text`, `double_tap_action`, `hold_action`, `image`, `image_entity`, `tap_action`
 - `picture-elements` — `aspect_ratio`, `elements`, `image`
@@ -452,7 +452,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.clock.keys.clock_style.why` | the analog clock isn't drawn |
 | `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
 | `cards.markdown.keys.content.why` | a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables) |
-| `cards.markdown.keys.card_size.why` | a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it |
 | `cards.calendar.keys.initial_view.why` | the day and list views aren't drawn as HA does |
 | `cards.logbook.keys.target.why` | a target's devices, areas, floors and labels aren't resolved to entities natively |
 | `cards.logbook.keys.state_filter.list.gap` | the state filter isn't applied |
