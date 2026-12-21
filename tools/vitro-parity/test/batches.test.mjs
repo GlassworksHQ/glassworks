@@ -237,7 +237,7 @@ const corpusCase = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`corpus/${i
 
 function planPair(pair) {
   const screens = planBatches(pair, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)) });
-  const orders = screens.map((b) => sectionOrder(pair.filter((c) => b.cases.includes(c.id))));
+  const orders = screens.map((b) => sectionOrder(pair.filter((c) => b.cases.includes(c.id)), b.onlyWidth));
   for (const c of pair) {
     const widths = orders.flat().filter((s) => s.case === c.id).map((s) => s.width);
     assert.deepEqual(widths.sort((a, b) => a - b), widthsOf(c).map((w) => w.css));
@@ -275,13 +275,26 @@ test('a wide layout-card column has a row to itself at every width where it over
   }
 });
 
-test('a Bubble fixed button stack cannot shade a person picture on the same screen (#3314)', () => {
+test('each width of a fixed Bubble stack gets its own viewport and report section (#3314)', () => {
   const person = corpusCase('picture-image-entity-person');
   const stack = corpusCase('s-bubble-card_type-horizontal-buttons-stack');
-  assert.equal(planPair([person, stack]).length, 2);
-
-  const nested = { ...stack, id: 'nested', card: { type: 'vertical-stack', cards: [stack.card] } };
-  assert.equal(planPair([nested, person]).length, 2, 'a fixed bar inside a stack still reaches the viewport');
+  const containers = ['vertical-stack', 'horizontal-stack', 'grid'].map((type) => ({ type, cards: [stack.card] }));
+  const conditional = { type: 'conditional', conditions: [], card: stack.card };
+  for (const card of [stack.card, ...containers, conditional]) {
+    const overlay = { ...stack, card };
+    const screens = planBatches([overlay, person], { heightOf: () => 100 });
+    const isolated = screens.filter((b) => b.cases.includes(overlay.id));
+    assert.equal(isolated.length, ISLAND_WIDTHS.length, card.type);
+    assert.equal(screens.length, isolated.length + 1);
+    for (const [i, batch] of isolated.entries()) {
+      const width = ISLAND_WIDTHS[i];
+      assert.deepEqual(batch.cases, [overlay.id]);
+      assert.equal(islandCards(overlay, batch.onlyWidth), 1);
+      assert.equal(islandArea(overlay, 100, batch.onlyWidth), width.css * 100);
+      assert.deepEqual(batch.view.sections.map((s) => s.column_span), [width.span]);
+      assert.deepEqual(batchManifest(batch, [overlay]).sections, [{ case: overlay.id, width: width.css }]);
+    }
+  }
   stack.card.card_type = 'button';
   assert.equal(planPair([person, stack]).length, 1, 'an ordinary Bubble button can share the screen');
 });
@@ -320,8 +333,8 @@ test("on the whole corpus, as the device run packs it, no spilling section has a
   let spilling = 0;
   for (const b of screens) {
     const cs = b.cases.map((id) => byId.get(id));
-    if (batchSections(cs) === null) continue;
-    const order = sectionOrder(cs);
+    if (batchSections(cs, b.onlyWidth) === null) continue;
+    const order = sectionOrder(cs, b.onlyWidth);
     spilling += order.filter((s) => spillsRight(byId.get(s.case), s.width)).length;
     assert.deepEqual(blocked(order, (id) => byId.get(id)).map((s) => `${b.id}: w${s.width}/${s.case}`), []);
   }
