@@ -476,24 +476,65 @@ class InkWeightTest {
         assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
     }
 
+    @Test fun aMissingHorizontalHairlineBetweenStemsStillFails() {
+        val plain = IntArray(1000) { i ->
+            if (i / 50 in 6..13 && (i % 50 == 4 || i % 50 == 14)) -1 else 0xff1c1c1c.toInt()
+        }
+        val marked = plain.clone().apply { fill(0xff828282.toInt(), 507, 512) }
+        val (full, missing) = stems(marked, plain)
+        assertEquals(5 * 102 / 227.0, full.mass - missing.mass, 1e-9)
+        assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
+        assertEquals(missing to full, stems(plain, marked))
+    }
+
+    @Test fun oppositeWeightChangesUseTheWebWeightInEachReading() {
+        val thin = stemCrop(36)
+        val web = stemCrop(42)
+        val marked = thin.clone().apply {
+            for (y in 2..17) for (x in 10..30 step 10) this[y * 50 + x] = 0xff5e5e5e.toInt()
+        }
+        fun change(a: IntArray, b: IntArray): Double {
+            val (left, right) = stems(a, b)
+            return right.weight / left.weight - 1
+        }
+        assertEquals(-0.058965, change(web, thin), 1e-6)
+        assertEquals(0.060169, change(web, marked), 1e-6)
+        assertEquals(change(thin, web), change(marked, web), 1e-9)
+    }
+
+    @Test fun threeHorizontalBarsBetweenFourStemsStillCount() {
+        val bars = stemCrop(45).apply {
+            for (x in 6..26 step 10) fill(0xff828282.toInt(), 500 + x, 507 + x)
+        }
+        val (plain, marked) = stems(stemCrop(45), bars)
+        assertEquals(21 * 102 / 227.0, marked.mass - plain.mass, 1e-9)
+        assertTrue(marked.weight / plain.weight - 1 > ParityGates.MAX_WEIGHT)
+        assertEquals(marked to plain, stems(bars, stemCrop(45)))
+    }
+
     @Test fun matchingHairlinesCanStraddleHalfContrast() {
-        for (count in 3..4) {
-            fun crop(shade: Int) = stemCrop(45).apply {
-                for (row in 0..19) {
-                    val start = row * 50
-                    fill(0xff1c1c1c.toInt(), start + count * 10, start + 50)
-                    if (row in 4..15) for (n in 1..count - 2) {
-                        this[start + n * 10] = 0xff000000.toInt() or (shade * 0x10101)
-                    }
+        fun crop(count: Int, shade: Int, bars: Int, dx: Int = 0, dy: Int = 0) = stemCrop(45).apply {
+            for (row in 0..19) {
+                val start = row * 50
+                fill(0xff1c1c1c.toInt(), start + count * 10, start + 50)
+                if (row - dy in 4..15) for (n in 1..bars) {
+                    this[start + n * 10 + dx] = 0xff000000.toInt() or (shade * 0x10101)
                 }
             }
-            val faint = crop(141)
-            val bright = crop(142)
-            val (a, b) = stems(faint, bright)
-            assertEquals(12 * (count - 2) / 227.0, b.mass - a.mass, 1e-9)
-            assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
-            assertEquals(b to a, stems(bright, faint))
         }
+        for (count in 2..4) {
+            val bars = if (count == 4) 2 else 1
+            val faint = crop(count, 141, bars)
+            for (dx in -1..1) for (dy in -1..1) {
+                val bright = crop(count, 142, bars, dx, dy)
+                val (a, b) = stems(faint, bright)
+                assertEquals(12 * bars / 227.0, b.mass - a.mass, 1e-9)
+                assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
+                assertEquals(b to a, stems(bright, faint))
+            }
+        }
+        val (light, heavy) = stems(crop(4, 130, 1), crop(4, 180, 1))
+        assertEquals(0.0208, heavy.weight / light.weight - 1, 0.0001)
     }
 
     @Test fun aStemHeightPanelCannotHideHeavierStems() {
@@ -517,6 +558,9 @@ class InkWeightTest {
 
     @Test fun aChipOnlyTwoRowsHighCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5))
     @Test fun aPanelBesideAnAntialiasedEdgeLeavesTheEdgeInPlace() {
+        // A one-column fill cannot borrow the stem's adjacent fringe as its counterpart.
+        checkPaper(patch(6..6, 4..15))
+        checkPaper(patch(12..12, 4..15))
         checkPaper(patch(6..7, 4..15))
         checkPaper(patch(6..7, 0..1))
         checkPaper(patch(11..12, 18..19))

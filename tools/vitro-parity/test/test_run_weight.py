@@ -124,7 +124,7 @@ class RunWeightTest(unittest.TestCase):
         ratio = self.ratio(plain, heavier)
         self.assertGreater(ratio, 1.06)
         for rect in [(10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2),
-                     (10, 4, 3, 2), (9, 4, 4, 2), (10, 10, 2, 1), (6, 2, 2, 16), (11, 2, 2, 16),
+                     (6, 4, 1), (12, 4, 1), (10, 4, 3, 2), (9, 4, 4, 2), (10, 10, 2, 1), (6, 2, 2, 16), (11, 2, 2, 16),
                      (10, 4, 2, 2), (6, 0, 2, 2), (11, 18, 2, 2), (0, 4, 1), (47, 4, 1), (48, 4, 1), (49, 4, 1)]:
             with self.subTest(rect=rect):
                 panel = field(45, *rect)
@@ -179,25 +179,69 @@ class RunWeightTest(unittest.TestCase):
 
         self.assertLess(self.ratio(letters(False), letters(True)), .94)
 
+    def test_a_missing_horizontal_hairline_between_stems(self):
+        def bars(marked):
+            def shade(x, y):
+                if marked and y == 10 and 7 <= x < 12:
+                    return 130
+                return 255 if 6 <= y <= 13 and x in (4, 14) else 28
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        self.assertLess(self.ratio(bars(True), bars(False)), .94)
+        self.assertGreater(self.ratio(bars(False), bars(True)), 1.06)
+
+    def test_opposite_weight_changes_use_the_web_weight_in_each_reading(self):
+        def field(edge, marked=False):
+            def shade(x, y):
+                if x >= 40 or not 2 <= y <= 17:
+                    return 28
+                if marked and x in (10, 20, 30):
+                    return 94
+                return {3: edge, 4: 255, 5: edge}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        web, thin, marked = field(123), field(110), field(110, True)
+        self.assertAlmostEqual(.941035, self.ratio(web, thin), places=6)
+        self.assertAlmostEqual(1.060169, self.ratio(web, marked), places=6)
+        self.assertAlmostEqual(self.ratio(thin, web), self.ratio(marked, web))
+
+    def test_three_horizontal_bars_between_four_stems_still_count(self):
+        def field(marked):
+            def shade(x, y):
+                if marked and y == 10 and any(i <= x < i + 7 for i in (6, 16, 26)):
+                    return 130
+                if x >= 40 or not 2 <= y <= 17:
+                    return 28
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        self.assertGreater(self.ratio(field(False), field(True)), 1.06)
+        self.assertLess(self.ratio(field(True), field(False)), .94)
+
     def test_matching_hairlines_can_straddle_half_contrast(self):
-        def field(stems, shade, edge=130, panel=False):
+        def field(stems, shade, edge=130, panel=False, dx=0, dy=0, bars=2):
             def pixel(x, y):
                 if not 2 <= y <= 17 or x >= stems * 10:
                     return 28
-                if 4 <= y <= 15 and x in range(10, (stems - 1) * 10, 10):
+                if 4 <= y - dy <= 15 and x - dx in range(10, (bars + 1) * 10, 10):
                     return shade
                 if panel and x == 30 and 4 <= y <= 15:
                     return 96
                 return {3: edge, 4: 255, 5: edge}.get(x % 10, 28)
             return self.crop([(pixel(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
 
-        for count in (3, 4):
-            for left, right in ((141, 142), (142, 141)):
-                with self.subTest(count=count, left=left):
-                    a, b = field(count, left), field(count, right)
-                    self.assertLess(abs(self.ratio(a, b) - 1), 0.001)
-                    x, y = reader["paired"](a, b, details=True)
-                    self.assertAlmostEqual((right - left) * 12 * (count - 2) / 227, y[0] - x[0])
+        for count in (2, 3, 4):
+            bars = 2 if count == 4 else 1
+            faint = field(count, 141, bars=bars)
+            for dx in range(-1, 2):
+                for dy in range(-1, 2):
+                    bright = field(count, 142, dx=dx, dy=dy, bars=bars)
+                    for a, b in ((faint, bright), (bright, faint)):
+                        with self.subTest(count=count, dx=dx, dy=dy, reversed=a is bright):
+                            x, y = reader["paired"](a, b, details=True)
+                            self.assertLess(abs(y[-1] / x[-1] - 1), 0.001)
+                            self.assertAlmostEqual(12 * bars / 227, abs(y[0] - x[0]))
+        self.assertAlmostEqual(1.0208, self.ratio(field(4, 130, bars=1), field(4, 180, bars=1)), delta=.0001)
 
         # Shared hairlines should not prevent removing an unrelated one-sided fill.
         heavier = field(4, 142, edge=146)

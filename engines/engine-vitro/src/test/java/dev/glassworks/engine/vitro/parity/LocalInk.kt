@@ -147,7 +147,7 @@ internal object LocalInk {
             followsStem = false
             if (!clearSide(first, end, -1) || !clearSide(first + width - 1, end + width - 1, 1)) continue
             // Only marks between strokes can change weight without moving the bounds.
-            val hairline = width == 1 && end - first > w
+            val hairline = if (width == 1) end - first > w else end - first == w
             if (hairline || followsStem) {
                 fun coreIn(columns: IntRange) = px.indices.any { on[it] && contrast[it] >= core && it % w in columns }
                 if (coreIn(0 until x) && coreIn(x + width until w) &&

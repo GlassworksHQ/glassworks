@@ -317,14 +317,26 @@ object ParityGates {
             stride = width
         }
 
+        private fun contains(x: Int, y: Int): Boolean {
+            val mask = ink ?: return false
+            return x in 0 until stride && y in 0 until mask.size / stride && mask[y * stride + x]
+        }
+
         fun keep(x: Int, y: Int, width: Int, height: Int): Boolean {
             ambiguous = true
             val other = peer ?: return true
-            val mask = other.ink ?: return false
-            if (x + width > other.stride || y + height > mask.size / other.stride) return false
-            return (y until y + height).all { row ->
-                (x until x + width).all { col -> mask[row * other.stride + col] }
+            // Shift the entire strip together by at most one pixel. A stem present on
+            // both sides cannot also stand in for a missing strip beside it.
+            fun counterpart(col: Int, row: Int): Boolean {
+                val inside = col in x until x + width && row in y until y + height
+                return other.contains(col, row) && (inside || !contains(col, row))
             }
+            for (dy in -1..1) for (dx in -1..1) {
+                if ((y until y + height).all { row ->
+                        (x until x + width).all { col -> counterpart(col + dx, row + dy) }
+                    }) return true
+            }
+            return false
         }
     }
 
@@ -478,14 +490,14 @@ object ParityGates {
             if (!webInk.ambiguous && !vitroInk.ambiguous) return original
             if (original.first?.local == true || original.second?.local == true) return original
             // An isolated hairline and a flat fill can have identical pixels. Test both
-            // interpretations symmetrically, keeping whichever exposes more disagreement.
+            // interpretations against the web weight, the denominator used by the gate.
             webCrossings.clear()
             vitroCrossings.clear()
             val clean = read(Strokes(vitroInk), Strokes(webInk))
             fun difference(pair: Pair<Profile?, Profile?>): Double {
                 val x = pair.first?.weight ?: return 0.0
                 val y = pair.second?.weight ?: return 0.0
-                return if (min(x, y) > 0) abs(x - y) / min(x, y) else 0.0
+                return if (x > 0) abs(y / x - 1) else 0.0
             }
             return if (difference(clean) > difference(original)) clean else original
         }

@@ -269,15 +269,24 @@ class Strokes:
         self.ink = None
         self.width = self.height = 0
 
+    def contains(self, x, y):
+        return (self.ink is not None and 0 <= x < self.width and 0 <= y < self.height
+                and self.ink(y * self.width + x))
+
     def keep(self, x, y, width, height):
         self.ambiguous = True
         other = self.peer
         if other is None:
             return True
-        if other.ink is None or x + width > other.width or y + height > other.height:
-            return False
-        return all(other.ink(row * other.width + col)
-                   for row in range(y, y + height) for col in range(x, x + width))
+
+        def counterpart(col, row):
+            # A shifted strip cannot borrow ink from a stem present in both crops.
+            inside = x <= col < x + width and y <= row < y + height
+            return other.contains(col, row) and (inside or not self.contains(col, row))
+
+        return any(all(counterpart(col + dx, row + dy)
+                       for row in range(y, y + height) for col in range(x, x + width))
+                   for dy in range(-1, 2) for dx in range(-1, 2))
 
 
 def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
@@ -353,7 +362,7 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
         follows_stem = False
         if not clear_side(first, end, -1) or not clear_side(first + width - 1, end + width - 1, 1):
             continue
-        hairline = width == 1 and end - first > w
+        hairline = end - first > w if width == 1 else end - first == w
         if hairline or follows_stem:
             def core_in(columns):
                 return any(ink(i) and con[i] >= core and i % w in columns for i in range(len(sub)))
@@ -415,7 +424,7 @@ def paired(a, b, details=False, excluded=(None, None)):
 
     def difference(pair):
         x, y = (item[-1] if details else item["weight"] for item in pair)
-        return abs(x - y) / min(x, y) if min(x, y) > 0 else 0
+        return abs(y / x - 1) if x > 0 else 0
 
     web_ink, vitro_ink = Strokes(), Strokes()
     original = read(web_ink, vitro_ink)
