@@ -11,6 +11,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.cards.ChartScene
@@ -83,6 +86,24 @@ class VitroDumpTest {
             listOf("Go to" to "#ffe1e1e1", "Open settings" to "#ff009ac7", "now" to "#ffe1e1e1"),
             markdownRuns("Go **to** [Open settings](/config) now"),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wrappedLinkIsOneRunAcrossLines() {
+        val label = "Open settings for the living room and select a different dashboard"
+        assertEquals(
+            listOf("Before" to "#ffe1e1e1", label to "#ff009ac7", "after" to "#ffe1e1e1"),
+            markdownRuns("Before [$label](/config) after"),
+        )
+    }
+
+    @Test
+    fun otherCompositeLabelsKeepTheirSingleRun() {
+        val label = SpannableString("One label")
+        label.setSpan(ForegroundColorSpan(Color.BLUE), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        assertEquals(listOf(RunColor(0, label.length, Color.WHITE)), RunColor.ranges(label, Color.WHITE))
     }
 
     @Test

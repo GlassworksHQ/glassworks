@@ -230,7 +230,7 @@ object VitroDump {
      * edge as the probe reads HA's (ShownChars, GeckoBareCut). Whitespace collapses as HTML's does, so both sides'
      * strings compare as they read.
      */
-    private fun run(d: Drawn, slot: View, slotIndex: Int, density: Float): JSONObject? {
+    private fun run(d: Drawn, part: RunColor, slot: View, slotIndex: Int, density: Float): JSONObject? {
         val layout = d.layout ?: return null
         val text = layout.text
         // Up to the card and no further, as the web probe reads it: the window's edge isn't a clip there (SlotClip).
@@ -258,14 +258,17 @@ object VitroDump {
             val shownTop = max(top, clip.top.toFloat())
             val shownBottom = min(bottom, clip.bottom.toFloat())
             if (shownBottom - shownTop < (bottom - top) / 2f) continue
-            val start = layout.getLineStart(line)
-            val end = layout.getLineEnd(line)
-            val es = layout.getEllipsisCount(line).takeIf { it > 0 }?.let { start + layout.getEllipsisStart(line) }
+            val lineStart = layout.getLineStart(line)
+            val start = max(lineStart, part.start)
+            val end = min(layout.getLineEnd(line), part.end)
+            if (start >= end) continue
             val ec = layout.getEllipsisCount(line)
+            val es = if (ec > 0) lineStart + layout.getEllipsisStart(line) else null
             val sb = StringBuilder()
             val sbIn = StringBuilder()
             val sbOut = StringBuilder()
-            var o = start
+            // Only the color range containing the ellipsis start owns the mark.
+            var o = if (es != null && start > es) max(start, es + ec) else start
             var lineLeft = Float.MAX_VALUE
             var lineRight = -Float.MAX_VALUE
             val bidi = ShownChars.bidi(layout, line)
@@ -323,9 +326,10 @@ object VitroDump {
         // CssBlockText's direction mark, #2679) is zero width too: neither is something anyone reads.
         val shown = readable(read.visible)
         if (shown.isEmpty()) return null
+        val full = if (part.start == 0 && part.end == text.length) text else text.subSequence(part.start, part.end)
         return JSONObject()
             .put("slot", slotIndex)
-            .put("text", readable(text))
+            .put("text", readable(full))
             .put("visible", shown)
             .put("lines", lines)
             .put("ellipsized", ellipsized)
@@ -334,7 +338,7 @@ object VitroDump {
             .apply { read.edgeChars(shown, ellipsized)?.let { (i, o) -> put("inner", i).put("outer", o) } }
             .put("size", (d.paint.textSize / density).toDouble())
             .put("weight", weightOf(d.paint))
-            .put("color", String.format("#%08x", d.paint.color))
+            .put("color", String.format("#%08x", part.color))
             .put("view", d.view.javaClass.simpleName)
     }
 
@@ -616,26 +620,11 @@ object VitroDump {
                         Rect(sa[0], sa[1], sa[0] + s.width, sa[1] + s.height)
                     } else null
                 }
-                val runs = drawnTexts(slotView).mapNotNull { d ->
-                    val r = run(d, slotView, 0, density) ?: return@mapNotNull null
-                    if (picker != null && pickerRect != null && !isDescendantOf(d.view, picker)) {
-                        val b = r.optJSONObject("box")
-                        if (b != null) {
-                            val cx = b.getInt("x") + b.getInt("w") / 2
-                            val cy = b.getInt("y") + b.getInt("h") / 2
-                            if (pickerRect.contains(cx, cy)) return@mapNotNull null
-                        }
-                    }
-                    d.view to r
-                }
-                val under = covered(runs)
-                runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+                appendTextsAndDescribed(slotView, 0, density, texts, described, picker, pickerRect)
                 all(slotView).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, slotView) }.forEach { c ->
                     val ca = screen(c)
                     charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
                 }
-                all(slotView).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, slotView) }
-                    .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
             }
         }
         if (chrome && vv != null) {
@@ -757,8 +746,10 @@ object VitroDump {
         overlayHost: View? = null,
         overlayRect: Rect? = null,
     ) {
-        val runs = drawnTexts(root).mapNotNull { d ->
-            val r = run(d, root, slotIndex, density) ?: return@mapNotNull null
+        val runs = drawnTexts(root).flatMap { d ->
+            RunColor.ranges(d.text, d.paint.color).map { d to it }
+        }.mapNotNull { (d, part) ->
+            val r = run(d, part, root, slotIndex, density) ?: return@mapNotNull null
             if (overlayHost != null && overlayRect != null && !isDescendantOf(d.view, overlayHost)) {
                 val b = r.optJSONObject("box")
                 if (b != null) {
