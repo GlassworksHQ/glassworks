@@ -303,14 +303,14 @@ class MediaControlCardTest {
     @Test
     @Config(qualifiers = "hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun artistCanOverhangTheFourthPlayersSnappedTitleBlock() {
+    fun artistIsClippedAtTheFourthPlayersSnappedTitleBlock() {
         checkTitleInk(0.3f, 69)
     }
 
     @Test
     @Config(qualifiers = "xxhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun artistCanOverhangTheSnappedTitleBlockAtTripleDensity() {
+    fun artistIsClippedAtTheSnappedTitleBlockAtTripleDensity() {
         checkTitleInk(0f, 139)
     }
 
@@ -367,15 +367,16 @@ class MediaControlCardTest {
         val actual = Bitmap.createBitmap(info.width, artist.bottom, Bitmap.Config.ARGB_8888)
         try {
             val ink = Canvas(expected)
+            ink.clipRect(0, 0, info.width, info.height)
             title.draw(ink)
             ink.translate(0f, artist.top.toFloat())
             artist.draw(ink)
             val canvas = Canvas(actual)
             canvas.translate(-info.left.toFloat(), -info.top.toFloat())
             column.draw(canvas)
-            assertEquals(Color.MAGENTA, actual.getPixel(0, artist.bottom - 1))
-            assertTrue("title and artist draw in full", expected.sameAs(actual))
-            assertFalse("the snapped block must allow the artist to overhang", info.clipChildren)
+            assertEquals(Color.TRANSPARENT, actual.getPixel(0, artist.bottom - 1))
+            assertTrue("only the snapped block is visible", expected.sameAs(actual))
+            assertTrue("HA clips .media-info", info.clipChildren)
         } finally {
             expected.recycle()
             actual.recycle()

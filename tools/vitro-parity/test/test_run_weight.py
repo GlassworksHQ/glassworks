@@ -10,9 +10,50 @@ reader = runpy.run_path(str(Path(__file__).resolve().parents[1] / "debug" / "run
 
 class RunWeightTest(unittest.TestCase):
     @staticmethod
-    def weight(pixels, ink):
+    def crop(pixels, ink):
         image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: pixels[xy[1] * 50 + xy[0]])
-        return reader["profile"](image, (0, 0, 50, 20), ink)["weight"]
+        return image, (0, 0, 50, 20), ink
+
+    @staticmethod
+    def ratio(a, b):
+        left, right = reader["paired"](a, b)
+        return right["weight"] / left["weight"]
+
+    def test_side_panels_and_adjacent_red_patch(self):
+        ink = (33,) * 3
+        for band in (10, 15, 20, 26, 30, 35):
+            for both in (False, True):
+                def field(swap, extra, red=False):
+                    def pixel(xy):
+                        x, y = xy
+                        paper = 210 if (x >= 50-band) != swap else 250
+                        if 2 <= y <= 17:
+                            if red and x in (7, 8):
+                                return 200, 30, 30
+                            if both or x < 10:
+                                if 4 <= x % 10 <= 4+extra:
+                                    return ink
+                                if x % 10 in (3, 5+extra):
+                                    return ((paper+33)//2,)*3
+                        return (paper,)*3
+                    return SimpleNamespace(width=50, height=20, getpixel=pixel), (0, 0, 50, 20), ink
+
+                def ratio(extra, red=False):
+                    a, b = reader["paired"](field(False, 0), field(True, extra, red))
+                    return b["weight"] / a["weight"]
+
+                self.assertAlmostEqual(ratio(0), 1, delta=.01, msg=band)
+                self.assertAlmostEqual(ratio(0, True), 1, delta=.01, msg=band)
+                if both:
+                    self.assertGreaterEqual(ratio(1), 1.06, band)
+
+    def test_empty_and_ink_dominated_crops(self):
+        gold = (246, 202, 117)
+        image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: gold if xy[0] < 38 else (58, 39, 102))
+        crop = image, (0, 0, 50, 20), gold
+        result = reader["paired"](crop, crop)
+        self.assertTrue(result is None or result[0]["weight"] > 0)
+        self.assertIsNone(reader["profile"](image, (50, 0, 1, 1), gold))
 
     def test_stems_over_random_artwork(self):
         # Same fields, including thin stems and separately blended edges, as InkWeightTest.
@@ -50,11 +91,11 @@ class RunWeightTest(unittest.TestCase):
                         for x in range(3, 40, 10):
                             row[x:x+len(stroke)] = stroke
                     pixels.extend(row)
-                return self.weight(pixels, ink)
+                return self.crop(pixels, ink)
 
             base = field(False, 0)
-            self.assertAlmostEqual(field(True, 0) / base, 1, delta=.03, msg=trial)
-            self.assertGreaterEqual(field(True, 1) / base, 1.06, trial)
+            self.assertAlmostEqual(self.ratio(base, field(True, 0)), 1, delta=.03, msg=trial)
+            self.assertGreaterEqual(self.ratio(base, field(True, 1)), 1.06, trial)
 
     def test_extra_shade_or_distinct_edges_do_not_hide_a_heavier_stroke(self):
         paper, ink = (250,) * 3, (33,) * 3
@@ -62,7 +103,7 @@ class RunWeightTest(unittest.TestCase):
         def weight(tints, edge, thicker):
             field = iter(tints + [paper] * (506 - len(tints)) + [(74, 144, 217)] * 302)
             stroke = (edge, ink, ink if thicker else edge)
-            return self.weight([stroke[x % 10 - 3] if 2 <= y <= 17 and x < 40 and 3 <= x % 10 <= 5
+            return self.crop([stroke[x % 10 - 3] if 2 <= y <= 17 and x < 40 and 3 <= x % 10 <= 5
                                 else next(field) for y in range(20) for x in range(50)], ink)
 
         for shade in (136, 238, 232, 224):
@@ -70,8 +111,8 @@ class RunWeightTest(unittest.TestCase):
             base = weight([], edge, False)
             for tints in ([(255, 217, 212)]*96 + [(232,)*3], [(232, 224, 224)]*80 + [(255, 217, 212)]*40,
                           [(208,)*3]*204, [(212, 232, 255)]*156):
-                self.assertAlmostEqual(weight(tints, edge, False) / base, 1, delta=.03)
-                self.assertGreaterEqual(weight(tints, edge, True) / base, 1.06)
+                self.assertAlmostEqual(self.ratio(base, weight(tints, edge, False)), 1, delta=.03)
+                self.assertGreaterEqual(self.ratio(base, weight(tints, edge, True)), 1.06)
 
 
     def test_plain_fallback_and_translucent_hairlines_are_symmetric(self):

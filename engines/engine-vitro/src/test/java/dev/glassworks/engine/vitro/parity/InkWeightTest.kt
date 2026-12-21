@@ -50,45 +50,50 @@ class InkWeightTest {
     }
 
     // Run 50760715270, b002, w150 paused media player. Both artist boxes start at (70, 6597).
-    private fun artwork(side: String, color: Int, thicken: Boolean = false): ParityGates.Profile {
-        val image = ImageIO.read(requireNotNull(javaClass.getResource("$side.png")))
-        val w = image.width
-        val h = image.height
-        val px = image.getRGB(0, 0, w, h, null, 0, w)
-        if (thicken) {
-            for (i in px.lastIndex downTo 1) if (i % w != 0 && px[i - 1] == color) px[i] = color
+    private fun artwork(name: String, color: Int, thicken: Boolean = false): Pair<ParityGates.Profile, ParityGates.Profile> {
+        fun crop(side: String): Pair<ParityGates.Run, IntArray> {
+            val image = ImageIO.read(requireNotNull(javaClass.getResource("$name-$side.png")))
+            val w = image.width
+            val h = image.height
+            val px = image.getRGB(0, 0, w, h, null, 0, w)
+            if (thicken && side == "vitro") {
+                for (i in px.lastIndex downTo 1) if (i % w != 0 && px[i - 1] == color) px[i] = color
+            }
+            return ParityGates.Run(name, name, 1, intArrayOf(0, 0, w, h), 16.0, 400, color) to px
         }
-        return requireNotNull(ParityGates.inkProfile(px, w, h, intArrayOf(0, 0, w, h), color))
+        val (a, left) = crop("web")
+        val (b, right) = crop("vitro")
+        val (w, v) = requireNotNull(ParityGates.pairedProfiles(
+            ParityGates.TextPair(a, b, emptyList()), left, requireNotNull(a.box)[2], requireNotNull(a.box)[3],
+            right, requireNotNull(b.box)[2], requireNotNull(b.box)[3], 1f, listOf(a), listOf(b),
+        ))
+        return requireNotNull(w) to requireNotNull(v)
     }
 
     @Test fun artistOverTwoBackgroundShadesHasTheSameWeight() {
-        val web = artwork("artist-web", gold)
-        val vitro = artwork("artist-vitro", gold)
+        val (web, vitro) = artwork("artist", gold)
         assertEquals(169, web.width)
         assertEquals(web.width, vitro.width)
         val tolerance = DeviceParityReportTest.weightTolerance("The Placeholder …")
-        assertTrue(artwork("artist-vitro", gold, thicken = true).weight / web.weight - 1 > tolerance)
+        assertTrue(artwork("artist", gold, thicken = true).second.weight / web.weight - 1 > tolerance)
         assertEquals(1.0, vitro.weight / web.weight, tolerance)
     }
 
     // Run 50674935886, b670, slot 42. The artist starts at y=6835 on web and y=6837 in Vitro.
     @Test fun aSmallVerticalShiftOverTheGradientDoesNotChangeTheArtistWeight() {
-        val web = artwork("artist-offset-web", gold)
-        val vitro = artwork("artist-offset-vitro", gold)
+        val (web, vitro) = artwork("artist-offset", gold)
         assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("The Placeholder …"))
     }
 
     // Run 50674935886, b595 at (937, 6876), 17 × 127. The b595-3 retry puts it at (937, 1139).
     @Test fun wrappedTitleOnTheSunAndSkyKeepsItsWeight() {
-        val web = artwork("title-web", 0xffffffff.toInt())
-        val vitro = artwork("title-vitro", 0xffffffff.toInt())
+        val (web, vitro) = artwork("title", 0xffffffff.toInt())
         assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("E v e ni"))
     }
 
     // Same title in b595-2, retry slot 3, with the sun ahead of the second sky shade.
     @Test fun theSecondRetryOfTheWrappedTitleKeepsItsWeight() {
-        val web = artwork("title-sun-web", 0xffffffff.toInt())
-        val vitro = artwork("title-sun-vitro", 0xffffffff.toInt())
+        val (web, vitro) = artwork("title-sun", 0xffffffff.toInt())
         assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("E v e ni"))
     }
 
@@ -240,6 +245,44 @@ class InkWeightTest {
         }
     }
 
+    @Test fun sidePanelsDoNotTurnHairlinesBoldOrHideAnExtraColumn() {
+        val ink = 0xff212121.toInt()
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, ink)
+        for (band in listOf(10, 15, 20, 26, 30, 35)) for (both in listOf(false, true)) {
+            fun field(swap: Boolean, extra: Int, red: Boolean = false) = IntArray(1000) { i ->
+                val x = i % 50
+                val bg = if ((x >= 50 - band) xor swap) 210 else 250
+                val n = if (i / 50 !in 2..17) bg else when {
+                    red && x in 7..8 -> return@IntArray 0xffc81e1e.toInt()
+                    !both && x >= 10 -> bg
+                    x % 10 in 4..4 + extra -> 33
+                    x % 10 == 3 || x % 10 == 5 + extra -> (bg + 33) / 2
+                    else -> bg
+                }
+                0xff000000.toInt() or (n * 0x10101)
+            }
+            fun ratio(extra: Int, red: Boolean = false): Double {
+                val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+                    ParityGates.TextPair(run, run, emptyList()), field(false, 0), 50, 20, field(true, extra, red), 50, 20,
+                    1f, listOf(run), listOf(run),
+                ))
+                return requireNotNull(b).weight / requireNotNull(a).weight
+            }
+            assertEquals("band $band across $both", 1.0, ratio(0), 0.01)
+            assertEquals("red neighbour, band $band", 1.0, ratio(0, true), 0.01)
+            if (both) assertTrue("thicker, band $band", ratio(1) - 1 >= ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    @Test fun tightGoldCropCannotSilentlyDisappear() {
+        val pixels = IntArray(1000) { if (it % 50 < 38) gold else purple }
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, gold)
+        val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+            ParityGates.TextPair(run, run, emptyList()), pixels, 50, 20, pixels, 50, 20, 1f, listOf(run), listOf(run),
+        ))
+        assertEquals(a, b)
+        assertTrue(requireNotNull(a).unjudged != null || a.weight > 0)
+    }
 
     @Test fun skyShadesCanTradePlacesAroundASecondRankedSun() =
         checkShadeSwap(0xff563446.toInt(), 0xff624056.toInt(), 0xffae9152.toInt(), 0xffffffff.toInt(), 0xffb0a0a8.toInt())
