@@ -283,7 +283,7 @@ export async function restoreRadioOff(
         fwRestored = true;
         break;
       }
-      if (lastFw.startsWith('error ') && (sawFwChange || lastFw !== fw)) {
+      if (lastFw.startsWith('error ') && sawFwChange) {
         throw new Error(`Radio firmware did not return to stock (${lastFw}). Keep power connected and retry Undo.`);
       }
       await sleep(pollMs);
@@ -294,37 +294,35 @@ export async function restoreRadioOff(
   }
 
   // Confirm `ok off` both when switching mode to off and after a stock-firmware flash restarts the agent.
-  if (needsModeOff || needsStockFw) {
-    if (opts.restartAgent && !needsStockFw) {
-      const restart = await runCmd('setprop ctl.restart glassworks_agent');
-      if (restart.code !== 0) {
-        throw new Error('Could not restart the frame agent to turn the radio off before Undo. Reconnect and try again.');
-      }
+  if (opts.restartAgent && !needsStockFw) {
+    const restart = await runCmd('setprop ctl.restart glassworks_agent');
+    if (restart.code !== 0) {
+      throw new Error('Could not restart the frame agent to turn the radio off before Undo. Reconnect and try again.');
     }
-    r.detail(`restoring stock radio state (was ${mode || status})`);
-    // If status was already `ok off` before this step (in-flight mode switch or post-flash agent restart), give the
-    // agent one poll interval to react before accepting `ok off`.
-    if (isRadioStatusOff(status)) await sleep(pollMs);
-    let last = status;
-    let sawStatusChange = false;
-    let restored = false;
-    for (let waited = 0; waited < timeoutMs; waited += pollMs) {
-      last = (await runCmd('getprop sys.glassworks.radio.status')).out.trim();
-      if (last !== status) sawStatusChange = true;
-      if (isRadioStatusOff(last)) {
-        r.detail(`stock radio restored (${last})`);
-        restored = true;
-        break;
-      }
-      // Ignore a stale error from before this Undo attempt until the agent publishes a new status.
-      if (last.startsWith('error ') && (sawStatusChange || last !== status)) {
-        throw new Error(`Radio firmware did not return to stock (${last}). Keep power connected and retry Undo.`);
-      }
-      await sleep(pollMs);
+  }
+  r.detail(`restoring stock radio state (was ${mode || status})`);
+  // If status was already `ok off` before this step (in-flight mode switch or post-flash agent restart), give the
+  // agent one poll interval to react before accepting `ok off`.
+  if (isRadioStatusOff(status)) await sleep(pollMs);
+  let last = status;
+  let sawStatusChange = false;
+  let restored = false;
+  for (let waited = 0; waited < timeoutMs; waited += pollMs) {
+    last = (await runCmd('getprop sys.glassworks.radio.status')).out.trim();
+    if (last !== status) sawStatusChange = true;
+    if (isRadioStatusOff(last)) {
+      r.detail(`stock radio restored (${last})`);
+      restored = true;
+      break;
     }
-    if (!restored) {
-      throw new Error(`Timed out waiting for stock radio firmware to restore (last status: ${last || 'none'}). Keep power connected and retry Undo.`);
+    // Ignore a stale error from before this Undo attempt until the agent publishes a new status.
+    if (last.startsWith('error ') && sawStatusChange) {
+      throw new Error(`Radio firmware did not return to stock (${last}). Keep power connected and retry Undo.`);
     }
+    await sleep(pollMs);
+  }
+  if (!restored) {
+    throw new Error(`Timed out waiting for stock radio firmware to restore (last status: ${last || 'none'}). Keep power connected and retry Undo.`);
   }
 }
 
