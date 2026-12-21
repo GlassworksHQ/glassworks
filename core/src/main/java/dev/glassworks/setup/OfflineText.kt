@@ -11,9 +11,9 @@ private val T = Catalog("onboarding")
  *
  * After a reboot the panel joins its saved Wi-Fi a few seconds after the app starts. Saying "No network
  * yet" plus how to set up Wi-Fi in that window is wrong and alarming, so while Wi-Fi is on and a join is
- * underway or expected, it says "Connecting to Wi-Fi…" instead. The setup hint (setup screen, Improv)
+ * underway or expected, it says "Connecting to Wi-Fi…" instead. The setup hint (the setup screen)
  * comes only when there is nothing to wait for: Wi-Fi off, no saved network, or no connection within
- * [graceMs] (the same 30 s after which Improv starts by itself, ImprovController.BOOT_GRACE_MS).
+ * [graceMs].
  * "Wi-Fi is off" only when Android said so: a read that failed says "No network yet" (#448).
  * Never shows an SSID. Pure, for tests; MainActivity gathers the [Facts].
  */

@@ -970,8 +970,6 @@ open class MainActivity : Activity() {
     //   --ez restart true       restart the app process
     //   --es api_key <base64>   ESPHome API encryption key (32 bytes); --ez api_encryption true|false
     //   --ez show_setup true    preview the setup screen (--es setup_step wifi|ha|radio|signin|done); false closes it
-    // (Wi-Fi, Home Assistant and radio from the web installer go over adb sockets instead:
-    //  improv/ImprovSerialServer, setup/SetupChannelServer.)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

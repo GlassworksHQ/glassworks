@@ -11,9 +11,7 @@ import dev.glassworks.platform.Platform
 
 /**
  * What the setup screen's Wi-Fi step shows. The default ([ConnectivityWifiStatus]) only looks at
- * Android connectivity. Improv (Wi-Fi over Bluetooth) feeds its own state instead
- * ([dev.glassworks.provisioning.ImprovWifiStatus]), e.g. "Waiting for Home Assistant over Bluetooth…" while advertising,
- * or "Joining <ssid>…" while connecting.
+ * Android connectivity.
  */
 interface WifiSetupStatus {
 
@@ -23,7 +21,7 @@ interface WifiSetupStatus {
         val state: State,
         /** Network name when known (Android 10 hides it without location permission). */
         val ssid: String? = null,
-        /** Extra line for the Wi-Fi step (Improv progress / errors); null = the default text. */
+        /** Extra line for the Wi-Fi step; null = the default text. */
         val message: String? = null,
         /** Connected over Ethernet (wall base) rather than Wi-Fi. */
         val ethernet: Boolean = false,

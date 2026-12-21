@@ -63,7 +63,7 @@ class LanSetup(
     private val unpairedIdleMs: Int = 60_000,
     /** The page's files by name (`index.html`, `setup.js`, `setup.css`, `inter.ttf`), or null when this build has none. */
     private val files: (String) -> ByteArray? = { null },
-    /** A browser ended its setup ([DONE]): setup over the network is finished, and the setup hotspot can close (#197). */
+    /** A browser ended its setup ([DONE]): setup over the network is finished. */
     private val onDone: () -> Unit = {},
 ) {
     private val random = SecureRandom()

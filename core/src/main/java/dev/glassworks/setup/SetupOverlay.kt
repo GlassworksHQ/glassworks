@@ -65,8 +65,7 @@ private val T = Catalog("onboarding")
  * The rail groups the steps (#63 round 2): Wi-Fi, Home Assistant (sign in, add it), Panes (choose which,
  * then each step of a pane that is on, drawn by the pane through [SetupCard]), Done. A step that is done
  * shows so, with Continue; the rail and Continue move between steps, also in a preview. Panes only asks
- * which panes are on: one card per pane that offers one ([PaneChoice]). The Wi-Fi step shows Improv (Wi-Fi over Bluetooth) inline, Allow included, so
- * no separate ImprovOverlay window covers this screen. Laid out for 960×480 dp (1440×720 px at density
+ * which panes are on: one card per pane that offers one ([PaneChoice]). Laid out for 960×480 dp (1440×720 px at density
  * 1.5); on a screen taller than wide (the Mirror's 1080×1920) the same card stacks into one column. Main thread only.
  */
 class SetupOverlay(

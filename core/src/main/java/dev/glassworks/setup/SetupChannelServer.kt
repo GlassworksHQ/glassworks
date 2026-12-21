@@ -40,7 +40,6 @@ object SetupChannelServer {
      * The setup channel's loop for the LAN's WebSocket (dev.glassworks.setup.LanSetup), gated by the browser's pairing.
      */
     fun lan(context: Context, runtime: Glassworks): (InputStream, OutputStream, () -> Boolean) -> Unit {
-        // Wi-Fi on this page is the hotspot's case: a panel on a network skips the step.
         val app = context.applicationContext
         return { input, output, mayChange ->
             val backend = AndroidBackend(app, runtime, SetupVia.SETUP_PAGE, mayChange)

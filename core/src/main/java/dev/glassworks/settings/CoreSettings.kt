@@ -81,7 +81,7 @@ class CoreSettings(
         val rotation: () -> Unit = {},
         /** Wakes a sleeping screen when a setting asks for it to stay on ("always" / Never). */
         val screenAwake: () -> Unit = {},
-        /** Ends the paired browsers of setup over the network and the setup hotspot (dev.glassworks.setup.LanSetup.close). */
+        /** Ends the paired browsers of setup over the network (dev.glassworks.setup.LanSetup.close). */
         val closeSetup: () -> Unit = {},
         /** The overlays' theme changed ([KioskPrefs.overlayTheme]): they draw with it from now on. */
         val theme: () -> Unit = {},

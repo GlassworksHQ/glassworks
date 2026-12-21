@@ -15,7 +15,7 @@ class OfflineTextTest {
     private fun text(f: OfflineText.Facts, input: Input = Input.TOUCH) = OfflineText.decide(f, grace, input)
 
     @Test
-    fun graceIsImprovsBootGrace() = assertEquals(30_000L, grace)
+    fun graceIsThirtySeconds() = assertEquals(30_000L, grace)
 
     @Test
     fun rebootWithASavedNetworkSaysConnecting() {
