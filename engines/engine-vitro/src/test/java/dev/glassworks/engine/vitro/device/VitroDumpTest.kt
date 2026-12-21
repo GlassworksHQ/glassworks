@@ -40,7 +40,9 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroDumpTest {
-    private fun markdownRuns(content: String): List<Pair<String, String>> =
+    private fun markdownRuns(content: String) = markdownDump(content).map { it.getString("visible") to it.getString("color") }
+
+    private fun markdownDump(content: String, css: String? = null): List<JSONObject> =
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val view = VitroView(activity.get(), EntityStore(), Color.BLACK)
             view.useTestSession(accessToken = { FakeHaServer.TOKEN })
@@ -48,7 +50,12 @@ class VitroDumpTest {
             activity.get().setContentView(view)
             view.holdFirstBuildForStatesMs = 0
             val dashboard = """{"views":[{"type":"panel","cards":[{"type":"markdown","content":${JSONObject.quote(content)}}]}]}"""
-            view.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+            val config = JSONObject(dashboard)
+            if (css != null) {
+                val card = config.getJSONArray("views").getJSONObject(0).getJSONArray("cards").getJSONObject(0)
+                card.put("text_only", true).put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", css)))
+            }
+            view.setDashboard(LovelaceParser.parseDashboard(config), null)
             ShadowLooper.idleMainLooper()
             view.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
             view.layout(0, 0, 600, 480)
@@ -67,7 +74,7 @@ class VitroDumpTest {
                 assertTrue("No $color ink for $text", (y until y + box.getInt("h")).any { row ->
                     (x until x + box.getInt("w")).any { bitmap.getPixel(it, row) == ink }
                 })
-                text to color
+                run
             }
         }
 
@@ -89,7 +96,61 @@ class VitroDumpTest {
     }
 
     @Test
-    @Config(qualifiers = "hdpi")
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun styledClockUsesTheStrongRunsMetrics() {
+        // mod-card-panel-shape has a 28 px clock inside an 18 px paragraph.
+        val runs = markdownDump(
+            "**10:08** · Thursday 12 November · 21°",
+            "ha-markdown-element p{margin:0;font-size:18px;font-weight:500;color:#8a95a8;}" +
+                " ha-markdown-element strong{font-size:28px;font-weight:700;color:#ffffff;}",
+        )
+        val clock = runs.first()
+        assertEquals("10:08", clock.getString("visible"))
+        assertEquals("#ffffffff", clock.getString("color"))
+        assertEquals(28.0, clock.getDouble("size"), 0.01)
+        assertEquals(700, clock.getInt("weight"))
+        assertEquals(50, clock.getJSONObject("box").getInt("h"))
+        assertEquals(18.0, runs.last().getDouble("size"), 0.01)
+        assertEquals(500, runs.last().getInt("weight"))
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun ellipsisInsideALinkStaysWithTheLink() {
+        val runs = markdownDump(
+            "[Open settings for the living room and select a different dashboard on this device](/config)",
+            "ha-markdown-element p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 }",
+        )
+        val link = runs.single()
+        assertTrue(link.getString("visible").endsWith("…"))
+        assertEquals("#ff009ac7", link.getString("color"))
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun clampedLinkKeepsItsMarker() {
+        val runs = markdownDump(
+            "[Open settings for the living room and select a different dashboard on this device](/config)",
+            "ha-markdown-element p { display: -webkit-box; -webkit-box-orient: vertical; " +
+                "-webkit-line-clamp: 1; overflow: hidden; margin: 0 }",
+        )
+        val link = runs.single()
+        assertTrue(link.getString("visible").endsWith("…"))
+        assertEquals("#ff009ac7", link.getString("color"))
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun rtlLinkUsesItsOwnInk() {
+        assertEquals(listOf("בית" to "#ffe1e1e1", "הגדרות" to "#ff009ac7"), markdownRuns("בית [הגדרות](/config)"))
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wrappedLinkIsOneRunAcrossLines() {
         val label = "Open settings for the living room and select a different dashboard"
