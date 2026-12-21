@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.device
 
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+
 /**
  * A device screen's strings (#2882): Vitro's start installs HA's strings from the cache of the frontend build this
  * origin served last, and after the run's fake switched HA releases (tools/vitro-parity/lib/fakerelease.mjs) that is
@@ -11,6 +14,15 @@ package dev.glassworks.engine.vitro.device
  * serves now (the batch's `frontendApp`, HaFrontend.appliedApp).
  */
 object FrontendStringsGate {
+    /** A recorder panel keeps the labels it reads on mount. The cached device language can arrive
+     * before the profile, and the profile before its translated strings. Wait for all three to agree. */
+    fun panelReady(profile: String?): Boolean {
+        val language = HaLocale.current.language
+        val expected = profile?.let { HaLocale.findAvailableLanguage(it) } ?: language
+        return language == expected && HaText.language == expected &&
+            !HaText.installed()["ui.panel.history.sources"].isNullOrEmpty()
+    }
+
     /**
      * Null once [applied] names [want] (at once without one), polling every [stepMs]; else, after [timeoutMs], why not.
      */

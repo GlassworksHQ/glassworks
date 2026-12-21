@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "4c35c3d732282607791b6f48094b2681eaf88003c900d1e984ae7b6e75a14a71",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.11.3",
  "now": 1794499680000,
  "stable": true,
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Firmware",
    "x": 72,
    "y": 92.41,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "2 hours ago",
    "x": 72,
    "y": 112.2,
@@ -90,6 +103,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Update available",
    "x": 833.2,
    "y": 103.8,
@@ -103,6 +122,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Hallway Display",
    "x": 24,
    "y": 165.38,
@@ -116,6 +141,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Installed version",
    "x": 24,
    "y": 202.75,
@@ -129,6 +160,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "2026.10.1",
    "x": 873.59,
    "y": 202.75,
@@ -142,6 +179,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Latest version",
    "x": 24,
    "y": 220.75,
@@ -155,6 +198,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "2026.11.0",
    "x": 873.59,
    "y": 220.75,
@@ -168,6 +217,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Read release announcement",
    "x": 24,
    "y": 238.75,
@@ -181,6 +236,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "What's new",
    "x": 24,
    "y": 289.75,
@@ -194,6 +255,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "The display now wakes faster and dims at night.",
    "x": 24,
    "y": 333.34,
@@ -207,6 +274,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Faster",
    "x": 64,
    "y": 365.34,
@@ -220,6 +293,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "start",
    "x": 107,
    "y": 365.34,
@@ -233,6 +312,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Fixed the",
    "x": 64,
    "y": 383.34,
@@ -246,6 +331,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "backlight",
    "x": 123.89,
    "y": 383.34,
@@ -259,6 +350,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "flicker",
    "x": 184.17,
    "y": 383.34,
@@ -272,6 +369,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Thanks",
    "x": 24,
    "y": 417.72,
