@@ -66,7 +66,6 @@ interface PanelActions {
     /** Null when the frame can't reboot from the app; the button is left out then. */
     val canReboot: Boolean
     fun reboot(): String?
-    fun checkForUpdates(): String?
 }
 
 /** What the Manage server asks the app. */

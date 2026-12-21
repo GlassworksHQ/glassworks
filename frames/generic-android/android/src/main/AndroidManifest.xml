@@ -25,15 +25,6 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Updates through PackageInstaller (#277): silent on Android 12+ once "Install unknown apps" is allowed. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-    <!-- A privileged system app's (#198). Android grants these only to an app in /system/priv-app, as Kiln
-         flashes the legacy build onto the lululemon Mirror: updates without a tap (INSTALL_PACKAGES, used now),
-         a restart and secure settings (REBOOT, WRITE_SECURE_SETTINGS: for the Mirror's frame, not used yet).
-         An update gets only the ones its /system copy asked for, so they are here from the first build on
-         (frames/lululemon-mirror/research/privileged-app.md). Elsewhere Android doesn't grant them, and the
-         app does without. -->
-    <uses-permission android:name="android.permission.INSTALL_PACKAGES" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REBOOT" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Also a privileged app's: "Allow a new computer" on the Manage page (#435). READ_LOGS shows the app which

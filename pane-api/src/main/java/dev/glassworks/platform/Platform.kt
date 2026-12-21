@@ -100,12 +100,6 @@ open class PlatformApi(
      */
     val hasForegroundServiceStart: Boolean get() = apiLevel >= 26
 
-    /**
-     * Android enforces per-app "Install unknown apps" (`PackageManager.canRequestPackageInstalls`,
-     * Android 8). Below it there is no per-app check, only the device-wide unknown-sources setting.
-     */
-    val hasPerAppUnknownSources: Boolean get() = apiLevel >= 26
-
     /** `layoutInDisplayCutoutMode` exists (Android 9). */
     val hasDisplayCutoutMode: Boolean get() = apiLevel >= 28
 
@@ -290,29 +284,6 @@ open class PlatformApi(
      * `homeassistant.local` fails in every app and in GeckoView, though the name answers on the network (#449).
      */
     val resolvesLocalNames: Boolean get() = apiLevel >= 31
-
-    /**
-     * An app may update itself without a tap (Android 12): a PackageInstaller session can ask for
-     * `USER_ACTION_NOT_REQUIRED`. Android still asks when the app lacks
-     * `UPDATE_PACKAGES_WITHOUT_USER_ACTION` or "Install unknown apps", or when the new APK targets
-     * too old an API for the device. Below it the session cannot ask, and Android always asks.
-     */
-    val canInstallWithoutUserAction: Boolean get() = apiLevel >= 31
-
-    /**
-     * The lowest targetSdk the new APK needs for [canInstallWithoutUserAction] to install it with no tap, or null
-     * below Android 12. From `SessionParams.setRequireUserAction`'s docs (read 2026-11-16): 29 on Android 12, 30 on
-     * 13, 31 on 14, 33 on 15, 34 on 16, 35 on 17. AOSP's code agrees up to 15 (`SILENT_INSTALL_ALLOWED`); its public
-     * main branch still says 33 after that, so this follows the stricter docs. Past 17 the docs say only that it goes
-     * up: one level a year, as from 15 to 17, is a guess.
-     */
-    val silentInstallMinTarget: Int? get() = when {
-        apiLevel < 31 -> null
-        apiLevel < 33 -> 29
-        apiLevel == 33 -> 30
-        apiLevel == 34 -> 31
-        else -> apiLevel - 2
-    }
 
     /**
      * The battery broadcast's `EXTRA_PLUGGED` can say `BatteryManager.BATTERY_PLUGGED_DOCK` (Android 13): the device

@@ -52,8 +52,7 @@ fun panesSummary(panes: List<PaneRow>): String {
 /** The Overview's buttons, in their order, with what each says once started. Both surfaces offer these; Reboot is the Manage page's, behind the panel's code. */
 enum class OverviewAction(val key: String, private val button: () -> String, private val notice: () -> String, val run: (PanelActions) -> String?) {
     RELOAD("reload", { manageText("manage.overview.reload") }, { manageText("manage.overview.reloadStarted") }, PanelActions::reloadDashboard),
-    RESTART("restart", { manageText("manage.overview.restart") }, { manageText("manage.overview.restartStarted") }, PanelActions::restartApp),
-    UPDATE("update", { manageText("manage.overview.update") }, { manageText("manage.overview.updateStarted") }, PanelActions::checkForUpdates);
+    RESTART("restart", { manageText("manage.overview.restart") }, { manageText("manage.overview.restartStarted") }, PanelActions::restartApp);
 
     val label: String get() = button()
     val started: String get() = notice()

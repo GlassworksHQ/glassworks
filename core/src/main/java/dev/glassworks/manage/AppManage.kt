@@ -376,9 +376,6 @@ open class AppManage(
             return null
         }
 
-        override fun checkForUpdates(): String? {
-            return manageText("manage.overview.noUpdates")
-        }
     }
 
     /**

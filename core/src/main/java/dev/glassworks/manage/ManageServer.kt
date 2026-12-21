@@ -423,7 +423,6 @@ class ManageServer(
         return when (req.path) {
             "/action/reload" -> run("reload", "reload the dashboard", a::reloadDashboard)
             "/action/restart" -> run("restart", "restart the app", a::restartApp)
-            "/action/update" -> run("update", "check for updates", a::checkForUpdates)
             "/action/reboot" -> {
                 if (!a.canReboot) return HttpResponse.seeOther("/")
                 // Rebooting takes the radio's network down for everyone: someone must be at the panel.
