@@ -4799,29 +4799,6 @@
         "pattern": "^(?!(divider|custom:swipe-card)$)",
         "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
       },
-      "vsicOwnGrid": {
-        "note": "vertical-stack-in-card 1.1.4's getGridOptions is `rows: 'auto'`; a fixed height makes its ha-card's `height: 100%` and the cards' flex weights fill a box Vitro sizes differently",
-        "keys": {
-          "rows": {
-            "values": [
-              "auto"
-            ],
-            "why": "vertical-stack-in-card is drawn at its own height"
-          }
-        },
-        "others": "any"
-      },
-      "vsicOwnLayout": {
-        "keys": {
-          "grid_rows": {
-            "values": [
-              "auto"
-            ],
-            "why": "vertical-stack-in-card is drawn at its own height"
-          }
-        },
-        "others": "any"
-      },
       "stackInCardKeep": {
         "why": "Vitro draws only these combinations of stack-in-card's keep options as it does",
         "anyOf": [
@@ -8235,9 +8212,7 @@
                 "list": "@vsicCard"
               },
               "title": "text",
-              "horizontal": "any",
-              "grid_options": "@vsicOwnGrid",
-              "layout_options": "@vsicOwnLayout"
+              "horizontal": "any"
             }
           },
           "true": {
@@ -8248,9 +8223,7 @@
               "title": {
                 "gap": "a title over a horizontal vertical-stack-in-card spills its row past the card in HA"
               },
-              "horizontal": "any",
-              "grid_options": "@vsicOwnGrid",
-              "layout_options": "@vsicOwnLayout"
+              "horizontal": "any"
             }
           }
         }
