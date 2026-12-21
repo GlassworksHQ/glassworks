@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import android.text.Layout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.parity.ParityCompare.haCuts
@@ -32,6 +33,85 @@ internal fun VitroRender.horizontalBounds(vt: VitroText, start: Int, end: Int): 
 }
 
 internal data class TextMatch(val run: VitroText, val start: Int, val elided: Boolean)
+
+/** Compare the aligned edge of a whole label, or remove just the advance difference of an inline
+ * prefix. Its translation still counts against the suffix. A clipped or wrapped range has no such anchor. */
+internal fun VitroRender.anchorOffset(
+    i: Int, refs: List<RefText>, matches: Map<Int, TextMatch>, needles: List<String>, dx: Double,
+): Double? {
+    val (vt, index) = matches.getValue(i)
+    val layout = vt.layout ?: return null
+    val ref = refs[i]
+    val length = needles[i].length
+    val start = vt.offsets[index]
+    val line = layout.getLineForOffset(start)
+    if (ref.breaks != null || layout.getLineForOffset(vt.offsets[index + length - 1]) != line) return null
+    val rtl = layout.getParagraphDirection(line) < 0
+    val slot = slots[ref.slot]
+    if (index == 0) {
+        // Some labels (calendar weekdays) are centered by translating a start-aligned line inside
+        // its cell. Its center then coincides with the unrounded cell center to within a device px.
+        val center = vt.view.translationX + vt.originX + (layout.getLineLeft(line) + layout.getLineRight(line)) / 2
+        val whole = length == vt.normalized.length
+        val centered = whole && (layout.alignment == Layout.Alignment.ALIGN_CENTER ||
+            (vt.view.translationX != 0f && abs(center - vt.view.width / 2f) <= 1f))
+        // In an RTL paragraph the first word also has a fixed right edge when a unit follows.
+        val rightAligned = if (rtl) layout.alignment == Layout.Alignment.ALIGN_NORMAL
+            else whole && layout.alignment == Layout.Alignment.ALIGN_OPPOSITE
+        if (!centered && !rightAligned) return null
+        val edge = horizontalBounds(vt, start, vt.offsets[length - 1] + 1)?.second ?: return null
+        val endDx = edge - slot.x - ref.box.right
+        return if (centered) (dx + endDx) / 2 else endDx
+    }
+    // Each earlier word's advance affects every following range, but only inside one
+    // contiguous line. Subtract width differences, leaving translation and extra gaps intact.
+    var adjusted = dx
+    var cursor = i
+    while (cursor > 0) {
+        val previous = matches[cursor - 1] ?: break
+        val before = refs[cursor - 1]
+        val current = refs[cursor]
+        if (previous.run !== vt || previous.elided || before.slot != ref.slot || before.breaks != null ||
+            haCuts(before, slot) || before.box.y >= current.box.bottom || current.box.y >= before.box.bottom) break
+        val from = vt.offsets[previous.start]
+        if (layout.getLineForOffset(from) != line) break
+        val after = previous.start + needles[cursor - 1].length
+        val next = matches.getValue(cursor).start
+        if (after > next || vt.normalized.substring(after, next).isNotBlank()) break
+        val (left, right) = horizontalBounds(vt, from, vt.offsets[after - 1] + 1) ?: break
+        val advance = (right - left) - before.box.w
+        adjusted += when {
+            before.box.right <= current.box.x -> -advance
+            rtl && current.box.right <= before.box.x -> advance
+            else -> break
+        }
+        cursor--
+    }
+    return adjusted.takeIf { cursor < i }
+}
+
+/** A pair shares a row on only one side and its change of separation accounts for the slot resize.
+ * A taller slot alone says nothing about whether an individual text moved. */
+private fun TextCheck.changedRow(runs: List<TextCheck>, resize: Double): Boolean {
+    val y = haMid ?: return false
+    val offset = dy ?: return false
+    return runs.any { other ->
+        if (other.slot != slot || other.haMid == null || other.dy == null) return@any false
+        val before = abs(y - other.haMid)
+        val after = abs(y + offset - (other.haMid + other.dy))
+        (before <= POSITION_LIMIT) != (after <= POSITION_LIMIT) && abs(after - before - resize) <= POSITION_LIMIT
+    }
+}
+
+/** There is no reference for the new neighbours' spacing after a split or join (#3399). */
+internal fun ParityMeasure.reflowedRows(): Set<TextCheck> = buildSet {
+    for (slot in 0 until minOf(slotsHa, slotsVitro)) {
+        val resize = vitroSlots[slot].h - haSlots[slot].h
+        if (abs(resize) <= POSITION_LIMIT) continue
+        val runs = texts.filter { it.slot == slot }
+        runs.filterTo(this) { it.changedRow(runs, resize) }
+    }
+}
 
 /** Pair runs before judging their metrics. Each slot has its own search cursors. */
 internal fun matchTexts(

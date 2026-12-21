@@ -9,6 +9,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -206,6 +207,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
     private fun cullable(c: View): Boolean = !(keep.getOrPut(c) { mustDraw(c) })
 
     private fun mustDraw(v: View): Boolean {
+        if (v is AreaCamera && v.hasLiveCamera) return true // The player surface can arrive after this decision is cached.
         if (v is SurfaceView || v is TextureView || v is PictureCardView || v is WebIslandCardView || v is IframeCardView) return true
         if (v is ViewGroup) for (i in 0 until v.childCount) if (mustDraw(v.getChildAt(i))) return true
         return false
