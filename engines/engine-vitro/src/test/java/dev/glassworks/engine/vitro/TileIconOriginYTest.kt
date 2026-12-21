@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -16,6 +17,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.floor
@@ -33,13 +36,14 @@ import org.robolectric.shadows.ShadowLooper
  * A tile's icon glyph under a fractional card top, as GeckoView draws it (#3277). #3285's device run (50690721422) read
  * the svg 24.125 device px under the tile's top at 1.5x on nine screens; `sections-sidebar-tabs`' Back door tile sits
  * at 86.4, so GeckoView draws its glyph at round_half_up(110.525) = 111 and Vitro's whole-px card drew it at 110. The
- * shape, the border and the text stay where they were.
+ * shape, the border and the text stay where they were. Tiles in sections rows take a fixed number of rows (`.fit-rows`).
  */
 @RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE) // the font's real metrics: the svg's offset comes from them
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // the font's real metrics: the svg's inset comes from them
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class TileIconOriginYTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val dp get() = activity.resources.displayMetrics.density
 
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE,
@@ -64,31 +68,43 @@ class TileIconOriginYTest {
 
     private fun rhu(x: Double) = floor(x + 0.5).toInt()
 
-    private class Laid(val grid: HaGridLayout, val above: Above, val tile: TileCardView)
+    private class Laid(val root: ViewGroup, val above: Above, val tile: TileCardView)
 
-    private fun laid(aboveExact: Float): Laid {
-        val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "lock.back_door"}""")))
+    private fun tile(vertical: Boolean = false) = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(
+        """{"type": "tile", "entity": "lock.back_door"${if (vertical) ", \"vertical\": true" else ""}}""")))
+
+    /** A sections grid's column: the block above, then the tile in [rows] fixed 56 px rows (8 px gaps between them). */
+    private fun laid(aboveExact: Float, rows: Int = 1, vertical: Boolean = false): Laid {
+        val t = tile(vertical)
         val above = Above(activity, aboveExact)
         val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
             addView(above, HaGridLayout.LayoutParams(1))
-            addView(tile, HaGridLayout.LayoutParams(1))
+            addView(t, HaGridLayout.LayoutParams(1, fixedHeight = Math.round((56 * rows + 8 * (rows - 1)) * dp), rowSpan = rows))
         }
         pass(grid)
-        return Laid(grid, above, tile)
+        return Laid(grid, above, t)
     }
 
-    private fun pass(grid: HaGridLayout) {
+    private fun pass(root: ViewGroup) {
         ShadowLooper.idleMainLooper()
-        grid.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        root.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
     }
 
-    /** Where the glyph's box, its shape and the tile's name are in the grid. */
+    /** Where the glyph's box (its svg's), its shape and the tile's name are in the grid. */
     private fun where(l: Laid) = Triple(
-        topIn(field(l.tile, "iconBadge"), l.grid),
-        topIn(field(l.tile, "iconFrame"), l.grid),
-        all(l.tile).filterIsInstance<TextView>().first { it.text.toString() == "Back door" }.let { topIn(it, l.grid) },
+        topIn(field(l.tile, "iconBadge"), l.root),
+        topIn(field(l.tile, "iconFrame"), l.root),
+        all(l.tile).filterIsInstance<TextView>().first { it.text.toString() == "Back door" }.let { topIn(it, l.root) },
     )
+
+    @Test
+    fun theSvgsInsetIsGeckosIntegerAppUnits() {
+        // HA's CSS, not a measured constant: the 14 px Roboto strut (regular, `--ha-font-size-m`) on its 1.6 line reaches
+        // 10 app units above the middle-aligned 24 px svg at 1.5x, so ha-icon's line is 1450 app units; the 36 px shape
+        // (2160) centres it, (2160 - 1450) / 2 = 355, and the svg sits 10 into it: 365 app units, 9.125 device px.
+        assertEquals(365, ExactOrigin.tileSvgInsetAu(ctx()))
+    }
 
     @Test
     fun aTileAtAFractionalTopDrawsItsGlyphWhereGeckoViewSnapsIt() {
@@ -98,46 +114,16 @@ class TileIconOriginYTest {
         assertEquals(86, fractional.tile.top)
         val (glyph, shape, name) = where(whole)
         val (glyph4, shape4, name4) = where(fractional)
-        // The glyph's box is its 24 px svg's, 6 CSS px into the 36 px shape at 15: at a whole top it's at 86 + 24, and
-        // at 86.4 a px lower, round_half_up(86.4 + 24.125).
+        // The shape at 10 CSS px, 15 device px; its svg 9.125 under it: at a whole top 86 + 24, at 86.4 a px lower.
+        assertEquals("the shape at the card's whole 15 px", 86 + 15, shape)
         assertEquals(86 + 24, glyph)
         assertEquals(rhu(86.4 + 24.125), glyph4)
-        assertEquals("the shape at the card's whole 15 px", 86 + 15, shape)
-        assertEquals("the shape stays at the card's whole 15 px", shape, shape4)
+        assertEquals("the shape stays", shape, shape4)
         assertEquals("the name stays", name, name4)
         // Laid out again, nothing accumulates.
         fractional.tile.requestLayout()
-        pass(fractional.grid)
+        pass(fractional.root)
         assertEquals(glyph4, where(fractional).first)
-    }
-
-    @Test
-    fun theSvgsOffsetComesFromTheLineItSitsOn() {
-        // HA's CSS, not a measured constant: the 14 px Roboto strut at line-height 1.6 reaches 0.25 device px above the
-        // middle-aligned 24 px svg at 1.5x (GeckoView's rounded-out ascent, 20 px, over a 33.6 px line: 23.8, less 18
-        // and half the 11.09 px x-height), 10 app units; the shape centres the 24.17 px line, so the svg sits 5 of them,
-        // 0.125 device px, under its 6 CSS px. With the shape's whole 15 px, 24.125: #3285's device run's reading.
-        val tile = laid(86f).tile
-        val face = all(tile).filterIsInstance<TextView>().first { it.text.toString() == "Back door" }.typeface
-        assertEquals(9.125, dev.glassworks.engine.vitro.ui.ExactOrigin.tileSvgOffset(face, 1.5f), 1e-9)
-    }
-
-    @Test
-    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
-    fun atTwoXTheShapeStaysWholeAndTheGlyphSnapsFromTheCardsFraction() {
-        // 2x: the shape's top is 10 CSS px under the card's at any density (the card's border snaps to whole device px,
-        // B CSS px, `.container`'s -1 px margin starts it at B - 1, and `.content`, 58 - 2B tall, centres the 36 px shape
-        // at 11 - B in it): 20 device px, whole, as 15 at 1.5x. The svg sits 6 CSS px and half the strut's reach under it,
-        // 0.51 device px laid out as 15 app units, half of them 7.5: 12.25 device px. No GeckoView reading at 2x yet.
-        val face = all(laid(86f).tile).filterIsInstance<TextView>().first { it.text.toString() == "Back door" }.typeface
-        assertEquals(12.25, dev.glassworks.engine.vitro.ui.ExactOrigin.tileSvgOffset(face, 2f), 1e-9)
-        val (glyph, shape, name) = where(laid(86f))
-        val (glyph4, shape4, name4) = where(laid(86.4f))
-        assertEquals("the shape at the card's whole 20 px", 86 + 20, shape)
-        assertEquals(shape, shape4)
-        assertEquals(name, name4)
-        assertEquals("round_half_up(86 + 32.25)", 86 + 32, glyph)
-        assertEquals(rhu(86.4 + 32.25), glyph4)
     }
 
     @Test
@@ -148,21 +134,73 @@ class TileIconOriginYTest {
         val before = where(l).first
         l.above.exact = 86.4f
         l.above.requestLayout()
-        pass(l.grid)
+        pass(l.root)
         assertEquals(86, l.tile.top)
         assertEquals(before + 1, where(l).first)
-        // And back.
         l.above.exact = 86f
         l.above.requestLayout()
-        pass(l.grid)
+        pass(l.root)
         assertEquals(before, where(l).first)
     }
 
     @Test
     fun aFractionThatDoesNotCrossAHalfLeavesTheGlyphWhereItWas() {
-        // 0.3 + 24.125 = 24.425: still 24. The glyph moves only where GeckoView's would.
+        // 0.3 + 24.125 = 24.425: still 24; -0.5 (85.5 drawn at 86) + 24.125 = 23.625: 24 too.
         assertEquals(where(laid(86f)).first, where(laid(86.3f)).first)
-        // -0.5 (85.5 drawn at 86) + 24.125: 23.625 rounds to 24 too.
         assertEquals(where(laid(86f)).first, where(laid(85.5f)).first)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
+    fun atTwoXTheInsetIsSevenAppUnitsPastSixPx() {
+        // 2x: the strut reaches 15 app units over the svg, the line is 1455, (2160 - 1455) / 2 = 352 (Gecko's integer
+        // halving), and 15 more: 367 app units, 12.233 device px, not 12.25. The shape is at a whole 20 px (10 CSS px at
+        // any density: the snapped border's fraction and `.container`'s -1 px margin cancel). At 86.25 GeckoView draws
+        // the glyph at round_half_up(86.25 + 32.233) = 118, where half app units would put it at 119. No GeckoView reading
+        // at 2x yet.
+        assertEquals(367, ExactOrigin.tileSvgInsetAu(ctx()))
+        val (glyph, shape, name) = where(laid(86f))
+        assertEquals("the shape at the card's whole 20 px", 86 + 20, shape)
+        assertEquals(86 + 32, glyph)
+        val (glyph25, shape25, name25) = where(laid(86.25f))
+        assertEquals("86.25 + 32.233 rounds down", 118, glyph25)
+        assertEquals(shape, shape25)
+        assertEquals(name, name25)
+        assertEquals("86.4 + 32.233 rounds up", rhu(86.4 + 20 + 367 / 30.0), where(laid(86.4f)).first)
+    }
+
+    @Test
+    fun aVerticalTileSnapsItsGlyphFromTheShapesExactTop() {
+        // `.vertical` changes only the padding: the same shape, ha-state-icon and middle-aligned svg. In two 56 px rows
+        // (120 CSS px, 180 device px) the content (36 px shape, 10 px gap, 22.4 and 14.4 px lines: 82.8 CSS px) centres in
+        // the card, whatever the border snaps to: the shape at (180 - 124.2) / 2 = 27.9, its svg 9.125 under it.
+        val svg = (180 - (36 + 10 + 22.4 + 14.4) * 1.5) / 2 + 9.125
+        for (top in listOf(86f, 86.4f, 86.5f, 85.5f)) {
+            val l = laid(top, rows = 2, vertical = true)
+            assertEquals("at $top", rhu(top.toDouble()), l.tile.top)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+        }
+    }
+
+    @Test
+    fun aStackedTileLaysItsGlyphOutAgainForAFractionOnlyChange() {
+        // A vertical stack (ExactStackColumn) gives its cards their exact-top fraction too. A tile at its own height there
+        // is its exact 83 px tall in GeckoView (55.33 CSS px), so its shape sits at 14.5 and its svg at 23.625: at 85.6,
+        // drawn at 86, the glyph is at round_half_up(85.6 + 23.625) = 109, a px above a whole top's. The stack skipped
+        // the tile on that fraction-only pass, and View.layout skips a view not measured since forceLayout.
+        val t = tile()
+        val above = Above(activity, 86f)
+        val stack = ExactStackColumn(activity).apply {
+            addView(above, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        pass(stack)
+        val l = Laid(stack, above, t)
+        assertEquals(rhu(86 + 23.625), where(l).first)
+        above.exact = 85.6f
+        above.requestLayout()
+        pass(stack)
+        assertEquals(86, t.top)
+        assertEquals(rhu(85.6 + 23.625), where(l).first)
     }
 }
