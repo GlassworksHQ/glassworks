@@ -95,6 +95,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     }
 
     fun toggle() {
+        // A kiosk without header or sidebar has none to open ([prepare] would close it at the next layout).
+        if (owner.hideHeader && owner.header.hideSidebar) return
         if (inset > 0) {
             // While widening, inset still describes the rail. Reverse the requested state.
             pending = if (dock == "auto") "docked" else "auto"

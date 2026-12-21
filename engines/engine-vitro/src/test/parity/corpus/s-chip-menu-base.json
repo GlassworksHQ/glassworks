@@ -1,0 +1,29 @@
+{
+ "title": "chip:menu: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "menu"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

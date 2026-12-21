@@ -21,21 +21,22 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
-import java.util.concurrent.TimeUnit
 
 /** Mushroom 5.3.0's light and alarm-control-panel chips (`src/cards/chips-card/chips/`): what they do, say and look like. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // PathInterpolator's real curve
 class MushroomChipTypesTest {
-    private val controller = Robolectric.buildActivity(Activity::class.java).setup()
-    private val activity: Activity = controller.get()
+    private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore()
     private val events = ArrayList<String>()
     private val theme = testTheme()
@@ -57,6 +58,8 @@ class MushroomChipTypesTest {
         val raw = JSONObject("""{"type":"custom:mushroom-chips-card","chips":[{$fields}]}""")
         val card = MushroomChipsCardView(ctx, LovelaceParser.parseCard(raw))
         activity.setContentView(FrameLayout(activity).apply { addView(card) })
+        idleMainLooper()
+        showWindow(card)
         idleMainLooper()
         return card.getChildAt(0) as ViewGroup
     }
@@ -122,15 +125,28 @@ class MushroomChipTypesTest {
         assertFalse("no hold of its own", chip.isLongClickable)
     }
 
-    /** The icon's opacities over a pulse. */
-    private fun ViewGroup.fades(): Boolean = (1..10).map { idleMainLooper(100, TimeUnit.MILLISECONDS); icon.alpha }.any { it < 0.9f }
+    /** The pulse under way, or null while the icon stands still. Robolectric plays it to its end as the looper idles. */
+    private fun ViewGroup.pulse() = (parent as MushroomChipsCardView).pulseForTests(this)?.animator
+
+    @Test fun aPulseFadesOutAndBackEachSecondWithCssEase() {
+        val chip = chip(""""type":"alarm-control-panel","entity":"alarm_control_panel.a"""")
+        put("alarm_control_panel.a", "arming")
+        val pulse = requireNotNull(chip.pulse())
+        assertEquals(1000L, pulse.duration)
+        // ease(0.5) = 0.802, on each half.
+        for ((ms, alpha) in listOf(0L to 1f, 250L to 0.198f, 500L to 0f, 750L to 0.802f, 999L to 1f)) {
+            pulse.currentPlayTime = ms
+            assertEquals("$ms ms", alpha, chip.icon.alpha, 0.01f)
+        }
+    }
 
     @Test fun anAlarmThatNeedsAttentionPulsesAndStopsAtFullOpacity() {
         val chip = chip(""""type":"alarm-control-panel","entity":"alarm_control_panel.a"""")
         for ((state, pulses) in listOf("arming" to true, "armed_away" to false, "pending" to true, "disarmed" to false,
             "triggered" to true, "armed_home" to false, "unavailable" to true, "unknown" to false)) {
+            chip.pulse()?.currentPlayTime = 400
             put("alarm_control_panel.a", state)
-            assertEquals(state, pulses, chip.fades())
+            assertEquals(state, pulses, chip.pulse() != null)
             if (!pulses) assertEquals(state, 1f, chip.icon.alpha)
         }
     }
@@ -138,36 +154,45 @@ class MushroomChipTypesTest {
     @Test fun aPulseWaitsWhileNobodyCanSeeIt() {
         val chip = chip(""""type":"alarm-control-panel","entity":"alarm_control_panel.a"""")
         put("alarm_control_panel.a", "arming")
-        val card = chip.parent as ViewGroup
+        val card = chip.parent as MushroomChipsCardView
         val root = card.parent as ViewGroup
+        fun moves(why: String) { idleMainLooper(); assertNotNull(why, chip.pulse()); chip.pulse()?.currentPlayTime = 400 }
         fun still(why: String) {
-            idleMainLooper(50, TimeUnit.MILLISECONDS)
-            assertFalse(why, chip.fades())
+            idleMainLooper()
+            assertNull(why, chip.pulse())
             assertEquals(why, 1f, chip.icon.alpha)
         }
-        assertTrue(chip.fades())
-        // Another view in front.
+        moves("shown")
+        // Another view in front, or HA's frontend.
         root.visibility = View.GONE
         still("hidden")
         root.visibility = View.VISIBLE
-        assertTrue("shown again", chip.fades())
-        // The screen off, or another app: the activity stops.
-        controller.pause().stop()
-        still("stopped")
-        controller.restart().start().resume()
-        assertTrue("back", chip.fades())
+        moves("shown again")
+        // The screen off, or another app in front.
+        hideWindow(card)
+        still("the window hidden")
+        showWindow(card)
+        moves("the window back")
+        // Scrolled away.
+        card.translationX = 10_000f
+        card.viewTreeObserver.dispatchOnGlobalLayout()
+        chip.pulse()?.currentPlayTime = 450
+        still("off the screen")
+        card.translationX = 0f
+        card.viewTreeObserver.dispatchOnGlobalLayout()
+        moves("on the screen")
         root.removeView(card)
         still("detached")
         root.addView(card)
-        idleMainLooper()
-        assertTrue("attached again", chip.fades())
+        showWindow(card)
+        moves("attached again")
     }
 
     @Test fun withAnimationsOffAPulseIsSteady() {
         AnimatorScale.reader = { 0f }
         val chip = chip(""""type":"alarm-control-panel","entity":"alarm_control_panel.a"""")
         put("alarm_control_panel.a", "triggered")
-        assertFalse(chip.fades())
+        assertNull(chip.pulse())
         assertEquals(1f, chip.icon.alpha)
     }
 

@@ -37,8 +37,8 @@ internal class MushroomActions private constructor(raw: JSONObject, defaultTap: 
         fun ofCard(type: String, raw: JSONObject) =
             MushroomActions(raw, if (type in TOGGLE_CARDS) TOGGLE else MORE_INFO, MORE_INFO)
 
-        /** A chip: the template chip toggles and holds to More Info (`template-chip.ts`); the others set nothing. */
+        /** A chip: the template and light chips toggle and hold to More Info (`template-chip.ts`, `light-chip.ts`); the others set nothing. */
         fun ofChip(type: String, raw: JSONObject) =
-            if (type == "template") MushroomActions(raw, TOGGLE, MORE_INFO) else MushroomActions(raw, MORE_INFO, NONE)
+            if (type == "template" || type == "light") MushroomActions(raw, TOGGLE, MORE_INFO) else MushroomActions(raw, MORE_INFO, NONE)
     }
 }

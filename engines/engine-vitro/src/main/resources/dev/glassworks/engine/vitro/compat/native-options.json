@@ -1243,9 +1243,41 @@
           }
         },
         "spacer": {"keys": {"type": "any"}},
-        "light": {"gap": "Vitro's light chip taps, holds and colors differently from Mushroom's"},
-        "back": {"gap": "Vitro's back chip does nothing on tap"},
-        "menu": {"gap": "Vitro's menu chip does nothing on tap"}
+        "light": {
+          "keys": {
+            "type": "any",
+            "entity": {"entity": ["light"]},
+            "name": "text",
+            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "icon": "text",
+            "use_light_color": {"values": [true, false]},
+            "card_mod": "@mushroomChipCardMod",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "alarm-control-panel": {
+          "keys": {
+            "type": "any",
+            "entity": {"entity": ["alarm_control_panel"]},
+            "name": "text",
+            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "icon": "text",
+            "card_mod": "@mushroomChipCardMod",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "back": {
+          "why": "back-chip.ts binds its own tap and reads no action from the config",
+          "keys": {"type": "any", "icon": "text", "card_mod": "@mushroomChipCardMod", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"}
+        },
+        "menu": {
+          "why": "menu-chip.ts binds its own tap and reads no action from the config",
+          "keys": {"type": "any", "icon": "text", "card_mod": "@mushroomChipCardMod", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"}
+        }
       }
     },
     "mushroomChipCardMod": {

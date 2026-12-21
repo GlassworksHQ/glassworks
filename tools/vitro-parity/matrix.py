@@ -410,8 +410,8 @@ SINGLE = [
      pick("sensor", "long-name")),
 ]
 
-# Chips: one chip per case, each chip type Vitro draws natively (entity, weather, action, spacer, template,
-# conditional). Light, back, menu and alarm-control-panel chips send the card to an island (native-options-cases.json).
+# Chips: one chip per case, each chip type Vitro draws natively (entity, weather, light, alarm-control-panel, back, menu,
+# action, spacer, template, conditional).
 CHIP_ENTITY = (pick("person", "home", "away", "zone", "picture") + pick("light", "on-color", "on-dimmed", "off")
                + pick("switch", "on", "off") + pick("binary_sensor", "door-open", "door-closed")
                + pick("sensor", "temperature", "unavailable", "no-unit") + pick("lock", "locked", "unlocked")
@@ -427,6 +427,17 @@ def chip_cases():
     for variant in ("sunny", "rainy", "clear-night", "unavailable"):
         out.append((f"mushroom-chip-weather-{variant}", [("weather", variant)],
                     lambda e: [{"type": "weather", "entity": e[0], "show_conditions": True, "show_temperature": True}]))
+    for variant in ("on-color", "on-dimmed", "off", "unavailable"):
+        out.append((f"mushroom-chip-light-{variant}", [("light", variant)],
+                    lambda e: [{"type": "light", "entity": e[0], "use_light_color": True}]))
+    for variant in ("disarmed", "armed-away", "arming", "triggered", "unavailable"):
+        out.append((f"mushroom-chip-alarm-{variant}", [("alarm_control_panel", variant)],
+                    lambda e: [{"type": "alarm-control-panel", "entity": e[0]}]))
+    # #3337's own example: a back and a menu chip, and an alarm chip shown while the alarm is armed.
+    out.append(("mushroom-chip-page", pick("alarm_control_panel", "armed-away"),
+                lambda e: [{"type": "back"}, {"type": "menu"},
+                           {"type": "conditional", "conditions": [{"entity": e[0], "state": "armed_away"}],
+                            "chip": {"type": "alarm-control-panel", "entity": e[0]}}]))
     out.append(("mushroom-chip-action", [], lambda e: [{"type": "action", "icon": "mdi:home-assistant", "icon_color": "blue"}]))
     out.append(("mushroom-chip-spacer", pick("person", "home") + pick("sensor", "temperature"),
                 lambda e: [{"type": "entity", "entity": e[0]}, {"type": "spacer"}, {"type": "entity", "entity": e[1]}]))
