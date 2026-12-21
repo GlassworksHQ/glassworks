@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 private val TileCardView.ctx: VitroCardContext get() = cardContext
 
 internal const val FEATURE_HEIGHT_CSS = 42f
+internal const val FEATURE_GAP_CSS = 12f // `hui-card-features`' gap, and its padding under the last
 internal const val FEATURE_SIDE_PAD_CSS = 12f
 private const val COVER_BUTTON_GAP_CSS = 12f
 

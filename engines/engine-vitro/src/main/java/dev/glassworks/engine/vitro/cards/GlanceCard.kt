@@ -291,6 +291,8 @@ internal class GlanceGrid(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun layOutFromOriginY() = onLayout(false, left, top, right, bottom)
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         snapIcons()

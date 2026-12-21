@@ -19,7 +19,8 @@ import { enterCase } from './harness.mjs';
  * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
  * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
  * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
- * pixel, and `alignedCards` counts the cards that sit offset for it.
+ * pixel, except a cell whose own card Vitro places from the cell's exact top (`FROM_EXACT_TOP`: a tile), and
+ * `alignedCards` counts the cards that sit offset for it.
  *
  * With `moreInfo` (a More Info screen, once its cards have drawn: [moreInfoDialog] found `dialog`, the surface of HA's
  * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
@@ -425,6 +426,24 @@ export async function pageProbe(opts, topLevelViewCards) {
     return { heading, inner };
   };
   let alignedCards = 0;
+  // Card types whose content Vitro places from its cell's exact top, as GeckoView does on a panel: their cells stay
+  // where HA's grid puts them, so the run compares them with GeckoView unaligned, which is stricter. Aligning the
+  // other cells is the stopgap for cards that don't do that yet (#2913). With every cell left unaligned, #3267's run
+  // had 10 reds: the nine tile icons #3277 fixes and the Desk plug's entities row, which adds `entities` here once it
+  // places its rows from that top.
+  const FROM_EXACT_TOP = new Set(['hui-tile-card']);
+  // Whether [el]'s own card is a FROM_EXACT_TOP card: the cell itself (a masonry view's card), else the card in its
+  // hui-card, as its slot's `type` reads it. Only that card: a tile inside a stack or a stack-in-card is aligned with
+  // the cell, as the container's own title and rows don't follow the exact top yet (#2913), and they'd differ from
+  // GeckoView by a px wherever the screen's packing puts the cell at a fraction (#3298's w150
+  // vertical-stack-in-card-nested: Vitro's pane as on main, GeckoView's a px lower at 0.4). Widen this back to tiles at
+  // any depth once container text follows the exact top.
+  const fromExactTop = (el) => {
+    if (FROM_EXACT_TOP.has(el.localName)) return true;
+    const card = el.localName === 'hui-card' ? el : el.querySelector('hui-card');
+    const own = card ? [...card.children].find((c) => c.localName !== 'style') : el.firstElementChild;
+    return !!own && FROM_EXACT_TOP.has(own.localName);
+  };
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
     const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
@@ -436,8 +455,18 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const el of cells) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
-      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       const was = moved.get(el);
+      if (fromExactTop(el)) {
+        // A cell an earlier probe aligned whose card is now a tile goes back to its exact top: only what that probe wrote.
+        if (was) {
+          el.style.left = '';
+          el.style.top = '';
+          if (was.pos) el.style.position = '';
+          moved.delete(el);
+        }
+        continue;
+      }
+      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;
       const r = el.getBoundingClientRect();
       // CSS px to the nearest whole device pixel. Under 0.02 device px is whole already: Gecko's smallest step is
@@ -446,7 +475,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       const dx = by(r.x); const dy = by(r.y);
       const at = { x: ((was && was.x) || 0) + dx, y: ((was && was.y) || 0) + dy };
       if (dx || dy) {
-        moved.set(el, at);
+        // `pos`: this probe made the cell `position: relative`, so it can give that back.
+        moved.set(el, { ...at, pos: (was && was.pos) || s.position === 'static' });
         if (s.position === 'static') el.style.position = 'relative';
         el.style.left = at.x ? `${at.x}px` : '';
         el.style.top = at.y ? `${at.y}px` : '';

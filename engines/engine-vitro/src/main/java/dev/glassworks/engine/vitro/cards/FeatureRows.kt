@@ -32,7 +32,7 @@ internal fun addFeatureRows(
     fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(FEATURE_HEIGHT_CSS)).apply {
         leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
-        bottomMargin = ctx.px(12f)
+        bottomMargin = ctx.px(FEATURE_GAP_CSS)
     }
 
     // `features_position: inline`: HA shows the first feature beside the info (36 px tall, or 42 px with features
