@@ -568,9 +568,6 @@ class ManageServer(
         const val SCRIPTS = "/manage/js/"
         val SCRIPT_FILES = setOf("security.js")
 
-        /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
-        const val SECURITY_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-
         /** [apply]'s answer while a change is still running. */
         private const val PENDING = "\u0000pending"
         const val PURPOSE_SIGN_IN = "signin"

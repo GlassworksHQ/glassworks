@@ -101,12 +101,6 @@ open class AppManage(
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
     )
 
-    /** A part of the page that couldn't load: in the logcat and the page's Log, which is still up. */
-    private fun partFailed(msg: String) {
-        Log.e(TAG, msg)
-        event(msg)
-    }
-
     /** A line for the Manage page's Log, and Android's. */
     private fun event(msg: String) {
         Log.i(TAG, msg)
@@ -134,7 +128,7 @@ open class AppManage(
     }
 
     override fun stop() {
-        stopLog() // the log tail and the USB debugging listener (#435), as before one sign-in (CodeRabbit on #534)
+        stopLog() // the log tail, as before one sign-in (CodeRabbit on #534)
     }
 
     private inner class Host : ManageHost {

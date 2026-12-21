@@ -490,7 +490,7 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
 
     /**
      * The signed-in browsers, then the core's Security section (#33's drawing 07: setup over the network, the factory reset),
-     * then [more]: a frame's own cards, such as "Allow a new computer". [dialog] and [problem] as on a settings page ([section]).
+     *. [dialog] and [problem] as on a settings page ([section]).
      */
     fun security(s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: String?,
                  dialog: Dialog? = null, problem: String? = null): String {
