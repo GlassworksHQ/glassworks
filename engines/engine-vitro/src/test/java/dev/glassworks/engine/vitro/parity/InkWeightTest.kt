@@ -334,6 +334,39 @@ class InkWeightTest {
         for (width in 1..2) for (slope in listOf(0, 1, 4)) checkPanel(width, slope)
     }
 
+    @Test fun whiteStemsOnBlueHorizontalGradient() = checkHorizontalGradient(255)
+    @Test fun darkStemsOnGreyHorizontalGradient() = checkHorizontalGradient(33)
+
+    private fun checkHorizontalGradient(ink: Int) {
+        val color = 0xff000000.toInt() or (ink * 0x10101)
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, color)
+        fun field(reverse: Boolean, extra: Int) = IntArray(1000) { i ->
+            val x = i % 50
+            val ramp = 2 * if (reverse) 49 - x else x
+            val alpha = when {
+                i / 50 !in 2..17 || x >= 40 -> 0
+                x % 10 in 4..4 + extra -> 100
+                x % 10 == 3 || x % 10 == 5 + extra -> 45
+                else -> 0
+            }
+            fun blend(bg: Int) = (bg * (100 - alpha) + ink * alpha + 50) / 100
+            val rgb = if (ink == 255) (blend(20) shl 16) or (blend(80) shl 8) or blend(40 + ramp)
+                else blend(90 + ramp) * 0x10101
+            0xff000000.toInt() or rgb
+        }
+        fun ratio(extra: Int): Double {
+            val (left, right) = requireNotNull(ParityGates.pairedProfiles(
+                ParityGates.TextPair(run, run, emptyList()), field(false, 0), 50, 20, field(true, extra), 50, 20,
+                1f, listOf(run), listOf(run),
+            ))
+            assertEquals(33, requireNotNull(left).width)
+            assertEquals(33 + extra, requireNotNull(right).width)
+            return right.weight / left.weight
+        }
+        assertEquals(1.0, ratio(0), 0.01)
+        assertTrue(ratio(1) - 1 > ParityGates.MAX_WEIGHT)
+    }
+
     @Test fun flatPaperWithoutInkRetainsItsZeroWidth() {
         val empty = requireNotNull(ParityGates.inkProfile(IntArray(1000) { purple }, 50, 20, intArrayOf(0, 0, 50, 20), gold))
         assertEquals(0, empty.width)

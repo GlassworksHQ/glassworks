@@ -76,6 +76,33 @@ class RunWeightTest(unittest.TestCase):
                     self.assertAlmostEqual(b["weight"]/a["weight"], 1, delta=.01)
                     self.assertGreater(self.ratio(base, field(left, width, slope, 1)), 1.06)
 
+    def test_horizontal_gradients_under_white_and_dark_stems(self):
+        def field(ink, reverse, extra):
+            def pixel(x, y):
+                ramp = 2 * (49 - x if reverse else x)
+                bg = (20, 80, 40 + ramp) if ink == 255 else (90 + ramp,) * 3
+                if y < 2 or y > 17 or x >= 40:
+                    return bg
+                if 4 <= x % 10 <= 4 + extra:
+                    return (ink,) * 3
+                if x % 10 in (3, 5 + extra):
+                    return tuple((c * 55 + ink * 45 + 50) // 100 for c in bg)
+                return bg
+            return self.crop([pixel(x, y) for y in range(20) for x in range(50)], (ink,) * 3)
+
+        for ink in (255, 33):
+            with self.subTest(ink=ink):
+                base = field(ink, False, 0)
+                for extra in (0, 1):
+                    pair = reader["paired"](base, field(ink, True, extra))
+                    self.assertIsNotNone(pair)
+                    a, b = pair
+                    self.assertEqual((a["width"], b["width"]), (33, 33 + extra))
+                    if extra:
+                        self.assertGreater(b["weight"] / a["weight"], 1.06)
+                    else:
+                        self.assertAlmostEqual(b["weight"] / a["weight"], 1, delta=.01)
+
     def test_separate_crossbars_and_a_narrow_panel(self):
         pixels = [(28,)*3] * 1000
         for y in (3, 5, 7, 9, 12):
