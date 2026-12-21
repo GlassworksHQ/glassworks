@@ -15,6 +15,10 @@ import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
+/** A card nested in a stack loses its grid layout but inherits the section's --column-gap. */
+internal val VitroCardContext.featureColumnGapCss: Float
+    get() = if (cardLayout == "grid" || viewType == "sections") 8f else 0f
+
 /** ha-tile-container and hui-card-features share these slots across tile and area cards. */
 internal fun addFeatureRows(
     ctx: VitroCardContext,
@@ -47,7 +51,7 @@ internal fun addFeatureRows(
         if (rest.size == 1) {
             rootCol.addView(rest[0], featureLp())
         } else if (rest.size >= 2) {
-            val colGap = if (ctx.cardLayout == "grid") 8f else 0f
+            val colGap = ctx.featureColumnGapCss
             val gapCss = colGap + 24f
             val gutterW = ctx.px(gapCss)
             val inset = ctx.px(12f + colGap / 2f)

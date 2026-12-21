@@ -70,8 +70,7 @@ internal class AreaControls(
 
     fun measure(cardWidth: Int) {
         val slot = slot ?: return
-        // A nested card loses its grid layout, but still inherits the section's --column-gap.
-        val halfGap = if (ctx.cardLayout == "grid" || ctx.viewType == "sections") 4f else 0f
+        val halfGap = ctx.featureColumnGapCss / 2f
         val start = (cardWidth / 2f + (12f + halfGap) * ctx.dp).roundToInt()
         val far = cardWidth - (container.layoutParams as LinearLayout.LayoutParams).rightMargin
         slot.layoutParams.width = (far - start).coerceAtLeast(0)

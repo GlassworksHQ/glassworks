@@ -21,7 +21,6 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -54,7 +53,7 @@ class AreaControlsTest {
     private fun config(options: String, features: String = """{"type":"area-controls"}""") =
         LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"den",$options,"features":[$features]}"""))
 
-    private fun show(controls: String? = null, inline: Boolean = false): AreaCardView {
+    private fun show(controls: String? = null, inline: Boolean = false, rows: Int = 1): AreaCardView {
         HaDisplay.applyAreas(JSONArray("""[{"area_id":"den","name":"Den"}]"""))
         val entities = JSONArray()
         for ((id, state) in mapOf("switch.outlet" to "off", "fan.desk" to "off", "light.desk" to "on",
@@ -67,7 +66,7 @@ class AreaControlsTest {
         store.putLocal(EntityState("button.remote", "unknown", emptyMap()))
         val feature = JSONObject().put("type", "area-controls")
         if (controls != null) feature.put("controls", JSONArray(controls))
-        val c = config(""""display_type":"compact","features_position":"${if (inline) "inline" else "bottom"}","exclude_entities":["light.skip"]""", feature.toString())
+        val c = config(""""display_type":"compact","features_position":"${if (inline) "inline" else "bottom"}","exclude_entities":["light.skip"]""", List(rows) { feature }.joinToString(","))
         return AreaCardView(ctx, c).also {
             activity.setContentView(it)
             shadowOf(Looper.getMainLooper()).idle()
@@ -202,6 +201,24 @@ class AreaControlsTest {
     }
 
     @Test
+    @Config(qualifiers = "mdpi")
+    fun nestedDividersUseTheSameSectionGapAsTheInlineSlot() {
+        ctx.cardLayout = null
+        for ((type, inset) in listOf("sections" to 16, "masonry" to 12)) {
+            ctx.viewType = type
+            val card = show("""["light"]""", inline = true, rows = 3)
+            card.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY))
+            card.layout(0, 0, 500, 120)
+            val lowerRow = buttons(card)[1].parent.parent as ViewGroup
+            val gutter = lowerRow.getChildAt(1) as ViewGroup
+            assertEquals(type, inset, gutter.getChildAt(0).left)
+            assertEquals(type, inset * 2, gutter.width)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "mdpi")
     fun nestedInlineGroupInheritsTheSectionGapAndCanSpillIntoTheStackGap() {
         ctx.cardLayout = null
         ctx.viewType = "sections"
@@ -219,14 +236,13 @@ class AreaControlsTest {
         assertTrue("clipped by stack", !stack.clipChildren)
         val group = buttons(card).first().parent as ButtonGroup
         val slot = group.parent as View
-        val container = slot.parent.parent as View
-        val margin = (container.layoutParams as ViewGroup.MarginLayoutParams).rightMargin
-        assertEquals(card.width - margin - (card.width / 2f + 16f * ctx.dp).roundToInt(), slot.width)
+        assertEquals(108, slot.width)
         resize(1200)
         assertTrue(stack.clipChildren && !card.contentSpills)
     }
 
     @Test
+    @Config(qualifiers = "mdpi")
     fun inlineSlotExtendsAcrossTheBorderAndButtonsStopAt48() {
         val width = ctx.px(600f)
         val card = inlineCard(width)
@@ -235,7 +251,7 @@ class AreaControlsTest {
         val container = slot.parent.parent as View
         val margin = (container.layoutParams as ViewGroup.MarginLayoutParams).rightMargin
         assertTrue(margin < 0)
-        assertEquals(width - margin - (width / 2f + 16f * ctx.dp).roundToInt(), slot.width)
+        assertEquals(285, slot.width)
         assertEquals(List(4) { ctx.px(48f) }, buttons(card).map { it.width })
     }
 
