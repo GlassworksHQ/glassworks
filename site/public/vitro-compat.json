@@ -5472,10 +5472,9 @@
               },
               "forecast_slots": {
                 "range": [
-                  1,
+                  null,
                   null
-                ],
-                "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+                ]
               },
               "secondary_info_attribute": "text",
               "round_temperature": {
