@@ -1,0 +1,11 @@
+{
+  "access.title": "Manage this panel",
+  "access.subtitle": "Enter the access code shown on the panel.",
+  "access.label": "Access code",
+  "access.remember": "Remember this browser for 30 days",
+  "access.signIn": "Log in",
+  "access.hint": "The code is on the panel's access code screen. To open it from a computer, run: {command}",
+  "access.wrong": "Wrong code. {count, plural, one {# try left} other {# tries left}}.",
+  "access.locked": "Too many wrong codes. Try again at {time}.",
+  "access.code.title": "Access code for this panel"
+}
