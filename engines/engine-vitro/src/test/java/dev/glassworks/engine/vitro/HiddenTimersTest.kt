@@ -306,8 +306,35 @@ class HiddenTimersTest {
     }
 
     @Test
-    fun quotedZeroIsTruthyAndSchedulesAnImmediateReset() {
-        val swipe = swipeToSecondPage("\"0\"")
+    fun quotedZeroAlsoLeavesTheSelectedPageVisible() {
+        val swipe = swipeToSecondPage(""""0"""")
+        assertEquals(0, swipe.getChildAt(1).left)
+        idleFor(Duration.ofSeconds(10))
+        assertEquals(0, swipe.getChildAt(1).left)
+    }
+
+    @Test
+    fun aParentTakingTheGestureRestartsTheResetDelay() {
+        val swipe = swipeToSecondPage("0.5")
+        assertEquals(0, swipe.getChildAt(1).left)
+        // A vertical scroll hands this child a cancel instead of an up.
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL)) {
+            val event = MotionEvent.obtain(0, 0, action, 10f, 10f, 0)
+            try { swipe.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        idleFor(Duration.ofSeconds(1))
+        assertEquals(0, swipe.getChildAt(0).left)
+    }
+
+    @Test
+    fun autoplayAlsoStartsTheResetDelay() {
+        val vv = vitroView(EntityStore(), """{"type":"custom:swipe-card","reset_after":0.5,
+            "parameters":{"speed":0,"autoplay":{"delay":2000}},
+            "cards":[{"type":"markdown","content":"First"},{"type":"markdown","content":"Next"}]}""")
+        val swipe = only<SwipeCardView>(vv)
+        idleFor(Duration.ofMillis(2100))
+        assertEquals(0, swipe.getChildAt(1).left)
+        idleFor(Duration.ofMillis(600))
         assertEquals(0, swipe.getChildAt(0).left)
     }
 
