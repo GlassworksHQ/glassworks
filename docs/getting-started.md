@@ -1,6 +1,6 @@
 # Getting started with Glassworks
 
-Glassworks turns an Android tablet or phone into a dedicated, local Home Assistant display. Once installed, it boots straight into your Home Assistant dashboard, full screen, and appears in Home Assistant as a single ESPHome device that gives you screen control, voice, notifications, music and more.
+Glassworks turns an Android tablet or phone into a dedicated, local Home Assistant display. Once installed, it boots straight into your Home Assistant dashboard, full screen, and appears in Home Assistant as a single ESPHome device that lets you control the screen and the dashboard from Home Assistant.
 
 Everything runs on your local network. There is no custom Home Assistant integration to install, no cloud service, and no Glassworks account to create.
 
@@ -60,6 +60,6 @@ To show a specific dashboard:
 
 - **[The Manage page](manage.md)** - Check panel health, adjust settings, view logs, and manage several panels from your browser.
 - **[ESPHome entities](esphome.md)** - Every sensor, switch, and control your panel exposes to Home Assistant.
-- **[Blueprints](blueprints.md)** - Ready-made Home Assistant automations for doorbells, interactive prompts, and motion lighting.
+- **[Blueprints](blueprints.md)** - Ready-made Home Assistant automations, such as Panel night mode.
 - **[Updating and removing Glassworks](updates.md)** - Installing a newer version, and uninstalling.
 - **[Clarity performance grades](clarity.md)** - What each Clarity grade means and how devices compare on real Home Assistant dashboards.
