@@ -9,9 +9,11 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.HaMasonry
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -64,6 +66,14 @@ class HaLayoutAnswersTest {
         val ref = listOf("s1", "tablet", "mirror").map { File(corpus, "refs/$it/$case.json") }.firstOrNull { it.isFile }
         ref?.let { JSONObject(it.readText()).optJSONObject("states") }?.let { store.applyCompressedEvent(JSONObject().put("a", it)) }
         return store
+    }
+
+    @Test fun fractionalMarkdownSizesFillAColumnBeforeTheNextCard() {
+        val cards = listOf(2.5, 2.5, 24.0).map { size ->
+            LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"Card","card_size":$size}"""))
+        }
+        assertEquals(listOf(0, 0, 1), HaMasonry.place(cards, 1280).first.toList())
+        assertEquals(listOf(2.5, 2.5, 24.0), cards.map { HaCardSize.of(it) })
     }
 
     @Test fun everyCardAnswersAsHaDoes() {

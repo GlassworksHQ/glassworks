@@ -1923,7 +1923,7 @@
         "title": "text",
         "text_only": {"values": [true, false]},
         "show_empty": {"values": [true]},
-        "card_size": {"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it"},
+        "card_size": {"range": [null, null], "numberOnly": true},
         "entity_id": "any",
         "entity_ids": "any",
         "tap_action": "@noAction",

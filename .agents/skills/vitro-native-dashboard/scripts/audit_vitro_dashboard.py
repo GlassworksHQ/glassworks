@@ -372,7 +372,7 @@ class _Walk:
             try:
                 if isinstance(value, (int, float)) and not isinstance(value, bool):
                     n = float(value)
-                elif isinstance(value, str) and NUMBER.match(value):
+                elif not spec.get("numberOnly") and isinstance(value, str) and NUMBER.match(value):
                     n = float(value.strip())
             except OverflowError:
                 n = None  # a number too large for a double, as Kotlin and JavaScript read it: not finite
