@@ -195,7 +195,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal var inlineFeatures: View? = null
 
     override val exactHeightPx: Float get() = tileExactHeightPx(ctx, tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
-    override val exactHeightSlackPx: Float get() = 4f
 
     private var minContentPx = -1
 

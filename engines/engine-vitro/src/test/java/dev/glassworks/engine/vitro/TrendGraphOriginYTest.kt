@@ -592,6 +592,39 @@ class TrendGraphOriginYTest {
         assertEquals(listOf(0f, 0f, 1f), at)
     }
 
+    @Test
+    fun stretchedAutoTileInRealSectionsGridDoesNotFlipBetweenExactAndNanOnSiblingRelayout() {
+        // Review finding 1: HaGridLayout(stretch = true) stretches a `rows: auto` tile (bare or inside a MATCH_PARENT
+        // visibility/margin wrapper) to its taller sibling; when a sibling requests a second layout pass, the cached
+        // natural exact height must stay stable instead of flipping to NaN from the stretched child's measure.
+        for (wrapped in listOf(false, true)) {
+            val vertical = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")))
+            val child: View = if (wrapped) {
+                android.widget.FrameLayout(activity).apply {
+                    addView(vertical, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                }
+            } else {
+                vertical
+            }
+            val sibling = Above(activity, 170.4f)
+            val below = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.lounge"}""")))
+            val grid = HaGridLayout(activity, 2, 0, 0, stretch = true).apply {
+                addView(child, HaGridLayout.LayoutParams(1))
+                addView(sibling, HaGridLayout.LayoutParams(1))
+                addView(below, HaGridLayout.LayoutParams(2))
+            }
+            pass(grid)
+            val firstBelowTop = below.top
+            val firstBelowFrac = dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(below)
+            assertEquals("wrapped=$wrapped: row 0 exact height 170.4 puts row 1 at +0.4", 0.4f, firstBelowFrac, 0.01f)
+            // Sibling requests a second pass while `child` is untouched and still measured at its stretched 170 px height.
+            sibling.requestLayout()
+            pass(grid)
+            assertEquals("wrapped=$wrapped: row 1 top stays stable", firstBelowTop, below.top)
+            assertEquals("wrapped=$wrapped: row 1 fraction does not flip to 0 (NaN)", firstBelowFrac, dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(below), 0.01f)
+        }
+    }
+
     private companion object {
         const val GRAPH = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}]}"""
     }

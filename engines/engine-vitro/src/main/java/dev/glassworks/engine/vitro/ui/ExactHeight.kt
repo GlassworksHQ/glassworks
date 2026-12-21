@@ -24,12 +24,6 @@ interface ExactHeight {
      */
     val mainHeightPx: Int get() = -1
 
-    /**
-     * Maximum distance between [exactHeightPx] and a view's natural measured height for [of] to accept it (1 px by
-     * default; wider on cards whose sub-box CSS truncations add past 1 px at 1.75× / 2.25×, #3444).
-     */
-    val exactHeightSlackPx: Float get() = 1f
-
     companion object {
         /**
          * [view]'s exact height, device px, for a [natural] measured height: an [ExactHeight]'s own, inside whole-px
@@ -43,7 +37,7 @@ interface ExactHeight {
             while (true) {
                 if (v is ExactHeight) {
                     val exact = v.exactHeightPx.toDouble() + insets
-                    return if (abs(exact - natural) < v.exactHeightSlackPx) exact else Double.NaN
+                    return if (abs(exact - natural) < 1.0) exact else Double.NaN
                 }
                 val g = v as? ViewGroup ?: return Double.NaN
                 if (g.childCount != 1) return Double.NaN

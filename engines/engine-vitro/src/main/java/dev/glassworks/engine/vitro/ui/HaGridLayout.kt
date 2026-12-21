@@ -111,9 +111,11 @@ internal class HaGridLayout(
         /** How far the cell's exact top is from its whole px ([ExactOrigin.ofY]), set as the grid measures it (#3007 review). */
         override var originFractionY = 0f
 
-        /** The width spec the child last measured at without a height, and the height it took then (-1: none yet). */
+        /** The width spec the child last measured at without a height, and the heights it took then (-1: none yet). */
         internal var naturalWidthSpec = 0
         internal var naturalHeight = -1
+        internal var naturalMainHeight = -1
+        internal var naturalExact = Double.NaN
 
         /** A new fraction its cached measure didn't lay out: [onLayout] lays its readers out again ([ExactOrigin.layOutReaders]). */
         internal var layOutAgainY = false
@@ -361,24 +363,26 @@ internal class HaGridLayout(
             }
             ExactOrigin.place(this, child, cellStart(col, span))
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
-            val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && (!child.isLayoutRequested || only && !readsFractionInMeasure(child))) {
-                // Unchanged since it was measured at this width: its height then. A stretched child measured again
-                // without a height took it from the measure cache, and its layout measured it again for real.
-                lp.naturalHeight
+            val whole: Int
+            val exact: Double
+            if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && (!child.isLayoutRequested || only && !readsFractionInMeasure(child))) {
+                // Unchanged since it was measured at this width: its natural height and exact height then, even when
+                // the stretch pass below left the child measured taller than its natural size.
+                whole = lp.naturalMainHeight
+                exact = lp.naturalExact
             } else {
                 if (lp != null && readsFractionInMeasure(child)) presetFractionY(lp, k, row, cells, items)
                 guard(child, "measure") { child.measure(ws, hs) }
+                val height = child.measuredHeight
+                whole = fixed ?: ExactHeight.mainOf(child, height)
+                exact = if (fixed != null) lp?.fixedExact?.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: whole.toDouble() else ExactHeight.of(child, height)
                 if (fixed == null && lp != null) {
                     lp.naturalWidthSpec = ws
-                    lp.naturalHeight = child.measuredHeight
+                    lp.naturalHeight = height
+                    lp.naturalMainHeight = whole
+                    lp.naturalExact = exact
                 }
-                child.measuredHeight
             }
-            // Main's height (a grid in it may measure past it, rounding its exact rows from its fraction).
-            val whole = fixed ?: ExactHeight.mainOf(child, height)
-            // A fixed slot is its CSS height (its exact one for a fraction of a row); a card its own exact one when it
-            // reports it ([ExactHeight]), else NaN.
-            val exact = if (fixed != null) lp?.fixedExact?.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: whole.toDouble() else ExactHeight.of(child, height)
             items += HaCssGrid.Item(row, spans[k].second, whole, if (exact.isNaN()) whole.toDouble() else exact)
             if (exact.isNaN()) unreported += k
         }
@@ -502,7 +506,7 @@ internal class HaGridLayout(
                 // And only the card itself: a wrapper (a card-mod margin's frame) lays its card out at the card's measured
                 // height, so it's measured at the area for the card to fill it (#3319 review).
                 if (lp != null && child is ExactHeight && area == natural + 1 && child.measuredHeight == natural && !readsFractionInMeasure(child) &&
-                    ownsRow(i, ExactHeight.of(child, natural))) {
+                    ownsRow(i, lp.naturalExact)) {
                     lp.laidHeight = area
                 } else if (natural < area) {
                     // At the area it had last time, it isn't measured again (View.measure: same specs, no layout asked). Nor,
