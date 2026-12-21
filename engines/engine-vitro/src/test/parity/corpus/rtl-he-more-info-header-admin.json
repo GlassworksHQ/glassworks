@@ -1,0 +1,75 @@
+{
+ "title": "More Info header on a Hebrew page for an admin with numbered Latin names and no recorder (#3027)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "light.living_room",
+ "expect": {
+  "light.living_room": "off"
+ },
+ "masks": [
+  {
+   "x": 0,
+   "y": 6,
+   "w": 108,
+   "h": 56,
+   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
+  }
+ ],
+ "fixture": {
+  "admin": true,
+  "components": [
+   "api",
+   "auth",
+   "config",
+   "frontend",
+   "http",
+   "hue",
+   "light",
+   "lovelace",
+   "websocket_api"
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.living_room": {
+    "state": "off",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "2. Kitchen 1. Desk",
+     "supported_features": 0,
+     "supported_color_modes": [
+      "color_temp",
+      "xy"
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "hue",
+    "di": "dev-living-room-light",
+    "en": "1. Desk",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-light",
+    "name": "2. Kitchen"
+   }
+  ]
+ }
+}

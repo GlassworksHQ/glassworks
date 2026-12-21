@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -42,6 +43,7 @@ internal class MoreInfoSheetHeader(
 
     /** The header's two lines: `.breadcrumb` (area ▸ device) over `.main` (the entity's own name). */
     private val breadcrumbView = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+        if (this is GeckoCutText) pageParagraph = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
@@ -52,6 +54,7 @@ internal class MoreInfoSheetHeader(
         private set
 
     private val titleView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        if (this is GeckoCutText) pageParagraph = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
@@ -177,7 +180,7 @@ internal class MoreInfoSheetHeader(
         if (titleView.text?.toString() != main) titleView.text = main
         if (breadcrumbView.text?.toString() != crumb) breadcrumbView.text = crumb
         breadcrumbView.visibility = if (crumb.isEmpty()) View.GONE else View.VISIBLE
-        applyBreadcrumbWeight()
+        applyBreadcrumbStyle()
         (titleView.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             val top = ctx.px(if (crumb.isEmpty()) 22f else 34f)
             if (lp.topMargin != top) {
@@ -188,9 +191,18 @@ internal class MoreInfoSheetHeader(
         return crumbs.joinToString(" ")
     }
 
-    /** The breadcrumb's weight for the signed-in user as known now ([moreInfoBreadcrumbWeight]). */
-    fun applyBreadcrumbWeight() {
-        val crumbWeight = moreInfoBreadcrumbWeight(runCatching { ctx.haUser() }.getOrNull())
+    /** HA uses a button for admins and a full-width paragraph otherwise. Both align text left. */
+    fun applyBreadcrumbStyle() {
+        val user = runCatching { ctx.haUser() }.getOrNull()
+        val lp = breadcrumbView.layoutParams as FrameLayout.LayoutParams
+        val width = if (user?.optBoolean("is_admin") == true) WRAP_CONTENT else MATCH_PARENT
+        val gravity = if (pageRtl(bar)) Gravity.RIGHT else Gravity.LEFT
+        if (lp.width != width || lp.gravity != gravity) {
+            lp.width = width
+            lp.gravity = gravity
+            breadcrumbView.layoutParams = lp
+        }
+        val crumbWeight = moreInfoBreadcrumbWeight(user)
         if (crumbWeight != breadcrumbWeight) {
             breadcrumbWeight = crumbWeight
             breadcrumbView.cssTypeface = VitroFonts.typeface(ctx.context, crumbWeight, 14f)

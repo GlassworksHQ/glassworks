@@ -11,6 +11,15 @@ const light = (id, state, extra = {}) => ({
 });
 const sensor = (id) => ({ id, card: { type: 'tile', entity: 'sensor.t' }, fixture: { states: { 'sensor.t': { state: '21' } } } });
 
+test('a fixture with a different set of loaded components gets its own screen', () => {
+  const minimal = sensor('minimal');
+  minimal.fixture.components = ['sensor'];
+  const screens = planBatches([minimal, sensor('standard')], { heightOf: () => 100, budget: 2400 });
+  assert.equal(screens.length, 2);
+  assert.deepEqual(screens.find((b) => b.cases.includes('minimal')).fixture.components, ['sensor']);
+  assert.equal(screens.find((b) => b.cases.includes('standard')).fixture.components, undefined);
+});
+
 test('a frontend patch is isolated to its own reference screen', () => {
   const cases = [sensor('stock'), sensor('patched'), sensor('other')];
   cases[1].fixture.oracle_patch = '#123';
