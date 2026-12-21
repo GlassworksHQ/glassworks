@@ -57,10 +57,12 @@ internal fun verticalTileExactPx(card: Int, row: Int, padPx: Int, iconPx: Int, l
     if (row != padPx + iconPx + linesPx) Float.NaN else card - row + (10f + 36f + 10f + 10f + linesCss) * dp
 
 /**
- * ha-tile-info's two line boxes, exact device px: the primary's font (`--ha-font-size-m`, 14 px, or card-mod's
- * `font-size` [modSp]) on `--ha-line-height-normal` (1.6), and the secondary's (`--ha-font-size-s`, 12 px, or three
- * quarters of card-mod's, at least 12) on `--ha-line-height-condensed` (1.2), both in the theme's font scale. 22.4 and
- * 14.4 CSS px by default. The view lays its lines out at these, rounded ([TileCardView.onCardModApplied]).
+ * ha-tile-info's two line boxes, exact device px: the primary's font (`--ha-font-size-m`, 14 px) on
+ * `--ha-line-height-normal` (1.6), and the secondary's (`--ha-font-size-s`, 12 px) on `--ha-line-height-condensed`
+ * (1.2), both in the theme's font scale: 22.4 and 14.4 CSS px by default. ha-tile-info sets those sizes itself, so
+ * card-mod's `ha-card { font-size }` doesn't reach a tile's lines; a card drawn here that isn't a tile takes it
+ * ([modSp]: the primary at it, the secondary at three quarters of it, at least 12). The view lays its lines out at
+ * these, rounded ([TileCardView.onCardModApplied]).
  */
 internal fun tileLinePx(ctx: VitroCardContext, modSp: Float?): Pair<Float, Float> {
     val primary = ctx.scaledSp(modSp ?: 14f)
@@ -75,7 +77,7 @@ internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: 
 /**
  * A tile's lines under its icon's shape, exact device px, for where the shape sits ([dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY]):
  * 0 for a horizontal tile, whose row holds the shape alone; a vertical tile's primary and secondary lines ([tileLinePx]:
- * 22.4 and 14.4 CSS px at the default font, more with a theme's or card-mod's). With a fixed info height ([fixedInfo],
+ * 22.4 and 14.4 CSS px at the default font, more with a theme's; card-mod's `font-size` doesn't reach them). With a fixed info height ([fixedInfo],
  * HA 2026.8's `.vertical.fixed-info-height`: a sections grid's vertical tile whose rows aren't "auto"), ha-tile-info's
  * `.info` column: the primary at least 32 px (`--_tile-info-fixed-primary-min-height`, 32 while empty), 2 px
  * (`--_tile-info-fixed-gap`) over the secondary (0 px with hide_state's empty span), the block at least 48 px
@@ -84,7 +86,7 @@ internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: 
  */
 internal fun TileCardView.tileLinesExactPx(ctx: VitroCardContext, vertical: Boolean, fixedInfo: Boolean, title: View, state: View): Float {
     if (!vertical) return 0f
-    val (primary, secondary) = tileLinePx(ctx, activeCardMod.fontSizeSp)
+    val (primary, secondary) = tileLinePx(ctx, null)
     if (!fixedInfo) return (if (title.visibility == View.GONE) 0f else primary) + (if (state.visibility == View.GONE) 0f else secondary)
     val dp = ctx.dp
     val box = if (title.visibility == View.VISIBLE) maxOf(32f * dp, primary) else 32f * dp

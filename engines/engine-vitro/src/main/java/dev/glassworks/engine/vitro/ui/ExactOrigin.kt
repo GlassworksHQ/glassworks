@@ -241,12 +241,14 @@ internal object ExactOrigin {
      * 24 px with the svg at its foot, and the shape centres the line: (2160 - 1450) / 2 + 10 = 365 app units, 9.125
      * device px, 6 CSS px and 1/12, at 1.5x (#3285's device run read 24.125 under the card's top on nine screens), and
      * 367 (12.233) at 2x, all in integer app units as Gecko halves them. card-mod's `ha-card { font-size }` ([modSp])
-     * reaches the icon too: ha-icon inherits it, so its strut is that size instead (#3303). Worked out once per theme,
+     * reaches the icon: ha-card, ha-state-icon and ha-icon set none, so ha-icon inherits it and its strut is that size
+     * instead (#3303), while ha-tile-info's lines keep their own sizes. Worked out once per theme,
      * density and card-mod size (a new one allocates its paint); the same ones after that allocate nothing.
      */
     fun tileSvgInsetAu(ctx: VitroCardContext, modSp: Float? = null): Int {
         if (ctx.theme === insetTheme && ctx.dp == insetDp && modSp == insetModSp) return insetAu
-        val sp = ctx.scaledSp(modSp ?: 14f)
+        // card-mod's size is a CSS length of its own, not scaled with the theme's `--ha-font-size-m`.
+        val sp = modSp ?: ctx.scaledSp(14f)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             val weight = ctx.theme.vars["ha-font-weight-normal"]?.trim()?.toIntOrNull()?.takeIf { it in 1..1000 } ?: 400
             typeface = VitroFonts.typeface(ctx.context, weight, sp, fontFamily = VitroFonts.familyFor(ctx.theme))

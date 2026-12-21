@@ -247,36 +247,85 @@ class TileIconOriginYTest {
         return topIn(glyph, frame) in 0..(frame.height - glyph.height)
     }
 
+    private val mod20 = """, "card_mod": {"style": "ha-card { font-size: 20px }"}"""
+
     @Test
-    fun aFixedInfoBlockGrowsWithCardModsFontSize() {
-        // card-mod's `ha-card { font-size: 20px }`: the primary's line is 20 * 1.6 = 32 px (its 32 px box), the
-        // secondary's 15 * 1.2 = 18, so the block is 32 + 2 + 18 = 52 px, past its 48 px minimum, and the shape sits at
-        // 10 + (100 - 36 - 2 - 52) / 2 = 15 CSS px, 22.5 device px. A 48.4 px block would leave it at 25.2.
-        // ha-icon inherits the 20 px too: its strut's 48 px line holds the svg about 8 px down (30 px Roboto rounds out
-        // to 28 over 8, a 6 px half-leading, the svg's middle 7.92 over the baseline), so the shape centres a 1920 au
-        // line, not 1450: the svg about 11.1 px under the shape's top, not 9.125.
-        val mod = """, "card_mod": {"style": "ha-card { font-size: 20px }"}"""
+    fun aCardModFontSizeReachesOnlyTheIconsStrut() {
+        // card-mod's `ha-card { font-size: 20px }`: ha-tile-info sets its own sizes (`--ha-font-size-m`, `-s`), so the
+        // name, the state and their 48.4 px block stay, and the shape with them at 16.8 CSS px, 25.2 device px. ha-card,
+        // ha-state-icon and ha-icon set none, so ha-icon inherits the 20 px: its strut's 48 px line holds the svg about
+        // 8 px down (30 px Roboto rounds out to 28 over 8, a 6 px half-leading, the svg's middle 7.92 over the
+        // baseline), and the shape centres a 1920 au line, not 1450: the svg about 11.1 px under the shape's top.
         val inset = ExactOrigin.tileSvgInsetAu(ctx(), 20f)
         assertEquals("the strut's inset, app units: $inset", true, inset in 435..450)
-        val svg = (180 - (36 + 2 + 52) * 1.5) / 2 + inset / 40.0
+        val svg = (180 - (36 + 2 + 48.4) * 1.5) / 2 + inset / 40.0
         for (top in listOf(86f, 86.4f, 85.6f)) {
-            val l = fixedInfo(top, extra = mod)
+            val l = fixedInfo(top, extra = mod20)
             assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
             assertEquals("in its shape at $top", true, inShape(l))
         }
-        assertEquals(120, where(fixedInfo(86f, extra = mod)).first)
+        val l = fixedInfo(86f, extra = mod20)
+        assertEquals(122, where(l).first)
+        // The shape and the name where a tile without card-mod has them, the text at its own 14 and 12 px.
+        val plain = fixedInfo(86f)
+        assertEquals(where(plain).second, where(l).second)
+        assertEquals(where(plain).third, where(l).third)
+        val title = field(l.tile, "titleView") as TextView
+        val state = field(l.tile, "stateView") as TextView
+        assertEquals(14f * dp, title.textSize, 1e-3f)
+        assertEquals(12f * dp, state.textSize, 1e-3f)
+        assertEquals(field(plain.tile, "titleView").height, title.height)
+        assertEquals(field(plain.tile, "stateView").height, state.height)
     }
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
-    fun aFixedInfoBlockGrowsWithCardModsFontSizeAtTwoX() {
-        val mod = """, "card_mod": {"style": "ha-card { font-size: 20px }"}"""
-        val svg = (240 - (36 + 2 + 52) * 2) / 2 + ExactOrigin.tileSvgInsetAu(ctx(), 20f) / 30.0
+    fun aCardModFontSizeReachesOnlyTheIconsStrutAtTwoX() {
+        val svg = (240 - (36 + 2 + 48.4) * 2) / 2 + ExactOrigin.tileSvgInsetAu(ctx(), 20f) / 30.0
         for (top in listOf(86f, 86.25f, 85.6f)) {
-            val l = fixedInfo(top, extra = mod)
+            val l = fixedInfo(top, extra = mod20)
             assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
             assertEquals("in its shape at $top", true, inShape(l))
         }
+    }
+
+    @Test
+    fun aCardModFontSizeKeepsHideStatesEmptySecondary() {
+        // hide_state's empty secondary is 0 px in a fixed info height; card-mod's font-size doesn't give it a line. The
+        // block is its 48 px minimum, the shape at 25.5 device px.
+        val svg = (180 - (36 + 2 + 48) * 1.5) / 2 + ExactOrigin.tileSvgInsetAu(ctx(), 20f) / 40.0
+        val l = fixedInfo(86f, hideState = true, extra = mod20)
+        assertEquals(0, field(l.tile, "stateView").height)
+        assertEquals(rhu(86 + svg), where(l).first)
+        assertEquals(true, inShape(l))
+    }
+
+    @Test
+    fun aThemeScaleAndACardModFontSizeTogether() {
+        // `--ha-font-size-m: 21px` sizes the lines (a 57.2 px block); card-mod's 20 px is a length of its own, so the
+        // strut is 20 px, not 20 scaled to 30.
+        val inset = ExactOrigin.tileSvgInsetAu(ctx(fontScale = 1.5f), 20f)
+        assertEquals(ExactOrigin.tileSvgInsetAu(ctx(), 20f), inset)
+        val svg = (180 - (36 + 2 + 57.2) * 1.5) / 2 + inset / 40.0
+        for (top in listOf(86f, 86.4f)) {
+            val l = fixedInfo(top, extra = mod20, fontScale = 1.5f)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+            assertEquals("in its shape at $top", true, inShape(l))
+        }
+    }
+
+    @Test
+    fun aTemplateThatDropsTheFontSizeGivesTheStrutBack() {
+        // A templated card-mod that renders without its font-size: the strut is the theme's again, the glyph where a
+        // tile without card-mod draws it (86 + 34.325: 120), not at 122.
+        val l = fixedInfo(86f, extra = mod20)
+        assertEquals(122, where(l).first)
+        l.tile.applyStyleCss("ha-card { color: red }")
+        pass(l.root)
+        assertEquals(120, where(l).first)
+        l.tile.applyStyleCss("ha-card { font-size: 20px }")
+        pass(l.root)
+        assertEquals(122, where(l).first)
     }
 
     @Test
