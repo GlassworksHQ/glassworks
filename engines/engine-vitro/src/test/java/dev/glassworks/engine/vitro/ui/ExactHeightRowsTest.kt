@@ -164,20 +164,65 @@ class ExactHeightRowsTest {
         }
     }
 
+    /** [cells] in a one-column grid with [gap] between rows and the grid's own exact-top fraction [fy], laid out. */
+    private fun readerGrid(activity: Activity, gap: Int = 0, fy: Float = 0f, cells: List<View>) =
+        HaGridLayout(activity, 1, 0, gap, stretch = true).apply {
+            layoutParams = HaGridLayout.LayoutParams(1).apply { originFractionY = fy }
+            cells.forEach { addView(it) }
+            measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            layout(0, 0, 100, measuredHeight)
+        }
+
     @Test fun aReaderUnderACardThatReportsNoneKeepsTheTwoPassPath() {
-        // #3319 review: a card above that reports no exact height ends the exact rows, so nothing is preset. The rows
-        // under it are main's whole px and the reader's fraction 0, as the pass that gives fractions decides.
+        // #3319 review: a 10.4 px card, then one that reports no exact height, which ends the exact rows: the rows from
+        // it down are main's whole px and the reader's fraction 0. Nothing is preset: taking the second card's 10 px as
+        // exact would put the reader at 20.4 and preset 0.4, then the grid would give it 0 and measure it again.
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val seen = ArrayList<Float>()
             val r = reader(activity.get(), seen)
-            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
-                addView(Plain(activity.get(), 10))
-                addView(r)
-            }
-            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            g.layout(0, 0, 100, g.measuredHeight)
+            readerGrid(activity.get(), cells = listOf(Block(activity.get(), 10, 10.4f), Plain(activity.get(), 10), r))
             assertEquals(0f, ExactOrigin.ofY(r), 1e-3f)
-            assertEquals("its last measure at the fraction it ends with", ExactOrigin.ofY(r), seen.last(), 1e-3f)
+            assertEquals(listOf(0f), seen)
+        }
+    }
+
+    @Test fun aReaderThatReportsNoneUnderTwoFractionalRowsIsMeasuredOnce() {
+        // #3319 review: two 38.4 px cards over a reader that reports no exact height (a Markdown card of several
+        // blocks, a history graph still loading). The exact rows end at the reader's: its top is the whole rows' 76,
+        // where the exact 76.8 rounds to 77, so the grid gives it 0. The preset gives it that too (nothing), and it's
+        // measured once; presetting -0.2 measured it at -0.2, then again at 0.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            readerGrid(activity.get(), cells = listOf(Block(activity.get(), 38, 38.4f), Block(activity.get(), 38, 38.4f), r))
+            assertEquals(0f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals(listOf(0f), seen)
+        }
+    }
+
+    @Test fun aReaderGetsItsFractionFirstWithARowGapAndTheGridsOwnFraction() {
+        // #3319 review: a 10.2 px card, a 3 px row gap, the grid at a 0.1 fraction. The reader's exact top is 13.2,
+        // 13.3 with the grid's 0.1, rounding to the whole rows' 13: it gets 0.3 before its one measure.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            readerGrid(activity.get(), gap = 3, fy = 0.1f, cells = listOf(Block(activity.get(), 10, 10.2f), r))
+            assertEquals(0.3f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals(1, seen.size)
+            assertEquals(0.3f, seen[0], 1e-3f)
+        }
+    }
+
+    @Test fun aReaderInTheFirstRowGetsTheGridsFractionFirst() {
+        // #3319 review: a reader in the first row of a grid at 0.4 (a section at 74.4) gets the grid's own fraction
+        // before its one measure; it was measured at 0, then at 0.4.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            readerGrid(activity.get(), fy = 0.4f, cells = listOf(r))
+            assertEquals(0.4f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals(1, seen.size)
+            assertEquals(0.4f, seen[0], 1e-3f)
         }
     }
 
@@ -197,9 +242,8 @@ class ExactHeightRowsTest {
             g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             g.layout(0, 0, 100, g.measuredHeight)
             assertEquals(0.2f, ExactOrigin.ofY(r), 1e-3f)
-            // Measured at 0, then at 0.2 (and stretched to its row at 0.2 after that).
-            assertEquals(listOf(0f, 0.2f), seen.map { Math.round(it * 10) / 10f }.distinct())
-            assertEquals(0.2f, seen.last(), 1e-3f)
+            // Measured at 0, then at 0.2, then stretched to its row at 0.2.
+            assertEquals(listOf(0f, 0.2f, 0.2f), seen.map { Math.round(it * 10) / 10f })
         }
     }
 

@@ -247,22 +247,32 @@ internal class HaGridLayout(
 
     /**
      * Gives the cell [k], at [row], that reads its exact-top fraction as it measures (a history graph's charts, #3309)
-     * the fraction before its first measure, when every cell in the rows above it is measured ([items], in [cells]'s
-     * order) and reports an exact height, none spans into its row: its exact top is theirs then, as the pass that gives
-     * the cells their fractions works it out ([giveFractions]), which then finds it unchanged and doesn't measure the
-     * card a second time for it (#3319). Otherwise it keeps the one it had, as before. Measure only.
+     * the fraction before its first measure, when the pass that gives the cells their fractions ([giveFractions]) will
+     * give it that same one whatever the card itself reports (#3319): every cell in the rows above it is measured
+     * ([items], in [cells]'s order) and reports an exact height, none spans into its row, and their exact top rounds to
+     * their whole-px one. Then the card gets the fraction of that exact top whether it reports an exact height (its row
+     * in the exact prefix) or not (the prefix ending at its row, where [giveFractions] keeps the fraction only while
+     * the two agree), and isn't measured a second time for it. Otherwise it keeps the one it had, as before. The first
+     * row's top is 0 both ways. Measure only.
      */
     private fun presetFractionY(lp: LayoutParams, k: Int, row: Int, cells: List<Pair<Int, Int>>, items: List<HaCssGrid.Item>) {
-        if (row == 0) return
         for (j in k until cells.size) if (cells[j].first < row) return
         for (j in items.indices) {
             val it = items[j]
             if (it.row < row && (it.row + it.span > row || j in unreported)) return
         }
-        val exact = HaCssGrid.rowsExact(row, items.filter { it.row < row }, rowGap)
+        val above = items.filter { it.row < row }
+        val exact = HaCssGrid.rowsExact(row, above, rowGap)
+        val whole = HaCssGrid.rows(row, above, rowGap)
         var top = 0.0
-        for (r in 0 until row) top += exact[r] + rowGap
-        lp.originFractionY = ExactOrigin.fraction(ExactOrigin.ofY(this) + paddingTop + top)
+        var wholeTop = 0
+        for (r in 0 until row) {
+            top += exact[r] + rowGap
+            wholeTop += whole[r] + rowGap
+        }
+        val fy = ExactOrigin.ofY(this)
+        if (ExactOrigin.snap(fy, top) != wholeTop) return
+        lp.originFractionY = ExactOrigin.fraction(fy + paddingTop + top)
     }
 
     /** Whether the cell [i]'s [exact] height, more than its whole px, is its one exact row's own height ([rowExactHeight]). */
