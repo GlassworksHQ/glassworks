@@ -76,23 +76,22 @@ data class ParityMeasure(
 
     val fontDelta: Double get() = texts.mapNotNull { t -> t.sizeVitro?.let { abs(it - t.sizeHa) } }.maxOrNull() ?: 0.0
     val positionDelta: Double get() = texts.maxOfOrNull { max(abs(it.dx ?: 0.0), abs(it.dy ?: 0.0)) } ?: 0.0
-    /** A slot can change height by a row when Chromium and Android fit different numbers of
-     * labels across it. Bounds judge the resize. Keep checking the positions of unchanged rows. */
+    private val reflow by lazy { reflowedRows() }
+    val reflowOverlap: Double get() = reflow.values.maxOfOrNull { it.overlap } ?: 0.0
+
     private fun displacement(run: TextCheck): Double {
-        val delta = max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(run.dy ?: 0.0))
-        if (delta <= POSITION_LIMIT) return delta
-        val ha = haSlots.getOrNull(run.slot) ?: return delta
-        val vitro = vitroSlots.getOrNull(run.slot) ?: return delta
-        val resize = vitro.h - ha.h
-        if (abs(resize) <= POSITION_LIMIT || !run.changedRow(texts, resize)) return delta
+        val dy = run.dy ?: 0.0
+        val row = reflow[run] ?: return max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(dy))
         // A label in a split or joined row may stay at its old height or move with the slot's bottom.
-        val dy = run.dy ?: return delta
-        return max(run.reflowDx(texts, resize), minOf(abs(dy), abs(dy - resize)))
+        val resize = vitroSlots[run.slot].h - haSlots[run.slot].h
+        return max(row.dx, minOf(abs(dy), abs(dy - resize)))
     }
 
     val placementDelta: Double get() = texts.maxOfOrNull(::displacement) ?: 0.0
 
     fun positionFailure(): String? {
+        // Allow one CSS pixel for rounding the two neighbouring edges.
+        if (reflowOverlap > 1.0) return "text position overlap ${num2(reflowOverlap)} px after reflow"
         val worst = texts.maxByOrNull(::displacement) ?: return null
         val delta = displacement(worst)
         return if (delta > POSITION_LIMIT) "text position Δ${num2(delta)} px > ${num(POSITION_LIMIT)} for “${worst.text.take(40)}”" else null
@@ -667,6 +666,7 @@ object ParityReportWriter {
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
             put("placementDelta", m.placementDelta)
+            if (m.reflowOverlap > 1.0) put("reflowOverlap", m.reflowOverlap)
             put("extraTexts", JSONArray(m.extraTexts))
             put("texts", JSONArray(m.texts.map { t ->
                 JSONObject().apply {
