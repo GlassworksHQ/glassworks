@@ -164,6 +164,15 @@ class PictureElementsStyleTest {
     }
 
     @Test
+    fun aSubPixelIconSizeStillPaintsAPixel() {
+        // Grok's #3417 review: `--mdc-icon-size: .5px` is a positive size GeckoView paints (its svg's box snaps to a
+        // device px), where truncating it to whole px lost the glyph.
+        val card = card("""{"type": "icon", "icon": "mdi:home", "style": {"left": "50%", "top": "50%", "--mdc-icon-size": ".5px"}}""")
+        val icon = all(card).filterIsInstance<MdiIconView>().single()
+        assertEquals(maxOf(1, Math.round(0.5f * dp)), icon.width)
+    }
+
+    @Test
     fun anOversizedStateIconIsTappedOnItsBadgeAsHaHitTestsTheHost() {
         // Codacy's #3417 thread: hui-state-icon-element's getHitInfo is the host's rect (`this.getBoundingClientRect()`),
         // the 40 px state-badge, not the 60 px icon drawn past it. The card's nearest-icon fallback reaches 24 px from
