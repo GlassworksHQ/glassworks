@@ -66,6 +66,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             k++
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // HA lets a card's overflowing content paint into the gap, e.g. narrow inline area controls.
+        clipChildren = (0 until childCount).none { (getChildAt(it) as? CardSurface)?.contentSpills == true }
     }
 
     // `display: flex` from the inline start: the first card on the right in a right-to-left page ([mirrorChildren]),

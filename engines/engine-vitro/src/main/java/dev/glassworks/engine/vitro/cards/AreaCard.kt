@@ -150,17 +150,18 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // In a grid the header takes the height the row leaves; elsewhere it keeps the aspect ratio (16:9).
             val lp = header.layoutParams as LinearLayout.LayoutParams
             val grid = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
-            val h = if (grid) 0 else (MeasureSpec.getSize(widthMeasureSpec) / ratio).roundToInt()
+            val innerWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+            val h = if (grid) 0 else (innerWidth / ratio).roundToInt()
             val w = if (grid) 1f else 0f
             if (lp.height != h || lp.weight != w) { lp.height = h; lp.weight = w }
             // ha-tile-container subtracts the CSS border variable from both ends of its row,
             // not the painted border. At 1.5x the two margins total 3 device px. Snap the row
             // and header ends separately so the row overlaps the bottom of the picture.
-            val margin = if (grid) ctx.theme.cardBorderWidthDp * ctx.dp else 0f
+            val margin = ctx.theme.cardBorderWidthDp * ctx.dp
             val over = margin.roundToInt()
             (col.layoutParams as LayoutParams).bottomMargin = -over
             (tileRowView.layoutParams as LinearLayout.LayoutParams).topMargin = over - (2 * margin).roundToInt()
-            clipToPadding = !grid
+            clipToPadding = false
         }
         // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the row runs over the
         // card's side borders, as Vitro's tile and alert rows do (they lay out from the card's outer edge). Inset by the

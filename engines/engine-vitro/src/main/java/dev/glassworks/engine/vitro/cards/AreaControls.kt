@@ -70,9 +70,11 @@ internal class AreaControls(
 
     fun measure(cardWidth: Int) {
         val slot = slot ?: return
-        val halfGap = if (ctx.cardLayout == "grid") 4f else 0f
+        // A nested card loses its grid layout, but still inherits the section's --column-gap.
+        val halfGap = if (ctx.cardLayout == "grid" || ctx.viewType == "sections") 4f else 0f
         val start = (cardWidth / 2f + (12f + halfGap) * ctx.dp).roundToInt()
-        slot.layoutParams.width = (cardWidth - start).coerceAtLeast(0)
+        val far = cardWidth - (container.layoutParams as LinearLayout.LayoutParams).rightMargin
+        slot.layoutParams.width = (far - start).coerceAtLeast(0)
     }
 
     fun bind(members: List<String>, excluded: Set<String>, areaKnown: Boolean) {
@@ -121,9 +123,10 @@ internal class AreaControls(
             else haUi("ui.card_features.area_controls.$key.$action", domainLabel(key, active))
         val color = if (active) HaStateColor.of(ctx, state) ?: ctx.theme.activeColor(state.domain) else null
         return GroupButton(key, MdiIcons.resolveIconName(null, state), label, disabled = false, activeColor = color) {
-            val group = groupState(entities)
-            val service = if (state.domain == "cover" && (group == "opening" || group == "closing")) "stop_cover"
-                else ToggleGroupCardView.toggleAction(state.domain, group != "on" && group != "open")
+            // HA 20261125.5 tests literal "on" even for a single player or thermostat. Use
+            // the label's active state for explicit entities. Domain states are already grouped.
+            val service = if (state.domain == "cover" && (state.state == "opening" || state.state == "closing")) "stop_cover"
+                else ToggleGroupCardView.toggleAction(state.domain, !active)
             ctx.callService(state.domain, service, JSONObject().put("entity_id", JSONArray(entities.map { it.entityId })), null)
         }
     }

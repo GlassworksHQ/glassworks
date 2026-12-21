@@ -5954,7 +5954,9 @@
                             }
                           }
                         ]
-                      }
+                      },
+                      "array": true,
+                      "why": "HA maps the controls array and cannot map a single string or object"
                     }
                   }
                 }

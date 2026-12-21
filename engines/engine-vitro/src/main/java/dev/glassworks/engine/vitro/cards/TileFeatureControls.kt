@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -58,22 +59,40 @@ internal class ButtonGroup(private val ctx: VitroCardContext, private val noStre
         orientation = HORIZONTAL
     }
 
+    private val spill = if (noStretch) CardSpill(this) else null
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (noStretch) {
-            // Inline area controls align to the end and shrink together below 48 CSS px per button.
-            val natural = ctx.px(48f * childCount + 12f * (childCount - 1).coerceAtLeast(0))
-            val inset = (MeasureSpec.getSize(widthMeasureSpec) - natural).coerceAtLeast(0)
-            setPaddingRelative(inset, 0, 0, 0)
-            clipToPadding = false
-        }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (spill == null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // Inline area controls prefer 48 CSS px each. The slotted buttons flex down to the
+        // intrinsic 20 px icon, then overflow from the start edge of the end-aligned group.
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
+        val natural = ctx.px(48f) * childCount + gaps
+        val minimum = ctx.px(20f) * childCount + gaps
+        setPaddingRelative((width - natural).coerceAtLeast(0), 0, 0, 0)
+        clipToPadding = false
+        super.onMeasure(MeasureSpec.makeMeasureSpec(maxOf(width, minimum), MeasureSpec.EXACTLY), heightMeasureSpec)
+        setMeasuredDimension(width, measuredHeight)
+        if (width < minimum) spill.spill() else spill.unspill()
+    }
+
+    override fun onDetachedFromWindow() {
+        spill?.unspill()
+        super.onDetachedFromWindow()
     }
 
     fun bind(buttons: List<GroupButton>) {
         val previous = current
         current = buttons
         val k = buttons.map { it.key }
+        var restoreFocus = -1
         if (k != keys) {
+            // A newly available control can move the focused button. Match by key and occurrence.
+            val focused = indexOfChild(focusedChild)
+            previous.getOrNull(focused)?.let { button ->
+                val occurrence = previous.take(focused).count { it.key == button.key }
+                restoreFocus = k.indices.filter { k[it] == button.key }.getOrNull(occurrence) ?: -1
+            }
             keys = k
             removeAllViews()
             views.clear()
@@ -102,6 +121,7 @@ internal class ButtonGroup(private val ctx: VitroCardContext, private val noStre
                 (box.background as GradientDrawable).setColor(CardSurface.withAlpha(color, 0.2f))
             }
             icon.setIcon(b.icon, b.activeColor ?: if (b.disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
+            if (i == restoreFocus && box.isEnabled) box.requestFocus()
         }
     }
 }

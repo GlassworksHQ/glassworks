@@ -19,7 +19,9 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -52,7 +54,7 @@ class AreaControlsTest {
     private fun config(options: String, features: String = """{"type":"area-controls"}""") =
         LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"den",$options,"features":[$features]}"""))
 
-    private fun show(controls: String? = null): AreaCardView {
+    private fun show(controls: String? = null, inline: Boolean = false): AreaCardView {
         HaDisplay.applyAreas(JSONArray("""[{"area_id":"den","name":"Den"}]"""))
         val entities = JSONArray()
         for ((id, state) in mapOf("switch.outlet" to "off", "fan.desk" to "off", "light.desk" to "on",
@@ -65,7 +67,7 @@ class AreaControlsTest {
         store.putLocal(EntityState("button.remote", "unknown", emptyMap()))
         val feature = JSONObject().put("type", "area-controls")
         if (controls != null) feature.put("controls", JSONArray(controls))
-        val c = config(""""display_type":"compact","exclude_entities":["light.skip"]""", feature.toString())
+        val c = config(""""display_type":"compact","features_position":"${if (inline) "inline" else "bottom"}","exclude_entities":["light.skip"]""", feature.toString())
         return AreaCardView(ctx, c).also {
             activity.setContentView(it)
             shadowOf(Looper.getMainLooper()).idle()
@@ -142,5 +144,109 @@ class AreaControlsTest {
         assertEquals(HaGridSize(3, 3), HaGridSize.minimums(config("""$compact,$inline,"vertical":true""")))
         assertEquals(2.0, HaCardSize.of(config("$compact,$inline", three)), 0.0)
         assertTrue(AreaCardConfig.readsAreaEntities(config(compact).raw))
+    }
+
+    @Test
+    fun focusStaysOnTheSameControlWhenANeighborAppearsAndDisappears() {
+        val card = show("""["switch","light.remote","switch","cover-blind"]""")
+        assertTrue(buttons(card)[1].requestFocusFromTouch())
+        val remote = EntityState("light.remote", "on", emptyMap())
+        store.putLocal(remote)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(4, buttons(card).size)
+        assertTrue("switch after insertion", buttons(card)[2].isFocused)
+        assertTrue(store.revertLocal(remote.entityId, remote))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(3, buttons(card).size)
+        assertTrue("switch after removal", buttons(card)[1].isFocused)
+        buttons(card)[1].performClick()
+        assertEquals(listOf("switch.turn_on:switch.outlet"), calls)
+    }
+
+    private fun checkActiveControl(id: String, state: String) {
+        store.putLocal(EntityState(id, state, emptyMap()))
+        val control = buttons(show("""[{"entity_id":"$id"}]""")).single()
+        assertEquals("Turn off", control.contentDescription)
+        control.performClick()
+        assertEquals(listOf("${id.substringBefore('.')}.turn_off:$id"), calls)
+    }
+
+    @Test
+    fun explicitPlayingPlayerTurnsOff() = checkActiveControl("media_player.tv", "playing")
+
+    @Test
+    fun explicitHeatingClimateTurnsOff() = checkActiveControl("climate.den", "heat")
+
+    @Test
+    fun areaMembershipIncludesTheDevicesAreaAndExcludesConfigEntities() {
+        val card = show("""["switch","light"]""")
+        HaDisplay.applyDevices(JSONArray("""[{"id":"lamp","area_id":"den"}]"""))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"switch.outlet","ai":"den","ec":0},{"ei":"light.desk","di":"lamp"}]}"""))
+        store.putLocal(EntityState("light.desk", "on", emptyMap()))
+        shadowOf(Looper.getMainLooper()).idle()
+        buttons(card).single().performClick()
+        assertEquals(listOf("light.turn_off:light.desk"), calls)
+    }
+
+    private fun inlineCard(width: Int): AreaCardView = show(inline = true).apply {
+        measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(ctx.px(60f), View.MeasureSpec.EXACTLY))
+        layout(0, 0, measuredWidth, measuredHeight)
+    }
+
+    @Test
+    fun fourInlineButtonsShrinkToTheIconWidthThenSpill() {
+        val card = inlineCard(ctx.px(246f))
+        assertEquals(List(4) { ctx.px(20f) }, buttons(card).map { it.width })
+        assertTrue(card.contentSpills)
+    }
+
+    @Test
+    fun nestedInlineGroupInheritsTheSectionGapAndCanSpillIntoTheStackGap() {
+        ctx.cardLayout = null
+        ctx.viewType = "sections"
+        val card = show(inline = true)
+        (card.parent as ViewGroup).removeView(card)
+        val stack = HorizontalStackRow(activity, ctx.px(8f))
+        stack.addView(card)
+        stack.addView(View(activity))
+        fun resize(width: Int) {
+            stack.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(width.toFloat()), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(ctx.px(60f), View.MeasureSpec.EXACTLY))
+            stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
+        }
+        resize(500)
+        assertTrue("clipped by stack", !stack.clipChildren)
+        val group = buttons(card).first().parent as ButtonGroup
+        val slot = group.parent as View
+        val container = slot.parent.parent as View
+        val margin = (container.layoutParams as ViewGroup.MarginLayoutParams).rightMargin
+        assertEquals(card.width - margin - (card.width / 2f + 16f * ctx.dp).roundToInt(), slot.width)
+        resize(1200)
+        assertTrue(stack.clipChildren && !card.contentSpills)
+    }
+
+    @Test
+    fun inlineSlotExtendsAcrossTheBorderAndButtonsStopAt48() {
+        val width = ctx.px(600f)
+        val card = inlineCard(width)
+        val group = buttons(card).first().parent as ButtonGroup
+        val slot = group.parent as View
+        val container = slot.parent.parent as View
+        val margin = (container.layoutParams as ViewGroup.MarginLayoutParams).rightMargin
+        assertTrue(margin < 0)
+        assertEquals(width - margin - (width / 2f + 16f * ctx.dp).roundToInt(), slot.width)
+        assertEquals(List(4) { ctx.px(48f) }, buttons(card).map { it.width })
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun pictureHeightInAStackUsesInnerWidthAndBothTileMargins() {
+        ctx.cardLayout = null
+        val card = AreaCardView(ctx, config(""""display_type":"picture","features_position":"inline""""))
+        card.measure(View.MeasureSpec.makeMeasureSpec(369, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        // HA's 246 CSS px track at 1.5×: 367 inner px at 16:9 + 84 row + 2 border - 3 margin.
+        assertEquals(289, card.measuredHeight)
     }
 }
