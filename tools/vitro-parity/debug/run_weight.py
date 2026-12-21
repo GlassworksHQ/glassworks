@@ -45,12 +45,39 @@ def paper_spans(sub, w, color):
     return spans
 
 
+def vertical_paper(sub, w, x, color, bg):
+    # A stripe narrower than a horizontal sample can still show at both ends of
+    # the column. The next pixel must match the slope or show ink on that paper.
+    last = len(sub)//w - 1
+    if last < 3:
+        return None
+    top, bottom = sub[x], sub[last*w+x]
+    if bg is not None and dist(top, bg) <= FLAT and dist(bottom, bg) <= FLAT:
+        return None
+    if min(dist(top, color), dist(bottom, color)) < MIN_SQUARED:
+        return None
+
+    def paper(y):
+        return tuple((a*(last-y) + b*y + last//2)//last for a, b in zip(top, bottom))
+
+    for y in (1, last-1):
+        observed, expected = sub[y*w+x], paper(y)
+        if dist(expected, observed) > FLAT and coverage(expected, color, observed) < INK_CUT:
+            return None
+    return paper
+
+
 def textured(sub, w, color):
     bg = background(sub)
+    stripes = [vertical_paper(sub, w, x, color, bg) for x in range(w)]
     broad_rows = 0
     for y, line in enumerate(paper_spans(sub, w, color)):
         paper = 0
         for left, right in line:
+            for i in range(left, right):
+                stripe = stripes[i % w]
+                if stripe and dist(sub[i], stripe(y)) > FLAT:
+                    stripes[i % w] = None
             shade = sub[left]
             if dist(shade, bg) <= FLAT:
                 continue
@@ -66,7 +93,7 @@ def textured(sub, w, color):
             broad_rows += 1
             if broad_rows == 3:
                 return True
-    return False
+    return any(stripes)
 
 
 def coverage(bg, core, p):
@@ -151,6 +178,18 @@ def local_ink(sub, w, color, excluded=None):
                     if aligned(sub[k], color, core):
                         con[ix] = coverage(sub[k], core, sub[ix])
             left = j-1
+    stripes = [vertical_paper(sub, w, x, color, None) for x in range(w)]
+    # Trust interpolation under a stroke only when visible horizontal paper
+    # agrees. A horizontal band can otherwise look like a vertical gradient.
+    if all(stripes[k % w] and dist(sub[k], stripes[k % w](y)) <= FLAT
+           for y, line in enumerate(spans) for i, j in line for k in range(i, j)):
+        for x, stripe in enumerate(stripes):
+            if stripe is None:
+                continue
+            for y in range(len(spans)):
+                bg = stripe(y)
+                k = y*w+x
+                con[k] = coverage(bg, core, sub[k]) if aligned(bg, color, core) else 0.
     if excluded is not None:
         for i, remove in enumerate(excluded):
             if remove:
@@ -227,13 +266,17 @@ def measure(data, local, details, excluded=None):
             con[i] = 0
     peak = min(tc, max(con))
     mass, first, last, columns, weight = summarize(con, w, peak)
-    if not mass:
-        return None
     if local:
         coverage_map = local_ink(sub, w, color, excluded)
         if coverage_map is None:
             return None
-        weight = summarize(coverage_map, w, 1.)[-1]
+        measured = summarize(coverage_map, w, 1.)
+        if mass:
+            weight = measured[-1]
+        else:
+            mass, first, last, columns, weight = measured
+    if not mass:
+        return None
     if details:
         return mass, first, last, columns, weight
     return {'peak': round(peak, 3), 'mass': round(mass, 2), 'width': last-first+1, 'weight': weight,
@@ -246,6 +289,7 @@ def profile(im, box, color, details=False):
 
 
 def paired(a, b, details=False, excluded=(None, None)):
+    """None means no measurable pair. The Kotlin report also carries the reason for missing ink."""
     left, right = crop(*a), crop(*b)
     if not left or not right:
         return None

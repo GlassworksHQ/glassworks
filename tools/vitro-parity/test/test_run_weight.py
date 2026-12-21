@@ -48,13 +48,17 @@ class RunWeightTest(unittest.TestCase):
                     self.assertGreaterEqual(ratio(1), 1.06, band)
 
     def test_vertical_gradients_and_narrow_panels(self):
+        for inset in (1, 2):
+            self.check_panel(inset)
+
+    def check_panel(self, inset):
         def field(left, width, slope, extra):
             def pixel(xy):
                 x, y = xy
                 bg = (28,)*3
                 if left <= x < left + width:
                     bg = (20, 80, 80 + slope*y) if slope else (96,)*3
-                if y < 2 or y > 17 or x >= 40:
+                if y < inset or y >= 20-inset or x >= 40:
                     return bg
                 if 4 <= x % 10 <= 4+extra:
                     return (255,)*3
@@ -64,7 +68,7 @@ class RunWeightTest(unittest.TestCase):
             return SimpleNamespace(width=50, height=20, getpixel=pixel), (0, 0, 50, 20), (255,)*3
 
         for width, slope in [(8, 4), (3, 1)] + [(w, s) for w in (1, 2) for s in (0, 1, 4)]:
-            with self.subTest(width=width, slope=slope):
+            with self.subTest(width=width, slope=slope, inset=inset):
                 base = field(50-width, width, slope, 0)
                 for left in range(6):
                     a, b = reader["paired"](base, field(left, width, slope, 0))

@@ -287,6 +287,10 @@ class InkWeightTest {
     }
 
     private fun checkPanel(width: Int, slope: Int) {
+        for (inset in 1..2) checkPanel(width, slope, inset)
+    }
+
+    private fun checkPanel(width: Int, slope: Int, inset: Int) {
         val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, -1)
         fun field(left: Int, extra: Int) = IntArray(1000) { i ->
             val x = i % 50
@@ -299,7 +303,7 @@ class InkWeightTest {
                 else -> (shade shl 16) or (80 shl 8) or (80 + slope * y)
             }
             val alpha = when {
-                y !in 2..17 || x >= 40 -> 0
+                y !in inset until 20 - inset || x >= 40 -> 0
                 x % 10 in 4..4 + extra -> 100
                 x % 10 == 3 || x % 10 == 5 + extra -> 45
                 else -> 0
@@ -315,11 +319,11 @@ class InkWeightTest {
             checkNotNull(a)
             checkNotNull(b)
             val ratio = b.weight / a.weight
-            assertTrue("width $width, slope $slope, left $left, ratio $ratio", a.local && b.local)
+            assertTrue("width $width, slope $slope, inset $inset, left $left, ratio $ratio", a.local && b.local)
             return ratio
         }
         for (left in 0..5) {
-            assertEquals("width $width, slope $slope, left $left", 1.0, compare(left, 0), 0.01)
+            assertEquals("width $width, slope $slope, inset $inset, left $left", 1.0, compare(left, 0), 0.01)
             assertTrue(compare(left, 1) - 1 > ParityGates.MAX_WEIGHT)
         }
     }

@@ -344,7 +344,14 @@ object ParityGates {
         for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
         val bgColor = background(sub)
         val local = forceLocal || color != null && LocalInk.textured(sub, x1 - x0, color, bgColor)
-        fun noInk() = Profile(0.0, 0, 0, unjudged = "insufficient stroke contrast")
+        val boxW = x1 - x0
+        fun noInk(): Profile {
+            if (!local) return Profile(0.0, 0, 0)
+            // A tight crop can have more foreground than paper. Local paper
+            // then supplies the bounds as well as the weight.
+            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns) }
+                ?: Profile(0.0, 0, 0, unjudged = "insufficient stroke contrast")
+        }
         val bg = luma(bgColor)
         val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
         val peak = if (color != null) {
@@ -359,7 +366,6 @@ object ParityGates {
             contrast.maxOrNull() ?: 0.0
         }
         if (peak < NO_INK) return noInk()
-        val boxW = x1 - x0
         val boxH = y1 - y0
         val on = BooleanArray(sub.size) { min(1.0, contrast[it] / peak) >= INK_CUT }
         val beforeFilter = if (local && otherBoxes.isNotEmpty()) on.copyOf() else null
@@ -385,7 +391,7 @@ object ParityGates {
             if (x >= maxX) right = if (x > maxX) c else max(right, c)
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
-        if (maxX < 0) return noInk()
+        if (maxX < 0) return Profile(0.0, 0, 0) // Never restore ink removed by neighbour ownership.
         val shares = if (columns == null) emptyList() else (minX..maxX).map { columns[it - x0] / mass }
         // An antialiased edge crossing INK_CUT adds a whole column to the bounds, even for a faint tip.
         // Count each edge by its strongest coverage for weight only. Keep the pixel bounds for width and shape.
@@ -396,7 +402,7 @@ object ParityGates {
         val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
-        val weight = color?.let { LocalInk.weight(sub, boxW, it, excluded) }
+        val weight = color?.let { LocalInk.profile(sub, boxW, it, excluded)?.localWeight }
         return if (weight == null) profile.copy(unjudged = "insufficient paper or stroke contrast")
         else profile.copy(localWeight = weight)
     }

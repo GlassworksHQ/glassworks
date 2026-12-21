@@ -33,15 +33,44 @@ internal object LocalInk {
         return line
     }
 
+    // A stripe narrower than a horizontal sample can still show at both ends of
+    // the column. The next pixel must match the slope or show ink on that paper.
+    private fun verticalPaper(px: IntArray, w: Int, x: Int, color: Int, bg: Int? = null): ((Int) -> Int)? {
+        val last = px.size / w - 1
+        if (last < 3) return null
+        val top = px[x]
+        val bottom = px[last * w + x]
+        if (bg != null && distance(top, bg) <= FLAT && distance(bottom, bg) <= FLAT) return null
+        if (minOf(distance(top, color), distance(bottom, color)) < MIN_SQUARED) return null
+        fun paper(y: Int): Int {
+            fun channel(a: Int, b: Int) = (a * (last - y) + b * y + last / 2) / last
+            return (channel(r(top), r(bottom)) shl 16) or (channel(g(top), g(bottom)) shl 8) or channel(b(top), b(bottom))
+        }
+        for (y in intArrayOf(1, last - 1)) {
+            val observed = px[y * w + x]
+            val expected = paper(y)
+            if (distance(expected, observed) > FLAT && coverage(expected, color, observed) < ParityGates.INK_CUT) return null
+        }
+        return ::paper
+    }
+
     // Look for another patch of paper in either direction. A side panel need not
     // fill most of a row. Require three adjacent rows of the same flat colour over
     // three columns to distinguish it from a grid line or an antialiased crossbar.
     // A gradient instead has broad rows of varying shades.
     fun textured(px: IntArray, w: Int, color: Int, bg: Int): Boolean {
+        val stripes = Array(w) { x -> verticalPaper(px, w, x, color, bg) }
         var broadRows = 0
         for (y in 0 until px.size / w) {
             var paper = 0
             for (span in spans(px, w, y, color)) {
+                // A neighbour stroke entering one end can imitate a gradient.
+                // Every exposed patch along the column must agree with the slope.
+                for (i in span) {
+                    val x = i % w
+                    val stripe = stripes[x] ?: continue
+                    if (distance(px[i], stripe(y)) > FLAT) stripes[x] = null
+                }
                 val shade = px[span.first]
                 if (distance(shade, bg) <= FLAT) continue
                 paper += span.last - span.first + 1
@@ -54,7 +83,7 @@ internal object LocalInk {
             }
             if (paper * 2 > w && ++broadRows == 3) return true
         }
-        return false
+        return stripes.any { it != null }
     }
 
     // Projection onto the paper-to-core segment gives coverage even for colored or translucent text.
@@ -95,7 +124,7 @@ internal object LocalInk {
     }
 
     /** Use the observed core, even if it is only one pixel wide. Check its direction against the dump. */
-    fun weight(px: IntArray, w: Int, color: Int, excluded: BooleanArray?): Double? {
+    fun profile(px: IntArray, w: Int, color: Int, excluded: BooleanArray?, withColumns: Boolean = false): ParityGates.Profile? {
         // Prefer a supported stroke to a lone antialiased pixel near the declared color.
         val core = px.indices.asSequence().filter { i ->
             (excluded == null || !excluded[i]) && (i >= w && distance(px[i], px[i - w]) <= FLAT ||
@@ -147,6 +176,23 @@ internal object LocalInk {
             }
             gap(w)
         }
+        // Trust interpolation under a stroke only when visible horizontal paper
+        // agrees. A horizontal band can otherwise look like a vertical gradient.
+        val stripes = List(w) { x -> verticalPaper(px, w, x, color) }
+        val consistent = rows.indices.all { y ->
+            rows[y].all { span -> span.all { k ->
+                val stripe = stripes[k % w]
+                stripe != null && distance(px[k], stripe(y)) <= FLAT
+            } }
+        }
+        if (consistent) for (x in stripes.indices) {
+            val stripe = stripes[x] ?: continue
+            for (y in rows.indices) {
+                val bg = stripe(y)
+                val k = y * w + x
+                result[k] = if (ParityGates.InkDirection(bg, color).accepts(core)) coverage(bg, core, px[k]) else 0.0
+            }
+        }
         if (excluded != null) for (i in result.indices) if (excluded[i]) result[i] = 0.0
         // An edge has a stroke beside it. An isolated blend in the artwork has none.
         for (i in result.indices) {
@@ -159,15 +205,23 @@ internal object LocalInk {
         }
         var mass = 0.0
         val edges = DoubleArray(w)
+        val columns = if (withColumns) DoubleArray(w) else null
+        var top = rows.size
+        var bottom = -1
         for (i in result.indices) {
             val c = result[i]
             if (c < ParityGates.INK_CUT) continue
             mass += c
+            top = minOf(top, i / w)
+            bottom = i / w
+            if (columns != null) columns[i % w] += c
             edges[i % w] = maxOf(edges[i % w], c)
         }
         val first = edges.indexOfFirst { it > 0 }
         if (first < 0) return null
         val last = edges.indexOfLast { it > 0 }
-        return mass / if (first == last) 1.0 else last - first - 1 + edges[first] + edges[last]
+        val width = if (first == last) 1.0 else last - first - 1 + edges[first] + edges[last]
+        val shares = if (columns == null) emptyList() else (first..last).map { columns[it] / mass }
+        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, top, shares, localWeight = mass / width)
     }
 }
