@@ -146,6 +146,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (el.title == null && eid != null && view !is TextView) {
             observe(eid) { s -> view.contentDescription = s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid }
         }
+        // No title and no entity (an `icon` element): HA's computeTooltip from its tap and hold actions.
+        if (el.title == null && eid == null && view !is TextView) view.contentDescription = PictureTooltip.of(el.raw)
         floorplan.addView(view, FloorplanLayout.Params(el.xFrac, el.yFrac))
         if (conditions.isNotEmpty()) showWhile(view, conditions)
     }
