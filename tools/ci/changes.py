@@ -63,10 +63,10 @@ LIBS_CODE = ('libs', 'build-logic', '!**/*.md', '!libs/*/src/{test,androidTest}/
 
 HOTSPOT_NAME = 'frames/aqara-s1-plus/tools/radio/hotspot-name'
 
-# The device probe's and parity extension's end-to-end suites (GW_VITRO_DEVICEPAGE_E2E=1), which app-tests'
-# engine-vitro-parity shard runs in its Chromium (#1874).
-DEVICEPAGE_E2E = tuple(f'tools/vitro-parity/test/{n}.e2e.test.mjs' for n in (
-    'apexsettle', 'confighold', 'devicepage', 'graphsettle', 'hassettle', 'masonry'))
+# The capture and device probe suites run in the engine-vitro-parity shard's Chromium.
+# Select that shard even for a test-only change, since the scripts job skips browser tests.
+CHROMIUM_E2E = tuple(f'tools/vitro-parity/test/{n}.e2e.test.mjs' for n in (
+    'capture-env', 'apexsettle', 'confighold', 'devicepage', 'graphsettle', 'hassettle', 'masonry', 'texts'))
 
 # Vitro's unit tests and host parity harness (:engine-vitro:testDebugUnitTest, app-tests-vitro and
 # vitro-parity-generated): only Vitro itself, its transitive Gradle dependencies (core, pane-api,
@@ -78,9 +78,7 @@ VITRO_TESTS = (
     'testing', 'build-logic', 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
     '!**/*.md', '!libs/*/src/{test,androidTest}/**', '!tools/vitro-parity/test',
     'tools/vitro-parity/test/rest-history-urls.json',
-    # The capture's browser check, which app-tests' engine-vitro-parity shard runs (#1869).
-    'tools/vitro-parity/test/capture-env.e2e.test.mjs',
-) + DEVICEPAGE_E2E
+) + CHROMIUM_E2E
 
 # The S1 kiosk app's unit tests (:kiosk:test): main code of every module it depends on, its own tests,
 # and the non-doc repo files its tests read (bootanimation, debloat.sh, setup transcript, blueprints, licences).
@@ -135,7 +133,7 @@ RULES = {
         HOTSPOT_NAME, 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
         'frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh', 'frames/aqara-s1-plus/design/render.webp',
         'kiln/assets.lock.json', '!tools/vitro-parity/test', '!tools/vitro-parity/**/*.md',
-        'tools/vitro-parity/test/rest-history-urls.json', 'tools/vitro-parity/test/capture-env.e2e.test.mjs') + DEVICEPAGE_E2E),
+        'tools/vitro-parity/test/rest-history-urls.json') + CHROMIUM_E2E),
     'app_others': Rule('app-tests-others: core, panes, libs and other frames\' unit tests', when=OTHERS_TESTS),
     'app_kiosk': Rule('app-tests-kiosk: S1 kiosk unit tests', when=KIOSK_TESTS),
     'app_vitro': Rule('app-tests-vitro & vitro-parity-generated: Vitro unit and host parity tests', when=VITRO_TESTS),
