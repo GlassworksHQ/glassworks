@@ -56,8 +56,6 @@ class ManageServer(
     private val scripts: (String) -> ByteArray? = { null },
     /** Runs [stop]'s last revokes off the caller's thread (it may be the main thread); tests run them at once. */
     private val background: (() -> Unit) -> Unit = { work -> Thread(work, "gw-manage-stop").apply { isDaemon = true }.start() },
-    /** "Allow a new computer" on the Security page, where the app can answer adb's question (#435); null elsewhere. */
-    private val usb: ManageUsbDebugging? = null,
 ) {
     private val random = SecureRandom()
 
@@ -236,7 +234,7 @@ class ManageServer(
                 html(200, pages.log(status, viewer, log.read(level, q), level, q))
             }
             path == "/log/diagnostics.txt" -> diagnostics()
-            path == "/security" -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"])
+            path == "/security" -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]))
             path == "/about" -> html(200, pages.about(status, viewer))
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
@@ -248,13 +246,12 @@ class ManageServer(
         }
     }
 
-    /** The Security page: the signed-in browsers ([mine] is this one's), the core's Security section, and this frame's cards. */
+    /** The Security page: the signed-in browsers ([mine] is this one's) and the core's Security section. */
     private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?,
-                                 usbQuery: String? = null, dialog: ManagePages.Dialog? = null,
+                                 dialog: ManagePages.Dialog? = null,
                                  problem: String? = null): HttpResponse {
-        val body = pages.security(status, viewer, sessions.list(haBase()), mine, notice, more = usb?.cards(viewer, usbQuery).orEmpty(), dialog = dialog, problem = problem)
-        if (usb == null) return html(code, body)
-        return HttpResponse.html(code, body.inPanelLanguage(), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to SECURITY_CSP))
+        val body = pages.security(status, viewer, sessions.list(haBase()), mine, notice, dialog = dialog, problem = problem)
+        return html(code, body)
     }
 
     /**
@@ -301,7 +298,7 @@ class ManageServer(
         if (item is SettingsItem.SignIn) return changeSignIn(req, s, viewer, page, key, what, item)
         // An action only a Home Assistant administrator may run here: never for the panel's code alone.
         if (item is SettingsItem.Action && item.needsHomeAssistant && s.with != SignedInWith.HOME_ASSISTANT) {
-            event(ManageUsbDebugging.refusedWithoutHa(who(s), "run $what"))
+            event("${who(s)} tried to run $what: refused, that needs a Home Assistant sign-in")
             return settingsPage(status, viewer, page.removePrefix("/"), problem = manageText("manage.action.admin"), code = 403, mine = s.id)!!
         }
         // The time window's dialog sends On, From and To; the rest send their value as text. Trimmed here, as
@@ -444,8 +441,6 @@ class ManageServer(
                 is PanelCode.Check.Locked -> html(429, rebootDialog(host.status(), viewer, lockedText()))
             }
             "/settings" -> changeSetting(req, s, viewer)
-            ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE ->
-                usb?.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, manageText("manage.error.notFound"))
             "/security/signout" -> {
                 val id = req.form["id"].orEmpty()
                 val target = sessions.list(haBase()).firstOrNull { it.id == id }

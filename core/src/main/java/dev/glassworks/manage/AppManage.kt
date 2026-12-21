@@ -11,8 +11,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
-import dev.glassworks.manage.AdbComputers
-import dev.glassworks.manage.AdbKey
 import dev.glassworks.manage.LogEntry
 import dev.glassworks.manage.LogcatTail
 import dev.glassworks.manage.ManageHost
@@ -20,7 +18,6 @@ import dev.glassworks.manage.ManageLog
 import dev.glassworks.manage.ManagePage
 import dev.glassworks.manage.ManagePages
 import dev.glassworks.manage.ManageServer
-import dev.glassworks.manage.ManageUsbDebugging
 import dev.glassworks.manage.orWithout
 import dev.glassworks.manage.PaneRow
 import dev.glassworks.manage.paneRow
@@ -34,7 +31,6 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.shown
 import dev.glassworks.platform.PanelAddress
 import dev.glassworks.platform.Platform
-import dev.glassworks.platform.UsbDebugging
 import dev.glassworks.frame.Input
 import dev.glassworks.platform.WifiLink
 import dev.glassworks.web.HttpRequest
@@ -91,32 +87,6 @@ open class AppManage(
 
     private val host = Host()
 
-    /**
-     * The computers let in over USB adb (#435), where the app can answer "Allow USB debugging?" itself: a
-     * privileged app such as the Mirror's. Null elsewhere, and the Security page has no such card. A part that can't
-     * load leaves the card out and the rest of the page up ([orWithout]).
-     */
-    private val adb: AdbComputers? = orWithout(ADB_CARD, ::partFailed) {
-        if (!UsbDebugging.available(app)) null
-        else AdbComputers(File(dir, "adb-computers.json"), allow = { UsbDebugging.allow(it.base64) }, event = ::adbEvent,
-            // following is volatile and read without Requests' lock on purpose: the reader holds that lock while it calls
-            // onHeard, which takes AdbComputers' own, so locking here (inside Allow) would invert the order.
-            listening = { adbRequests?.following == true }, letIn = { coverQuestion(log = false) })
-    }
-
-    private val adbRequests: UsbDebugging.Requests? = adb?.let { c ->
-        orWithout(ADB_CARD, ::partFailed) {
-            UsbDebugging.Requests(onHeard = { h ->
-                when (h) {
-                    is UsbDebugging.Heard.Asked -> AdbKey.parse(h.key)?.let(c::asked)
-                    UsbDebugging.Heard.LetInByImage -> c.letInByImage()
-                    is UsbDebugging.Heard.Refused -> c.refused(h.got, h.waiting)
-                    UsbDebugging.Heard.QuestionShown -> coverQuestion(log = true)
-                }
-            }, onError = { Log.w(TAG, it) })
-        }
-    }
-
     /** The panes' Blueprints cards; the Manage page links them in a new tab. */
     private val blueprints = PanelBlueprints.forPanel(app, runtime, prefs)
 
@@ -129,44 +99,12 @@ open class AppManage(
         ownHosts = ::ownHosts,
         event = ::event,
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
-        // Without its log reader the card could see no computer asking, so it shows only with both.
-        usb = adb?.takeIf { adbRequests != null }?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
     )
-
-    /**
-     * On a screen that takes no tap, Android's "Allow USB debugging?" would stay over the dashboard with nobody able to
-     * answer it: the app's home screen goes back over it, and the Security page is where it's answered (#435). A
-     * screen with touch keeps Android's dialog. A moment's wait lets the dialog come up first. Off the main thread, which
-     * can be busy for seconds while the dashboard starts (20 s on an API 23 emulator, 2026-11-18). [log]: say so in the
-     * Log, once per question; the cover after a computer is let in is silent.
-     */
-    private fun coverQuestion(log: Boolean) {
-        if (runtime.frame.input != Input.NONE) return
-        Thread({
-            try {
-                Thread.sleep(COVER_DELAY_MS)
-            } catch (_: InterruptedException) {
-                return@Thread
-            }
-            val problem = UsbDebugging.cover(app)
-            if (problem != null) event("Couldn't put the dashboard back over Android's USB debugging question: $problem")
-            else if (log) event("Put the dashboard back over Android's USB debugging question: answer it under Security")
-        }, "glassworks-adb-cover").apply { isDaemon = true; start() }
-    }
 
     /** A part of the page that couldn't load: in the logcat and the page's Log, which is still up. */
     private fun partFailed(msg: String) {
         Log.e(TAG, msg)
         event(msg)
-    }
-
-    /**
-     * A USB debugging line, for the Manage page's Log only: it ties a computer's fingerprint and name to the administrator
-     * who let it in. Only browsers signed in to Manage read that Log, and its diagnostics file drops the fingerprint.
-     * Android's own log, which other tools and privileged apps read, doesn't get it.
-     */
-    private fun adbEvent(msg: String) {
-        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
     }
 
     /** A line for the Manage page's Log, and Android's. */
@@ -189,12 +127,10 @@ open class AppManage(
 
     override fun startLog() {
         tail.start()
-        adbRequests?.start()
     }
 
     override fun stopLog() {
         tail.stop()
-        adbRequests?.stop()
     }
 
     override fun stop() {
@@ -405,11 +341,6 @@ open class AppManage(
 
         /** "Panel Hub S1 Plus (Glassworks)": the device's model as Home Assistant shows it. */
         fun deviceModel(model: String, product: String) = "$model ($product)"
-
-        private const val ADB_CARD = "Allow a new computer"
-
-        /** How long the cover waits for Android's dialog to come up. */
-        private const val COVER_DELAY_MS = 500L
 
         /** How long a restart or reboot waits, so the page that started it reaches the browser first. */
         const val ACTION_DELAY_MS = 1_000L
