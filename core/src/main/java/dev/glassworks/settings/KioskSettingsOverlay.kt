@@ -331,42 +331,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** Previews (the mock-ups): a section's page, an open editor or picker, a native view, the restart banner. */
     fun previewSection(id: String) { current = id; listUp = false; place(); build() }
-    fun previewEdit(title: String, typed: String? = null) {
-        when (val i = model?.sections?.flatMap { flat(it.items) }?.firstOrNull { titleOf(it) == title } ?: return) {
-            is SettingsItem.Text -> { sheet.text(i) {}; typed?.let { sheet.field.setText(it) } }
-            is SettingsItem.Duration -> sheet.duration(i) {}
-            is SettingsItem.TimeRange -> sheet.range(i) {}
-            is SettingsItem.Choice -> sheet.choice(i) {}
-            is SettingsItem.SignIn -> sheet.signIn(i) {}
-            else -> {}
-        }
-    }
-    fun previewConfirm(id: String) {
-        val s = model?.sections?.firstOrNull { it.id == id } ?: return
-        val m = s.master ?: return
-        m.confirm(!m.value())?.let { sheet.confirm(it) {} }
-    }
-    fun previewRestart() { restartPending = true; banner.bind() }
     /** The open sheet's card, or null: where it sits on the screen (#2825). */
     fun previewSheet(): View? = sheet.openCard
-    /** The QR sheet of the open page's first blueprint that leads to a phone. */
-    fun previewBlueprintQr() {
-        val s = model?.sections?.firstOrNull { it.id == current } ?: return
-        val card = flat(s.items).filterIsInstance<SettingsItem.Blueprints>().firstOrNull()?.card(BlueprintSurface.PANEL) ?: return
-        card.rows.firstNotNullOfOrNull { (bp, a) -> (a as? BlueprintAction.Phone)?.let { bp to it } }?.let { (bp, a) -> sheet.qr(bp.name, a.url) }
-    }
-    fun previewNative(key: String): SettingsItem.NativeView? = natives[key]
-
     /** The native views kept now, by key (tests). */
     val keptNatives: Set<String> get() = natives.keys.toSet()
-    fun previewScrollTo(v: View, alignBottom: Boolean = false) {
-        val r = Rect()
-        v.getDrawingRect(r)
-        scroll.offsetDescendantRectToMyCoords(v, r)
-        val y = if (alignBottom) r.bottom + px(16f) - scroll.height else r.top - px(16f)
-        scroll.scrollTo(0, y.coerceAtLeast(0))
-    }
-
     // ------------------------------------------------------------------ building
 
     private fun select(id: String) {
