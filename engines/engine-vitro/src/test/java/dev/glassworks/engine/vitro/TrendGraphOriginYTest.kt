@@ -35,9 +35,10 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * A tile's trend graph under a fractional card top (#3298's device run). GeckoView doesn't snap hui-graph-base's svg
- * path, so it draws the line from the tile's exact top: the w498 and w150 tiles at 5799.7 device px, whose border sits
- * at 5800, have their line 0.3 px above a whole-px graph's, which read as a px of the line's ink (21.8 % at w498).
+ * A tile's trend graph and its name under a fractional card top (#3298's device runs). GeckoView snaps the graph's svg
+ * origin and each line's baseline to the device grid from the tile's exact top: the w498 tile at 5799.7 device px, whose
+ * border sits at 5800, has its line and its name a whole px above a tile at a whole 5800 (GeckoView's line -1.002 px
+ * over 167 columns, its name -1.000, its state +0.001), where a sub-px translate moved Vitro's line 0.285.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -134,9 +135,11 @@ class TrendGraphOriginYTest {
         // The border is at round_half_up of the exact top for all three: the graph view sits at the same whole px.
         assertEquals(whole.tile.top, fractional.tile.top)
         assertEquals(whole.tile.top, above.tile.top)
+        // The graph's exact offset in a 2-row tile at 1.5x: 120 - 1 - 12 - 42 = 65 CSS px, 97.5 device px. At a whole top
+        // it's drawn where the view is; at 5799.7, round_half_up(97.2) is 97, a px up; at 5800.4, round_half_up(97.9) is 98.
         drawn(whole).forEach { assertEquals(0f, it, 0.001f) }
-        drawn(fractional).forEach { assertEquals(-0.3f, it, 0.001f) }
-        drawn(above).forEach { assertEquals(0.4f, it, 0.001f) }
+        drawn(fractional).forEach { assertEquals(-1f, it, 0.001f) }
+        drawn(above).forEach { assertEquals(0f, it, 0.001f) }
     }
 
     @Test
@@ -149,10 +152,22 @@ class TrendGraphOriginYTest {
         l.above.requestLayout()
         pass(l.grid)
         assertEquals(top, l.tile.top)
-        drawn(l).forEach { assertEquals(-0.3f, it, 0.001f) }
+        drawn(l).forEach { assertEquals(-1f, it, 0.001f) }
         l.above.exact = 5800f
         l.above.requestLayout()
         pass(l.grid)
         drawn(l).forEach { assertEquals(0f, it, 0.001f) }
+    }
+
+    @Test
+    fun theNameFollowsTheTilesExactTopAndTheStateStays() {
+        // The device run's w498 tile at 5799.7: GeckoView's name a px higher than at a whole 5800, its state where it was.
+        fun texts(l: Laid) = all(l.tile).filterIsInstance<android.widget.TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+        val whole = texts(laid(5800f))
+        val fractional = texts(laid(5799.7f))
+        assertEquals(2, fractional.size)
+        whole.forEach { assertEquals("${it.text} at a whole top", 0f, it.translationY, 0.001f) }
+        assertEquals("the name, a px up", -1f, fractional[0].translationY, 0.001f)
+        assertEquals("the state, where it was", 0f, fractional[1].translationY, 0.001f)
     }
 }
