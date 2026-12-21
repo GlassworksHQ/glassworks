@@ -10,9 +10,10 @@ HTTP on 127.0.0.1:
                             corpus's fixtures/ folder is (served at /local/vitro-harness-fixtures/). Answers {"now", "release", "ha"}:
                             the HA release this fake serves (#2882)
   POST /vitro-parity/transition {"states": {entity_id: state | null}}: a transition case's change, pushed to the page
-  POST /vitro-parity/case   {"id", "fixture", "resources"?}: the case whose fixture the home serves from now on (its
-                            states, registries, history, statistics, to-do items, logbook, forecast, calendar events),
-                            and its own stylesheets (device.mjs: a screen's `resources`, `type: css` files under
+  POST /vitro-parity/case   {"id", "fixture", "resources"?, "themes"?}: the case whose fixture the home serves from now
+                            on (its states, registries, history, statistics, to-do items, logbook, forecast, calendar
+                            events), its own theme (`themes`: {name: variables}, lib/batches.mjs caseTheme), one of HA's
+                            themes beside the shared ones until the next case (#3438), and its own stylesheets (device.mjs: a screen's `resources`, `type: css` files under
                             /local/vitro-harness-fixtures/), listed after the cards' as Lovelace resources until the
                             next case; the host capture adds them to its page itself and sends none
   POST /vitro-parity/held   {"now"}: the instant (ms) the device run holds the current screen's clocks at, or null
@@ -70,7 +71,7 @@ CARDS = _cards.load()
 # The home's shared inputs (POST /vitro-parity/home) and the current case (POST /vitro-parity/case).
 HOME = {"now": 1794500880.0, "config": {}, "themes": {"themes": {}, "default_theme": "default", "default_dark_theme": None},
         "user": {"id": "parity-user", "name": "Parity"}, "fixtures_dir": None, "dashboard": {"views": []}}
-CASE = {"id": None, "fixture": {}, "resources": []}
+CASE = {"id": None, "fixture": {}, "resources": [], "themes": {}}
 FAKE_BRANDS_TOKEN = "fixture"  # nosec B105 - Test-only marker shared with the fake brands proxy, not a credential.
 # The instant (ms) the device run holds the current screen's clocks at (POST /vitro-parity/held), or None.
 HELD = {"now": None}
@@ -1091,10 +1092,18 @@ def _const(fn):
     return lambda c, m: c.result(m["id"], fn())
 
 
+def themes():
+    """frontend/get_themes: the shared themes (home.json), and the current case's own beside them (#3438)."""
+    own = CASE.get("themes") or {}
+    if not own:
+        return HOME["themes"]
+    return {**HOME["themes"], "themes": {**(HOME["themes"].get("themes") or {}), **own}}
+
+
 HANDLERS = {
     "auth/current_user": _const(user),
     "config/auth/list": _const(users),
-    "frontend/get_themes": _const(lambda: HOME["themes"]),
+    "frontend/get_themes": _const(themes),
     "lovelace/resources": _const(lambda: _cards.resources(CARDS) + CASE["resources"]),
     "config/entity_registry/list_for_display": _const(registry),
     "config/entity_registry/list": _const(registry_full),
@@ -1433,6 +1442,7 @@ def http_post(path, body):
         HELD["now"] = None
         CASE["resources"] = case_resources(doc.get("resources"))
         CASE["dashboard"] = doc.get("dashboard")
+        CASE["themes"] = doc.get("themes") or {}
         set_case(doc["id"], doc.get("fixture"), _hub(), chunks=chunks)
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states), **stamp}).encode(), "application/json"
     if path == "/vitro-parity/transition":

@@ -279,7 +279,31 @@ data class ParityCase(
     val recorder: JSONObject? = null,
     /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
     val frontendFixture: JSONObject? = null,
+    /**
+     * The case's own theme variables (`theme_vars`, #3438), HA's theme format: over its [theme]'s, as a theme named
+     * after the case ([viewTheme], [themesFor]). capture.mjs has the fake HA serve the same theme while it captures the
+     * case (lib/batches.mjs caseTheme), so the shared themes stay as they are.
+     */
+    val themeVars: JSONObject? = null,
 ) {
+    /** The theme the case's view names: its own when it has [themeVars] (lib/batches.mjs viewThemeOf), else [theme]. */
+    val viewTheme: String? get() = if (themeVars != null) "$CASE_THEME_PREFIX$id" else theme
+
+    /**
+     * HA's themes ([shared]: `frontend/get_themes`' answer, refs/shared.json) with the case's own added, as the fake HA
+     * answered while it was captured: [themeVars] over its [theme]'s variables (HA's default with none). A copy; the
+     * shared themes themselves are [shared] as given, for a case with none.
+     */
+    fun themesFor(shared: JSONObject): JSONObject {
+        val own = themeVars ?: return shared
+        val out = JSONObject(shared.toString())
+        val all = out.optJSONObject("themes") ?: JSONObject().also { out.put("themes", it) }
+        val vars = theme?.let { all.optJSONObject(it) }?.let { JSONObject(it.toString()) } ?: JSONObject()
+        for (k in own.keys()) vars.put(k, own.get(k))
+        all.put("$CASE_THEME_PREFIX$id", vars)
+        return out
+    }
+
     /** Mount with the same saved selections for route classification and rendering. */
     fun recorderQuery(now: Long): HistoryQuery {
         val items = JSONObject()
@@ -306,11 +330,14 @@ data class ParityCase(
         if (span > 1) section.put("column_span", span)
         val view = JSONObject().put("title", id).put("path", id).put("type", "sections").put("max_columns", span)
             .put("sections", JSONArray().put(section))
-        theme?.let { view.put("theme", it) }
+        viewTheme?.let { view.put("theme", it) }
         return out.put("views", JSONArray().put(view))
     }
 
     companion object {
+        /** Where a case's own theme is named, its id after it: lib/batches.mjs CASE_THEME_PREFIX. */
+        const val CASE_THEME_PREFIX = "Parity case "
+
         fun loadAll(root: File): List<ParityCase> {
             val dir = File(root, "corpus")
             val files = dir.listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name }.orEmpty()
@@ -368,6 +395,10 @@ data class ParityCase(
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
                 frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
+                themeVars = o.optJSONObject("theme_vars")?.also {
+                    require(o.optJSONObject("card") != null) { "$id: `theme_vars` is for a card case; a view, dashboard or panel picks its own theme" }
+                    require(it.length() > 0) { "$id: `theme_vars` is an object of theme variables" }
+                },
                 compareRouteOnly = when (val c = o.optString("compare", "render")) {
                     "render" -> false
                     "route" -> true.also {
