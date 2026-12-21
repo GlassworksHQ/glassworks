@@ -23,9 +23,9 @@ stock `4.7.0` (`ro.product.version=ns_relay_4.7.0`, Android 11).
 | Sensors | Sensortek STK3A5x proximity (`wakeUp`, `/sys/class/st_psensor/psensor_value`) + ambient light on `i2c2` (`0x48`), plus accelerometer | verified |
 | Audio | RK809 PMIC + codec (`rockchip,rk809-codec`) | verified |
 | Wi-Fi / BT | AIC8800 (`wifi_chip_type=AIC8800`, BT on `/dev/ttyS0` / `/dev/ttyS1`) | verified |
-| Zigbee / Thread | Silicon Labs **EFR32MG24** (`MG24 A410...`, QFN48, `nodePlat=4`, `nodeMicro=24/0x18`, `nodePhy=15/0x0f`) on `/dev/ttyS5` (`0xff178000`) | verified |
-| Radio firmware | Gecko Bootloader `v2.05.02` (`0x2502`), EmberZNet `8.0.2.0 build 397 GA` (EZSP v14). Note: `/odm/firmware/ncp-uart-hw_nspanelpro86-120_v8.0.2.0.gbl` (SHA-256 `0ee98695...`) is a leftover **MG21** (`0x00004000`) file from the 86/120 BSP, not an MG24 rollback image | verified |
-| Radio GPIOs | `gpio100` (`GPIO3_A4`, active-low reset) and `gpio62` (`GPIO1_D6`, active-low bootloader), both exported `0666` by `/system/bin/rootcmd.sh` | verified |
+| Zigbee / Thread | Silicon Labs **EFR32MG24A420F1536IM48** (+20 dBm PA, 1536 KiB flash, 256 KiB SRAM, QFN48, `DEVINFO->PART=0x011801a4`, `devicenum=420`, `nodePlat=4`, `nodeMicro=24/0x18`, `nodePhy=15/0x0f`) on `/dev/ttyS5` (`0xff178000`, `PC1` TX / `PC2` RX, `115200 8N1`, `flow=none`, `38.4 MHz` HFXO, Buck DC-DC enabled) | verified |
+| Radio firmware | Gecko Bootloader `v2.05.02` (`0x2502`, `0x08000000..0x08005FFF`, app base `0x08006000`, NVM3 `0x08176000..0x0817E000`), EmberZNet `8.0.2.0 build 397 GA` (EZSP v14). Note: `/odm/firmware/ncp-uart-hw_nspanelpro86-120_v8.0.2.0.gbl` (SHA-256 `0ee98695...`) is a leftover **MG21** (`0x00004000`) file; Glassworks bundles a reproducible `8.0.2.0` MG24 `ncp.gbl` rollback image | verified |
+| Radio GPIOs | `gpio100` (`GPIO3_A4`, active-low reset) and `gpio62` (`GPIO1_D6`, wired to MG24 `PC0` active-low bootloader activation), both exported `0666` by `/system/bin/rootcmd.sh` | verified |
 | Relays | Two built-in mains relays: `/sys/class/st_relay/relay1` and `/sys/class/st_relay/relay2` (active-high `1`/`0`, `0644 root:root`), plus `/sys/class/st_relay/mode` (`0,0`); DTB node `/st-relay-timer` (`px30-timer-ch2`) | verified |
 | Boot splash | RSCE `logo.bmp` & `logo_kernel.bmp` inside `boot` `second` stage: 480 × 480, 8-bit paletted BMP (`comp=0`) | verified |
 | Boot animation | `/odm/media/bootanimation.zip` (`480 480 12`) | verified |
@@ -91,12 +91,51 @@ Direct visual inspection and live UART probes on `/dev/ttyS5` confirm an **EFR32
    - **Missing stock MG24 rollback image:** A full scan of `/odm`, `/vendor`, `/system`, `/product`, and `/system_ext`
      found only `/odm/firmware/ncp-uart-hw_nspanelpro86-120_v8.0.2.0.gbl` (SHA-256 `0ee98695...`), which is a leftover
      **MG21** (`0x00004000`) image from the 86/120 BSP and cannot restore an MG24.
-   - **Next steps for MG24 `CONTRACT=3` (follow-up PR):** Dump stock MG24 flash & bootloader via SWD
-     (`ZB-VCC/ZB-RST/ZB-TMS/ZB-TCK/GND`) to confirm exact flash size (`1024` vs `1536` KiB), app base (`0x08004000` vs
-     `0x08006000`), QFN48 UART5 pins, 39 MHz HFXO, and obtain a verified MG24 NCP rollback image before building
-     MG24-targeted `rcp.gbl` / `router.gbl` and updating `radio-tool`'s `valid_gbl()` for `0x08000000+`. Meanwhile,
-     `CONTRACT=2` (`Off` + `Zigbee over TCP` on port 6638) works natively on the factory MG24 NCP with zero radio
-     writes.
+
+## Bare-metal MG24 board dump & `CONTRACT=3` live verification (2026-12-21)
+
+With no SWD probe attached, we built a 1.6 KiB bare-metal EFR32MG24 dumper GBL linked at `0x08006000` (using only
+`USART0` on `PC1`/`PC2` inherited from the bootloader), uploaded it via hardware Gecko Bootloader entry (`gpio62=0` +
+`gpio100` pulse), and dumped `DEVINFO` (`0x0FE08000`, excluding EUI64), `USERDATA` (`0x0FE00000`), Gecko Bootloader
+`btl.bin` (`0x08000000..0x08005FFF`), and the stock NCP image tail (`0x08008000..0x08047FFF`):
+
+1. **Exact silicon & board configuration (`verified`):**
+   - `DEVINFO->PART = 0x011801a4` (`family=1`, `familynum=24`, **`devicenum=420`** -> **`EFR32MG24A420F1536IM48`**,
+     +20 dBm PA, 1536 KiB flash, 256 KiB SRAM, QFN48).
+   - `btl.bin` `mainStageTable` at `0x08002b4c`: Gecko Bootloader `v2.05.02`, **`startOfAppSpace = 0x08006000`**,
+     **`endOfAppSpace = 0x08180000`**, unsigned/unencrypted, no rollback protection. Bootloader GPIO activation reads
+     **`PC0`** active-low (wired to RK3566/PX30 `gpio62`).
+   - `USART0` (`0x5005C000`): **`TX = PC1`**, **`RX = PC2`**, `115200 8N1`, `ROUTEEN = 0x14` (TX/RX only, no CTS/RTS).
+   - `sl_device_init_hfxo()` calls `SystemHFXOClockSet(38400000)` -> **`38.4 MHz` HFXO** (fallback `CTUNE = 80`), NOT
+     the SDK's MG24 default `39.0 MHz`.
+   - `sl_device_init_dcdc()` initializes the Buck DC-DC regulator (`emuDcdcMode_Regulation`).
+   - Stock NVM3 resides at `[0x08176000, 0x0817E000)` (32 KiB, leaving the top 8 KiB flash page free).
+2. **Dead end — `EFR32MG24A410` (+10 dBm) vs `EFR32MG24A420` (+20 dBm) (`verified`):**
+   - Initial builds targeted `EFR32MG24A410F1536IM48` based on an ambiguous reading of the laser-etched package
+     marking. Flashing `router.gbl` booted UART cleanly at `115200` on `PC1`/`PC2` and immediately looped
+     `[ASSERT:librail.a:83]` (`SL_RAIL_ASSERT_INVALID_SEQUENCER_IMAGE`).
+   - Cross-checking `DEVINFO->PART` (`0x011801a4`, `devicenum = 420`) and the stock PA table (`maxPower = 200` =
+     `+20.0 dBm`) confirmed the die is **`EFR32MG24A420F1536IM48`** (+20 dBm sequencer image). Switching all three
+     manifests to `EFR32MG24A420F1536IM48` eliminated the assert immediately.
+3. **All 3 reproducible GBLs & all 5 radio modes live-verified (`verified`):**
+   - **`rcp.gbl`** (Simplicity SDK `2026.6.1`, `EUSART1` on `PC1`/`PC2`, `115200`, `flow=none`, `38.4 MHz` HFXO,
+     `gen2_no_nvm.patch`): `radio-tool probe -> rcp`; `otbr-agent` + `ot-ctl` confirmed
+     `SL-OPENTHREAD/3.1.1.1_GitHub-fb274efe6` and ran a live 2.4 GHz `ot-ctl scan energy 50` across channels 11–26
+     (real RF RSSI `-30` to `-85 dBm`), proving accurate RF tuning; software `enter-rcp -> gecko` succeeded.
+   - **`router.gbl`** (Simplicity SDK `2026.6.1`, `USART0` on `PC1`/`PC2`, `115200`, `flow=none`, `38.4 MHz` HFXO,
+     Basic model `NSPanel Pro Gen 2 router`): `radio-tool probe -> router`, `state -> not joined`, software
+     `enter-router -> gecko` succeeded.
+   - **`ncp.gbl`** (Simplicity SDK `2024.6.2`, `USART0` on `PC1`/`PC2`, `115200`, `flow=none`, `38.4 MHz` HFXO,
+     bit-for-bit reproducible): reports exact **EmberZNet `8.0.2.0 build 397` / EZSP v14** matching factory SONOFF;
+     `radio-tool probe -> ncp`, `empty -> yes`, software `enter-ncp -> gecko -> run -> ncp` succeeded.
+   - **Full `CONTRACT=3` agent cycle on live hardware:** `off` (`0s`) -> `zigbee_router` (`65s`, `ok zigbee_router: not
+     joined`) -> `thread` (`32s`, `ok thread: REST :8081, waiting for Home Assistant to add this border router`) ->
+     `thread_router` (`4s`, reuses `rcp.gbl` without reflashing, `ok thread_router: waiting for a Thread dataset`) ->
+     `off` (`48s`, reflashes `8.0.2.0` `ncp.gbl`, clears `nonstock` marker, `ok off`) -> `zigbee_tcp` (`4s`, loopback
+     `:6638`) -> `off` (`3s`, `ok off`).
+   - **Kiln Undo radio rollback:** `unprovision()` now checks `persist.glassworks.radio_mode` and
+     `sys.glassworks.radio.status` before dropping admin or re-enabling eWeLink, sets `radio_mode=off`, and waits for
+     `ok off` (confirming `ncp.gbl` is restored) before handing the panel back to eWeLink.
 
 ## Stock services, watchdog, and ADB
 

@@ -4,6 +4,10 @@ ZR_OEM=${GWR_OEM:-/oem/firmware}
 ZR_ROLLBACK=$ZR_DIR/rollback
 ZR_RCP_SHA=366863af322badb52d5735638491d940aa07b6859eaba57031cadbe561cf94fe
 ZR_ROUTER_SHA=5e7d1c8f614517c4a8031e623205e754cca6054383f99e2bf29891364542ce77
+[ -n "${GWR_RCP_SHA:-}" ] && ZR_RCP_SHA=$GWR_RCP_SHA
+[ -n "${GWR_ROUTER_SHA:-}" ] && ZR_ROUTER_SHA=$GWR_ROUTER_SHA
+ZR_NCP_PIN=${GWR_NCP_SHA:-}
+ZR_VALIDATE=${GWR_VALIDATE:-validate-gbl}
 if [ -n "$RBUNDLE" ]; then
   ZR_BIN=$RBUNDLE/bin
   ZR_IMAGES=$RBUNDLE/radio
@@ -27,6 +31,12 @@ zr_digest() {
 # Resolve only the OEM path, or the original snapshot once published. Never
 # silently replace a damaged snapshot or guess between multiple OEM releases.
 zr_ncp_source() {
+  if [ -n "$ZR_NCP_PIN" ]; then
+    ZR_NCP=$ZR_IMAGES/ncp.gbl
+    WHY="Zigbee rollback firmware missing. Router and Thread need it to switch back"
+    [ -f "$ZR_NCP" ] && [ ! -L "$ZR_NCP" ]
+    return
+  fi
   if [ -d "$ZR_ROLLBACK" ]; then
     ZR_NCP=$ZR_ROLLBACK/ncp.gbl
   else
@@ -41,12 +51,18 @@ zr_ncp_source() {
 
 zr_prepare_ncp() {
   zr_ncp_source || return 1
+  if [ -n "$ZR_NCP_PIN" ]; then
+    WHY="invalid Zigbee rollback image"
+    ZR_NCP_SHA=$ZR_NCP_PIN
+    zr_image ncp
+    return
+  fi
   WHY="invalid SONOFF rollback image"
   if [ ! -d "$ZR_ROLLBACK" ]; then
     stage_=$ZR_ROLLBACK.tmp
     mkdir -p "$stage_" && chmod 700 "$stage_" &&
       cp "$ZR_NCP" "$stage_/ncp.gbl" &&
-      "$ZR_BIN/radio-tool" validate-gbl < "$stage_/ncp.gbl" || return 1
+      "$ZR_BIN/radio-tool" "$ZR_VALIDATE" < "$stage_/ncp.gbl" || return 1
     hash_=$(sha256sum "$ZR_NCP") || return 1
     hash_=${hash_%% *}
     [ "${#hash_}" = 64 ] && zr_digest "$stage_/ncp.gbl" "$hash_" &&
@@ -67,7 +83,7 @@ zr_image() {
   # shellcheck disable=SC2153  # ZR_RUN is the private RAM directory from glassworks_radio.sh.
   [ "${#sha_}" = 64 ] && [ -f "$src_" ] && [ ! -L "$src_" ] &&
     cp "$src_" "$ZR_RUN/$1.gbl" && zr_digest "$ZR_RUN/$1.gbl" "$sha_" &&
-    "$ZR_BIN/radio-tool" validate-gbl < "$ZR_RUN/$1.gbl"
+    "$ZR_BIN/radio-tool" "$ZR_VALIDATE" < "$ZR_RUN/$1.gbl"
 }
 
 zr_enter() {

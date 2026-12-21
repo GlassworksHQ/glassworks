@@ -82,9 +82,10 @@ class NsPanelGen2FrameTest {
         assertNull(frame.agent.version())
         assertNotNull(frame.agent.radio)
         assertFalse(frame.agent.offers(AgentCapability.RADIO_MODE))
-        // Gen 2 ships at CONTRACT = 2: Off + Zigbee coordinator over TCP only.
+        // CONTRACT = 2 offers Off + Zigbee TCP; CONTRACT >= 3 unlocks all 5 single-protocol Zigbee & Thread roles.
         assertEquals(setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP), NsPanelGen2Frame.radioModes(2))
         assertEquals(setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP), NsPanelGen2Frame.radioModes(null))
+        assertEquals(RadioMode.entries.toSet(), NsPanelGen2Frame.radioModes(3))
         // No loader stamp off a panel: frameRelease asks for a Kiln install first.
         assertEquals(NsPanelGen2Frame.ID, frame.frameRelease?.id)
         assertNull(frame.frameRelease?.stamp)

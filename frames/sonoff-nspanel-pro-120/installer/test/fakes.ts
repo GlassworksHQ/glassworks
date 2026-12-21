@@ -103,6 +103,9 @@ export class SimPanel implements PanelShell {
   providers = '';
   /** Files under /data/local/tmp, by path. */
   files: Record<string, string> = {};
+  radioRestorePolls = 2;
+  radioRestoreError?: string;
+  private radioPolls = 0;
   props: Record<string, string> = {
     'ro.product.version': 'NSPanel120P_3.7.0', 'ro.product.device': 'px30_evb', 'ro.board.platform': 'rk3326',
     'ro.build.version.sdk': '27', 'ro.product.cpu.abilist': 'arm64-v8a,armeabi-v7a', 'sys.boot_completed': '1',
@@ -118,6 +121,21 @@ export class SimPanel implements PanelShell {
   async run(cmd: string) {
     this.calls.push(cmd);
     const ok = (out = '') => ({ out, code: 0 });
+    if (cmd === 'setprop persist.glassworks.radio_mode off') {
+      this.props['persist.glassworks.radio_mode'] = 'off';
+      this.props['sys.glassworks.radio.status'] = 'applying off: uploading ncp, keep power connected';
+      this.radioPolls = 0;
+      return ok();
+    }
+    if (cmd === 'getprop sys.glassworks.radio.status') {
+      if (this.props['persist.glassworks.radio_mode'] === 'off' && (this.props['sys.glassworks.radio.status'] ?? '').startsWith('applying off')) {
+        this.radioPolls++;
+        if (this.radioPolls >= this.radioRestorePolls) {
+          this.props['sys.glassworks.radio.status'] = this.radioRestoreError ?? 'ok off';
+        }
+      }
+      return ok(this.props['sys.glassworks.radio.status'] ?? '');
+    }
     if (cmd.startsWith('getprop ')) return ok(this.props[cmd.slice(8)] ?? '');
     if (cmd === 'am get-current-user') return ok('0');
     if (cmd === 'pm list packages -e com.eWeLinkControlPanel') return ok('package:com.eWeLinkControlPanel');

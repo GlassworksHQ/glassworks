@@ -23,6 +23,13 @@ describe('gen2Overlay', () => {
     expect(byPath.has(GEN2_OVERLAY.magiskBusybox)).toBe(true);
     expect(byPath.get(GEN2_OVERLAY.radioSh)?.mode).toBe(0o644);
     expect(byPath.get(GEN2_OVERLAY.serialBridge)?.mode).toBe(0o700);
+    expect(byPath.get(GEN2_OVERLAY.modesSh)?.mode).toBe(0o644);
+    expect(byPath.get(GEN2_OVERLAY.radioTool)?.mode).toBe(0o700);
+    expect(byPath.get(GEN2_OVERLAY.otbrAgent)?.mode).toBe(0o700);
+    expect(byPath.get(GEN2_OVERLAY.otCtl)?.mode).toBe(0o700);
+    expect(byPath.get(GEN2_OVERLAY.ncp)?.mode).toBe(0o600);
+    expect(byPath.get(GEN2_OVERLAY.rcp)?.mode).toBe(0o600);
+    expect(byPath.get(GEN2_OVERLAY.router)?.mode).toBe(0o600);
   });
 
   it('adds valid RRO APKs and rejects zips without AndroidManifest.xml', () => {
@@ -35,9 +42,14 @@ describe('gen2Overlay', () => {
     expect(() => gen2Overlay({ ...base(), rros: { 'hotspot-name': new Uint8Array([1, 2, 3, 4]) } })).toThrow();
   });
 
-  it('rejects empty radioSh, empty bundleKeys, and non-arm64 serialBridge', () => {
+  it('rejects empty radioSh, empty bundleKeys, empty radio GBLs, and non-arm64 radio hosts', () => {
     expect(() => gen2Overlay({ ...base(), radioSh: new Uint8Array(0) })).toThrow(/empty/);
+    expect(() => gen2Overlay({ ...base(), modesSh: new Uint8Array(0) })).toThrow(/empty/);
     expect(() => gen2Overlay({ ...base(), bundleKeys: new Uint8Array(0) })).toThrow(/empty/);
     expect(() => gen2Overlay({ ...base(), serialBridge: new Uint8Array([0x7f, 0x45, 0x4c, 0x46]) })).toThrow(/arm64 ELF/);
+    expect(() => gen2Overlay({ ...base(), radioTool: new Uint8Array([0x7f, 0x45, 0x4c, 0x46]) })).toThrow(/arm64 ELF/);
+    expect(() => gen2Overlay({ ...base(), ncp: new Uint8Array(0) })).toThrow(/radio firmware/);
+    expect(() => gen2Overlay({ ...base(), rcp: new Uint8Array(0) })).toThrow(/radio firmware/);
+    expect(() => gen2Overlay({ ...base(), router: new Uint8Array(0) })).toThrow(/radio firmware/);
   });
 });
