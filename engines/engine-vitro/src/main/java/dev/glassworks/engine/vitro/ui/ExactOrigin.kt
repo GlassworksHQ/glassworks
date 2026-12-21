@@ -146,6 +146,15 @@ internal object ExactOrigin {
     }
 
     /**
+     * Lays the [LaysOutFromOriginY] readers in [v] out again at their bounds ([LaysOutFromOriginY.layOutFromOriginY]),
+     * for a parent that gave [v] a new fraction without measuring it in that pass. Layout only, nothing measured.
+     */
+    fun layOutReaders(v: View) {
+        if (v is LaysOutFromOriginY) return v.layOutFromOriginY()
+        if (v is ViewGroup) for (i in 0 until v.childCount) layOutReaders(v.getChildAt(i))
+    }
+
+    /**
      * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
      * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
      * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between

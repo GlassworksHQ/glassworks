@@ -113,6 +113,9 @@ internal class HaGridLayout(
         internal var naturalWidthSpec = 0
         internal var naturalHeight = -1
 
+        /** A new fraction its cached measure didn't lay out: [onLayout] lays its readers out again ([ExactOrigin.layOutReaders]). */
+        internal var layOutAgainY = false
+
         /**
          * The cell's width as GeckoView lays it out (CSS px, NaN until measured): the grid's tracks in whole app units
          * (1/60 CSS px), each the nearest to the fractional column. Below half an app unit that rounds down: a 3-column
@@ -367,11 +370,9 @@ internal class HaGridLayout(
                     lp.originFractionY = f
                     val child = getChildAt(i)
                     val reads = ExactOrigin.relayoutY(child)
-                    // One that reads it only as it lays out (a tile's glyph, a glance's row) keeps its measure, measured
-                    // again at it: View.layout runs onLayout at the same bounds only for a view measured since forceLayout.
-                    if (reads && !readsFractionInMeasure(child)) guard(child, "measure") {
-                        child.measure(MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(child.measuredHeight, MeasureSpec.EXACTLY))
-                    }
+                    // One that reads it only as it lays out (a tile's glyph, a glance's row), laid out before, is laid out
+                    // again once placed ([LaysOutFromOriginY]): no second measure, and nothing more on a first build.
+                    if (reads && child.isLaidOut && !readsFractionInMeasure(child)) lp.layOutAgainY = true
                     // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now.
                     if (readsFractionInMeasure(child)) {
                         val ws = if (lp.naturalWidthSpec != 0) lp.naturalWidthSpec else MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
@@ -441,7 +442,14 @@ internal class HaGridLayout(
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
             val x = contentLeft + ExactOrigin.place(this, child, cellStart(colOf[i], spanOf[i]))
             val y = if (exactRows && rowOf[i] < exactPrefix) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
-            guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
+            guard(child, "layout") {
+                child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+                val lp = child.layoutParams as? LayoutParams
+                if (lp?.layOutAgainY == true) {
+                    lp.layOutAgainY = false
+                    ExactOrigin.layOutReaders(child)
+                }
+            }
         }
     }
 
