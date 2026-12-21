@@ -247,8 +247,7 @@ ${foot(viewer)}"""
             }
             is SettingsItem.Duration -> edit(item.title, safe { item.shown(item.value()) })
             is SettingsItem.TimeRange -> edit(item.title, safe { item.shown(item.value()) })
-            is SettingsItem.Choice -> item.swatch?.let { sw -> themes(v, section, key, item, sw) }
-                ?: item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
+            is SettingsItem.Choice -> item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
             // As the panel: a line that says what's missing and can be set is amber (fixable).
             // About's star line: the panel shows GitHub's address; here the row links to it, in a new tab (the address on its own line, as there).
@@ -315,31 +314,6 @@ ${foot(viewer)}"""
         }
         return """<form class="ucs" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="gl">${esc(item.title)}</div>""" +
             """<div class="ucg">$buttons</div></form>"""
-    }
-
-    /**
-     * A choice with swatches as the theme picker (#691), as the panel draws it: one card per theme with its light and
-     * its dark orb, each orb a button that posts its option; the picked orb ringed with a sun or moon badge.
-     */
-    private fun themes(v: Viewer, section: String, key: String, item: SettingsItem.Choice, swatch: (String) -> SettingsItem.Swatch): String {
-        val now = safe { item.value() }
-        val groups = LinkedHashMap<String, MutableList<Pair<String, SettingsItem.Swatch>>>()
-        for ((id, _) in runCatching { item.options() }.getOrDefault(emptyList())) runCatching { swatch(id) }.getOrNull()?.let { groups.getOrPut(it.group) { ArrayList() } += id to it }
-        val cards = groups.entries.joinToString("") { (name, orbs) ->
-            val on = orbs.any { it.first == now }
-            val buttons = orbs.joinToString("") { (id, s) ->
-                val picked = id == now
-                // Home Assistant's theme is light or dark as HA is: its badge is half sun, half moon.
-                val words = if (s.auto) manageText("manage.theme.auto", "name" to name) else if (s.dark) manageText("manage.theme.dark", "name" to name)
-                    else manageText("manage.theme.light", "name" to name)
-                """<button class="sw${if (s.dark) " dk" else ""}${if (picked) " on" else ""}" type="submit" name="value" value="${esc(id)}" aria-pressed="$picked" """ +
-                    """aria-label="${esc(words)}" title="${esc(words)}" style="--a:${css(s.a)};--b:${css(s.b)};--g:${css(s.ground)}">""" +
-                    (if (picked) """<i class="bd ${when { s.auto -> "auto"; s.dark -> "moon"; else -> "sun" }}" aria-hidden="true"></i>""" else "") + "</button>"
-            }
-            val note = orbs.first().second.note
-            """<div class="tc${if (on) " on" else ""}"><div class="pair">$buttons</div><b>${esc(name)}</b>${if (note.isNotEmpty()) "<span>${esc(note)}</span>" else ""}</div>"""
-        }
-        return """<form class="ths" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="thg">$cards</div></form>"""
     }
 
     /** A colour as CSS (#rrggbb). */
