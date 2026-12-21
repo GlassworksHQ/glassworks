@@ -55,7 +55,7 @@ The dashboard's address matters because the panel gives the microphone and the c
 
 | Field | Value |
 |---|---|
-| `name` / `friendly_name` | Device node name with MAC suffix (e.g. `aqara-s1-plus-a1b2c3`) and friendly display name (`Aqara S1 Plus`). See [Names](#names). |
+| `name` / `friendly_name` | Device node name with MAC suffix (e.g. `pixel-tablet-a1b2c3`) and friendly display name (`Pixel Tablet`). See [Names](#names). |
 | MAC (unique ID in HA) | Persisted in app preferences (`device_mac`). Derived on first start from the first available source: `ro.glassworks.device.mac`, `wlan0` Wi-Fi MAC, SHA-256 of `ro.serialno` (locally administered), `ANDROID_ID`, or a random fallback. |
 | Manufacturer / model | Frame-defined on dedicated frames (`Aqara` / `Panel Hub S1 Plus (Glassworks)`), or read from Android (`Build.MANUFACTURER` / `<Model> (Glassworks)`) on Generic Android. |
 | `esphome_version` / `compilation_time` | `2026.10.2` / `Glassworks <app version>` |
@@ -74,7 +74,7 @@ Home Assistant keys each device and all of its entities by the panel's MAC addre
 
 ## Entities
 
-Home Assistant displays entities as `<Friendly Name> <Entity Name>` (for example, *Aqara S1 Plus Screen*). Each entity's internal `object_id` uses ESPHome snake_case with a stable FNV-1a key. Entity IDs on newly added S1 Plus panels start with `aqara_s1_plus_*` (panels added in earlier releases keep their original `glassworks_panel_*` or `s1_panel_*` entity IDs).
+Home Assistant displays entities as `<Friendly Name> <Entity Name>` (for example, *Pixel Tablet Screen*). Each entity's internal `object_id` uses ESPHome snake_case with a stable FNV-1a key.
 
 ### Names
 
@@ -86,11 +86,11 @@ Every panel automatically appends the last three bytes of its MAC address to its
 | Generic Android (`namedBy = MODEL`) | `<model>-a1b2c3` (e.g. `pixel-tablet-a1b2c3`) | Device model (e.g. `Pixel Tablet`) |
 | Recognized device on Generic Android (e.g. lululemon Mirror) | `lululemon-mirror-a1b2c3` | `lululemon Studio Mirror` |
 
-The Music Assistant Sendspin player and Bluetooth Improv use the same friendly name. When an existing panel updates to a newer naming scheme, Home Assistant matches it automatically by MAC: your config entry and existing entity IDs remain intact, your device name updates unless you renamed it manually, and any *new* entities added later use Home Assistant's standard naming rules (derived from your device name on Home Assistant 2025.12+, or including area prefix when configured on 2026.8+).
+The Music Assistant Sendspin player uses the same friendly name. When an existing panel updates to a newer naming scheme, Home Assistant matches it automatically by MAC: your config entry and existing entity IDs remain intact, your device name updates unless you renamed it manually, and any *new* entities added later use Home Assistant's standard naming rules (derived from your device name on Home Assistant 2025.12+, or including area prefix when configured on 2026.8+).
 
 ### Categories and defaults
 
-Following [Glassworks Principles](principles.md#entities), entities you use every day start enabled, while one-time setup and deep diagnostic entities start disabled so your Home Assistant device page stays readable. On a fresh Aqara S1 Plus, 17 entities are enabled out of the box (24 with a two-channel wall base).
+Following [Glassworks Principles](principles.md#entities), entities you use every day start enabled, while one-time setup and deep diagnostic entities start disabled so your Home Assistant device page stays readable.
 
 To enable any disabled entity in Home Assistant: open **Settings → Devices & services → ESPHome → \<Your panel\>**, click **+N entities not shown**, select the entity, and toggle **Enabled** on.
 
@@ -209,7 +209,7 @@ Glassworks watches Android's `ACTION_BATTERY_CHANGED` (`BATTERY_PLUGGED_DOCK` on
 
 ### Panes on and off
 
-Each modular pane exposes a configuration switch so you can enable or disable it live without restarting the panel (except Radio, which uses **Radio mode** = `Off`, and Timers, which follow the **Voice** switch). Toggling a pane switch over ESPHome requires an encrypted connection, and disabled panes keep their entity registrations in Home Assistant (with empty states) so automations do not break:
+Each modular pane exposes a configuration switch so you can enable or disable it live without restarting the panel (except Timers, which follow the **Voice** switch). Toggling a pane switch over ESPHome requires an encrypted connection, and disabled panes keep their entity registrations in Home Assistant (with empty states) so automations do not break:
 
 | Switch entity | `object_id` | Pane | adb extra |
 |---|---|---|---|
@@ -229,7 +229,7 @@ The Diagnostics pane samples device health once a minute without root or shell c
 |---|---|---|---|---|
 | `sensor` **CPU usage** (`%`) | `cpu_usage` | On | 1% | `/proc/stat` across all cores (unavailable on Android 8+ where SELinux restricts `/proc/stat`) |
 | `sensor` **App CPU usage** (`%`) | `app_cpu_usage` | Off | 0.5% | `/proc/<pid>/stat` for all Glassworks and GeckoView processes |
-| `sensor` **CPU temperature** (`°C`) | `cpu_temperature` | On | 0.5 °C | Frame thermal zone (`cpu_thermal_zone` on S1 Plus; omitted on Generic Android) |
+| `sensor` **CPU temperature** (`°C`) | `cpu_temperature` | On | 0.5 °C | Frame thermal zone (omitted on Generic Android) |
 | `sensor` **RAM available** (`MiB`) | `memory_available` | Off | 8 MiB | `ActivityManager.MemoryInfo.availMem` |
 | `sensor` **App RAM** (`MiB`) | `app_memory` | Off | 4 MiB | Total PSS across app processes (`smaps_rollup`, or `smaps` on kernels older than 4.14) |
 | `sensor` **Storage free** (`GiB`) | `storage_free` | Off | 0.05 GiB | Free space on `/data` |
@@ -256,7 +256,7 @@ these entities, and neither does a device whose Android reports a battery under 
 
 ### Camera entities
 
-Available only on camera-equipped devices (hidden automatically on the Aqara S1 Plus). Starts turned off until you enable it. Motion detection uses lighting-insensitive processing locally on the device, and no image ever leaves the panel while set to **Presence only**:
+Available only on camera-equipped devices. Starts turned off until you enable it. Motion detection uses lighting-insensitive processing locally on the device, and no image ever leaves the panel while set to **Presence only**:
 
 | Entity | `object_id` | Category / default | Behavior |
 |---|---|---|---|
