@@ -126,22 +126,27 @@ private fun VitroRender.scrollBottom(scroll: ScrollView, slot: CssRect, ha: CssR
 private fun belowViewport(render: VitroRender, text: RefText, vt: VitroText, needle: String, from: Int): Int {
     val ha = text.scroll ?: return -1
     val box = text.box
-    if (box.right <= ha.x || box.x >= ha.right || box.bottom <= ha.y || box.y >= ha.bottom) return -1
+    if (box.right <= ha.x || box.x >= ha.right || box.bottom <= ha.y || box.y > ha.bottom) return -1
     if (indexOfFolded(vt.normalized, needle, from, standalone(needle)) < 0) return -1
     val slot = render.slots[text.slot]
     val scroll = ParityViews.ancestors(vt.view).takeWhile { it !== render.slotViews[text.slot] }
         .filterIsInstance<ScrollView>().firstOrNull() ?: return -1
     if (!scroll.canScrollVertically(1)) return -1
     val bottom = render.scrollBottom(scroll, slot, ha) ?: return -1
-    if (box.y < bottom - 1) return -1
+    val behindFooter = ha.bottom > bottom + 1 && box.y >= bottom
+    fun atEdge(y: Double, edge: Double) = y in (edge - 1)..edge
+    if (!behindFooter && !atEdge(box.y, ha.bottom)) return -1
     val idx = shownOccurrence(render, vt, needle, from, slot, clipTo = scroll.getChildAt(0))
     if (idx < 0) return -1
     val layout = vt.layout ?: return -1
     val offset = vt.offsets[idx]
     val origin = ParityViews.contentOrigin(render.root, vt.view).second + vt.originY
     val top = (origin + layout.getLineTop(layout.getLineForOffset(offset))) / render.density.toDouble() - slot.y
-    // Compare line tops on both sides. A fractional sliver must meet the edge, never a copy farther down.
-    if (top < bottom || top > ha.bottom + 1 || (box.y < bottom && abs(top - box.y) > 1)) return -1
+    // A verified sticky footer covers this part of HA's scroll content on both sides (update notes).
+    if (behindFooter) return if (top in bottom..ha.bottom) idx else -1
+    // As with #3079, a sliver of the line box can reach the clip without any glyph ink. Compare
+    // each top to its own edge and the tops to one another, even if the two edges round apart.
+    if (!atEdge(top, bottom) || abs(top - box.y) > 1) return -1
     return idx
 }
 

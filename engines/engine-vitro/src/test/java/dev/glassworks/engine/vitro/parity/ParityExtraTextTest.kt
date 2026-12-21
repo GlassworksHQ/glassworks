@@ -308,32 +308,52 @@ class ParityExtraTextTest {
         assertEquals(true, m.texts.last().described)
     }
 
+    private fun scrolledLabel(text: String, top: Int): View {
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(View(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, top))
+            addView(label(text))
+        }
+        val scroller = android.widget.ScrollView(ctx).apply { addView(body) }
+        return FrameLayout(ctx).apply { addView(scroller, FrameLayout.LayoutParams(200, 40)) }
+    }
+
     @Test
     fun textBelowAScrollViewportCannotReplaceAVisibleLabel() {
-        fun notes(top: Int = 50): View {
-            val body = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(View(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, top))
-                addView(label("Thanks"))
-            }
-            val scroller = android.widget.ScrollView(ctx).apply { addView(body) }
-            return FrameLayout(ctx).apply { addView(scroller, FrameLayout.LayoutParams(200, 40)) }
-        }
-        assertEquals(listOf("Thanks"), measure(notes(), "Thanks" to 14).missingTexts)
+        assertEquals(listOf("Thanks"), measure(scrolledLabel("Thanks", 50), "Thanks" to 14).missingTexts)
         // HA's visible sibling in the same 80 px slot is outside the 40 px scroller.
-        assertEquals(listOf("Thanks"), measure(notes(), "Thanks" to 14, y = 50.0).missingTexts)
+        assertEquals(listOf("Thanks"), measure(scrolledLabel("Thanks", 50), "Thanks" to 14, y = 50.0).missingTexts)
         val scroll = org.json.JSONObject().put("x", 0).put("y", 0).put("w", 200).put("h", 40)
         fun missing(top: Int, y: Double, x: Double = 0.0) =
-            measure(notes(top), "Thanks" to 14, x = x, y = y, scroll = scroll).missingTexts
+            measure(scrolledLabel("Thanks", top), "Thanks" to 14, x = x, y = y, scroll = scroll).missingTexts
         assertEquals(listOf("Thanks"), missing(50, 50.0))
         assertEquals(listOf("Thanks"), missing(40, 39.27, x = 210.0))
-        // The Activity clock at the scroll edge: HA records 0.73 CSS px of line box, Android snaps to the edge.
         assertEquals(listOf("Thanks"), missing(50, 39.27))
         assertEquals(listOf("Thanks"), missing(40, 38.9))
-        assertEquals(emptyList<String>(), missing(40, 39.27))
         // Another scroller overlaps the same line but starts farther right.
         scroll.put("x", 20)
         assertEquals(listOf("Thanks"), missing(40, 39.27, x = 30.0))
+    }
+
+    @Test
+    fun theActivityClockMustMeetBothScrollEdgesAndTheTwoLineTopsMustAgree() {
+        val clock = "9:18:00 PM"
+        fun missing(top: Int, y: Double, haBottom: Double = 40.0): List<String> {
+            val scroll = org.json.JSONObject().put("x", 0).put("y", 0).put("w", 200).put("h", haBottom)
+            return measure(scrolledLabel(clock, top), clock to 14, y = y, scroll = scroll).missingTexts
+        }
+        // Tablet and mirror, translated from y=553.27 at a 554 CSS px edge.
+        assertEquals(emptyList<String>(), missing(40, 39.27))
+        assertEquals(emptyList<String>(), missing(40, 40.0))
+        assertEquals(listOf(clock), missing(42, 40.0))
+        assertEquals(listOf(clock), missing(42, 39.27))
+        // The scroll heights can round a pixel apart. Check each line against its own edge.
+        assertEquals(emptyList<String>(), missing(40, 40.27, 41.0))
+        assertEquals(listOf(clock), missing(40, 39.75, 41.0))
+        assertEquals(listOf(clock), missing(42, 40.75, 41.0))
+        assertEquals(listOf(clock), missing(41, 40.5, 41.0))
+        assertEquals(listOf(clock), missing(40, 40.5, 40.0))
+        assertEquals(listOf(clock), missing(40, 38.75, 39.5))
     }
 
     private fun measure(
