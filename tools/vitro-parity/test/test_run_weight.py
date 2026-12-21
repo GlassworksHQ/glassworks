@@ -124,7 +124,14 @@ class RunWeightTest(unittest.TestCase):
         plain, heavier = field(45), field(51)
         ratio = self.ratio(plain, heavier)
         self.assertGreater(ratio, 1.06)
-        for rect in [(10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2),
+        for x, width, level in ((10, 2, 130), (10, 3, 135), (6, 3, 135), (0, 2, 130), (36, 3, 135)):
+            with self.subTest(x=x, width=width, level=level):
+                marked = field(45, x, 4, width, 2, level)
+                for a, b in ((plain, marked), (marked, plain)):
+                    left, right = reader["paired"](a, b, details=True)
+                    self.assertAlmostEqual(2 * width * (level - 28) / 227, abs(right[0] - left[0]))
+        for rect in [(10, 4, 2, 2, 130), (10, 4, 3, 2, 135), (6, 4, 3, 2, 135),
+                     (10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2),
                      (6, 4, 1), (12, 4, 1), (10, 4, 3, 2), (9, 4, 4, 2), (10, 10, 2, 1), (6, 2, 2, 16), (11, 2, 2, 16),
                      (10, 4, 2, 2), (6, 0, 2, 2), (11, 18, 2, 2), (0, 4, 1), (47, 4, 1), (48, 4, 1), (49, 4, 1)]:
             with self.subTest(rect=rect):

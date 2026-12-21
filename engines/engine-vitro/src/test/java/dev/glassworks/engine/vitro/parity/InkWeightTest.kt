@@ -659,6 +659,23 @@ class InkWeightTest {
         assertEquals(32 + 16 * 102 / 227.0, result.mass, 1e-9)
     }
 
+    @Test fun aSquareAtTheFringeShadeCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5, 130))
+
+    @Test fun aChipBrighterThanTheFringeCannotHideHeavierStems() {
+        checkPaper(patch(10..12, 4..5, 135))
+        checkPaper(patch(6..8, 4..5, 135))
+    }
+
+    @Test fun aShortBrightStrokeStillCountsWhenItIsTheOnlyDifference() {
+        for ((x, shade) in listOf(10..11 to 130, 10..12 to 135, 6..8 to 135, 0..1 to 130, 36..38 to 135)) {
+            val marked = patch(x, 4..5, shade)
+            val plain = stemCrop(45)
+            val (a, b) = stems(plain, marked)
+            assertEquals(2 * x.count() * (shade - 28) / 227.0, b.mass - a.mass, 1e-9)
+            assertEquals(b to a, stems(marked, plain))
+        }
+    }
+
     @Test fun aChipOnlyTwoRowsHighCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5))
     @Test fun aPanelBesideAnAntialiasedEdgeLeavesTheEdgeInPlace() {
         // A one-column fill cannot borrow the stem's adjacent fringe as its counterpart.
