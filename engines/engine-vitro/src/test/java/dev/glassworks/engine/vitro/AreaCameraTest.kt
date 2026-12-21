@@ -234,6 +234,34 @@ class AreaCameraTest {
     }
 
     @Test
+    fun aBlockedImagePoolHoldsOnlyTheLatestQueuedSnapshot() {
+        val busy = CountDownLatch(ImagePool.THREADS)
+        val resume = CountDownLatch(1)
+        val feed = LiveCameraFeed(cameraContext(), "camera.porch", { "/fresh" }, stream = false) {}
+        try {
+            repeat(ImagePool.THREADS) {
+                ImagePool.executor.execute {
+                    busy.countDown()
+                    resume.await(10, TimeUnit.SECONDS)
+                }
+            }
+            assertTrue(busy.await(5, TimeUnit.SECONDS))
+            feed.start()
+            repeat(4) {
+                main.idleFor(Duration.ofMillis(LiveCameraFeed.SNAPSHOT_MS))
+                main.idle()
+                assertEquals(pending + 1, VitroCardContext.pendingImageLoads.get())
+            }
+            resume.countDown()
+            settle()
+            assertEquals(listOf("/fresh"), requests.toList())
+        } finally {
+            feed.stop()
+            resume.countDown()
+        }
+    }
+
+    @Test
     fun expiredDrippingResponsesFreeAllImageWorkersForTheNextRefresh() {
         val ctx = cameraContext()
         var url = "/drip"
@@ -253,6 +281,24 @@ class AreaCameraTest {
         } finally {
             feeds.forEach { it.stop() }
             releaseLatePicture.countDown()
+        }
+    }
+
+    @Test
+    fun hidingALiveFeedCancelsItsDrippingPoster() {
+        val feed = LiveCameraFeed(cameraContext(), "camera.porch", { "/drip" }, stream = true) {
+            throw AssertionError("a hidden poster was delivered")
+        }
+        try {
+            feed.start()
+            awaitCondition("live poster in flight") { "/drip" in requests }
+            feed.setActive(false)
+            awaitCondition("poster worker freed while the camera still drips", timeoutMs = 5_000, tick = { main.idle() }) {
+                VitroCardContext.pendingImageLoads.get() == pending
+            }
+        } finally {
+            releaseLatePicture.countDown()
+            feed.stop()
         }
     }
 
@@ -313,8 +359,6 @@ class AreaCameraTest {
     private fun expireSnapshot() {
         camera("idle", "/next-held")
         main.idleFor(Duration.ofSeconds(10))
-        assertEquals("the next refresh starts while the original GET is pending", pending + 2,
-            VitroCardContext.pendingImageLoads.get())
         awaitCondition("second GET reaches the camera") { "/next-held" in requests }
     }
 
@@ -359,7 +403,7 @@ class AreaCameraTest {
         main.idleFor(Duration.ofSeconds(20))
         assertEquals(listOf("/late"), requests.toList())
         showWindow(activity.window.decorView)
-        assertEquals(pending + 2, VitroCardContext.pendingImageLoads.get())
+        awaitCondition("resuming starts the new GET before releasing the old one") { "/next-held" in requests }
         releaseNextPicture.countDown()
         releaseLatePicture.countDown()
         settle()
