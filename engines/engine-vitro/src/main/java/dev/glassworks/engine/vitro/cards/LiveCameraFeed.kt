@@ -25,7 +25,6 @@ import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 
 /**
@@ -160,12 +159,13 @@ internal class LiveCameraFeed(
     @Volatile
     private var active = true
     private var polling = false
-    private var inFlight = false
 
     /** Frames a player delivered this run: a still requested before the latest one never covers it. */
     private var streamFrames = 0
 
-    /** Bumped by [stop]: a snapshot or capabilities answer of an earlier run neither lands nor clears [inFlight]. */
+    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, onBitmap) { onSnapshotError?.invoke() }
+
+    /** Bumped by [stop] to discard capabilities answers from a previous run. */
     private var generation = 0
 
     /**
@@ -224,6 +224,13 @@ internal class LiveCameraFeed(
 
     private val pollTick = object : Runnable {
         override fun run() {
+            if (!polling) return
+            // A URL can first arrive between ticks. Give that GET its full interval, even across a poll.
+            val remaining = if (stream) 0L else snapshots.expireIfDue(pollMs)
+            if (remaining > 0) {
+                ctx.main.postDelayed(this, remaining)
+                return
+            }
             if (!polling) return
             snapshot()
             ctx.main.postDelayed(this, pollMs)
@@ -355,6 +362,7 @@ internal class LiveCameraFeed(
         if (this.active == active) return
         this.active = active
         if (!active) {
+            snapshots.invalidate()
             hiddenAt = SystemClock.elapsedRealtime()
             // Paused, nothing plays over the still; a resumed player shows a first frame again before it covers it.
             for (slot in slots.values) slot.drawing = false
@@ -442,7 +450,7 @@ internal class LiveCameraFeed(
         ctx.main.removeCallbacks(parkTask)
         parked = false
         offScreenOut = false
-        inFlight = false
+        snapshots.invalidate()
         generation++
         ctx.main.removeCallbacks(retry)
         ctx.main.removeCallbacks(recomputeTask)
@@ -996,19 +1004,7 @@ internal class LiveCameraFeed(
     private fun snapshot() {
         val pic = picture() ?: return
         snapshotsForTests?.invoke(pic)
-        if (inFlight) return
-        inFlight = true
-        val run = generation
-        val cacheGeneration = VitroImageCache.generation // A cleared session delivers null even on success.
-        val framesBefore = streamFrames
-        val sep = if ('?' in pic) '&' else '?'
-        ctx.loadImage("$pic${sep}t=${System.currentTimeMillis()}") { bmp ->
-            if (run != generation) return@loadImage
-            inFlight = false
-            // A streamed frame that arrived after this still was asked for is newer: the still never covers it.
-            if (!running || streamFrames != framesBefore || cacheGeneration != VitroImageCache.generation) return@loadImage
-            if (bmp != null) onBitmap(bmp) else onSnapshotError?.invoke()
-        }
+        snapshots.load(pic)
     }
 
     companion object {

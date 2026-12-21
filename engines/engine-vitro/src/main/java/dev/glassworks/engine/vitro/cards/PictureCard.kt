@@ -76,8 +76,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val cameraImage = config.raw.text("camera_image")
     /** Where the picture comes from: `camera_image` when set (the entity keeps the caption and actions), else the entity. */
     private val pictureSource: String? = cameraImage ?: config.entity
+    private val stream = config.raw.optString("camera_view") == "live"
     private val liveEntityId: String? = pictureSource
-        ?.takeIf { config.raw.optString("camera_view") == "live" || it.startsWith("camera.") }
+        ?.takeIf { stream || it.startsWith("camera.") }
     private val isLive = liveEntityId != null
     private var latestPicture: String? = null
     /** The live players' views, over [img] and under the caption bar. */
@@ -85,7 +86,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val feed: LiveCameraFeed? = liveEntityId?.let { id ->
         LiveCameraFeed(
             ctx, id, { latestPicture },
-            stream = config.raw.optString("camera_view") == "live",
+            stream = stream,
             host = streamHost,
             fitMode = config.raw.optString("fit_mode").ifEmpty { null },
             onVideoSize = { w, h -> takeAspect(w, h) },
@@ -105,7 +106,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * video-off icon in the secondary text color on `--ha-color-fill-neutral-normal-resting` takes the picture's box (its
      * ratio, else the last picture's height, else 16:9), and no picture is asked for until the camera is back.
      */
-    private val placeholder = cameraImage?.let { cameraPlaceholder(ctx) }
+    private val placeholder = (cameraImage ?: liveEntityId?.takeUnless { stream })?.let { cameraPlaceholder(ctx) }
     private var cameraUnavailable = false
 
     private fun setCameraUnavailable(unavailable: Boolean, picture: String?) {
@@ -174,6 +175,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     private fun showBitmap(bmp: android.graphics.Bitmap) {
+        if (!cameraUnavailable) placeholder?.visibility = GONE
         img.setImageBitmap(bmp)
         takeAspect(bmp.width, bmp.height)
     }
@@ -191,7 +193,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     init {
         addView(img, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (isLive) addView(streamHost, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        placeholder?.let { addView(it, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        placeholder?.let { error ->
+            addView(error, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // A timed-out still shows the camera error without stopping the next refresh.
+            if (!stream) feed?.onSnapshotError = { error.visibility = VISIBLE }
+        }
         // Before the picture's own observers, so they see whether the camera is there.
         // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
         if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable", s?.entityPicture) } }
