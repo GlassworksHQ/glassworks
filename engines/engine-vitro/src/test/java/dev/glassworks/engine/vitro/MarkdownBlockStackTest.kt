@@ -718,6 +718,29 @@ class MarkdownBlockStackTest {
         assertEquals(middle, values("bottom"))
     }
 
+    @Test
+    fun aListCellSizesItsRowByItsExactMarginsAndShiftsItsNeighbourByThem() {
+        // #3292: a `ul` in a cell keeps its 1em margins, 22.5 device px at 15 px, which lay out as whole-px 23s. The row is
+        // as tall as the list's exact stack, not a px taller, and the 17 px value beside it sits half that exact room down.
+        val card = card(
+            "<table role=\"presentation\"><tr><td><ul><li>One</li></ul></td><td>21.4°</td></tr></table>",
+            "ha-markdown-element table { width: 100%; border-spacing: 0; } " +
+                "ha-markdown-element td { font-size: 15px; line-height: 1.6; padding-top: 9px; } " +
+                "ha-markdown-element td:nth-child(2) { text-align: right; font-size: 17px; }",
+            width = 672,
+        )
+        val table = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.MdTableView>().single()
+        val cells = (0 until table.childCount).map { table.getChildAt(it) }.filterIsInstance<dev.glassworks.engine.vitro.cards.MdBox>()
+        val (list, value) = cells
+        val ul = list.getChildAt(0)
+        val lp = ul.layoutParams as dev.glassworks.engine.vitro.cards.MdBlockParams
+        assertTrue("the margins are a fraction: ${lp.topMargin} vs ${lp.exactTop}", lp.exactTop.toInt().toFloat() != lp.exactTop)
+        val listExact = lp.exactTop + dev.glassworks.engine.vitro.cards.MdStack.exactOf(ul) + lp.exactBottom
+        // 9 px of padding over each cell (13.5 device px), none under (a presentation table).
+        assertEquals(13.5 + listExact, table.exactHeightPx.toDouble(), 0.01)
+        assertEquals((listExact - 40.8) / 2, value.stack.shift.toDouble(), 0.01)
+    }
+
     private fun View.forceLayoutTree() {
         forceLayout()
         (this as? ViewGroup)?.let { g -> for (i in 0 until g.childCount) g.getChildAt(i).forceLayoutTree() }

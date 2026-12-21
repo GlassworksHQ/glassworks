@@ -14,6 +14,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -184,10 +186,6 @@ class ParityExtraTextTest {
     }
 
     /**
-     * HA's "Entities" chip and the sentence "Select entities or labels" behind it: the chip's text is Vitro's chip, a run
-     * that is the whole text, even when a run holding the word comes first, so the sentence is whole for its own.
-     */
-    /**
      * `tile-feature-climate-hvac-dropdown`: HA's state line "Heat", "·", "20.5 °C" and its dropdown's "Heat"; Vitro's
      * state line is one run. The first "Heat" is the state line's (the views' order), not the dropdown's whole run, so
      * the dropdown's is left for HA's second.
@@ -218,24 +216,178 @@ class ParityExtraTextTest {
 
     @Test
     fun aTextIsAWholeRunBeforeAWordInAnother() {
+        checkChip("Entities", "Select entities or labels")
+    }
+
+    @Test
+    fun aChipInALanguageWithoutCaseLeavesTheSameWordInTheSentenceBehindIt() {
+        checkChip("תוויות", "בחירת ישויות או תוויות")
+    }
+
+    private fun checkChip(chip: String, sentence: String) {
         val content = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label("Select entities or labels"))
-            addView(label("Entities"))
+            addView(label(sentence))
+            addView(label(chip).apply { textSize = 12f })
         }
+        val m = measure(content, chip to 12, sentence to 14)
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(0.0, m.fontDelta, 0.01)
+    }
+
+    @Test
+    fun anEnglishLabelInARightToLeftParagraphShowsInsideItsOwnClip() {
+        val kitchen = "\u200fKitchen"
+        val view = label(kitchen)
+        val render = render(view, slotW = 400)
+        val run = render.texts(0).single()
+        val layout = view.layout
+        val d = render.density.toDouble()
+        val left = layout.getLineLeft(0) / d
+        val right = layout.getLineRight(0) / d
+        val half = (right - left) / 2
+        // The primary caret at the bidi boundary points at the right edge. Both halves contain ink.
+        fun shows(x: Double) = render.showsIn(run, run.offsets.first(), run.offsets.last() + 1,
+            CssRect(x, 0.0, half, 80.0), render.slotViews.single())
+        assertEquals(true, shows(left))
+        assertEquals(true, shows(left + half))
+        assertEquals(false, shows(right))
+        assertEquals(emptyList<String>(), measure(label(kitchen), "Kitchen" to 14).missingTexts)
+    }
+
+    private fun clippedHeat() = FrameLayout(ctx).apply {
+        addView(label("Heat").apply { textSize = 12f }, FrameLayout.LayoutParams(80, 24).apply { leftMargin = 100 })
+    }
+
+    @Test
+    fun aClippedLabelCannotClaimAWordFromAVisibleLine() {
+        val content = FrameLayout(ctx).apply {
+            addView(label("Heat · 20.5 °C"))
+            addView(clippedHeat(), FrameLayout.LayoutParams(90, 24))
+        }
+        val m = measure(content, "Heat" to 12, "20.5 °C" to 14)
+        assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(2.0, m.fontDelta, 0.01)
+    }
+
+    @Test
+    fun aLabelOnlyPresentBehindAClipIsMissing() {
+        val content = FrameLayout(ctx).apply { addView(clippedHeat(), FrameLayout.LayoutParams(90, 24)) }
+        assertEquals(listOf("Heat"), measure(content, "Heat" to 12).missingTexts)
+    }
+
+    @Test
+    fun aWholeLabelIsStillAvailableToALaterSplitParagraph() = checkSplit(chipFirst = false)
+
+    @Test
+    fun aChipBeforeTheLongerLabelStillMatchesTheSplitParagraph() = checkSplit(chipFirst = true)
+
+    private fun checkSplit(chipFirst: Boolean) {
+        val chip = label("Kitchen lights").apply { textSize = 12f }
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Kitchen lights On"))
+            addView(chip, if (chipFirst) 0 else 1)
+        }
+        val m = measure(content, "Kitchen lights" to 14, "On" to 14, "Kitchen" to 12, "lights" to 12)
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(0.0, m.fontDelta, 0.01)
+    }
+
+    @Test
+    fun aSplitParagraphStillMatchesAlongsideAnIconDescription() {
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Kitchen lights On"))
+            addView(label("Kitchen lights"))
+            addView(View(ctx).apply { contentDescription = "Details" }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 20))
+        }
+        val m = measure(content, "Kitchen lights" to 14, "On" to 14, "Kitchen" to 14, "lights" to 14, "Details" to 14)
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(true, m.texts.last().described)
+    }
+
+    private fun scrolledLabel(text: String, top: Int): View {
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(View(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, top))
+            addView(label(text))
+        }
+        val scroller = android.widget.ScrollView(ctx).apply { addView(body) }
+        return FrameLayout(ctx).apply { addView(scroller, FrameLayout.LayoutParams(200, 40)) }
+    }
+
+    @Test
+    fun textBelowAScrollViewportCannotReplaceAVisibleLabel() {
+        assertEquals(listOf("Thanks"), measure(scrolledLabel("Thanks", 50), "Thanks" to 14).missingTexts)
+        // HA's visible sibling in the same 80 px slot is outside the 40 px scroller.
+        assertEquals(listOf("Thanks"), measure(scrolledLabel("Thanks", 50), "Thanks" to 14, y = 50.0).missingTexts)
+        val scroll = org.json.JSONObject().put("x", 0).put("y", 0).put("w", 200).put("h", 40)
+        fun missing(top: Int, y: Double, x: Double = 0.0) =
+            measure(scrolledLabel("Thanks", top), "Thanks" to 14, x = x, y = y, scroll = scroll).missingTexts
+        assertEquals(listOf("Thanks"), missing(50, 50.0))
+        assertEquals(listOf("Thanks"), missing(40, 39.27, x = 210.0))
+        assertEquals(listOf("Thanks"), missing(50, 39.27))
+        assertEquals(listOf("Thanks"), missing(40, 38.9))
+        // Another scroller overlaps the same line but starts farther right.
+        scroll.put("x", 20)
+        assertEquals(listOf("Thanks"), missing(40, 39.27, x = 30.0))
+    }
+
+    @Test
+    fun onlyTheVacuumOrderHintScrollsBehindStartCleaningOnTheS1() {
+        for (selection in listOf("all", "some", "none")) for (theme in listOf("", "-light")) {
+            val name = "more-info-vacuum-clean-areas-$selection$theme"
+            val dir = java.io.File(ParityFiles.committed, "refs/s1")
+            val ref = ParityReference(dir.resolve("$name.png"), org.json.JSONObject(dir.resolve("$name.json").readText()))
+            val hint = ref.texts.single { it.text.startsWith("The order in which areas") }
+            val action = ref.texts.single { it.text == "Start cleaning" }
+            // Their text boxes overlap vertically. Only the hint belongs to the sheet's scrolling body.
+            assertTrue(name, hint.box.y < action.box.bottom && action.box.y < hint.box.bottom)
+            assertEquals(name, CssRect(0.0, 68.0, 960.0, 364.0), hint.scroll)
+            assertNull(name, action.scroll)
+        }
+    }
+
+    @Test
+    fun theActivityClockMustMeetBothScrollEdgesAndTheTwoLineTopsMustAgree() {
+        val clock = "9:18:00 PM"
+        fun missing(top: Int, y: Double, haBottom: Double = 40.0): List<String> {
+            val scroll = org.json.JSONObject().put("x", 0).put("y", 0).put("w", 200).put("h", haBottom)
+            return measure(scrolledLabel(clock, top), clock to 14, y = y, scroll = scroll).missingTexts
+        }
+        // Tablet and mirror, translated from y=553.27 at a 554 CSS px edge.
+        assertEquals(emptyList<String>(), missing(40, 39.27))
+        assertEquals(emptyList<String>(), missing(40, 40.0))
+        assertEquals(listOf(clock), missing(42, 40.0))
+        assertEquals(listOf(clock), missing(42, 39.27))
+        // The scroll heights can round a pixel apart. Check each line against its own edge.
+        assertEquals(emptyList<String>(), missing(40, 40.27, 41.0))
+        assertEquals(listOf(clock), missing(40, 39.75, 41.0))
+        assertEquals(listOf(clock), missing(42, 40.75, 41.0))
+        assertEquals(listOf(clock), missing(41, 40.5, 41.0))
+        assertEquals(listOf(clock), missing(40, 40.5, 40.0))
+        assertEquals(listOf(clock), missing(40, 38.75, 39.5))
+    }
+
+    private fun measure(
+        content: View, vararg labels: Pair<String, Int>, x: Double = 0.0, y: Double = 0.0, scroll: org.json.JSONObject? = null,
+    ): ParityMeasure {
         val render = render(content, slotW = 400)
         val d = ctx.resources.displayMetrics.density.toDouble()
         val ref = ParityReference(java.io.File("none.png"), org.json.JSONObject()
             .put("slots", org.json.JSONArray().put(org.json.JSONObject().put("x", 0).put("y", 0).put("w", 400 / d).put("h", 80 / d)))
             .put("texts", org.json.JSONArray().apply {
-                for (t in listOf("Entities", "Select entities or labels")) {
-                    put(org.json.JSONObject().put("slot", 0).put("text", t).put("x", 0).put("y", 0).put("w", 100).put("h", 16).put("size", 14))
+                for ((t, size) in labels) {
+                    put(org.json.JSONObject().put("slot", 0).put("text", t).put("scroll", scroll)
+                        .put("x", x).put("y", y).put("w", 100).put("h", 16).put("size", size))
                 }
             }))
         val case = ParityCase.parse("c", org.json.JSONObject().put("card", org.json.JSONObject().put("type", "tile")))
-        val m = ParityCompare.measureStructure(case, ref, render)
-        assertEquals(emptyList<String>(), m.missingTexts)
-        assertEquals(emptyList<String>(), m.extraTexts)
+        return ParityCompare.measureStructure(case, ref, render)
     }
 
     /**

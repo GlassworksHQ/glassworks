@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { captureArgs, captureEnvProblems, fontArgs } from '../lib/browser.mjs';
+import { captureArgs, captureEnvProblems, fontArgs, newCaptureContext } from '../lib/browser.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -27,6 +27,15 @@ const HEBREW = { 400: 52.978515625, 700: 57.177734375 };
 const DEJAVU = { 400: 56.84375, 700: 60.5 };
 const THAI = { 400: 61.71875, 700: 65.185546875 };
 const panel = (env) => ({ joiner: JOINER, hebrew: HEBREW, thai: THAI, ...env });
+
+test('capture keeps GeckoView’s light preference even for a dark dashboard (#3289)', () => {
+  const browser = { newContext: (options) => options };
+  for (const colorScheme of ['dark', 'light']) {
+    const options = newCaptureContext(browser, { colorScheme, hasTouch: true });
+    assert.equal(options.colorScheme, 'light');
+    assert.equal(options.hasTouch, true);
+  }
+});
 
 test('a panel-like browser: overlay scrollbars and a full-width "国"', () => {
   assert.deepEqual(captureEnvProblems(panel({ gutter: 0, cjkAdvance: 12 })), []);

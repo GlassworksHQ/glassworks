@@ -725,7 +725,7 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts, capture
     viewport: { width: frame.width, height: frame.height }, deviceScaleFactor: frame.density,
     // A touch frame's browser has a coarse pointer, which HA's chart legend styles for (40 px rows).
     hasTouch: frame.input === 'touch',
-    colorScheme: dark ? 'dark' : 'light', timezoneId: tz, locale: 'en-US', reducedMotion: 'reduce',
+    timezoneId: tz, locale: 'en-US', reducedMotion: 'reduce',
   });
   // Every page starts as a fresh browser's: HA's frontend keeps the last language it applied in localStorage
   // (`selectedLanguage`), and a case with no language of its own must not inherit the one before it.

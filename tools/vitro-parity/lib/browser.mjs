@@ -58,7 +58,9 @@ export function launchForCapture(captureEnv) {
 }
 
 export function newCaptureContext(browser, options) {
-  return browser.newContext({ ...options, serviceWorkers: 'block' });
+  // GeckoView reports a light OS preference even when HA's selectedTheme is dark (#3289).
+  // The target picker's active row uses this media query independently of the HA theme.
+  return browser.newContext({ ...options, colorScheme: 'light', serviceWorkers: 'block' });
 }
 
 export async function openCaptureDocument(page, url, fake) {

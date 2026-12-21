@@ -523,3 +523,14 @@ test('texts: the cut is in UTF-16 units of the collapsed text, as the host reads
   assert.equal(t.text, text);
   assert.deepEqual([t.breaks[0], t.shown, t.cut], [text.indexOf('gam'), 2, text.indexOf('delta') + 3]);
 });
+
+test('texts: only the scrolling label records the scrollport alongside a sticky action and a sibling', { skip }, async () => {
+  const [runs] = await texts(`<div style="position:absolute;left:206px;top:4px;width:120px;height:30px;overflow:auto">
+    <div style="height:100px">Thanks</div>
+    <div style="position:sticky;bottom:0">Action</div>
+  </div><div style="position:absolute;left:206px;top:36px">Thanks</div>`, [B]);
+  assert.deepEqual(runs.map((t) => t.text), ['Thanks', 'Action', 'Thanks']);
+  assert.deepEqual(runs[0].scroll, { x: 10, y: 4, w: 120, h: 30 });
+  assert.equal(runs[1].scroll, undefined);
+  assert.equal(runs[2].scroll, undefined);
+});

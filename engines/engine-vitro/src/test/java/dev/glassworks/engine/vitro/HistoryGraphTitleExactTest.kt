@@ -7,17 +7,22 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.view.View.MeasureSpec
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -93,6 +98,102 @@ class HistoryGraphTitleExactTest {
         // 720 px wide, one column: HA's card is 464 CSS px wide, its chart half of 464 - 2/1.5 - 32 = 430.67, 215.33 CSS
         // px: 323.0 device px, which the view draws whole, so nothing past it. No title adds nothing.
         assertEquals(PLAIN_PAST_WHOLE, pastWhole(null), 0.01f)
+    }
+
+    /** Run 50730315896, b003. The 36 tracks span 746.7 device px, drawn at 747. */
+    private fun withSection(
+        split: Boolean, titled: Boolean = false, fixed: Int? = null,
+        check: (HistoryGraphCardView, HaGridLayout) -> Unit,
+    ) {
+        val store = EntityStore()
+        val states = JSONObject()
+        val entities = JSONArray()
+        fun series(id: String, name: String, value: String, unit: String? = null, device: String? = null) {
+            entities.put(id)
+            store.putLocal(EntityState(id, value, buildMap {
+                put("friendly_name", name)
+                if (unit != null) put("unit_of_measurement", unit)
+                if (device != null) put("device_class", device)
+            }))
+            states.put(id, JSONArray().put(JSONObject().put("s", value).put("lu", (VitroClock.now() - 600_000L) / 1000.0)))
+        }
+        if (split) {
+            series("sensor.office", "Office", "47", "%", "humidity")
+            series("sensor.phone", "Phone", "88", "%", "battery")
+            series("sensor.bedroom", "Bedroom", "54", "%", "humidity")
+        } else {
+            series("binary_sensor.office", "Occupancy", "on")
+            series("binary_sensor.door", "Front door", "off")
+            series("sensor.temperature", "Temperature", "21", "°C", "temperature")
+        }
+        val config = JSONObject().put("type", "history-graph").put("entities", entities)
+            .put("split_device_classes", split).put("label_position", "below")
+        if (titled) config.put("title", "Sensors")
+        if (fixed != null) config.put("grid_options", JSONObject().put("rows", 8))
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val unsubscribe: () -> Unit = {}
+            val session = testSession(store = store, touch = false, subscribeWs = { msg, onEvent, _ ->
+                if (msg.optString("type") == "history/stream") onEvent(JSONObject().put("states", states))
+                unsubscribe
+            })
+            val card = HistoryGraphCardView(testContext(activity, session = session), LovelaceParser.parseCard(config))
+            val section = HaGridLayout(activity, 36, 12, 12, stretch = true)
+            section.addView(card, HaGridLayout.LayoutParams(36, fixedHeight = fixed, full = true))
+            val origin = object : FrameLayout.LayoutParams(747, FrameLayout.LayoutParams.WRAP_CONTENT), ExactOrigin.CarrierY {
+                override var originFractionY = 0f
+            }
+            activity.setContentView(FrameLayout(activity).apply { addView(section, origin) })
+            repeat(3) {
+                idleWithGraphWork()
+                section.measureSection()
+            }
+            check(card, section)
+        }
+    }
+
+    private fun HaGridLayout.measureSection(width: Int = 747) {
+        measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        layout(0, 0, width, measuredHeight)
+    }
+
+    private fun checkSection(split: Boolean, expected: Float) = withSection(split) { card, section ->
+        assertEquals(expected, card.exactHeightPx, 0.01f)
+        assertEquals(Math.round(expected), card.measuredHeight)
+        assertEquals(expected, section.exactHeightPx, 0.01f)
+        // On the same dashboard the 48-track, 672 CSS px section has no fraction.
+        section.columns = 48
+        section.measureSection(1008)
+        assertEquals(if (split) 1131f else 847f, section.exactHeightPx, 0.01f)
+    }
+
+    @Test fun timelineAndLineKeepTheFractionAtTheLegend() = checkSection(false, 716.35f)
+
+    @Test fun splitChartsRoundTheirCombinedHeightOnce() = checkSection(true, 869.7f)
+
+    @Test fun chartEdgesIncludeTheTitleAndTheSectionsOwnFraction() = withSection(split = true, titled = true) { card, section ->
+        val charts = ParityViews.all(card).filterIsInstance<ChartView>().toList()
+        fun edges() = charts.flatMap {
+            val top = ParityViews.offsetIn(card, it).second.toInt()
+            listOf(top, top + it.height)
+        }
+        // The first chart starts at 1 + 30 + 43.2 + 12. The legend and gaps add 93 px.
+        assertEquals(listOf(86, 435, 528, 876), edges())
+        (section.layoutParams as ExactOrigin.CarrierY).originFractionY = 0.4f
+        section.forceLayout()
+        section.measureSection()
+        assertEquals(listOf(87, 435, 528, 876), edges())
+        assertEquals(942.9f, card.exactHeightPx, 0.01f)
+        assertEquals(942.9f, section.exactHeightPx, 0.01f)
+    }
+
+    @Test fun fixedRowsStillShareTheRoomLeftAfterTheTitleAndLegends() {
+        withSection(split = true, titled = true, fixed = 746) { card, _ ->
+            assertTrue(card.exactHeightPx.isNaN())
+            assertEquals(746, card.measuredHeight)
+            val charts = ParityViews.all(card).filterIsInstance<ChartView>()
+            assertEquals(listOf(250, 250), charts.map { it.height }.toList())
+        }
     }
 
     private companion object {
