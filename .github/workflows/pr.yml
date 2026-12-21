@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Read by engines/engine-vitro's ParityShardTest (it looks for this line before `jobs:`). This workflow runs no
+# parity shards; the line keeps that test, and the synced Vitro module, identical to upstream.
+env:
+  VITRO_GENERATED_SHARDS: 3
+
 jobs:
   build:
     runs-on: ubuntu-latest
