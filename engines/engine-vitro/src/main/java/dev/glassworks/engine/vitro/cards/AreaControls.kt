@@ -73,8 +73,20 @@ internal class AreaControls(
         val slot = slot ?: return
         val halfGap = ctx.featureColumnGapCss / 2f
         val start = (cardWidth / 2f + (12f + halfGap) * ctx.dp).roundToInt()
-        val far = cardWidth - (container.layoutParams as LinearLayout.LayoutParams).rightMargin
-        slot.layoutParams.width = (far - start).coerceAtLeast(0)
+        // ha-tile-container gives the feature a fixed track. The negative border margin
+        // extends the far edge without taking width away from the weighted info column.
+        val end = (container.layoutParams as LinearLayout.LayoutParams).rightMargin
+        val row = slot.parent as LinearLayout
+        val icon = row.getChildAt(0).layoutParams as LinearLayout.LayoutParams
+        val info = row.getChildAt(1).layoutParams as LinearLayout.LayoutParams
+        val minimum = row.paddingStart + icon.width + icon.marginEnd + info.marginEnd
+        (slot.layoutParams as LinearLayout.LayoutParams).apply {
+            width = (cardWidth - end - start).coerceAtLeast(0)
+            // Once the name reaches zero, the icon and its gaps can overflow .content.
+            // MirrorLinearLayout mirrors the resolved physical bounds after measurement.
+            leftMargin = (start - minimum).coerceAtMost(0)
+            rightMargin = end
+        }
     }
 
     fun bind(members: List<String>, excluded: Set<String>, areaKnown: Boolean) {

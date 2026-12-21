@@ -233,10 +233,13 @@ class AreaControlsTest {
         ctx.cardLayout = null
         ctx.viewType = "sections"
         // Two 71 CSS px cards in a 150 px stack. ha-tile-container lets the icon overflow.
-        val card = inlineCard(ctx.px(71f))
-        val slot = buttons(card).first().parent.parent as View
-        assertEquals(78, slot.left)
-        assertEquals(0, (slot.parent as ViewGroup).getChildAt(1).width)
+        // The 213 device pixels left after the gap divide into 106 and 107.
+        for ((width, start) in listOf(106 to 77, 107 to 78)) {
+            val card = inlineCard(width)
+            val slot = buttons(card).first().parent.parent as View
+            assertEquals(start, slot.left)
+            assertEquals(0, (slot.parent as ViewGroup).getChildAt(1).width)
+        }
     }
 
     @Test
