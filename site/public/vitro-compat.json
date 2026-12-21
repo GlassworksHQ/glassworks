@@ -987,10 +987,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page in HA"
-              },
+              "navigation_path": "@navigationPath",
               "navigation_replace": "any",
               "confirmation": "@confirmation"
             }
@@ -1094,10 +1091,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page in HA"
-              },
+              "navigation_path": "@navigationPath",
               "navigation_replace": "any",
               "confirmation": "@confirmation"
             }
@@ -1176,10 +1170,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page"
-              }
+              "navigation_path": "@navigationPath"
             }
           },
           "url": {
@@ -4907,6 +4898,10 @@
           0
         ],
         "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
+      },
+      "navigationPath": {
+        "pattern": "^(?![A-Za-z][A-Za-z0-9+.-]*:|//|[# ])[^\\\\\\x00-\\x1f\\x7f]+$",
+        "why": "Vitro navigates within HA. URLs with an authority or scheme and hash-only actions need the frontend"
       }
     },
     "common": {
@@ -5978,10 +5973,7 @@
           "area": "text",
           "name": "text",
           "color": "@cssColor",
-          "navigation_path": {
-            "pattern": "^/",
-            "why": "a path that isn't absolute resolves against the current page in HA"
-          },
+          "navigation_path": "@navigationPath",
           "display_type": {
             "values": [
               "picture",

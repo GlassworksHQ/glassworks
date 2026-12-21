@@ -306,17 +306,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 
 | Rule | Reason |
 | --- | --- |
+| `defs.navigationPath.why` | Vitro navigates within HA. URLs with an authority or scheme and hash-only actions need the frontend |
 | `defs.configString.why` | HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it |
 | `defs.action.cases.fire-dom-event.keys.home_panel.keys.type.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
 | `defs.action.cases.fire-dom-event.keys.home_panel.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
 | `defs.action.cases.fire-dom-event.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
-| `defs.action.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
 | `defs.namePart.why` | a name part HA's name picker doesn't write |
 | `defs.entitylessAction.why` | a card without an entity has nothing to toggle or show More-Info for |
-| `defs.entitylessAction.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
 | `defs.noAction.why` | Vitro doesn't run this action on this card |
 | `defs.miniGraphAction.why` | mini-graph-card runs only more-info, navigate, url and call-service (handleClick.js) |
-| `defs.miniGraphAction.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
@@ -459,7 +457,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.picture-entity.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.picture-glance.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.picture-glance.keys.show_state.why` | Vitro draws no state under the icons |
-| `cards.area.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
 | `cards.area.keys.features.list.gap` | area card features aren't drawn yet |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.empty-state.keys.icon_color.why` | an empty color is none, the icon in --secondary-text-color |

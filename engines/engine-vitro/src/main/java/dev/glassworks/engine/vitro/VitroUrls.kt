@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import android.net.Uri
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -14,6 +15,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.StrategyPanels
+import dev.glassworks.engine.vitro.ui.ImageBody
 
 // VitroEngine's URL helpers, out of VitroEngine.kt (its file ratchet, VitroGodFileRatchetTest): what a URL may say in
 // logcat ([forLog]), whether two URLs are one page ([samePage], [landsOn]), a view's URL ([buildViewUrl]), and where
@@ -68,6 +70,34 @@ internal fun fallbackLog(url: String, decision: WebFallback.Decision?, parity: B
     val card = decision.cardType?.let { "`${logCardType(it)}`" } ?: "this view"
     return "Vitro doesn't draw $card; Home Assistant's frontend shows $destination"
 }
+
+/**
+ * HA passes navigation_path to history.pushState or replaceState. Resolve against the view on screen
+ * at the tap, keeping the current path for a query alone. Hash-only actions need the frontend's listeners.
+ */
+internal fun navigationPath(raw: String, pageUrl: String?): String? {
+    val target = ImageBody.browserUrl(raw)
+    if (target.isEmpty() || target.startsWith('#') || target.startsWith("//") || NAV_SCHEME.containsMatchIn(target)) return null
+    val path = target.substringBefore('#').substringBefore('?')
+    val current = pageUrl?.let { Uri.parse(it).encodedPath }.orEmpty().ifEmpty { "/" }
+    if (path.isEmpty()) return current + target
+    val absolute = if (path.startsWith('/')) path else current.substringBeforeLast('/') + "/" + path
+    val parts = absolute.drop(1).split('/')
+    val result = mutableListOf<String>()
+    for ((index, part) in parts.withIndex()) {
+        // The browser recognizes encoded dots too. A final dot segment leaves a directory slash.
+        when (part.replace("%2e", ".", ignoreCase = true)) {
+            "." -> Unit
+            ".." -> if (result.isNotEmpty()) result.removeAt(result.lastIndex)
+            else -> { result.add(part); continue }
+        }
+        if (index == parts.lastIndex) result.add("")
+    }
+    val rooted = result.joinToString("/", prefix = "/")
+    return if (rooted.startsWith("//")) null else rooted + target.substring(path.length)
+}
+
+private val NAV_SCHEME = Regex("""^[A-Za-z][A-Za-z0-9+.-]*:""")
 
 /** [a] and [b] are the same page (scheme, host, port and path), whatever their queries. */
 internal fun samePage(a: String, b: String): Boolean {
