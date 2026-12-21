@@ -41,9 +41,11 @@ class ClimateModeFeaturesTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = mutableListOf<String>()
+    /** HA refuses the calls: the optimistic value goes back. */
+    private var refuse = false
     private val ctx by lazy {
         testContext(activity, store, session = testSession(store,
-            callService = { domain, service, data, _ -> calls += "$domain.$service $data" }))
+            callServiceThen = { domain, service, data, _, done -> calls += "$domain.$service $data"; done(!refuse) }))
     }
     private val hall = EntityState("climate.hall", "cool", mapOf(
         "supported_features" to (1 or 8 or 16 or 32 or 512),
@@ -60,7 +62,8 @@ class ClimateModeFeaturesTest {
             .put("component.climate.entity_component._.state_attributes.fan_mode.state.auto", "Auto")
             .put("component.climate.entity_component._.state_attributes.fan_mode.state.low", "Low")
             .put("component.climate.entity_component._.state_attributes.fan_mode.state.high", "High")
-            .put("component.climate.entity_component._.state_attributes.preset_mode.state.eco", "Eco")), true, listOf("climate"))
+            .put("component.climate.entity_component._.state_attributes.preset_mode.state.eco", "Eco")
+            .put("component.climate.entity_component._.state_attributes.swing_mode.state.vertical", "Vertical")), true, listOf("climate"))
         HaDisplay.applyIcons(JSONObject("""{"resources": {"climate": {"_": {"state_attributes": {
             "fan_mode": {"default": "mdi:circle-medium", "state": {"auto": "mdi:fan-auto", "low": "mdi:fan-speed-1", "high": "mdi:fan-speed-3"}},
             "preset_mode": {"default": "mdi:circle-medium", "state": {"eco": "mdi:leaf"}},
@@ -115,6 +118,20 @@ class ClimateModeFeaturesTest {
     }
 
     @Test
+    fun aRefusedPickPutsTheModeBack() {
+        refuse = true
+        val menu = shownMenus(tile("""{"type": "climate-fan-modes"}""")).single()
+        val value = all(menu).filterIsInstance<TextView>().single()
+        menu.performClick()
+        idleMainLooper()
+        activity.shownDropdown().dropdownRows()[2].performClick()
+        idleMainLooper()
+        assertEquals("""climate.set_fan_mode {"entity_id":"climate.hall","fan_mode":"high"}""", calls.single())
+        assertEquals("Low", value.text.toString())
+        assertEquals("mdi:fan-speed-1", all(menu).filterIsInstance<MdiIconView>().first().icon)
+    }
+
+    @Test
     fun withoutAValueTheDropdownShowsItsSlotIconAndNoName() {
         store.putLocal(hall.copy(attributes = hall.attributes - "preset_mode"))
         val menu = shownMenus(tile("""{"type": "climate-preset-modes"}""")).single()
@@ -126,6 +143,9 @@ class ClimateModeFeaturesTest {
         val swing = shownMenus(tile("""{"type": "climate-swing-modes", "swing_modes": ["vertical"]}""")).single()
         assertEquals("mdi:arrow-oscillating-off", all(swing).filterIsInstance<MdiIconView>().first().icon)
         assertEquals("", all(swing).filterIsInstance<TextView>().single().text.toString())
+        swing.performClick()
+        idleMainLooper()
+        assertEquals(listOf("Vertical"), activity.shownDropdown().dropdownRows().map { it.contentDescription.toString() })
     }
 
     @Test
@@ -149,9 +169,17 @@ class ClimateModeFeaturesTest {
         idleMainLooper()
         val menu = shownMenus(view).single()
         assertFalse(menu.isEnabled)
+        // ha-control-select-menu only disables itself: the current mode keeps its icon and name, greyed.
+        assertEquals("mdi:fan-speed-1", all(menu).filterIsInstance<MdiIconView>().first().icon)
+        assertEquals("Low", all(menu).filterIsInstance<TextView>().single().text.toString())
         menu.performClick()
         idleMainLooper()
         assertTrue(calls.isEmpty())
+        // `unknown` isn't unavailable: the dropdown stays enabled and reads the mode.
+        store.putLocal(hall.copy(state = "unknown", attributes = hall.attributes + ("supported_features" to (1 or 8))))
+        idleMainLooper()
+        assertTrue(menu.isEnabled)
+        assertEquals("Low", all(menu).filterIsInstance<TextView>().single().text.toString())
     }
 
     @Test
