@@ -137,7 +137,11 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
     // Keep the accessibility range representable by Android. Only the index is coarsened.
     private val stepSize: Double get() = maxOf(step, (hi - lo) / 1_000_000.0)
     private val steps: Int get() = ((hi - lo) / stepSize).roundToInt().coerceAtLeast(0)
-    private fun at(i: Int): Double = snap(lo + i.coerceIn(0, steps) * stepSize)
+    private fun at(i: Int): Double = when {
+        i <= 0 -> lo
+        i >= steps -> hi
+        else -> snap(lo + i * stepSize)
+    }
     private fun index(v: Double): Int {
         if (steps >= 2 && stepSize > step && v > lo && v < hi) {
             // Leave room for an arrow even if the nearest index is an endpoint.
@@ -147,6 +151,8 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
     }
 
     private fun snap(target: Double): Double {
+        // The end of the track is selectable even when a whole number of steps falls short.
+        if (hi >= lo && target >= hi) return hi
         val count = (target - lo) / step
         // A step below the resolution of a Double cannot move the target.
         val snapped = if (count.isFinite()) lo + kotlin.math.floor(count + 0.5) * step else target
@@ -170,10 +176,7 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
             invalidate()
             VitroAccess.valueChanged(this)
         },
-        commit = { i ->
-            val volume = if (stepDelta != 0.0 || stepSize > step) snap(value) else at(i)
-            if (volume != bound) onCommit(volume)
-        },
+        commit = { if (value != bound) onCommit(value) },
         restore = { value = bound; invalidate() },
         valueText = {
             val digits = HaFormat.NumberOptions(maximumFractionDigits = 12)

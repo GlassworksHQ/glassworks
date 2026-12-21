@@ -240,6 +240,38 @@ class MiniMediaPlayerCardTest {
         }
     }
 
+    @Test fun touchingTheEndOfTheTrackKeepsAnOffGridMaximum() {
+        val slider = volumeSlider(0.00009)
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(0, 5, action, slider.width - 1f, slider.height / 2f, 0)
+            try { assertTrue(slider.onTouchEvent(event)) } finally { event.recycle() }
+        }
+        assertEquals(1.0, calls.single().data.getDouble("volume_level"), 0.0)
+        assertEquals("100%", slider.createAccessibilityNodeInfo().stateDescription.toString())
+    }
+
+    @Test fun talkBackSetsAnOffGridMaximumExactly() {
+        val slider = volumeSlider(0.00009)
+        val args = android.os.Bundle().apply {
+            putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, slider.createAccessibilityNodeInfo().rangeInfo.max)
+        }
+        assertTrue(slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, args))
+        assertEquals(1.0, calls.single().data.getDouble("volume_level"), 0.0)
+        assertEquals(100.0, slider.value, 0.0)
+    }
+
+    @Test fun theNextStepStartsAtThePreciseVolumeReportedByHa() {
+        val player = store(entity("playing", *playing))
+        val v = card(player, """, "volume_step": 0.001""")
+        val slider = v.all().filterIsInstance<MmpSlider>().single()
+        slider.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val reported = calls.single().data.getDouble("volume_level")
+        assertEquals(0.31001, reported, 1e-14)
+        player.putLocal(entity("playing", *playing, "volume_level" to reported))
+        ShadowLooper.idleMainLooper()
+        slider.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(0.31002, calls.last().data.getDouble("volume_level"), 1e-14)
+    }
 
     @Test
     fun statelessVolumeStepsUpAndDown() {
