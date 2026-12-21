@@ -114,6 +114,12 @@ internal class HaGridLayout(
         internal var naturalHeight = -1
 
         /**
+         * The height the cell is laid out at when it isn't its measured one (-1: it is): a card whose row is only the
+         * rounding of its own exact height taller than its whole px (#3305).
+         */
+        internal var laidHeight = -1
+
+        /**
          * The cell's width as GeckoView lays it out (CSS px, NaN until measured): the grid's tracks in whole app units
          * (1/60 CSS px), each the nearest to the fractional column. Below half an app unit that rounds down: a 3-column
          * section's full-width card is 497.8 px, not 498 (36 tracks of 6.05). From half up it rounds up, and the tracks
@@ -408,7 +414,13 @@ internal class HaGridLayout(
                 // Its own height, as it last measured without one (its measured height, unless it's stretched now).
                 val natural = lp?.naturalHeight?.takeIf { it >= 0 } ?: child.measuredHeight
                 val ws = lp?.naturalWidthSpec ?: MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
-                if (natural < area) {
+                lp?.laidHeight = -1
+                // A px taller only for its own exact height rounded (a 1551.4 px card's row drawn over 1552 px, as
+                // GeckoView snaps its edges): laid out at the area, not measured again for one px of its own (#3305).
+                if (lp != null && area == natural + 1 && child.measuredHeight == natural && !readsFractionInMeasure(child) &&
+                    ExactHeight.of(child, natural) > natural) {
+                    lp.laidHeight = area
+                } else if (natural < area) {
                     // At the area it had last time, it isn't measured again (View.measure: same specs, no layout asked). Nor,
                     // measured again only for the fraction, a card stretched to it already in this pass (#3235 review).
                     if (!(only && child.measuredHeight == area && !readsFractionInMeasure(child))) {
@@ -436,7 +448,8 @@ internal class HaGridLayout(
             if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
             val x = contentLeft + ExactOrigin.place(this, child, cellStart(colOf[i], spanOf[i]))
             val y = if (exactRows && rowOf[i] < exactPrefix) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
-            guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
+            val h = (child.layoutParams as? LayoutParams)?.laidHeight?.takeIf { it >= 0 } ?: child.measuredHeight
+            guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + h) }
         }
     }
 

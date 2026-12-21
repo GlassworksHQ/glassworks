@@ -55,6 +55,33 @@ class ExactHeightRowsTest {
 
     private fun tops(g: ViewGroup) = (0 until g.childCount).map { g.getChildAt(it).top }
 
+    @Test fun aCellAPxTallerOnlyForItsOwnFractionIsLaidOutAtItNotMeasuredAgain() {
+        // #3305: in a stretching grid, a 10.6 px card under a 10.4 px one: its row runs from 10.4 to 21, drawn from 10
+        // to 21, 11 px where the card measures 10. That px is its own exact height rounded, as GeckoView snaps its edges,
+        // so it's laid out 11 px tall and measured once (the sections view's measure guardrail); a cell really
+        // stretched (a taller card beside it) is measured at its area, as before.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            var measures = 0
+            val counted = object : View(activity.get()), ExactHeight {
+                override val exactHeightPx = 10.6f
+                override fun onMeasure(w: Int, h: Int) {
+                    measures++
+                    setMeasuredDimension(MeasureSpec.getSize(w), if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else 10)
+                }
+            }
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(Block(activity.get(), 10, 10.4f))
+                addView(counted)
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(10, counted.top)
+            assertEquals(11, counted.height)
+            assertEquals(10, counted.measuredHeight)
+            assertEquals(1, measures)
+        }
+    }
+
     @Test fun aTieRoundsDownThePage() {
         // 10.5 px blocks: their tops at 10.5 (a tie: 11) and 21, the grid 31.5 (a tie: 32).
         grid(0, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->
