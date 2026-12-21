@@ -1,0 +1,128 @@
+{
+ "case": "markdown-masonry-fraction",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "c608051c954da4d5e299c6138cc305f8eecdf7976dc4ea515ca4ce7221a20b18",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 1280,
+  "height": 800
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 144,
+   "y": 8,
+   "w": 492,
+   "h": 56.39,
+   "type": "hui-markdown-card"
+  },
+  {
+   "x": 144,
+   "y": 72.39,
+   "w": 492,
+   "h": 56.39,
+   "type": "hui-markdown-card"
+  },
+  {
+   "x": 644,
+   "y": 8,
+   "w": 492,
+   "h": 56.39,
+   "type": "hui-markdown-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Entry lights",
+   "x": 17,
+   "y": 20,
+   "w": 69.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Hall lights",
+   "x": 17,
+   "y": 20,
+   "w": 62.02,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Garden lights",
+   "x": 17,
+   "y": 20,
+   "w": 82.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

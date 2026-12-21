@@ -283,7 +283,8 @@
             "name": "text",
             "url": "text",
             "icon": "@icon",
-            "new_tab": {"values": [false], "why": "Vitro opens a dashboard path in place"}
+            "new_tab": "@bool",
+            "download": "@bool"
           }
         },
         "buttons": {"keys": {"type": "any", "entities": {"list": "@buttonsRowEntry"}}},
@@ -944,7 +945,14 @@
         "state-badge": {"gap": "HA draws a label badge with the name under it; Vitro draws the circle only"},
         "service-button": {"gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button"},
         "image": {"gap": "image elements aren't drawn"},
-        "conditional": {"gap": "conditional elements aren't drawn"}
+        "conditional": {
+          "keys": {
+            "type": "any",
+            "conditions": {"list": "@condition", "array": true, "why": "HA's conditional element throws on conditions that aren't a list"},
+            "elements": {"list": "@pictureElement", "array": true, "why": "HA's conditional element throws on elements that aren't a list"}
+          },
+          "required": ["conditions", "elements"]
+        }
       }
     },
     "entityBadge": {
@@ -1859,10 +1867,7 @@
               "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
             },
             "show_current": {"values": [true, false]},
-            "forecast_slots": {
-              "range": [1, null],
-              "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
-            },
+            "forecast_slots": {"range": [null, null]},
             "secondary_info_attribute": "text",
             "round_temperature": {"values": [true, false]},
             "tap_action": "@action",
@@ -1920,14 +1925,11 @@
     },
     "markdown": {
       "keys": {
-        "content": {
-          "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
-          "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)"
-        },
+        "content": {"pattern": "^[\\s\\S]+$"},
         "title": "text",
         "text_only": {"values": [true, false]},
         "show_empty": {"values": [true]},
-        "card_size": {"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it"},
+        "card_size": {"range": [null, null], "numberOnly": true},
         "entity_id": "any",
         "entity_ids": "any",
         "tap_action": "@noAction",
@@ -2031,8 +2033,8 @@
         "name": "text",
         "color": "@cssColor",
         "navigation_path": {"pattern": "^/", "why": "a path that isn't absolute resolves against the current page in HA"},
-        "display_type": {"values": ["picture", "compact"], "why": "the camera picture isn't refreshed every 10 s as hui-image does"},
-        "show_camera": {"values": [false]},
+        "display_type": {"values": ["picture", "compact", "camera"]},
+        "show_camera": "@bool",
         "camera_view": "any",
         "aspect_ratio": "@aspectRatio",
         "sensor_classes": {"list": "text"},
@@ -2636,7 +2638,7 @@
         "info": {"values": ["default", "short"]},
         "group": {"values": [true, false]},
         "volume_stateless": {"values": [true, false]},
-        "volume_step": {"anyOf": [{"values": [0]}, {"range": [0.01, 100]}], "why": "a step under 0.01 % is finer than the native slider takes"},
+        "volume_step": {"anyOf": [{"values": [0]}, {"range": [1e-12, 100]}]},
         "max_volume": {"range": [1, 100]},
         "min_volume": {"range": [0, 100]},
         "replace_mute": {"values": ["play", "play_pause", "stop", "play_stop", "next"]},
@@ -2769,10 +2771,7 @@
         "cards": "any",
         "parameters": "any",
         "start_card": {"range": [1, null]},
-        "reset_after": {
-          "range": [0.1, null],
-          "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once"
-        }
+        "reset_after": {"range": [null, null]}
       }
     },
     "custom:weather-card": {

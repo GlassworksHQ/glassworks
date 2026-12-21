@@ -20,6 +20,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+internal const val POSITION_LIMIT = 8.0
+
 enum class ParityStatus(val label: String) {
     REGRESSION("regression"), ERROR("error"), NO_REFERENCE("no reference"), OPEN("open bug"), DRIFT("known drift"), MATCH("match"), COLLECTED("collected"),
 }
@@ -39,6 +41,10 @@ data class TextCheck(
     val nativeInputDx: Double? = null,
     /** HA and Vitro break this text into lines differently: where (#2589, [ParityCompare.wrapDiff]), or null. */
     val wrap: String? = null,
+    val slot: Int = 0,
+    val haMid: Double? = null,
+    /** Offset of the aligned edge or inline gap when font advances explain part of [dx]. */
+    val anchorDx: Double? = null,
 ) {
     val found get() = sizeVitro != null || described || elided
 }
@@ -69,6 +75,17 @@ data class ParityMeasure(
 
     val fontDelta: Double get() = texts.mapNotNull { t -> t.sizeVitro?.let { abs(it - t.sizeHa) } }.maxOrNull() ?: 0.0
     val positionDelta: Double get() = texts.maxOfOrNull { max(abs(it.dx ?: 0.0), abs(it.dy ?: 0.0)) } ?: 0.0
+    internal val reflow by lazy { reflowedRows() }
+    private fun displacement(run: TextCheck) = max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(run.dy ?: 0.0))
+    private val worstPosition by lazy { texts.filterNot { it in reflow }.maxByOrNull(::displacement) }
+    val placementDelta: Double get() = worstPosition?.let(::displacement) ?: 0.0
+
+    fun positionFailure(): String? {
+        val worst = worstPosition ?: return null
+        val delta = displacement(worst)
+        return if (delta > POSITION_LIMIT) "text position Δ${num2(delta)} px > ${num(POSITION_LIMIT)} for “${worst.text.take(40)}”" else null
+    }
+
     val missingTexts: List<String> get() = texts.filter { !it.found }.map { it.text }
 
     /** Texts HA and Vitro break into lines differently ([TextCheck.wrap]): always a failure, never a known drift. */
@@ -79,6 +96,7 @@ data class ParityMeasure(
 
     fun over(t: Threshold): List<String> = buildList {
         if (bounds > t.bounds) add("bounds Δ${num(bounds)} px > ${num(t.bounds)}")
+        positionFailure()?.let { add(it) }
         if (fontDelta > t.font) add("font Δ${num(fontDelta)} px > ${num(t.font)}")
         if (missingTexts.size > t.missingText) add("${missingTexts.size} HA text(s) not found in Vitro's views")
         if (extraTexts.size > t.extraText) add("${extraTexts.size} Vitro text(s) HA doesn't show: ${extraTexts.take(3).joinToString { "“${it.take(40)}”" }}")
@@ -106,13 +124,13 @@ data class ParityResult(
 }
 
 /**
- * The results that fail the run. A render error or a missing reference always does; a regression does unless
- * [acceptDrift] (a baseline update or a collect run, which record drift rather than judge it).
+ * Errors and missing references always fail. [acceptDrift] lets collection and baseline updates
+ * record drift. Wrap and placement regressions still fail because the baseline cannot store them.
  */
 fun fatalResults(results: List<ParityResult>, acceptDrift: Boolean): List<ParityResult> = results.filter {
     it.status == ParityStatus.ERROR || it.status == ParityStatus.NO_REFERENCE ||
-        // A baseline update accepts drift it can record; a wrap (#2589) it can't, so it still fails the run.
-        (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty()))
+        (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty() ||
+            it.measure?.positionFailure() != null))
 }
 
 internal fun pct(v: Double) = String.format(Locale.ROOT, "%.1f%%", v * 100)
@@ -260,8 +278,11 @@ object ParityCompare {
             val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, vt.offsets[idx + needle.length - 1] + 1)) {
                 t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
             } else t.box.y + t.box.h / 2
+            val anchor = if (fieldDx == null && rawDx != null) {
+                render.anchorOffset(i, references, matches, needles, rawDx)
+            } else null
             texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
-                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap)
+                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap, slot = t.slot, haMid = haMid, anchorDx = anchor)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
@@ -535,10 +556,17 @@ class ParityBaseline(private val file: File) {
     }
 
     companion object {
+        /** A fatal result in any selected corpus prevents all baseline writes. */
+        internal fun writeStaged(staged: List<Pair<ParityBaseline, List<ParityResult>>>) {
+            if (staged.any { (_, results) -> fatalResults(results, acceptDrift = true).isNotEmpty() }) return
+            staged.forEach { (baseline, results) -> baseline.write(results) }
+        }
+
         /** Why [m] is worse than the measures recorded in [b] (a baseline.json or open.json entry), with the slack. */
         fun worseThan(b: JSONObject, m: ParityMeasure, t: Threshold = Threshold()): List<String> = buildList {
             val known = boundsOf(b)
             if (m.bounds > known + BOUNDS_SLACK) add("bounds Δ${num(m.bounds)} > baseline ${num(known)}")
+            m.positionFailure()?.let { add(it) }
             if (m.fontDelta > b.optDouble("font", 0.0) + FONT_SLACK) add("font Δ${num(m.fontDelta)} > baseline ${num(b.optDouble("font"))}")
             if (m.missingTexts.size > b.optInt("missingText", 0)) add("${m.missingTexts.size} texts missing > baseline ${b.optInt("missingText")}")
             if (m.extraTexts.size > b.optInt("extraText", 0)) add("${m.extraTexts.size} extra Vitro texts > baseline ${b.optInt("extraText")}")
@@ -618,6 +646,14 @@ class ParityOpen(private val file: File) {
 
 /** index.html, report.md and report.json under [dir], with one side-by-side image per case in img/. */
 object ParityReportWriter {
+    private const val REFLOWED = "not judged (row reflowed)"
+
+    private val ParityResult.reportNotes: List<String> get() {
+        val moved = measure?.reflow.orEmpty()
+        if (moved.isEmpty()) return notes
+        return notes + moved.joinToString(prefix = "Text position $REFLOWED for ") { "“${it.text.take(40)}”" }
+    }
+
     fun write(dir: File, results: List<ParityResult>, haVersion: String) {
         dir.mkdirs()
         val sorted = results.sortedWith(compareBy<ParityResult> { it.status.ordinal }.thenByDescending { it.measure?.pixel?.tolerant ?: 2.0 }.thenBy { it.key })
@@ -632,18 +668,21 @@ object ParityReportWriter {
             put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("meanLuma", m.pixel.meanLuma)
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
+            put("placementDelta", m.placementDelta)
             put("extraTexts", JSONArray(m.extraTexts))
             put("texts", JSONArray(m.texts.map { t ->
                 JSONObject().apply {
                     put("text", t.text); put("sizeHa", t.sizeHa); put("sizeVitro", t.sizeVitro ?: JSONObject.NULL)
                     put("dx", t.dx ?: JSONObject.NULL); put("dy", t.dy ?: JSONObject.NULL)
+                    if (t in m.reflow) put("position", REFLOWED)
+                    t.anchorDx?.let { put("anchorDx", it) }
                     t.nativeInputDx?.let { put("nativeInputDx", it) }
                     if (t.described) put("described", true)
                     t.wrap?.let { put("wrap", it) }
                 }
             }))
         }
-        put("reasons", JSONArray(r.reasons)); put("notes", JSONArray(r.notes)); r.image?.let { put("image", it) }
+        put("reasons", JSONArray(r.reasons)); put("notes", JSONArray(r.reportNotes)); r.image?.let { put("image", it) }
     }
 
     private fun rectJson(r: CssRect) = JSONArray(listOf(r.x, r.y, r.w, r.h).map { Math.round(it * 10) / 10.0 })
@@ -653,14 +692,14 @@ object ParityReportWriter {
     private fun markdown(results: List<ParityResult>, haVersion: String) = buildString {
         appendLine("# Vitro parity report")
         appendLine()
-        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
+        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, text position, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
         appendLine()
         appendLine("| Status | Frame | Case | Pixels | Region Δ | Bounds Δ | Font Δ | Texts | Why |")
         appendLine("|---|---|---|---:|---:|---:|---:|---:|---|")
         for (r in results) {
             val m = r.measure
             val texts = m?.let { "${it.texts.count { t -> t.found }}/${it.texts.size}" } ?: ""
-            val why = (r.reasons + r.notes).joinToString("; ").replace("|", "\\|")
+            val why = (r.reasons + r.reportNotes).joinToString("; ").replace("|", "\\|")
             appendLine("| ${r.status.label} | ${r.frame.id} | ${r.case.id} | ${m?.let { pct(it.pixel.tolerant) } ?: ""} | ${m?.let { num2(it.pixel.region) } ?: ""} | ${m?.let { num(it.bounds) } ?: ""} | ${m?.let { num(it.fontDelta) } ?: ""} | $texts | $why |")
         }
     }
@@ -686,7 +725,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             append("<div class=\"r\"><div class=\"h\"><span class=\"s ${r.status.label.replace(' ', '-')}\">${esc(r.status.label)}</span><b>${esc(r.frame.id)} / ${esc(r.case.id)}</b><span class=\"m\">${esc(r.case.title)}</span>")
             if (m != null) append("<span>pixels ${pct(m.pixel.tolerant)} (strict ${pct(m.pixel.strict)})</span><span>region Δ${num2(m.pixel.region)}</span><span>bounds Δ${num(m.bounds)} px</span><span>font Δ${num(m.fontDelta)} px</span><span>texts ${m.texts.count { it.found }}/${m.texts.size}</span>")
             append("</div>")
-            val lines = r.reasons + r.notes + (m?.missingTexts?.take(8)?.map { "not in Vitro's views: “$it”" } ?: emptyList()) +
+            val lines = r.reasons + r.reportNotes + (m?.missingTexts?.take(8)?.map { "not in Vitro's views: “$it”" } ?: emptyList()) +
                 (m?.extraTexts?.take(8)?.map { "extra in Vitro: “$it”" } ?: emptyList()) +
                 (m?.texts?.filter { it.sizeVitro != null && abs(it.sizeVitro - it.sizeHa) > 0.5 }?.take(8)?.map { "“${it.text.take(40)}”: HA ${num(it.sizeHa)} px, Vitro ${num(it.sizeVitro!!)} px" } ?: emptyList())
             if (lines.isNotEmpty()) append("<ul>").append(lines.joinToString("") { "<li>${esc(it)}</li>" }).append("</ul>")

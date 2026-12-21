@@ -112,7 +112,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }
         }
         val rawContent = config.raw.optString("content", "")
-        if (isTemplate(rawContent)) {
+        if (isMarkdownTemplate(rawContent)) {
             // HA's card renders with the variables `config` and `user`, the signed-in user's name (`hui-markdown-card.ts`
             // _subscribeRenderTemplate), and subscribes again when `hass.user` changes: HA's own view header greets
             // "Welcome {{ user }}", and a name changed in HA greets the new one ([VitroCardContext.watchToken] tells
@@ -121,17 +121,33 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 var user: String? = null
                 var unsubscribe: (() -> Unit)? = null
                 var ended = false
+                var generation = 0
                 fun subscribe() {
                     val name = ctx.haUser().optString("name", "").ifEmpty { null }
                     if (ended || (unsubscribe != null && name == user)) return
+                    val current = ++generation
                     user = name
                     unsubscribe?.invoke()
                     val template = withTemplateCardVariables(rawContent, null, null, name, config.raw)
-                    unsubscribe = ctx.subscribeTemplate(template) { rendered -> ctx.main.post { if (rendered != content) { content = rendered; rerender() } } }
+                    unsubscribe = ctx.subscribeTemplate(template) { rendered ->
+                        ctx.main.post {
+                            // An old user or a detached card can still have a result in the main queue.
+                            if (generation == current && unsubscribe != null && rendered != content) {
+                                content = rendered
+                                rerender()
+                            }
+                        }
+                    }
                 }
                 subscribe()
                 val unwatch = ctx.watchToken { ctx.main.post { subscribe() } }
-                ({ ended = true; unwatch(); unsubscribe?.invoke(); unsubscribe = null })
+                ({
+                    ended = true
+                    generation++
+                    unwatch()
+                    unsubscribe?.invoke()
+                    unsubscribe = null
+                })
             }
         } else {
             content = rawContent
@@ -139,7 +155,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
     }
 
-    private fun isTemplate(s: String) = "{{" in s || "{%" in s
+    private fun isMarkdownTemplate(s: String) = isTemplate(s) || "{#" in s
 
     private fun android.view.ViewGroup.unclip() {
         clipChildren = false
@@ -269,7 +285,7 @@ internal object MarkdownCardSpec : CardSpec(
     type = "markdown",
     build = { MarkdownCardView(ctx, card) },
     masonry = MasonrySize.Static {
-        if (raw.has("card_size")) (raw.opt("card_size") as? Number)?.toInt() ?: 0 // a null size adds 0, as in HA's masonry
+        if (raw.has("card_size")) (raw.opt("card_size") as? Number) ?: 0 // a null size adds 0, as in HA's masonry
             else Math.round(raw.optString("content", "").split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
     },
     fullHeight = true,

@@ -78,6 +78,210 @@ class ParityPositionTest {
     }
 
     @Test
+    fun translationsPastEightCssPixelsFailOnEitherAxisEvenWithKnownDrift() {
+        label("Moved", 0)
+        val stable = measure(ha("Moved", 20))
+        val known = JSONObject().put("bounds", 1)
+        for ((dx, dy) in listOf(8.0 to -8.0, -8.01 to 0.0, 0.0 to 8.01)) {
+            val m = stable.copy(texts = listOf(stable.texts.single().copy(dx = dx, dy = dy)))
+            val fails = m.positionDelta > 8
+            assertEquals(fails, m.over(Threshold()).any { "position" in it })
+            assertEquals(fails, ParityBaseline.worseThan(known, m).any { "position" in it })
+        }
+    }
+
+    @Test
+    fun matchingLeftEdgesDoNotHideMovementOfTheCenterOrRightEdge() {
+        for ((gravity, expected) in listOf(Gravity.CENTER to 12.0, Gravity.END to 24.0)) {
+            slot.removeAllViews()
+            label("Room", 0) { this.gravity = gravity or Gravity.CENTER_VERTICAL }
+            val width = (slot.getChildAt(0) as TextView).paint.measureText("Room")
+            val x = if (gravity == Gravity.CENTER) 120 - width / 2 else 240 - width
+            val m = measure(ha("Room", 20).put("x", x).put("w", width + 24))
+            assertEquals(0.0, m.positionDelta, 1.0)
+            assertEquals(expected, m.placementDelta, 1.0)
+            assertTrue(m.over(Threshold()).any { "position" in it })
+        }
+    }
+
+    @Test
+    fun aSuffixInheritsAdvanceChangesAcrossTheEntireContiguousPrefix() {
+        label("Kitchen room °C", 0)
+        val view = slot.getChildAt(0) as TextView
+        val paint = view.paint
+        val kitchen = ha("Kitchen", 20).put("w", paint.measureText("Kitchen") + 20)
+        val room = ha("room", 20).put("x", paint.measureText("Kitchen ") + 20).put("w", paint.measureText("room"))
+        val unit = ha("°C", 20).put("x", paint.measureText("Kitchen room ") + 20).put("w", paint.measureText("°C"))
+        val still = measure(kitchen, room, unit)
+        assertEquals(0.0, still.texts.last().anchorDx!!, 1.0)
+        assertEquals(emptyList<String>(), still.over(Threshold()))
+        view.translationX = 12f
+        val shifted = measure(kitchen, room, unit)
+        assertEquals(12.0, shifted.texts.last().anchorDx!!, 1.0)
+        assertTrue(shifted.over(Threshold()).any { "position" in it })
+    }
+
+    @Test
+    fun aRightAlignedLabelKeepsItsRightEdgeWhenFallbackAdvancesChange() {
+        label("آبان", 0) {
+            textDirection = View.TEXT_DIRECTION_RTL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        val still = measure(ha("آبان", 20, left = 140))
+        assertTrue(still.positionDelta > 8)
+        assertEquals(0.0, still.texts.single().anchorDx!!, 1.0)
+        assertEquals(emptyList<String>(), still.over(Threshold()))
+        val shifted = measure(ha("آبان", 20, left = 112))
+        assertEquals(28.0, shifted.placementDelta, 1.0)
+        assertTrue(shifted.over(Threshold()).any { "position" in it })
+    }
+
+    @Test
+    fun aSuffixTracksTheGapAfterTheWordButAnIndependentUnitDoesNot() {
+        label("Kitchen °C", 0)
+        val view = slot.getChildAt(0) as TextView
+        val word = ha("Kitchen", 20).put("w", view.paint.measureText("Kitchen") + 20)
+        val x = view.paint.measureText("Kitchen ").toInt() + 20
+        val still = measure(word, ha("°C", 20, x))
+        assertTrue(still.positionDelta > 18)
+        assertEquals(0.0, still.texts.last().anchorDx!!, 1.0)
+        assertEquals(emptyList<String>(), still.over(Threshold()))
+        assertEquals(28.0, measure(word, ha("°C", 20, x + 28)).placementDelta, 1.0)
+        slot.removeAllViews()
+        label("Kitchen", 0)
+        label("°C", 0) { translationX = x - 20f }
+        val independent = measure(word, ha("°C", 20, x))
+        assertEquals(20.0, independent.placementDelta, 1.0)
+    }
+
+    @Test
+    fun aSuffixKeepsTheWordsTranslationAsWellAsItsOwnExtraGap() {
+        label("Kitchen °C", 0) { translationX = -6f }
+        val paint = (slot.getChildAt(0) as TextView).paint
+        val word = ha("Kitchen", 20).put("w", paint.measureText("Kitchen") - 20)
+        val x = paint.measureText("Kitchen ").toInt() - 20
+        // The word is 20 px wider and the whole line moved 6 px left. The unit moved another 5.
+        val m = measure(word, ha("°C", 20, x + 5))
+        assertEquals(-11.0, m.texts.last().anchorDx!!, 1.0)
+        assertTrue(m.over(Threshold()).any { "position" in it })
+        // Even a raw shift under the limit can represent a translation past the advance difference.
+        assertEquals(26.0, measure(word, ha("°C", 20, x + 20)).placementDelta, 1.0)
+    }
+
+    @Test
+    fun aUnitToTheLeftOfTwoArabicWordsKeepsTheLineTranslation() {
+        label("حرارة المطبخ °C", 0) { textDirection = View.TEXT_DIRECTION_RTL }
+        val view = slot.getChildAt(0) as TextView
+        val paint = view.paint
+        val first = paint.measureText("حرارة") + 14
+        val second = paint.measureText("المطبخ") + 6
+        val space = paint.measureText(" ")
+        val word = ha("حرارة", 20).put("x", 240 - first).put("w", first)
+        val left = 240 - first - space - second
+        val kitchen = ha("المطبخ", 20).put("x", left).put("w", second)
+        val unit = ha("°C", 20).put("x", left - space - paint.measureText("°C")).put("w", paint.measureText("°C"))
+        val still = measure(word, kitchen, unit)
+        assertEquals(20.0, still.texts.last().dx!!, 1.0)
+        assertEquals(0.0, still.texts.last().anchorDx!!, 1.0)
+        assertTrue(still.over(Threshold()).isEmpty())
+        view.translationX = -12f
+        val shifted = measure(word, kitchen, unit)
+        assertEquals(-12.0, shifted.texts.last().anchorDx!!, 1.0)
+        assertTrue(shifted.over(Threshold()).any { "position" in it })
+    }
+
+    @Test
+    fun aUnitFollowsItsArabicWordToTheLeftOnAnRtlLine() {
+        label("المطبخ °C", 0) { textDirection = View.TEXT_DIRECTION_RTL }
+        val paint = (slot.getChildAt(0) as TextView).paint
+        val width = paint.measureText("المطبخ") + 20
+        val word = ha("المطبخ", 20).put("x", 240 - width).put("w", width)
+        val x = (240 - width - paint.measureText(" °C")).toInt()
+        fun unit(left: Int) = ha("°C", 20, left).put("w", paint.measureText("°C"))
+        val m = measure(word, unit(x))
+        assertTrue(m.texts.last().dx!! > 18)
+        assertEquals(0.0, m.texts.last().anchorDx!!, 1.0)
+        assertEquals(emptyList<String>(), m.over(Threshold()))
+        assertEquals(28.0, measure(word, unit(x - 28)).placementDelta, 1.0)
+    }
+
+    @Test
+    fun centeredWeekdaysKeepTheirCenterWhenTheirAdvancesChange() {
+        label("چهارشنبه", 0) { gravity = Gravity.CENTER }
+        val width = (slot.getChildAt(0) as TextView).paint.measureText("چهارشنبه") + 12
+        fun weekday(center: Int) = ha("چهارشنبه", 20).put("x", center - width / 2).put("w", width)
+        val still = measure(weekday(120))
+        assertEquals(6.0, still.positionDelta, 1.0)
+        assertEquals(0.0, still.placementDelta, 1.0)
+        assertEquals(28.0, measure(weekday(92)).placementDelta, 1.0)
+    }
+
+    @Test
+    fun aStartAlignedWeekdayCanBeCenteredByItsCell() {
+        // CalendarCard places its start-aligned weekday at the exact center of its column.
+        label("چهارشنبه", 0) {
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                translationX = (width - layout.getLineWidth(0)) / 2 - layout.getLineLeft(0)
+            }
+        }
+        val width = (slot.getChildAt(0) as TextView).paint.measureText("چهارشنبه") + 12
+        val m = measure(ha("چهارشنبه", 20).put("x", 120 - width / 2).put("w", width))
+        assertEquals(6.0, m.texts.single().dx!!, 1.0)
+        assertEquals(0.0, m.placementDelta, 1.0)
+    }
+
+    @Test
+    fun aRowThatReflowsDoesNotMaskMovementElsewhereInTheSameSlot() {
+        label("Title", 0)
+        label("First", 80)
+        label("Second", 80) { translationX = 120f }
+        val m = measure(ha("Title", 20), ha("First", 100, 60), ha("Second", 132, 60))
+        assertTrue(m.over(Threshold()).any { "position" in it })
+        val reflow = m.copy(bounds = 32.0, vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
+        assertTrue(reflow.over(Threshold()).single().startsWith("bounds"))
+        val known = JSONObject().put("bounds", 32)
+        val shifted = reflow.copy(texts = m.texts.dropLast(1) + m.texts.last().copy(dx = 88.0))
+        assertTrue(ParityBaseline.worseThan(known, shifted).isEmpty())
+        assertEquals(88.0, shifted.positionDelta, 0.01)
+        assertTrue(shifted.placementDelta <= 8.0)
+        checkReflowReport(shifted)
+        for ((x, y) in listOf(28.0 to 0.0, 0.0 to -28.0)) {
+            val moved = reflow.copy(texts = listOf(m.texts.first().copy(dx = x, dy = y)) + m.texts.drop(1))
+            assertTrue(ParityBaseline.worseThan(known, moved).any { "position" in it })
+        }
+    }
+
+    private fun checkReflowReport(measure: ParityMeasure) {
+        val frame = ParityFrame("s1", "S1", 960, 480, 1.5f, "w960dp-h480dp-land-hdpi")
+        val case = ParityCase.parse("position", JSONObject("""{"card":{"type":"tile"}}"""))
+        val result = ParityResult("committed", frame, case, ParityStatus.DRIFT, measure, emptyList(), emptyList(), null)
+        val dir = java.nio.file.Files.createTempDirectory("position-report").toFile()
+        try {
+            ParityReportWriter.write(dir, listOf(result), "test")
+            val message = "not judged (row reflowed)"
+            val texts = JSONObject(File(dir, "report.json").readText()).getJSONArray("results")
+                .getJSONObject(0).getJSONArray("texts")
+            assertTrue(!texts.getJSONObject(0).has("position"))
+            for (i in 1..2) assertEquals(message, texts.getJSONObject(i).getString("position"))
+            for (name in listOf("report.md", "index.html")) assertTrue(message in File(dir, name).readText())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun splitRowsRetainTheirRawOffsetsAndReportWhyTheyAreNotJudged() {
+        label("Title", 0)
+        label("First", 80)
+        label("Second", 112)
+        val m = measure(ha("Title", 20), ha("First", 100), ha("Second", 100, 120))
+        val split = m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1232.0)))
+        assertTrue(split.positionDelta > 8.0)
+        assertNull(split.positionFailure())
+        checkReflowReport(split)
+    }
+
+    @Test
     fun numberFieldPositionUsesTheUnitBoundaryEvenWhenTheEditorMoves() {
         // Like entities-controls-light: the value ends 27 px before the unit, which starts at x=150.
         val value = ha("16.5", 20, 95).put("w", 28)
@@ -88,6 +292,7 @@ class ParityPositionTest {
             label("kg", 0, width = 30) { translationX = 150f }
             val m = measure(value, unit)
             assertEquals(kotlin.math.abs(shift.toDouble()), m.positionDelta, 1.0)
+            assertEquals(shift != 0, m.over(Threshold()).any { "position" in it })
             assertEquals(shift.toDouble(), m.texts.first().dx!!, 0.001)
             assertTrue(m.texts.first().nativeInputDx!! > shift + 15)
             assertEquals(0.0, m.texts.last().dx!!, 0.001)
@@ -184,6 +389,7 @@ class ParityPositionTest {
         val m = measure(ha("Thursday November 12", 20, left = -19, clipped = true))
         assertNull(m.texts.single().dx)
         assertEquals(20.0, m.positionDelta, 1.0)
+        assertTrue(m.over(Threshold()).any { "position" in it })
     }
 
     @Test
