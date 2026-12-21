@@ -41,17 +41,6 @@ class SignOutWarmStartTest {
     }
 
     @Test
-    fun aSignInStoredOverAnotherRemovesTheWarmStart() {
-        val app = RuntimeEnvironment.getApplication()
-        HaAuth.init(app)
-        val dir = File(app.cacheDir, HaPageData.WARM_CACHE).apply { mkdirs() }
-        File(dir, "d-0123.cfg").writeText("{}\n{}")
-        // Home Assistant's login page on the panel, or an installer's handover: the panel can't tell it's the same one.
-        HaAuth.signInStored("Signed in on this panel")
-        assertFalse("another account's dashboards don't stay", dir.exists())
-    }
-
-    @Test
     fun theSameSignInStoredAgainKeepsItAndAnotherDoesNot() {
         val cache = RuntimeEnvironment.getApplication().cacheDir
         val dir = File(cache, HaPageData.WARM_CACHE)

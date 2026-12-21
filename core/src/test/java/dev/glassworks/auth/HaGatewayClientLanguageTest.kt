@@ -31,10 +31,7 @@ class HaGatewayClientLanguageTest {
         }
     }
 
-    private fun ask(ha: FakeHa, token: String = "TOKEN") = HaGatewayClient(HaTokenClient(object : HttpPoster {
-        override fun postForm(url: String, body: String) = error("not used")
-        override fun get(url: String, maxBytes: Int) = error("not used")
-    })) { ha.socket() }.profileLanguage("http://homeassistant.local:8123", token)
+    private fun ask(ha: FakeHa, token: String = "TOKEN") = HaGatewayClient { ha.socket() }.profileLanguage("http://homeassistant.local:8123", token)
 
     @Test fun theProfilesLanguage() {
         val ha = FakeHa(JSONObject().put("language", "pt-BR").put("number_format", "language"))

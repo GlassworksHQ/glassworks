@@ -33,8 +33,6 @@ import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.SignInServer
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.update.ReleaseLine
 

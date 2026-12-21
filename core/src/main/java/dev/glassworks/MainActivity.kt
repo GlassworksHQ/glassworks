@@ -32,8 +32,6 @@ import dev.glassworks.auth.AuthRedirectGuard
 import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.PanelSignIn
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.Orientation
@@ -101,12 +99,6 @@ open class MainActivity : Activity() {
     /** The panes' definitions: their setup steps, settings sections and adb extras. */
     private val panes by lazy { glassworks.paneDefinitions(this) }
 
-    /** "Sign in on this panel instead" was chosen: don't cover HA's login page again (this process). */
-    private var usePanelLogin = false
-
-    /** That sign-in: Home Assistant's login page on the panel, for a refresh token of the panel's own (#633). */
-    private val panelSignIn by lazy { PanelSignIn(HaTokenClient(UrlConnectionPoster())) }
-
     /** Signed out on this panel (HA button / frontend logout) and not signed in again (this process). */
     private var signedOutHere = false
 
@@ -124,13 +116,11 @@ open class MainActivity : Activity() {
         if (signedIn) {
             Log.i(TAG, "Signed in; loading the dashboard with external auth")
             authRedirectGuard.reset()
-            usePanelLogin = false
             signedOutHere = false
             if (!testing) loadDashboard()
         } else {
             Log.i(TAG, "Signed out; showing the sign-in screen")
             authRedirectGuard.reset()
-            usePanelLogin = false
             signedOutHere = true
             if (!testing) prefs.url.takeIf { it.isNotEmpty() }?.let { page?.load(it) }
         }
@@ -609,40 +599,6 @@ open class MainActivity : Activity() {
         Toast.makeText(this, T("panel.no_wifi_settings"), Toast.LENGTH_LONG).show()
     }
 
-    /**
-     * The code from Home Assistant's login page on the panel becomes the panel's sign-in, stored as the QR code's is.
-     * HaAuth's listener then loads the dashboard. If it fails, the Sign-in step comes back over a new login page.
-     * Called from [PageHost.redirect], whose `about:blank` the engine queues on the main looper once it returns. The
-     * worker starts from a later message, so its outcome always lands after that load and the dashboard is last.
-     */
-    private fun finishPanelSignIn(url: String) = handler.post {
-        if (isDestroyed) return@post
-        showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
-        Thread({
-            val failed = when (val o = panelSignIn.finish(url)) {
-                is PanelSignIn.Outcome.Failed -> o.reason
-                is PanelSignIn.Outcome.SignedIn -> try {
-                    prefs.auth = o.auth
-                    null
-                } catch (e: SignInNotStored) {
-                    e.message
-                }
-            }
-            if (failed == null) {
-                Log.i(TAG, "Signed in on this panel (refresh token stored)")
-                // Drops any access token cached for an earlier sign-in, and tells every screen.
-                HaAuth.signInStored("Signed in on this panel")
-                return@Thread
-            }
-            Log.w(TAG, "Sign-in on this panel failed: $failed")
-            handler.post {
-                if (isDestroyed) return@post
-                usePanelLogin = false
-                prefs.haBase?.let { page?.load(panelSignIn.start(it)) }
-            }
-        }, "panel-signin").apply { isDaemon = true }.start()
-    }
-
     /** Discovery (or manual entry) found Home Assistant. */
     private fun onHaFound(url: String) {
         val setting = if (prefs.isAutoUrl) KioskPrefs.AUTO else LocalName.forLog(prefs.urlSetting)
@@ -687,7 +643,7 @@ open class MainActivity : Activity() {
     }
 
     private fun returnAfterIdle() {
-        if (!prefs.returnToDashboardOnIdle || !pageShown || usePanelLogin || beforeNotificationPage != null) return
+        if (!prefs.returnToDashboardOnIdle || !pageShown || beforeNotificationPage != null) return
         val dashboard = homeTarget() ?: return
         if (FrontendUrls.shouldReturnOnIdle(currentUrl, dashboard, firstDashboardView)) loadDashboard(home = true)
     }
@@ -1207,11 +1163,6 @@ open class MainActivity : Activity() {
         // Once signed in, every top-level HA page gets external_auth=1, so the content script
         // installs window.externalApp before the frontend starts (also after reloads and redirects).
         override fun redirect(url: String): String? {
-            // Home Assistant sending the panel's own sign-in back: the app takes the code, the page never loads it.
-            if (panelSignIn.isCallback(url, prefs.haBase)) {
-                finishPanelSignIn(url)
-                return "about:blank"
-            }
             if (!HaAuth.signedIn) return null
             val base = HaAuth.signedInBase
             return when {

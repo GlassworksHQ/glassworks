@@ -38,13 +38,9 @@ class ManageServer(
     private val host: ManageHost,
     /** The HA address the panel uses, or null. Sessions are tied to it. */
     private val haBase: () -> String?,
-    /** Setup is done: `/` is the Manage page, not the QR sign-in. */
-    private val setUp: () -> Boolean,
     private val sessions: SessionStore,
     internal val code: PanelCode,
     private val log: ManageLog,
-    private val qrPaths: Set<String>,
-    private val qr: (HttpRequest) -> HttpResponse,
     /**
      * The panel's own addresses and names, lowercase, without a port or brackets: its IP addresses, its
      * mDNS name. The page answers only to these (DNS rebinding, including a spoofed `.local` answer).
@@ -116,9 +112,6 @@ class ManageServer(
         // First, for the QR pages too: a page on another site whose name resolves here (DNS rebinding) mustn't start or
         // finish the panel's sign-in either. Every QR code names the panel by one of its own addresses.
         if (!hostAllowed(req.headers["host"], ownHosts())) return HttpResponse.text(400, manageText("manage.error.address"))
-        if (req.path in qrPaths) return qrPage(req)
-        // Before setup, / is the QR sign-in, except for a browser already signed in to Manage (with the code).
-        if (req.path == "/" && !setUp() && sessions.lookup(req.cookies[SESSION], haBase()) == null) return qrPage(req)
         if (req.path.startsWith(SCRIPTS)) return script(req.path.removePrefix(SCRIPTS))
         if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, manageText("manage.error.notAllowed"))
         if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, manageText("manage.error.form"))
@@ -138,14 +131,6 @@ class ManageServer(
 
     /** [req] carries a live session for this page (its cookie, for the Home Assistant the panel uses now). */
     fun signedIn(req: HttpRequest): Boolean = sessions.lookup(req.cookies[SESSION], haBase()) != null
-
-    /** The QR pages as they are, with the way back to Manage in their header for a signed-in browser. */
-    private fun qrPage(req: HttpRequest): HttpResponse {
-        val r = qr(req)
-        val signed = sessions.lookup(req.cookies[SESSION], haBase()) != null
-        val right = if (signed) """<a class="to" href="/">${PageShell.esc(manageText("manage.signIn.title"))} <span aria-hidden="true">›</span></a>""" else ""
-        return HttpResponse(r.status, r.headers, PageShell.fillHeaderSlot(r.body, right))
-    }
 
     // ------------------------------------------------------------------ signing in
 

@@ -20,8 +20,6 @@ class UnreachableIpv6ClientsTest {
     private val ha = HttpServer(0, ::handle, bindAddress = InetAddress.getByName("127.0.0.1")).apply { start() }
     private val base = "http://${UnreachableIpv6.HOST}:${ha.localPort}"
     private val connector = HappyEyeballs(UnreachableIpv6.resolve, connectOne = UnreachableIpv6.connectOne)
-    private val tokens = HaTokenClient(UrlConnectionPoster(connector = connector))
-
     @After fun stop() = ha.stop()
 
     private fun handle(req: dev.glassworks.web.HttpRequest): HttpResponse = when (req.path) {
@@ -50,20 +48,6 @@ class UnreachableIpv6ClientsTest {
         return r
     }
 
-    @Test fun `the token exchange of a sign-in`() {
-        val r = fast("exchangeCode") { tokens.exchangeCode(base, "http://panel/", "code", OAuth.newCodeVerifier()) }
-        assertEquals("AT", (r as TokenResult.Ok).accessToken)
-    }
-
-    @Test fun `a token refresh`() {
-        val r = fast("refresh") { tokens.refresh(StoredAuth(base, "http://panel/", "RT")) }
-        assertEquals("AT", (r as TokenResult.Ok).accessToken)
-    }
-
-    @Test fun `revoke`() {
-        assertTrue(fast("revoke") { tokens.revoke(StoredAuth(base, "http://panel/", "RT")) })
-    }
-
     @Test fun `the discovery probe`() {
         val (status, body) = fast("get") { UrlConnectionPoster(timeoutMs = 5_000, connector = connector).get("$base/manifest.json") }
         assertEquals(200, status)
@@ -71,7 +55,7 @@ class UnreachableIpv6ClientsTest {
     }
 
     @Test fun `who signed in, over the websocket`() {
-        val gateway = HaGatewayClient(tokens) { url -> WsHaSocket.connect(url, connector) }
+        val gateway = HaGatewayClient { url -> WsHaSocket.connect(url, connector) }
         val user = fast("currentUser") { gateway.currentUser(base, "AT") }
         assertEquals("Alex", user?.name)
     }

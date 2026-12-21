@@ -6,7 +6,6 @@ package dev.glassworks.dashboard
 
 import dev.glassworks.auth.HaGatewayClient
 import dev.glassworks.auth.HaSocket
-import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.UrlConnectionPoster
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,7 +54,7 @@ class DashboardLookupTest {
     }
 
     private fun check() {
-        val gateway = HaGatewayClient(HaTokenClient(UrlConnectionPoster())) { url ->
+        val gateway = HaGatewayClient { url ->
             assertEquals("ws://homeassistant.local:8123/api/websocket", url)
             socket
         }

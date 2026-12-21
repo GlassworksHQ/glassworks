@@ -14,13 +14,7 @@ private val T = Catalog("auth")
  * Home Assistant for the Manage page's sign-in and the dashboard sign-in row: the token endpoint,
  * `auth/current_user` over the websocket, revoke.
  */
-class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (String) -> HaSocket) : HaGateway {
-    override fun exchangeCode(haBase: String, clientId: String, code: String, codeVerifier: String): HaGateway.Tokens =
-        when (val r = tokens.exchangeCode(haBase, clientId, code, codeVerifier)) {
-            is TokenResult.Ok -> HaGateway.Tokens.Ok(r.accessToken, r.refreshToken, r.expiresIn)
-            is TokenResult.Error -> HaGateway.Tokens.Failed(r.code, invalidCode = r.isInvalidCode, unreachable = r.httpStatus <= 0)
-        }
-
+class HaGatewayClient(private val connect: (String) -> HaSocket) : HaGateway {
     override fun currentUser(haBase: String, accessToken: String): HaUser? {
         val url = HaWebSocket.url(haBase) ?: return null
         // Any failure to connect is an unknown user: the lookup's own thread must not die of it.
@@ -43,17 +37,6 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             runCatching { ws.close() }
         }
     }
-
-    override fun refresh(haBase: String, clientId: String, refreshToken: String): HaGateway.Tokens =
-        when (val r = tokens.refresh(StoredAuth(haBase, clientId, refreshToken))) {
-            is TokenResult.Ok -> HaGateway.Tokens.Ok(r.accessToken, null, r.expiresIn)
-            // invalid_grant with HA's 400: HA no longer has this sign-in (a proxy's 5xx with that body isn't HA saying so). access_denied (an account turned off) keeps it: it may come back,
-            // and it must stay revocable (CodeRabbit on #534). Anything else is an outage.
-            is TokenResult.Error -> HaGateway.Tokens.Failed(r.code, invalidCode = r.isInvalidCode, unreachable = r.httpStatus <= 0, refused = r.code == "invalid_grant" && r.httpStatus == 400)
-        }
-
-    override fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean =
-        tokens.revoke(StoredAuth(haBase, clientId, refreshToken))
 
     /**
      * Fetches the Lovelace dashboards visible to [accessToken]'s user (`auth/current_user` + `lovelace/dashboards/list`),

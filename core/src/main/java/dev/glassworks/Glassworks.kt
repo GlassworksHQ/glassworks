@@ -13,8 +13,6 @@ import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.screen.PresenceRelay
 import dev.glassworks.screen.ScreenPolicy
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.assist.OrbBakes
 
@@ -116,7 +114,7 @@ interface Glassworks {
     val dashboardAccount: dev.glassworks.auth.DashboardAccount
 
     /** The app's Manage page behind the sign-in pages ([signIn]), for the panel's web server. */
-    fun managePage(context: Context, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage
+    fun managePage(context: Context, prefs: KioskPrefs): ManagePage
 }
 
 /** The app's Application: it owns the runtime. */

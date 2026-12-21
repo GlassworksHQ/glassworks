@@ -16,8 +16,6 @@ import dev.glassworks.MainActivity
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneFiles
 import dev.glassworks.PaneOverlay
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.SignInServer
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.manage.AppManage
 import dev.glassworks.manage.ManagePage
@@ -43,8 +41,8 @@ class GenericParts : AppParts {
         return PaneFiles.open(context, namespace)
     }
 
-    override fun managePage(context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage =
-        AppManage(context, runtime, signIn, tokens, prefs)
+    override fun managePage(context: Context, runtime: GlassworksRuntime, prefs: KioskPrefs): ManagePage =
+        AppManage(context, runtime, prefs)
 
     override fun devicePanes(runtime: GlassworksRuntime, host: DeviceHost): List<Pane> =
         runtime.frame.panes(host.paneContext, host.exec)

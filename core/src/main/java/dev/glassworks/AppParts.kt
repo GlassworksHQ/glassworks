@@ -7,8 +7,6 @@ import android.content.SharedPreferences
 import dev.glassworks.manage.ManagePage
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.SignInServer
 import dev.glassworks.device.DeviceHost
 
 /**
@@ -49,5 +47,5 @@ interface AppParts {
     fun paneFile(context: Context, namespace: String): SharedPreferences
 
     /** The app's Manage page behind the sign-in pages ([signIn]), for the panel's web server. */
-    fun managePage(context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage
+    fun managePage(context: Context, runtime: GlassworksRuntime, prefs: KioskPrefs): ManagePage
 }

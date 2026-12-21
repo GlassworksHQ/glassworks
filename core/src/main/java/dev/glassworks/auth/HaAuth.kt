@@ -53,11 +53,10 @@ object HaAuth {
     private val main = Handler(Looper.getMainLooper())
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "ha-auth").apply { isDaemon = true } }
     private val http = UrlConnectionPoster()
-    private val tokens = HaTokenClient(http)
     private val cache = AccessTokenCache()
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val dashboardsFetchedFor = AtomicReference<StoredAuth?>(null)
-    private val dashboardGateway = HaGatewayClient(tokens) { url ->
+    private val dashboardGateway = HaGatewayClient { url ->
         WsHaSocket.connect(url, connectTimeoutMs = DASHBOARDS_TIMEOUT_MS, readTimeoutMs = DASHBOARDS_TIMEOUT_MS)
     }
     /** Fetches the user's Lovelace dashboards over HA's websocket; replaceable in tests. */
@@ -67,7 +66,6 @@ object HaAuth {
      * The sign-in server's pending sign-ins ([signInStates]), made once per process and kept across server restarts, so
      * a factory reset drops the ones the live server holds ([forgetPendingSignIns]).
      */
-    @Volatile private var signInStates: StateStore? = null
     /** The Manage page while the server runs: the settings menu's Overview shows and does what its Overview does. */
     var manage: ManagePage? = null
         private set
@@ -123,7 +121,7 @@ object HaAuth {
         accessToken(force = false) { a ->
             val token = (a as? Access.Ok)?.accessToken ?: return@accessToken done(null)
             Thread({
-                done(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.currentUser(base, token)?.name)
+                done(HaGatewayClient { url -> WsHaSocket.connect(url) }.currentUser(base, token)?.name)
             }, "ha-account").apply { isDaemon = true }.start()
         }
     }
@@ -138,7 +136,7 @@ object HaAuth {
         stored = { stored },
         token = { got -> accessToken(force = false) { a -> got((a as? Access.Ok)?.accessToken) } },
         background = { work -> Thread(work, "ha-language").apply { isDaemon = true }.start() },
-        read = { base, token -> HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.profileLanguage(base, token) },
+        read = { base, token -> HaGatewayClient { url -> WsHaSocket.connect(url) }.profileLanguage(base, token) },
         done = done,
     )
 
@@ -155,15 +153,9 @@ object HaAuth {
     fun startServer(context: Context) {
         init(context)
         if (server != null) return
-        // One store for the process: a bind retry keeps the Manage page, and the sign-in server inside it, built with it.
-        val states = signInStates ?: signInStates(prefs).also { signInStates = it }
-        // A sign-in started while a .local Home Assistant had no address yet trades its code through the one found since.
-        // Once signed in, only a Manage session may replace the sign-in (signedIn).
-        val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states,
-            reach = prefs::route, signedIn = { signedIn })
         // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.
         val m = manage ?: orWithout("The Manage page", { AuthLog.w(it) }) {
-            val page = context.glassworks.managePage(context, signIn, tokens, prefs)
+            val page = context.glassworks.managePage(context, prefs)
             try {
                 page.startLog()
             } catch (e: Throwable) {
@@ -173,10 +165,7 @@ object HaAuth {
             }
             page
         }?.also { manage = it }
-        val frame = context.glassworks.frame
-        // The ESPHome name, from the MAC PanelDevice saved (a panel that never announced itself has none yet).
-        val ownHosts = PanelHosts.cached { PanelHosts.now(prefs.deviceMac.takeIf { it.isNotEmpty() }?.let(frame::nodeName)) { msg, e -> AuthLog.w("$msg: $e") } }
-        val s = m?.http(OAuth.SIGNIN_PORT) ?: qrOnly(signIn, ownHosts)
+        val s = m?.http(OAuth.SIGNIN_PORT) ?: return
         // Setup over the LAN (#34) shares the port: the setup channel's own loop, gated by pairing with the panel's code.
         try {
             s.start()
@@ -190,41 +179,8 @@ object HaAuth {
         }
     }
 
-    /**
-     * The sign-in server's pending sign-ins, saved in [prefs]: the app restarts when Home Assistant's address first goes
-     * in, often while a sign-in is open at Home Assistant (Kiln's Home Assistant step), and it must still be known when
-     * Home Assistant sends the person back to the new process.
-     */
-    internal fun signInStates(prefs: KioskPrefs) = StateStore(saved = object : SavedSignIns {
-        override fun read() = prefs.pendingSignIns
-        override fun write(text: String?) { prefs.pendingSignIns = text }
-    })
-
-    /**
-     * Forgets every sign-in in progress (a factory reset): the running server's first, so none finishes before the app
-     * restarts and nothing it saves later brings them back, then the saved copy. False when that couldn't be removed.
-     */
-    @Synchronized // with startServer, which makes the store: a reset never runs between its read of the saved copy and this
-    fun forgetPendingSignIns(context: Context): Boolean {
-        init(context)
-        signInStates?.clear()
-        return try { prefs.pendingSignIns = null; true } catch (e: SignInNotStored) { AuthLog.w(e.message ?: "pending sign-ins not removed"); false }
-    }
-
     /** The pending retry when the port was busy, until it runs or [stopServer] cancels it. */
     private var bindRetry: Runnable? = null
-
-    /**
-     * The web server with only the QR-code pages, for when the Manage page can't load. It answers only to the panel's own
-     * names, as the Manage page does (DNS rebinding), and no browser holds a Manage session here.
-     */
-    internal fun qrOnly(signIn: SignInServer, ownHosts: () -> Set<String>): HttpServer = HttpServer(OAuth.SIGNIN_PORT, { req ->
-        if (!dev.glassworks.manage.ManageServer.hostAllowed(req.headers["host"], ownHosts())) HttpResponse.text(400, T("auth.page.panel_address"))
-        else {
-            val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers))
-            HttpResponse(r.status, r.headers, r.body)
-        }
-    })
 
     @Synchronized
     fun stopServer() {
@@ -234,40 +190,6 @@ object HaAuth {
         server = null
         manage?.stop()
         manage = null
-    }
-
-    private fun onSignedIn(auth: StoredAuth, first: TokenResult.Ok) {
-        val replaced = prefs.auth
-        if (knownRefreshToken == null) knownRefreshToken = replaced?.refreshToken
-        prefs.auth = auth
-        signInNow(auth)
-        // A new generation: a refresh of the replaced sign-in still on its way no longer caches its token (putIf), and
-        // a connection that authenticated with the old one's (Vitro's) can tell it runs as the wrong user.
-        cache.replace(first.accessToken, first.expiresIn)
-        AuthLog.i("Refresh token stored for ${auth.haBase}")
-        // The sign-in it replaced (Manage's sign-in, maybe as another user) is revoked, best effort: Home Assistant
-        // then closes every connection still authenticated with it, so none runs on as the old user.
-        if (replaced != null && replaced.revokeWhenReplacedBy(auth, prefs.haBase)) {
-            exec.execute { AuthLog.i("Replaced sign-in revoke ${if (tokens.revoke(replaced)) "confirmed" else "not confirmed"}") }
-        }
-        dashboardsFetchedFor.set(auth)
-        fetchDashboards(auth, first.accessToken, waitMs = SIGNIN_DASHBOARDS_WAIT_MS)
-        notifyChanged()
-    }
-
-    /**
-     * A sign-in went into the stored settings by another way than the QR code's: an installer carried it over a
-     * reinstall (SecretHandover, #584), or Home Assistant's login page on the panel (#633). Forgets any cached token
-     * and tells the screens, which showed the sign-in QR code until now. [how] starts the log line.
-     */
-    fun signInStored(how: String) {
-        // Another account's dashboards don't stay on the panel; an installer's handover of the same sign-in keeps them.
-        signInNow(runCatching { prefs.auth }.getOrNull())
-        cache.clear()
-        dashboardsFetchedFor.set(null)
-        AuthLog.i("$how${signedInBase?.let { " for $it" } ?: ""}")
-        notifyChanged()
-        ensureDashboards()
     }
 
     /**
@@ -343,24 +265,7 @@ object HaAuth {
             // Before the cache: a cached token must not go out either.
             if (!auth.isFor(prefs.haBase)) { done(Access.Failed("Home Assistant moved", signedOut = false)); return@execute }
             if (auth.longLived) { done(Access.Ok(auth.refreshToken, 3600L, epoch)); return@execute }
-            if (!force) cache.get()?.let { done(Access.Ok(it, cache.secondsLeft(), epoch)); return@execute }
-            when (val r = tokens.refresh(auth)) {
-                is TokenResult.Ok -> {
-                    // A sign-in that replaced this one during the refresh keeps its own token in the cache.
-                    cache.putIf(epoch, r.accessToken, r.expiresIn)
-                    done(Access.Ok(r.accessToken, r.expiresIn, epoch))
-                }
-                is TokenResult.Error -> {
-                    AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
-                    if (r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)) {
-                        // invalid_request = client_id mismatch; the token can't be used either way.
-                        clearLocal()
-                        done(Access.Failed(r.code, signedOut = true))
-                    } else {
-                        done(Access.Failed(r.code, signedOut = false))
-                    }
-                }
-            }
+        done(Access.Failed("not a long-lived token", signedOut = true))
         }
     }
 
@@ -383,7 +288,7 @@ object HaAuth {
         if (base == null) return done(LongLived.NoHa)
         if (token.isEmpty() || token.length > 4096 || token.any { it.code <= 0x20 || it.code >= 0x7f }) return done(LongLived.Refused)
         exec.execute {
-            val user = runCatching { HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.currentUser(base, token) }.getOrNull()
+            val user = runCatching { HaGatewayClient { url -> WsHaSocket.connect(url) }.currentUser(base, token) }.getOrNull()
             if (user == null) { done(LongLived.Refused); return@execute }
             val auth = StoredAuth(base, StoredAuth.CLIENT_LONG_LIVED, token)
             val replaced = prefs.auth
@@ -393,7 +298,6 @@ object HaAuth {
             cache.clear()
             dashboardsFetchedFor.set(null)
             AuthLog.i("Long-lived token stored for $base")
-            if (replaced != null && !replaced.longLived && replaced.revokeWhenReplacedBy(auth, prefs.haBase)) tokens.revoke(replaced)
             notifyChanged()
             ensureDashboards()
             done(LongLived.Stored)
@@ -411,7 +315,7 @@ object HaAuth {
                 auth.longLived -> AuthLog.i("Signed out ($reason); the long-lived token stays in Home Assistant until it is deleted there")
                 // Revoking sends the token: never to an address that isn't the sign-in's own.
                 !auth.isFor(prefs.haBase) -> AuthLog.i("Signed out ($reason); Home Assistant moved, so no revoke sent")
-                else -> AuthLog.i("Signed out ($reason); revoke ${if (tokens.revoke(auth)) "confirmed" else "not confirmed"}")
+                else -> AuthLog.i("Signed out ($reason)")
             }
             done(clearLocal())
         }

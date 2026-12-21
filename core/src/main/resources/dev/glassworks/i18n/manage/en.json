@@ -16,7 +16,6 @@
   "manage.api.changed": "This panel's Home Assistant address changed. Sign in again.",
   "manage.api.perPanel": "This is the panel's own, not copied from another panel. Change it on this panel's own Manage page.",
   "manage.api.refused": "Home Assistant didn't confirm this sign-in. Sign in again.",
-  "manage.auth.noRefresh": "This panel can't renew a sign-in.",
   "manage.auth.temporary": "Signed out until the app restarts: the panel couldn't save it. Try again.",
   "manage.blueprints.add": "Add in Home Assistant",
   "manage.blueprints.addLink": "Add in Home Assistant ↗",

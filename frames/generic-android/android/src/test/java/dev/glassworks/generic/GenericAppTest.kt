@@ -30,9 +30,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBuild
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.HttpPoster
-import dev.glassworks.auth.SignInServer
 import dev.glassworks.device.MdnsAdvertiser
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.manage.AppManage
@@ -81,13 +78,7 @@ class GenericAppTest {
         return announced.single() to device
     }
 
-    private fun manage(runtime: GlassworksRuntime): AppManage {
-        val tokens = HaTokenClient(object : HttpPoster {
-            override fun postForm(url: String, body: String) = 0 to ""
-            override fun get(url: String, maxBytes: Int) = 0 to ""
-        })
-        return AppManage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, KioskPrefs(app))
-    }
+    private fun manage(runtime: GlassworksRuntime): AppManage = AppManage(app, runtime, KioskPrefs(app))
 
     @Test fun itHasItsOwnApplicationId() {
         assertTrue(BuildConfig.APPLICATION_ID, BuildConfig.APPLICATION_ID.startsWith("com.tpn.glasshouse"))

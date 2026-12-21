@@ -46,8 +46,6 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaGatewayClient
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.WsHaSocket
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.engine.Drawing
@@ -67,7 +65,7 @@ import java.util.Locale
  * comes in [own] (#23).
  */
 open class AppManage(
-    context: Context, private val runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, private val prefs: KioskPrefs,
+    context: Context, private val runtime: GlassworksRuntime, private val prefs: KioskPrefs,
     /** The version the page shows ([dev.glassworks.platform.AppBuild.shown]); a test passes a test build's. */
     private val version: String = runtime.build.shown,
     private val own: Own = Own(),
@@ -125,12 +123,9 @@ open class AppManage(
     val server = ManageServer(
         host = host,
         haBase = { prefs.haBase },
-        setUp = ::setUp,
         sessions = SessionStore(File(dir, "sessions.json")),
         code = runtime.panelCode,
         log = log,
-        qrPaths = setOf("/signin", SignInServer.CONTINUE, "/callback") + own.qrPaths,
-        qr = { req -> qr(signIn, req) },
         ownHosts = ::ownHosts,
         event = ::event,
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
@@ -406,12 +401,6 @@ open class AppManage(
         }.onFailure { Log.w(TAG, "can't list the panel's addresses", it) }
         prop("net.hostname").lowercase().takeIf { it.isNotEmpty() }?.let { out += it; out += "$it.local" }
         return out
-    }
-
-    private fun qr(signIn: SignInServer, req: HttpRequest): HttpResponse {
-        // A browser signed in to Manage may replace the panel's Home Assistant sign-in; nobody else on the network may.
-        val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers, manage = server.signedIn(req)))
-        return HttpResponse(r.status, r.headers, r.body)
     }
 
     companion object {

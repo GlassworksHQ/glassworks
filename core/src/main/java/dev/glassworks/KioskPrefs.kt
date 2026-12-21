@@ -317,19 +317,6 @@ class KioskPrefs(
     val hasAuth: Boolean get() = authSp.contains("refresh_token")
 
     /**
-     * The sign-ins the panel's sign-in page started and Home Assistant hasn't sent back yet ([dev.glassworks.auth.StateStore]),
-     * so one survives the app restarting meanwhile. Sealed: each holds its PKCE verifier. Null for none. Throws
-     * [SignInNotStored] when it couldn't be written (a key store outage).
-     */
-    var pendingSignIns: String?
-        get() = authSp.getString("pending_signins", null)
-        set(v) {
-            val e = authSp.edit()
-            if (v == null) e.remove("pending_signins") else e.putString("pending_signins", v)
-            if (!e.commit()) throw SignInNotStored(T("auth.store.cant_store_pending"))
-        }
-
-    /**
      * Page zoom as a CSS device-pixel ratio override (Gecko pref `layout.css.devPixelsPerPx`).
      * 0 = automatic (use the display density, 1.5 on the S1 Plus). Never change `wm density`
      * instead: on this panel it breaks GeckoView's surface sizing until reboot.

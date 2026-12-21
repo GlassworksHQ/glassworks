@@ -21,8 +21,6 @@ import dev.glassworks.platform.HttpsTrust
 import dev.glassworks.platform.Platform
 import dev.glassworks.screen.PresenceRelay
 import dev.glassworks.screen.ScreenPolicy
-import dev.glassworks.auth.HaTokenClient
-import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.device.PanelDevice
@@ -125,8 +123,8 @@ class GlassworksRuntime(
 
     @Volatile override var voiceCancel: (() -> Unit)? = null
 
-    override fun managePage(context: Context, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage =
-        app.managePage(context, this, signIn, tokens, prefs)
+    override fun managePage(context: Context, prefs: KioskPrefs): ManagePage =
+        app.managePage(context, this, prefs)
 
     override val components get() = app.components
 

@@ -47,10 +47,7 @@ class HaGatewayClientDashboardsTest {
             JSONObject().put("id", m.getInt("id")).put("type", "result").put("success", ok).put("result", value ?: JSONObject.NULL).toString()
     }
 
-    private fun client(connect: (String) -> HaSocket) = HaGatewayClient(HaTokenClient(object : HttpPoster {
-        override fun postForm(url: String, body: String) = error("not used")
-        override fun get(url: String, maxBytes: Int) = error("not used")
-    }), connect)
+    private fun client(connect: (String) -> HaSocket) = HaGatewayClient(connect)
 
     @Test fun adminsSeeAllDashboardsIncludingAdminOnly() {
         val ha = FakeHa(isAdmin = true)
