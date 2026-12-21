@@ -364,44 +364,44 @@ class TrendGraphOriginYTest {
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-280dpi")
-    fun at175ATileInAStackAfterAVerticalTileSnapsItsGraph() {
-        // #3444: vertical tile is 102.8 CSS px = 179.9 dev px at 1.75x (adds -0.1 fraction).
-        // Graph offset: 55 * 1.75 = 96.25.
-        //   above 5800.0 -> tile top 5979.9 (f = -0.1) -> 96.15 -> 96 (0)
-        //   above 5799.7 -> tile top 5979.6 (f = -0.4) -> 95.85 -> 96 (0)
-        //   above 5800.4 -> tile top 5980.3 (f = +0.3) -> 96.55 -> 97 (+1)
-        assertEquals(listOf(0f, 0f, 1f), stackAfterVerticalShifts())
+    fun at175ATileInAStackAfterAHeadingSnapsItsGraph() {
+        // #3444: a heading's 25.6 CSS px title is 44.8 dev px at 1.75x (adds -0.2 fraction; diff from 45 is 0.2 < 1 px).
+        // Graph offset in content-sized horizontal tile: b_top (1) + (110 - 1 - 54) * 1.75 = 97.25.
+        //   above 5800.0 -> tile top 5844.8 (f = -0.2) -> 97.05 -> 97 (0)
+        //   above 5799.7 -> tile top 5844.5 (f = -0.5) -> 96.75 -> 97 (0)
+        //   above 5800.5 -> tile top 5845.3 (f = +0.3) -> 97.55 -> 98 (+1)
+        assertEquals(listOf(0f, 0f, 1f), stackAfterHeadingShifts(listOf(5800f, 5799.7f, 5800.5f)))
     }
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-360dpi")
-    fun at225ATileInAStackAfterAVerticalTileSnapsItsGraph() {
-        // #3444: vertical tile is 102.8 CSS px = 231.3 dev px at 2.25x (adds +0.3 fraction).
-        // Graph offset: 55 * 2.25 = 123.75.
-        //   above 5800.0 -> tile top 6031.3 (f = +0.3) -> 124.05 -> 124 (0)
-        //   above 5799.7 -> tile top 6031.0 (f = 0.0)  -> 123.75 -> 124 (0)
-        //   above 5800.4 -> tile top 6031.7 (f = -0.3) -> 123.45 -> 123 (-1)
-        assertEquals(listOf(0f, 0f, -1f), stackAfterVerticalShifts())
+    fun at225ATileInAStackAfterAHeadingSnapsItsGraph() {
+        // #3444: heading is 25.6 * 2.25 = 57.6 dev px (adds -0.4 fraction).
+        // Graph offset: b_top (2) + 55 * 2.25 = 125.75.
+        //   above 5800.0 -> 5857.6 (f = -0.4) -> 125.35 -> 125 (-1)
+        //   above 5799.7 -> 5857.3 (f = +0.3) -> 126.05 -> 126 (0)
+        //   above 5800.4 -> 5858.0 (f =  0.0) -> 125.75 -> 126 (0)
+        assertEquals(listOf(-1f, 0f, 0f), stackAfterHeadingShifts(listOf(5800f, 5799.7f, 5800.4f)))
     }
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-420dpi")
-    fun at2625ATileInAStackAfterAVerticalTileSnapsItsGraph() {
-        // #3444: vertical tile is 102.8 CSS px = 269.85 dev px at 2.625x (adds -0.15 fraction).
-        // Graph offset: 55 * 2.625 = 144.375.
-        //   above 5800.0 -> tile top 6069.85 (f = -0.15) -> 144.225 -> 144 (0)
-        //   above 5799.7 -> tile top 6069.55 (f = -0.45) -> 143.925 -> 144 (0)
-        //   above 5800.4 -> tile top 6070.25 (f = +0.25) -> 144.625 -> 145 (+1)
-        assertEquals(listOf(0f, 0f, 1f), stackAfterVerticalShifts())
+    fun at2625ATileInAStackAfterAHeadingSnapsItsGraph() {
+        // #3444: heading is 25.6 * 2.625 = 67.2 dev px (adds +0.2 fraction).
+        // Graph offset: b_top (2) + 55 * 2.625 = 146.375.
+        //   above 5800.0 -> 5867.2 (f = +0.2) -> 146.575 -> 147 (+1)
+        //   above 5799.7 -> 5866.9 (f = -0.1) -> 146.275 -> 146 (0)
+        //   above 5800.4 -> 5867.6 (f = -0.4) -> 145.975 -> 146 (0)
+        assertEquals(listOf(1f, 0f, 0f), stackAfterHeadingShifts(listOf(5800f, 5799.7f, 5800.4f)))
     }
 
-    private fun stackAfterVerticalShifts(): List<Float> = listOf(5800f, 5799.7f, 5800.4f).map { top ->
-        val vertical = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")))
+    private fun stackAfterHeadingShifts(tops: List<Float>): List<Float> = tops.map { top ->
+        val heading = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Climate"}""")))
         val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(GRAPH)))
         val above = Above(activity, top)
         val stack = ExactStackColumn(activity).apply {
             addView(above, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(vertical, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(heading, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(tile, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         pass(stack)
@@ -409,15 +409,16 @@ class TrendGraphOriginYTest {
     }
 
     @Test
-    @Config(qualifiers = "w960dp-h480dp-land-360dpi")
     fun aTileWithFeaturesReportsItsExactHeightToCardsBelowItInAStack() {
-        // #3444: at 2.25x, a horizontal graph tile is 110 CSS px = 247.5 dev px (+0.5 fraction).
-        // A second graph tile under it receives true f:
-        //   above 5800.0 -> 6047.5 (f = -0.5) -> 123.75 - 0.5 = 123.25 -> 123 (-1)
-        //   above 5799.7 -> 6047.2 (f = +0.2) -> 123.75 + 0.2 = 123.95 -> 124 (0)
-        //   above 5800.4 -> 6047.9 (f = -0.1) -> 123.75 - 0.1 = 123.65 -> 124 (0)
-        val at = listOf(5800f, 5799.7f, 5800.4f).map { top ->
-            val first = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(GRAPH)))
+        // #3444: at 1.5x, a vertical tile with a trend graph has CSS height (102.8 + 54) * 1.5 + (2 - 3) = 234.2 dev px
+        // (measured 235, diff 0.8 < 1 px slack; adds +0.2 fraction).
+        // Second graph tile below it (horizontal, b_top (1) + 55 * 1.5 = 83.5):
+        //   above 5800.0 -> 6034.2 (f = +0.2) -> 83.7 -> 84 (0)
+        //   above 5799.5 -> 6033.7 (f = -0.3) -> 83.2 -> 83 (-1)
+        //   above 5800.4 -> 6034.6 (f = -0.4) -> 83.1 -> 83 (-1)
+        val verticalGraph = """{"type": "tile", "entity": "sensor.lounge", "vertical": true, "features": [{"type": "trend-graph"}]}"""
+        val at = listOf(5800f, 5799.5f, 5800.4f).map { top ->
+            val first = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(verticalGraph)))
             val second = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(GRAPH)))
             val above = Above(activity, top)
             val stack = ExactStackColumn(activity).apply {
@@ -426,10 +427,10 @@ class TrendGraphOriginYTest {
                 addView(second, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             pass(stack)
-            assertTrue("first tile reports exact height: ${first.exactHeightPx}", first.exactHeightPx.isFinite())
+            assertEquals("first tile exact CSS height at 1.5x", 234.2f, first.exactHeightPx, 0.01f)
             drawn(Laid(HaGridLayout(activity, 1, 0, 0, false), above, second)).distinct().single() + 0f
         }
-        assertEquals(listOf(-1f, 0f, 0f), at)
+        assertEquals(listOf(0f, -1f, -1f), at)
     }
 
     @Test
@@ -456,21 +457,21 @@ class TrendGraphOriginYTest {
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-360dpi")
     fun masonryCardColumnCarriesYFractionsToTrendGraphTiles() {
-        // #3444: CardColumn (masonry & sidebar columns) must carry CarrierY fractions so a graph tile under a vertical
-        // tile (102.8 CSS px = 231.3 dev px at 2.25x) receives its true fractional top.
+        // #3444: CardColumn (masonry & sidebar columns) must carry CarrierY fractions so a graph tile under a heading
+        // (25.6 * 2.25 = 57.6 dev px -> -0.4 fraction) receives its true fractional top.
         val at = listOf(5800f, 5799.7f, 5800.4f).map { top ->
-            val vertical = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")))
+            val heading = dev.glassworks.engine.vitro.cards.HeadingCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Climate"}""")))
             val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(GRAPH)))
             val above = Above(activity, top)
             val col = dev.glassworks.engine.vitro.ui.CardColumn(activity, 0, 0).apply {
                 addView(above, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(vertical, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(heading, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(tile, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             pass(col)
             drawn(Laid(HaGridLayout(activity, 1, 0, 0, false), above, tile)).distinct().single() + 0f
         }
-        assertEquals(listOf(0f, 0f, -1f), at)
+        assertEquals(listOf(-1f, 0f, 0f), at)
     }
 
     @Test

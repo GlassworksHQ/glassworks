@@ -139,9 +139,14 @@ internal fun TileCardView.tileExactHeightPx(
     tileModHeightCss(mod)?.let { h -> return if (minHeightExceeds(mod, h.toDouble())) Float.NaN else h * dp }
     val fixed = mod.fixedHeight
     if (fixed != null && fixed != "auto" && !PERCENT_HEIGHT.matches(fixed)) return Float.NaN
-    val (contentCss, laidPx) = tileContentCssAndLaid(ctx, container, vertical, fixedInfo, title, state) ?: return Float.NaN
-    if (minHeightExceeds(mod, (verticalPaddingCss(mod, dp) + contentCss).toDouble())) return Float.NaN
-    return measuredHeight - laidPx + contentCss * dp
+    val (contentCss, _) = tileContentCssAndLaid(ctx, container, vertical, fixedInfo, title, state) ?: return Float.NaN
+    val padCss = verticalPaddingCss(mod, dp)
+    if (minHeightExceeds(mod, (padCss + contentCss).toDouble())) return Float.NaN
+    // CSS height: snapped top + bottom borders less ha-tile-container's `-1 * var(--ha-card-border-width, 1px)`
+    // margins on both ends, plus vertical padding and content (153.2 at 1.5x, 178.4 at 1.75x, 230.8 at 2.25x,
+    // 268.6 at 2.625x; 54 * dp when borderless inside vertical-stack-in-card).
+    val borderNet = containerMarginPx + (drawnBorderBottomPx - ctx.theme.cardBorderWidthDp * dp)
+    return borderNet + (padCss + contentCss) * dp
 }
 
 /**
@@ -180,15 +185,6 @@ internal fun TileCardView.tileExactCardHeightPx(): Double {
     if (cardHeightPx.isNaN() || minHeightExceeds(mod, cardHeightPx / dp)) return Double.NaN
     return cardHeightPx
 }
-
-/**
- * A vertical tile's exact height, device px ([tileExactHeightPx]): the [card]'s whole px less its info [row]'s, plus the
- * row's exact height, 10 + 36 + 10 + 10 CSS px and its lines' [linesCss]. [padPx], [iconPx] (the icon and its gap) and
- * [linesPx] are the whole px the view lays the row out from. A row of any other height (a title that wraps, a taller
- * line, another icon slot) has a height this doesn't know: NaN, as for a horizontal row past its minimum.
- */
-internal fun verticalTileExactPx(card: Int, row: Int, padPx: Int, iconPx: Int, linesPx: Int, linesCss: Float, dp: Float): Float =
-    if (row != padPx + iconPx + linesPx) Float.NaN else card - row + (10f + 36f + 10f + 10f + linesCss) * dp
 
 /**
  * ha-tile-info's two line boxes, exact device px: the primary's font (`--ha-font-size-m`, 14 px) on
