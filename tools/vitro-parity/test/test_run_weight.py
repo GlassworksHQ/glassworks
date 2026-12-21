@@ -264,6 +264,27 @@ class RunWeightTest(unittest.TestCase):
                         self.assertLess(b[-1] / a[-1], 1.06)
                         self.assertEqual((b, a), reader["paired"](full, short, details=True))
 
+    def test_hairline_clipped_by_stem_band_loses_only_the_clipped_rows(self):
+        def crop(count, top, level):
+            def shade(x, y):
+                if not 2 <= y <= 17 or x >= count * 10:
+                    return 28
+                if x == 10 and top <= y < top + 12:
+                    return level
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        for count, top in product(range(2, 5), range(2, 7)):
+            original = crop(count, top, 141)
+            for dy, level in product(range(-3, 4), (141, 142)):
+                with self.subTest(count=count, top=top, dy=dy, level=level):
+                    shifted = crop(count, top + dy, level)
+                    visible = min(18, top + dy + 12) - max(2, top + dy)
+                    a, b = reader["paired"](original, shifted, details=True)
+                    self.assertAlmostEqual((visible * (level - 28) - 12 * (141 - 28)) / 227, b[0] - a[0])
+                    self.assertLess(abs(b[-1] / a[-1] - 1), .06)
+                    self.assertEqual((b, a), reader["paired"](shifted, original, details=True))
+
     def test_matching_hairlines_can_straddle_half_contrast(self):
         def field(stems, shade, edge=130, panel=False, dx=0, dy=0, bars=2):
             def pixel(x, y):

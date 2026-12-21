@@ -325,9 +325,9 @@ object ParityGates {
         fun keep(x: Int, y: Int, width: Int, height: Int): Boolean {
             ambiguous = true
             val other = peer ?: return true
-            // A retry removes the entire strip. A shorter counterpart still shares
-            // some of that ink. Allow a one-CSS-pixel shift at 2x, excluding shared
-            // stems outside the strip so they cannot stand in for a missing bar.
+            // A retry removes the entire strip, even if a shorter counterpart shares ink.
+            // At the corpus density of 1.5x, a one-CSS-pixel shift rounds to one or two
+            // device pixels. Shared stems outside the strip cannot stand in for a missing bar.
             for (row in y - 2 until y + height + 2) for (col in x - 2 until x + width + 2) {
                 val inside = col in x until x + width && row in y until y + height
                 if (other.contains(col, row) && (inside || !contains(col, row))) return true

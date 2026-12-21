@@ -557,6 +557,23 @@ class InkWeightTest {
         }
     }
 
+    @Test fun aHairlineClippedByTheStemBandLosesOnlyTheClippedRows() {
+        fun crop(count: Int, top: Int, shade: Int) = patch(10..10, maxOf(2, top)..minOf(17, top + 11), shade).apply {
+            for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + count * 10, row * 50 + 50)
+        }
+        for (count in 2..4) for (top in 2..6) {
+            val original = crop(count, top, 141)
+            for (dy in -3..3) for (shade in 141..142) {
+                val shifted = crop(count, top + dy, shade)
+                val visible = (top + dy..top + dy + 11).count { it in 2..17 }
+                val (a, b) = stems(original, shifted)
+                assertEquals((visible * (shade - 28) - 12 * (141 - 28)) / 227.0, b.mass - a.mass, 1e-9)
+                assertTrue(kotlin.math.abs(b.weight / a.weight - 1) < ParityGates.MAX_WEIGHT)
+                assertEquals(b to a, stems(shifted, original))
+            }
+        }
+    }
+
     @Test fun matchingHairlinesCanStraddleHalfContrast() {
         fun crop(count: Int, shade: Int, bars: Int, dx: Int = 0, dy: Int = 0) = stemCrop(45).apply {
             for (row in 0..19) {
