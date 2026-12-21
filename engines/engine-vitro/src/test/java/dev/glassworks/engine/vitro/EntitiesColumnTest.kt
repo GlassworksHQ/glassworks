@@ -39,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -150,6 +151,29 @@ class EntitiesColumnTest {
     private fun stack(c: View): List<Pair<Int, Int>> {
         val col = column(c)
         return (0 until col.childCount).map { col.getChildAt(it) }.filter { it.visibility != View.GONE }.map { it.top to it.height }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-hdpi")
+    fun conditionalRowsTrackWindowWidthWithoutAnEntityChange() {
+        put("light.kitchen", "on")
+        put("light.desk", "off")
+        val c = card("""{"type":"entities","entities":[
+            {"type":"conditional","conditions":[{"condition":"screen","media_query":"(min-width: 1024px)"}],
+             "row":{"entity":"light.kitchen"}},
+            "light.desk"]}""")
+        fun resize(qualifiers: String) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            c.dispatchConfigurationChanged(activity.resources.configuration)
+            layout(c, 324)
+        }
+        layout(c, 324)
+        val landscape = stack(c)
+        assertEquals(2, landscape.size)
+        resize("w800dp-h1280dp-port-hdpi")
+        assertEquals("the remaining row also loses its leading gap", listOf(landscape.first()), stack(c))
+        resize("w1280dp-h800dp-land-hdpi")
+        assertEquals("a hidden conditional must still receive the resize", landscape, stack(c))
     }
 
     @Test fun aDividersOneAndAHalfPxPutTheRowsUnderItHalfAPxLowerAsGeckoSnapsThem() {
