@@ -43,7 +43,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowPopupMenu
 import java.time.Duration
 import kotlin.math.abs
 
@@ -113,9 +112,7 @@ class InlineOptimisticControlsTest {
     private fun slider(root: View) = all(root).filterIsInstance<HaHorizontalSliderView>().single()
 
     private fun pickFromMenu(option: String) {
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        val item = (0 until menu.menu.size()).map { menu.menu.getItem(it) }.single { it.title.toString() == option }
-        shadowOf(menu).onMenuItemClickListener.onMenuItemClick(item)
+        activity.shownDropdown().dropdownRows().single { it.contentDescription == option }.performClick()
     }
 
     /**
@@ -315,6 +312,7 @@ class InlineOptimisticControlsTest {
     @Test fun tileSelectOptions() {
         put("select.mode", "Day", "options" to listOf("Day", "Evening", "Night", "Away"))
         val t = tile("select.mode", """{"type": "select-options"}""")
+        activity.setContentView(t)
         val box = all(t).single { it.contentDescription?.toString() == "Option" } as ViewGroup
         contract("tile select", "select.select_option", "Evening", "Night", "Away",
             { box.performClick(); pickFromMenu(it) }, { (box.getChildAt(0) as TextView).text.toString() }, { ha("select.mode", it) })
@@ -330,6 +328,7 @@ class InlineOptimisticControlsTest {
         // hui-select-entity-row.ts shows the pick at once (`_selectedEntityRow`).
         put("select.mode", "Day", "options" to listOf("Day", "Evening", "Night", "Away"), "friendly_name" to "House mode")
         val c = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["select.mode"]}""")))
+        activity.setContentView(c)
         val options = setOf("Day", "Evening", "Night", "Away")
         fun field() = all(c).filterIsInstance<TextView>().single { it.text.toString() in options }
         contract("entities row select", "select.select_option", "Evening", "Night", "Away",
@@ -341,6 +340,7 @@ class InlineOptimisticControlsTest {
         // `ha-control-select-menu` to it; neither keeps a pick of its own in HA 2026.12.
         put("input_select.mode", "Day", "options" to listOf("Day", "Evening"), "friendly_name" to "House mode")
         val c = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["input_select.mode"]}""")))
+        activity.setContentView(c)
         val field = all(c).filterIsInstance<TextView>().single { it.text.toString() == "Day" }
         (field.parent as View).performClick()
         pickFromMenu("Evening"); idle()

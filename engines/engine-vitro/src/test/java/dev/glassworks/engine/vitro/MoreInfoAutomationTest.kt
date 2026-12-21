@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -15,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -82,6 +84,35 @@ class MoreInfoAutomationTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun MoreInfoSheet.view() = all(this).filterIsInstance<MoreInfoAutomationView>().single()
+
+    @Test
+    fun lastTriggeredFollowsThePageEvenWithEnglishFallbackText() {
+        val previous = HaLocale.current
+        try {
+            for (language in listOf("he", "en")) {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                val sheet = sheet("on", "last_triggered" to null)
+                val texts = all(sheet.view()).filterIsInstance<TextView>()
+                val label = texts.single { it.text.toString() == "Last triggered:" }
+                val value = texts.single { it.text.toString() == "Never" }
+                val rtl = language == "he"
+                for (width in listOf(480, 720)) {
+                    sheet.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                    sheet.layout(0, 0, width, 800)
+                    val row = label.parent as ViewGroup
+                    assertTrue(row.width > label.width + value.width)
+                    assertEquals("label at inline start", if (rtl) row.width - label.width else 0, label.left)
+                    assertEquals("time at inline end", if (rtl) 0 else row.width - value.width, value.left)
+                    val direction = if (rtl) Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT
+                    assertEquals(direction, label.layout.getParagraphDirection(0))
+                    assertEquals(direction, value.layout.getParagraphDirection(0))
+                }
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
 
     @Test
     fun runActionsSkipsTheConditionsAndTheToggleTurnsItOff() {

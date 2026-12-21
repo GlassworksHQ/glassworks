@@ -1,0 +1,48 @@
+{
+ "title": "More Info of an automation on a Hebrew page with Last triggered and a relative time at opposite ends of the row (#3027)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "automation.porch_lights",
+ "expect": {
+  "automation.porch_lights": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "automation.porch_lights": {
+    "state": "on",
+    "last_changed": -1800,
+    "attributes": {
+     "id": "1700000000001",
+     "last_triggered": "@-5m",
+     "mode": "single",
+     "current": 0,
+     "friendly_name": "Porch lights at sunset"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.porch_lights",
+    "pl": "automation",
+    "en": "Porch lights at sunset"
+   }
+  ]
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
+}

@@ -19,6 +19,9 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -80,8 +83,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     // ---- state-info: the 40 px badge, 8 px, the name (16.8 px line) over the time (22.4 px line) ----
 
-    private inner class StateInfo {
-        val badge = FrameLayout(ctx.context)
+    private inner class StateInfo(val badge: FrameLayout = FrameLayout(ctx.context)) {
         private val icon = MdiIconView(ctx.context)
         val labels = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         private val name = label(theme.primaryTextColor)
@@ -324,7 +326,14 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     // ---- state-card-select / state-card-input_select ----
 
     private fun buildSelect(): (EntityState?) -> Unit {
-        val info = StateInfo()
+        val info = StateInfo(object : FrameLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                // The flex-shrunk badge can be an odd pixel wider than the icon. CENTER leaves
+                // that pixel on the right even in RTL, but HA leaves it at the inline end.
+                if (pageRtl(this)) mirrorChildrenNow(this)
+            }
+        })
         val menu = SelectMenu()
         addView(SelectRow(info.badge, menu), LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(48f)))
         return { s ->
@@ -357,8 +366,10 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val h = b - t
             val bt = (h - badge.measuredHeight) / 2
-            badge.layout(0, bt, badge.measuredWidth, bt + badge.measuredHeight)
-            val mx = (r - l) - menu.measuredWidth
+            val rtl = pageRtl(this)
+            val bx = inlineLeft(rtl, r - l, 0, badge.measuredWidth)
+            badge.layout(bx, bt, bx + badge.measuredWidth, bt + badge.measuredHeight)
+            val mx = if (rtl) 0 else r - l - menu.measuredWidth
             menu.layout(mx, 0, mx + menu.measuredWidth, menu.measuredHeight)
         }
     }
@@ -376,7 +387,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         private val value = cssText(ctx, 14f, theme.primaryTextColor).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER_VERTICAL
+            // .select-anchor sets text-align: left even when the option inherits RTL direction.
+            gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+            if (this is GeckoCutText) pageParagraph = true
             setCssLetterSpacing(0.25f / 14f)
         }
         private val arrow = MdiIconView(ctx.context)
@@ -394,6 +407,11 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             applyHaRipple(this, 12f * ctx.dp, theme.dark)
             VitroAccess.role(this, A11yRole.BUTTON)
             setOnGuardedClick { open() }
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
         }
 
         fun bind(s: EntityState?) {

@@ -7,6 +7,30 @@ import { topLevelViewCards } from '../lib/slots.mjs';
 
 const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
 
+test('the device dump records both color-scheme queries separately from the HA theme (#3289)', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent('<home-assistant></home-assistant>');
+  const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+  for (const dark of [true, false]) {
+    await page.emulateMedia({ colorScheme: dark ? 'light' : 'dark' });
+    await page.evaluate((darkMode) => {
+      document.querySelector('home-assistant').hass = { themes: { darkMode } };
+    }, dark);
+    const dump = await probe({ referenceBatch: 'b001', freeze: true });
+    assert.equal(dump.dark, dark);
+    assert.deepEqual(dump.prefersColorScheme, { dark: !dark, light: dark });
+  }
+  // A user agent that doesn't recognize the feature matches neither query.
+  await page.evaluate(() => {
+    const match = window.matchMedia.bind(window);
+    window.matchMedia = (query) => match(query.includes('prefers-color-scheme') ? 'not all' : query);
+  });
+  assert.deepEqual((await probe({ referenceBatch: 'b001' })).prefersColorScheme, { dark: false, light: false });
+});
+
 test('HA lock capture reports the unlocking glyph around each freeze (#1309)', { skip: !run }, async (t) => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

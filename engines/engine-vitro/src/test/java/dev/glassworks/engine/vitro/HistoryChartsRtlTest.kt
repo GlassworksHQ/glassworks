@@ -258,6 +258,43 @@ class HistoryChartsRtlTest {
     }
 
     @Test
+    fun timelineSegmentPaintsNumberedOptionsInPageOrder() {
+        val ctx = chartTestContext(end)
+        // Exercise both the direct and stretched canvas paths at 1.5× and reuse the chart across a language change.
+        for (height in listOf(60, 61)) {
+            val view = ChartView(ctx.context, 1.5f)
+            view.heightCss = height.toFloat()
+            view.layout(0, 0, 798, Math.round(height * 1.5f))
+            fun ink(t: ChartScene.Text): Bitmap {
+                view.setScene { ChartScene().apply { text(t) } }
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(bitmap))
+                return bitmap
+            }
+            fun check(label: String, visual: String) {
+                val row = TimelineRow("select.dryer", "Program", listOf(TimelineState(label, label, start.toDouble())))
+                val chart = HaTimelineChart.scene(listOf(row), emptyMap(), start, end, 1f, 532f, ctx, showNames = false)
+                val bar = chart.rects.first().rect
+                val segment = chart.texts.single { it.cy == bar.centerY() }
+                assertEquals(bar.left + 4f, segment.x, 0.01f)
+                fun plain(text: String) = ChartScene.Text(text, segment.x, segment.cy, Paint.Align.LEFT, segment.color, false)
+                // Prime the stretched cache at this exact position. Localized ticks can otherwise move the grid.
+                if (label != visual) ink(plain(label))
+                val actual = ink(segment)
+                assertEquals(label, view.contentDescription)
+                val expected = ink(plain(visual))
+                assertTrue("expected $visual in the bar at height $height", expected.sameAs(actual))
+            }
+            HaLocale.set(FrontendLocale(language = "en"), notify = false)
+            check("2. Cotton", "2. Cotton")
+            hebrew()
+            check("2. Cotton", "Cotton .2")
+            check("ערב", "ערב")
+            assertEquals("odd CSS height stretches the bitmap", height == 61, view.labelsRasterized > 0)
+        }
+    }
+
+    @Test
     fun aStandaloneHebrewTimelineKeepsTheInsideLabelMarginWithinTheChart() {
         hebrew()
         val until = 1_794_499_680_000L

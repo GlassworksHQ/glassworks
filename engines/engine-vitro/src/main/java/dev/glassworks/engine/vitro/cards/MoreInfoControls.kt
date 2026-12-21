@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -96,7 +98,9 @@ internal class StateCardRow(context: Context, private val badge: View, private v
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val h = b - t
         val w = r - l
-        fun center(v: View, x: Int) {
+        val rtl = pageRtl(this)
+        fun center(v: View, start: Int) {
+            val x = inlineLeft(rtl, w, start, v.measuredWidth)
             val top = (h - v.measuredHeight) / 2
             v.layout(x, top, x + v.measuredWidth, top + v.measuredHeight)
         }
