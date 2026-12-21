@@ -212,6 +212,129 @@ class StackInCardGaugePortTest {
         assertEquals(stack.children[0].right, stack.children[1].left)
     }
 
+    @Test
+    fun verticalStackInCardDrawsDividerRowAndLeavesDynamicContainersBordered() {
+        // #3377 slice 3: vertical-stack-in-card 1.1.4 builds `divider` via createRowElement (1 px line, no ha-card)
+        // and leaves conditional, entity-filter, custom:auto-entities and custom:layout-card with their inner cards'
+        // borders untouched (both on first draw and as children appear, disappear or change after first draw).
+        val st = EntityStore().apply {
+            putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Light A")))
+            putLocal(EntityState("light.b", "off", mapOf("friendly_name" to "Light B")))
+        }
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:vertical-stack-in-card", "cards": [
+                            {"type": "tile", "entity": "light.a"},
+                            {"type": "divider"},
+                            {"type": "conditional", "conditions": [{"condition": "state", "entity": "light.b", "state": "on"}], "card": {"type": "tile", "entity": "light.b"}},
+                            {"type": "entity-filter", "entities": ["light.a", "light.b"], "state_filter": ["on"]},
+                            {"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"entity_id": "light.a", "state": "on"}]}},
+                            {"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "1fr 1fr"}, "cards": [
+                                {"type": "tile", "entity": "light.a"},
+                                {"type": "tile", "entity": "light.b"}
+                            ]}
+                        ]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(452)
+        val vsic = vv.all().filterIsInstance<VerticalStackInCardView>().single()
+        assertEquals(6, vsic.children.size)
+
+        // Child 0: plain tile loses its border.
+        val plainTile = vsic.children[0] as CardSurface
+        assertTrue("direct tile is borderless", plainTile.borderless && plainTile.drawnBorderSides.sum() == 0)
+
+        // Child 1: divider is a 1 px line (exact height 1 dp, no CardSurface).
+        val divider = vsic.children[1]
+        assertTrue("divider is not a CardSurface", divider !is CardSurface)
+        assertEquals("divider is 1 px tall", 1, divider.height)
+        assertEquals("divider exact height", 1f, dev.glassworks.engine.vitro.ui.ExactHeight.of(divider, divider.measuredHeight).toFloat(), 0.01f)
+
+        // Child 2: conditional starts hidden (light.b is off) and keeps its border when it appears later.
+        val cond = vsic.children[2] as CardSurface
+        assertEquals("conditional starts hidden", View.GONE, cond.visibility)
+        assertTrue("conditional inner card keeps border", !cond.borderless && cond.drawnBorderSides.sum() > 0)
+
+        // Child 3: entity-filter keeps its border on first draw and after state updates.
+        val ef = vsic.children[3] as CardSurface
+        assertTrue("entity-filter keeps border", !ef.borderless && ef.drawnBorderSides.sum() > 0)
+
+        // Child 4: auto-entities inner card keeps its border on first draw and after rebuild.
+        val ae = vsic.children[4] as dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
+        val aeInner1 = ae.getChildAt(0) as CardSurface
+        assertTrue("auto-entities inner card keeps border", !aeInner1.borderless && aeInner1.drawnBorderSides.sum() > 0)
+
+        // Child 5: layout-card inner tiles keep their borders.
+        val lc = vsic.children[5] as dev.glassworks.engine.vitro.cards.LayoutCardView
+        val lcCards = lc.all().filterIsInstance<CardSurface>()
+        assertEquals(2, lcCards.size)
+        lcCards.forEachIndexed { idx, c -> assertTrue("layout-card tile $idx keeps border", !c.borderless && c.drawnBorderSides.sum() > 0) }
+
+        // Dynamic state changes after first draw: light.b turns on (conditional appears, entity-filter gains a row),
+        // light.a turns off (auto-entities rebuilds with 0 matches, show_empty default true).
+        st.putLocal(EntityState("light.b", "on", mapOf("friendly_name" to "Light B")))
+        st.putLocal(EntityState("light.a", "off", mapOf("friendly_name" to "Light A")))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(452)
+        assertEquals("conditional appears when condition becomes true", View.VISIBLE, cond.visibility)
+        assertTrue("conditional still keeps border after appearing", !cond.borderless && cond.drawnBorderSides.sum() > 0)
+        assertTrue("entity-filter still keeps border after update", !ef.borderless && ef.drawnBorderSides.sum() > 0)
+        val aeInner2 = ae.getChildAt(0) as CardSurface
+        assertTrue("auto-entities rebuilt inner card keeps border", !aeInner2.borderless && aeInner2.drawnBorderSides.sum() > 0)
+    }
+
+    @Test
+    fun horizontalVerticalStackInCardKeepsAutoEntitiesEmptySlotAndStretchedDivider() {
+        // #3377 slice 3: in HA `horizontal: true` vertical-stack-in-card, an empty auto-entities with
+        // `show_empty: false` has no hui-card listener and keeps its flex slot blank (display: block), while a
+        // hidden conditional collapses (display: none) and a divider stretches its slot with a 1 px bar at the top.
+        val st = EntityStore().apply {
+            putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Light A")))
+            putLocal(EntityState("light.b", "off", mapOf("friendly_name" to "Light B")))
+        }
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [
+                            {"type": "tile", "entity": "light.a"},
+                            {"type": "conditional", "conditions": [{"condition": "state", "entity": "light.b", "state": "on"}], "card": {"type": "tile", "entity": "light.b"}},
+                            {"type": "custom:auto-entities", "show_empty": false, "card": {"type": "entities"}, "filter": {"include": [{"entity_id": "light.b", "state": "on"}]}},
+                            {"type": "divider"}
+                        ]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(302)
+        val vsic = vv.all().filterIsInstance<VerticalStackInCardView>().single()
+        // 300 px inner width split evenly across 3 visible flex items: tile, empty auto-entities, divider (100 px each);
+        // hidden conditional takes 0 px.
+        assertEquals(View.GONE, vsic.children[1].visibility)
+        assertEquals(View.VISIBLE, vsic.children[2].visibility)
+        assertEquals(100, vsic.children[0].width)
+        assertEquals(100, vsic.children[2].width)
+        assertEquals(100, vsic.children[3].width)
+        assertEquals("divider host stretches to row height", vsic.children[0].height, vsic.children[3].height)
+        val bar = (vsic.children[3] as ViewGroup).getChildAt(0)
+        assertEquals("divider line is 1 px tall at top", 1, bar.height)
+        assertEquals("divider line sits at top", 0, bar.top)
+    }
+
     private fun humidity() = EntityStore().apply {
         putLocal(
             EntityState(
