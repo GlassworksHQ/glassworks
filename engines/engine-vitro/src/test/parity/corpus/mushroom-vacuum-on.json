@@ -1,0 +1,28 @@
+{
+ "title": "A vacuum with on, off and one start/pause button, on",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-vacuum-card",
+  "entity": "vacuum.rover",
+  "commands": [
+   "return_home",
+   "stop",
+   "start_pause",
+   "on_off"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "vacuum.rover": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Rover",
+     "supported_features": 31
+    }
+   }
+  },
+  "entities": []
+ }
+}

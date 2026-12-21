@@ -380,6 +380,10 @@ SINGLE = [
      pick("alarm_control_panel", "disarmed", "armed-away", "arming", "triggered", "unavailable")),
     ("mushroom-vacuum", lambda e: {"type": "custom:mushroom-vacuum-card", "entity": e, "commands": ["start_pause", "return_home"]},
      every("vacuum")),
+    # Every command, listed backwards: Mushroom draws its own order, and only what the vacuum supports (#3393).
+    ("mushroom-vacuum-commands", lambda e: {"type": "custom:mushroom-vacuum-card", "entity": e,
+                                            "commands": ["return_home", "locate", "clean_spot", "stop", "start_pause", "on_off"]},
+     every("vacuum")),
     ("mushroom-number", lambda e: {"type": "custom:mushroom-number-card", "entity": e}, every("number")),
     ("mushroom-select", lambda e: {"type": "custom:mushroom-select-card", "entity": e}, every("select")),
     # The person card's badge reads home, away, a zone's name and unknown; the lock card's buttons and colors read its

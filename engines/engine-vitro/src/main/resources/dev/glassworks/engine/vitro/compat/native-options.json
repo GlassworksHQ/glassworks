@@ -2415,7 +2415,7 @@
         "icon_animation": {"values": [false]},
         "commands": {
           "list": {"values": ["on_off", "start_pause", "stop", "locate", "clean_spot", "return_home"]},
-          "why": "same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure"
+          "why": "vacuum-commands-control.ts draws its own list of commands, in its own order"
         },
         "tap_action": "@action",
         "hold_action": "@action",
