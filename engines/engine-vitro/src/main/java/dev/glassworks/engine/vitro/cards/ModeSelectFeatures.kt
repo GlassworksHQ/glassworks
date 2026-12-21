@@ -101,7 +101,7 @@ internal fun FeatureHost.buildModeSelectFeature(f: ModeSelectFeature, cfg: JSONO
                 val options = modes(s).map { Triple(it, icon(s, it), name(s, it)) }
                 if (options != shownOptions) {
                     shownOptions = options
-                    select.setOptions(options.map { (mode, glyph, label) -> HaControlSelect.Option(mode, glyph, null, label) { v -> pick(v) } })
+                    select.setOptions(options.map { (mode, glyph, label) -> HaControlSelect.Option(mode, glyph, null, label, haIcon = true) { v -> pick(v) } })
                 }
                 select.contentDescription = label(s)
                 val color = if (f.order != null) HaStateColor.of(ctx, s) ?: featureColor(s) else featureColor(s)

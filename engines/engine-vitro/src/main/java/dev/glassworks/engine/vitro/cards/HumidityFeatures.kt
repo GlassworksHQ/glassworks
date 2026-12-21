@@ -150,8 +150,8 @@ internal fun FeatureHost.buildHumidifierToggleFeature(entityId: String): View {
             if (labels != names) {
                 names = labels
                 select.setOptions(listOf(
-                    HaControlSelect.Option("off", "mdi:power", null, labels[0], ::pick),
-                    HaControlSelect.Option("on", "mdi:water-percent", null, labels[1], ::pick),
+                    HaControlSelect.Option("off", "mdi:power", null, labels[0], onSelect = ::pick),
+                    HaControlSelect.Option("on", "mdi:water-percent", null, labels[1], onSelect = ::pick),
                 ))
             }
             select.contentDescription = HaText.ui("ui.card.humidifier.state")

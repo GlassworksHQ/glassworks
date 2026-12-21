@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -34,7 +35,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * Native HA `thermostat` (`hui-thermostat-card`), and through [HumidifierCardView] `humidifier`
  * (`hui-humidifier-card`, laid out the same): a 270° dial, and HA's card features under it ([CardFeaturesBox]).
  */
-open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
     /** A humidifier's card: HA's humidity control in the dial, humidifier.set_humidity. */
     private val humid = config.entity?.startsWith("humidifier.") == true
     // The thermostat's and humidifier's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
@@ -159,6 +160,14 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             showSteppers()
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** The features' icons round from the card's exact top ([ReadsTileOriginY]), here and for a new fraction alone. */
+    override fun layOutFromOriginY() { features?.readTrendGraphOrigins(this) }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        layOutFromOriginY()
     }
 
     init {

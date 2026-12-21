@@ -75,7 +75,14 @@ internal fun buildSelectMenuControl(
     var leading: MdiIconView? = null
     lateinit var arrow: MdiIconView
     // `.select-anchor` is a flex row: the icon on the right in a right-to-left page and the arrow on the left (#3104).
-    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)) {
+    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
+        private val insets = FeatureIconInsets(ctx)
+
+        // `.icon` is a flex box, so its icon is in the row's middle whatever draws it.
+        override fun readOriginY(card: View) {
+            for (i in 0 until childCount) (getChildAt(i) as? MdiIconView)?.let { insets.place(it, card, this) }
+        }
+
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
             mirrorChildren(this)

@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 
@@ -73,11 +74,13 @@ internal fun exactPaddingBottomPx(card: View, ctx: VitroCardContext): Double {
  * [stepIconInsetAu] under its top: 20.85 px at 1.5x, 120.35 under a 2-row tile's top, where GeckoView's own boxes have
  * it. GeckoView rounds that from the tile's exact top, so from a fraction of 0.15 it draws the icon a px lower. The other
  * features' 20 px icons are flex items in the middle of their 42 px, at whole px, which no fraction moves. A whole top
- * draws the icon where the box lays it out, and so does a tile whose exact height isn't known ([exactFeatureSlot]).
+ * draws the icon where the box lays it out, and so does a tile whose exact height isn't known ([exactFeatureSlot]). A
+ * thermostat's or humidifier's rows start at a whole px, where the icon is a px lower ([placeStepIcon]).
  */
 internal class StepIconBox(private val ctx: VitroCardContext) : CssCenterBox(ctx.context), ReadsTileOriginY {
     override fun readOriginY(card: View) {
         val icon = getChildAt(0) ?: return
+        if (card is ThermostatCardView) return (icon as MdiIconView).placeStepIcon(ctx, card, this)
         val shift = shift(card).toFloat()
         if (icon.translationY != shift) icon.translationY = shift
     }

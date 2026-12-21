@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -149,8 +150,18 @@ internal object FanSpeeds {
  * content white. An option shows its 20 px icon, its label (14 px / 500, up to two lines), or both. The options run from
  * the right in a right-to-left page ([MirrorLinearLayout], #3104).
  */
-internal class HaControlSelect(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
-    class Option(val value: String, val icon: String?, val label: String?, val ariaLabel: String?, val onSelect: (String) -> Unit)
+internal class HaControlSelect(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), ReadsTileOriginY {
+    /** [haIcon]: HA draws the icon with an `ha-icon` (an attribute mode's), not a plain svg ([FeatureIconInsets]). */
+    class Option(
+        val value: String, val icon: String?, val label: String?, val ariaLabel: String?, val haIcon: Boolean = false, val onSelect: (String) -> Unit,
+    )
+
+    private val insets = FeatureIconInsets(ctx)
+
+    override fun readOriginY(card: View) {
+        // An icon over a label isn't in the row's middle: none of the features draws one.
+        for (i in views.indices) views[i].second?.takeIf { options[i].label == null }?.let { insets.place(it, card, this, options[i].haIcon) }
+    }
 
     private val fill = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
     private var options: List<Option> = emptyList()
