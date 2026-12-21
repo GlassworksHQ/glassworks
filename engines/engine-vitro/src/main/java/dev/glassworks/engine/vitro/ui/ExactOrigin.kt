@@ -4,13 +4,12 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
-import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
 import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.SpecialRows
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /**
  * Where GeckoView draws what's inside a card that starts between device pixels (#2843). Measured on Firefox 159.0.1,
@@ -189,56 +188,67 @@ internal object ExactOrigin {
     }
 
     /**
-     * hui-tile-card's icon glyph, from the card's exact-top fraction (#3277). The 36 px shape ([frame]) sits a whole
-     * 15 device px under the card's top at 1.5x and stays there; its 24 px svg sits [tileSvgOffset] further down, a
-     * fraction past a whole px, and GeckoView snaps it from the card's exact top: a tile at 86.4 draws its glyph at
-     * round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110 (`sections-sidebar-tabs`' Back door).
-     * Moves only the [glyph] in its wrap, to the wrap's padding plus snap(f, offset) less round_half_up(offset), so a
-     * pass that lays nothing out again leaves it where it is. [face] is the card's font. Layout only, no allocation.
+     * hui-tile-card's icon glyph, from the card's exact-top fraction (#3277). GeckoView lays the 24 px svg out at the
+     * 36 px shape's exact top plus its inset in the shape ([tileSvgInsetAu]) and snaps it from the card's exact top: a
+     * tile at 86.4 draws its glyph at round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110
+     * (`sections-sidebar-tabs`' Back door). The shape's exact top is where the row centres it, unrounded: `ha-tile-container`
+     * [containerShiftPx] from where the view puts it (its -1 px margin past the snapped border), then the row's room
+     * (less what a tile at its own height, not in fixed grid rows, is taller than its exact height, [ExactHeight]), split evenly round the shape,
+     * and round a vertical tile's gap and its lines' exact [linesExactPx] too (NaN: a row with the shape alone). A tile
+     * in a 56 px row has it at a whole 10 CSS px; one with features under it, or a vertical one, at a fraction.
+     * Moves only the [glyph], to snap(f, exact) less the shape's whole top: a pass that lays nothing out again leaves
+     * it. Layout only; the inset is worked out once per theme and density ([tileSvgInsetAu]).
      */
-    fun alignTileIconY(card: View, frame: View?, glyph: View, face: Typeface?) {
+    fun alignTileIconY(card: View, frame: View?, glyph: View, ctx: VitroCardContext, containerShiftPx: Float, linesExactPx: Float) {
+        val row = frame?.parent as? ViewGroup ?: return
         val wrap = glyph.parent as? View ?: return
-        var top = 0
-        var v: View = frame ?: return
+        var rowTop = 0
+        var v: View = row
         while (v !== card) {
-            top += v.top
+            rowTop += v.top
             v = v.parent as? View ?: return
         }
-        val exact = top + tileSvgOffset(face, card.resources.displayMetrics.density)
-        val at = wrap.paddingTop + snap(ofY(card), exact) - roundHalfUp(exact)
+        // A tile at its own height (a stack, or a grid row of its own height) is its exact height tall in GeckoView, which
+        // its whole px round up; a fixed number of grid rows (`.fit-rows`) gives it their height, the room the shape centres in.
+        val fixedRows = (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight != null
+        val exactCard = if (fixedRows) Float.NaN else (card as? ExactHeight)?.exactHeightPx ?: Float.NaN
+        val slack = if (exactCard.isNaN()) 0.0 else (card.height - exactCard).toDouble()
+        val room = row.height - row.paddingTop - row.paddingBottom - slack
+        val content = if (linesExactPx.isNaN()) frame.height.toDouble()
+            else frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
+        val shape = containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
+        val exact = shape + tileSvgInsetAu(ctx).toDouble() / GeckoSnap.perPx(ctx.dp)
+        val at = snap(ofY(card), exact) - (rowTop + frame.top + wrap.top)
         if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
     }
 
-    private var svgFace: Typeface? = null
-    private var svgDp = 0f
-    private var svgPx = 0.0
+    private var insetTheme: ResolvedTheme? = null
+    private var insetDp = 0f
+    private var insetAu = 0
 
     /**
-     * How far hui-tile-card's 24 px svg sits under its 36 px shape's top, device px, in the card's [face]: 6 CSS px and
-     * half of what the line it sits on adds. ha-state-icon is a flex item of the shape (`.container ::slotted([slot=icon])
-     * { display: flex }`), so its ha-icon is a block whose one line holds the svg (`ha-svg-icon`: `inline-flex`,
-     * `vertical-align: middle`) beside the strut of the page's 14 px font at `line-height: 1.6` (`--ha-font-size-m`,
-     * `--ha-line-height-normal`). The strut reaches above the svg's top by its ascent over the line (GeckoView's, rounded
-     * out to device px) less 12 px and half the x-height: 0.25 device px for Roboto at 1.5x, which GeckoView lays out as
-     * 10 app units. The line is that much taller than 24 px with the svg at its foot, and the shape centres it, so the
-     * svg sits half of it, 5 app units (1/12 CSS px), under 6 px: 24.125 device px under the card's top, as #3285's
-     * device run (50690721422) read on every standard tile of nine screens, where the boxes alone add up to 24.0.
-     * Kept for the last face and density, so a layout pass allocates nothing.
+     * How far hui-tile-card's 24 px svg sits under its 36 px shape's top, app units ([SpecialRows.iconInsetAu]).
+     * ha-state-icon is a flex item of the shape (`.container ::slotted([slot=icon]) { display: flex }`), so its ha-icon is
+     * a block whose one line holds the svg (`ha-svg-icon`: `inline-flex`, `vertical-align: middle`) beside the strut of
+     * the page's font: `--ha-font-size-m` in its regular weight on `--ha-line-height-normal` (14 px Roboto on 1.6). The
+     * strut reaches above the middle-aligned svg (10 app units for Roboto at 1.5x), so the line is that much taller than
+     * 24 px with the svg at its foot, and the shape centres the line: (2160 - 1450) / 2 + 10 = 365 app units, 9.125
+     * device px, 6 CSS px and 1/12, at 1.5x (#3285's device run read 24.125 under the card's top on nine screens), and
+     * 367 (12.233) at 2x, all in integer app units as Gecko halves them. Worked out once per theme and density (a new
+     * one allocates its paint); the same theme and density after that allocate nothing.
      */
-    fun tileSvgOffset(face: Typeface?, dp: Float): Double {
-        if (face === svgFace && dp == svgDp) return svgPx
-        val paint = android.graphics.Paint().apply {
-            typeface = face
-            textSize = 14f * dp
+    fun tileSvgInsetAu(ctx: VitroCardContext): Int {
+        if (ctx.theme === insetTheme && ctx.dp == insetDp) return insetAu
+        val sp = ctx.scaledSp(14f)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = VitroFonts.typeface(ctx.context, 400, sp, fontFamily = VitroFonts.familyFor(ctx.theme))
+            textSize = sp * ctx.dp
         }
-        val fm = paint.fontMetrics
-        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, paint.textSize, 1.6f * paint.textSize, face)
-        val reach = (above - 12f * dp - GeckoMiddleIcon.xHeight(paint) / 2f).coerceAtLeast(0f)
-        val perPx = GeckoSnap.perPx(dp)
-        svgPx = 6.0 * dp + Math.round(reach * perPx) / 2.0 / perPx
-        svgFace = face
-        svgDp = dp
-        return svgPx
+        val line = ctx.theme.vars["ha-line-height-normal"]?.trim()?.toFloatOrNull()?.takeIf { it > 0f } ?: 1.6f
+        insetAu = SpecialRows.iconInsetAu(paint, ctx.dp, 36f, Math.round(line * paint.textSize * GeckoSnap.perPx(ctx.dp)))
+        insetTheme = ctx.theme
+        insetDp = ctx.dp
+        return insetAu
     }
 
     /**

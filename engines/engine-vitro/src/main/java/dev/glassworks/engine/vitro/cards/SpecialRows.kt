@@ -244,9 +244,16 @@ internal object SpecialRows {
      * state-badge.ts centers ha-state-icon's line inside 40 CSS px. Its inline SVG sits a little below the
      * line's top (ha-svg-icon.ts, vertical-align: middle). Keep both steps in app units until the row places it.
      */
-    internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int {
-        val parts = haIconParts(paint, dp)
-        return (GeckoSnap.au(40f * dp, dp) - lineAuOf(parts)) / 2 + offsetAuOf(parts)
+    internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int = iconInsetAu(paint, dp, 40f)
+
+    /**
+     * How far the svg of an `ha-icon` centred in a box [boxCss] CSS px tall sits under the box's top, app units: the
+     * box centres the icon's line ([haIconLineAu]), the svg sits where the line's strut puts it ([offsetAuOf]), both
+     * halved and summed in integer app units as Gecko lays them out. [line] is the strut's line height, app units.
+     */
+    internal fun iconInsetAu(paint: android.graphics.Paint, dp: Float, boxCss: Float, line: Int = GeckoSnap.lineAu(paint, dp)): Int {
+        val parts = haIconParts(paint, dp, line)
+        return (GeckoSnap.au(boxCss * dp, dp) - lineAuOf(parts)) / 2 + offsetAuOf(parts)
     }
 
     /** Device pixel offset of the inline SVG when its parent specifies a CSS line height. */

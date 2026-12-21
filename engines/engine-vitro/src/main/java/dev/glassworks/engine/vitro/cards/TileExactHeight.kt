@@ -52,3 +52,16 @@ internal fun TileCardView.tileExactHeightPx(
  */
 internal fun verticalTileExactPx(card: Int, row: Int, padPx: Int, iconPx: Int, linesPx: Int, linesCss: Float, dp: Float): Float =
     if (row != padPx + iconPx + linesPx) Float.NaN else card - row + (10f + 36f + 10f + 10f + linesCss) * dp
+
+/**
+ * A vertical tile's lines, exact device px, for where its icon's shape sits ([dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY]):
+ * the 22.4 px primary line and the 14.4 px secondary, as [tileExactHeightPx] counts them. NaN for a horizontal tile, and for a
+ * fixed info height ([fixedInfo]), whose block this doesn't model: its shape stays at the row's whole centre.
+ */
+internal fun TileCardView.tileLinesExactPx(vertical: Boolean, fixedInfo: Boolean, title: View, state: View): Float {
+    if (!vertical || fixedInfo) return Float.NaN
+    var css = 0f
+    if (title.visibility != View.GONE) css += 22.4f
+    if (state.visibility != View.GONE) css += 14.4f
+    return css * resources.displayMetrics.density
+}

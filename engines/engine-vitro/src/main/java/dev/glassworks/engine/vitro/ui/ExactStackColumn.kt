@@ -53,9 +53,16 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
 
     override var fractionOnly = false
 
-    // Measured again only for a new fraction: a card that doesn't read it keeps the measure it had in this pass.
+    // Measured again only for a new fraction: a card that doesn't read it keeps the measure it had in this pass. One that
+    // reads it only as it lays out ([LaysOutFromOriginY], laid out again by [ExactOrigin.relayoutY]) keeps it too, measured
+    // again at it: View.layout runs onLayout at the same bounds only for a view measured since forceLayout (#3298 review).
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
-        if (fractionOnly && !readsFractionInMeasure(child)) return
+        if (fractionOnly && !readsFractionInMeasure(child)) {
+            if (child.isLayoutRequested) {
+                child.measure(MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(child.measuredHeight, MeasureSpec.EXACTLY))
+            }
+            return
+        }
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
     }
 
