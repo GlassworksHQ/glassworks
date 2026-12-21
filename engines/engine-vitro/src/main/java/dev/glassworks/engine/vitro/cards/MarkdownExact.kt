@@ -73,8 +73,12 @@ class MdStack {
      */
     var verticalShare = 0f
 
-    /** The exact height a table cell leaves its content (its row's, less its padding), device px; NaN: its measured inner height. */
-    var room = Float.NaN
+    /**
+     * How far a table cell's `vertical-align` moves its blocks down, device px: its share of the room its row leaves it,
+     * which the table works out from the exact heights it sized the row by ([MdTableView]). NaN: the share of the room
+     * its own measured height leaves.
+     */
+    var shift = Float.NaN
 
     /** The column's exact height at its last measure, device px, never below 0. */
     var exactHeight = Float.NaN
@@ -92,11 +96,9 @@ class MdStack {
     fun measured(group: LinearLayout, heightSpec: Int): Int {
         var y = stack(group, heightSpec, 0.0)
         if (verticalShare > 0f && View.MeasureSpec.getMode(heightSpec) == View.MeasureSpec.EXACTLY) {
-            // The room is the row's exact height, not the cell's whole px: the row's tallest cell has none (GeckoView's).
-            val pads = (if (padTop.isNaN()) group.paddingTop.toFloat() else padTop) + (if (padBottom.isNaN()) group.paddingBottom.toFloat() else padBottom)
-            val free = if (room.isNaN()) View.MeasureSpec.getSize(heightSpec) - (y - origin) else room - (y - origin - pads)
-            val shift = (free * verticalShare).coerceAtLeast(0.0)
-            if (shift > 0.0) y = stack(group, heightSpec, shift) - shift
+            // In a table, the table's shift: from the row's exact height, so its tallest cell has none (GeckoView's).
+            val by = if (shift.isNaN()) ((View.MeasureSpec.getSize(heightSpec) - (y - origin)) * verticalShare).coerceAtLeast(0.0) else shift.toDouble()
+            if (by > 0.0) y = stack(group, heightSpec, by) - by
         }
         // Margins can pull the bottom above the top: the column is then empty, its blocks where they fall.
         exactHeight = maxOf(0.0, y - origin).toFloat()

@@ -697,6 +697,8 @@ class MdTableView(
 
         // Row heights: the tallest cell, unrounded; a table `height` spreads what's left over the rows.
         val rowExact = FloatArray(rows.size)
+        // Each cell's padded content, unrounded: what its row's room is measured against (`vertical-align`).
+        val filled = HashMap<View, Float>()
         rows.forEachIndexed { ri, r ->
             var h = 0f
             for (cell in r) {
@@ -704,7 +706,9 @@ class MdTableView(
                 val pad = padding(cell)
                 setCellPadding(cell.view, box[4], pad[1].roundToInt(), box[5], pad[3].roundToInt())
                 cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), unspecified)
-                h = max(h, pad[1] + contentHeight(cell) + pad[3])
+                val own = pad[1] + contentHeight(cell) + pad[3]
+                filled[cell.view] = own
+                h = max(h, own)
                 cell.style.height?.takeIf { !it.relative }?.let { h = max(h, it.value * dp + pad[1] + pad[3]) }
             }
             rowExact[ri] = h
@@ -731,7 +735,9 @@ class MdTableView(
                 val pad = padding(cell)
                 // The padding above and below as the content's exact edges snap; `vertical-align` places it between.
                 setCellPadding(cell.view, box[4], (y + pad[1]).roundToInt() - rowY[ri], box[5], bottom.roundToInt() - (bottom - pad[3]).roundToInt())
-                (cell.view as? MdStacked)?.stack?.room = rowExact[ri] - pad[1] - pad[3]
+                // The room the row leaves the cell, by the same exact heights the row took its height from: none in its
+                // tallest cell, which keeps its line where it was.
+                (cell.view as? MdStacked)?.stack?.let { it.shift = (rowExact[ri] - (filled[cell.view] ?: rowExact[ri])).coerceAtLeast(0f) * it.verticalShare }
                 box[1] = rowY[ri]
                 box[3] = rowH[ri]
                 cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowH[ri], MeasureSpec.EXACTLY))
