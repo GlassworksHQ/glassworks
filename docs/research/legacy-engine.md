@@ -538,7 +538,7 @@ An update keeps only the privileged permissions the `/system` copy requested. So
 The legacy build is the `legacy` build type of Glassworks for generic Android (`frames/generic-android/android`):
 `dev.glassworks.generic_android.legacy`, minSdk 23, `:engine-gecko-legacy` in place of `:engine-gecko`, core library
 desugaring, and a manifest (`src/legacy`) that overrides the minSdk 26 of the core, the pane API and the panes. How
-to build it, and why a build type and not a flavor: [its README](../../frames/generic-android/README.md#the-legacy-build-android-6-and-7).
+to build it, and why a build type and not a flavor: [its README](../../frames/generic-android/README.md).
 **Run on the Mirror (2026-11-17).** Phase B fixed `MainActivity`'s API 24+ calls, and the core's conformance test starts
 `MainActivity` on an API 23 emulator. On the Mirror (Android 6.0.1) the legacy APK first crashed six times on the
 notification icon; with #443's fix it starts with no crashes, as the only home screen, on the portrait setup screen

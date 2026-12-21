@@ -56,17 +56,15 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 ## Status
 
-**Status: stable.** You can install Glassworks on any Android 8+ tablet or phone straight from Chrome or Edge at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android), with a separate legacy build available for Android 6 and 7 devices (including the lululemon Studio Mirror). On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption, automatic pane hiding, and in-place updates are all verified; hardware testing for wake words, Sendspin audio, and the ambient light sensor is still underway.
+**Status: stable.** You can install Glassworks on any Android 10+ tablet or phone straight from Chrome or Edge at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android), with a separate legacy build available for Android 6 and 7 devices (including the lululemon Studio Mirror). On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption, automatic pane hiding, and in-place updates are all verified; hardware testing for wake words, Sendspin audio, and the ambient light sensor is still underway.
 
 **Tested devices:** the [Google Pixel Tablet](../google-pixel-tablet/README.md), tested by Glassworks on stock Android, and the [Samsung Galaxy Tab A 10.1 (2016)](../samsung-galaxy-tab-a-10-1-2016/README.md), tested by the community on LineageOS. Tried Glassworks on another device? Tell us how it went with a [device report](https://github.com/GlassworksHQ/glassworks/issues/new?template=device-report.yml), even if everything worked: it's how a device becomes a tested device. If you installed with Kiln, **Tell us how it goes** on its Done screen sends one for you, without a GitHub account.
-
-*(For reference, the Aqara S1 Plus APK also automatically falls back to generic behavior if installed on non-S1 hardware, naming itself after the device model and hiding unsupported panes.)*
 
 ### What the Generic Android app includes
 
 The app bundles Glassworks Core with the hardware-neutral panes: **Assist** (with **Timers**), **Sendspin**, **Notifications**, **Bluetooth proxy**, **Camera**, and **Diagnostics**. Any pane whose required hardware is missing (such as a microphone, speaker, Bluetooth LE, or camera) is hidden automatically from setup, settings, the Manage page, and Home Assistant.
 
-Both builds offer **Vitro (Beta)**, which draws supported dashboard cards with Android views. Choose it during setup or in *Settings → Home Assistant & dashboard*. Browser stays the default. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
+The app offers **Vitro (Beta)**, which draws supported dashboard cards with Android views. Choose it during setup or in *Settings → Home Assistant & dashboard*. Browser stays the default. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
 
 Key behaviors to know on non-rooted Android tablets and phones:
 
@@ -77,30 +75,11 @@ Key behaviors to know on non-rooted Android tablets and phones:
 - **Non-touch displays:** On touchless screens (like the lululemon Studio Mirror), high or critical notifications without a `timeout` or `tag` dismiss automatically after 2 minutes, and the Camera setup step stays in *Presence only* mode without blocking for touch input.
 - **Intent security:** Configuration extras (`adb shell am start -n dev.glassworks.generic_android/dev.glassworks.MainActivity --es …`) require Android's `WRITE_SECURE_SETTINGS` permission (available to `adb shell` only). The launcher icon uses a separate alias that strips extras so other installed apps cannot modify Glassworks settings.
 
-| Detail | S1 app on a tablet | Generic Android app |
-|---|---|---|
-| `applicationId` | `sh.edm.s1kiosk` | `dev.glassworks.generic_android` |
-| Home Assistant model | `<Model> (Glassworks)` | `<Model> (Glassworks)` |
-| Included panes | All S1 panes supported by hardware | Assist, Timers, Sendspin, Notifications, Bluetooth proxy, Camera, Diagnostics |
-| Presence & ambient light | None | Android proximity and light sensors |
-
-Both apps keep separate data and keys, so both can coexist on a test device—just stop one (`adb shell am force-stop <package>`) before launching the other since both listen on ports `6053` and `8099`.
-
-### The legacy build (Android 6 and 7)
-
-Devices running Android 6 or 7 (API 23–25), including older tablets and the **lululemon Studio Mirror**, use a dedicated legacy build (`dev.glassworks.generic_android.legacy`). It runs a frozen browser engine locked strictly to your Home Assistant address ([why](../../docs/research/legacy-engine.md)), disables remote debugging, and follows its own release channel so it never conflicts with the modern Android 8+ app.
-
-On the Manage page's Overview screen, the legacy build displays a **Legacy** badge next to the version number summarizing those security boundaries.
-
-*(For contributors building locally: run `./gradlew :generic-android:assembleLegacy -Ps1Abi=arm64-v8a -PlegacyAbi=arm64-v8a`, keeping `-PlegacyAbi` matched to `-Ps1Abi`. Because Android Gradle Plugin applies core library desugaring module-wide, the legacy APK includes `desugar_jdk_libs` under GPL-2.0 with the Classpath exception—see `THIRD-PARTY-NOTICES.md`—while the modern Android 8+ APK contains no desugared library code.)*
-
 The app automatically adapts to the device without requiring custom per-device code:
 
 - **Orientation:** Follows Android's auto-rotate or user rotation lock (Kiln locks the Mirror to portrait at first boot), while recognized frames like the Pixel Tablet and the Galaxy Tab A 10.1 (2016) use the orientation defined in their `frame.json`. You can override orientation anytime under **Screen → Rotation** on the device, in Manage, or via the disabled-by-default **Screen rotation** entity in Home Assistant.
 - **Phone screens:** On a phone, setup and settings rearrange to fit, whichever way it's held. Held upright, setup shows its steps across the top and stacks its buttons. Settings opens on its list of pages and goes back to it with **‹ Settings** or the Back button.
 - **Touchless setup:** When no touchscreen input device is detected, first-boot setup automatically switches to network setup from a phone or computer ([Set up over the network](../../docs/manage.md#set-up-over-the-network)).
-
-Neither build is distributed on Google Play because Glassworks manages its own updates from GitHub Releases and requests privileged permissions (`INSTALL_PACKAGES`, `REBOOT`, `WRITE_SECURE_SETTINGS`) needed for dedicated hardware like the Mirror.
 
 ## Hardware
 
@@ -117,7 +96,7 @@ Generic Android installs as a standard APK. Open `kiln.glassworks.dev/android` i
 
 Kiln's Generic Android recipe ([`installer/`](installer)) guides you through enabling USB debugging for your tablet's brand, then automatically:
 
-1. Checks device compatibility (rejecting devices below Android 6 or devices with their own dedicated frame like the Aqara S1 Plus).
+1. Checks device compatibility (rejecting devices below Android 10 or devices with their own dedicated frame like the Aqara S1 Plus).
 2. Installs or updates Glassworks in place.
 3. Grants runtime permissions over adb (microphone, camera, overlay, secure settings, device admin) and verifies each grant.
 4. Allows **Install unknown apps** on Android 12+ so future updates install silently ([Silent self-update](#silent-self-update-android-12)).
@@ -159,10 +138,7 @@ Updates arrive in Home Assistant under **Settings → Updates** just like on the
 
 | Build | GitHub release tag | APK assets (with `.sha256`) |
 |---|---|---|
-| Generic Android (Android 8+) | `generic-android-v1.2.3` | `glassworks-generic-android-arm64-v8a-1.2.3.apk`, `glassworks-generic-android-armeabi-v7a-1.2.3.apk` |
-| Legacy build (Android 6–7) | `generic-android-legacy-v1.2.3` | `glassworks-generic-android-legacy-arm64-v8a-1.2.3.apk`, `…-armeabi-v7a-…` |
-| Aqara S1 Plus | `aqara-s1-plus-v1.2.3` or `v1.2.3` | `s1-kiosk-1.2.3.apk`, `s1-kiosk-arm64-v8a-1.2.3.apk` |
-| Google Play build (Android 8+, coming) | `generic-android-v1.2.3`, once Play serves it | none: Play installs it. The release's `google-play-1.2.3.txt` says Play has it |
+| Generic Android (Android 10+) | `generic-android-v1.2.3` | `glassworks-generic-android-arm64-v8a-1.2.3.apk`, `glassworks-generic-android-armeabi-v7a-1.2.3.apk` |
 
 You can opt into pre-releases by changing **Update channel** from **Stable** to **Beta** on the panel's Device settings page or the [Manage page](../../docs/manage.md). Switching back to Stable waits for a newer stable release rather than downgrading.
 
