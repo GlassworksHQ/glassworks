@@ -267,9 +267,6 @@ private fun TileCardView.buildFeatureView(
         "alarm-modes" -> buildAlarmModesFeature(cfg, entityId)
         "lock-commands" -> buildLockCommandsFeature(entityId)
         "select-options" -> buildSelectOptionsFeature(cfg, entityId)
-        "climate-hvac-modes" -> featureHost.buildClimateHvacModesFeature(cfg, entityId)
-        in CLIMATE_MODE_FEATURES -> featureHost.buildClimateModeFeature(CLIMATE_MODE_FEATURES.getValue(type), cfg, entityId)
-        "target-temperature" -> featureHost.buildTargetTemperatureFeature(cfg, entityId)
         "numeric-input" -> buildNumericInputFeature(cfg, entityId)
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)
         "trend-graph" -> TrendGraphFeatureView(ctx, cfg, entityId).also { v ->
@@ -678,7 +675,7 @@ private fun TileCardView.buildFeatureView(
             }
             group
         }
-        else -> null
+        else -> featureHost.buildClimateFeature(type, cfg, entityId)
     }
 }
 

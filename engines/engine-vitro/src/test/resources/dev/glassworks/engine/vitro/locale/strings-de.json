@@ -150,6 +150,7 @@
  "ui.card.updates.no_updates": "Auf dem neuesten Stand",
  "ui.card.updates.title": "Updates",
  "ui.card.water_heater.currently": "Ist",
+ "ui.card.water_heater.mode": "Modus",
  "ui.card.water_heater.target": "Ziel",
  "ui.card.weather.attributes.air_pressure": "Luftdruck",
  "ui.card.weather.attributes.dew_point": "Taupunkt",

@@ -164,7 +164,7 @@ Three kinds of dashboard have no cards saved in Home Assistant. Its frontend mak
 | Home Assistant's Maintenance panel (`/maintenance`, the `maintenance` view strategy) | Opened from Home with `?historyBack`. Shows battery and problem sensors by floor and area, including healthy batteries and resolved problems. Area headings link to Home’s area pages when Home is available. Energy still opens in Home Assistant's frontend (#1893) |
 | A dashboard or view saved as `strategy: {type: original-states}` (Home Assistant's old auto-generated Overview) | The cards Home Assistant generates: a card for each area, then legacy groups, the energy card, people, one card per domain (helpers together) and one per device without an area, with the same order, titles and hidden entities. It's ported from Home Assistant's own `generate-lovelace-config.ts` (2026.12), and `OriginalStatesStrategyTest` checks it against what Home Assistant's code generates for the same home (`tools/vitro-parity/original-states-oracle.mjs`). It's generated again whenever an entity, device or area changes in Home Assistant's registries, as Home Assistant's view is |
 
-What the generated view holds is drawn by the usual rules: a card or option Vitro doesn't draw yet, such as a thermostat's mode buttons, the energy card or the map, opens that view in Home Assistant's frontend. A person without a picture gets Home Assistant's initials picture, drawn natively, in Home Assistant's default theme colors rather than your theme's.
+What the generated view holds is drawn by the usual rules: a card or option Vitro doesn't draw yet, such as the energy card or the map, opens that view in Home Assistant's frontend. A person without a picture gets Home Assistant's initials picture, drawn natively, in Home Assistant's default theme colors rather than your theme's.
 
 ## What works
 
@@ -184,7 +184,7 @@ What the generated view holds is drawn by the usual rules: a card or option Vitr
 | `home-summary` (Home Assistant's Home dashboard) | Yes | The alerts, lights, climate, security, media, maintenance, presence and `energy` summaries, counted from your states, Home Assistant's registries and today's energy statistics as its frontend counts them |
 | `shopping-list`, `section` | Yes | Home Assistant's older names: the to-do list card on the shopping list, and its error card |
 | `iframe` | No | Its page in a browser island of its own, sized and sandboxed as Home Assistant does. An iframe of one of Home Assistant's own pages opens the view in Home Assistant's frontend |
-| `thermostat` | Yes | A heat/cool range shows both targets, as Home Assistant does |
+| `thermostat` | Yes | A heat/cool range shows both targets, as Home Assistant does. Its `features` are drawn for every type that shows something on a climate or a water heater: `climate-hvac-modes`, `climate-preset-modes`, `climate-fan-modes`, `climate-swing-modes`, `climate-swing-horizontal-modes`, `water-heater-operation-modes`, `target-temperature` and `target-humidity`. Any other feature opens its view in Home Assistant's frontend |
 | `humidifier` | Not yet | The reference Home Assistant has no humidifier to compare against |
 | `gauge` | Yes | Severity colors, `segments` and `needle: true` |
 | `sensor`, `history-graph`, `statistics-graph` | Yes | See [Graphs](#rendering-like-home-assistant-does) |

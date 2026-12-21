@@ -5045,6 +5045,129 @@
       "navigationPath": {
         "pattern": "^(?:/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$",
         "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor)"
+      },
+      "thermostatFeature": {
+        "by": "type",
+        "why": "a card feature Vitro doesn't draw as HA does",
+        "note": "hui-card-features on the thermostat card (frontend 20261125.5): the types that draw something for a climate or a water heater. Every other type goes to HA's frontend",
+        "cases": {
+          "climate-hvac-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "icons",
+                  "dropdown"
+                ]
+              },
+              "hvac_modes": {
+                "list": {
+                  "values": [
+                    "auto",
+                    "heat_cool",
+                    "heat",
+                    "cool",
+                    "dry",
+                    "fan_only",
+                    "off"
+                  ]
+                }
+              }
+            }
+          },
+          "climate-fan-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "fan_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-preset-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "preset_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-swing-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "swing_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-swing-horizontal-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "swing_horizontal_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "water-heater-operation-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "icons",
+                  "dropdown"
+                ]
+              },
+              "operation_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "target-temperature": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "buttons",
+                  "slider"
+                ]
+              }
+            }
+          },
+          "target-humidity": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "slider",
+                  "buttons"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "common": {
@@ -5595,9 +5718,7 @@
             ]
           },
           "features": {
-            "list": {
-              "gap": "Vitro's hvac mode bar isn't HA's card feature yet (mode order, colors, style, hvac_modes)"
-            }
+            "list": "@thermostatFeature"
           }
         }
       },

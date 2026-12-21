@@ -4,8 +4,10 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
 
 /**
  * What a card feature needs from the card it sits in, so the tile's features also draw on the thermostat's and the
@@ -20,6 +22,18 @@ internal class FeatureHost(
 ) {
     fun featureColor(s: EntityState?): Int = color(s)
     fun renewingSubscription(subscribe: () -> (() -> Unit)) = renew(subscribe)
+}
+
+/**
+ * The feature of [type] a climate, water heater or humidifier has, for any card that shows HA's card features, or null
+ * for another type. The view hides itself (GONE) while the entity doesn't support it, as HA's feature renders nothing.
+ */
+internal fun FeatureHost.buildClimateFeature(type: String, cfg: JSONObject, entityId: String): View? = when (type) {
+    "climate-hvac-modes" -> buildClimateHvacModesFeature(cfg, entityId)
+    in MODE_SELECT_FEATURES -> buildModeSelectFeature(MODE_SELECT_FEATURES.getValue(type), cfg, entityId)
+    "target-temperature" -> buildTargetTemperatureFeature(cfg, entityId)
+    "target-humidity" -> buildTargetHumidityFeature(cfg, entityId)
+    else -> null
 }
 
 /** The tile (and Mushroom's template card) as its features' host. */

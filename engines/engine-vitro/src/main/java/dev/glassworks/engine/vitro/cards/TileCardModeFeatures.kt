@@ -425,7 +425,7 @@ internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId
             if (cur.state == "unavailable") return@buildSelectMenuControl
             val modes = hvacModeOptions(cur, configured)
             val labels = modes.map { it to (HaDisplay.stateLabel(cur.copy(state = it)) ?: it) }
-            anchor.showOptions(ctx.theme, labels, cur.state, ::pickMode)
+            anchor.showOptions(ctx.theme, labels, cur.state, ::hvacModeIcon, ::pickMode)
         }
         featureBinders += { s ->
             val supported = s != null && s.domain == "climate"
