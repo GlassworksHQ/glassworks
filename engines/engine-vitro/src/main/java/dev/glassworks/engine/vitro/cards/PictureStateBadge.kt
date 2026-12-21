@@ -32,6 +32,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * A picture-elements `state-badge` (frontend 20261125.5, #3331): `hui-state-badge-element` renders
@@ -103,6 +104,18 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
 
     /** The name's layout as drawn, for tests: where each character lands. */
     internal val nameLayout: Layout? get() = title()
+
+    /**
+     * What the badge draws as text, where [onDraw] draws it, for the parity dump: the name's lines, cut where CSS cuts
+     * them ("Temperat…"). The value and the label are read by their ink (#3414's device run: HA's cut name had nothing
+     * to match while the badge drew its name on its canvas, out of the dump's reach).
+     */
+    internal fun drawnTexts(): List<EntityRowView.DrawnText> {
+        val t = title() ?: return emptyList()
+        val left = ((width - t.width) / 2f).roundToInt()
+        val top = (OUTER * dp + TITLE_GAP * dp + titleLine()[1] - t.getLineBaseline(0)).roundToInt()
+        return listOf(EntityRowView.DrawnText(t.text, t, left, top, t.paint, t.width, height - top))
+    }
 
     /** Shows [s] (null: not known yet), or HA's warning while the entity is [gone]. */
     fun bind(s: EntityState?, gone: Boolean) {
