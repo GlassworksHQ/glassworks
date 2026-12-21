@@ -276,10 +276,14 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside):
         x = start % w
         rows = range(start, end, w)
         if not 0 <= x + step < w:
-            # A clipped edge can lead to a core just outside the crop.
+            # Follow the whole fringe outside the crop. It may end at a stroke core.
             for i in rows:
-                pixel = outside(x + step, i // w)
-                if pixel is not None and dist(pixel, bg) > FLAT and dist(pixel, sub[start]) > FLAT:
+                column = x + step
+                pixel = outside(column, i // w)
+                while pixel is not None and dist(pixel, sub[start]) <= FLAT:
+                    column += step
+                    pixel = outside(column, i // w)
+                if pixel is not None and dist(pixel, bg) > FLAT:
                     return False
             return True
 
@@ -312,6 +316,10 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside):
                 break
             end += w
         if end - first < 2*w or end < len(sub) and not all(paper(i) for i in range(end, end + width)):
+            continue
+        # Keep a detached dot or accent aligned with its stem.
+        if any(ink(i) for x in range(first, first + width)
+               for i in range(x % w, len(sub), w) if not first <= i < end):
             continue
         if not clear_side(first, end, -1) or not clear_side(first + width - 1, end + width - 1, 1):
             continue

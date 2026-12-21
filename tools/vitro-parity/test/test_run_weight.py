@@ -152,6 +152,28 @@ class RunWeightTest(unittest.TestCase):
             pixels[y * 50 + 49] = color
         self.assertEqual(46, reader["profile"](image, box, color)["width"])
 
+    def test_clipped_fringe_continues_to_a_core_beyond_the_first_outside_pixel(self):
+        pixels = [(28,) * 3] * 1000
+        for y in range(2, 18):
+            pixels[y * 50 + 3] = pixels[y * 50 + 35] = (255,) * 3
+        for y in range(3):
+            pixels[y * 50 + 47:y * 50 + 50] = [(72,) * 3, (72,) * 3, (255,) * 3]
+        image, _, color = self.crop(pixels, (255,) * 3)
+        self.assertEqual(45, reader["profile"](image, (0, 0, 48, 20), color)["width"])
+
+    def test_missing_dot_above_one_of_four_stems_still_fails_weight(self):
+        def letters(missing):
+            pixels = [(28,) * 3] * 1000
+            for x in (4, 14, 24, 34):
+                for y in range(8, 12):
+                    pixels[y * 50 + x] = (255,) * 3
+                if not missing or x != 14:
+                    for y in (4, 5):
+                        pixels[y * 50 + x:y * 50 + x + 2] = [(110,) * 3] * 2
+            return self.crop(pixels, (255,) * 3)
+
+        self.assertLess(self.ratio(letters(False), letters(True)), .94)
+
     def test_separate_crossbars_and_a_narrow_panel(self):
         pixels = [(28,)*3] * 1000
         for y in (3, 5, 7, 9, 12):

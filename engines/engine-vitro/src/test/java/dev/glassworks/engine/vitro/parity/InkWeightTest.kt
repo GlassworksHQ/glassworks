@@ -431,6 +431,28 @@ class InkWeightTest {
         assertEquals(46, width())
     }
 
+    @Test fun clippedFringeContinuesToACoreBeyondTheFirstOutsidePixel() {
+        val pixels = patch(47..48, 0..2, 72)
+        for (y in 0..2) pixels[y * 50 + 49] = -1
+        val box = intArrayOf(0, 0, 48, 20)
+        assertEquals(45, requireNotNull(ParityGates.inkProfile(pixels, 50, 20, box, -1)).width)
+    }
+
+    @Test fun aMissingDotAboveOneOfFourStemsStillFailsWeight() {
+        fun letters(missing: Boolean) = IntArray(1000) { i ->
+            val x = i % 50
+            val y = i / 50
+            when {
+                x < 40 && x % 10 == 4 && y in 8..11 -> -1
+                x < 40 && x % 10 in 4..5 && y in 4..5 && !(missing && x in 14..15) -> 0xff6e6e6e.toInt()
+                else -> 0xff1c1c1c.toInt()
+            }
+        }
+        val (full, missing) = stems(letters(false), letters(true))
+        assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
+        assertEquals(4 * (110 - 28) / 227.0, full.mass - missing.mass, 1e-9)
+    }
+
     @Test fun aChipOnlyTwoRowsHighCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5))
     @Test fun aPanelBesideAnAntialiasedEdgeLeavesTheEdgeInPlace() {
         checkPaper(patch(6..7, 4..15))
