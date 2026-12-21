@@ -59,6 +59,8 @@ data class CardModStyle(
     val gapDp: Float? = null,
     /** `font-size:` in sp (`px`/`sp` as-is, `rem`/`em` x16). Cards read it from [CardSurface.activeCardMod]. */
     val fontSizeSp: Float? = null,
+    /** `font-size:` as written (`20px`, `1rem`, `150%`), for a reader that resolves it itself (a tile's icon strut). */
+    val fontSizeCss: String? = null,
     /** `font-weight:` as a CSS weight (100..900); keywords map to 300/400/500/600/700. */
     val fontWeight: Int? = null,
     /**
@@ -1243,6 +1245,7 @@ object ThemeResolver {
             paddingInsets = paddingInsets,
             gapDp = gap,
             fontSizeSp = fontSize,
+            fontSizeCss = prop("font-size")?.trim(),
             fontWeight = fontWeight,
             fontFamily = fontFamily,
             letterSpacingEm = letterSpacing,

@@ -222,14 +222,33 @@ internal object ExactOrigin {
         val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
         val content = frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
         val shape = containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
-        val exact = shape + tileSvgInsetAu(ctx, (card as? CardSurface)?.activeCardMod?.fontSizeSp).toDouble() / GeckoSnap.perPx(ctx.dp)
+        val exact = shape + tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(ctx.dp)
         val at = snap(ofY(card), exact) - (rowTop + frame.top + wrap.top)
         if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
     }
 
     private var insetTheme: ResolvedTheme? = null
     private var insetDp = 0f
-    private var insetModSp: Float? = null
+    private var insetModPx: Float? = null
+
+    /** A length, `px` (or none), `rem`, `em` or `%`. */
+    private val CSS_LENGTH = Regex("""^\s*(\d*\.?\d+)\s*(px|rem|em|%)?\s*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * card-mod's `ha-card { font-size }` [css] as ha-icon inherits it, CSS px: a length as written, and `rem`, `em` and
+     * `%` of 14 px. HA's `html { font-size: 14px }` is the root size (frontend 20261125.6), never the theme's
+     * `--ha-font-size-m`, and nothing from it down to ha-card sets a size of its own (hui-root sizes only its toolbar),
+     * so ha-card's parent is 14 px too. Null for none, or one this doesn't read (`larger`, `calc(...)`).
+     */
+    internal fun strutPx(css: String?): Float? {
+        val m = CSS_LENGTH.matchEntire(css ?: return null) ?: return null
+        val v = m.groupValues[1].toFloatOrNull()?.takeIf { it > 0f } ?: return null
+        return when (m.groupValues[2].lowercase()) {
+            "rem", "em" -> v * 14f
+            "%" -> v * 14f / 100f
+            else -> v
+        }
+    }
     private var insetAu = 0
 
     /**
@@ -240,15 +259,15 @@ internal object ExactOrigin {
      * strut reaches above the middle-aligned svg (10 app units for Roboto at 1.5x), so the line is that much taller than
      * 24 px with the svg at its foot, and the shape centres the line: (2160 - 1450) / 2 + 10 = 365 app units, 9.125
      * device px, 6 CSS px and 1/12, at 1.5x (#3285's device run read 24.125 under the card's top on nine screens), and
-     * 367 (12.233) at 2x, all in integer app units as Gecko halves them. card-mod's `ha-card { font-size }` ([modSp])
-     * reaches the icon: ha-card, ha-state-icon and ha-icon set none, so ha-icon inherits it and its strut is that size
-     * instead (#3303), while ha-tile-info's lines keep their own sizes. Worked out once per theme,
+     * 367 (12.233) at 2x, all in integer app units as Gecko halves them. The strut is ha-icon's inherited size: HA's
+     * root 14 px, which a theme's `--ha-font-size-m` doesn't change, or card-mod's `ha-card { font-size }` ([modPx], CSS
+     * px, [strutPx]): ha-card, ha-state-icon and ha-icon set none, so ha-icon inherits it (#3303), while ha-tile-info's
+     * lines keep their own sizes. Worked out once per theme,
      * density and card-mod size (a new one allocates its paint); the same ones after that allocate nothing.
      */
-    fun tileSvgInsetAu(ctx: VitroCardContext, modSp: Float? = null): Int {
-        if (ctx.theme === insetTheme && ctx.dp == insetDp && modSp == insetModSp) return insetAu
-        // card-mod's size is a CSS length of its own, not scaled with the theme's `--ha-font-size-m`.
-        val sp = modSp ?: ctx.scaledSp(14f)
+    fun tileSvgInsetAu(ctx: VitroCardContext, modPx: Float? = null): Int {
+        if (ctx.theme === insetTheme && ctx.dp == insetDp && modPx == insetModPx) return insetAu
+        val sp = modPx ?: 14f
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             val weight = ctx.theme.vars["ha-font-weight-normal"]?.trim()?.toIntOrNull()?.takeIf { it in 1..1000 } ?: 400
             typeface = VitroFonts.typeface(ctx.context, weight, sp, fontFamily = VitroFonts.familyFor(ctx.theme))
@@ -258,7 +277,7 @@ internal object ExactOrigin {
         insetAu = SpecialRows.iconInsetAu(paint, ctx.dp, 36f, Math.round(line * paint.textSize * GeckoSnap.perPx(ctx.dp)))
         insetTheme = ctx.theme
         insetDp = ctx.dp
-        insetModSp = modSp
+        insetModPx = modPx
         return insetAu
     }
 

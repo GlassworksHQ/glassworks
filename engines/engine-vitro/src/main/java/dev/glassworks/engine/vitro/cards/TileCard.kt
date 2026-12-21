@@ -448,15 +448,15 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (mushroom == null) super.clearDefaultInnerPadding()
     }
 
-    private var modFontSp: Float? = null // card-mod's last `font-size` ([onCardModApplied]); null: none
+    private var modFont: String? = null // card-mod's last `font-size` ([onCardModApplied]); null: none
 
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         // ha-tile-info sets its own sizes (`--ha-font-size-m` and `-s`), and so does Mushroom 5's info: a font-size on
         // ha-card doesn't reach their lines. A tile's icon strut takes it, at its next layout ([layOutFromOriginY]).
         // Other cards drawn here take it, line boxes and all; a template that drops it gives them their own back.
         val sp = mod.fontSizeSp
-        if (mushroom != null || sp == modFontSp) return
-        modFontSp = sp
+        if (mushroom != null || mod.fontSizeCss == modFont) return
+        modFont = mod.fontSizeCss
         if (isTile) return requestLayout()
         val scaled = ctx.scaledSp(sp ?: 14f)
         val sub = ctx.scaledSp(sp?.let { (it * 0.75f).coerceAtLeast(12f) } ?: 12f)

@@ -107,6 +107,9 @@ class TileIconOriginYTest {
         // 10 app units above the middle-aligned 24 px svg at 1.5x, so ha-icon's line is 1450 app units; the 36 px shape
         // (2160) centres it, (2160 - 1450) / 2 = 355, and the svg sits 10 into it: 365 app units, 9.125 device px.
         assertEquals(365, ExactOrigin.tileSvgInsetAu(ctx()))
+        // HA's `html { font-size: 14px }` is ha-icon's size whatever the theme's `--ha-font-size-m`: a theme at 21 px
+        // leaves the strut, and the inset, as they are.
+        assertEquals(365, ExactOrigin.tileSvgInsetAu(ctx(fontScale = 1.5f)))
     }
 
     @Test
@@ -314,6 +317,32 @@ class TileIconOriginYTest {
         }
     }
 
+    /** The glyph of a fixed-info tile at 86.0, 86.1 ... 86.9 with card-mod's [css] font-size. */
+    private fun glyphs(css: String, fontScale: Float = 1f) =
+        (0..9).map { where(fixedInfo(86f + it / 10f, extra = """, "card_mod": {"style": "ha-card { font-size: $css }"}""", fontScale = fontScale)).first }
+
+    /** Where GeckoView draws those glyphs with a [px] strut and a [blockCss] info block. */
+    private fun expected(px: Float, blockCss: Double) =
+        (0..9).map { rhu(86 + it / 10.0 + (180 - (38 + blockCss) * 1.5) / 2 + ExactOrigin.tileSvgInsetAu(ctx(), px) / 40.0) }
+
+    @Test
+    fun aCardModFontSizeInRemEmOrPercentIsOfHasRoot14Px() {
+        // HA's root size is `html { font-size: 14px }` (frontend 20261125.6) and nothing from it down to ha-card sets
+        // another, so rem, em and % on ha-card are of 14 px, never 16, and never the theme's `--ha-font-size-m`.
+        assertEquals(14f, ExactOrigin.strutPx("1rem"))
+        assertEquals(21f, ExactOrigin.strutPx("1.5em"))
+        assertEquals(21f, ExactOrigin.strutPx("150%"))
+        assertEquals(20f, ExactOrigin.strutPx("20px"))
+        assertEquals(null, ExactOrigin.strutPx("larger"))
+        // 1rem is the root's 14 px: the glyph where a tile without card-mod draws it (16 px put it elsewhere).
+        assertEquals(expected(14f, 48.4), glyphs("1rem"))
+        assertEquals(glyphs("14px"), glyphs("1rem"))
+        // 150%: 21 px, where a percentage was dropped and left the strut at 14.
+        assertEquals(expected(21f, 48.4), glyphs("150%"))
+        // 1.5em in a theme at 21 px: still 1.5 times the inherited 14, 21 px, not 24, and not 31.5.
+        assertEquals(expected(21f, 57.2), glyphs("1.5em", fontScale = 1.5f))
+    }
+
     @Test
     fun aTemplateThatDropsTheFontSizeGivesTheStrutBack() {
         // A templated card-mod that renders without its font-size: the strut is the theme's again, the glyph where a
@@ -331,7 +360,7 @@ class TileIconOriginYTest {
     @Test
     fun aFixedInfoBlockGrowsWithTheThemesFontSize() {
         // `--ha-font-size-m: 21px` (1.5 times 14): lines of 21 * 1.6 = 33.6 and 18 * 1.2 = 21.6 px, a 33.6 + 2 + 21.6 =
-        // 57.2 px block, the shape at 10 + (100 - 38 - 57.2) / 2 = 12.4 CSS px. The strut is 21 px too: its own inset.
+        // 57.2 px block, the shape at 10 + (100 - 38 - 57.2) / 2 = 12.4 CSS px. The strut stays HA's root 14 px.
         val inset = ExactOrigin.tileSvgInsetAu(ctx(fontScale = 1.5f)) / 40.0
         val svg = (180 - (36 + 2 + 57.2) * 1.5) / 2 + inset
         for (top in listOf(86f, 86.4f, 85.6f)) {
