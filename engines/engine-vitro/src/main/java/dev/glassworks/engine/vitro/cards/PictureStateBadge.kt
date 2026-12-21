@@ -1,0 +1,302 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.View
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.haWarningColor
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.min
+
+/**
+ * A picture-elements `state-badge` (frontend 20261125.5, #3331): `hui-state-badge-element` renders
+ * `ha-state-label-badge show-name`, which is an `ha-label-badge` with the entity's name under it. The CSS sizes are
+ * those of the card's 14 px font.
+ *
+ * - **The badge** (`.label-badge`, font 1.5em = 21 px): a 2.5em (52.5 px) circle in a 0.1em (2.1 px) ring of
+ *   `--ha-label-badge-color`, filled with `--label-badge-background-color` (or the entity's picture, covering it).
+ *   The ring is `--label-badge-red`, or `--label-badge-blue` for a binary sensor.
+ * - **Inside it**, on a 52.5 px line (its `.value`, 90 %: 18.9 px, in `--label-badge-text-color`):
+ *   - the entity's picture; else
+ *   - its state icon (24 px, `vertical-align: middle`) for alarm panels, binary sensors, device trackers, people,
+ *     scenes, the sun, timers and the moon sensor; else
+ *   - its value: the state's value part, or "—" while unavailable or unknown. A value longer than 4 characters is
+ *     `--ha-font-size-xs` (10 px).
+ * - **The label**: a pill 1em (10.5 px) under the badge, `font-size: .5em`, medium, upper case unless the entity has
+ *   a unit. Its text is:
+ *   - the state's unit;
+ *   - `state_badge.*`'s short words for unavailable, unknown, an alarm panel's states and home or away;
+ *   - a zone's name;
+ *   - a timer's time left.
+ * - **The name**: under the badge, 1em (12.6 px) down, `.9em` (12.6 px), 5em (63 px) wide, lines wrapping, centred.
+ *   It's the config's `name` (`null`: none), else HA's default entity name.
+ *
+ * While the entity doesn't exist HA draws `hui-warning-element`: a 24 px `mdi:alert-outline` in `--warning-color`.
+ */
+@SuppressLint("ViewConstructor")
+internal class PictureStateBadge(private val ctx: VitroCardContext, private val raw: JSONObject) : View(ctx.context) {
+    private val dp = ctx.dp
+    private var state: EntityState? = null
+    private var missing = false
+    private var value: String? = null
+    private var icon: String? = null
+    private var label: String? = null
+    private var upper = true
+    private var pictureUrl: String? = null
+    private var picture: Bitmap? = null
+    private var titleLayout: StaticLayout? = null
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.WHITE }
+    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = TITLE_FONT * dp
+        typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT)
+        color = ctx.theme.primaryTextColor
+    }
+    private val clip = Path()
+
+    /** A timer's time left, once a second while it runs (`_startInterval`). */
+    private val tick = Runnable { state?.let { bind(it, missing) } }
+
+    /** What it shows, for tests: the value, the icon, the label (as drawn: upper case unless a unit) and the name. */
+    internal val shown: List<String?>
+        get() = listOf(value, icon, label?.let { if (upper) it.uppercase(Locale.ROOT) else it }, state?.let { title(it) })
+
+    /** Shows [s] (null: not known yet), or HA's warning while the entity is [gone]. */
+    fun bind(s: EntityState?, gone: Boolean) {
+        removeCallbacks(tick)
+        state = s
+        missing = gone
+        if (s != null && !gone) compute(s)
+        titleLayout = null
+        if (s?.domain == "timer" && s.state == "active" && !gone) postDelayed(tick, 1_000L)
+        requestLayout()
+        invalidate()
+    }
+
+    private fun compute(s: EntityState) {
+        val domain = s.domain
+        val platform = HaDisplay.registry[s.entityId]?.platform
+        val noValue = domain in ICON_DOMAINS || (domain == "sensor" && platform == "moon")
+        val showIcon = s.state != "unavailable" && noValue
+        val image = (s.attributes["entity_picture_local"] ?: s.attributes["entity_picture"])?.toString()?.takeIf { it.isNotEmpty() }
+        icon = if (image == null && showIcon) MdiIcons.resolveIconName(null, s) else null
+        value = when {
+            image != null || showIcon || noValue -> null
+            s.state == "unavailable" || s.state == "unknown" -> "—"
+            else -> parts(s).first
+        }
+        label = labelOf(s, domain)
+        // `has-unit_of_measurement`: the label keeps its case.
+        upper = !s.attributes.containsKey("unit_of_measurement")
+        if (image != pictureUrl) {
+            pictureUrl = image
+            picture = null
+            if (image != null) ctx.loadImage(image, this) { bmp -> if (pictureUrl == image) { picture = bmp; invalidate() } }
+        }
+    }
+
+    /** `_computeLabel`. */
+    private fun labelOf(s: EntityState, domain: String): String? = when {
+        s.state == "unavailable" -> HaText.ui("state_badge.default.unavailable")
+        s.state == "unknown" -> HaText.ui("state_badge.default.unknown")
+        domain == "alarm_control_panel" -> alarmLabel(s.state)
+        (domain == "person" || domain == "device_tracker") && s.state == "home" -> HaText.ui("state_badge.person.home")
+        (domain == "person" || domain == "device_tracker") && s.state == "not_home" -> HaText.ui("state_badge.person.not_home")
+        domain == "person" || domain == "device_tracker" -> s.state
+        domain == "timer" -> HaStateDisplay.secondsToDuration(HaStateDisplay.timerRemaining(s, ctx.now()) ?: 0.0)
+        else -> parts(s).second
+    }?.takeIf { it.isNotEmpty() }
+
+    /** `state_badge.alarm_control_panel.*` for the states HA has short words for; another state is its unit part (none). */
+    private fun alarmLabel(state: String): String? = when (state) {
+        "armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass" -> HaText.ui("state_badge.alarm_control_panel.armed")
+        "disarmed" -> HaText.ui("state_badge.alarm_control_panel.disarmed")
+        "pending" -> HaText.ui("state_badge.alarm_control_panel.pending")
+        "arming" -> HaText.ui("state_badge.alarm_control_panel.arming")
+        "disarming" -> HaText.ui("state_badge.alarm_control_panel.disarming")
+        "triggered" -> HaText.ui("state_badge.alarm_control_panel.triggered")
+        else -> null
+    }
+
+    /** `formatEntityStateToParts` as (`valueFromParts`, `unitFromParts`): a number and its unit apart, else the state. */
+    private fun parts(s: EntityState): Pair<String, String?> {
+        val unit = s.unit
+        val n = HaFormat.jsNumber(s.state)
+        if (unit != null && s.numericDisplay && n != null && !n.isNaN() && s.deviceClass != "duration") {
+            return HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble()) to unit
+        }
+        return s.plainState() to null
+    }
+
+    /** The name under the badge: `name` (`null`: none), else HA's default entity name, else the state's name. */
+    private fun title(s: EntityState): String {
+        if (raw.has("name")) return raw.text("name").orEmpty()
+        return HaEntityName.formatDefault(s.entityId, s.displayName).ifEmpty { s.displayName }
+    }
+
+    /** The name's `line-height: normal` as GeckoView lays it out: its height and its baseline's distance from its top. */
+    private fun titleLine(): FloatArray {
+        val m = titlePaint.fontMetrics
+        return CssLineBoxSpan.normalLine(-m.ascent, m.descent, titlePaint.textSize, titlePaint.typeface)
+    }
+
+    private fun title(): StaticLayout? {
+        val s = state ?: return null
+        if (missing) return null
+        titleLayout?.let { return it }
+        val text = title(s).takeIf { it.isNotEmpty() } ?: return null
+        val w = (TITLE_WIDTH * dp).toInt()
+        return StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, w)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build().also { titleLayout = it }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (missing) {
+            val side = (WARNING * dp).toInt()
+            return setMeasuredDimension(side, side)
+        }
+        val t = title()
+        val w = if (t != null) maxOf(OUTER, TITLE_WIDTH) else OUTER
+        val h = OUTER * dp + (if (t != null) TITLE_GAP * dp + t.lineCount * titleLine()[0] else 0f)
+        setMeasuredDimension(kotlin.math.ceil(w * dp).toInt(), kotlin.math.ceil(h).toInt())
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (missing) {
+            drawIcon(canvas, "mdi:alert-outline", width / 2f, height / 2f, haWarningColor(ctx))
+            return
+        }
+        val s = state ?: return
+        val cx = width / 2f
+        val outer = OUTER * dp
+        val inner = INNER * dp
+        val cy = outer / 2f
+        val ring = if (s.domain == "binary_sensor") ctx.theme.color("label-badge-blue") else ctx.theme.color("label-badge-red")
+        val text = ctx.theme.color("label-badge-text-color")
+        // The ring, then the badge's fill (or its picture, covering it) inside it.
+        fill.color = ring
+        canvas.drawCircle(cx, cy, outer / 2f, fill)
+        fill.color = ctx.theme.color("label-badge-background-color")
+        canvas.drawCircle(cx, cy, inner / 2f, fill)
+        picture?.let { bmp ->
+            canvas.save()
+            clip.reset()
+            clip.addCircle(cx, cy, inner / 2f, Path.Direction.CW)
+            canvas.clipPath(clip)
+            val scale = maxOf(inner / bmp.width, inner / bmp.height)
+            val bw = bmp.width * scale
+            val bh = bmp.height * scale
+            canvas.drawBitmap(bmp, null, RectF(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f), fill)
+            canvas.restore()
+        }
+        // `.value`'s 52.5 px line at 18.9 px: its baseline from the half-leading, where the icon centres on the x-height.
+        val baseline = (RING + (INNER - (ASCENT + DESCENT) * VALUE_FONT) / 2f + ASCENT * VALUE_FONT) * dp
+        icon?.let { drawIcon(canvas, it, cx, baseline - XHEIGHT * VALUE_FONT / 2f * dp, text) }
+        value?.let { v ->
+            val size = if (v.length > 4) BIG_VALUE_FONT else VALUE_FONT
+            valuePaint.textSize = size * dp
+            valuePaint.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+            valuePaint.color = text
+            canvas.drawText(TextUtils.ellipsize(v, valuePaint, inner, TextUtils.TruncateAt.END).toString(), cx, baseline, valuePaint)
+        }
+        label?.let { drawLabel(canvas, it, cx, ring) }
+        // The name's lines where StaticLayout breaks them, each on its own normal line box, centred.
+        title()?.let { t ->
+            val (line, above) = titleLine().let { it[0] to it[1] }
+            titlePaint.textAlign = Paint.Align.CENTER
+            for (i in 0 until t.lineCount) {
+                val words = t.text.subSequence(t.getLineStart(i), t.getLineEnd(i)).toString().trimEnd()
+                canvas.drawText(words, cx, outer + TITLE_GAP * dp + i * line + above, titlePaint)
+            }
+        }
+    }
+
+    /** `.label span`: an inline-block pill whose bottom is the label's, 1em (10.5 px) under the badge's inside. */
+    private fun drawLabel(canvas: Canvas, raw: String, cx: Float, color: Int) {
+        val big = raw.length > 5
+        val size = if (big) LABEL_FONT * 0.9f else LABEL_FONT
+        // `padding: 9% 16% 8%` (`.big`: `10% 12% 7%`) of the label's 56.7 px width.
+        val top = OUTER * (if (big) 0.10f else 0.09f)
+        val side = OUTER * (if (big) 0.12f else 0.16f)
+        val bottom = OUTER * (if (big) 0.07f else 0.08f)
+        labelPaint.textSize = size * dp
+        labelPaint.typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, size)
+        val words = if (upper) raw.uppercase(Locale.ROOT) else raw
+        val shown = TextUtils.ellipsize(words, labelPaint, (OUTER - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
+        val w = min(labelPaint.measureText(shown) + 2 * side * dp, OUTER * dp)
+        val h = (LABEL_FONT + top + bottom) * dp
+        val bottomY = (RING + INNER + LABEL_FONT) * dp
+        val box = RectF(cx - w / 2f, bottomY - h, cx + w / 2f, bottomY)
+        fill.color = color
+        val radius = min(RADIUS * dp, h / 2f)
+        canvas.drawRoundRect(box, radius, radius, fill)
+        // Its line is 1em of the label's 10.5 px: the text's baseline from its own half-leading.
+        val textBaseline = box.top + (top + (LABEL_FONT - (ASCENT + DESCENT) * size) / 2f + ASCENT * size) * dp
+        canvas.drawText(shown, cx, textBaseline, labelPaint)
+    }
+
+    private fun drawIcon(canvas: Canvas, name: String, cx: Float, cy: Float, color: Int) {
+        val side = ICON * dp
+        fill.color = color
+        canvas.drawPath(MdiIcons.placed(MdiIcons.pathFor(name), side / 24f, cx - side / 2f, cy - side / 2f), fill)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(tick)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        state?.let { bind(it, missing) }
+    }
+
+    private companion object {
+        /** HA's own state badges show an icon for these domains, never a value. */
+        val ICON_DOMAINS = setOf("alarm_control_panel", "binary_sensor", "device_tracker", "person", "scene", "sun", "timer")
+
+        // CSS px at the card's 14 px font.
+        const val INNER = 52.5f
+        const val RING = 2.1f
+        const val OUTER = INNER + 2 * RING
+        const val VALUE_FONT = 18.9f
+        const val BIG_VALUE_FONT = 10f
+        const val LABEL_FONT = 10.5f
+        const val RADIUS = 12f
+        const val TITLE_FONT = 12.6f
+        const val TITLE_WIDTH = 63f
+        const val TITLE_GAP = 12.6f
+        const val ICON = 24f
+        const val WARNING = 24f
+
+        // Roboto's metrics (hhea 1900 / 500 of 2048, x-height 1082), as GeckoView lays its lines out with them.
+        const val ASCENT = 0.92773438f
+        const val DESCENT = 0.24414062f
+        const val XHEIGHT = 0.52832031f
+    }
+}

@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -179,50 +178,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     private fun stateBadge(el: PictureElement): View {
-        // ha-label-badge's `.value`: `overflow: hidden; text-overflow: ellipsis` in a `white-space: nowrap` badge
-        // (ha-label-badge.ts:67, 76-80).
-        val value = extLabel(ctx, 11f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true).apply {
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val icon = MdiIconView(ctx.context)
-        val ring = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(overlayColor(0.85f))
-        }
-        val badge = FrameLayout(ctx.context).apply {
-            background = ring
-            addView(value, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
-        }
-        badge.layoutParams = LayoutParams(ctx.px(40f), ctx.px(40f))
+        // HA's label badge with its name under it ([PictureStateBadge], #3331).
+        val badge = PictureStateBadge(ctx, el.raw)
         bindActions(badge, el, "more-info")
         val eid = el.entity ?: return badge
-        observe(eid) { s ->
-            // hui-state-badge-element: hui-warning-element (the icon alone, no badge, no action) while the entity
-            // doesn't exist.
-            if (warnsMissing(eid, s)) {
-                badge.background = null
-                value.visibility = GONE
-                icon.visibility = VISIBLE
-                icon.layoutParams = (icon.layoutParams as LayoutParams).apply { width = ctx.px(24f); height = ctx.px(24f) }
-                icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
-                return@observe
-            }
-            badge.background = ring
-            icon.layoutParams = (icon.layoutParams as LayoutParams).apply { width = ctx.px(20f); height = ctx.px(20f) }
-            val color = if (s?.isActive == true) ctx.theme.activeColor(s.domain) else ctx.theme.dividerColor
-            ring.setStroke(ctx.px(2f).coerceAtLeast(1), s?.lightTintColor() ?: color)
-            val shown = s?.takeIf { !it.isUnavailable && (it.unit != null || it.state.toDoubleOrNull() != null) }
-            value.visibility = if (shown != null) VISIBLE else GONE
-            icon.visibility = if (shown != null) GONE else VISIBLE
-            if (shown != null) {
-                value.text = "${shown.state}${shown.unit.orEmpty()}"
-            } else {
-                icon.setIcon(MdiIcons.resolveIconName(el.icon, s), tintFor(s))
-            }
-        }
+        observe(eid) { s -> badge.bind(s, warnsMissing(eid, s)) }
         return badge
     }
 
@@ -329,6 +289,12 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
  */
 internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     var ratio: Float = 9f / 16f
+
+    init {
+        // An element's parts may reach past its own box, as HA's do (a state badge's label hangs under its badge); the
+        // card still clips at its edges.
+        clipChildren = false
+    }
 
     class Params(val xFrac: Float = 0.5f, val yFrac: Float = 0.5f, val fill: Boolean = false) :
         FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)

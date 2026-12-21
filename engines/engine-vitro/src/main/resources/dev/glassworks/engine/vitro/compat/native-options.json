@@ -937,7 +937,19 @@
             "double_tap_action": "@action"
           }
         },
-        "state-badge": {"gap": "HA draws a label badge with the name under it; Vitro draws the circle only"},
+        "state-badge": {
+          "keys": {
+            "type": "any",
+            "entity": {"entity": ["*"]},
+            "name": "text",
+            "title": "text",
+            "style": "@elementStyle",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          },
+          "required": ["entity"]
+        },
         "service-button": {"gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button"},
         "image": {"gap": "image elements aren't drawn"},
         "conditional": {"gap": "conditional elements aren't drawn"}
