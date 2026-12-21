@@ -30,7 +30,7 @@ concurrency:
 jobs:
   sign:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: shard-signing
     env:
       SHARD: ${{ inputs.shard }}
@@ -52,12 +52,18 @@ jobs:
           persist-credentials: false
 
       - name: Only commits on main, and a shard that's in the repo
+        id: check
         run: |
           git fetch --no-tags origin main
           git merge-base --is-ancestor HEAD origin/main ||
             { echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main: refusing to sign a shard"; exit 1; }
           [[ "$SHARD" =~ ^[a-z][a-z0-9-]{0,31}$ ]] || { echo "::error::'$SHARD' is not a shard folder name"; exit 1; }
           [ -f "shards/$SHARD/build.gradle.kts" ] || { echo "::error::shards/$SHARD has no build.gradle.kts"; exit 1; }
+          if [ -f "shards/$SHARD/native/build.sh" ]; then
+            echo "has_native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_native=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -72,6 +78,20 @@ jobs:
           packages: platform-tools
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
+
+      - name: Android NDK and Ninja for native shards
+        if: steps.check.outputs.has_native == 'true'
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+          # Never use ./.github/actions/apt-install here: a signing job never writes a cache another job reads.
+          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get -qq update
+          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get -qq install -y --no-install-recommends ninja-build > /dev/null
+
+      - name: Build native libraries
+        if: steps.check.outputs.has_native == 'true'
+        env:
+          JOBS: '4'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" "shards/$SHARD/native/build.sh" armeabi-v7a arm64-v8a
 
       # The SDK, the package format and the plugin from this commit, as pr.yml's libs-publish builds the hello shard.
       - name: The shard libraries, to Maven local
