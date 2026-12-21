@@ -29,8 +29,7 @@ object WifiRadio {
 
     /**
      * Wi-Fi is switched off ([switchedOff]), and this app can't switch it on ([PlatformApi.appCanEnableWifi], or the
-     * device owner). Then a setup hotspot could start but never finish: the panel couldn't join the network a phone
-     * sends.
+     * device owner).
      */
     fun lockedOff(context: Context, platform: PlatformApi = Platform): Boolean =
         switchedOff(context) && !mayEnable(context, platform)

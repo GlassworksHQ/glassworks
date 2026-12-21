@@ -9,9 +9,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 
 /**
- * Whether the panel is on a network now: Wi-Fi or Ethernet, with or without internet. The panel's own setup
- * hotspot doesn't count: Android lists it as no network. Rule 2 of the setup hotspot (#197), and the setup
- * channel's `online`.
+ * Whether the panel is on a network now: Wi-Fi or Ethernet, with or without internet. An access point or tethering interface doesn't count: Android lists it as no network. Also the setup channel's `online`.
  */
 object NetworkUp {
     fun now(context: Context): Boolean = runCatching {

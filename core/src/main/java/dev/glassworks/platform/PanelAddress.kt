@@ -16,8 +16,7 @@ import java.net.Inet4Address
  * It comes only from a network Android lists as the panel's own: Wi-Fi or Ethernet, the client side. An access
  * point's interface never counts. On a Mirror in its stock setup mode, `wlan0_ap` has `192.168.43.1` while the Wi-Fi
  * client is on but not connected, and Android lists no network: before, the first address on any interface was taken,
- * and the setup screen told people to open `http://192.168.43.1:8099/setup` "on this network". The panel's own setup
- * hotspot ([HotspotAddress]) and Android's tethering are the same case: Android lists no network for either.
+ * and the setup screen told people to open `http://192.168.43.1:8099/setup` "on this network". Android's tethering\n * is the same case: Android lists no network for it.
  */
 object PanelAddress {
     /**
