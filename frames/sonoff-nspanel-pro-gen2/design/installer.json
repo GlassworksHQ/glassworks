@@ -25,7 +25,7 @@
           "enter": {
             "how": "button",
             "reachable": true,
-            "why": "Opening the back cover exposes the internal USB-C port; holding the rear pinhole button while plugging in USB-C starts the RockUSB Loader (2207:330d)."
+            "why": "Removing the 4 back-plate screws, loosening the 4 top board screws, and unclipping the two side clips tilts the PCB enough to plug in USB-C; holding the internal UBOOT button (lower of the two switches next to the Zigbee chip) while plugging in USB-C starts the RockUSB Loader (2207:330d)."
           },
           "checks": ["chip", "layout", "loader-copies"],
           "backup": true,
@@ -96,7 +96,7 @@
     "short": "NSPanel Pro (Gen 2)",
     "the": "the panel",
     "app": "Glassworks",
-    "photoAlt": "Back of the SONOFF NSPanel Pro (Gen 2) with the back cover removed to expose the internal USB-C port and the pinhole button.",
+    "photoAlt": "Inside the SONOFF NSPanel Pro (Gen 2) with the back plate removed: the UBOOT button is the lower of the two tactile switches in the upper right next to the Zigbee chip, and the internal USB-C port is on the lower right edge.",
     "asks": {
       "fastboot": {
         "title": "One click to continue",
@@ -124,8 +124,9 @@
     },
     "recoverySteps": [
       "**Disconnect all power** and detach the display from the rear relay base.",
-      "**Open the back cover** to expose the internal USB-C port.",
-      "**Press and hold the rear pinhole button** while plugging in a USB-C data cable from this computer.",
+      "**Remove the 4 corner screws** and lift off the back plate.",
+      "**Loosen the 4 top board screws** and unclip the two side clips (next to the speaker and the lower pogo pin) so you can tilt the board up slightly to clear the housing.",
+      "**Press and hold the UBOOT button** (the lower of the two tactile switches next to the Zigbee chip, below RST) while plugging a USB-C data cable into the lower-right port.",
       "**Let go after about 2 seconds.** The screen stays dark in RockUSB Loader."
     ],
     "felPick": "Rockchip Loader (2207:330d)",
@@ -178,8 +179,8 @@
   },
   "picker": {
     "needs": [
-      "A USB-C data cable (the USB-C port is inside the back cover)",
-      "A plastic spudger to unclip the back cover and a pin for the rear pinhole button",
+      "A USB-C data cable (plugs into the internal port once the board is tilted slightly)",
+      "A small Phillips screwdriver to remove the 4 back-plate screws and loosen the 4 top board screws",
       "Mains disconnected: detach from the relay base and power over USB only"
     ],
     "wayBack": "Kiln backs up the boot image, both U-Boot copies, and recovery before writing anything, and Undo restores them.",

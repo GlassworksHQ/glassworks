@@ -35,7 +35,7 @@ import java.util.concurrent.ScheduledExecutorService
 /**
  * The SONOFF NSPanel Pro (Gen 2) (frames/sonoff-nspanel-pro-gen2): a 4-inch 480×480 Rockchip PX30-S square wall panel
  * with 2 GB RAM, 32 GB eMMC, two built-in mains relays (`/sys/class/st_relay/relay1` and `relay2`), an on-board
- * Silicon Labs EFR32MG21 Zigbee/Thread radio on `/dev/ttyS5`, STK3A5x proximity & ambient light sensors, RK809
+ * Silicon Labs EFR32MG24 Zigbee/Thread radio on `/dev/ttyS5`, STK3A5x proximity & ambient light sensors, RK809
  * speaker/microphone, and AIC8800 Wi-Fi 6 / BLE 5.0 on Android 11 (`ns_relay_4.7.0`).
  */
 class NsPanelGen2Frame(
@@ -48,7 +48,7 @@ class NsPanelGen2Frame(
     override val namedBy = NamedBy.FRAME
     override val displayName = DISPLAY_NAME
     override val hardware = Hardware("SONOFF", "NSPanel Pro (Gen 2)", "Rockchip PX30-S")
-    // frame.json's `provides`: microphone, speaker, BLE, on-board EFR32MG21 radio, and two built-in mains relays.
+    // frame.json's `provides`: microphone, speaker, BLE, on-board EFR32MG24 radio, and two built-in mains relays.
     override val provides = setOf(
         Capability.MICROPHONE,
         Capability.SPEAKER,

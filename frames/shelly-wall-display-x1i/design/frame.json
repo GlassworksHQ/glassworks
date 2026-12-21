@@ -66,7 +66,7 @@
     },
     {
       "label": "Android",
-      "value": "11 (Shelly 2.7.1 tested on hardware)"
+      "value": "11 (Shelly 2.7.1–2.8.7 verified on hardware)"
     },
     {
       "label": "Size",
@@ -131,7 +131,7 @@
     }
   },
   "install": {
-    "compatibility": "Tested on stock Shelly 2.7.1 (with Stargate Device Owner active). No developer mode or firmware downgrade required.",
+    "compatibility": "Verified on stock Shelly 2.7.1 through 2.8.7 (with Stargate Device Owner active). No developer mode or firmware downgrade required.",
     "how": "Automatic browser install in Chrome or Edge over USB (no command line, no opening the case). Detach the display from the power base, hold the rear pinhole button as you plug in a USB-C to USB-A cable, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime."
   },
   "ratings": {
@@ -170,7 +170,7 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "1 GB RAM on Android 11: keep dashboards light on the web engine or enable Vitro in Settings → Labs. Verified on real hardware running stock Shelly 2.7.1 (rear pinhole RockUSB Loader, full backup & Undo back to stock Shelly Stargate, patched boot, Stargate Device Owner guard, RRO overlays, reboot persistence, compact square setup UI, proximity & ambient light sensors).",
+  "ratingsNote": "1 GB RAM on Android 11: keep dashboards light on the web engine or enable Vitro in Settings → Labs. Verified on real hardware through stock Shelly 2.8.7 (rear pinhole RockUSB Loader, full backup & Undo back to stock Shelly Stargate, patched boot, Stargate Device Owner guard, RRO overlays, reboot persistence, compact square setup UI, proximity & ambient light sensors).",
   "credits": [
     {
       "id": "magisk",

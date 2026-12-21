@@ -1,14 +1,30 @@
 {
   "frame": "sonoff-nspanel-pro-gen2",
   "name": "SONOFF NSPanel Pro (Gen 2)",
-  "body": { "w": 86, "h": 86, "thickness": 11.5 },
+  "body": { "w": 86, "h": 86, "thickness": 11.5, "radius": 3 },
+  "cover": {
+    "screws": [[8, 9], [77, 9], [8, 76], [77, 76]],
+    "features": [
+      { "kind": "clip", "at": [6, 56], "size": [2, 6] },
+      { "kind": "clip", "at": [78, 52], "size": [2, 6] }
+    ]
+  },
   "board": [
-    { "kind": "window", "at": [43, 43], "r": 25 },
-    { "kind": "socket", "at": [35, 22], "size": [16, 6] }
+    { "kind": "shield", "at": [24, 17], "size": [30, 35] },
+    { "kind": "speaker", "at": [10, 62], "size": [28, 17] },
+    { "kind": "socket", "at": [64, 67], "size": [10, 12] }
   ],
-  "button": { "at": [58, 48], "what": "the rear pinhole button inside the back cover" },
-  "port": { "edge": "bottom", "at": 43, "kind": "usb-c" },
-  "steps": ["hold", "plug"],
-  "labels": { "hold": "Hold the rear pinhole button", "plug": "Plug in the internal USB-C cable" },
+  "button": {
+    "at": [57, 25],
+    "what": "the UBOOT tactile switch (lower of the two buttons in the upper right, just below RST, next to the Zigbee chip)"
+  },
+  "port": { "edge": "bottom", "at": 69, "inset": 7, "kind": "usb-c" },
+  "steps": ["screws", "cover", "hold", "plug"],
+  "labels": {
+    "screws": "Remove the 4 back-plate screws and loosen the 4 top board screws",
+    "cover": "Unclip the two side clips and tilt the board slightly",
+    "hold": "Hold the UBOOT button (below RST)",
+    "plug": "Plug in the internal USB-C cable"
+  },
   "ready": { "seconds": 2, "says": "In the installer. Let go." }
 }
