@@ -19,8 +19,8 @@ import { enterCase } from './harness.mjs';
  * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
  * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
  * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
- * pixel, except a cell holding a card Vitro places from the cell's exact top (`FROM_EXACT_TOP`: a tile, at any
- * depth), and `alignedCards` counts the cards that sit offset for it.
+ * pixel, except a cell whose own card Vitro places from the cell's exact top (`FROM_EXACT_TOP`: a tile), and
+ * `alignedCards` counts the cards that sit offset for it.
  *
  * With `moreInfo` (a More Info screen, once its cards have drawn: [moreInfoDialog] found `dialog`, the surface of HA's
  * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
@@ -432,12 +432,17 @@ export async function pageProbe(opts, topLevelViewCards) {
   // had 10 reds: the nine tile icons #3277 fixes and the Desk plug's entities row, which adds `entities` here once it
   // places its rows from that top.
   const FROM_EXACT_TOP = new Set(['hui-tile-card']);
-  // Whether [el] holds a FROM_EXACT_TOP card at any depth (light and shadow trees, the cell itself included: a masonry
-  // view's card, or a grid's slot). Such a cell stays at its exact top whatever else it holds: an aligned cell would move
-  // the tile off the top Vitro places it from, and a card beside it that differs unaligned differs on panels too.
+  // Whether [el]'s own card is a FROM_EXACT_TOP card: the cell itself (a masonry view's card), else the card in its
+  // hui-card, as its slot's `type` reads it. Only that card: a tile inside a stack or a stack-in-card is aligned with
+  // the cell, as the container's own title and rows don't follow the exact top yet (#2913), and they'd differ from
+  // GeckoView by a px wherever the screen's packing puts the cell at a fraction (#3298's w150
+  // vertical-stack-in-card-nested: Vitro's pane as on main, GeckoView's a px lower at 0.4). Widen this back to tiles at
+  // any depth once container text follows the exact top.
   const fromExactTop = (el) => {
-    const visit = (n) => FROM_EXACT_TOP.has(n.localName) || [...(n.children || [])].some(visit) || (!!n.shadowRoot && visit(n.shadowRoot));
-    return visit(el);
+    if (FROM_EXACT_TOP.has(el.localName)) return true;
+    const card = el.localName === 'hui-card' ? el : el.querySelector('hui-card');
+    const own = card ? [...card.children].find((c) => c.localName !== 'style') : el.firstElementChild;
+    return !!own && FROM_EXACT_TOP.has(own.localName);
   };
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
@@ -452,7 +457,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
       const was = moved.get(el);
       if (fromExactTop(el)) {
-        // A cell an earlier probe aligned that holds a tile now goes back to its exact top: only what that probe wrote.
+        // A cell an earlier probe aligned whose card is now a tile goes back to its exact top: only what that probe wrote.
         if (was) {
           el.style.left = '';
           el.style.top = '';
