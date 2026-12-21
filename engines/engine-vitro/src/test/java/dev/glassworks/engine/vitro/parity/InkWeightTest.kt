@@ -251,7 +251,7 @@ class InkWeightTest {
             for (tints in listOf(List(96) { 0xffd9d4 } + 0xe8e8e8, List(80) { 0xe8e0e0 } + List(40) { 0xffd9d4 },
                 List(204) { 0xd0d0d0 }, List(156) { 0xd4e8ff })) {
                 // A fixed #888 edge covers 41% over #d0d0d0 versus 53% over #fafafa.
-                assertEquals(1.0, weight(tints, edge, false) / base, 0.03)
+                assertEquals(1.0, weight(tints, edge, false) / base, 0.025)
                 assertTrue(weight(tints, edge, true) / base - 1 >= ParityGates.MAX_WEIGHT)
             }
         }
@@ -286,6 +286,56 @@ class InkWeightTest {
         }
     }
 
+    private fun checkPanel(width: Int, slope: Int) {
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, -1)
+        fun field(left: Int, extra: Int) = IntArray(1000) { i ->
+            val x = i % 50
+            val y = i / 50
+            val panel = x in left until left + width
+            val shade = if (slope == 0) 96 else 20
+            val paper = when {
+                !panel -> 0x1c1c1c
+                slope == 0 -> shade * 0x10101
+                else -> (shade shl 16) or (80 shl 8) or (80 + slope * y)
+            }
+            val alpha = when {
+                y !in 2..17 || x >= 40 -> 0
+                x % 10 in 4..4 + extra -> 100
+                x % 10 == 3 || x % 10 == 5 + extra -> 45
+                else -> 0
+            }
+            fun blend(k: Int) = (((paper shr k and 255) * (100 - alpha) + 255 * alpha + 50) / 100) shl k
+            0xff000000.toInt() or blend(16) or blend(8) or blend(0)
+        }
+        fun compare(left: Int, extra: Int): Double {
+            val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+                ParityGates.TextPair(run, run, emptyList()), field(50 - width, 0), 50, 20, field(left, extra), 50, 20,
+                1f, listOf(run), listOf(run),
+            ))
+            checkNotNull(a)
+            checkNotNull(b)
+            val ratio = b.weight / a.weight
+            assertTrue("width $width, slope $slope, left $left, ratio $ratio", a.local && b.local)
+            return ratio
+        }
+        for (left in 0..5) {
+            assertEquals("width $width, slope $slope, left $left", 1.0, compare(left, 0), 0.01)
+            assertTrue(compare(left, 1) - 1 > ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    @Test fun aVerticalGradientBehindStemsDoesNotLightenThem() = checkPanel(8, 4)
+    @Test fun slowGradientBehindOneStroke() = checkPanel(3, 1)
+    @Test fun narrowPanelsBehindOneStroke() {
+        for (width in 1..2) for (slope in listOf(0, 1, 4)) checkPanel(width, slope)
+    }
+
+    @Test fun flatPaperWithoutInkRetainsItsZeroWidth() {
+        val empty = requireNotNull(ParityGates.inkProfile(IntArray(1000) { purple }, 50, 20, intArrayOf(0, 0, 50, 20), gold))
+        assertEquals(0, empty.width)
+        assertEquals(null, empty.unjudged)
+    }
+
     @Test fun unrelatedCrossbarsDoNotMakeAFlatCropArtwork() {
         val paper = 0xff1c1c1c.toInt()
         val ink = 0xffe1e1e1.toInt()
@@ -303,7 +353,8 @@ class InkWeightTest {
             ParityGates.TextPair(run, run, emptyList()), pixels, 50, 20, pixels, 50, 20, 1f, listOf(run), listOf(run),
         ))
         assertEquals(a, b)
-        assertTrue(requireNotNull(a).unjudged != null || a.weight > 0)
+        assertEquals(38, requireNotNull(a).width)
+        assertEquals(20.0, requireNotNull(a.localWeight), 1e-9)
     }
 
     @Test fun skyShadesCanTradePlacesAroundASecondRankedSun() =

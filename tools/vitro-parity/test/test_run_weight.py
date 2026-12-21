@@ -47,6 +47,31 @@ class RunWeightTest(unittest.TestCase):
                 if both:
                     self.assertGreaterEqual(ratio(1), 1.06, band)
 
+    def test_vertical_gradients_and_narrow_panels(self):
+        def field(left, width, slope, extra):
+            def pixel(xy):
+                x, y = xy
+                bg = (28,)*3
+                if left <= x < left + width:
+                    bg = (20, 80, 80 + slope*y) if slope else (96,)*3
+                if y < 2 or y > 17 or x >= 40:
+                    return bg
+                if 4 <= x % 10 <= 4+extra:
+                    return (255,)*3
+                if x % 10 in (3, 5+extra):
+                    return tuple((c*55 + 255*45 + 50)//100 for c in bg)
+                return bg
+            return SimpleNamespace(width=50, height=20, getpixel=pixel), (0, 0, 50, 20), (255,)*3
+
+        for width, slope in [(8, 4), (3, 1)] + [(w, s) for w in (1, 2) for s in (0, 1, 4)]:
+            with self.subTest(width=width, slope=slope):
+                base = field(50-width, width, slope, 0)
+                for left in range(6):
+                    a, b = reader["paired"](base, field(left, width, slope, 0))
+                    self.assertEqual((a["paper"], b["paper"]), ("local", "local"))
+                    self.assertAlmostEqual(b["weight"]/a["weight"], 1, delta=.01)
+                    self.assertGreater(self.ratio(base, field(left, width, slope, 1)), 1.06)
+
     def test_separate_crossbars_and_a_narrow_panel(self):
         pixels = [(28,)*3] * 1000
         for y in (3, 5, 7, 9, 12):
@@ -71,7 +96,7 @@ class RunWeightTest(unittest.TestCase):
         image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: gold if xy[0] < 38 else (58, 39, 102))
         crop = image, (0, 0, 50, 20), gold
         result = reader["paired"](crop, crop)
-        self.assertTrue(result is None or result[0]["weight"] > 0)
+        self.assertEqual((result[0]["paper"], result[0]["width"], result[0]["weight"]), ("local", 38, 20.0))
         self.assertIsNone(reader["profile"](image, (50, 0, 1, 1), gold))
 
     def test_stems_over_random_artwork(self):
@@ -131,7 +156,7 @@ class RunWeightTest(unittest.TestCase):
             base = weight([], edge, False)
             for tints in ([(255, 217, 212)]*96 + [(232,)*3], [(232, 224, 224)]*80 + [(255, 217, 212)]*40,
                           [(208,)*3]*204, [(212, 232, 255)]*156):
-                self.assertAlmostEqual(self.ratio(base, weight(tints, edge, False)), 1, delta=.03)
+                self.assertAlmostEqual(self.ratio(base, weight(tints, edge, False)), 1, delta=.025)
                 self.assertGreaterEqual(self.ratio(base, weight(tints, edge, True)), 1.06)
 
 
