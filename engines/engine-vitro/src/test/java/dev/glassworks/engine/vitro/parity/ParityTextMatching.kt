@@ -1,0 +1,199 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import android.widget.ScrollView
+import dev.glassworks.engine.vitro.parity.ParityCompare.haCuts
+import dev.glassworks.engine.vitro.parity.ParityCompare.indexOfFolded
+import dev.glassworks.engine.vitro.parity.ParityCompare.shownOccurrence
+import dev.glassworks.engine.vitro.parity.ParityCompare.standalone
+import kotlin.math.abs
+
+/** Physical edges in page CSS px. Both caret positions can coincide for an English label on an RTL page. */
+internal fun VitroRender.horizontalBounds(vt: VitroText, start: Int, end: Int): Pair<Double, Double>? {
+    val layout = vt.layout ?: return null
+    val limit = minOf(end, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
+    if (limit <= start) return null
+    val bounds = FloatArray(4 * (limit - start))
+    layout.fillCharacterBounds(start, limit, bounds, 0)
+    var left = Float.POSITIVE_INFINITY
+    var right = Float.NEGATIVE_INFINITY
+    for (at in bounds.indices step 4) {
+        if (bounds[at + 2] <= bounds[at]) continue
+        left = minOf(left, bounds[at])
+        right = maxOf(right, bounds[at + 2])
+    }
+    if (!left.isFinite()) return null
+    val origin = ParityViews.contentOrigin(root, vt.view).first + vt.originX
+    return (origin + left) / density.toDouble() to (origin + right) / density.toDouble()
+}
+
+internal data class TextMatch(val run: VitroText, val start: Int, val elided: Boolean)
+
+/** Pair runs before judging their metrics. Each slot has its own search cursors. */
+internal fun matchTexts(
+    render: VitroRender, haSlots: List<CssRect>, texts: List<RefText>, needles: List<String>,
+    runs: Map<Int, List<VitroText>>,
+): Map<Int, TextMatch> = buildMap {
+    val copies = wholeLabels(render, haSlots, texts, needles, runs)
+    val nonblank = texts.indices.filter { needles[it].isNotEmpty() }
+    for ((slot, indices) in nonblank.groupBy { texts[it].slot }) {
+        val candidates = runs[slot] ?: continue
+        fun assign(preferred: Map<Int, VitroText>): Map<Int, TextMatch> = buildMap {
+            val used = HashMap<VitroText, Int>()
+            for (i in indices) {
+                val copy = preferred[i]?.takeUnless { it in used }
+                val search = if (copy == null) candidates else listOf(copy)
+                val clamp = haCuts(texts[i], haSlots.getOrNull(slot)) || texts[i].shown != null
+                val match = firstMatch(render, texts[i], search, used, needles[i], clamp) ?: continue
+                used[match.run] = match.start + needles[i].length
+                put(i, match)
+            }
+        }
+
+        val paired = assign(copies)
+        // HA can split a second "Kitchen lights" into "Kitchen" and "lights". If a whole
+        // label took their run, try view order for that label, keeping unrelated chips paired.
+        val missing = indices.filter { it !in paired }
+        val competing = indices.filter { i ->
+            i in copies && missing.any { j ->
+                j > i && needles[j].length < needles[i].length &&
+                    indexOfFolded(needles[i], needles[j], whole = standalone(needles[j])) >= 0
+            }
+        }
+        // A canvas description (or a genuine miss) can still lack a run. Keep every previous
+        // match visible and require the split to account for more text.
+        val split = if (competing.isEmpty()) null else assign(copies - competing).takeIf { trial ->
+            missing.any { trial[it]?.elided == false } &&
+                paired.all { (i, old) -> i in trial && (old.elided || !trial.getValue(i).elided) }
+        }
+        putAll(split ?: paired)
+    }
+}
+
+/** Prefer HA's casing, then view order. Use an elided occurrence only if none is fully visible. */
+private fun firstMatch(
+    render: VitroRender, text: RefText, candidates: List<VitroText>, used: Map<VitroText, Int>,
+    needle: String, haClamps: Boolean,
+): TextMatch? {
+    val slot = text.slot
+    fun match(vt: VitroText, idx: Int): TextMatch {
+        val cut = !haClamps && ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1)
+        return TextMatch(vt, idx, cut)
+    }
+    var elided: TextMatch? = null
+    for (exact in listOf(true, false)) {
+        for (vt in candidates) {
+            val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, render.slots[slot], exact, render.slotViews[slot])
+            if (idx < 0) continue
+            val hit = match(vt, idx)
+            if (!hit.elided) return hit
+            if (elided == null) elided = hit
+        }
+    }
+    if (elided != null) return elided
+
+    for (vt in candidates) {
+        val idx = belowViewport(render, text, vt, needle, used[vt] ?: 0)
+        if (idx >= 0) return match(vt, idx)
+    }
+    return null
+}
+
+/**
+ * HA can record scroll content behind a sticky footer (update notes). Only look below
+ * the viewport when HA also placed the run there. Keep all clips inside the scroll body.
+ */
+private fun belowViewport(render: VitroRender, text: RefText, vt: VitroText, needle: String, from: Int): Int {
+    if (indexOfFolded(vt.normalized, needle, from, standalone(needle)) < 0) return -1
+    val rect = render.slots[text.slot]
+    val scroll = ParityViews.ancestors(vt.view).takeWhile { it !== render.slotViews[text.slot] }
+        .filterIsInstance<ScrollView>().firstOrNull() ?: return -1
+    val bottom = ParityViews.offsetIn(render.root, scroll).second + scroll.height
+    if ((rect.y + text.box.y) * render.density < bottom || !scroll.canScrollVertically(1)) return -1
+    val idx = shownOccurrence(render, vt, needle, from, rect, clipTo = scroll.getChildAt(0))
+    if (idx < 0 || render.textMetrics(vt, vt.offsets[idx]).second * render.density < bottom) return -1
+    return idx
+}
+
+/**
+ * Pair whole labels within each slot, so a chip never takes a word from the sentence behind it (#3027).
+ * Assign repeated copies by position. Unequal counts (a state split over runs and a dropdown) keep view order.
+ */
+private fun wholeLabels(
+    render: VitroRender, haSlots: List<CssRect>, texts: List<RefText>, needles: List<String>,
+    runs: Map<Int, List<VitroText>>,
+): Map<Int, VitroText> = buildMap {
+    val labels = runs.mapValues { (_, group) -> group.groupBy { it.normalized } }
+    for ((key, indices) in texts.indices.groupBy { texts[it].slot to needles[it] }) {
+        val (slot, needle) = key
+        if (needle.isEmpty()) continue
+        val rect = render.slots.getOrNull(slot) ?: continue
+        val copies = labels[slot]?.get(needle)?.filter { shownOccurrence(render, it, needle, 0, rect, clipTo = render.slotViews[slot]) == 0 } ?: continue
+        if (copies.size != indices.size) continue
+        if (indices.size == 1) {
+            val run = copies.single()
+            if (!ParityViews.elided(run, run.offsets.first(), run.offsets[needle.lastIndex] + 1)) put(indices.single(), run)
+            continue
+        }
+        val positions = copies.map { render.rangeMetrics(it, it.offsets.first(), it.offsets.last()) }
+        val costs = indices.map { index ->
+            val text = texts[index]
+            val clipped = haCuts(text, haSlots.getOrNull(slot))
+            DoubleArray(copies.size) { j ->
+                val (x, center) = positions[j]
+                val dx = if (clipped) 0.0 else abs(x - rect.x - text.box.x)
+                dx + abs(center - rect.y - text.box.y - text.box.h / 2)
+            }
+        }
+        minimumAssignment(costs).forEachIndexed { i, j -> put(indices[i], copies[j]) }
+    }
+}
+
+/** Hungarian algorithm for a square cost matrix. Returns the column assigned to each row in O(n³) time. */
+private fun minimumAssignment(cost: List<DoubleArray>): IntArray {
+    val n = cost.size
+    // Column zero starts each augmenting path at the new row. A zero row marks an unassigned column.
+    val rowAt = IntArray(n + 1)
+    val previous = IntArray(n + 1)
+    val rowPrice = DoubleArray(n + 1)
+    val colPrice = DoubleArray(n + 1)
+    for (row in 1..n) {
+        rowAt[0] = row
+        var col = 0
+        val reached = BooleanArray(n + 1)
+        val slack = DoubleArray(n + 1) { Double.POSITIVE_INFINITY }
+        do {
+            reached[col] = true
+            val i = rowAt[col]
+            var next = 0
+            for (j in 1..n) if (!reached[j]) {
+                val reduced = cost[i - 1][j - 1] - rowPrice[i] - colPrice[j]
+                if (reduced < slack[j]) {
+                    slack[j] = reduced
+                    previous[j] = col
+                }
+                if (slack[j] < slack[next]) next = j
+            }
+            check(next != 0) { "No finite text assignment for row $row" }
+            val step = slack[next]
+            for (j in 0..n) {
+                if (reached[j]) {
+                    rowPrice[rowAt[j]] += step
+                    colPrice[j] -= step
+                } else slack[j] -= step
+            }
+            col = next
+        } while (rowAt[col] != 0)
+        do {
+            val prior = previous[col]
+            rowAt[col] = rowAt[prior]
+            col = prior
+        } while (col != 0)
+    }
+    return IntArray(n).also { result ->
+        for (j in 1..n) result[rowAt[j] - 1] = j - 1
+    }
+}

@@ -161,95 +161,15 @@ object ParityCompare {
      * one whose first lines are laid out above the slot shows by a later line, as the capture keeps a run any of whose
      * range shows (#3001).
      */
-    fun shownOccurrence(render: VitroRender, vt: VitroText, needle: String, from: Int, slot: CssRect?, exact: Boolean = false): Int {
+    fun shownOccurrence(render: VitroRender, vt: VitroText, needle: String, from: Int, slot: CssRect?, exact: Boolean = false, clipTo: View? = null): Int {
         var at = from
         while (true) {
             val idx = indexOfFolded(vt.normalized, needle, at, whole = standalone(needle))
             if (idx < 0) return idx
             // [exact]: only where the run has the text in HA's own case.
             val sameCase = !exact || vt.normalized.regionMatches(idx, needle, 0, needle.length, ignoreCase = false)
-            if (sameCase && (slot == null || shows(render, vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot, null))) return idx
+            if (sameCase && (slot == null || shows(render, vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot, clipTo))) return idx
             at = idx + 1
-        }
-    }
-
-    /**
-     * Pair whole labels within each slot, so a chip never takes a word from the sentence behind it (#3027).
-     * Assign repeated copies by position. Unequal counts (a state split over runs and a dropdown) keep view order.
-     */
-    private fun wholeLabels(
-        render: VitroRender, haSlots: List<CssRect>, texts: List<RefText>, needles: List<String>,
-        runs: Map<Int, List<VitroText>>,
-    ): Map<Int, VitroText> = buildMap {
-        val labels = runs.mapValues { (_, group) -> group.groupBy { it.normalized } }
-        for ((key, indices) in texts.indices.groupBy { texts[it].slot to needles[it] }) {
-            val (slot, needle) = key
-            if (needle.isEmpty()) continue
-            val rect = render.slots.getOrNull(slot) ?: continue
-            val copies = labels[slot]?.get(needle)?.filter { shownOccurrence(render, it, needle, 0, rect) == 0 } ?: continue
-            if (copies.size != indices.size) continue
-            if (indices.size == 1) {
-                val run = copies.single()
-                if (!ParityViews.elided(run, run.offsets.first(), run.offsets[needle.lastIndex] + 1)) put(indices.single(), run)
-                continue
-            }
-            val positions = copies.map { render.rangeMetrics(it, it.offsets.first(), it.offsets.last()) }
-            val costs = indices.map { index ->
-                val text = texts[index]
-                val clipped = haCuts(text, haSlots.getOrNull(slot))
-                DoubleArray(copies.size) { j ->
-                    val (x, center) = positions[j]
-                    val dx = if (clipped) 0.0 else abs(x - rect.x - text.box.x)
-                    dx + abs(center - rect.y - text.box.y - text.box.h / 2)
-                }
-            }
-            minimumAssignment(costs).forEachIndexed { i, j -> put(indices[i], copies[j]) }
-        }
-    }
-
-    /** Hungarian algorithm for a square cost matrix. Returns the column assigned to each row in O(n³) time. */
-    private fun minimumAssignment(cost: List<DoubleArray>): IntArray {
-        val n = cost.size
-        // Column zero starts each augmenting path at the new row. A zero row marks an unassigned column.
-        val rowAt = IntArray(n + 1)
-        val previous = IntArray(n + 1)
-        val rowPrice = DoubleArray(n + 1)
-        val colPrice = DoubleArray(n + 1)
-        for (row in 1..n) {
-            rowAt[0] = row
-            var col = 0
-            val reached = BooleanArray(n + 1)
-            val slack = DoubleArray(n + 1) { Double.POSITIVE_INFINITY }
-            do {
-                reached[col] = true
-                val i = rowAt[col]
-                var next = 0
-                for (j in 1..n) if (!reached[j]) {
-                    val reduced = cost[i - 1][j - 1] - rowPrice[i] - colPrice[j]
-                    if (reduced < slack[j]) {
-                        slack[j] = reduced
-                        previous[j] = col
-                    }
-                    if (slack[j] < slack[next]) next = j
-                }
-                check(next != 0) { "No finite text assignment for row $row" }
-                val step = slack[next]
-                for (j in 0..n) {
-                    if (reached[j]) {
-                        rowPrice[rowAt[j]] += step
-                        colPrice[j] -= step
-                    } else slack[j] -= step
-                }
-                col = next
-            } while (rowAt[col] != 0)
-            do {
-                val prior = previous[col]
-                rowAt[col] = rowAt[prior]
-                col = prior
-            } while (col != 0)
-        }
-        return IntArray(n).also { result ->
-            for (j in 1..n) result[rowAt[j] - 1] = j - 1
         }
     }
 
@@ -277,7 +197,6 @@ object ParityCompare {
         val texts = ArrayList<TextCheck>()
         val vitroTexts = (0 until render.slots.size).associateWith { render.texts(it) }
         val describedTexts = (0 until render.slots.size).associateWith { render.describedTexts(it) }
-        val used = HashMap<VitroText, Int>()
         // Which characters of each Vitro run an HA text claimed: what's left over is text HA doesn't show.
         val claimed = HashMap<VitroText, BooleanArray>()
         fun claim(vt: VitroText, idx: Int, len: Int) {
@@ -290,46 +209,25 @@ object ParityCompare {
         val needles = references.map { r ->
             r.text.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
         }
-        val copies = wholeLabels(render, haSlots, references, needles, vitroTexts)
+        val matches = matchTexts(render, haSlots, references, needles, vitroTexts)
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).
             if (needle.isEmpty()) continue
             val candidates = vitroTexts[t.slot].orEmpty()
             val haCut = haCuts(t, ref.slots.getOrNull(t.slot))
-            // The first visible match; an elided one only when no visible one exists (the view holds the whole text
-            // even when its layout cuts it, and a cut HA doesn't make is a missing text).
-            var hit: Pair<VitroText, Int>? = null
-            var elidedHit: Pair<VitroText, Int>? = null
-            val slotV = render.slots.getOrNull(t.slot)
-            val copy = copies[i]?.takeUnless { it in used }
-            val search = if (copy == null) candidates else listOf(copy)
-            // Prefer HA's casing. Within each pass keep view order (a state "Heat" before its dropdown's "Heat").
-            for (exact in listOf(true, false)) {
-                for (vt in search) {
-                    val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, slotV, exact)
-                    if (idx < 0) continue
-                    // A clamp HA makes too (its lines that show recorded, #2987) is a match, judged by those lines.
-                    val cut = ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1) && !haCut && t.shown == null
-                    if (!cut) { hit = vt to idx; break }
-                    if (elidedHit == null) elidedHit = vt to idx
-                }
-                if (hit != null) break
-            }
-            if (hit == null && elidedHit != null) {
-                used[elidedHit.first] = elidedHit.second + needle.length
-                claim(elidedHit.first, elidedHit.second, needle.length)
-                texts += TextCheck(t.text, t.size, null, null, null, elided = true)
-                continue
-            }
+            val hit = matches[i]
             if (hit == null) {
                 val drawn = describedTexts[t.slot].orEmpty().any { indexOfFolded(it, needle, whole = standalone(needle)) >= 0 }
                 texts += TextCheck(t.text, t.size, null, null, null, described = drawn)
                 continue
             }
-            val (vt, idx) = hit
-            used[vt] = idx + needle.length
+            val (vt, idx, elided) = hit
             claim(vt, idx, needle.length)
+            if (elided) {
+                texts += TextCheck(t.text, t.size, null, null, null, elided = true)
+                continue
+            }
             val start = vt.offsets[idx]
             val (x, center, size) = render.rangeMetrics(vt, start, vt.offsets[idx + needle.length - 1])
             val slotAt = render.slots[t.slot]

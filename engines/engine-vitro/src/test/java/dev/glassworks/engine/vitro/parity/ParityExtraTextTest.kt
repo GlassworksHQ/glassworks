@@ -228,20 +228,93 @@ class ParityExtraTextTest {
             addView(label(sentence))
             addView(label(chip).apply { textSize = 12f })
         }
+        val m = measure(content, chip to 12, sentence to 14)
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(0.0, m.fontDelta, 0.01)
+    }
+
+    @Test
+    fun anEnglishLabelInARightToLeftParagraphShowsInsideItsOwnClip() {
+        val label = label("\u200fKitchen")
+        assertEquals(emptyList<String>(), measure(label, "Kitchen" to 14).missingTexts)
+    }
+
+    private fun clippedHeat() = FrameLayout(ctx).apply {
+        addView(label("Heat").apply { textSize = 12f }, FrameLayout.LayoutParams(80, 24).apply { leftMargin = 100 })
+    }
+
+    @Test
+    fun aClippedLabelCannotClaimAWordFromAVisibleLine() {
+        val content = FrameLayout(ctx).apply {
+            addView(label("Heat · 20.5 °C"))
+            addView(clippedHeat(), FrameLayout.LayoutParams(90, 24))
+        }
+        val m = measure(content, "Heat" to 12, "20.5 °C" to 14)
+        assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(2.0, m.fontDelta, 0.01)
+    }
+
+    @Test
+    fun aLabelOnlyPresentBehindAClipIsMissing() {
+        val content = FrameLayout(ctx).apply { addView(clippedHeat(), FrameLayout.LayoutParams(90, 24)) }
+        assertEquals(listOf("Heat"), measure(content, "Heat" to 12).missingTexts)
+    }
+
+    @Test
+    fun aWholeLabelIsStillAvailableToALaterSplitParagraph() {
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Kitchen lights On"))
+            addView(label("Kitchen lights").apply { textSize = 12f })
+        }
+        val m = measure(content, "Kitchen lights" to 14, "On" to 14, "Kitchen" to 12, "lights" to 12)
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(0.0, m.fontDelta, 0.01)
+    }
+
+    @Test
+    fun aSplitParagraphStillMatchesAlongsideAnIconDescription() {
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Kitchen lights On"))
+            addView(label("Kitchen lights"))
+            addView(View(ctx).apply { contentDescription = "Details" }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 20))
+        }
+        val m = measure(content, "Kitchen lights" to 14, "On" to 14, "Kitchen" to 14, "lights" to 14, "Details" to 14)
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(emptyList<String>(), m.extraTexts)
+        assertEquals(true, m.texts.last().described)
+    }
+
+    @Test
+    fun textBelowAScrollViewportCannotReplaceAVisibleLabel() {
+        fun notes(): View {
+            val body = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(View(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 50))
+                addView(label("Thanks"))
+            }
+            val scroller = android.widget.ScrollView(ctx).apply { addView(body) }
+            return FrameLayout(ctx).apply { addView(scroller, FrameLayout.LayoutParams(200, 40)) }
+        }
+        assertEquals(listOf("Thanks"), measure(notes(), "Thanks" to 14).missingTexts)
+        assertEquals(emptyList<String>(), measure(notes(), "Thanks" to 14, y = 50).missingTexts)
+    }
+
+    private fun measure(content: View, vararg labels: Pair<String, Int>, y: Int = 0): ParityMeasure {
         val render = render(content, slotW = 400)
         val d = ctx.resources.displayMetrics.density.toDouble()
         val ref = ParityReference(java.io.File("none.png"), org.json.JSONObject()
             .put("slots", org.json.JSONArray().put(org.json.JSONObject().put("x", 0).put("y", 0).put("w", 400 / d).put("h", 80 / d)))
             .put("texts", org.json.JSONArray().apply {
-                for (t in listOf(chip, sentence)) {
-                    put(org.json.JSONObject().put("slot", 0).put("text", t).put("x", 0).put("y", 0).put("w", 100).put("h", 16).put("size", if (t == chip) 12 else 14))
+                for ((t, size) in labels) {
+                    put(org.json.JSONObject().put("slot", 0).put("text", t).put("x", 0).put("y", y).put("w", 100).put("h", 16).put("size", size))
                 }
             }))
         val case = ParityCase.parse("c", org.json.JSONObject().put("card", org.json.JSONObject().put("type", "tile")))
-        val m = ParityCompare.measureStructure(case, ref, render)
-        assertEquals(emptyList<String>(), m.missingTexts)
-        assertEquals(emptyList<String>(), m.extraTexts)
-        assertEquals(0.0, m.fontDelta, 0.01)
+        return ParityCompare.measureStructure(case, ref, render)
     }
 
     /**
