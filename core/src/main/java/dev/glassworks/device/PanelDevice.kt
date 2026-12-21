@@ -140,20 +140,6 @@ class PanelDevice(
             else -> "saved; build.prop has another, the saved one wins"
         } + ")"
 
-        /**
-         * Set to `1` in build.prop by an installer that carries the API key over a reflash ([SecretHandover], #574):
-         * the fresh app then keeps its API server shut until the key comes, so Home Assistant, which still holds that
-         * key, never meets a device without one and opens no re-authentication.
-         */
-        const val API_KEY_HANDOVER_PROP = "ro.glassworks.api_key.handover"
-
-        /** How long the API server waits for a carried key before it starts without one (provisionable, as before). */
-        const val API_KEY_WAIT_MS = 15 * 60_000L
-
-        /** Whether the API server still waits for the key [API_KEY_HANDOVER_PROP] promises, [waitedMs] after it began. */
-        internal fun waitsForKey(handover: String, hasKey: Boolean, waitedMs: Long): Boolean =
-            handover == "1" && !hasKey && waitedMs < API_KEY_WAIT_MS
-
         private fun localMac(seed: String): ByteArray = java.security.MessageDigest.getInstance("SHA-256")
             .digest(seed.toByteArray()).copyOf(6).also {
                 it[0] = ((it[0].toInt() and 0xFC) or 0x02).toByte() // unicast, locally administered
@@ -311,7 +297,7 @@ class PanelDevice(
 
         for ((pane, s) in switches) EspHomeLog.i("Pane $pane ${if (s.on) "on" else "off"}")
         panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) { pane.start(); started += pane.id } } }
-        startServerWhenKeyed(SystemClock.elapsedRealtime())
+        startServer()
         unlessStopped {
             prefs.registerListener(prefListener)
             extraSwitchFiles.forEach { it.registerOnSharedPreferenceChangeListener(prefListener) }
@@ -445,30 +431,8 @@ class PanelDevice(
         prefs.dashboardsJson = DashboardOptions.toJson(list)
     }
 
-    /**
-     * Starts the API server, unless the image says the installer hands over the key and it hasn't come yet
-     * ([waitsForKey]): then nothing listens or announces, and Home Assistant only retries, until the key comes or
-     * [API_KEY_WAIT_MS] has passed. esphome-main.
-     */
-    private fun startServerWhenKeyed(since: Long) {
-        if (synchronized(lifecycle) { stopped }) return
-        val handover = systemProperty(API_KEY_HANDOVER_PROP)
-        val waited = SystemClock.elapsedRealtime() - since
-        if (waitsForKey(handover, prefs.apiEncryption, waited)) {
-            if (waited == 0L) EspHomeLog.i("API server waits for the key the installer hands over (up to ${API_KEY_WAIT_MS / 60_000} min)")
-            exec.schedule({ startServerWhenKeyed(since) }, 1, TimeUnit.SECONDS)
-            return
-        }
-        if (handover == "1") {
-            // startServer reads the store again, so a key handed over since this object was made is the one it uses.
-            EspHomeLog.i(if (prefs.apiEncryption) "API key handed over: starting the API server with it"
-                else "No API key handed over in ${API_KEY_WAIT_MS / 60_000} min: starting without one, Home Assistant may ask to re-authenticate")
-        }
-        startServer()
-    }
-
     private fun startServer() {
-        // The store as it is now, not as it was when this object was made: a switch's hand-over may have come since.
+        // The store as it is now, not as it was when this object was made.
         val s = ApiServer(apiPort, { identity }, entities, serverKeys.forStart(), apiBindAddress)
         panes.forEachPane("bind") { it.bind(s) }
         s.onCommand = { exec.execute { s.publishStates() } }
