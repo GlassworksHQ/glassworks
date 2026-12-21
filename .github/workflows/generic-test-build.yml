@@ -108,13 +108,14 @@ jobs:
           sx="$(latest shelly-wall-display-xl-v)"
           sx1="$(latest shelly-wall-display-x1i-v)"
           sn="$(latest sonoff-nspanel-pro-120-v)"
+          sng="$(latest sonoff-nspanel-pro-gen2-v)"
           nv=""; nl=""
           valid "$v" && nv=$(next "$v"); valid "$l" && nl=$(next "$l")
-          for x in "$v" "$nv" "$l" "$nl" "$sx" "$sx1" "$sn"; do
+          for x in "$v" "$nv" "$l" "$nl" "$sx" "$sx1" "$sn" "$sng"; do
             valid "$x" || { echo "::error::version '$x' is not MAJOR.MINOR.PATCH (major < 10000, minor/patch < 100), or has no successor"; exit 1; }
           done
-          { echo "VERSION=$v"; echo "NEXT_VERSION=$nv"; echo "LEGACY_VERSION=$l"; echo "LEGACY_NEXT=$nl"; echo "SHELLY_XL_VERSION=$sx"; echo "SHELLY_X1I_VERSION=$sx1"; echo "NSPANEL_VERSION=$sn"; } >> "$GITHUB_ENV"
-          echo "Generic $v (and $nv), legacy $l (and $nl), Shelly Wall Display XL $sx, Shelly Wall Display X1i $sx1, NSPanel Pro 120 $sn" >> "$GITHUB_STEP_SUMMARY"
+          { echo "VERSION=$v"; echo "NEXT_VERSION=$nv"; echo "LEGACY_VERSION=$l"; echo "LEGACY_NEXT=$nl"; echo "SHELLY_XL_VERSION=$sx"; echo "SHELLY_X1I_VERSION=$sx1"; echo "NSPANEL_VERSION=$sn"; echo "NSPANEL_GEN2_VERSION=$sng"; } >> "$GITHUB_ENV"
+          echo "Generic $v (and $nv), legacy $l (and $nl), Shelly Wall Display XL $sx, Shelly Wall Display X1i $sx1, NSPanel Pro 120 $sn, NSPanel Pro (Gen 2) $sng" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build, one APK per ABI and version
         env:
@@ -150,6 +151,10 @@ jobs:
           ./gradlew --no-daemon :nspanel-pro-120:assembleRelease -Ps1Abi=arm64-v8a -PnspanelVersion="$NSPANEL_VERSION" -Ps1TestBuild="$SHORT_SHA"
           cp frames/sonoff-nspanel-pro-120/android/build/outputs/apk/release/nspanel-pro-120-release.apk \
             "generic-dist/glassworks-nspanel-pro-120-test-$NSPANEL_VERSION-arm64-v8a-$SHORT_SHA.apk"
+          # The SONOFF NSPanel Pro (Gen 2)'s app, for the panel's ABI, with the same key.
+          ./gradlew --no-daemon :nspanel-pro-gen2:assembleRelease -Ps1Abi=arm64-v8a -PnspanelGen2Version="$NSPANEL_GEN2_VERSION" -Ps1TestBuild="$SHORT_SHA"
+          cp frames/sonoff-nspanel-pro-gen2/android/build/outputs/apk/release/nspanel-pro-gen2-release.apk \
+            "generic-dist/glassworks-nspanel-pro-gen2-test-$NSPANEL_GEN2_VERSION-arm64-v8a-$SHORT_SHA.apk"
 
       - name: Remove the keystore
         if: always()
@@ -168,6 +173,7 @@ jobs:
               glassworks-shelly-xl-test-*) app=shelly-wall-display-xl ;;
               glassworks-shelly-x1i-test-*) app=shelly-wall-display-x1i ;;
               glassworks-nspanel-pro-120-test-*) app=sonoff-nspanel-pro-120 ;;
+              glassworks-nspanel-pro-gen2-test-*) app=sonoff-nspanel-pro-gen2 ;;
               *) app=generic-android ;;
             esac
             # Glassworks' release key alone, by its certificate's SHA-256 (tools/release/generic-release-cert.sha256), not
@@ -181,6 +187,7 @@ jobs:
               glassworks-shelly-xl-test-*) id=dev.glassworks.shelly_xl min=26 settings=no ;;
               glassworks-shelly-x1i-test-*) id=dev.glassworks.shelly_x1i min=26 settings=no ;;
               glassworks-nspanel-pro-120-test-*) id=dev.glassworks.nspanel_pro_120 min=26 settings=no ;;
+              glassworks-nspanel-pro-gen2-test-*) id=dev.glassworks.nspanel_pro_gen2 min=26 settings=no ;;
               *) id=dev.glassworks.generic_android min=26 settings=no ;;
             esac
             grep -q "^package: name='$id'" <<< "$badging" || { echo "::error::$apk is not $id"; exit 1; }
@@ -188,7 +195,7 @@ jobs:
             # A privileged system app's permissions, from the first build on (the Mirror, #198). The NSPanel app isn't one:
             # its root side installs updates and restarts (frame agent), so it asks for WRITE_SECURE_SETTINGS alone.
             perms="INSTALL_PACKAGES REBOOT WRITE_SECURE_SETTINGS"
-            case "$apk" in glassworks-nspanel-pro-120-test-*) perms=WRITE_SECURE_SETTINGS ;; esac
+            case "$apk" in glassworks-nspanel-pro-120-test-*|glassworks-nspanel-pro-gen2-test-*) perms=WRITE_SECURE_SETTINGS ;; esac
             for perm in $perms; do
               grep -q "^uses-permission: name='android.permission.$perm'" <<< "$badging" || { echo "::error::$apk doesn't ask for $perm"; exit 1; }
             done
@@ -196,7 +203,7 @@ jobs:
             asks=no; grep -q "^uses-permission: name='android.permission.WRITE_SETTINGS'" <<< "$badging" && asks=yes
             [ "$asks" = "$settings" ] || { echo "::error::$apk: asks for WRITE_SETTINGS: $asks, should: $settings"; exit 1; }
             # versionCode = major*10000 + minor*100 + patch, so 0.1.1 installs over 0.1.0 in place.
-            IFS=. read -r major minor patch <<< "$(sed -E 's/^glassworks-(generic-legacy|generic|shelly-xl|shelly-x1i|nspanel-pro-120)-test-([0-9.]+)-.*/\2/' <<< "$apk")"
+            IFS=. read -r major minor patch <<< "$(sed -E 's/^glassworks-(generic-legacy|generic|shelly-xl|shelly-x1i|nspanel-pro-120|nspanel-pro-gen2)-test-([0-9.]+)-.*/\2/' <<< "$apk")"
             grep -q "versionCode='$((major * 10000 + minor * 100 + patch))'" <<< "$badging" || { echo "::error::$apk: unexpected versionCode"; exit 1; }
             sha256sum "$apk" | tee "$apk.sha256"
             echo "- \`$apk\` ($(stat -c %s "$apk") bytes)" >> "$GITHUB_STEP_SUMMARY"

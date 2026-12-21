@@ -130,3 +130,6 @@ project(":pane-xl-relay").projectDir = file("frames/shelly-wall-display-xl/panes
 // The Shelly Wall Display X1i (frames/shelly-wall-display-x1i): its app, sharing :pane-xl-relay.
 include(":shelly-x1i")
 project(":shelly-x1i").projectDir = file("frames/shelly-wall-display-x1i/android")
+// The SONOFF NSPanel Pro (Gen 2) (frames/sonoff-nspanel-pro-gen2): its app, with dual relays and Zigbee TCP radio.
+include(":nspanel-pro-gen2")
+project(":nspanel-pro-gen2").projectDir = file("frames/sonoff-nspanel-pro-gen2/android")

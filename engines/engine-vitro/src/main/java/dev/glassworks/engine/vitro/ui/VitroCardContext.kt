@@ -439,7 +439,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         view.addOnAttachStateChangeListener(detach)
     }
 
-    private fun fetchImage(rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit) {
+    /** A camera still owns its request and decoded bitmap, even when another card asks for the same URL. */
+    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, done: (Bitmap?) -> Unit) =
+        fetchImage(rawUrl, public = false, fullColor = false, done = done, snapshot = request)
+
+    private fun fetchImage(
+        rawUrl: String, public: Boolean, fullColor: Boolean, done: (Bitmap?) -> Unit, snapshot: SnapshotFetch? = null,
+    ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
@@ -451,7 +457,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             main.post { done(null) }
             return
         }
-        val cacheable = !LIVE_PARAM.containsMatchIn(fullUrl)
+        val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries.
         val cacheKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
         val load = ImageLoads.start("image", fullUrl)
@@ -462,7 +468,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val deliver: (Bitmap?) -> Unit = { bmp ->
             main.post {
                 try {
-                    done(bmp?.takeIf { generation == VitroImageCache.generation })
+                    if (generation == VitroImageCache.generation) done(bmp) else {
+                        if (snapshot != null) bmp?.recycle()
+                        done(null)
+                    }
                 } finally {
                     ImageLoads.end(load)
                 }
@@ -502,13 +511,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             var svg: (() -> Bitmap?)? = null
             var requeued = false
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor) { svg = it }
+                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
                 requeued = true
                 val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
-                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }) { fetch(until) }
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }, snapshot = snapshot) { fetch(until) }
             } finally {
                 // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
                 if (deadline != null) ImageBody.endTurn()
@@ -521,7 +530,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
-        IMAGE_POOL.execute { fetch(null) }
+        if (snapshot == null) IMAGE_POOL.execute { fetch(null) }
+        else snapshot.enqueue(onDrop = { finish(null) }) { fetch(null) }
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
@@ -532,32 +542,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             try { done(bmp?.takeIf { generation == VitroImageCache.generation }) } finally { ImageLoads.end(load) }
         }
     }
-
-    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
-    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean, drawSvg: ((() -> Bitmap?)) -> Unit): Bitmap? =
-        runCatching {
-            val conn = session.http.open(fullUrl, withToken = !public) ?: return@runCatching null
-            try {
-                // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
-                // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
-                // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
-                if (conn.responseCode in 200..299) {
-                    val declared = SvgPicture.declaredSvg(fullUrl, conn.contentType)
-                    conn.inputStream.use {
-                        ImageBody.decode(it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
-                            // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
-                            SvgPicture.prepare(fullUrl, bytes, length, total, MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
-                                ?.let(drawSvg)
-                            null
-                        }
-                    }
-                } else {
-                    null
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrElse { if (it is ImageBody.SpoolBusy) throw it else null }
 
     /**
      * Loads an SVG image (weather-card's icons, from its `icons:` folder or its CDN, as the browser would) and parses it

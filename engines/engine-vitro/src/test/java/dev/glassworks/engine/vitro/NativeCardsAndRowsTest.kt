@@ -42,6 +42,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HaMasonry
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -82,6 +83,7 @@ class NativeCardsAndRowsTest {
     private val store = EntityStore()
     private val calls = ArrayList<Triple<String, String, JSONObject?>>()
     private val navigations = ArrayList<String>()
+    private val notices = ArrayList<String>()
     private val moreInfo = ArrayList<String>()
     private val ws = ArrayList<JSONObject>()
     private var wsAnswer: (JSONObject) -> Triple<Boolean, Any?, JSONObject?> = { Triple(true, null, null) }
@@ -100,6 +102,7 @@ class NativeCardsAndRowsTest {
         haUser = { user },
         now = { NOW },
         pageUrl = { pageUrl },
+        showToast = { notices += it.message },
     )
 
     private var pageUrl: String? = null
@@ -162,6 +165,24 @@ class NativeCardsAndRowsTest {
         all(c).filterIsInstance<TextView>().filter { it.text == "Run" }.forEach { it.performClick() }
         assertEquals(listOf("script" to "ring", "script" to "chime"), calls.map { it.first to it.second })
         assertEquals(2, calls[0].third!!.optInt("times"))
+    }
+
+    @Test fun webLinksKeepNavigationInThePanelAndDownloadsOnlyShowANotice() {
+        val c = entities(
+            """{"type":"weblink","name":"Another view","url":"/lovelace/room","new_tab":true}""",
+            """{"type":"weblink","name":"Current view","url":"/config","new_tab":false,"download":false}""",
+            """{"type":"weblink","name":"Save","url":"/local/guide.pdf","download":true}""",
+            """{"type":"weblink","name":"Save as","url":"https://homeassistant.local/file","new_tab":true,"download":true}""",
+        )
+        val links = all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoUnderlineText>()
+        assertEquals(listOf("Another view", "Current view", "Save", "Save as"), links.map { it.text.toString() })
+        links.forEach {
+            assertTrue(it.underlineAll)
+            (it.parent as View).performClick()
+        }
+        assertEquals(listOf("/lovelace/room", "/config"), navigations)
+        assertEquals(List(2) { HaToast.unsupported().message }, notices)
+        assertTrue(ws.isEmpty() && calls.isEmpty())
     }
 
     @Test fun aTextRowShowsItsNameAndTextAndAWeblinkNavigates() {

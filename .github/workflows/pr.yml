@@ -1799,6 +1799,11 @@ jobs:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-120
         run: frames/sonoff-nspanel-pro-120/tools/root/test/radio.sh
 
+      - name: SONOFF NSPanel Pro (Gen 2) root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-gen2
+        run: frames/sonoff-nspanel-pro-gen2/tools/root/test/run.sh
+
       - name: Build and test the NSPanel Pro 120 serial bridge (host + aarch64)
         run: |
           frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --host
@@ -2222,6 +2227,8 @@ jobs:
             out: branding/shelly-wall-display-x1i
           - frame: sonoff-nspanel-pro-120
             out: branding/sonoff-nspanel-pro-120
+          - frame: sonoff-nspanel-pro-gen2
+            out: branding/sonoff-nspanel-pro-gen2
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

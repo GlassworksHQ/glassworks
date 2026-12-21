@@ -59,7 +59,7 @@ class VitroSkillMapTest(unittest.TestCase):
             "artwork": "@exampleArtwork",
             "extra": {"gap": "not drawn"},
             "mode": {"values": ["fit", "fill"]},
-            "visible": {"values": [True, False]},
+            "visible": {"values": [True, False, "true", "false", "0", ""]},
         }}
         rules["cards"]["custom:example"] = "@exampleCard"
         rules["cards"]["example-layout"] = {"by": "layout", "cases": {"row": "@exampleCard"}}
@@ -68,7 +68,7 @@ class VitroSkillMapTest(unittest.TestCase):
             line = next((line for line in rendered.splitlines() if line.startswith(f"- `{card}`")), "")
             self.assertIn("`artwork: cover | full-cover`", line)
             self.assertIn("`mode: fit | fill`", line)
-            self.assertIn("`visible: true | false`", line)
+            self.assertIn('`visible: true | false | "true" | "false" | "0" | ""`', line)
             self.assertIn("`extra` (falls back)", line)
             if card == "example-layout":
                 self.assertIn("`layout: row`", line)

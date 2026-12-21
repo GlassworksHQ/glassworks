@@ -16,6 +16,14 @@ import java.io.File
 
 /** The device run's gate (device-known.json) and its short-run weight tolerance, on made-up cards: no device. */
 class DeviceKnownTest {
+    @Test
+    fun oneUnjudgedRunLeavesTheOtherRunsMeasurable() {
+        assertEquals(false, DeviceParityReportTest.weightUnmeasured(leftOut = 0, measured = 1, unjudged = 1))
+        assertEquals(true, DeviceParityReportTest.weightUnmeasured(leftOut = 0, measured = 0, unjudged = 1))
+        assertEquals(true, DeviceParityReportTest.weightUnmeasured(leftOut = 1, measured = 1, unjudged = 0))
+        assertEquals(false, DeviceParityReportTest.weightUnmeasured(leftOut = 0, measured = 0, unjudged = 0))
+    }
+
     private fun gates(ink: Double = 0.0, weight: Double? = null, text: String? = null, problems: List<String> = emptyList(), unmeasured: Boolean = false) = Gates(
         0.0, ink, 0.0, 0.95, weight, text, null, null, problems, 0.0,
         text?.let { DeviceParityReportTest.weightTolerance(it) } ?: ParityGates.MAX_WEIGHT, unmeasured,
