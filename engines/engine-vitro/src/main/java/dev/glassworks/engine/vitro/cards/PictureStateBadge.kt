@@ -176,10 +176,12 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
 
     /**
      * A monetary state's amount and currency symbol as HA's `formatNumberToParts` gives them (`style: currency`, at least
-     * 2 decimals, the display precision when it has one), in the user's number format (`numberFormatToLocale`): "12.50"
-     * and "$" for 12.5 USD, "12,50" and "$" with `decimal_comma`. The value is every part but the currency, trimmed
-     * (`valueFromParts`). A state that isn't a number is one literal part: the state, no unit ("n/a"). Null when the
-     * unit isn't a currency code, where HA's Intl throws and it falls back to the plain number and unit.
+     * 2 decimals, at most 2 whatever the locale's own currency has, the display precision when it has one), in the user's
+     * number format (`numberFormatToLocale`): "12.50" and "$" for 12.5 USD, "12,50" and "$" with `decimal_comma`. The
+     * value is every part but the currency, trimmed (`valueFromParts`); Infinity has no value part (MONETARY_TYPE_MAP
+     * drops "infinity"). Intl takes the code in any case ("usd"). A state that isn't a number is one literal part: the
+     * state, no unit ("n/a"). Null when the unit isn't a currency code, where HA's Intl throws and it falls back to the
+     * plain number and unit.
      */
     private fun money(s: EntityState): Pair<String, String?>? {
         val locale = HaLocale.current
@@ -189,13 +191,13 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
             val none = locale.numberFormat == "none"
             val tag = if (none) "en-US" else HaFormat.numberLocale(locale) ?: HaFormat.systemTag()
             val format = java.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag(tag))
-            format.currency = java.util.Currency.getInstance(s.unit)
+            format.currency = java.util.Currency.getInstance(s.unit?.uppercase(Locale.ROOT))
             if (none) format.isGroupingUsed = false
             // Intl rounds half away from zero.
             format.roundingMode = java.math.RoundingMode.HALF_UP
             val precision = HaDisplay.displayPrecision(s.entityId)
             format.minimumFractionDigits = precision ?: 2
-            format.maximumFractionDigits = precision ?: maxOf(2, format.maximumFractionDigits)
+            format.maximumFractionDigits = precision ?: 2
             val amount: Any = HaFormat.jsTrim(s.state).toBigDecimalOrNull() ?: number
             val parts = format.formatToCharacterIterator(amount)
             val value = StringBuilder()
@@ -205,7 +207,9 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
                 if (java.text.NumberFormat.Field.CURRENCY in parts.attributes.keys) symbol.append(c) else value.append(c)
                 c = parts.next()
             }
-            HaFormat.jsTrim(value.toString()) to symbol.toString()
+            val infinity = (format as? java.text.DecimalFormat)?.decimalFormatSymbols?.infinity
+            val shown = if (number.isInfinite() && infinity != null) value.toString().replace(infinity, "") else value.toString()
+            HaFormat.jsTrim(shown) to symbol.toString()
         }.getOrNull()
     }
 
