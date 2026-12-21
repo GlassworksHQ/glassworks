@@ -23,6 +23,12 @@ class RunWeightTest(unittest.TestCase):
             for order in (pixels, pixels[::-1]):
                 self.assertEqual(reader["background"](order, gold), expected)
 
+    def test_sparse_tint_cannot_outvote_the_light_background(self):
+        for tint in [(232, 224, 224), (255, 217, 212)]:
+            pixels = [(250,) * 3] * 496 + [tint] * 10 + [(74, 144, 217)] * 302 + [(33,) * 3] * 192
+            background = reader["background"](pixels, (33,) * 3)
+            self.assertTrue(all(abs(channel - 250) <= 2 for channel in background), background)
+
     def test_fractional_edges_have_the_same_weight_in_both_debug_views(self):
         row = [0, 64, 255, 255, 128, 0]
         image = SimpleNamespace(width=6, height=3, getpixel=lambda xy: (row[xy[0]] if xy[1] == 1 else 0,) * 3)

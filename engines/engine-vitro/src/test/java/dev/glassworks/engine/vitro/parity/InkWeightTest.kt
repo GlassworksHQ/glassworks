@@ -78,10 +78,17 @@ class InkWeightTest {
         assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("The Placeholder …"))
     }
 
-    // Run 50674935886, b595-3, (937, 1139), 17 × 127. The title spans a gradient and a yellow sun.
+    // Run 50674935886, b595 at (937, 6876), 17 × 127. The b595-3 retry puts it at (937, 1139).
     @Test fun wrappedTitleOnTheSunAndSkyKeepsItsWeight() {
         val web = artwork("title-web", 0xffffffff.toInt())
         val vitro = artwork("title-vitro", 0xffffffff.toInt())
+        assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("E v e ni"))
+    }
+
+    // Same title in b595-2, retry slot 3, with the sun ahead of the second sky shade.
+    @Test fun theSecondRetryOfTheWrappedTitleKeepsItsWeight() {
+        val web = artwork("title-sun-web", 0xffffffff.toInt())
+        val vitro = artwork("title-sun-vitro", 0xffffffff.toInt())
         assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("E v e ni"))
     }
 
@@ -173,6 +180,29 @@ class InkWeightTest {
         val thicker = weight(b, a, true) / original
         assertEquals("same stems, thicker ratio $thicker", 1.0, same, 0.01)
         assertTrue("thicker ratio $thicker", thicker - 1 > DeviceParityReportTest.weightTolerance("Artist"))
+    }
+
+    @Test fun sparseTintOnALightFieldDoesNotChangeTheStemWeight() {
+        val ink = 0xff212121.toInt()
+        val paper = 0xfffafafa.toInt()
+        fun weight(tint: Int): Double {
+            var backgroundPixel = 0
+            val px = IntArray(50 * 20) { i ->
+                val x = i % 50
+                if (i / 50 in 2..17 && x in 3..35 && x % 10 in 3..5) {
+                    if (x % 10 == 4) ink else 0xff888888.toInt()
+                } else when (backgroundPixel++) {
+                    in 0..495 -> paper
+                    in 496..505 -> tint
+                    else -> 0xff4a90d9.toInt()
+                }
+            }
+            return requireNotNull(ParityGates.inkProfile(px, 50, 20, intArrayOf(0, 0, 50, 20), ink)).weight
+        }
+        val original = weight(paper)
+        for (tint in listOf(0xffe8e0e0.toInt(), 0xffffd9d4.toInt())) {
+            assertEquals(1.0, weight(tint) / original, 0.01)
+        }
     }
 
     @Test fun skyShadesCanTradePlacesAroundASecondRankedSun() =
