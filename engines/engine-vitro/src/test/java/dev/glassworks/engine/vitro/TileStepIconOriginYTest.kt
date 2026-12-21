@@ -84,7 +84,7 @@ class TileStepIconOriginYTest {
     }
 
     /** Where each icon named [names] is drawn under its card's top, device px. */
-    private fun icons(l: Laid, vararg names: String): List<Float> = l.tile.all().filterIsInstance<MdiIconView>()
+    private fun icons(l: Laid, names: List<String> = STEPS): List<Float> = l.tile.all().filterIsInstance<MdiIconView>()
         .filter { it.icon in names && it.isShownIn(l.tile) }
         .map { icon -> generateSequence(icon as View) { it.parent as View }.takeWhile { it !== l.tile }.sumOf { (it.top + it.translationY).toDouble() }.toFloat() }
 
@@ -92,7 +92,7 @@ class TileStepIconOriginYTest {
 
     @Test fun theStepIconsRoundFromTheCardsExactTop() {
         for (card in listOf(NUMBER, CLIMATE)) {
-            val moved = listOf(0f, 0.1f, 0.2f, 0.35f, -0.3f, -0.45f).map { f -> icons(laid(5800f + f, card), "mdi:minus", "mdi:plus") }
+            val moved = listOf(0f, 0.1f, 0.2f, 0.35f, -0.3f, -0.45f).map { f -> icons(laid(5800f + f, card)) }
             // round_half_up(f + 120.35), with the card's own top at round_half_up(f).
             assertEquals(card, listOf(120f, 120f, 121f, 121f, 120f, 120f).map { listOf(it, it) }, moved)
         }
@@ -108,23 +108,23 @@ class TileStepIconOriginYTest {
             pass(l)
             assertSame(tile, l.grid.getChildAt(1))
             assertEquals("the card itself stays where it was", box, tile.top to tile.height)
-            assertEquals("$top", listOf(at, at), icons(l, "mdi:minus", "mdi:plus"))
+            assertEquals("$top", listOf(at, at), icons(l))
         }
     }
 
     @Test fun anotherFeatureUnderThemKeepsTheOffset() {
         val two = """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature"},{"type":"climate-hvac-modes"}]}"""
         // The hvac row's 54 CSS px are whole here (81 px), so the step icons keep their .35.
-        val (whole, moved) = listOf(5800f, 5800.2f).map { icons(laid(it, two, rows = 3), "mdi:minus", "mdi:plus") }
+        val (whole, moved) = listOf(5800f, 5800.2f).map { icons(laid(it, two, rows = 3)) }
         assertEquals(whole.map { it + 1 }, moved)
     }
 
     @Test fun iconsAtAWholeOffsetNeverMove() {
-        for (f in listOf(0.2f, 0.35f, 0.49f, -0.3f)) {
-            for ((card, names) in listOf(
-                """{"type":"tile","entity":"climate.hall","features":[{"type":"climate-hvac-modes"}]}""" to arrayOf("mdi:fire", "mdi:power"),
-            )) assertEquals("$f", icons(laid(5800f, card), *names), icons(laid(5800f + f, card), *names))
-        }
+        val modes = """{"type":"tile","entity":"climate.hall","features":[{"type":"climate-hvac-modes"}]}"""
+        val names = listOf("mdi:fire", "mdi:power")
+        val whole = icons(laid(5800f, modes), names)
+        assertEquals(2, whole.size)
+        for (f in listOf(0.2f, 0.35f, 0.49f, -0.3f)) assertEquals("$f", whole, icons(laid(5800f + f, modes), names))
     }
 
     @Test fun whereTheOffsetIsntKnownTheyStayAsTheyWere() {
@@ -133,7 +133,7 @@ class TileStepIconOriginYTest {
             NUMBER to 0,
             NUMBER.replace("\"type\":\"tile\"", "\"type\":\"tile\",\"features_position\":\"inline\"") to 1,
             NUMBER.replace("\"type\":\"tile\"", "\"type\":\"custom:mushroom-template-card\",\"primary\":\"Level\"") to 2,
-        )) assertEquals(card, icons(laid(5800f, card, rows), "mdi:minus", "mdi:plus"), icons(laid(5800.35f, card, rows), "mdi:minus", "mdi:plus"))
+        )) assertEquals(card, icons(laid(5800f, card, rows)), icons(laid(5800.35f, card, rows)))
     }
 
     private fun area(top: Float, fields: String, heightCss: Float): Pair<AreaCardView, Laid2> {
@@ -188,7 +188,7 @@ class TileStepIconOriginYTest {
     private fun atAWholeTopNothingMoves() {
         for (card in listOf(NUMBER, CLIMATE)) {
             val tile = laid(5800f, card).tile
-            val icons = tile.all().filterIsInstance<MdiIconView>().filter { (it.icon == "mdi:minus" || it.icon == "mdi:plus") && it.isShownIn(tile) }
+            val icons = tile.all().filterIsInstance<MdiIconView>().filter { it.icon in STEPS && it.isShownIn(tile) }
             assertEquals(2, icons.size)
             for (icon in icons) {
                 assertEquals(0f, icon.translationY)
@@ -206,6 +206,7 @@ class TileStepIconOriginYTest {
     @Test @Config(qualifiers = "w960dp-h480dp-land-420dpi") fun atAWholeTopNothingMovesAt420dpi() = atAWholeTopNothingMoves()
 
     private companion object {
+        val STEPS = listOf("mdi:minus", "mdi:plus")
         const val NUMBER = """{"type":"tile","entity":"number.level","features":[{"type":"numeric-input","style":"buttons"}]}"""
         const val CLIMATE = """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature"}]}"""
     }
