@@ -148,7 +148,7 @@ PANEL_TEXT = ("core/src/main/resources/dev/glassworks/i18n", "core/src/main/asse
 NOT_WIDE = (
     "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + VITRO_RES, *("!" + p for p in PANEL_TEXT),
     "!engines/*/src/test/{java,kotlin,resources,js}/**", "!engines/conformance", "!**/*.md",
-    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,DeviceTextRuns,NeighbourSpill,CardOverflow,ParityGates,ParityDiff,IslandFrames}.kt",
+    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,DeviceTextRuns,NeighbourSpill,TextEdgeMask,CardOverflow,ParityGates,ParityDiff,IslandFrames}.kt",
 )
 # The harness's host-only parts: drawn by no device screen, so a change runs the smoke set alone (it still exercises
 # the device job's summary and the reporter's dry run). Everything else in tools/vitro-parity is device-wide.

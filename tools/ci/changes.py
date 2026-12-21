@@ -187,7 +187,7 @@ RULES = {
         # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
         # list's rules, the text runs and gates it scores with, the spill it masks (NeighbourSpill) and the overflow it
         # measures (CardOverflow).
-        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,DeviceTextRuns,NeighbourSpill,CardOverflow,ParityGates,ParityDiff,IslandFrames}.kt')),
+        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,DeviceTextRuns,NeighbourSpill,TextEdgeMask,CardOverflow,ParityGates,ParityDiff,IslandFrames}.kt')),
     # The Immich client against real servers (#940): the library, its contract setup, and the Photos shard that uses it.
     'immich_contract': Rule('immich-contract', when=('libs/immich', 'shards/photos', '!**/*.md')),
     'nspanel_radio': Rule('nspanel-radio', when=(
