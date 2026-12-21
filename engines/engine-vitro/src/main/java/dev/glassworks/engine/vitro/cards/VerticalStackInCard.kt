@@ -74,7 +74,7 @@ class VerticalStackInCardView(
             }
             column.addView(ExactTextBlock(ctx.context, header, 20f + 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        val content = (if (horizontal) LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL } else ExactStackColumn(ctx.context)).apply {
+        val content = (if (horizontal) ExactRow(ctx.context) else ExactStackColumn(ctx.context)).apply {
             clipChildren = false
             clipToPadding = false
         }
@@ -93,6 +93,28 @@ class VerticalStackInCardView(
 
     // card-mod padding on the outer ha-card adds to the content's, as in the browser.
     override fun clearDefaultInnerPadding() = Unit
+
+    /**
+     * The cards of `horizontal: true` side by side (`#root { display: flex }`), the row as tall as its tallest card: its
+     * exact height is the tallest card's ([ExactHeight.of]), NaN when a card reports none (#3305). A card stretched to
+     * the row reports its own within a px of it, or none.
+     */
+    private class ExactRow(context: android.content.Context) : LinearLayout(context), ExactHeight {
+        init { orientation = HORIZONTAL }
+
+        override val exactHeightPx: Float
+            get() {
+                var tallest = Double.NaN
+                for (i in 0 until childCount) {
+                    val c = getChildAt(i)
+                    if (c.visibility == GONE) continue
+                    val e = ExactHeight.of(c, c.measuredHeight)
+                    if (e.isNaN()) return Float.NaN
+                    if (tallest.isNaN() || e > tallest) tallest = e
+                }
+                return (tallest + paddingTop + paddingBottom).toFloat()
+            }
+    }
 
     private companion object {
         /**

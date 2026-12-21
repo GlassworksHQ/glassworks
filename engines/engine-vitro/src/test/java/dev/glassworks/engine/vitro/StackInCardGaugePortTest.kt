@@ -70,6 +70,31 @@ class StackInCardGaugePortTest {
         layout(0, 0, measuredWidth, measuredHeight)
     }
 
+    /** A card 0.4 px taller than its whole px (a heading's 25.6 CSS px line at 1.5x), for a stack's exact height. */
+    private fun exactCard(store: EntityStore): (CardConfig) -> View = { c ->
+        if (c.type == "plain") builder(store)(c) else object : CardSurface(context(store)), dev.glassworks.engine.vitro.ui.ExactHeight {
+            override val exactHeightPx: Float get() = measuredHeight + 0.4f
+        }.apply {
+            addView(View(context), android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, 38))
+        }
+    }
+
+    @Test
+    fun aHorizontalVerticalStackInCardReportsItsCardsExactHeight() {
+        // #3305: `horizontal: true` lays its cards out in a row as tall as they are. It reported no exact height, so a
+        // section under it started at a whole px, the fraction above it lost (#3298's device run, batch b706b).
+        val st = EntityStore()
+        val stack = VerticalStackInCardView(context(st),
+            card("""{"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [{"type": "a"}, {"type": "b"}]}"""), exactCard(st))
+        stack.layoutAt(400)
+        assertEquals(stack.measuredHeight + 0.4f, stack.exactHeightPx, 1e-3f)
+        // A card in the row that reports none: the row reports none, as a vertical stack does.
+        val mixed = VerticalStackInCardView(context(st),
+            card("""{"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [{"type": "a"}, {"type": "plain"}]}"""), exactCard(st))
+        mixed.layoutAt(400)
+        assertTrue(mixed.exactHeightPx.isNaN())
+    }
+
     @Test
     fun verticalStackInCardTakesItsCardsBordersAndShadowsOffAndKeepsTheirFill() {
         val st = EntityStore()
