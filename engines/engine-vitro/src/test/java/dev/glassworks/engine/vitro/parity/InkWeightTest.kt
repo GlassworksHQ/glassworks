@@ -382,24 +382,301 @@ class InkWeightTest {
         assertTrue(ratio(1) - 1 > ParityGates.MAX_WEIGHT)
     }
 
-    @Test fun aTwoPixelInteriorPanelCannotHideHeavierStems() {
+    private fun stems(web: IntArray, vitro: IntArray, rows: Boolean = false): Pair<ParityGates.Profile, ParityGates.Profile> {
         val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, -1)
-        fun compare(web: IntArray, vitro: IntArray, rows: Boolean = false) = requireNotNull(ParityGates.pairedProfiles(
+        val (a, b) = requireNotNull(ParityGates.pairedProfiles(
             ParityGates.TextPair(run, run, emptyList()), web, 50, 20, vitro, 50, 20,
             1f, listOf(run), listOf(run), withColumns = rows,
         ))
+        return requireNotNull(a) to requireNotNull(b)
+    }
+
+    private fun patch(x: IntRange, y: IntRange, shade: Int = 96) = stemCrop(45).apply {
+        for (row in y) fill(0xff000000.toInt() or (shade * 0x10101), row * 50 + x.first, row * 50 + x.last + 1)
+    }
+
+    private fun checkPaper(panel: IntArray) {
         val plain = stemCrop(45)
         val heavier = stemCrop(51)
-        val panel = stemCrop(45, panel = true)
-        val (a, b) = compare(plain, heavier)
-        assertTrue(requireNotNull(b).weight / requireNotNull(a).weight - 1 > ParityGates.MAX_WEIGHT)
-        for ((left, right) in listOf(panel to heavier, heavier to panel)) {
-            val (web, native) = compare(left, right)
-            assertTrue(requireNotNull(web).unjudged != null)
-            assertEquals(web, native)
-            val (w, v) = compare(left, right, rows = true)
-            assertEquals(33, requireNotNull(w).width)
-            assertEquals(33, requireNotNull(v).width)
+        val (a, b) = stems(plain, heavier)
+        assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+        val (web, native) = stems(panel, heavier)
+        assertEquals(null, web.unjudged)
+        assertEquals(a.weight, web.weight, 1e-9)
+        assertEquals(b.weight, native.weight, 1e-9)
+        assertEquals(native to web, stems(heavier, panel))
+        val (w, v) = stems(panel, heavier, rows = true)
+        assertEquals(33, w.width)
+        assertEquals(33, v.width)
+    }
+
+    @Test fun aTwoPixelInteriorPanelCannotHideHeavierStems() = checkPaper(stemCrop(45, panel = true))
+    @Test fun aSingleColumnCannotHideHeavierStems() = checkPaper(patch(10..10, 4..15))
+    @Test fun aPanelAtTheCropEdgeCannotHideHeavierStems() {
+        checkPaper(patch(10..11, 0..11))
+        checkPaper(patch(10..11, 8..19))
+        for (x in listOf(0, 47, 48, 49)) {
+            val (a, b) = stems(patch(x..x, 4..15), stemCrop(45))
+            assertEquals(a, b)
+        }
+    }
+
+    @Test fun aClippedStrokeCanHaveItsCoreJustOutsideTheBox() {
+        // b027: a 1 x 3 fringe in the corner of the H crop, attached to the next label.
+        val pixels = patch(48..48, 0..2, 72)
+        val box = intArrayOf(0, 0, 49, 20)
+        fun width() = requireNotNull(ParityGates.inkProfile(pixels, 50, 20, box, -1)).width
+        assertEquals(33, width())
+        for (y in 0..2) pixels[y * 50 + 49] = -1
+        assertEquals(46, width())
+    }
+
+    @Test fun clippedFringeContinuesToACoreBeyondTheFirstOutsidePixel() {
+        val pixels = patch(47..48, 0..2, 72)
+        for (y in 0..2) pixels[y * 50 + 49] = -1
+        val box = intArrayOf(0, 0, 48, 20)
+        assertEquals(45, requireNotNull(ParityGates.inkProfile(pixels, 50, 20, box, -1)).width)
+    }
+
+    @Test fun verticalFringeCanReachACoreOutsideTheCropWithoutCountingIt() {
+        for (top in listOf(true, false)) for (extra in listOf(0, 2)) for (width in 1..2) {
+            val height = 21 + extra
+            val pixels = IntArray(50 * height) { 0xff1c1c1c.toInt() }
+            fun row(y: Int) = (if (top) y else height - 1 - y) * 50
+            for (y in 3 + extra..18 + extra) for (x in listOf(4, 14)) pixels[row(y) + x] = -1
+            for (y in 1..3 + extra) pixels.fill(0xff606060.toInt(), row(y) + 30, row(y) + 30 + width)
+            val box = intArrayOf(0, if (top) 1 + extra else 0, 50, 20)
+            fun profile() = requireNotNull(ParityGates.inkProfile(pixels, 50, height, box, -1))
+            assertEquals(11, profile().width)
+            pixels[row(0) + 30 + width - 1] = -1
+            val attached = profile()
+            assertEquals(26 + width, attached.width)
+            assertEquals(32 + 3 * width * (96 - 28) / 227.0, attached.mass, 1e-9)
+        }
+    }
+
+    @Test fun aMissingDotAboveOneOfFourStemsStillFailsWeight() {
+        fun letters(missing: Boolean) = IntArray(1000) { i ->
+            val x = i % 50
+            val y = i / 50
+            when {
+                x < 40 && x % 10 == 4 && y in 8..11 -> -1
+                x < 40 && x % 10 in 4..5 && y in 4..5 && !(missing && x in 14..15) -> 0xff6e6e6e.toInt()
+                else -> 0xff1c1c1c.toInt()
+            }
+        }
+        val (full, missing) = stems(letters(false), letters(true))
+        assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
+        assertEquals(4 * (110 - 28) / 227.0, full.mass - missing.mass, 1e-9)
+    }
+
+    @Test fun wideAndSingleRowChipsCannotHideHeavierStems() {
+        checkPaper(patch(10..12, 4..5))
+        checkPaper(patch(9..12, 4..5))
+        checkPaper(patch(10..11, 10..10))
+        // The last column lands on the fringe itself.
+        val (a, b) = stems(patch(10..13, 4..5), stemCrop(51))
+        assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+    }
+
+    @Test fun anIsolatedHairlineStillContributesItsMass() {
+        for (level in listOf(96, 130, 141)) {
+            val (plain, extra) = stems(stemCrop(45), patch(10..10, 4..15, level))
+            assertEquals(plain.mass + 12 * (level - 28) / 227.0, extra.mass, 1e-9)
+            assertTrue(extra.weight > plain.weight)
+        }
+        // With only two stems the same lost hairline exceeds the weight limit.
+        fun twoStems(crop: IntArray) = crop.apply {
+            for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + 20, row * 50 + 50)
+        }
+        val (full, missing) = stems(twoStems(patch(10..10, 4..15, 130)), twoStems(stemCrop(45)))
+        assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
+    }
+
+    @Test fun aMissingHorizontalHairlineBetweenStemsStillFails() {
+        val plain = IntArray(1000) { i ->
+            if (i / 50 in 6..13 && (i % 50 == 4 || i % 50 == 14)) -1 else 0xff1c1c1c.toInt()
+        }
+        val marked = plain.clone().apply { fill(0xff828282.toInt(), 507, 512) }
+        val (full, missing) = stems(marked, plain)
+        assertEquals(5 * 102 / 227.0, full.mass - missing.mass, 1e-9)
+        assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
+        assertEquals(missing to full, stems(plain, marked))
+    }
+
+    @Test fun swappingCropsPreservesTheReadingAndReversesTheWeightChange() {
+        val thin = stemCrop(36)
+        val web = stemCrop(42)
+        val marked = thin.clone().apply {
+            for (y in 2..17) for (x in 10..30 step 10) this[y * 50 + x] = 0xff5e5e5e.toInt()
+        }
+        fun change(a: IntArray, b: IntArray): Double {
+            val (left, right) = stems(a, b)
+            return right.weight / left.weight - 1
+        }
+        assertEquals(-0.058965, change(web, thin), 1e-6)
+        val forward = change(web, marked)
+        val reverse = change(marked, web)
+        assertEquals(0.060169, forward, 1e-6)
+        assertTrue(forward > 0 && reverse < 0)
+        assertEquals(1.0, (1 + forward) * (1 + reverse), 1e-9)
+    }
+
+    @Test fun threeHorizontalBarsBetweenFourStemsStillCount() {
+        val bars = stemCrop(45).apply {
+            for (x in 6..26 step 10) fill(0xff828282.toInt(), 500 + x, 507 + x)
+        }
+        val (plain, marked) = stems(stemCrop(45), bars)
+        assertEquals(21 * 102 / 227.0, marked.mass - plain.mass, 1e-9)
+        assertTrue(marked.weight / plain.weight - 1 > ParityGates.MAX_WEIGHT)
+        assertEquals(marked to plain, stems(bars, stemCrop(45)))
+    }
+
+    private fun twoRowBar(shade: Int) = patch(6..12, 9..10, shade).apply {
+        for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + 20, row * 50 + 50)
+    }
+
+    @Test fun aMissingTwoRowBarStillFailsWeight() {
+        val plain = twoRowBar(28)
+        val marked = twoRowBar(130)
+        val (a, b) = stems(plain, marked)
+        assertEquals(14 * 102 / 227.0, b.mass - a.mass, 1e-9)
+        assertTrue(1 - a.weight / b.weight > ParityGates.MAX_WEIGHT)
+        assertEquals(b to a, stems(marked, plain))
+    }
+
+    @Test fun aTwoRowBarCanBeBrighterThanTheAdjacentFringe() {
+        val faint = twoRowBar(130)
+        val bright = twoRowBar(131)
+        val (a, b) = stems(faint, bright)
+        assertEquals(14 / 227.0, b.mass - a.mass, 1e-9)
+        assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
+        assertEquals(b to a, stems(bright, faint))
+    }
+
+    @Test fun aLongerBarCannotLoseTheInkItSharesWithAShorterOne() {
+        for (shade in listOf(130, 135)) {
+            // At 135, leave a column of paper beside the darker fringe.
+            val bar = if (shade == 130) 6..12 else 7..11
+            fun crop(x: IntRange, dy: Int) = patch(x, (9 + dy)..(10 + dy), shade).apply {
+                for (y in 0..19) fill(0xff1c1c1c.toInt(), y * 50 + 20, y * 50 + 50)
+            }
+            val long = crop(bar, 0)
+            for (cut in 1..2) for (dy in -2..2) {
+                for (x in listOf(bar.first + cut..bar.last, bar.first..bar.last - cut)) {
+                    val short = crop(x, dy)
+                    val (a, b) = stems(short, long)
+                    assertEquals(2 * cut * (shade - 28) / 227.0, b.mass - a.mass, 1e-9)
+                    assertTrue(b.weight / a.weight - 1 in 0.0..ParityGates.MAX_WEIGHT)
+                    assertEquals(b to a, stems(long, short))
+                }
+            }
+        }
+    }
+
+    @Test fun aHairlineClippedByTheStemBandLosesOnlyTheClippedRows() {
+        fun crop(count: Int, top: Int, shade: Int) = patch(10..10, maxOf(2, top)..minOf(17, top + 11), shade).apply {
+            for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + count * 10, row * 50 + 50)
+        }
+        for (count in 2..4) for (top in 2..6) {
+            val original = crop(count, top, 141)
+            for (dy in -3..3) for (shade in 141..142) {
+                val shifted = crop(count, top + dy, shade)
+                val visible = (top + dy..top + dy + 11).count { it in 2..17 }
+                val (a, b) = stems(original, shifted)
+                assertEquals((visible * (shade - 28) - 12 * (141 - 28)) / 227.0, b.mass - a.mass, 1e-9)
+                assertTrue(kotlin.math.abs(b.weight / a.weight - 1) < ParityGates.MAX_WEIGHT)
+                assertEquals(b to a, stems(shifted, original))
+            }
+        }
+    }
+
+    @Test fun matchingHairlinesCanStraddleHalfContrast() {
+        fun crop(count: Int, shade: Int, bars: Int, dx: Int = 0, dy: Int = 0) = stemCrop(45).apply {
+            for (row in 0..19) {
+                val start = row * 50
+                fill(0xff1c1c1c.toInt(), start + count * 10, start + 50)
+                if (row - dy in 4..15) for (n in 1..bars) {
+                    this[start + n * 10 + dx] = 0xff000000.toInt() or (shade * 0x10101)
+                }
+            }
+        }
+        for (count in 2..4) {
+            val bars = if (count == 4) 2 else 1
+            val faint = crop(count, 141, bars)
+            for (dx in -2..2) for (dy in -2..2) for (shade in 141..142) {
+                val bright = crop(count, shade, bars, dx, dy)
+                val (a, b) = stems(faint, bright)
+                assertEquals(12 * bars * (shade - 141) / 227.0, b.mass - a.mass, 1e-9)
+                if (shade == 141) assertEquals(a.weight, b.weight, 1e-9)
+                else assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
+                assertEquals(b to a, stems(bright, faint))
+            }
+        }
+        val (light, heavy) = stems(crop(4, 130, 1), crop(4, 180, 1))
+        assertEquals(0.0208, heavy.weight / light.weight - 1, 0.0001)
+    }
+
+    @Test fun aStemHeightPanelCannotHideHeavierStems() {
+        checkPaper(patch(6..7, 2..17))
+        checkPaper(patch(11..12, 2..17))
+    }
+
+    @Test fun aUniformGrayFringeAtTheCropBoundaryStillCounts() {
+        val pixels = IntArray(51 * 20) { i ->
+            when {
+                i / 51 !in 2..17 -> 0xff1c1c1c.toInt()
+                i % 51 in listOf(2, 34, 50) -> -1
+                i % 51 in 48..49 -> 0xff828282.toInt()
+                else -> 0xff1c1c1c.toInt()
+            }
+        }
+        val result = requireNotNull(ParityGates.inkProfile(pixels, 51, 20, intArrayOf(0, 0, 49, 20), -1))
+        assertEquals(47, result.width)
+        assertEquals(32 + 16 * 102 / 227.0, result.mass, 1e-9)
+    }
+
+    @Test fun aChipOnlyTwoRowsHighCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5))
+    @Test fun aPanelBesideAnAntialiasedEdgeLeavesTheEdgeInPlace() {
+        // A one-column fill cannot borrow the stem's adjacent fringe as its counterpart.
+        checkPaper(patch(6..6, 4..15))
+        checkPaper(patch(12..12, 4..15))
+        checkPaper(patch(6..7, 4..15))
+        checkPaper(patch(6..7, 0..1))
+        checkPaper(patch(11..12, 18..19))
+        checkPaper(patch(11..12, 4..15))
+    }
+
+    @Test fun aStemSplitEvenlyBetweenTwoColumnsStillCounts() {
+        val plain = stemCrop(45)
+        for (shade in 130..141) {
+            val (a, b) = stems(plain, patch(10..11, 4..15, shade))
+            assertEquals(null, b.unjudged)
+            assertEquals(a.mass + 24 * (shade - 28) / 227.0, b.mass, 1e-9)
+            assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    @Test fun extraInkRunningTheLengthOfTheStemStillCounts() {
+        for (x in listOf(6..7, 11..12)) {
+            val (a, b) = stems(stemCrop(45), patch(x, 2..17))
+            assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    @Test fun aDiagonalJoinToAStrokeKeepsTheInk() {
+        val joined = patch(7..8, 4..15)
+        joined[3 * 50 + 6] = -1
+        val (a, b) = stems(stemCrop(45), joined)
+        assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+    }
+
+    @Test fun lighterInkAndAMissingStemStillFail() {
+        val panel = patch(10..10, 4..15)
+        val missing = stemCrop(45).apply { for (row in 2..17) fill(this[0], row * 50 + 13, row * 50 + 16) }
+        for (lighter in listOf(stemCrop(38), missing)) {
+            val (a, b) = stems(panel, lighter)
+            assertTrue(1 - b.weight / a.weight > ParityGates.MAX_WEIGHT)
         }
     }
 
