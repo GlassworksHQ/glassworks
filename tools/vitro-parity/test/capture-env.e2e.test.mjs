@@ -18,6 +18,22 @@ import { captureEnvProblems, checkCaptureEnv, launch, launchForCapture, measureC
 const run = process.env.GW_VITRO_CAPTURE_ENV_E2E === '1';
 const skip = !run && 'GW_VITRO_CAPTURE_ENV_E2E=1 runs it';
 
+test('Chromium matches both GeckoView color scheme queries on a dark page (#3289)', { skip }, async (t) => {
+  const browser = await launchForCapture();
+  t.after(() => browser.close());
+  const context = await newCaptureContext(browser, { colorScheme: 'dark' });
+  const page = await context.newPage();
+  await page.setContent(`<style>
+    :root { color-scheme: dark; background: #202020; }
+    @media (prefers-color-scheme: dark) { :root { background: #363636; } }
+  </style>`);
+  assert.deepEqual(await page.evaluate(() => ({
+    light: matchMedia('(prefers-color-scheme: light)').matches,
+    dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    background: getComputedStyle(document.documentElement).backgroundColor,
+  })), { light: true, dark: false, background: 'rgb(32, 32, 32)' });
+});
+
 test('stock → patched → stock evaluates the selected module even across fragment-only navigations', { skip }, async (t) => {
   const browser = await launchForCapture();
   t.after(() => browser.close());
