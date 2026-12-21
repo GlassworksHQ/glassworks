@@ -688,6 +688,8 @@
       "card": { "type": "logbook", "target": { "entity_id": "light.a", "device_id": "abc" } } },
     { "what": "claims: a picture's image_entity and alt_text", "route": "native",
       "card": { "type": "picture", "image_entity": "person.sam", "image": "/local/sam.png", "alt_text": "Sam" } },
+    { "what": "swipe-card: zero disables the reset timer", "route": "native",
+      "card": { "type": "custom:swipe-card", "reset_after": 0, "cards": [{"type": "custom:button-card"}, {"type": "custom:button-card"}] } },
     { "what": "claims: a Markdown card's whole-number card_size", "route": "native",
       "card": { "type": "markdown", "content": "Hi", "card_size": 6 } },
     { "what": "claims: a Markdown card's fractional card_size", "route": "frontend",
