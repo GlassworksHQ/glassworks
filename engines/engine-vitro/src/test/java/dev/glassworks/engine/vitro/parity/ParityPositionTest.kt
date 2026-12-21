@@ -169,6 +169,28 @@ class ParityPositionTest {
     }
 
     @Test
+    fun aUnitToTheLeftOfTwoArabicWordsKeepsTheLineTranslation() {
+        label("حرارة المطبخ °C", 0) { textDirection = View.TEXT_DIRECTION_RTL }
+        val view = slot.getChildAt(0) as TextView
+        val paint = view.paint
+        val first = paint.measureText("حرارة") + 14
+        val second = paint.measureText("المطبخ") + 6
+        val space = paint.measureText(" ")
+        val word = ha("حرارة", 20).put("x", 240 - first).put("w", first)
+        val left = 240 - first - space - second
+        val kitchen = ha("المطبخ", 20).put("x", left).put("w", second)
+        val unit = ha("°C", 20).put("x", left - space - paint.measureText("°C")).put("w", paint.measureText("°C"))
+        val still = measure(word, kitchen, unit)
+        assertEquals(20.0, still.texts.last().dx!!, 1.0)
+        assertEquals(0.0, still.texts.last().anchorDx!!, 1.0)
+        assertTrue(still.over(Threshold()).isEmpty())
+        view.translationX = -12f
+        val shifted = measure(word, kitchen, unit)
+        assertEquals(-12.0, shifted.texts.last().anchorDx!!, 1.0)
+        assertTrue(shifted.over(Threshold()).any { "position" in it })
+    }
+
+    @Test
     fun aUnitFollowsItsArabicWordToTheLeftOnAnRtlLine() {
         label("المطبخ °C", 0) { textDirection = View.TEXT_DIRECTION_RTL }
         val paint = (slot.getChildAt(0) as TextView).paint

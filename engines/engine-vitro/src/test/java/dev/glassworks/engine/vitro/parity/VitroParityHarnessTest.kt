@@ -107,7 +107,7 @@ class VitroParityHarnessTest {
         }
         // Cases and frames that pass the ID checks can still pair up to nothing (a case only for s1, run on tablet).
         if (results.isEmpty()) fail("Vitro parity: the selected cases and frames give no runs (a case runs only on the frames it lists)")
-        if (staged.isNotEmpty() && fatalResults(results, acceptDrift = true).isEmpty()) staged.forEach { (b, r) -> b.write(r) }
+        ParityBaseline.writeStaged(staged)
         if (!ParityFiles.collect) ParityReportWriter.write(outDir, results, haVersion)
         println("Vitro parity: ${results.count { it.status == ParityStatus.MATCH }} match, " +
             "${results.count { it.status == ParityStatus.DRIFT }} known drift, ${results.count { it.status == ParityStatus.OPEN }} open (open.json), ${fatalResults(results, false).size} failing; report: ${File(outDir, "index.html")}")
