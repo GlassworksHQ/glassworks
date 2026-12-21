@@ -1,6 +1,6 @@
 // Glassworks on the SONOFF NSPanel Pro (Gen 2) over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, dropAdmin, grantPermissions, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { GEN2_APP, HOME, HOME_HOLD, VENDOR_APPS } from './app';
 
@@ -74,14 +74,19 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
 }
 
 export const LAST_MS = 15_000;
+export { RADIO_OFF_MS, RADIO_POLL_MS };
 
 export async function unprovision(
   p: PanelShell,
   on: StepFn = () => {},
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => { setTimeout(res, ms); }),
   lastMs = LAST_MS,
+  radioMs = RADIO_OFF_MS,
+  radioPollMs = RADIO_POLL_MS,
 ): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
   const r = new Steps(p, on);
+  // Restore the EFR32MG24 back to Zigbee NCP before removing Glassworks or handing HOME back to eWeLink.
+  await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
   r.step('Glassworks');
   if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`));

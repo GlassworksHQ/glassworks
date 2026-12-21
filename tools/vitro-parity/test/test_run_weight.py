@@ -2,6 +2,7 @@
 
 import runpy
 import unittest
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -105,11 +106,13 @@ class RunWeightTest(unittest.TestCase):
                         self.assertAlmostEqual(b["weight"] / a["weight"], 1, delta=.01)
 
     def test_interior_panel_cannot_hide_heavier_stems(self):
-        def field(edge, panel=False):
+        def field(edge, x0=0, y0=0, width=0, height=12, level=96, joined=False, limit=40):
             def shade(x, y):
-                if panel and 10 <= x <= 11 and 4 <= y <= 15:
-                    return 96
-                if y < 2 or y > 17 or x >= 40:
+                if joined and x == x0 - 1 and y == y0 - 1:
+                    return 255
+                if x0 <= x < x0 + width and y0 <= y < y0 + height:
+                    return level
+                if y < 2 or y > 17 or x >= limit:
                     return 28
                 if x % 10 == 4:
                     return 255
@@ -118,12 +121,234 @@ class RunWeightTest(unittest.TestCase):
                 return 28
             return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
 
-        heavier = field(51)
-        self.assertGreater(self.ratio(field(45), heavier), 1.06)
-        panel = field(45, panel=True)
-        self.assertIsNone(reader["profile"](*panel))
-        self.assertIsNone(reader["paired"](panel, heavier))
-        self.assertIsNone(reader["paired"](heavier, panel))
+        plain, heavier = field(45), field(51)
+        ratio = self.ratio(plain, heavier)
+        self.assertGreater(ratio, 1.06)
+        for rect in [(10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2),
+                     (6, 4, 1), (12, 4, 1), (10, 4, 3, 2), (9, 4, 4, 2), (10, 10, 2, 1), (6, 2, 2, 16), (11, 2, 2, 16),
+                     (10, 4, 2, 2), (6, 0, 2, 2), (11, 18, 2, 2), (0, 4, 1), (47, 4, 1), (48, 4, 1), (49, 4, 1)]:
+            with self.subTest(rect=rect):
+                panel = field(45, *rect)
+                self.assertAlmostEqual(ratio, self.ratio(panel, heavier))
+                self.assertAlmostEqual(1 / ratio, self.ratio(heavier, panel))
+                self.assertLess(self.ratio(panel, field(38)), 0.94)
+                self.assertLess(self.ratio(panel, field(45, 13, 2, 3, 16, 28)), 0.94)
+        self.assertGreater(self.ratio(field(45, 10, 4, 4, 2), heavier), 1.06)
+        for level in (96, 130, 141):
+            self.assertGreater(self.ratio(plain, field(45, 10, 4, 1, 12, level)), 1)
+        self.assertLess(self.ratio(field(45, 10, 4, 1, 12, 130, limit=20), field(45, limit=20)), 0.94)
+        for x in (6, 11):
+            self.assertGreater(self.ratio(plain, field(45, x, 2, 2, 16)), 1.06)
+        self.assertGreater(self.ratio(plain, field(45, 7, 4, 2, joined=True)), 1.06)
+        for shade in range(130, 142):
+            with self.subTest(shade=shade):
+                split = field(45, 10, 4, 2, 12, shade)
+                self.assertGreater(self.ratio(plain, split), 1.06)
+
+    def test_clipped_stroke_with_core_outside_box(self):
+        pixels = [(28,) * 3] * 1000
+        for y in range(2, 18):
+            pixels[y * 50 + 3] = pixels[y * 50 + 35] = (255,) * 3
+        for y in range(3):
+            pixels[y * 50 + 48] = (72,) * 3
+        image, _, color = self.crop(pixels, (255,) * 3)
+        box = (0, 0, 49, 20)
+        self.assertEqual(33, reader["profile"](image, box, color)["width"])
+        for y in range(3):
+            pixels[y * 50 + 49] = color
+        self.assertEqual(46, reader["profile"](image, box, color)["width"])
+
+    def test_clipped_fringe_continues_to_a_core_beyond_the_first_outside_pixel(self):
+        pixels = [(28,) * 3] * 1000
+        for y in range(2, 18):
+            pixels[y * 50 + 3] = pixels[y * 50 + 35] = (255,) * 3
+        for y in range(3):
+            pixels[y * 50 + 47:y * 50 + 50] = [(72,) * 3, (72,) * 3, (255,) * 3]
+        image, _, color = self.crop(pixels, (255,) * 3)
+        self.assertEqual(45, reader["profile"](image, (0, 0, 48, 20), color)["width"])
+
+    def test_vertical_fringe_can_reach_a_core_outside_the_crop_without_counting_it(self):
+        for top, extra, width in product((True, False), (0, 2), (1, 2)):
+            with self.subTest(top=top, extra=extra, width=width):
+                height = 21 + extra
+                pixels = [(28,) * 3] * (50 * height)
+
+                def row(y):
+                    return (y if top else height - 1 - y) * 50
+
+                for y in range(3 + extra, 19 + extra):
+                    pixels[row(y) + 4] = pixels[row(y) + 14] = (255,) * 3
+                for y in range(1, 4 + extra):
+                    pixels[row(y) + 30:row(y) + 30 + width] = [(96,) * 3] * width
+                image = SimpleNamespace(width=50, height=height, getpixel=lambda xy: pixels[xy[1] * 50 + xy[0]])
+                box = (0, 1 + extra if top else 0, 50, 20)
+                self.assertEqual(11, reader["profile"](image, box, (255,) * 3)["width"])
+                pixels[row(0) + 30 + width - 1] = (255,) * 3
+                mass, first, last, _, _ = reader["profile"](image, box, (255,) * 3, details=True)
+                self.assertEqual(26 + width, last - first + 1)
+                self.assertAlmostEqual(32 + 3 * width * (96 - 28) / 227, mass)
+
+    def test_missing_dot_above_one_of_four_stems_still_fails_weight(self):
+        def letters(missing):
+            pixels = [(28,) * 3] * 1000
+            for x in (4, 14, 24, 34):
+                for y in range(8, 12):
+                    pixels[y * 50 + x] = (255,) * 3
+                if not missing or x != 14:
+                    for y in (4, 5):
+                        pixels[y * 50 + x:y * 50 + x + 2] = [(110,) * 3] * 2
+            return self.crop(pixels, (255,) * 3)
+
+        self.assertLess(self.ratio(letters(False), letters(True)), .94)
+
+    def test_a_missing_horizontal_hairline_between_stems(self):
+        def bars(marked):
+            def shade(x, y):
+                if marked and y == 10 and 7 <= x < 12:
+                    return 130
+                return 255 if 6 <= y <= 13 and x in (4, 14) else 28
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        self.assertLess(self.ratio(bars(True), bars(False)), .94)
+        self.assertGreater(self.ratio(bars(False), bars(True)), 1.06)
+
+    def test_swapping_crops_preserves_the_reading_and_reverses_the_weight_change(self):
+        def field(edge, marked=False):
+            def shade(x, y):
+                if x >= 40 or not 2 <= y <= 17:
+                    return 28
+                if marked and x in (10, 20, 30):
+                    return 94
+                return {3: edge, 4: 255, 5: edge}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        web, thin, marked = field(123), field(110), field(110, True)
+        self.assertAlmostEqual(.941035, self.ratio(web, thin), places=6)
+        forward, reverse = self.ratio(web, marked), self.ratio(marked, web)
+        self.assertAlmostEqual(1.060169, forward, places=6)
+        self.assertLess(reverse, 1)
+        self.assertAlmostEqual(1, forward * reverse)
+
+    def test_three_horizontal_bars_between_four_stems_still_count(self):
+        def field(marked):
+            def shade(x, y):
+                if marked and y == 10 and any(i <= x < i + 7 for i in (6, 16, 26)):
+                    return 130
+                if x >= 40 or not 2 <= y <= 17:
+                    return 28
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        self.assertGreater(self.ratio(field(False), field(True)), 1.06)
+        self.assertLess(self.ratio(field(True), field(False)), .94)
+
+    def test_two_row_bar_at_fringe_contrast(self):
+        def bar(level):
+            def shade(x, y):
+                if 6 <= x <= 12 and 9 <= y <= 10:
+                    return level
+                if x >= 20 or not 2 <= y <= 17:
+                    return 28
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        plain, faint, bright = bar(28), bar(130), bar(131)
+        for a, b, mass in ((plain, faint, 14 * 102 / 227), (faint, bright, 14 / 227)):
+            with self.subTest(mass=mass):
+                for left, right in ((a, b), (b, a)):
+                    x, y = reader["paired"](left, right, details=True)
+                    self.assertAlmostEqual(mass, abs(y[0] - x[0]))
+                    change = abs(y[-1] / x[-1] - 1)
+                    if a is plain:
+                        self.assertGreater(change, .06)
+                    else:
+                        self.assertLess(change, .001)
+
+    def test_longer_bar_keeps_the_ink_it_shares_with_a_shorter_one(self):
+        def bar(left, right, dy, level):
+            def shade(x, y):
+                if left <= x <= right and 9 <= y - dy <= 10:
+                    return level
+                if x >= 20 or not 2 <= y <= 17:
+                    return 28
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        for level, lo, hi in ((130, 6, 12), (135, 7, 11)):
+            full = bar(lo, hi, 0, level)
+            for cut, dy in product((1, 2), range(-2, 3)):
+                for left, right in ((lo + cut, hi), (lo, hi - cut)):
+                    short = bar(left, right, dy, level)
+                    with self.subTest(level=level, dy=dy, left=left, right=right):
+                        a, b = reader["paired"](short, full, details=True)
+                        self.assertAlmostEqual(2 * cut * (level - 28) / 227, b[0] - a[0])
+                        self.assertLess(b[-1] / a[-1], 1.06)
+                        self.assertEqual((b, a), reader["paired"](full, short, details=True))
+
+    def test_hairline_clipped_by_stem_band_loses_only_the_clipped_rows(self):
+        def crop(count, top, level):
+            def shade(x, y):
+                if not 2 <= y <= 17 or x >= count * 10:
+                    return 28
+                if x == 10 and top <= y < top + 12:
+                    return level
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        for count, top in product(range(2, 5), range(2, 7)):
+            original = crop(count, top, 141)
+            for dy, level in product(range(-3, 4), (141, 142)):
+                with self.subTest(count=count, top=top, dy=dy, level=level):
+                    shifted = crop(count, top + dy, level)
+                    visible = min(18, top + dy + 12) - max(2, top + dy)
+                    a, b = reader["paired"](original, shifted, details=True)
+                    self.assertAlmostEqual((visible * (level - 28) - 12 * (141 - 28)) / 227, b[0] - a[0])
+                    self.assertLess(abs(b[-1] / a[-1] - 1), .06)
+                    self.assertEqual((b, a), reader["paired"](shifted, original, details=True))
+
+    def test_matching_hairlines_can_straddle_half_contrast(self):
+        def field(stems, shade, edge=130, panel=False, dx=0, dy=0, bars=2):
+            def pixel(x, y):
+                if not 2 <= y <= 17 or x >= stems * 10:
+                    return 28
+                if 4 <= y - dy <= 15 and x - dx in range(10, (bars + 1) * 10, 10):
+                    return shade
+                if panel and x == 30 and 4 <= y <= 15:
+                    return 96
+                return {3: edge, 4: 255, 5: edge}.get(x % 10, 28)
+            return self.crop([(pixel(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        for count in (2, 3, 4):
+            bars = 2 if count == 4 else 1
+            faint = field(count, 141, bars=bars)
+            for dx, dy, shade in product(range(-2, 3), range(-2, 3), (141, 142)):
+                bright = field(count, shade, dx=dx, dy=dy, bars=bars)
+                for a, b in ((faint, bright), (bright, faint)):
+                    with self.subTest(count=count, dx=dx, dy=dy, shade=shade, reversed=a is bright):
+                        x, y = reader["paired"](a, b, details=True)
+                        self.assertLess(abs(y[-1] / x[-1] - 1), 0.001)
+                        self.assertAlmostEqual(12 * bars * (shade - 141) / 227, abs(y[0] - x[0]))
+        self.assertAlmostEqual(1.0208, self.ratio(field(4, 130, bars=1), field(4, 180, bars=1)), delta=.0001)
+
+        # Shared hairlines should not prevent removing an unrelated one-sided fill.
+        heavier = field(4, 142, edge=146)
+        ratio = self.ratio(field(4, 141), heavier)
+        self.assertGreater(ratio, 1.06)
+        self.assertAlmostEqual(ratio, self.ratio(field(4, 141, panel=True), heavier))
+
+    def test_uniform_gray_fringe_at_the_crop_boundary(self):
+        def pixel(pos):
+            x, y = pos
+            if not 2 <= y <= 17:
+                return (28,) * 3
+            if x in (2, 34, 50):
+                return (255,) * 3
+            return ((130 if x in (48, 49) else 28),) * 3
+
+        image = SimpleNamespace(width=51, height=20, getpixel=pixel)
+        profile = reader["profile"](image, (0, 0, 49, 20), (255,) * 3)
+        self.assertEqual(47, profile["width"])
+        self.assertAlmostEqual(32 + 16 * 102 / 227, profile["mass"], places=2)
 
     def test_separate_crossbars_and_a_narrow_panel(self):
         pixels = [(28,)*3] * 1000

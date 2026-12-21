@@ -86,21 +86,82 @@ internal object LocalInk {
         return stripes.any { it != null }
     }
 
-    // A flat triple can supply its own paper, and a full-height stripe has exposed ends.
-    // A two-column rectangle surrounded by paper has neither. An intermediate shade
-    // isolated from every stroke can be artwork even when it lies on the AA ramp.
-    fun interiorPanel(px: IntArray, w: Int, bg: Int, on: BooleanArray, contrast: DoubleArray, peak: Double): Boolean {
+    // A chip can be too shallow or too narrow for the 3 x 3 paper sample.
+    // By default keep an ambiguous hairline. The paired reader can also
+    // weigh the other strokes alone, so a matching fill cannot hide a change.
+    fun removePanels(
+        px: IntArray, w: Int, bg: Int, on: BooleanArray, contrast: DoubleArray, peak: Double,
+        strokes: ParityGates.Strokes?, outside: (Int, Int) -> Int?,
+    ) {
+        strokes?.record(on, w)
+        val core = peak * (1 - ParityGates.INK_CUT)
         fun paper(i: Int) = distance(px[i], bg) <= FLAT
-        for (i in w until px.size - 3 * w) {
-            if (!on[i] || i % w !in 1 until w - 2 || contrast[i] >= peak * (1 - ParityGates.INK_CUT)) continue
-            if (!paper(i - w) || !paper(i - w + 1)) continue
-            val shade = px[i]
-            var j = i
-            while (j < px.size - w && on[j] && on[j + 1] && paper(j - 1) && paper(j + 2) &&
-                distance(shade, px[j]) <= FLAT && distance(shade, px[j + 1]) <= FLAT) j += w
-            if (j - i >= 3 * w && paper(j) && paper(j + 1)) return true
+
+        // Follow the fringe to paper or a core. Pixels beyond the crop only
+        // establish continuity and never contribute to the measured mass.
+        fun clearBeyond(i: Int, dx: Int, dy: Int, shade: Int): Boolean {
+            var x = i % w
+            var y = i / w
+            while (true) {
+                x += dx
+                y += dy
+                val pixel = outside(x, y) ?: return true
+                if (distance(pixel, shade) > FLAT) return distance(pixel, bg) <= FLAT
+            }
         }
-        return false
+
+        var followsStem = false
+        fun clearSide(start: Int, end: Int, step: Int): Boolean {
+            val x = start % w
+            val rows = start until end step w
+            if (x + step !in 0 until w) return rows.all { clearBeyond(it, step, 0, px[start]) }
+            fun ramp(i: Int) = x + 2 * step in 0 until w && i in px.indices && on[i + step] && on[i + 2 * step] &&
+                contrast[start] <= contrast[i + step] && contrast[i + step] < core && contrast[i + 2 * step] >= core
+            // A diagonal stroke can join at a corner. Only a straight AA edge
+            // continuing along a core can meet a paper patch there.
+            if (rows.all { paper(it + step) }) {
+                fun clear(i: Int, dy: Int) = i !in px.indices || paper(i + step) || ramp(i) && ramp(i + dy)
+                return clear(start - w, -w) && clear(end, w)
+            }
+            if (ramp(start - w) || ramp(end)) return rows.all { paper(it + step) || ramp(it) }
+            // The patch runs the full length of the stem. It might be a wider stroke.
+            followsStem = true
+            return rows.all { ramp(it) }
+        }
+
+        for (first in px.indices) {
+            if (!on[first] || contrast[first] >= peak / 2 || first >= w && !paper(first - w)) continue
+            val shade = px[first]
+            val x = first % w
+            fun same(i: Int) = on[i] && distance(px[i], shade) <= FLAT && (i < w || paper(i - w))
+            if (x > 0 && same(first - 1)) continue
+            var width = 1
+            while (x + width < w && same(first + width)) width++
+            var end = first
+            while (end < px.size) {
+                val row = end until end + width
+                if (row.any { !on[it] || distance(px[it], shade) > FLAT }) break
+                if (width == 2 && row.sumOf { contrast[it] } >= core) break
+                end += w
+            }
+            if (end == first || end < px.size && (end until end + width).any { !paper(it) }) continue
+            if (first < w && (first until first + width).any { !clearBeyond(it, 0, -1, shade) }) continue
+            if (end >= px.size && (end - w until end - w + width).any { !clearBeyond(it, 0, 1, shade) }) continue
+            // A dot or accent can be a flat rectangle separated from its stem by paper.
+            fun aligned(i: Int) = (i % w until px.size step w).any { it !in first until end && on[it] }
+            if ((first until first + width).any { aligned(it) }) continue
+            followsStem = false
+            if (!clearSide(first, end, -1) || !clearSide(first + width - 1, end + width - 1, 1)) continue
+            // Only marks between strokes can change weight without moving the bounds.
+            // One- and two-row bars are too thin for the 3 x 3 paper sample.
+            val hairline = if (width == 1) end - first > w else end - first <= 2 * w
+            if (hairline || followsStem) {
+                fun coreIn(columns: IntRange) = px.indices.any { on[it] && contrast[it] >= core && it % w in columns }
+                if (coreIn(0 until x) && coreIn(x + width until w) &&
+                    strokes?.keep(x, first / w, width, (end - first) / w) != false) continue
+            }
+            for (k in first until end step w) on.fill(false, k, k + width)
+        }
     }
 
     // Projection onto the paper-to-core segment gives coverage even for colored or translucent text.

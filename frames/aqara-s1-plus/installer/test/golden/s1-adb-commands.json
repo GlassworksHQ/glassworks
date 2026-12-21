@@ -296,6 +296,9 @@
     "rm -f /data/local/tmp/glassworks-switch.sh"
   ],
   "undo, Glassworks saved the Wi-Fi (disabled, not uninstalled)": [
+    "getprop persist.glassworks.radio_mode",
+    "getprop sys.glassworks.radio.status",
+    "getprop sys.glassworks.radio.fw",
     "am start -n sh.edm.s1kiosk/.MainActivity --ez remove_admin true",
     "dumpsys device_policy",
     "dumpsys device_policy",
@@ -328,6 +331,9 @@
     "am start -a android.intent.action.MAIN -c android.intent.category.HOME"
   ],
   "undo": [
+    "getprop persist.glassworks.radio_mode",
+    "getprop sys.glassworks.radio.status",
+    "getprop sys.glassworks.radio.fw",
     "am start -n sh.edm.s1kiosk/.MainActivity --ez remove_admin true",
     "dumpsys device_policy",
     "dumpsys device_policy",

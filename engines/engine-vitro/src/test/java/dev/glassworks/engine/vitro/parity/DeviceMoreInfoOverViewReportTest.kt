@@ -116,7 +116,8 @@ class DeviceMoreInfoOverViewReportTest {
 
     @Test
     fun onlyAnEntirelyUnjudgedDialogLosesItsWeightAndWidthMeasurements() {
-        val ambiguous = stemCrop(45, panel = true)
+        // Two background shades with too little contrast to identify a stroke.
+        val ambiguous = IntArray(1000) { if (it < 500) 0xff1c1c1c.toInt() else 0xff161616.toInt() }
         fun gates(vararg labels: IntArray) = report(false, labels.toList()).getJSONObject(0).getJSONObject("device")
         val alone = gates(ambiguous)
         assertEquals(true, alone.getBoolean("unmeasured"))

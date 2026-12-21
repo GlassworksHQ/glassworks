@@ -252,6 +252,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   const all = [];
   const walkAll = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walkAll(e.shadowRoot); });
   walkAll(document);
+  // dialog-enter-code requests autofocus on #code except on narrow screens. HA can
+  // miss a slotted input (#2554). Retry before capture, then wait for a fresh probe
+  // to see the native input active in its own shadow root. Never change focus mid-shot.
+  let codeFocusPending = false;
+  if (opts?.dialogKind === 'code-text' || opts?.dialogKind === 'code-number') {
+    const field = dialogOwner && all.find((e) => e.localName === 'ha-input' && e.getAttribute('id') === 'code' && inHost(e, dialogOwner));
+    const input = field && all.find((e) => e.localName === 'input' && inHost(e, field));
+    codeFocusPending = !input || (field.hasAttribute('autofocus') && input.getRootNode().activeElement !== input);
+    if (input && codeFocusPending && !opts.freeze) input.focus({ preventScroll: true });
+  }
   // Whether HA has drawn the view: its layout element (masonry, sections, panel, sidebar, or a custom view's, a
   // `hui-view`'s child) has rendered. No slots on a drawn view is a view with no card shown; on a page that hasn't
   // drawn one yet it's a page still loading, which the run keeps waiting for (ScreenReadiness).
@@ -558,12 +568,15 @@ export async function pageProbe(opts, topLevelViewCards) {
       cameraWait = decoded && !status?.connecting ? null : 'waiting for the current MJPEG frame';
       media = img;
     }
-    if (!cameraWait && media && opts.freeze && player?.shadowRoot) {
-      // A pinned control stays visible even after HA's timer expires.
+    // Fullscreen fades even without a stream (#3451). HA 20261125.5 pins buttons with .pinned,
+    // but keeps the badge .visible for these statuses even when the overlay is hidden.
+    if (!cameraWait && opts.freeze && player?.shadowRoot) {
+      const persistentBadge = status?.connecting || status?.unavailable || status?.disconnected;
       const controls = player.shadowRoot.querySelectorAll('ha-camera-stream-badge, .overlay .control');
-      if ([...controls].some((el) => !el.classList.contains('pinned') && Number(getComputedStyle(el).opacity) > 0)) {
-        cameraWait = 'controls still visible';
-      }
+      if ([...controls].some((el) => {
+        if (el.localName === 'ha-camera-stream-badge' && persistentBadge) return false;
+        return !el.classList.contains('pinned') && Number(getComputedStyle(el).opacity) > 0;
+      })) cameraWait = 'controls still visible';
     }
     // A fresh More Info tab can present the stream before the dashboard snapshots under its scrim
     // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
@@ -1697,7 +1710,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],

@@ -28,12 +28,13 @@ describe('gen2Recipe', () => {
     expect(await isTemporaryLoader(temporary)).toBe(true);
   });
 
-  it('declares all required bundle assets including radio helper and serial bridge', () => {
+  it('declares all required bundle assets including radio modes, tools, and MG24 GBLs', () => {
     const recipe = gen2Recipe({ layout: SIM_LAYOUT });
     expect(recipe.fel.installAssets).toEqual([
       'magisk', 'gen2-rc', 'gen2-frame-sh', 'loader-sh', 'agent-lib-sh',
-      'gen2-agent-sh', 'ns-radio-sh', 'ns-serial-bridge', 'update-sh',
-      'firstboot-sh', 'xl-verify', 'bundle-keys',
+      'gen2-agent-sh', 'ns-radio-sh', 'ns-serial-bridge', 'ns-modes-sh',
+      'ns-radio-tool', 'ns-otbr-agent', 'ns-ot-ctl', 'gen2-ncp', 'gen2-rcp',
+      'gen2-router', 'update-sh', 'firstboot-sh', 'xl-verify', 'bundle-keys',
     ]);
     expect(recipe.fel.optionalInstallAssets).toEqual(['xl-rro-hotspot-name', 'xl-rro-boot-strings']);
     expect(recipe.fel.brandingAssets).toEqual(['gen2-bootanimation', 'gen2-splash']);

@@ -3,7 +3,7 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { applySettings, apkHome, apkInfo, dropAdmin, kioskVersion, Steps, type StepFn } from '@glassworks/app-adb';
+import { applySettings, apkHome, apkInfo, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
@@ -233,13 +233,23 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
 }
 
 /**
- * Undo's "keep its settings": eWeLink back as the home screen, Glassworks' admin dropped and the app removed. The stock
- * boot and loader go back after this, from the backup.
+ * Undo's "keep its settings": restores stock Zigbee NCP firmware if another radio role was active, puts eWeLink back
+ * as the home screen, drops Glassworks' admin, and removes the app. The stock boot and loader go back after this, from
+ * the backup.
  */
-export async function unprovision(p: PanelShell, onStep: StepFn = () => {}, sleep: (ms: number) => Promise<void> = wait):
-  Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
+export async function unprovision(
+  p: PanelShell,
+  onStep: StepFn = () => {},
+  sleep: (ms: number) => Promise<void> = wait,
+  radioMs = RADIO_OFF_MS,
+  radioPollMs = RADIO_POLL_MS,
+): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
   const off = ' Location is off again, as it was.';
-  if (!(await inspect(p, sleep)).installed) {
+  const installed = (await inspect(p, sleep)).installed;
+  const steps = new Steps(p, onStep);
+  // Restore the EFR32MG21 back to SONOFF's Zigbee NCP before handing HOME back to eWeLink or removing Glassworks.
+  await restoreRadioOff(p, steps, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
+  if (!installed) {
     await read(p, `rm -f ${HOME_HOLD}`);
     const back = await locationBack(p);
     return { app: 'removed', note: `Glassworks was not installed, so eWeLink stays as the home screen.${back ? off : ''}` };

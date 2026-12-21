@@ -68,6 +68,6 @@ export const kilnSim: FrameSim = {
     { id: 'sendspin', title: 'Music', detail: 'A Sendspin speaker', on: true },
     { id: 'notifications', title: 'Notifications', detail: 'On-screen alerts', on: true },
     { id: 'relay', title: 'Relays', detail: 'Two built-in mains relays', on: true },
-    { id: 'radio', title: 'Radio', detail: 'Zigbee coordinator over TCP', on: true },
+    { id: 'radio', title: 'Radio', detail: 'Zigbee or Thread radio', on: true },
   ],
 };

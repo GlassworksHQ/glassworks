@@ -1,5 +1,5 @@
 # The SONOFF NSPanel Pro (Gen 2) frame's init services, injected by Magisk as overlay.d/glassworks.rc.
-# Shares frame-agent/ core and NSPanel Pro's glassworks_radio.sh (CONTRACT=2 Zigbee TCP bridge).
+# Shares frame-agent/ core and NSPanel Pro's glassworks_radio.sh + glassworks_modes.sh (CONTRACT=3).
 
 on post-fs-data
     mkdir /data/adb/magisk 0755 root root

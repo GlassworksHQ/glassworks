@@ -19,6 +19,14 @@ export const GEN2_OVERLAY = {
   radioSh: `${FRAME_AGENT_OVERLAY.sbin}/glassworks_radio.sh`,
   /** Static arm64 serial-to-TCP bridge (`glassworks_serial_bridge-aarch64`, staged as `ns-serial-bridge`). */
   serialBridge: `${FRAME_AGENT_OVERLAY.sbin}/glassworks_serial_bridge`,
+  /** Multi-role radio mode controller (frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh, staged as `ns-modes-sh`). */
+  modesSh: `${FRAME_AGENT_OVERLAY.sbin}/glassworks_modes.sh`,
+  radioTool: `${FRAME_AGENT_OVERLAY.sbin}/radio-tool`,
+  otbrAgent: `${FRAME_AGENT_OVERLAY.sbin}/otbr-agent`,
+  otCtl: `${FRAME_AGENT_OVERLAY.sbin}/ot-ctl`,
+  ncp: `${FRAME_AGENT_OVERLAY.sbin}/ncp.gbl`,
+  rcp: `${FRAME_AGENT_OVERLAY.sbin}/rcp.gbl`,
+  router: `${FRAME_AGENT_OVERLAY.sbin}/router.gbl`,
   rro: FRAME_AGENT_OVERLAY.sbin,
 } as const;
 
@@ -33,6 +41,13 @@ export interface Gen2OverlayInputs {
   agentSh: Uint8Array;
   radioSh: Uint8Array;
   serialBridge: Uint8Array;
+  modesSh: Uint8Array;
+  radioTool: Uint8Array;
+  otbrAgent: Uint8Array;
+  otCtl: Uint8Array;
+  ncp: Uint8Array;
+  rcp: Uint8Array;
+  router: Uint8Array;
   updateSh: Uint8Array;
   firstbootSh: Uint8Array;
   magiskBusybox: Uint8Array;
@@ -72,10 +87,22 @@ export function gen2Overlay(i: Gen2OverlayInputs): OverlayFile[] {
   if (!isArm64Elf(i.serialBridge)) {
     throw new Error('glassworks_serial_bridge is not an arm64 ELF (build with frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64)');
   }
+  if (!i.modesSh.length) throw new Error('glassworks_modes.sh is empty');
+  for (const [name, host] of [['radio-tool', i.radioTool], ['otbr-agent', i.otbrAgent], ['ot-ctl', i.otCtl]] as const) {
+    if (!isArm64Elf(host)) throw new Error(`${name} is not an arm64 ELF`);
+  }
+  if (!i.ncp.length || !i.rcp.length || !i.router.length) throw new Error('Missing NSPanel Pro (Gen 2) radio firmware');
   if (!i.bundleKeys.length) throw new Error('glassworks_bundle.keys is empty');
   const extra: OverlayFile[] = [
     { path: GEN2_OVERLAY.radioSh, mode: 0o644, data: i.radioSh },
     { path: GEN2_OVERLAY.serialBridge, mode: 0o700, data: i.serialBridge },
+    { path: GEN2_OVERLAY.modesSh, mode: 0o644, data: i.modesSh },
+    { path: GEN2_OVERLAY.radioTool, mode: 0o700, data: i.radioTool },
+    { path: GEN2_OVERLAY.otbrAgent, mode: 0o700, data: i.otbrAgent },
+    { path: GEN2_OVERLAY.otCtl, mode: 0o700, data: i.otCtl },
+    { path: GEN2_OVERLAY.ncp, mode: 0o600, data: i.ncp },
+    { path: GEN2_OVERLAY.rcp, mode: 0o600, data: i.rcp },
+    { path: GEN2_OVERLAY.router, mode: 0o600, data: i.router },
   ];
   for (const name of GEN2_RROS) {
     const apk = i.rros?.[name];

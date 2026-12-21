@@ -52,6 +52,9 @@ const hybridVerifyBody = pattern(600, 94);
 hybridVerifyBody.set(enc.encode('--hybrid'), 64);
 export const ARM64_VERIFY = elf(EM_AARCH64, hybridVerifyBody);
 export const ARM64_SERIAL_BRIDGE = elf(EM_AARCH64, pattern(550, 95));
+export const ARM64_RADIO_TOOL = elf(EM_AARCH64, pattern(520, 96));
+export const ARM64_OTBR_AGENT = elf(EM_AARCH64, pattern(540, 97));
+export const ARM64_OT_CTL = elf(EM_AARCH64, pattern(530, 98));
 export const BUNDLE_KEYS = enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`);
 
 export const ROOT_FILES = {
@@ -62,6 +65,13 @@ export const ROOT_FILES = {
   agentSh: enc.encode('#!/system/bin/sh\necho agent\n'),
   radioSh: enc.encode('# shared NSPanel radio helper\n'),
   serialBridge: ARM64_SERIAL_BRIDGE,
+  modesSh: enc.encode('# shared NSPanel radio modes helper\n'),
+  radioTool: ARM64_RADIO_TOOL,
+  otbrAgent: ARM64_OTBR_AGENT,
+  otCtl: ARM64_OT_CTL,
+  ncp: pattern(64, 99),
+  rcp: pattern(64, 100),
+  router: pattern(64, 101),
   updateSh: enc.encode('#!/system/bin/sh\necho update\n'),
   firstbootSh: enc.encode('#!/system/bin/sh\necho firstboot\n'),
   verify: ARM64_VERIFY,
@@ -149,7 +159,26 @@ export class FakeGen2Android implements PanelShell {
   admin = false;
   deviceOwner = false;
   adbOff = false;
-  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; ewelinkKillsAdb?: boolean } = {}) {}
+  radioMode: string;
+  radioStatus: string;
+  agentRunning: boolean;
+  private radioPolls = 0;
+  constructor(private readonly o: {
+    updates?: boolean;
+    homeIgnored?: boolean;
+    deviceOwnerFails?: string;
+    activeAdminFails?: string;
+    ewelinkKillsAdb?: boolean;
+    radioMode?: string;
+    radioStatus?: string;
+    radioRestorePolls?: number;
+    radioRestoreError?: string;
+    agentRunning?: boolean;
+  } = {}) {
+    this.radioMode = o.radioMode ?? 'off';
+    this.radioStatus = o.radioStatus ?? 'ok off';
+    this.agentRunning = o.agentRunning ?? true;
+  }
 
   async push(): Promise<void> {}
 
@@ -199,6 +228,23 @@ export class FakeGen2Android implements PanelShell {
     }
     if (cmd === 'date +%s') return ok(`${Math.floor(Date.now() / 1000)}\n`);
     if (cmd === 'getprop sys.boot_completed') return ok('1\n');
+    if (cmd === 'getprop init.svc.glassworks_agent') return ok(this.agentRunning ? 'running\n' : 'stopped\n');
+    if (cmd === 'getprop persist.glassworks.radio_mode') return ok(`${this.radioMode}\n`);
+    if (cmd === 'setprop persist.glassworks.radio_mode off') {
+      this.radioMode = 'off';
+      this.radioStatus = 'applying off: uploading ncp, keep power connected';
+      this.radioPolls = 0;
+      return ok();
+    }
+    if (cmd === 'getprop sys.glassworks.radio.status') {
+      if (this.radioMode === 'off' && this.radioStatus.startsWith('applying off')) {
+        this.radioPolls++;
+        if (this.radioPolls >= (this.o.radioRestorePolls ?? 2)) {
+          this.radioStatus = this.o.radioRestoreError ?? 'ok off';
+        }
+      }
+      return ok(`${this.radioStatus}\n`);
+    }
     if (cmd === `getprop ${UPDATE_SERVICE_PROP}`) return ok(this.o.updates === false ? '\n' : '1\n');
     return ok();
   }
