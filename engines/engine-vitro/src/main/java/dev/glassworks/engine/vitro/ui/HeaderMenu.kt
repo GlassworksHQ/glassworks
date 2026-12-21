@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.text.TextUtils
@@ -175,7 +176,14 @@ internal class HaDropdown(
         }
         val x = if (sourceUnit != null) {
             // dropdown.js positions the content box at physical right: 0 with 4px padding all round.
-            measure(minOf(width, px(248f)), minOf(width, px(148f)), minOf(height - menuTop - px(2f), px(328f)))
+            measure(minOf(width, px(248f)), minOf(width, px(148f)), minOf(height, px(328f)))
+            // Mini's absolute menu extends HA's scrollable page. The popup intercepts page gestures,
+            // so reveal the same space on the dashboard before placing the list.
+            val extent = px(2f) + surface.measuredHeight
+            if (menuTop + extent > height) {
+                anchor.requestRectangleOnScreen(Rect(0, 0, anchor.width, anchor.height + extent), true)
+                updatePlacement()
+            }
             (anchorLeft + anchor.width - surface.measuredWidth).coerceIn(0, width - surface.measuredWidth)
         } else if (placement != Placement.Overflow) {
             val room = width - 2 * inset
@@ -199,7 +207,8 @@ internal class HaDropdown(
         }
         val y = when {
             up -> menuTop - anchor.height - surface.measuredHeight
-            sourceUnit != null -> menuTop + px(2f)
+            // A fixed card or the last card may have no more page to scroll. Keep every item reachable.
+            sourceUnit != null -> (menuTop + px(2f)).coerceIn(0, height - surface.measuredHeight)
             else -> menuTop
         }
         surface.layout(x, y, x + surface.measuredWidth, y + surface.measuredHeight)

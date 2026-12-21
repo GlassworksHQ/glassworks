@@ -10,8 +10,12 @@ import android.graphics.drawable.GradientDrawable
 import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
@@ -132,7 +136,7 @@ class CardDropdownTest {
         idleMainLooper()
         rows.first().performClick()
         assertTrue(services.isEmpty())
-        val key = open(trigger, name, tap = false)
+        val key = if (name == "mini") open(trigger, name, tap = false) else openBottomDropdown(trigger, name)
         assertTrue(key.dropdownRows().first().isFocused)
         activity.setContentView(View(activity))
         assertFalse(key.isShowing)
@@ -197,6 +201,72 @@ class CardDropdownTest {
         checkOptions(attach(MiniMediaPlayerCardView(ctx, config)).single { it.contentDescription == "Source: 2. Night" }, "mini")
     }
 
+    private fun View.screenTop() = IntArray(2).also { getLocationOnScreen(it) }[1]
+
+    private fun openBottomDropdown(trigger: View, name: String): PopupWindow {
+        val host = activity.window.decorView
+        trigger.translationY += host.screenTop() + host.height - 5 - trigger.screenTop() - trigger.height
+        val window = open(trigger, name, tap = false)
+        val surface = (window.contentView as HaDropdown).surface
+        assertEquals("$name flips above its trigger", trigger.screenTop(), surface.screenTop() + surface.height)
+        assertEquals(surface.getChildAt(0).height, surface.height)
+        return window
+    }
+
+    private fun miniAtBottom(scrollable: Boolean): Pair<View, PopupWindow> {
+        val config = card("""{"type":"custom:mini-media-player","entity":"media_player.den"}""")
+        val card = MiniMediaPlayerCardView(ctx, config)
+        val page = FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        val host = if (scrollable) ScrollView(activity).apply { addView(page) } else page
+        val trigger = attach(host).single { it.contentDescription == "Source: 2. Night" }
+        if (scrollable) page.minimumHeight = host.height + 400
+        val params = card.layoutParams as FrameLayout.LayoutParams
+        params.topMargin = host.screenTop() + host.height - 5 - trigger.screenTop() - trigger.height
+        card.layoutParams = params
+        idleMainLooper()
+        assertEquals(host.screenTop() + host.height - 5, trigger.screenTop() + trigger.height)
+        return trigger to open(trigger, "mini")
+    }
+
+    @Test fun miniScrollsTheDashboardToRevealAllSourcesBelowTheTrigger() {
+        val (trigger, window) = miniAtBottom(scrollable = true)
+        val menu = window.contentView as HaDropdown
+        val surface = menu.surface
+        assertEquals(surface.getChildAt(0).height, surface.height)
+        assertEquals(trigger.screenTop() + trigger.height + 2, surface.screenTop())
+        assertTrue(surface.bottom <= menu.height)
+        assertEquals(screenRight(trigger), screenRight(surface))
+        window.dismiss()
+    }
+
+    @Test fun miniKeepsAllSourcesReachableOnAFixedDashboard() {
+        val (_, window) = miniAtBottom(scrollable = false)
+        val menu = window.contentView as HaDropdown
+        val surface = menu.surface
+        assertEquals(surface.getChildAt(0).height, surface.height)
+        assertEquals(menu.height, surface.bottom)
+        assertEquals(72, surface.height)
+        val first = window.dropdownRows().first()
+        assertTrue(first.isShown && first.performClick())
+        assertEquals(listOf("select_source"), services)
+        assertFalse(window.isShowing)
+    }
+
+    @Test fun miniLongListScrollsThroughTheLastSource() {
+        val choices = names + (3..20).map { "Source $it" }
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("supported_features" to (152511 or 2048),
+            "source_list" to choices, "source" to names.last())))
+        val (_, window) = miniAtBottom(scrollable = false)
+        val surface = (window.contentView as HaDropdown).surface
+        assertEquals(328, surface.height)
+        assertTrue(surface.canScrollVertically(1))
+        surface.scrollTo(0, surface.getChildAt(0).height)
+        val last = window.dropdownRows().last()
+        assertEquals(choices.last(), last.contentDescription)
+        assertTrue(last.screenTop() >= surface.screenTop() && last.screenTop() + last.height <= surface.screenTop() + surface.height)
+        window.dismiss()
+    }
+
     @Test fun completedItems() {
         val views = attach(TodoListCardView(ctx, card("""{"type":"todo-list","entity":"todo.home"}""")))
         val anchor = views.single { it.isClickable && it.contentDescription?.toString()?.endsWith(" menu") == true }
@@ -217,7 +287,7 @@ class CardDropdownTest {
         idleMainLooper()
         row.performClick()
         assertTrue(services.isEmpty())
-        val key = open(anchor, "todo", tap = false)
+        val key = openBottomDropdown(anchor, "todo")
         val focused = key.dropdownRows().single()
         assertTrue(focused.isFocused)
         focused.performClick()
