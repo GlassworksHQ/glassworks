@@ -336,6 +336,13 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
             val p = c.layoutParams as? Params
             if (p?.fill == true) {
                 c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            } else if (c is dev.glassworks.engine.vitro.ui.FlexMinWidth) {
+                // An element is absolutely placed, so CSS sizes it to fit: min(max-content, max(min-content, the room
+                // right of its `left`)). A service button's title wraps in that room (#3404 device run, w150).
+                val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                c.measure(free, free)
+                val room = w - ((p?.xFrac ?: 0.5f) * w).roundToInt()
+                if (c.measuredWidth > room) c.measure(MeasureSpec.makeMeasureSpec(maxOf(room, c.minContentWidth()), MeasureSpec.AT_MOST), free)
             } else {
                 measureChild(c, MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             }

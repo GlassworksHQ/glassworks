@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.FlexMinWidth
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
@@ -30,8 +31,10 @@ import org.json.JSONObject
  * Each result's own timer clears the result, as HA's `setTimeout` does.
  */
 @SuppressLint("ViewConstructor")
-internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSONObject) : FrameLayout(ctx.context) {
-    private val button = HaButton(ctx, accent = false)
+internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSONObject) : FrameLayout(ctx.context), FlexMinWidth {
+    // ha-button's `.button { text-wrap: wrap }` wraps the title over the element's inherited `white-space: nowrap`: on a
+    // card too narrow for it, its lines break between words in the room the floorplan gives it ([FloorplanLayout]).
+    private val button = HaButton(ctx, accent = false, wraps = true)
     private val resultIcon = MdiIconView(ctx.context).apply { visibility = GONE }
     private val call: List<String> = (raw.text("action") ?: raw.text("service")).orEmpty().split(".").take(2)
     private val data: JSONObject? = raw.optJSONObject("data") ?: raw.optJSONObject("service_data")
@@ -55,6 +58,9 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         button.setGuardedClickListener { press() }
     }
+
+    /** Its widest word with the button's padding: how narrow the floorplan may make it ([FloorplanLayout]). */
+    override fun minContentWidth(): Int = button.minContentWidth()
 
     private fun press() {
         // `:host([progress]) { pointer-events: none }`.
