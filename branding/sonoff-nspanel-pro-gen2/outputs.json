@@ -1,0 +1,35 @@
+{
+  "about": "What branding/boot/generate.py last wrote here: the target, the SHA-256 of the generator, its font and each output. Rebuild and commit them together; branding.test.ts compares.",
+  "target": {
+    "name": "SONOFF NSPanel Pro (Gen 2)",
+    "width": 480,
+    "height": 480,
+    "android_api": 30,
+    "splash": "rockchip-rsce-rgb8",
+    "zip_budget": null,
+    "rotate": null,
+    "compact_budget": null,
+    "scale_floor": 1.1,
+    "fps": 15
+  },
+  "inputs": {
+    "branding/boot/generate.py": "662bbff05a34b5a1fa160772614c554f1a2b84c69a94e9f201af7cdb0e83dc11",
+    "branding/boot/stack.py": "bdc08a1f1691b17f8fbb871e28e80eb51a58571e2446b489511cbc0327b45e83",
+    "branding/boot/formats.py": "be756870502f860580c6c2209a118cfc46dea26473062c4cbd4dbabbf96f9d1b",
+    "branding/boot/target.py": "b7210a459d9eca8d4a63a3ac7a240bedff2af37e16974825f31a80efe2710d41",
+    "branding/boot/compact.py": "e2f072c40e9afb163c31361767e53f26e033a1d2f000d1044ad9acb34ae72f82",
+    "Inter": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
+  },
+  "outputs": {
+    "bootlogo.bmp": "7e0d866409f53262d7f4532238a70a392723490a46c84b13d877bd575fdae3f6",
+    "bootanimation.zip": "514a7d5fd78e16995c8e76d54d7a72a9d29d536ccd80603ee18e7c72186d5be0",
+    "splash-landscape.png": "c3cb1fc85d305af8aed0079293d3bcf101ac0b5f939eac1793ccad7b85eedd91",
+    "preview.webp": "e1c923fc5e0f5beba44427ff4a4019d79d18934774376474db0c4719013987fc"
+  },
+  "tools": {
+    "pillow": "13.0.0",
+    "numpy": "2.4.6",
+    "pyoxipng": "9.1.1",
+    "uharfbuzz": "0.57.0"
+  }
+}

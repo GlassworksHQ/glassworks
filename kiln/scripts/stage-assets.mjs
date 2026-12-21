@@ -33,6 +33,7 @@ const KIOSK = env('KIOSK_APK', join(REPO, 'frames/aqara-s1-plus/android/build/ou
 const XL_APK = env('XL_APK', join(REPO, 'frames/shelly-wall-display-xl/android/build/outputs/apk/debug/shelly-xl-debug.apk'));
 const X1I_APK = env('X1I_APK', join(REPO, 'frames/shelly-wall-display-x1i/android/build/outputs/apk/debug/shelly-x1i-debug.apk'));
 const NSPANEL_APK = env('NSPANEL_APK', join(REPO, 'frames/sonoff-nspanel-pro-120/android/build/outputs/apk/debug/nspanel-pro-120-debug.apk'));
+const GEN2_APK = env('GEN2_APK', join(REPO, 'frames/sonoff-nspanel-pro-gen2/android/build/outputs/apk/debug/nspanel-pro-gen2-debug.apk'));
 const MIRROR11_APK = env('MIRROR11_APK', join(REPO, 'frames/generic-android/android/build/outputs/apk/debug/generic-android-debug.apk'));
 const KEYBOARD = process.env.KEYBOARD_APK;
 
@@ -101,6 +102,12 @@ const assets = [
   { name: 'ns-firstboot-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh'), license: 'MIT', source: SRC },
   { name: 'ns-bootanimation', file: repo('branding/sonoff-nspanel-pro-120/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
   { name: 'ns-splash', file: repo('branding/sonoff-nspanel-pro-120/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
+  // SONOFF NSPanel Pro (Gen 2): frame config, init services, agent, 480x480 boot animation, and RSCE splash (shares xl-verify, Android 11 xl-rro-* overlays, ns-radio-sh, and ns-serial-bridge)
+  { name: 'gen2-rc', file: repo('frames/sonoff-nspanel-pro-gen2/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
+  { name: 'gen2-frame-sh', file: repo('frames/sonoff-nspanel-pro-gen2/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
+  { name: 'gen2-agent-sh', file: repo('frames/sonoff-nspanel-pro-gen2/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'gen2-bootanimation', file: repo('branding/sonoff-nspanel-pro-gen2/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-gen2` },
+  { name: 'gen2-splash', file: repo('branding/sonoff-nspanel-pro-gen2/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-gen2` },
   // lululemon Studio Mirror 1.1: frame config, init services, agent, hybrid verifier, and 1080x1920 boot animation
   { name: 'mirror11-rc', file: repo('frames/lululemon-mirror-1.1/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
   { name: 'mirror11-frame-sh', file: repo('frames/lululemon-mirror-1.1/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
@@ -112,6 +119,7 @@ const assets = [
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(process.env.X1I_APK || existsSync(X1I_APK) ? [{ name: 'x1i-apk', file: X1I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x1i/android` }] : []),
   ...(process.env.NSPANEL_APK || existsSync(NSPANEL_APK) ? [{ name: 'ns-apk', file: NSPANEL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/android` }] : []),
+  ...(process.env.GEN2_APK || existsSync(GEN2_APK) ? [{ name: 'gen2-apk', file: GEN2_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-gen2/android` }] : []),
   ...(process.env.MIRROR11_APK || existsSync(MIRROR11_APK) ? [{ name: 'mirror11-apk', file: MIRROR11_APK, license: 'MPL-2.0', source: `${SRC}/tree/main/frames/generic-android` }] : []),
   ...(KEYBOARD || process.argv.includes('--remote') ? [{ name: 'keyboard-apk', file: KEYBOARD ?? '', license: 'Apache-2.0', source: 'https://github.com/rkkr/simple-keyboard' }] : []),
 ];

@@ -1,0 +1,220 @@
+{
+  "id": "sonoff-nspanel-pro-gen2",
+  "kind": "full",
+  "name": "SONOFF NSPanel Pro (Gen 2)",
+  "brand": "SONOFF",
+  "status": "alpha",
+  "summary": "A 4-inch 480×480 square wall panel with 2 GB RAM, 32 GB storage, two built-in mains relays, and an on-board EFR32MG21 Zigbee/Thread radio on Android 11.",
+  "tagline": "2 GB Android 11 panel, dual relays, Zigbee radio.",
+  "kiln": "/sonoff-nspanel-pro-gen2",
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 86,
+      "height": 86,
+      "depth": 11.5,
+      "radius": 2
+    },
+    "bezel": 9,
+    "screen": {
+      "width": 68,
+      "height": 68,
+      "left": 9,
+      "top": 9,
+      "radius": 1.5
+    },
+    "sides": {
+      "dark": "#3d444d",
+      "light": "#88919c"
+    },
+    "finish": "glass",
+    "mount": "wall",
+    "dark": {
+      "sides": {
+        "dark": "#17191d",
+        "light": "#3d424a"
+      }
+    }
+  },
+  "render": "render.webp",
+  "recovery": "recovery.json",
+  "display": {
+    "width": 480,
+    "height": 480
+  },
+  "boot": {
+    "androidApi": 30,
+    "fps": 15,
+    "scaleFloor": 1.1,
+    "splash": "rockchip-rsce-rgb8"
+  },
+  "app": {
+    "id": "dev.glassworks.nspanel_pro_gen2",
+    "activity": "dev.glassworks.MainActivity",
+    "home": "dev.glassworks.nspanelgen2.Launcher",
+    "admin": "dev.glassworks.AdminReceiver"
+  },
+  "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "SoC",
+      "value": "Rockchip PX30-S (4× Cortex-A35, Mali-G31), 2 GB RAM, 32 GB eMMC"
+    },
+    {
+      "label": "Android",
+      "value": "11 (stock 4.7.0 / ns_relay_4.7.0 tested on hardware)"
+    },
+    {
+      "label": "Size",
+      "value": "86 × 86 mm; 39.5 mm deep with the 2-relay wall box"
+    },
+    {
+      "label": "Screen",
+      "value": "3.95-inch square, 480 × 480"
+    },
+    {
+      "label": "Radio",
+      "value": "Wi-Fi 6 dual-band and Bluetooth 5.0 LE (AIC8800), plus on-board Silicon Labs EFR32MG21 Zigbee/Thread radio on /dev/ttyS5"
+    },
+    {
+      "label": "Presence",
+      "value": "Proximity and ambient light sensor (STK3A5x)"
+    },
+    {
+      "label": "Audio",
+      "value": "Built-in speaker and microphone (RK809)"
+    },
+    {
+      "label": "Extras",
+      "value": "Two built-in mains relays (/sys/class/st_relay/relay1 and relay2)"
+    }
+  ],
+  "provides": ["microphone", "speaker", "bluetooth-le", "silabs-radio", "relay"],
+  "agent": {
+    "capabilities": ["app-updates", "time-zone", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle", "radio-mode", "radio-firewall"]
+  },
+  "panes": {
+    "assist": {
+      "support": "alpha"
+    },
+    "timers": {
+      "support": "alpha"
+    },
+    "sendspin": {
+      "support": "alpha"
+    },
+    "notifications": {
+      "support": "alpha"
+    },
+    "bluetooth-proxy": {
+      "support": "alpha",
+      "note": "Runs on the built-in AIC8800 Bluetooth LE adapter."
+    },
+    "diagnostics": {
+      "support": "alpha"
+    },
+    "relay": {
+      "support": "alpha",
+      "note": "Two built-in mains relays exposed as Switch entities in Home Assistant."
+    },
+    "radio": {
+      "support": "alpha",
+      "note": "On-board EFR32MG21 Zigbee coordinator over TCP (port 6638, for ZHA or Zigbee2MQTT) behind a per-IP firewall; Thread and router modes planned once radio-tool timeout is tuned for Gen 2's 1.4 s software reset."
+    },
+    "wall-base": {
+      "support": "no",
+      "note": "S1 only."
+    }
+  },
+  "install": {
+    "compatibility": "Tested on stock SONOFF 4.7.0 (ns_relay_4.7.0, Android 11). No eWeLink account or Developer Mode setup required.",
+    "how": "Open the back cover to reach the internal USB-C port (keep mains power disconnected), hold the rear pinhole button while plugging in a USB-C data cable, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to eWeLink anytime."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "moderate",
+      "detail": "Automatic browser install in Chrome or Edge over the internal USB-C port; opening the back cover is needed to reach USB-C and the pinhole button"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "One-click Undo in Kiln restores your stock SONOFF software from the automatic backup"
+    },
+    "modifiesAndroid": {
+      "value": "yes",
+      "detail": "Kiln updates the boot image automatically; SONOFF's system software stays intact"
+    },
+    "root": {
+      "value": "required",
+      "detail": "Added automatically during the browser install for relays, Zigbee radio sharing, and background updates"
+    },
+    "opensDevice": {
+      "value": "yes",
+      "detail": "Unclip the back cover (mains disconnected) to access the internal USB-C port and pinhole button"
+    },
+    "vendorApps": {
+      "value": "disabled",
+      "detail": "eWeLink stays installed so Undo can hand the screen back cleanly"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "automatic",
+      "detail": "Kiln backs up your stock boot image, both U-Boot copies, and recovery before changing anything"
+    },
+    "updates": {
+      "value": "ha"
+    }
+  },
+  "ratingsNote": "Verified on real hardware running stock SONOFF 4.7.0 (ns_relay_4.7.0, Android 11, 2 GB RAM, 32 GB eMMC, EFR32MG21 with Gecko Bootloader v2.05.02 and EmberZNet 8.0.2.0 build 397 on /dev/ttyS5, dual relays on /sys/class/st_relay/relay1..2).",
+  "credits": [
+    {
+      "id": "magisk",
+      "who": {
+        "name": "topjohnwu",
+        "href": "https://github.com/topjohnwu/Magisk"
+      },
+      "what": "Root",
+      "project": {
+        "name": "Magisk",
+        "href": "https://github.com/topjohnwu/Magisk"
+      },
+      "licence": "GPL-3.0",
+      "uses": "The root that the boot patch adds. Kiln downloads it from Magisk's own release and checks its hash; Glassworks never ships it.",
+      "quote": {
+        "text": "The Magic Mask for Android",
+        "href": "https://github.com/topjohnwu/Magisk"
+      }
+    }
+  ],
+  "release": {
+    "lines": {
+      "sonoff-nspanel-pro-gen2": {
+        "title": "Glassworks for the SONOFF NSPanel Pro (Gen 2)",
+        "tag": "sonoff-nspanel-pro-gen2-v{version}",
+        "changelog": "frames/sonoff-nspanel-pro-gen2/CHANGELOG.md",
+        "build": "gradle",
+        "task": ":nspanel-pro-gen2:assembleRelease",
+        "apk": "frames/sonoff-nspanel-pro-gen2/android/build/outputs/apk/release/nspanel-pro-gen2-release.apk",
+        "package": "dev.glassworks.nspanel_pro_gen2",
+        "minSdk": 26,
+        "writeSettings": false,
+        "assets": { "*": "glassworks-sonoff-nspanel-pro-gen2-{abi}-{version}.apk" }
+      }
+    },
+    "app": ["sonoff-nspanel-pro-gen2"],
+    "frame": {
+      "bundle": "signed",
+      "title": "SONOFF NSPanel Pro (Gen 2) frame",
+      "changelog": "frames/sonoff-nspanel-pro-gen2/FRAME-CHANGELOG.md",
+      "script": "frames/sonoff-nspanel-pro-gen2/tools/root/frame-bundle.sh",
+      "keyring": "frame-agent/glassworks_bundle.keys",
+      "assets": ["frame-bundle-sonoff-nspanel-pro-gen2-{version}.zip"],
+      "note": "Panels installed with Kiln install this zip from Home Assistant's Frame update card and restart once."
+    }
+  }
+}

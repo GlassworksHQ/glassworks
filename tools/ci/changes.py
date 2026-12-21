@@ -193,7 +193,7 @@ RULES = {
     'nspanel_radio': Rule('nspanel-radio', when=(
         'frames/sonoff-nspanel-pro-120/tools/radio', 'frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh',
         'kiln/assets.lock.json')),
-    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-x1i/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge',
+    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-x1i/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge', 'frames/sonoff-nspanel-pro-gen2/tools/root',
                          # the suites run from Kiln's assembled boot overlay
                          'frames/*/installer/src/overlay.ts', 'frames/*/installer/src/recipe.ts', 'kiln/scripts/stage-assets.mjs',
                          'kiln/packages/bootpatch/src/frame-agent.ts', 'kiln/apps/kiln/test/frame-updates-contract.test.ts',
@@ -216,6 +216,7 @@ RULES = {
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
         'branding/shelly-wall-display-x1i', 'frames/shelly-wall-display-x1i/design/frame.json',
         'branding/sonoff-nspanel-pro-120', 'frames/sonoff-nspanel-pro-120/design/frame.json',
+        'branding/sonoff-nspanel-pro-gen2', 'frames/sonoff-nspanel-pro-gen2/design/frame.json',
         'frames/aqara-s1-plus/design/frame.json', 'frames/lululemon-mirror/design/frame.json')),
     # site/scripts/api-docs.mjs reads the libraries' build files and gradle.properties; site's tests also check
     # Vitro's compat lists (SITE_VITRO_COMPAT).

@@ -1,0 +1,14 @@
+{
+  "frame": "sonoff-nspanel-pro-gen2",
+  "name": "SONOFF NSPanel Pro (Gen 2)",
+  "body": { "w": 86, "h": 86, "thickness": 11.5 },
+  "board": [
+    { "kind": "window", "at": [43, 43], "r": 25 },
+    { "kind": "socket", "at": [35, 22], "size": [16, 6] }
+  ],
+  "button": { "at": [58, 48], "what": "the rear pinhole button inside the back cover" },
+  "port": { "edge": "bottom", "at": 43, "kind": "usb-c" },
+  "steps": ["hold", "plug"],
+  "labels": { "hold": "Hold the rear pinhole button", "plug": "Plug in the internal USB-C cable" },
+  "ready": { "seconds": 2, "says": "In the installer. Let go." }
+}
