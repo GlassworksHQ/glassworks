@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
-import android.graphics.Paint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -23,9 +22,12 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 
@@ -91,24 +93,19 @@ internal class MoreInfoLogbookView(
 
     init {
         orientation = VERTICAL
-        // .header: Activity on the left, Show more on the right, 8 px over the list, 24 px sides.
-        val header = LinearLayout(ctx.context).apply {
+        // .header: Activity at the inline start, Show more at the end (from the right in a right-to-left page), 8 px over
+        // the list, 24 px sides.
+        val header = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, side, 0)
         }
         val h2 = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM)
         h2.text = HaText.ui("ui.dialogs.more_info_control.logbook")
+        (h2 as? GeckoCutText)?.pageParagraph = true
         lineBox(ctx, h2, 20f, 1.6f)
         header.addView(h2, LayoutParams(0, WRAP_CONTENT, 1f))
-        val showMore = cssText(ctx, 14f, theme.primaryColor).apply {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            isClickable = true
-            isFocusable = true
-            text = HaText.ui("ui.dialogs.more_info_control.show_more")
-            setOnGuardedClick { onShowMore(showMoreHref(entityId, ctx.now())) }
-        }
-        lineBox(ctx, showMore, 14f, 1.6f)
+        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(entityId, ctx.now())) }
         header.addView(showMore, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8f) })
         addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -252,7 +249,8 @@ internal class MoreInfoLogbookView(
      */
     private fun row(e: LogbookEntry, cause: HaLogbook.Cause?, firstOfDay: Boolean, lastOfDay: Boolean): View {
         val unavailable = e.state == "unavailable"
-        val row = LinearLayout(ctx.context).apply {
+        // A flex row of the page's direction: the dot on the right in a right-to-left page, the time and chevron on the left.
+        val row = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             setPadding(side, 0, side, 0)
             minimumHeight = px(40f)
@@ -264,7 +262,7 @@ internal class MoreInfoLogbookView(
             LayoutParams(px(28f), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = px(8f) })
 
         val body = FrameLayout(ctx.context)
-        val line = LinearLayout(ctx.context).apply {
+        val line = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
@@ -272,6 +270,7 @@ internal class MoreInfoLogbookView(
         val primary = cssText(ctx, 14f, theme.primaryTextColor).apply {
             // overflow-wrap: anywhere; a long value wraps (the row grows past its 40 px).
             text = value
+            (this as? GeckoCutText)?.pageParagraph = true
         }
         lineBox(ctx, primary, 14f, 1.6f)
         line.addView(primary, LayoutParams(0, WRAP_CONTENT, 1f))
@@ -280,6 +279,7 @@ internal class MoreInfoLogbookView(
         val time = LogbookCardView.timeText((e.whenSec * 1000).toLong())
         line.addView(cssText(ctx, 12f, theme.secondaryTextColor).apply {
             text = time
+            (this as? GeckoCutText)?.pageParagraph = true
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             // .time-chip: at least 4.5em (6em with AM/PM), tabular figures.
             minWidth = px(12f * theme.fontScale * if (HaFormat.useAmPm()) 6f else 4.5f)
@@ -288,7 +288,7 @@ internal class MoreInfoLogbookView(
         }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(8f) })
         // ha-icon-next: the clickable row's chevron, 8 px after the content.
         line.addView(MdiIconView(ctx.context).apply {
-            setIcon("mdi:chevron-right", theme.secondaryTextColor)
+            setIcon(nextChevron(row), theme.secondaryTextColor)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LayoutParams(px(24f), px(24f)).apply { marginStart = px(8f) })
         body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
