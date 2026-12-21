@@ -68,9 +68,7 @@ over a newer one. Don't add a path that writes plaintext back for older builds.
 ## Libraries
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
-`esphome-api-android`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). The shard libraries (#940),
-`zip-listing` (a jar), `shard-sdk` and `shard-sdk-testing` (AARs), `shard-format` (a jar) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
-marker), and the Photos shard's Immich client, `immich` (a jar), are set up the same way but not released yet. Each has its own semver version, in `version=` in
+`esphome-api-android`, `sendspin` and `synced-audio` (AARs). `zip-listing` (a jar) is set up the same way but not released yet. Each has its own semver version, in `version=` in
 `libs/<name>/gradle.properties`, and its own `libs/<name>/CHANGELOG.md`, apart from the app's. Each
 release ships the jar or AAR, a sources jar, a KDoc jar (Dokka), the POM (MIT, the GlassworksHQ org as
 developer) and a `.asc` signature for each. The licence is in the jar as `META-INF/LICENSE`. Their
@@ -146,7 +144,7 @@ check skips any other tag (`Releases.tagVersion`). So a library tag never makes 
    workflow made:
    `gh release edit libs/esphome-api/v0.1.0 --draft=false --latest=false`. If you publish it from
    GitHub's web page instead, **untick "Set as the latest release"**: panels on 0.4.3 read
-   `releases/latest`, which must stay the S1 app's release.
+   `releases/latest`, which must stay the app's release.
 
 Release `esphome-api` before `esphome-api-android`, `sendspin` and `voice`: the workflow refuses a library whose
 `dev.glassworks` dependency isn't on Maven Central yet, or isn't the artifact it was built against: a dependency whose
@@ -184,14 +182,14 @@ The job runs in the `maven-central` environment, which deploys only from `libs/*
    for up to 60 minutes until the deployment is validated, and fails if the Portal refuses it. (The
    plugin validates only deployments it publishes itself.)
 5. Makes the GitHub release `<name> <version>`, with the changelog section as notes and
-   `--latest=false`, so `releases/latest` stays the S1 app's release.
+   `--latest=false`, so `releases/latest` stays the app's release.
 
 Every PR that touches `libs/`, the Gradle build or these scripts runs a dry run (`libs-publish` in
 `pr.yml`). It needs no secrets, so it runs on forks too:
 
 ```sh
 ./gradlew publishToMavenLocal                        # no key: unsigned
-tools/release/check-lib-artifact.sh esphome-api      # and esphome-api-android, improv, sendspin, voice
+tools/release/check-lib-artifact.sh esphome-api      # and esphome-api-android, sendspin, synced-audio
 tools/release/lib-consumer-check.sh                  # fresh apps build against them (below)
 ```
 
@@ -301,8 +299,7 @@ The tag is `npm/<name>/v<MAJOR.MINOR.PATCH>`, where `<name>` is the package's fo
 3. [`npm-release.yml`](../.github/workflows/npm-release.yml) publishes it: it checks the tag (the package,
    its version, the commit on `main`, its changelog section, the version not on npm yet), runs the
    package's typecheck and tests, runs the consumer check on it alone, then `npm publish --provenance` and
-   a GitHub release `@glassworks/<name> <version>` with `--latest=false` (`releases/latest` stays the S1
-   app's).
+   a GitHub release `@glassworks/<name> <version>` with `--latest=false` (`releases/latest` stays the app's).
 
 Release `fel` before `fastboot`: the consumer check installs `fastboot`'s `@glassworks/fel` from npm, and
 fails while that version isn't there.
