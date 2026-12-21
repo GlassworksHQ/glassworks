@@ -105,10 +105,6 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Hide HA header | `hide_ha_header` | Core | Config | No | Usually configured once |
 | Open device settings | `open_settings` | Core | Config | No | Opens the device's Android settings on screen |
 | Sign out | `sign_out` | Core | Config | No | Revokes dashboard sign-in |
-| Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
-| `notify` action (`esphome.<panel>_notify`) | `notify` | Notifications | Action | Listed | Always listed when connected (Notifications) |
-
-Home Assistant also creates its own built-in Assist entities automatically (**Assist satellite**, **Assist pipeline**, **Wake word**, and **Finished speaking detection**) using Home Assistant's defaults.
 
 #### The screen is a config light
 
