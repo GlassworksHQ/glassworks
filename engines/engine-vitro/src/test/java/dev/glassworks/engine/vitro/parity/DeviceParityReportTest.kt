@@ -517,7 +517,9 @@ class DeviceParityReportTest {
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
                             !outside.under(webBox(p.web)) && !outside.under(p.vitro?.let(::vitroBox))
                     }
-                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns)
+                    val unjudged = mutableListOf<String>()
+                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns, unjudged)
+                    if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
                     val leftOut = pairs.filter { it !in weighed }
                     // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
                     val rows = if (caseTextRows(id)) {
@@ -535,7 +537,7 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty(),
+                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty() || unjudged.isNotEmpty(),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
                         chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second)
@@ -695,7 +697,7 @@ class DeviceParityReportTest {
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
     private fun profiles(
         pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float,
-        webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>,
+        webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>, unjudged: MutableList<String>,
     ): List<Pair<String, Pair<Double, Double>>> =
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
@@ -703,6 +705,7 @@ class DeviceParityReportTest {
             val (pw, pv) = ParityGates.pairedProfiles(p, a, aw, ah, b, bw, bh, density, webRuns, vitroRuns)
                 ?: return@mapNotNull null
             if (pw == null || pv == null) return@mapNotNull null
+            if (pw.unjudged != null) unjudged += "${p.web.visible} (${pw.unjudged})"
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
             if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
             // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).

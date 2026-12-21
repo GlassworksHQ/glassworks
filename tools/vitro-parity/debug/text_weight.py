@@ -40,7 +40,7 @@ dpr = W.get('dpr', 1.5)
 
 # Isolated mode (-I) omits the script folder from the module search path.
 reader = runpy.run_path(str(Path(__file__).with_name("run_weight.py")))
-profile, luma = reader["profile"], reader["luma"]
+paired, luma = reader["paired"], reader["luma"]
 
 
 def color(s):
@@ -77,8 +77,11 @@ for a in wt:
     b = vt[k]
     ab = [int(math.floor(a['box'][q] * dpr + 0.5)) for q in ('x', 'y', 'w', 'h')]
     bb = [b['box'][q] for q in ('x', 'y', 'w', 'h')]
-    mw, fw, lw, cw, web_weight = profile(wi, ab, color(a['color']), details=True)
-    mv, fv, lv, cv, vitro_weight = profile(vi, bb, color(b['color']), details=True)
+    result = paired((wi, ab, color(a['color'])), (vi, bb, color(b['color'])), details=True)
+    if result is None:
+        print(a['visible'], "not judged: insufficient paper or stroke contrast")
+        continue
+    (mw, fw, lw, cw, web_weight), (mv, fv, lv, cv, vitro_weight) = result
     ratio = vitro_weight / web_weight - 1 if web_weight and vitro_weight else float('nan')
     exact = a['box']['x'] * dpr
     cxw = centroid_x(wi, ab[0], ab[1], ab[2], ab[3]) - exact

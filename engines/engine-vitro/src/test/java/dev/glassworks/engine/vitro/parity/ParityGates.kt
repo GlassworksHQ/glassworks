@@ -189,11 +189,8 @@ object ParityGates {
         return (0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q) / 35215.0
     }
 
-    /**
-     * Estimate the background from the most common color bucket (4 bits per channel).
-     * With a known [textColor], similar shades in the artwork may share the background.
-     */
-    fun background(px: IntArray, textColor: Int? = null): Int {
+    /** The background of [px]: its most common color, quantized to 4 bits a channel (then the mean of that bucket). */
+    fun background(px: IntArray): Int {
         if (px.isEmpty()) return 0
         val counts = HashMap<Int, IntArray>()
         for (p in px) {
@@ -201,9 +198,8 @@ object ParityGates {
             val c = counts.getOrPut(k) { IntArray(4) }
             c[0]++; c[1] += r(p); c[2] += g(p); c[3] += b(p)
         }
-        fun mean(c: IntArray) = (0xff shl 24) or ((c[1] / c[0]) shl 16) or ((c[2] / c[0]) shl 8) or (c[3] / c[0])
-        if (textColor == null) return mean(counts.values.maxByOrNull { it[0] }!!)
-        return InkBackground.pick(counts, px.size, textColor)
+        val best = counts.values.maxByOrNull { it[0] }!!
+        return (0xff shl 24) or ((best[1] / best[0]) shl 16) or ((best[2] / best[0]) shl 8) or (best[3] / best[0])
     }
 
     /** Test a pixel against the direction of a background-to-text blend in RGB. */
@@ -265,10 +261,11 @@ object ParityGates {
      */
     data class Profile(
         val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList(),
-        private val weightWidth: Double = width.toDouble(),
+        private val weightWidth: Double = width.toDouble(), val localWeight: Double? = null, val unjudged: String? = null,
     ) {
+        val local: Boolean get() = localWeight != null || unjudged != null
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
-        val weight: Double get() = if (weightWidth == 0.0) 0.0 else mass / weightWidth
+        val weight: Double get() = localWeight ?: if (weightWidth == 0.0) 0.0 else mass / weightWidth
     }
 
     /**
@@ -337,7 +334,7 @@ object ParityGates {
      */
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
-        otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null,
+        otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null, forceLocal: Boolean = false,
     ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
@@ -345,7 +342,8 @@ object ParityGates {
         val sub = IntArray((x1 - x0) * (y1 - y0))
         var k = 0
         for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
-        val bgColor = background(sub, color)
+        val bgColor = background(sub)
+        val local = forceLocal || color != null && LocalInk.textured(sub, x1 - x0, color, bgColor)
         val bg = luma(bgColor)
         val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
         val peak = if (color != null) {
@@ -363,6 +361,7 @@ object ParityGates {
         val boxW = x1 - x0
         val boxH = y1 - y0
         val on = BooleanArray(sub.size) { min(1.0, contrast[it] / peak) >= INK_CUT }
+        val beforeFilter = if (local && otherBoxes.isNotEmpty()) on.copyOf() else null
         var measuredPeak = peak
         if (otherBoxes.isNotEmpty() && minGapPx > 0.0) {
             val ink = CrossingInk(boxW, boxH, x0, y0, bg, contrast, minGapPx) { x, y ->
@@ -391,7 +390,14 @@ object ParityGates {
         // Count each edge by its strongest coverage for weight only. Keep the pixel bounds for width and shape.
         val width = maxX - minX + 1
         val weightWidth = if (width == 1) 1.0 else width - 2 + left + right
-        return Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
+        // Only weight depends on local paper. Keep the established silhouette for
+        // width, row positions and ink order, including the neighbour ownership mask.
+        val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
+        if (!local) return profile
+        val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
+        val weight = color?.let { LocalInk.weight(sub, boxW, it, excluded) }
+        return if (weight == null) profile.copy(unjudged = "insufficient paper or stroke contrast")
+        else profile.copy(localWeight = weight)
     }
 
     data class Neighbour(val box: IntArray, val color: Int?, val text: String = "")
@@ -425,15 +431,29 @@ object ParityGates {
         val vitroNeighbours = neighbourBoxes(v, vitroRuns)
         val webCrossings = mutableListOf<Crossing>()
         val vitroCrossings = mutableListOf<Crossing>()
-        fun measure(a: List<Neighbour>, b: List<Neighbour>) =
-            inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings) to
-                inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings)
-        val profiles = measure(webNeighbours, vitroNeighbours)
+        fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean) =
+            inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local) to
+                inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local)
+        var profiles = measure(webNeighbours, vitroNeighbours, false)
+        val local = profiles.first?.local == true || profiles.second?.local == true
+        if (profiles.first?.local != profiles.second?.local && local) {
+            webCrossings.clear()
+            vitroCrossings.clear()
+            profiles = measure(webNeighbours, vitroNeighbours, true)
+        }
         // Owners and components can be visited in different orders. Repeated crossings still count.
         fun List<Crossing>.counts() = groupingBy { it }.eachCount()
-        if (webCrossings == vitroCrossings || webCrossings.counts() == vitroCrossings.counts()) return profiles
-        // Preserve the older, independent gap test even when the crossing evidence differs.
-        return measure(webNeighbours.map { it.copy(color = null) }, vitroNeighbours.map { it.copy(color = null) })
+        if (webCrossings != vitroCrossings && webCrossings.counts() != vitroCrossings.counts()) {
+            // Preserve the older, independent gap test even when the crossing evidence differs.
+            profiles = measure(webNeighbours.map { it.copy(color = null) }, vitroNeighbours.map { it.copy(color = null) }, local)
+        }
+        val reason = profiles.first?.unjudged ?: profiles.second?.unjudged
+            ?: "insufficient stroke contrast".takeIf { local && (profiles.first?.local != true || profiles.second?.local != true) }
+        if (reason != null) {
+            val missing = Profile(0.0, 0, 0, unjudged = reason)
+            return missing to missing
+        }
+        return profiles
     }
 
     /** Cumulative ink share inside each column, interpolating across its width. */

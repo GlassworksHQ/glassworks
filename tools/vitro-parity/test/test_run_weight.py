@@ -9,26 +9,6 @@ reader = runpy.run_path(str(Path(__file__).resolve().parents[1] / "debug" / "run
 
 
 class RunWeightTest(unittest.TestCase):
-    def test_close_shades_and_unrelated_hues_match_ink_weight_test(self):
-        gold = (246, 202, 117)
-        purple, violet = (58, 39, 102), (45, 30, 85)
-        green = (16, 77, 16)
-        for pixels, expected in [
-            ([purple] * 40 + [violet] * 30 + [(51, 34, 89)] * 20 + [gold] * 10, (51, 34, 92)),
-            ([purple] * 40 + [green] * 30 + [violet] * 30, (51, 34, 93)),
-            ([purple] * 40 + [green] * 35 + [violet] * 25, (51, 34, 93)),
-            ([violet] * 40 + [green] * 35 + [purple] * 25, (51, 34, 93)),
-            ([purple] * 45 + [green] * 40 + [gold] * 15, purple),
-        ]:
-            for order in (pixels, pixels[::-1]):
-                self.assertEqual(reader["background"](order, gold), expected)
-
-    def test_sparse_tint_cannot_outvote_the_light_background(self):
-        for tint in [(232, 224, 224), (255, 217, 212)]:
-            pixels = [(250,) * 3] * 496 + [tint] * 10 + [(74, 144, 217)] * 302 + [(33,) * 3] * 192
-            background = reader["background"](pixels, (33,) * 3)
-            self.assertTrue(all(abs(channel - 250) <= 2 for channel in background), background)
-
     @staticmethod
     def weight(pixels, ink):
         image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: pixels[xy[1] * 50 + xy[0]])
@@ -92,6 +72,39 @@ class RunWeightTest(unittest.TestCase):
                           [(208,)*3]*204, [(212, 232, 255)]*156):
                 self.assertAlmostEqual(weight(tints, edge, False) / base, 1, delta=.03)
                 self.assertGreaterEqual(weight(tints, edge, True) / base, 1.06)
+
+
+    def test_plain_fallback_and_translucent_hairlines_are_symmetric(self):
+        seed = 2203
+
+        def pick(n):
+            nonlocal seed
+            seed = (1664525 * seed + 1013904223) & 0xffffffff
+            return (seed >> 8) % n
+
+        def crop(values):
+            image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: (values[xy[1]*50+xy[0]],)*3)
+            return image, (0, 0, 50, 20), (255,)*3
+
+        paired = reader["paired"]
+        for _ in range(256):
+            bg = 10 + pick(120)
+            core = bg + 40 + pick(70)
+
+            def field(extra, band=False):
+                return crop([core if 2 <= y <= 17 and 4 <= x % 10 <= 4+extra
+                             else bg + (20 if band and y >= 12 else 0)
+                             for y in range(20) for x in range(50)])
+
+            plain, art = field(0), field(0, True)
+            thin, thick = paired(plain, field(1))
+            self.assertGreaterEqual(thick["weight"] / thin["weight"], 1.06)
+            a, b = paired(plain, art)
+            self.assertEqual((b, a), paired(art, plain))
+            self.assertAlmostEqual(a["weight"] / b["weight"], 1., delta=.03)
+            weak = crop([bg + pick(4) for _ in range(1000)])
+            self.assertIsNone(paired(weak, art))
+            self.assertIsNone(paired(art, weak))
 
 
     def test_fractional_edges_have_the_same_weight_in_both_debug_views(self):
