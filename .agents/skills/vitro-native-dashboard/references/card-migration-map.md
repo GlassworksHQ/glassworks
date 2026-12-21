@@ -55,7 +55,7 @@ Two cases need extra care.
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
-**Picture elements** — `icon`, `state-icon`, `state-label`
+**Picture elements** — `conditional`, `icon`, `state-icon`, `state-label`
 
 ## Views and conditions
 
@@ -104,7 +104,7 @@ The built-in `tile` and the Mushroom entity, light, fan, cover, person, media pl
 | `custom:apexcharts-card` | `custom:mini-graph-card`, `history-graph`, or `statistics-graph` | Line charts only: a `statistics-graph` bar chart sends its view to HA's frontend, and mini-graph-card's bars go to an island |
 | card-mod that reaches inside a card (`$` shadow-root selectors, `ha-card .primary`, `::before`) | HA YAML theme + card-level `card-mod` on `ha-card`, or a `custom:mod-card` wrapper (native) | Vitro natively applies backgrounds (colors, linear gradients), solid borders and side borders, `border-radius`, `box-shadow`, `opacity`, `padding`, `margin`, `font-family` and a pinned `position: fixed` on `ha-card`. See [Mushroom and card-mod](#mushroom-and-card-mod) for `font-size` and SKILL.md step 3 for the full list. |
 | `map`, `energy-*` and other built-in cards Vitro doesn't draw | `picture-elements`, `picture-entity`, `tile`, `history-graph` or `statistics-graph` | The view holding one opens in Home Assistant's frontend, so replace it to keep the view native |
-| `custom:ha-floorplan` | `picture-elements` | Supports `state-icon`, `state-label` and `icon` overlays |
+| `custom:ha-floorplan` | `picture-elements` | Supports `state-icon`, `state-label` and `icon` overlays, and `conditional` elements holding them |
 
 ## Supported Theme Variables (Native)
 
@@ -375,7 +375,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.state-badge.gap` | HA draws a label badge with the name under it; Vitro draws the circle only |
 | `defs.pictureElement.cases.service-button.gap` | Vitro's pill and its 'Run' default aren't HA's ha-call-service-button |
 | `defs.pictureElement.cases.image.gap` | image elements aren't drawn |
-| `defs.pictureElement.cases.conditional.gap` | conditional elements aren't drawn |
+| `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
+| `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.entityBadge.cases.(unset).why` | without show_name HA hides the name; Vitro shows a set name |
 | `defs.section.keys.column_span.why` | Vitro clamps a section to 4 columns |
 | `defs.section.keys.title.why` | HA shows a heading's text as it is; Vitro would render it as a template |

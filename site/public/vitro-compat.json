@@ -2966,7 +2966,23 @@
             "gap": "image elements aren't drawn"
           },
           "conditional": {
-            "gap": "conditional elements aren't drawn"
+            "keys": {
+              "type": "any",
+              "conditions": {
+                "list": "@condition",
+                "array": true,
+                "why": "HA's conditional element throws on conditions that aren't a list"
+              },
+              "elements": {
+                "list": "@pictureElement",
+                "array": true,
+                "why": "HA's conditional element throws on elements that aren't a list"
+              }
+            },
+            "required": [
+              "conditions",
+              "elements"
+            ]
           }
         }
       },

@@ -927,7 +927,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend({ type: "entities", entities: [{ type: "custom:slider-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:slider-entity-row`");
     frontend({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] }, "`entities[0].type: cast`");
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
-    frontend({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "conditional", conditions: [], elements: [] }] }, "conditional elements aren't drawn");
+    frontend({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "image", image: "/local/q.png" }] }, "image elements aren't drawn");
     frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
     // auto-entities builds an entities card: a filter it doesn't evaluate sends the view to HA's frontend.
