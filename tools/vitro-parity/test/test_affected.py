@@ -495,6 +495,11 @@ class ChooseTest(unittest.TestCase):
             report = f.read()
         used = {o for o in objects if re.search(rf"\b{o}\.", report)}
         self.assertTrue({"NeighbourSpill", "ParityGates", "ParityDiff"} <= used, used)
+        # ParityGates also delegates scoring to helpers such as LocalInk.
+        with open(os.path.join(tree, "ParityGates.kt"), encoding="utf-8") as f:
+            gates = f.read()
+        used.update(o for o in objects if re.search(rf"\b{o}\.", gates))
+        self.assertIn("LocalInk", used)
         for o in sorted(used):
             p = f"engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{o}.kt"
             self.assertIsNotNone(self.choose(p).full, p)
