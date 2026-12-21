@@ -1,0 +1,127 @@
+{
+ "case": "markdown-inter-arabic-unit",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "768bf0e3058ef67aff301f8983abcb654363415a94fd479c30371925ebd6483d",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 12,
+  "y": 12,
+  "width": 936,
+  "height": 92
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 20,
+   "y": 20,
+   "w": 920,
+   "h": 76,
+   "type": "hui-markdown-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen",
+   "x": 4,
+   "y": 5,
+   "w": 82.28,
+   "h": 29,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 92.61,
+   "y": 9,
+   "w": 22.39,
+   "h": 24,
+   "size": 19.2,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "المطبخ",
+   "x": 4,
+   "y": 41,
+   "w": 70.28,
+   "h": 29,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 80.61,
+   "y": 45,
+   "w": 22.55,
+   "h": 24,
+   "size": 19.2,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

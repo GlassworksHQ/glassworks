@@ -24,16 +24,20 @@ interface RelayDriver {
  * launcher writes it (`GPIO_FILE_VALUES_FOR_RELAY_ON = "0"`; frames/shelly-wall-display-xl/research/hardware-interfaces.md),
  * and the node read `1` with the load off on a panel (2026-11-30).
  */
-class SysfsRelayDriver(private val file: File = File(PATH)) : RelayDriver {
+class SysfsRelayDriver(
+    private val file: File = File(PATH),
+    private val onValue: String = ON,
+    private val offValue: String = OFF,
+) : RelayDriver {
 
     override fun read(): Boolean? = try {
-        parse(file.readText())
+        parse(file.readText(), onValue, offValue)
     } catch (_: Exception) {
         null
     }
 
     override fun write(on: Boolean): Boolean = try {
-        file.writeText(if (on) ON else OFF)
+        file.writeText(if (on) onValue else offValue)
         true
     } catch (_: Exception) {
         false
@@ -41,15 +45,20 @@ class SysfsRelayDriver(private val file: File = File(PATH)) : RelayDriver {
 
     companion object {
         const val PATH = "/sys/class/strelay/relay1"
+        const val PATH_2 = "/sys/class/strelay/relay2"
 
-        /** What the node takes for closed (on) and open (off). */
+        /** What the XL node takes for closed (on) and open (off) — inverted. */
         const val ON = "0"
         const val OFF = "1"
 
-        /** The node's text: `0` on, `1` off (a newline after it or not), anything else unknown. */
-        fun parse(text: String): Boolean? = when (text.trim()) {
-            ON -> true
-            OFF -> false
+        /** Active-high relay values (e.g. Shelly Wall Display X1i: `1` closes, `0` opens). */
+        const val ACTIVE_HIGH_ON = "1"
+        const val ACTIVE_HIGH_OFF = "0"
+
+        /** The node's text: [onValue] on, [offValue] off (a newline after it or not), anything else unknown. */
+        fun parse(text: String, onValue: String = ON, offValue: String = OFF): Boolean? = when (text.trim()) {
+            onValue -> true
+            offValue -> false
             else -> null
         }
     }

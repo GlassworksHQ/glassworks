@@ -1,0 +1,55 @@
+{
+ "title": "More Info of a paused timer on a Hebrew page with four actions and two rows of presets (#3027)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "timer.pasta",
+ "expect": {
+  "timer.pasta": "paused"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "timer.pasta": {
+    "state": "paused",
+    "last_changed": -450,
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:10:00",
+     "remaining": "0:02:30",
+     "friendly_name": "Pasta"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.pasta",
+    "pl": "timer",
+    "en": "Pasta",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300,
+       900,
+       3600
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

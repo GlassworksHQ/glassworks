@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -26,12 +25,14 @@ import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
 
@@ -42,7 +43,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
  *
  * | Type | HA's element | The row |
  * |---|---|---|
- * | `display` | `state-card-display` | `state-info`, the state on the right |
+ * | `display` | `state-card-display` | `state-info`, the state at the inline end |
  * | `select` | `state-card-select`, `state-card-input_select` | the state badge, then the options' menu (its label hidden, its arrow shown) |
  * | `button` | `state-card-button`, `state-card-input_button` | `state-info`, then Press (`ha-control-button`) |
  * | `alert` | `state-card-alert` | `state-info`, then its toggle while active (on, or acknowledged), else its state |
@@ -85,16 +86,15 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     private inner class StateInfo(val badge: FrameLayout = FrameLayout(ctx.context)) {
         private val icon = MdiIconView(ctx.context)
         val labels = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        private val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
+        private val name = label(theme.primaryTextColor)
+        private val time = label(theme.secondaryTextColor)
+
+        // state-info's name and time inherit the page direction and ellipsize at the inline end.
+        private fun label(color: Int) = cssText(ctx, 14f, color).apply {
+            if (this is GeckoCutText) pageParagraph = true
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        // state-info's `.time-ago`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (state-info.ts:121-128).
-        private val time = cssText(ctx, 14f, theme.secondaryTextColor).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
         }
 
         init {
@@ -126,7 +126,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     /** `.horizontal.justified.layout`: state-info, then [end] [endGap] px after it, the row [heightCss] tall. */
     private fun infoRow(info: StateInfo, end: View, endParams: LinearLayout.LayoutParams, endGap: Float, heightCss: Float = 40f) {
-        val row = LinearLayout(ctx.context).apply {
+        val row = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
@@ -137,8 +137,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     }
 
     private fun stateText(): TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
+        if (this is GeckoCutText) pageParagraph = true
         maxLines = 1
-        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.LEFT else Gravity.END
     }
 
     // ---- state-card-display ----
@@ -149,7 +150,12 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         infoRow(info, value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(40f)), 8f)
         return { s ->
             info.bind(s)
-            value.text = s?.let { MoreInfoStateHeader.stateCardDisplay(it, ctx.now()) } ?: HaText.ui("state.default.unknown")
+            // state-card-display.ts sets direction:ltr only on .state.has-unit_of_measurement.
+            val unit = s != null && "unit_of_measurement" in s.attributes
+            if (value is GeckoCutText) value.pageParagraph = !unit
+            val text = s?.let { MoreInfoStateHeader.stateCardDisplay(it, ctx.now()) } ?: HaText.ui("state.default.unknown")
+            val mark = if (unit && pageRtl(value)) directionMark(value, rtl = false, text = text) else null
+            value.text = if (mark == null) text else mark + text
         }
     }
 
@@ -207,7 +213,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         val info = StateInfo()
         val column = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.LEFT else Gravity.END
         }
         val line = Math.round(EVENT_LINE * ctx.dp)
         val time = stateText()
@@ -373,7 +379,8 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
      * with `--ha-border-radius-lg` corners, drawn over the value and the arrow as HA's `.select-anchor::before` is
      * ([HaSelectMenuBox]); its icon box empty (only its 10 px gap shows), the selected option's label (14 px), and a
      * 20 px `mdi:menu-down` 10 px from the end. The label (the entity's name) is visually hidden: it names
-     * the menu for TalkBack. A tap lists the options, the selected one checked; another one picked is selected.
+     * the menu for TalkBack. A tap lists the options ([showOptions]), the selected one highlighted; another one picked is
+     * selected.
      */
     @SuppressLint("ViewConstructor")
     private inner class SelectMenu : HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
@@ -426,22 +433,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         }
 
         private fun open() {
-            if (options.isEmpty()) return
-            val shown = options.toList()
-            runCatching {
-                PopupMenu(ctx.context, this).apply {
-                    shown.forEachIndexed { i, (v, l) ->
-                        menu.add(0, i, i, l).apply {
-                            isCheckable = true
-                            isChecked = v == selected
-                        }
-                    }
-                    setOnMenuItemClickListener { item ->
-                        sheetGuarded("action") { shown.getOrNull(item.itemId)?.first?.let { EntityRowControls.choose(ctx, entityId, it) } }
-                        true
-                    }
-                }.show()
-            }
+            // The options as the menu shows them: a pick means what the user saw, even if a bind changes them meanwhile.
+            // The menu is a window of its own: its pick runs outside the sheet's touch dispatch.
+            showOptions(theme, options.toList(), selected) { v -> sheetGuarded("action") { EntityRowControls.choose(ctx, entityId, v) } }
         }
     }
 
