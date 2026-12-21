@@ -5917,15 +5917,11 @@
           "display_type": {
             "values": [
               "picture",
-              "compact"
-            ],
-            "why": "the camera picture isn't refreshed every 10 s as hui-image does"
-          },
-          "show_camera": {
-            "values": [
-              false
+              "compact",
+              "camera"
             ]
           },
+          "show_camera": "@bool",
           "camera_view": "any",
           "aspect_ratio": "@aspectRatio",
           "sensor_classes": {

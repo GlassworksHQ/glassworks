@@ -215,7 +215,7 @@ views:
 The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type`, `view_layout`, `visibility`. A bare key can have other constraints. Run the auditor to check nested options and combinations. A value in quotes is a string.
 - `alarm-panel` — `entity`, `name`, `states`
 - `alert` — `alert_color`, `clear_color`, `double_tap_action`, `entity`, `hide_state: true | false`, `hold_action`, `icon`, `name`, `pulse: true | false`, `tap_action`, `vertical: true | false`
-- `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: false`, `tap_action`, `vertical: true | false`
+- `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact | camera`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: true | false`, `tap_action`, `vertical: true | false`
 - `button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth`, `show_add_event: false`, `title`
 - `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
@@ -460,7 +460,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.picture-glance.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.picture-glance.keys.show_state.why` | Vitro draws no state under the icons |
 | `cards.area.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
-| `cards.area.keys.display_type.why` | the camera picture isn't refreshed every 10 s as hui-image does |
 | `cards.area.keys.features.list.gap` | area card features aren't drawn yet |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.empty-state.keys.icon_color.why` | an empty color is none, the icon in --secondary-text-color |
