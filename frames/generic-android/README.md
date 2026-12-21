@@ -211,7 +211,7 @@ Play also updates it on its own, but usually not while it's on screen, which a p
 
 It's its own app beside `dev.glassworks.generic_android`, with Play's signing key, so neither installs over the
 other. To move from one to the other, uninstall the first and set the new one up again. It targets API 36, as Play
-asks of new apps; the GitHub builds stay at 35 for now ([releasing.md](../../docs/releasing.md#google-play)).
+asks of new apps; the GitHub builds stay at 35 for now ([releasing.md](../../docs/releasing.md#raising-targetsdk)).
 
 ### The legacy build's id
 

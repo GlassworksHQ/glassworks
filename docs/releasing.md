@@ -96,15 +96,14 @@ gh secret set S1_KEY_ALIAS --env release-signing --repo GlassworksHQ/glassworks 
 gh secret list --env release-signing --repo GlassworksHQ/glassworks
 ```
 
-The same `release-signing` environment also holds Glassworks' own key for the generic app, its legacy build, and the
-Shelly Wall Display XL app (`GENERIC_*`, since 2026-11-17), which `generic-test-build.yml` and the release's `build-apps`
+The same `release-signing` environment also holds Glassworks' own key for the generic app (`GENERIC_*`, since 2026-11-17), which `generic-test-build.yml` and the release's `build-apps`
 job use (see [frames/generic-android/README.md](../frames/generic-android/README.md#signing)), and the tag deploy key the release's
 `publish` job pushes tags with, `RELEASE_TAG_DEPLOY_KEY` ([Settings for the button](#settings-for-the-button-admin-once)).
-The release workflow uses only these secrets, the radio bundle key below, and the jobs' own `GITHUB_TOKEN`.
+The release workflow uses only these secrets and the jobs' own `GITHUB_TOKEN`.
 
 ### Who can sign
 
-Anyone who can run a job in `release-signing` or `radio-signing` can sign code every panel accepts.
+Anyone who can run a job in `release-signing` can sign code every panel accepts.
 Rulesets (Settings → Rules) keep that to admins:
 
 - **Release tags** (`v*`, `aqara-s1-plus-v*`, `generic-android-v*`, `generic-android-legacy-v*`,
@@ -118,130 +117,7 @@ The Release workflow runs only from its button, and its first job stops unless t
 admin. Anyone with write access sees the button; a copy of the workflow on another branch gets no key, because the
 environments admit only `main` and `test-build/**`. Pull requests from forks never get any secret, and no workflow
 uses `pull_request_target`. `discord-releases.yml` uses `workflow_run`, runs the default branch's code only, and has
-no key. `radio-signing` has a required reviewer: every bundle signing, dry runs too, waits for an approval. Before
-anyone else gets admin, add yourself as a required reviewer on `release-signing` too.
-
-## 3b. The radio bundle key (once)
-
-Only the armeabi-v7a (S1) APK carries a **signed radio bundle**: the root radio helper, otbr-agent/ot-ctl
-and the Silicon Labs Zigbee runtime ([radio.md](../frames/aqara-s1-plus/docs/radio.md#radio-bundles-helper-v4)). The other ABIs'
-APKs carry none, because no S1 runs them. Panels whose boot image has the bundle
-loader install it only if it is signed with the Ed25519 key whose public half is baked into the boot
-image ([`frames/aqara-s1-plus/tools/root/glassworks_bundle.pub`](../frames/aqara-s1-plus/tools/root/glassworks_bundle.pub)). It is a separate key from
-the APK key on purpose: it lets root code run on the panel, so it lives only in `~/secure` and in one
-repository secret.
-
-```sh
-# Done once (2026-11-10): ~/secure/s1kiosk-radio-bundle-ed25519.pem, mode 600, never printed.
-openssl genpkey -algorithm ed25519 -out ~/secure/s1kiosk-radio-bundle-ed25519.pem   # OpenSSL 3
-openssl pkey -in ~/secure/s1kiosk-radio-bundle-ed25519.pem -pubout -outform DER | tail -c 32 | xxd -p -c 64 \
-  > frames/aqara-s1-plus/tools/root/glassworks_bundle.pub
-# The secret: an environment secret of the `radio-signing` environment (Settings -> Environments;
-# create the environment first), so only the release workflow's signing job can read it:
-gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassworks \
-  < ~/secure/s1kiosk-radio-bundle-ed25519.pem
-```
-
-- Only the release workflow's `sign-bundle` job names that environment. It signs only commits on
-  `main` (`git merge-base --is-ancestor`), runs no third-party action (GitHub's own checkout and
-  the artifact actions, pinned by commit SHA), and takes nothing from the unprivileged jobs
-  without checking it: from the plan only the names of what to sign, every fact about them read from the commit
-  (`tools/release/plan.py --item`); the Silicon Labs runtime against the committed
-  [`frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256`](../frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256), otbr-agent/ot-ctl against
-  `kiln/assets.lock.json`, the helper from the checkout. The environment has a required reviewer, so each
-  signing waits for an approval.
-- Keep no repository-level `S1_RADIO_BUNDLE_KEY`: other jobs would then see it.
-
-- **The post-quantum half.** Frames whose release names a `keyring` in `frame.json`
-  (`frame-agent/glassworks_bundle.keys`) are also signed with an SLH-DSA-SHA2-128s key, the `radio-signing` secret
-  `GLASSWORKS_BUNDLE_PQ_KEY`, which is kept nowhere else. The job runs on `ubuntu-26.04` for OpenSSL 3.5. Keyring
-  line 1 is this key with `glassworks_bundle.pub`. Line 2 is an offline backup pair (Ed25519 + SLH-DSA) in the
-  maintainer's Bitwarden ("Glassworks bundle signing: offline backup keys"), for when the CI pair is lost or rotated.
-  A boot image without the keyring reads only `manifest.sig`. The loader requires both signatures from one line only
-  when its boot image holds the keyring, which it then checks with the verifier's `--hybrid` mode.
-  Apps before 1.1.0 refuse a bundle that holds `manifest.pqsig`, so the frame's `needsApp` (`1.1.0`) fails the plan
-  until an S1 app at that version or later is released, or due in the same run.
-- Back it up like the APK key. **Losing it** means no more radio bundle updates until panels get a boot
-  image with a new public key (one FEL session each). **If it leaks**, someone who can also get a file
-  into the kiosk's private storage could run root code: rotate it (new key, new
-  `glassworks_bundle.pub`, new boot image on every panel).
-- The bundle version is the APK's versionCode, and panels refuse a lower one than they have, so a
-  bundle can't be rolled back to an older (perhaps buggy) helper by replaying it.
-
-## 3c. Web installer files
-
-The installer's Vercel build downloads its binaries from pinned URLs ([`kiln/assets.lock.json`](../kiln/assets.lock.json)).
-The boot image's signature checker is one of them. It is the hybrid (Ed25519 + SLH-DSA) build, published
-with the aarch64 one under `blobs/verify/v<version>` (a pre-release; one tag per version, never changed):
-
-```sh
-frames/aqara-s1-plus/tools/root/build-verify.sh      # reproducible; must print sha256 3f94b6aa…3ce1 (the lock's pin)
-frame-agent/verify/build.sh --pq --arch aarch64      # the Shelly XL's: ab497999…9c97
-# A new version only: gh release create blobs/verify/v<version> --prerelease, then upload both binaries and SHA256SUMS
-```
-
-Until a new pin is uploaded, the hosted installer's build fails at
-`stage-assets.mjs --remote` with a download error; local builds use `frames/aqara-s1-plus/tools/root/out/` directly.
-
-The NSPanel Pro 120 uses `blobs/nspanel-radio/v<version>` for `radio-tool`, `otbr-agent`, `ot-ctl`,
-`rcp.gbl` and `router.gbl`. Run `frames/sonoff-nspanel-pro-120/tools/radio/build.sh` twice with
-separate empty output directories and compare all five SHA-256 hashes before uploading the files
-and `SHA256SUMS` as a new pre-release. Pin the individual files in `kiln/assets.lock.json` and
-verify with `node kiln/scripts/stage-assets.mjs --remote --out apps/kiln/public/assets`. The `nspanel-radio` check
-rebuilds all five, compares their hashes with the pins and keeps the matching files as its `nspanel-radio` artifact, so the
-pre-release can carry exactly the files CI checked. Frame releases download and verify the pinned files before signing.
-Local builds use `frames/sonoff-nspanel-pro-120/tools/radio/out/`. SONOFF's NCP stays on the panel.
-
-## 3d. The shard signing key (once)
-
-Shards Glassworks publishes itself are signed with **Glassworks' shard key**, and panels mark them "From Glassworks" ([design](design/shards/README.md#publishing-official-shards)). Shard authors use their own keys; this one is Glassworks' alone. It's a hybrid Ed25519 + SLH-DSA-SHA2-128s pair in the shard format's text file (`GLASSWORKS-SHARD-KEY 1`, then one line per private key), the same kind of file the `dev.glassworks.shard` plugin makes for authors. It is separate from the APK and frame bundle keys on purpose.
-
-Done once, on the maintainer's machine. The key never enters the repo or a Gradle cache:
-
-```sh
-# 1. Make the key. The plugin makes a key at GLASSWORKS_SHARD_KEY when nothing is there (outside the project only),
-#    signs the hello shard with it and prints its fingerprint.
-./gradlew publishToMavenLocal
-GLASSWORKS_SHARD_KEY=~/secure/glassworks-shard-signing.key ./gradlew -p shards/hello -Pglassworks.mavenLocal assemble
-chmod 600 ~/secure/glassworks-shard-signing.key
-
-# 2. Its public half: the key line of the package it just signed, "<ed25519 hex> <slh-dsa hex>". Add it to
-#    OfficialShards.KEYS (core/src/withShards/java/dev/glassworks/shards/OfficialShards.kt) as
-#    key(ed25519 = "<first half>", slhDsa = "<second half>") in a pull request; panels trust it from that release,
-#    and shard-sign.yml looks for both halves written that way.
-unzip -p shards/hello/build/outputs/shard/hello-1.0.0.gwp SIGNATURE | sed -n 's/^key //p'
-
-# 3. The secret, in its own environment so only shard-sign.yml's job reads it. Create the environment first
-#    (Settings -> Environments -> New environment: shard-signing), with a required reviewer and
-#    "Deployment branches: Selected branches" set to main only. Then:
-gh secret set SHARD_SIGNING_KEY --env shard-signing --repo GlassworksHQ/glassworks < ~/secure/glassworks-shard-signing.key
-```
-
-- **Back it up** like the bundle keys (Bitwarden, "Glassworks shard signing key"). Keep no repository-level `SHARD_SIGNING_KEY`: other jobs would then see it.
-- **Signing** a shard: Actions → *Sign a shard* → the folder under `shards/` (e.g. `hello`), from `main`. The job waits for the environment's reviewer, then builds and signs the shard. It refuses a package whose key isn't in `OfficialShards.KEYS`, and uploads the `.gwp` as an artifact. Until step 3 is done it stops at once with "secret SHARD_SIGNING_KEY is not set".
-- **Losing it** means Glassworks' shards can't be updated in place. Panels pin a shard to its first key, so each panel removes the shard and installs the one signed with a new key. **If it leaks**, someone could publish shards panels mark "From Glassworks". Rotate the key, add the new public half, and say so in the release notes; the old line can't be taken back from panels already released.
-
-## 3e. Official shards
-
-The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. So a shard reaches panels with an app release, in this order:
-
-1. **The shard's code is on `main`**, with its version raised in `shards/<id>/build.gradle.kts` only. Its catalog entry keeps the released version and its pin, so an app released in the meantime still offers that one. `tools/release/check_shard_catalog.py` allows the Gradle build to be ahead of a released entry, never behind, and compares `uses` only when the versions match. An entry that was never released (`gwp: null`) must be the shard's own version.
-2. **Sign it:** Actions → *Sign a shard* → `<id>`, from `main` (3d). The run's artifact is the signed `<id>-<version>.gwp`. The catalog pins this artifact's bytes, never a rebuild's.
-3. **Publish it** on its own release, tagged `shards/<id>/v<version>`, never marked latest:
-
-   ```sh
-   gh run download <run id> --repo GlassworksHQ/glassworks --name shard-<id>
-   git tag shards/<id>/v<version> <the signed commit> && git push origin shards/<id>/v<version>
-   gh release create shards/<id>/v<version> <id>-<version>.gwp --verify-tag --latest=false \
-     --title "<Name> shard <version>" --notes "Installs from Manage and the panel's Shards page."
-   sha256sum <id>-<version>.gwp; stat -c %s <id>-<version>.gwp
-   ```
-
-   **`--latest=false` matters:** panels up to 0.4.3 read `releases/latest` for their own update, which must stay the S1 app's release. On GitHub's web page, untick "Set as the latest release".
-4. **Pin it:** a PR moves the entry's `version` (and whatever else changed with it, such as `uses`, `requires` or `abis`) and its `gwp` together, setting `gwp` to `{"url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/<id>/v<version>/<id>-<version>.gwp", "sha256": "<hex>", "size": <bytes>}`. Run `python3 tools/release/check_shard_catalog.py --release` on it: it downloads each released `.gwp` and checks its size and SHA-256, that its manifest says what the entry says, and that its SIGNATURE names the entry's key, one of `OfficialShards.KEYS`.
-5. **Release the app** (below). The Release workflow's plan job runs the same `--release` check before any build, and also fails if a shard release has become the repo's latest. An app is never built with a catalog its releases don't match.
-
-An entry whose `gwp` is still `null` ships, but GitHub builds don't offer it for install.
+no key. Before anyone else gets admin, add yourself as a required reviewer on `release-signing`.
 
 ## Release
 
@@ -366,7 +242,7 @@ every frame id and line name through the release path's checks in CI, but not th
    catches most drift first: the `size` job in `pr.yml` caches the runtime under a key made from the script,
    `frames/aqara-s1-plus/tools/radio/sisdk/` and the hash file, and rebuilds it when one of them changes. Drift
    outside the repo (the Ubuntu snapshot, the cpc-daemon tag) still shows first in a release's fresh build.
-3. **`sign-bundle`** (environment `radio-signing`, [3b](#3b-the-radio-bundle-key-once)): signs the S1 app's radio
+3. **`sign-bundle`** (environment `radio-signing`): signs the S1 app's radio
    bundle (`make-bundle.py --app-version`, version = the versionCode, checked against
    `frames/aqara-s1-plus/tools/root/glassworks_bundle.pub`) and each signed frame bundle (its `script` from the
    frame's data, `frame-bundle.sh` for the S1). Main only, every input checked against committed hashes.
@@ -513,31 +389,6 @@ after it. Apps up to **0.4.3** only read `releases/latest` and only understand `
 - Every other frame's or library's release is published with `--latest=false`, so `releases/latest` stays an S1
   release.
 
-## The S1 frame bundle
-
-The S1's frame version (#139) is released on its own tag, `frames/aqara-s1-plus/v<version>`, with semantic
-versioning from 1.0.0 (each part 0–999), by the same button: `what: aqara-s1-plus:frame`, or `all` when
-`frames/aqara-s1-plus/FRAME-CHANGELOG.md` has the version's section. The `sign-bundle` job builds it with
-`frames/aqara-s1-plus/tools/radio/frame-bundle.sh`, the same script the shell tests install through the loader:
-
-- **What it holds:** the service scripts (the frame agent, netwatch, first boot, app updates), otbr-agent and ot-ctl (the
-  pinned builds in `kiln/assets.lock.json`), the setup hotspot's name overlay (`hotspot-name.apk`, built in the signing
-  job with the runner's Android SDK, as for the radio bundle), the Silicon Labs Zigbee runtime (checked against
-  `frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256`; never zigbeed itself) and the boot animation.
-- **The key:** the radio bundle's (`S1_RADIO_BUNDLE_KEY`, [3b](#3b-the-radio-bundle-key-once)), whose public half
-  boot images carry as `glassworks_bundle.pub`. The signing job only signs commits on `main`.
-- **The release:** `frame-bundle-aqara-s1-plus-<version>.zip` and its `.sha256`, published with
-  `--latest=false`, with notes from that version's section of `frames/aqara-s1-plus/FRAME-CHANGELOG.md`. The frame
-  bundle's version only goes up: panels refuse a lower one for good, and the plan refuses a version that isn't
-  higher than the last frame release.
-- **How panels install it.** On a panel with the frame loader, Install on the Frame update card (or on the Device
-  page) downloads the zip, checks its SHA-256 and signature, stages it and restarts the panel once to load it. A
-  bundle the panel refuses is shown on the Device page, on Manage and in Home Assistant. A 0.4.x panel has no
-  loader yet: the boot writer in the S1 app's radio bundle puts it into the panel's boot image first.
-
-The manifest's "created" is the commit's time, so a rebuild gives the same bytes but for `hotspot-name.apk`, which
-`hotspot-name/build.sh` signs with a key made for each build ([If a run fails](#if-a-run-fails)).
-
 ## Betas
 
 Every app has an **Update channel** on its Device page and on the Manage page (#605): Stable, the default, or Beta.
@@ -591,29 +442,20 @@ gh release edit generic-android-legacy-v1.1.0 --repo GlassworksHQ/glassworks --p
 after that, `--latest` for the S1 app only, as when it is published. Panels on Stable see it at their next check. A beta with a bug is fixed by a higher version, beta or stable: panels that run it are
 never offered anything lower.
 
-## Glassworks for generic Android and its legacy build
+## Glassworks for generic Android
 
-Two more apps release from this repo, each on its own tag and asset names, which are the ones its update check
-reads (`ReleaseLine` in `core/.../update/Releases.kt`). So no app ever offers itself another app's APK:
+The generic app releases from this repo on its own tag and asset names, which are the ones its update check
+reads (`ReleaseLine` in `core/.../update/Releases.kt`):
 
 | App | applicationId | Tag | Assets, one pair per ABI in `frames/generic-android/design/frame.json` |
 |---|---|---|---|
-| Glassworks for generic Android (Android 8+) | `dev.glassworks.generic_android` | `generic-android-v1.2.3` | `glassworks-generic-android-<abi>-1.2.3.apk` and its `.sha256` |
-| Its legacy build (Android 6-7, the Mirror) | `dev.glassworks.generic_android.legacy` | `generic-android-legacy-v1.2.3` | `glassworks-generic-android-legacy-<abi>-1.2.3.apk` and its `.sha256` |
+| Glassworks for generic Android (Android 10+) | `dev.glassworks.generic_android` | `generic-android-v1.2.3` | `glassworks-generic-android-<abi>-1.2.3.apk` and its `.sha256` |
 
-The release's `build-apps` job builds them, one job per line, from the facts in `frames/generic-android/design/frame.json`
-(`release.lines`). Both are signed with Glassworks' own key, never the S1 app's
-([frames/generic-android/README.md](../frames/generic-android/README.md#signing)), whose certificate is in
-[`tools/release/generic-release-cert.sha256`](../tools/release/generic-release-cert.sha256). Both are published with
-`--latest=false`, so `releases/latest` stays the S1 app's.
+The release's `build-apps` job builds it from the facts in `frames/generic-android/design/frame.json`
+(`release.lines`). It is signed with Glassworks' own key ([frames/generic-android/README.md](../frames/generic-android/README.md#signing)),
+whose certificate is in [`tools/release/generic-release-cert.sha256`](../tools/release/generic-release-cert.sha256).
 
-**Release notes.** Both builds share [`frames/generic-android/CHANGELOG.md`](../frames/generic-android/CHANGELOG.md)
-and one version sequence: the section `## [1.2.3] - <date>` is the notes of `generic-android-v1.2.3` and of
-`generic-android-legacy-v1.2.3`. With `what: all` both lines are due once it has the section. To release one alone,
-name it: `google-pixel-tablet:app` is the generic line, `lululemon-mirror:app` the legacy one. Release the other later
-on that same section (add a line to it if the second app changed), so the file never has two `[1.2.3]` headings. The
-repo's `CHANGELOG.md` stays the S1 app's. A change that people running both apps would notice, a core change for
-example, gets a line in each file.
+**Release notes.** The section `## [1.2.3] - <date>` of [`frames/generic-android/CHANGELOG.md`](../frames/generic-android/CHANGELOG.md) is the notes of `generic-android-v1.2.3`.
 
 **Versions.** As for the S1 app. Test builds of the generic app are 0.1.0 and 0.1.1, and a device on test build 0.1.1
 is offered only a higher version (and `adb install -r` refuses a lower versionCode).
@@ -624,157 +466,6 @@ and `/android`, behind `?apk=release`, install the newest release of their line 
 `generic-android-v*`), the APK for the device's ABI, checked against that `.sha256`. A new line, or a new file name
 on a line, is a change to the frame's `installer.json` `releases`: write Refract's `releases.json` again
 (`REFRACT_RELEASES=write npm test -w @glassworks/kiln-app -- refract-releases`) and deploy Refract after the merge.
-
-## Google Play
-
-Glassworks for generic Android is also built for Google Play (#1499): the `play` build type of
-`frames/generic-android/android`, as `dev.glassworks.play` (claimed on the Play Console). In closed testing on Play's alpha track.
-
-```sh
-./gradlew :generic-android:bundlePlay     # build/outputs/bundle/play/generic-android-play.aab
-```
-
-**Alpha, on its own.** After each Release run that publishes a stable `generic-android-v<version>`, the Google Play
-bundle workflow (`play-bundle.yml`) builds the `play` bundle from that tag, signs it with Glassworks' release key,
-checks it with `tools/release/check-play-bundle.sh`, and sends it to Play's closed testing track (`alpha`) through
-the Play Developer API (`tools/release/play-upload.py`). The release on the track is named `<versionCode> (<version>)` as the Console names one, goes to
-everyone on it, and its notes are the changelog section's summary line with a link to the GitHub release. Dry runs,
-betas and runs that publish other lines only send nothing. Production stays a step in the Play Console: promote the
-alpha release there.
-
-To build one by hand (the artifact is kept for 7 days), or to send a release to alpha again:
-
-```sh
-gh workflow run play-bundle.yml --ref main                               # the latest release, artifact only
-gh workflow run play-bundle.yml --ref main -f version=1.1.8 -f track=alpha  # admins: build it and send it to alpha
-gh run download <run-id> -n glassworks-play-<version>
-```
-
-A push to `test-build/play-<name>` builds that branch instead, as `glassworks-play-test-<sha>`: a test build, never
-uploaded.
-
-Play takes each versionCode once, across every track: the next upload is the next release's version. An upload of
-a version Play already has only puts it on the track again.
-
-**The service account.** The upload job is the only one with its key: `PLAY_SERVICE_ACCOUNT_JSON` in the
-`google-play` environment, which admits only `main`. To set it up: in Google Cloud, enable the Google Play Android
-Developer API and make a service account with a JSON key; in the Play Console, Users and permissions → Invite new
-users → the service account's email, with the app's release permissions (release to testing tracks); then
-`gh secret set PLAY_SERVICE_ACCOUNT_JSON --env google-play < key.json` and delete the file.
-
-**The marker, on its own.** Every hour, `play-sync.yml` reads Play's production track
-(`tools/release/play-sync.py`) and adds `google-play-<version>.txt` to the release of each version Play serves to
-everyone there, so the app's update card offers it (see **The marker** below). It counts a version only when Play's
-release list says it's published (not in review, rejected or approved but held back) and its release is rolled out
-to everyone (`completed`, not a staged or halted rollout). It never changes anything on Play and never removes or
-replaces a marker. A version that has no stable release on GitHub gets a warning and no marker. Play keeps one open
-edit per account and a new one invalidates the last, so the sync skips any hour a Google Play bundle run is under way
-(its upload holds an edit). Run it at once
-with `gh workflow run play-sync.yml --ref main`.
-
-**What's different from the GitHub build.**
-
-- **One app bundle with both ABIs.** Play gives each device its own split. A per-ABI GeckoView AAR can't share a
-  classpath with another ([ABIs](#abis)), so this build takes GeckoView's multi-ABI AAR (`geckoview`, same version,
-  classes and dependencies) and keeps the frame's ABIs. Each device's download is about the size of its release APK,
-  well under Play's 200 MB limit.
-- **No self-updates.** Play's Device and Network Abuse policy bans an app installing its own updates.
-  `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and the
-  receiver that hears PackageInstaller. The app's release line is `ReleaseLine.GENERIC_ANDROID_PLAY`: the same
-  `generic-android-v*` releases, offered only once the release carries `google-play-<version>.txt`. Install then opens
-  the app's page in the Play Store app. There's no Silent updates step, sensor or row, and no Update channel.
-- **No privileged permissions.** `INSTALL_PACKAGES`, `REBOOT`, `WRITE_SECURE_SETTINGS`, `MANAGE_USB`, `READ_LOGS` and
-  `OVERRIDE_WIFI_CONFIG` are only granted to an app in `/system/priv-app` (the Mirror's legacy build), and Play's
-  review flags them.
-- **targetSdk 36**, which Play asks of new apps since 2026-08-31. The GitHub builds stay at 35 until they're raised
-  ([Raising targetSdk](#raising-targetsdk)). At 36, Android 16 stops calling `onBackPressed`, which `MainActivity`'s
-  back uses, so the Play manifest sets `android:enableOnBackInvokedCallback="false"`. On large screens Android 16
-  also ignores a requested orientation; the generic app follows the device's rotation, so nothing changes there.
-
-- **Shrunk and obfuscated by R8** (#2287), as Play asks: `isMinifyEnabled` with AGP's optimize rules,
-  `proguard-rules.pro` (every class keeps its package) and each library's own `consumer-rules.pro` for what it reaches
-  by name. The bundle carries R8's mapping (`BUNDLE-METADATA/…/proguard.map`), and Play reads it from there to
-  deobfuscate crash reports. The mapping says nothing the public source doesn't, so it rides along in the bundle and in
-  the workflow's artifact. The GitHub and legacy builds aren't shrunk.
-
-PR CI (`size-generic`) builds the bundle and checks its id, target, ABIs and that none of those permissions are in it,
-that R8 ran, that no class landed in the package with no name and that Vitro's code stayed in Vitro's classes
-(`tools/release/r8-mapping.py`).
-
-**Before the first upload built with R8, once, on a real Android device.** R8's mistakes show up at run time, and an
-emulator couldn't cover everything (#2287). Install that bundle with bundletool, sign in and check what reaches code by
-name:
-
-```sh
-java -jar bundletool.jar build-apks --bundle=glassworks-play-<version>.aab --output=play.apks --connected-device
-java -jar bundletool.jar install-apks --apks=play.apks
-```
-
-- say the wake word ("Hey Jarvis") and hear Assist answer;
-- open a camera card that plays over WebRTC;
-- with Bluetooth LE on, see the Bluetooth proxy pane offered;
-- watch a markdown card whose text changes (an entity in it) update in place, on Vitro.
-
-**Signing.** Play App Signing: Play signs what it serves with its own key. The bundle is signed with Glassworks'
-release key (`GENERIC_*`) as the upload key. The two ids keep a Play install and a GitHub one apart either way.
-
-**The marker.** `google-play-<version>.txt` on the `generic-android-v<version>` release means Play's production track
-serves that version. Without it a Play build offers nothing newer, so Home Assistant never sends someone to Play
-before Play has the update. A missing marker only costs the card; Play still updates the app on its own.
-
-The store listing (the privacy policy is [glassworks.dev/privacy](https://www.glassworks.dev/privacy)) and the Play
-Console declarations went through Play's review with the first alpha release (1.1.4, 2026-12-13): the foreground
-service types (microphone for the wake word, connectedDevice for the Bluetooth proxy and Improv, camera for
-presence, location, which the Bluetooth proxy's scan needs on Android 12+), device admin and `SYSTEM_ALERT_WINDOW`.
-
-**Still to do** (the rest of #1499):
-
-1. A personal developer account's closed test: 12 or more testers opted in for 14 days before production.
-2. A real-device run of the Play build on Android 16 or newer (back, orientation, the update card's Install).
-
-## Frame releases
-
-A frame version is the version of the parts of a device that Glassworks owns (#139): the S1's boot-side services,
-scripts and boot animation, or the Mirror's patched image. It is separate from the app's version, and uses semantic
-versioning from 1.0.0. The S1 frame 1.0.0 and the Mirror frame 1.0.0 come out with Glassworks 1.0.0. Each device
-carries its frame version in `ro.glassworks.frame.id` and `ro.glassworks.frame.version`, and the app's update check
-compares it with the frame's newest release ([esphome.md](esphome.md#frame-updates)).
-
-| Kind | Tag | Release | Who sets the version on the device |
-|---|---|---|---|
-| Signed bundle (`bundle: "signed"`) | `frames/<id>/v1.2.3` | Signed frame bundle (`frame-bundle-<id>-<version>.zip`; e.g. S1 [above](#the-s1-frame-bundle), Shelly XL via `frames/shelly-wall-display-xl/tools/root/frame-bundle.sh`) | The loader in the boot image, at boot |
-| Notice (`bundle: "notice"`) | `frames/<id>/v1.2.3` | A notice: notes, no files (e.g. lululemon Mirror) | Kiln, in `build.prop`, when it flashes the device (`MIRROR_FRAME` in `frames/lululemon-mirror/installer/src/image.ts`) |
-
-The tag is `frames/<frame id>/v<version>`, the frame's folder in this repo, like a library's `libs/<name>/v<version>`.
-Nothing else matches it: the S1 app's `v*` and `aqara-s1-plus-v*`, the generic app's `generic-android-*`, Refract's
-release lines and `stage-assets.mjs` all skip it, and `FrameUpdateTest` checks that the app's own update check does.
-
-- **Published with `--latest=false`**, like every release that isn't the S1 app's: panels on 0.4.3 read only
-  `releases/latest`.
-- **No pre-releases.** The check skips drafts, GitHub pre-releases and SemVer pre-release tags (`v1.1.0-rc.1`).
-- **The notes are the update card.** Home Assistant shows how to install it first, then the notes' first
-  paragraph, headings and bullets, up to 255 characters (`Releases.summary`). Start them with a one-line summary.
-- **The Mirror's notice** comes from `frames/lululemon-mirror/FRAME-CHANGELOG.md`, released with
-  `what: lululemon-mirror:frame` or `all`. Kiln's `MIRROR_FRAME.version` must be the release's version, so freshly
-  flashed Mirrors say the version the release names: bump it in the change that cuts the section. The plan fails a
-  Mirror frame release at any other version (`versionFile` in its frame's data); a dry run on the Unreleased notes
-  only warns.
-
-- **A signed frame's boot stamp.** Kiln builds the boot image from main, so on a frame whose boot image carries every
-  file its bundle does, `BOOT_FRAME_VERSION` in `tools/root/glassworks_frame.sh` must equal the newest release.
-  Bump it in the change that cuts the section, or fresh installs are offered that release over newer files (and a
-  stamp above it hides releases up to the stamp).
-  `kiln/apps/kiln/test/frame-updates-contract.test.ts` fails until you do. A frame whose bundle carries files its
-  boot image leaves out on purpose (`BUNDLE_ONLY` in `kiln/apps/kiln/test/frame-payload.ts`, the S1) keeps its stamp
-  below, so fresh installs are still offered the bundle.
-
-Panels see it within 24 hours, or at once through `homeassistant.update_entity` on the Frame update entity. No
-frame release exists before 1.0.0, so until then every device shows its frame version and no update.
-
-A local clone may still have a `frames/aqara-s1-plus/v0.5.0` tag. It belongs to a temporary 0.5.0 release made to
-test Frame update on the dev S1 (2026-11-21); that release and its tag on GitHub were deleted after the run, so
-GitHub has neither. The Release workflow reads GitHub's tags and releases, so a stale local tag changes nothing.
-To drop it from a clone: `git tag -d frames/aqara-s1-plus/v0.5.0`.
 
 ## Settings for the button (admin, once)
 
@@ -889,7 +580,6 @@ version raises that bar by one level (Android 17 needs 35;
 | Date | targetSdk | Why | PR |
 |---|---|---|---|
 | 2026-11-15 | 34 → 35 | Android 17 (the Pixel Tablet) installs updates without a tap | #277 |
-| 2026-12-09 | 36 (Play build only) | Google Play's target for new apps ([Google Play](#google-play)) | #1499 |
 
 ## The secret store and downgrades
 
