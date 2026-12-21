@@ -69,6 +69,12 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
         open = window
         anchor.addOnAttachStateChangeListener(this)
+        // ha-dropdown selects only ha-icon-button triggers, in the button's current color.
+        when (placement) {
+            Placement.Start -> menu.selectTrigger(theme.secondaryTextColor) // Media source and sound mode
+            Placement.End -> menu.selectTrigger(theme.primaryTextColor) // Completed items
+            else -> Unit
+        }
         // A tap isn't :focus-visible. Keyboard navigation starts at the first enabled item.
         if (!anchor.isInTouchMode) menu.focusFirstRow()
     }

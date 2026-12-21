@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +19,7 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.HaDropdownPopup
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -30,11 +32,13 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaDropdown
+import dev.glassworks.engine.vitro.ui.HaDropdown.Placement
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -136,6 +140,15 @@ class CardDropdownTest {
         idleMainLooper()
         rows.first().performClick()
         assertTrue(services.isEmpty())
+        val live = open(trigger, name)
+        assertTrue(live.dropdownRows().single { !it.isSelected }.performClick())
+        assertFalse(live.isShowing)
+        val service = when (name) {
+            "media", "mini" -> "select_source"
+            "climate" -> "set_hvac_mode"
+            else -> "select_option"
+        }
+        assertEquals(listOf(service), services)
         val key = if (name == "mini") open(trigger, name, tap = false) else openBottomDropdown(trigger, name)
         assertTrue(key.dropdownRows().first().isFocused)
         activity.setContentView(View(activity))
@@ -267,17 +280,112 @@ class CardDropdownTest {
         window.dismiss()
     }
 
+    private fun todoTrigger(dark: Boolean = true): View {
+        val themed = if (dark) ctx else testContext(activity, store, theme = testTheme(dark = false), session = ctx.session)
+        val views = attach(TodoListCardView(themed, card("""{"type":"todo-list","entity":"todo.home"}""")))
+        return views.single { it.isClickable && it.contentDescription?.toString()?.endsWith(" menu") == true }
+    }
+
+    @Test fun clearCompletedUsesTheQuietDangerColorForTextAndIcon() {
+        for (dark in listOf(false, true)) {
+            val window = open(todoTrigger(dark), "todo")
+            val row = window.dropdownRows().single()
+            val quiet = if (dark) 0xfffd8f90.toInt() else 0xffdc3146.toInt()
+            assertEquals(quiet, (row.getChildAt(0) as MdiIconView).tintColor)
+            assertEquals(quiet, (row.getChildAt(1) as TextView).currentTextColor)
+            window.dismiss()
+        }
+    }
+
+    @Test fun clearCompletedIsAnActionInTheMenuWithoutACheckbox() {
+        val window = open(todoTrigger(), "todo")
+        val row = window.dropdownRows().single()
+        val info = row.createAccessibilityNodeInfo()
+        assertFalse(info.isCheckable)
+        assertTrue(info.isClickable)
+        val item = requireNotNull(info.collectionItemInfo)
+        assertEquals(0, item.rowIndex)
+        assertEquals(1, item.rowSpan)
+        assertEquals(0, item.columnIndex)
+        assertFalse(item.isSelected)
+        window.dismiss()
+    }
+
+    private fun checkTrigger(trigger: View, color: Int) {
+        val rest = trigger.background
+        val popup = open(trigger, "icon button")
+        assertTrue(trigger.isSelected)
+        val selected = if (rest == null) trigger.background else {
+            val layers = trigger.background as LayerDrawable
+            assertSame(rest, layers.getDrawable(0))
+            layers.getDrawable(1)
+        }
+        val fill = selected as GradientDrawable
+        assertEquals(GradientDrawable.OVAL, fill.shape)
+        assertEquals((color and 0xffffff) or 0x1a000000, fill.color!!.defaultColor)
+        assertFalse(popup.dropdownRows().first().isFocused)
+        popup.dismiss()
+        assertFalse(trigger.isSelected)
+        assertSame(rest, trigger.background)
+    }
+
+    @Test fun mediaTriggersShowTheirSelectedFillUntilDismissal() {
+        val views = attach(MoreInfoSheet(ctx) {})
+        for (name in listOf("mdi:login-variant", "mdi:music-note-eighth")) {
+            val icon = views.single { it is MdiIconView && it.icon == name }
+            checkTrigger(icon.parent as View, ctx.theme.secondaryTextColor)
+        }
+    }
+
+    @Test fun completedTriggerShowsItsSelectedFillUntilDismissal() {
+        checkTrigger(todoTrigger(), ctx.theme.primaryTextColor)
+    }
+
+    @Test fun wideSelectCentersOnTheTrigger() = checkWideList(Placement.Select)
+    @Test fun wideMediaMenuFollowsInlineStart() = checkWideList(Placement.Start)
+    @Test fun wideActionMenuFollowsInlineEnd() = checkWideList(Placement.End)
+    @Test fun wideMiniMenuKeepsThePhysicalRightEdge() = checkWideList(Placement.MiniSource(40f))
+
+    private fun checkWideList(placement: Placement) {
+        val anchor = View(activity)
+        attach(FrameLayout(activity).apply {
+            addView(anchor, FrameLayout.LayoutParams(48, 48).apply { leftMargin = 216; topMargin = 80 })
+        })
+        val label = "Choose another source"
+        for (language in listOf("en", "he")) {
+            HaLocale.set(previous.copy(language = language), notify = false)
+            val popup = HaDropdownPopup()
+            if (placement == Placement.End) {
+                popup.dangerAction(anchor, ctx.theme, "delete-sweep", label) {}
+            } else {
+                popup.options(anchor, ctx.theme, listOf("id" to label), null, placement) {}
+            }
+            idleMainLooper()
+            val surface = (activity.shownDropdown().contentView as HaDropdown).surface
+            val extra = surface.width - anchor.width
+            assertTrue(extra > 60)
+            val offset = when (placement) {
+                Placement.Select -> extra / 2
+                Placement.Start -> if (language == "en") extra else 0
+                Placement.End -> if (language == "en") 0 else extra
+                else -> 0 // Mini Media Player always uses physical right.
+            }
+            assertEquals("$language $placement", (screenRight(anchor) + offset).toFloat(), screenRight(surface).toFloat(), 1f)
+            popup.dismiss()
+            idleMainLooper()
+        }
+    }
+
     @Test fun completedItems() {
-        val views = attach(TodoListCardView(ctx, card("""{"type":"todo-list","entity":"todo.home"}""")))
-        val anchor = views.single { it.isClickable && it.contentDescription?.toString()?.endsWith(" menu") == true }
+        val anchor = todoTrigger()
         val popup = open(anchor, "todo")
         val row = popup.dropdownRows().single()
         val icon = row.getChildAt(0) as MdiIconView
         val label = row.getChildAt(1) as TextView
         assertEquals("mdi:delete-sweep", icon.icon)
-        assertEquals(ctx.theme.color("ha-color-on-danger-normal"), icon.tintColor)
+        assertEquals(ctx.theme.color("ha-color-on-danger-quiet"), icon.tintColor)
         assertTrue(icon.left > label.right)
-        assertEquals(ctx.theme.color("ha-color-on-danger-normal"), label.currentTextColor)
+        assertEquals(ctx.theme.color("ha-color-on-danger-quiet"), label.currentTextColor)
         assertEquals(Layout.DIR_RIGHT_TO_LEFT, label.layout.getParagraphDirection(0))
         assertFalse(row.isFocused)
         val surface = (popup.contentView as HaDropdown).surface

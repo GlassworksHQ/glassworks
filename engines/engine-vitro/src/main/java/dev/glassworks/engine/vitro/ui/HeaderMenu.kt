@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -83,6 +84,8 @@ internal class HaDropdown(
     private val dp = resources.displayMetrics.density
     private fun px(value: Float) = (value * dp).toInt()
     private val originalBackground = anchor.background
+    private val originalSelected = anchor.isSelected
+    private var selectedTrigger = false
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-md"], 8f) * dp
     private val iconColor = theme.color("ha-color-on-neutral-normal")
     private val size = sourceUnit?.times(.35f) ?: theme.headerSize(false)
@@ -244,10 +247,10 @@ internal class HaDropdown(
     }
 
     fun addItem(icon: String, label: String, danger: Boolean = false): View {
-        val dangerColor = if (danger) theme.color("ha-color-on-danger-normal") else null
+        val dangerColor = if (danger) theme.color("ha-color-on-danger-quiet") else null
         val item = if (danger) {
             rows.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            row(label, null, MirrorLinearLayout(context))
+            row(label, null, ActionRow(context, rows.childCount))
         } else row(label, null)
         // #icon ::slotted(*) has margin-inline-end: .75em. HA 20261125.1 leaves
         // --wa-font-size-smaller unset, so the slotted SVG inherits the item size.
@@ -341,14 +344,23 @@ internal class HaDropdown(
     }
 
     fun focusFirst(triggerColor: Int) {
+        selectTrigger(triggerColor)
+        focusFirstRow()
+    }
+
+    fun selectTrigger(triggerColor: Int) {
         // ha-dropdown.showMenu selects its trigger. ha-icon-button uses currentColor at 10%.
+        selectedTrigger = true
         anchor.isSelected = true
-        anchor.background = GradientDrawable().apply {
+        val fill = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             // Drawable alpha would modulate 255 down to 25 instead of the CSS 26.
             setColor(withAlpha(triggerColor, .1f))
         }
-        focusFirstRow()
+        // The media button has its own quiet background under ha-button::after.
+        anchor.background = if (placement == Placement.Start && originalBackground != null) {
+            LayerDrawable(arrayOf(originalBackground, fill))
+        } else fill
     }
 
     /** wa-dropdown's showMenu focuses its first item. Only that row is focusable in touch mode: the others must act on the first tap. */
@@ -374,6 +386,14 @@ internal class HaDropdown(
         }
     }
 
+    /** A menuitem belongs to the collection but has no checked state. */
+    private class ActionRow(context: android.content.Context, private val index: Int) : MirrorLinearLayout(context) {
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.collectionItemInfo = AccessibilityNodeInfo.CollectionItemInfo.obtain(index, 1, 0, 1, false, false)
+        }
+    }
+
     /** One option for TalkBack: item [index] of the list, checkable, and checked and selected when it's the [selected] one. */
     private class OptionRow(context: android.content.Context, private val index: Int, private val selected: Boolean) : LinearLayout(context) {
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -387,8 +407,8 @@ internal class HaDropdown(
     }
 
     fun restoreTrigger() {
-        if (placement == Placement.Overflow) {
-            anchor.isSelected = false
+        if (selectedTrigger) {
+            anchor.isSelected = originalSelected
             anchor.background = originalBackground
         }
         if (anchor.isShown && !anchor.isInTouchMode) anchor.requestFocus()

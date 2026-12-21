@@ -92,6 +92,7 @@ internal object ThemeDefaults {
         "ha-color-on-disabled-quiet" to ("#cccccc" to "#5e5e5e"),
         "ha-color-on-disabled-normal" to ("#b1b1b1" to "#7a7a7a"),
         "ha-color-on-disabled-loud" to ("#f3f3f3" to "#7a7a7a"),
+        "ha-color-on-danger-quiet" to ("#dc3146" to "#fd8f90"),
         "ha-color-on-danger-normal" to ("#b30532" to "#f3676c"),
         "ha-color-on-success-quiet" to ("#00883c" to "#5dc36f"),
         "ha-color-on-warning-normal" to ("#9d3800" to "#f36d00"),
