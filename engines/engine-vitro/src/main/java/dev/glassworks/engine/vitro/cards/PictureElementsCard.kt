@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -55,8 +56,10 @@ data class PictureElement(
 
 /**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
- * `state-label`, `state-badge`, `icon` and `service-button` overlays centered on their `left` / `top` percentages.
- * The image is `image`, else the `camera_image` entity's picture. `conditional` and `image` elements are not drawn.
+ * `state-label`, `state-badge`, `icon` and `service-button` overlays centered on their `left` / `top` (a percentage of
+ * the card or px from its top-left corner, past its edges too, where the element then draws), and `conditional`
+ * elements' children. The image is `image`, else the `camera_image` entity's picture. `image`
+ * elements are not drawn.
  */
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val floorplan = FloorplanLayout(ctx.context)
@@ -66,6 +69,27 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
     private var imageRequest = 0
+
+    /** Conditional elements' children whose conditions read the clock or the user: checked each second, and as the card resumes. */
+    private val timedChecks = ArrayList<() -> Unit>()
+
+    private val timedTick = object : Runnable {
+        override fun run() {
+            if (paused || !isAttachedToWindow) return
+            timedChecks.forEach { it() }
+            ctx.main.postDelayed(this, 1_000L)
+        }
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        if (timedChecks.isEmpty()) return
+        ctx.main.removeCallbacks(timedTick)
+        if (!paused && isAttachedToWindow) {
+            timedChecks.forEach { it() }
+            ctx.main.postDelayed(timedTick, 1_000L)
+        }
+    }
 
     init {
         floorplan.ratio = fixedRatio ?: DEFAULT_RATIO
@@ -106,7 +130,16 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
-    private fun addElement(el: PictureElement) {
+    /** Adds [el], shown only while [conditions] (those of every `conditional` element around it) all pass. */
+    private fun addElement(el: PictureElement, conditions: List<VisibilityCondition> = emptyList()) {
+        if (el.type == "conditional") {
+            // hui-conditional-element is a container that keeps its place (createStyledHuiElement gives it no
+            // `.element` class): its children are placed on the card by their own styles, in its place in the order,
+            // and taken off the card while its conditions fail.
+            val all = conditions + VisibilityCondition.parseList(el.raw.optJSONArray("conditions"))
+            parseElements(el.raw.optJSONArray("elements")).forEach { addElement(it, all) }
+            return
+        }
         val view: View = when (el.type) {
             "state-icon" -> stateIcon(el)
             "state-label" -> stateLabel(el)
@@ -123,7 +156,33 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
         // The element's own `opacity` (#3335). `toFloatOrNull` takes the spaces around it, as CSS does (" 0.25 ").
         styleOf(el)?.text("opacity")?.toFloatOrNull()?.let { view.alpha = it.coerceIn(0f, 1f) }
+        // No title and no entity (an `icon` element): HA's computeTooltip from its tap and hold actions.
+        if (el.title == null && eid == null && view !is TextView) view.contentDescription = PictureTooltip.of(el.raw)
         floorplan.addView(view, FloorplanLayout.Params(el.xFrac, el.yFrac, xPx = el.xPx * ctx.dp, yPx = el.yPx * ctx.dp))
+        if (conditions.isNotEmpty()) showWhile(view, conditions)
+    }
+
+    /** Shows [view] while [conditions] pass, checked again as their entities change, and each second for the clock or the user. */
+    private fun showWhile(view: View, conditions: List<VisibilityCondition>) {
+        val update = {
+            val widthDp = (resources.displayMetrics.widthPixels / ctx.dp).toInt()
+            val userId = ctx.haUser().optString("id", "").ifEmpty { null }
+            val shown = conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId, ctx.scope.viewColumns) }
+            view.visibility = if (shown) VISIBLE else GONE
+        }
+        val refs = LinkedHashSet<String>()
+        conditions.forEach { it.referencedEntities(refs) }
+        refs.forEach { id -> observe(id) { update() } }
+        if (conditions.any { it.dependsOnTime() || it.dependsOnUser() }) {
+            if (timedChecks.isEmpty()) {
+                renewing {
+                    ctx.main.post(timedTick)
+                    ({ ctx.main.removeCallbacks(timedTick) })
+                }
+            }
+            timedChecks += update
+        }
+        update()
     }
 
     private fun styleOf(el: PictureElement): JSONObject? = el.raw.optJSONObject("style")

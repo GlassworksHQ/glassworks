@@ -247,6 +247,81 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aFixedSlotAFractionOfARowTallKeepsItsExactHeight() {
+        // #3324: `grid_options: {rows: 1.3}` is a fixed slot of 75.2 CSS px, 112.8 device px at 1.5x, which the slot's
+        // whole px truncated to 112. The block under it starts at 112.8, drawn at 113 with the -0.2 it rounds from, and
+        // the slot is measured and laid out at the 113 px its exact edges snap to. A whole slot is its whole px, as before.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val slot = View(activity.get())
+            val under = Block(activity.get(), 10, 10f)
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(slot, HaGridLayout.LayoutParams(1, fixedHeight = 112, fixedExact = 112.8f))
+                addView(under, HaGridLayout.LayoutParams(1))
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(113, under.top)
+            assertEquals(-0.2f, ExactOrigin.ofY(under), 1e-3f)
+            assertEquals(113, slot.height)
+            assertEquals("measured at the snapped area, so what's in it fills it", 113, slot.measuredHeight)
+            assertEquals(122.8f, g.exactHeightPx, 1e-3f)
+        }
+    }
+
+    /** A 1-column grid ([columns] columns) of a slot [whole] / [exact] px tall and [others], measured and laid out. */
+    private fun fractionalSlot(columns: Int = 1, rowGap: Int = 0, whole: Int = 112, exact: Float = 112.8f, slot: (Activity) -> View = { View(it) },
+                               others: (Activity) -> List<View>, test: (View, List<View>, HaGridLayout) -> Unit) {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val s = slot(activity.get())
+            val rest = others(activity.get())
+            val g = HaGridLayout(activity.get(), columns, 0, rowGap, stretch = true).apply {
+                addView(s, HaGridLayout.LayoutParams(1, fixedHeight = whole, fixedExact = exact))
+                rest.forEach { addView(it, HaGridLayout.LayoutParams(1)) }
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            test(s, rest, g)
+        }
+    }
+
+    @Test fun aFractionalSlotAtThreeTimesIsTheWholePxItsEdgesSnapTo() {
+        // #3408 review: 1.3 rows at 3.0x are 75.2 CSS px, 225.6 device px: the slot is drawn over 226, and the block
+        // under it starts at 225.6, drawn at 226.
+        fractionalSlot(whole = 225, exact = 225.6f, others = { listOf(Block(it, 10, 10f)) }) { slot, (under), _ ->
+            assertEquals(226, slot.height)
+            assertEquals(226, under.top)
+        }
+    }
+
+    @Test fun aFractionalSlotBesideATallerCardKeepsItsOwnEdges() {
+        // #3408 review: beside a 114 px card the row is 114 px, but the 112.8 px slot is drawn over the 113 px its own
+        // edges snap to, not stretched to the row, nor its px truncated to 112.
+        fractionalSlot(columns = 2, others = { listOf(Block(it, 114, 114f)) }) { slot, _, _ ->
+            assertEquals(113, slot.measuredHeight)
+            assertEquals(113, slot.height)
+        }
+    }
+
+    @Test fun aCardThatReportsNoExactHeightUnderAFractionalSlotStartsWhereHasDoes() {
+        // #3408 review: under the 112.8 px slot and a 12 px gap, HA's next card starts at 124.8, drawn at 125. One that
+        // reports no exact height starts the whole rows, which now count the slot as the 113 px it covers, not 112.
+        fractionalSlot(rowGap = 12, others = { listOf(Plain(it, 40)) }) { slot, (under), _ ->
+            assertEquals(113, slot.height)
+            assertEquals(125, under.top)
+        }
+    }
+
+    @Test fun aFrameInAFractionalSlotLaysItsCardOutOverTheSnappedPx() {
+        // A card-mod margin's frame lays its card out at the card's measured height: the frame is measured at the 113 px
+        // the slot is drawn over, so the card in it fills them.
+        var card: View? = null
+        fractionalSlot(slot = { a -> android.widget.FrameLayout(a).apply { addView(View(a).also { card = it }, android.widget.FrameLayout.LayoutParams(-1, -1)) } },
+            others = { listOf(Block(it, 10, 10f)) }) { slot, _, _ ->
+            assertEquals(113, slot.height)
+            assertEquals(113, card!!.height)
+        }
+    }
+
     @Test fun aTieRoundsDownThePage() {
         // 10.5 px blocks: their tops at 10.5 (a tie: 11) and 21, the grid 31.5 (a tie: 32).
         grid(0, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->
