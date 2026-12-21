@@ -13,6 +13,7 @@ import android.widget.ImageView
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
 
@@ -31,7 +32,7 @@ internal fun cameraPlaceholder(ctx: VitroCardContext): FrameLayout? {
 internal class AreaCamera(
     private val ctx: VitroCardContext,
     private val card: AreaCardView,
-    val live: Boolean,
+    private val live: Boolean,
 ) : FrameLayout(ctx.context) {
     private val still = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val host = FrameLayout(context)
@@ -58,6 +59,14 @@ internal class AreaCamera(
         placeholder?.let { addView(it) }
     }
 
+    val hasLiveCamera get() = live && visibility != GONE
+
+    private fun pictureReady() {
+        hasPicture = true
+        snapshotFailed = false
+        placeholder?.visibility = GONE
+    }
+
     fun bind(id: String?) {
         val unavailable = placeholder != null && id != null && ctx.store[id]?.state == "unavailable"
         val next = id?.takeUnless { unavailable }
@@ -71,15 +80,17 @@ internal class AreaCamera(
             feed = next?.let {
                 LiveCameraFeed(ctx, it, { ctx.store[it]?.entityPicture }, stream = live, host = host,
                     fitMode = "cover", cardType = "area", still = still) { bitmap ->
-                    hasPicture = true
-                    snapshotFailed = false
-                    placeholder?.visibility = GONE
+                    pictureReady()
                     still.setImageBitmap(bitmap)
                 }.also { camera ->
-                    // A live stream paints over its poster. A failed poster must never mask video.
-                    if (!live) camera.onSnapshotError = {
-                        snapshotFailed = true
-                        placeholder?.visibility = VISIBLE
+                    camera.onSnapshotError = {
+                        if (camera.shownKind == null) {
+                            snapshotFailed = true
+                            placeholder?.visibility = VISIBLE
+                        }
+                    }
+                    if (live) camera.onStreamStatus = {
+                        if (camera.shownKind != null) pictureReady()
                     }
                 }
             }
@@ -88,7 +99,9 @@ internal class AreaCamera(
         }
         hasSource = source
         placeholder?.visibility = if (unavailable || snapshotFailed || (!live && !source)) VISIBLE else GONE
+        val wasLive = hasLiveCamera
         visibility = if (id == null) GONE else VISIBLE
+        if (wasLive != hasLiveCamera) ViewportCull.contentChanged(card)
         updatePlayback()
     }
 

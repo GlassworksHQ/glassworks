@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardColumn
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -273,6 +274,48 @@ class AreaCameraTest {
         val cull = ViewportCull(scroll)
         cull.update()
         assertTrue("live header was culled", !cull.skips(card))
+        val header = requireNotNull(cameraView(card))
+        header.bind(null)
+        cull.update()
+        assertTrue("empty header stays pinned", cull.skips(card))
+        header.bind("camera.porch")
+        assertTrue("late camera should rejoin the draw tree", !cull.skips(card))
         cull.release()
+    }
+
+    @Test
+    fun liveVideoReplacesAFailedPosterAndFailedStreamFallback() {
+        val card = show(""""display_type":"camera","camera_view":"live"""", path = "/broken")
+        val header = requireNotNull(cameraView(card))
+        val placeholder = header.getChildAt(2)
+        streams.single().fail()
+        advance(2_000)
+        assertTrue("failed stream and poster", placeholder.isShown)
+        advance(10_000)
+        val retry = streams.last()
+        assertTrue("retried MJPEG", !retry.closed)
+        retry.frame()
+        main.idle()
+        assertEquals("first frame replaces placeholder", View.GONE, placeholder.visibility)
+        camera("streaming", "/broken")
+        assertEquals(View.GONE, placeholder.visibility)
+    }
+
+    @Test
+    fun clearingTheImageCacheDoesNotTurnAValidSnapshotIntoAnError() {
+        val header = requireNotNull(cameraView(show(""""display_type":"camera"""")))
+        val still = header.getChildAt(0) as ImageView
+        val original = requireNotNull(still.drawable)
+        camera("idle", "/late")
+        main.idleFor(Duration.ofSeconds(10))
+        awaitCondition("snapshot in flight") { "/late" in requests }
+        VitroImageCache.clear()
+        releaseLatePicture.countDown()
+        settle()
+        assertEquals(View.GONE, header.getChildAt(2).visibility)
+        assertTrue("the cleared fetch should not paint", original === still.drawable)
+        camera("idle", "/next")
+        advance(10_000)
+        assertEquals("/next", requests.last())
     }
 }

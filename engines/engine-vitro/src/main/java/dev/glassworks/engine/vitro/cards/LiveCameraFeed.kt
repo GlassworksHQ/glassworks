@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 
 /**
@@ -999,13 +1000,14 @@ internal class LiveCameraFeed(
         if (inFlight) return
         inFlight = true
         val run = generation
+        val cacheGeneration = VitroImageCache.generation // A cleared session delivers null even on success.
         val framesBefore = streamFrames
         val sep = if ('?' in pic) '&' else '?'
         ctx.loadImage("$pic${sep}t=${System.currentTimeMillis()}") { bmp ->
             if (run != generation) return@loadImage
             inFlight = false
             // A streamed frame that arrived after this still was asked for is newer: the still never covers it.
-            if (!running || streamFrames != framesBefore) return@loadImage
+            if (!running || streamFrames != framesBefore || cacheGeneration != VitroImageCache.generation) return@loadImage
             if (bmp != null) onBitmap(bmp) else onSnapshotError?.invoke()
         }
     }
