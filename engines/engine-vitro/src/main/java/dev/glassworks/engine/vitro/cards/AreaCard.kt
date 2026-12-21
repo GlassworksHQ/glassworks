@@ -35,6 +35,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -50,7 +51,7 @@ import dev.glassworks.engine.vitro.model.truthyText
  * orange boxes over the header, or as a badge on the icon when compact. The area itself (name, icon, picture,
  * temperature and humidity sensors) and its entities come from HA's registries ([HaDisplay]). [AreaControls] shares the tile's feature slots.
  */
-class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
     private val raw = config.raw
     private val areaId = raw.optString("area", "")
     private val displayType = AreaCardConfig.displayType(raw)
@@ -183,15 +184,25 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         if (displayType == "compact" && controls.hasFeatures) {
             // The compact tile's negative margins extend its controls to the outer card edges.
-            (col.layoutParams as LayoutParams).apply { topMargin = side; bottomMargin = side }
+            // They pass the snapped border by a fraction of a px: snapped at each end, as the tile's container is.
+            val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+            (col.layoutParams as LayoutParams).apply {
+                topMargin = side + kotlin.math.floor(over + 0.5f).toInt()
+                bottomMargin = side - kotlin.math.floor(-over + 0.5f).toInt()
+            }
             clipToPadding = false
         }
         controls.measure(MeasureSpec.getSize(widthMeasureSpec))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun layOutFromOriginY() {
+        if (controls.hasFeatures) readTrendGraphOrigins()
+    }
+
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
+        layOutFromOriginY()
         if (displayType == "compact" || headerIcon.visibility != VISIBLE) return
         // The flex center in .picture .icon-container uses the unrounded track width.
         val dp = ctx.dp

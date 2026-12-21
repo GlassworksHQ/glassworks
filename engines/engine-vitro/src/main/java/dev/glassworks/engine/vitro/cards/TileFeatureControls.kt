@@ -50,7 +50,7 @@ internal class GroupButton(
  * `--disabled-text-color`, and sends nothing. The group is a flex row: its first button on the right in a right-to-left
  * page ([MirrorLinearLayout], #3104).
  */
-internal class ButtonGroup(private val ctx: VitroCardContext, private val noStretch: Boolean = false) : MirrorLinearLayout(ctx.context) {
+internal class ButtonGroup(private val ctx: VitroCardContext, private val noStretch: Boolean = false, private val lineIcons: Boolean = false) : MirrorLinearLayout(ctx.context) {
     private var keys: List<String>? = null
     private val views = ArrayList<Pair<FrameLayout, MdiIconView>>()
     private var current: List<GroupButton> = emptyList()
@@ -98,7 +98,7 @@ internal class ButtonGroup(private val ctx: VitroCardContext, private val noStre
             views.clear()
             buttons.forEachIndexed { i, _ ->
                 val icon = MdiIconView(ctx.context).apply { alpha = 0.95f }
-                val box = FrameLayout(ctx.context).apply {
+                val box = (if (lineIcons) LineIconBox(ctx) else FrameLayout(ctx.context)).apply {
                     background = featureFill(ctx)
                     applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
                     isFocusable = true

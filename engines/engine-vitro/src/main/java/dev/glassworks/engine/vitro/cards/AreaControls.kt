@@ -51,7 +51,7 @@ internal class AreaControls(
                 }
             }
         }
-        Group(keys, ButtonGroup(ctx, noStretch = inline && i == 0))
+        Group(keys, ButtonGroup(ctx, noStretch = inline && i == 0, lineIcons = true))
     }
     private data class Group(val keys: List<String>?, val view: ButtonGroup)
 
