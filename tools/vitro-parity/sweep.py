@@ -363,6 +363,8 @@ FIELD_SAMPLES = {
     ("feature:vacuum-commands", "commands"): ["start_pause", "clean_spot", "locate"],
     # hui-thermostat-card.ts: a feature its editor offers (the base climate has off and heat)
     ("card:thermostat", "features"): [{"type": "climate-hvac-modes"}],
+    # hui-humidifier-card.ts: the feature HA's card picker adds to every new one
+    ("card:humidifier", "features"): [{"type": "humidifier-toggle"}],
     # hui-alarm-panel-card.ts: the buttons instead of the ones the entity supports
     ("card:alarm-panel", "states"): ["arm_away", "arm_night"],
     # hui-sensor-card.ts: the line graph's limits (the base reads about 1017 hPa; FIELD_CONTEXT draws the graph)

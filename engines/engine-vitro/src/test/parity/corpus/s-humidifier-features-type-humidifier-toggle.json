@@ -1,5 +1,5 @@
 {
- "title": "card:humidifier: features = [{\"type\": \"toggle\"}] (branch sweep)",
+ "title": "card:humidifier: features = [{\"type\": \"humidifier-toggle\"}] (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -7,19 +7,18 @@
  "branches": [
   {
    "field": "features",
-   "arm": "type-toggle"
+   "arm": "type-humidifier-toggle"
   }
  ],
  "expect": {
   "humidifier.humidifier_on": "on"
  },
- "route": "frontend",
  "card": {
   "type": "humidifier",
   "entity": "humidifier.humidifier_on",
   "features": [
    {
-    "type": "toggle"
+    "type": "humidifier-toggle"
    }
   ]
  },
