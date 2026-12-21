@@ -111,7 +111,7 @@ class PictureElementsConditionalTest {
         val icons = all(card).filterIsInstance<MdiIconView>()
         assertEquals(listOf("Tap:Show more info: \nHold:Show more info: ", "Tap: Navigate to /lovelace/1",
             "Tap:Perform action light.turn_off\nHold:Perform action scene.turn_on"),
-            icons.map { it.contentDescription?.toString() })
+            icons.map { (it.parent as View).contentDescription?.toString() })
     }
 
     @Test
