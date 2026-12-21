@@ -14,8 +14,10 @@ class RunWeightTest(unittest.TestCase):
         purple, violet = (58, 39, 102), (45, 30, 85)
         green = (16, 77, 16)
         for pixels, expected in [
-            ([purple] * 40 + [violet] * 30 + [(51, 34, 89)] * 20 + [gold] * 10, (52, 34, 93)),
-            ([purple] * 40 + [green] * 30 + [violet] * 30, (52, 35, 94)),
+            ([purple] * 40 + [violet] * 30 + [(51, 34, 89)] * 20 + [gold] * 10, (51, 34, 92)),
+            ([purple] * 40 + [green] * 30 + [violet] * 30, (51, 34, 93)),
+            ([purple] * 40 + [green] * 35 + [violet] * 25, (51, 34, 93)),
+            ([violet] * 40 + [green] * 35 + [purple] * 25, (51, 34, 93)),
             ([purple] * 45 + [green] * 40 + [gold] * 15, purple),
         ]:
             for order in (pixels, pixels[::-1]):

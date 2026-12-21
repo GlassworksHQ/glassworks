@@ -207,12 +207,9 @@ object ParityGates {
         val best = counts.maxWith(compareBy({ it.value[0] }, { -it.key })).value
         val bg = mean(best)
         if (best[0] * 2 > px.size) return bg
-        // Pool shades around the winner, never around a running average that can drift across hues.
-        // The two most common shades can trade places. If the runner-up is a different
-        // region of the artwork, leave the dominant background alone. Consider all ties.
-        val runnerUp = counts.values.maxOf { if (it === best) 0 else it[0] }
-        var includesRunnerUp = false
-        val pooled = best.copyOf()
+        // Do not let an unrelated color between two similar shades in the histogram split them.
+        val pooled = mutableListOf(best)
+        var population = best[0]
         val base = luma(bg)
         val fg = luma(textColor)
         val contrast = distance(bg, textColor)
@@ -222,10 +219,24 @@ object ParityGates {
             val y = luma(shade)
             if (abs(base - y) >= INK_CUT * min(abs(fg - base), abs(fg - y))) continue
             if (distance(bg, shade) >= INK_CUT * min(contrast, distance(shade, textColor))) continue
-            if (bucket[0] == runnerUp) includesRunnerUp = true
-            for (i in pooled.indices) pooled[i] += bucket[i]
+            population += bucket[0]
+            pooled.add(bucket)
         }
-        return if (includesRunnerUp && pooled[0] * 2 > px.size) mean(pooled) else bg
+        if (population * 2 <= px.size) return bg
+        // Two shades share the vote equally. For gradients, cap each at the average bucket
+        // population. Common colors can trade areas without moving the estimate, while sparse
+        // antialiasing colors carry less weight than the artwork behind the label.
+        val cap = if (pooled.size == 2) 1 else px.size / counts.size
+        val total = IntArray(4)
+        for (bucket in pooled) {
+            val votes = min(bucket[0], cap)
+            val shade = mean(bucket)
+            total[0] += votes
+            total[1] += votes * r(shade)
+            total[2] += votes * g(shade)
+            total[3] += votes * b(shade)
+        }
+        return mean(total)
     }
 
     /** Which pixels of [px] are ink: visibly off its background (pixelmatch's threshold, [ParityDiff.MAX_DELTA]). */

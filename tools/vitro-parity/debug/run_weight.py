@@ -42,12 +42,11 @@ def background(sub, color):
         c = counts.setdefault(k, [0, 0, 0, 0])
         c[0] += 1; c[1] += p[0]; c[2] += p[1]; c[3] += p[2]
     winner = max(counts, key=lambda k: (counts[k][0], -k))
-    pooled = counts[winner].copy()
-    bg = mean(pooled)
-    if pooled[0] * 2 > len(sub):
+    bg = mean(counts[winner])
+    population = counts[winner][0]
+    if population * 2 > len(sub):
         return bg
-    runner_up = max(c[0] for k, c in counts.items() if k != winner)
-    includes_runner_up = False
+    pooled = [(bg, population)]
     base, fg = luma(bg), luma(color)
     contrast = distance(bg, color)
     for key, bucket in counts.items():
@@ -59,11 +58,13 @@ def background(sub, color):
             continue
         if distance(bg, shade) >= INK_CUT * min(contrast, distance(shade, color)):
             continue
-        if bucket[0] == runner_up:
-            includes_runner_up = True
-        for i, n in enumerate(bucket):
-            pooled[i] += n
-    return mean(pooled) if includes_runner_up and pooled[0] * 2 > len(sub) else bg
+        population += bucket[0]
+        pooled.append((shade, bucket[0]))
+    if population * 2 <= len(sub):
+        return bg
+    cap = 1 if len(pooled) == 2 else len(sub) // len(counts)
+    votes = sum(min(count, cap) for _, count in pooled)
+    return tuple(sum(shade[i] * min(count, cap) for shade, count in pooled) // votes for i in range(3))
 
 
 def profile(im, box, color, details=False):

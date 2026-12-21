@@ -50,12 +50,11 @@ class InkWeightTest {
     }
 
     // Run 50760715270, b002, w150 paused media player. Both artist boxes start at (70, 6597).
-    private fun artist(side: String, thicken: Boolean = false): ParityGates.Profile {
-        val image = ImageIO.read(requireNotNull(javaClass.getResource("artist-$side.png")))
+    private fun artwork(side: String, color: Int, thicken: Boolean = false): ParityGates.Profile {
+        val image = ImageIO.read(requireNotNull(javaClass.getResource("$side.png")))
         val w = image.width
         val h = image.height
         val px = image.getRGB(0, 0, w, h, null, 0, w)
-        val color = 0xfff6ca75.toInt()
         if (thicken) {
             for (i in px.lastIndex downTo 1) if (i % w != 0 && px[i - 1] == color) px[i] = color
         }
@@ -63,13 +62,27 @@ class InkWeightTest {
     }
 
     @Test fun artistOverTwoBackgroundShadesHasTheSameWeight() {
-        val web = artist("web")
-        val vitro = artist("vitro")
+        val web = artwork("artist-web", gold)
+        val vitro = artwork("artist-vitro", gold)
         assertEquals(169, web.width)
         assertEquals(web.width, vitro.width)
         val tolerance = DeviceParityReportTest.weightTolerance("The Placeholder …")
-        assertTrue(artist("vitro", thicken = true).weight / web.weight - 1 > tolerance)
+        assertTrue(artwork("artist-vitro", gold, thicken = true).weight / web.weight - 1 > tolerance)
         assertEquals(1.0, vitro.weight / web.weight, tolerance)
+    }
+
+    // Run 50674935886, b670, slot 42. The artist starts at y=6835 on web and y=6837 in Vitro.
+    @Test fun aSmallVerticalShiftOverTheGradientDoesNotChangeTheArtistWeight() {
+        val web = artwork("artist-offset-web", gold)
+        val vitro = artwork("artist-offset-vitro", gold)
+        assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("The Placeholder …"))
+    }
+
+    // Run 50674935886, b595-3, (937, 1139), 17 × 127. The title spans a gradient and a yellow sun.
+    @Test fun wrappedTitleOnTheSunAndSkyKeepsItsWeight() {
+        val web = artwork("title-web", 0xffffffff.toInt())
+        val vitro = artwork("title-vitro", 0xffffffff.toInt())
+        assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("E v e ni"))
     }
 
     @Test fun aForegroundRunnerUpDoesNotContributeToTheBackground() {
@@ -92,14 +105,14 @@ class InkWeightTest {
     @Test fun tiedBucketsDoNotDependOnTheOrderOfThePixels() {
         val green = 0xff104d10.toInt()
         val field = IntArray(100) { if (it < 40) purple else if (it < 70) green else violet }
-        assertEquals(0xff34235e.toInt(), ParityGates.background(field, gold))
-        assertEquals(0xff34235e.toInt(), ParityGates.background(field.reversedArray(), gold))
+        assertEquals(0xff33225d.toInt(), ParityGates.background(field, gold))
+        assertEquals(0xff33225d.toInt(), ParityGates.background(field.reversedArray(), gold))
         val tied = intArrayOf(green, purple, green, purple, gold)
         assertEquals(green, ParityGates.background(tied, gold))
         assertEquals(green, ParityGates.background(tied.reversedArray(), gold))
     }
 
-    @Test fun textSpanningDistinctRegionsOfArtworkKeepsItsDominantBackground() {
+    @Test fun aSecondRankedSunDoesNotExcludeAnotherShadeOfSky() {
         // b595-2, full-cover mini player. The sun outranks every other shade of sky.
         val sky = 0xff563446.toInt()
         val field = IntArray(100) {
@@ -110,7 +123,7 @@ class InkWeightTest {
                 else -> 0xffffffff.toInt()
             }
         }
-        assertEquals(sky, ParityGates.background(field, 0xffffffff.toInt()))
+        assertEquals(0xff4f3149.toInt(), ParityGates.background(field, 0xffffffff.toInt()))
     }
 
     @Test fun allThreeShadesContributeWhenTheDominantShadeChanges() {
@@ -122,8 +135,8 @@ class InkWeightTest {
                 else -> gold
             }
         }
-        assertEquals(0xff34225d.toInt(), ParityGates.background(field(purple, violet), gold))
-        assertEquals(0xff32215b.toInt(), ParityGates.background(field(violet, purple), gold))
+        assertEquals(0xff33225c.toInt(), ParityGates.background(field(purple, violet), gold))
+        assertEquals(0xff33225c.toInt(), ParityGates.background(field(violet, purple), gold))
     }
 
     @Test fun poolingOnLightAndColoredFieldsStillDetectsAThickerStroke() {
@@ -135,7 +148,42 @@ class InkWeightTest {
             assertEquals(expected, ParityGates.background(stroke(1), ink))
             assertTrue(weight(2) / weight(1) - 1 > DeviceParityReportTest.weightTolerance("Artist"))
         }
-        checkStroke(purple, violet, gold, 0xff33225e.toInt())
+        checkStroke(purple, violet, gold, 0xff33225d.toInt())
         checkStroke(0xfffafafa.toInt(), 0xffe8e8e8.toInt(), 0xff212121.toInt(), 0xfff1f1f1.toInt())
     }
+
+    // Four 16-pixel stems with antialiased sides. Only the background areas swap.
+    private fun checkShadeSwap(a: Int, b: Int, accent: Int, ink: Int, edge: Int) {
+        fun weight(first: Int, second: Int, heavier: Boolean): Double {
+            var backgroundPixel = 0
+            val pixels = IntArray(60 * 20) { i ->
+                val x = i % 60
+                if (i / 60 in 2..17 && x in 13..45 && x % 10 in 3..5) {
+                    if (x % 10 == 4 || (heavier && x % 10 == 5)) ink else edge
+                } else when (backgroundPixel++) {
+                    in 0..455 -> first
+                    in 456..791 -> accent
+                    else -> second
+                }
+            }
+            return requireNotNull(ParityGates.inkProfile(pixels, 60, 20, intArrayOf(0, 0, 60, 20), ink)).weight
+        }
+        val original = weight(a, b, false)
+        val same = weight(b, a, false) / original
+        val thicker = weight(b, a, true) / original
+        assertEquals("same stems, thicker ratio $thicker", 1.0, same, 0.01)
+        assertTrue("thicker ratio $thicker", thicker - 1 > DeviceParityReportTest.weightTolerance("Artist"))
+    }
+
+    @Test fun skyShadesCanTradePlacesAroundASecondRankedSun() =
+        checkShadeSwap(0xff563446.toInt(), 0xff624056.toInt(), 0xffae9152.toInt(), 0xffffffff.toInt(), 0xffb0a0a8.toInt())
+
+    @Test fun lightShadesCanTradePlacesAroundABlueBand() =
+        checkShadeSwap(0xfffafafa.toInt(), 0xffe8e8e8.toInt(), 0xff4a90d9.toInt(), 0xff222222.toInt(), 0xff888888.toInt())
+
+    @Test fun threeShadesUnderTheArtistStillExposeOnePixelOfExtraInk() =
+        checkShadeSwap(purple, violet, 0xff332259.toInt(), gold, 0xff977669.toInt())
+
+    @Test fun greenShadesUnderWhiteStemsStillExposeOnePixelOfExtraInk() =
+        checkShadeSwap(0xff154824.toInt(), 0xff1b5030.toInt(), 0xff823941.toInt(), 0xffffffff.toInt(), 0xff91aa95.toInt())
 }
