@@ -108,7 +108,9 @@ class PictureElementsStyleTest {
     fun hslAndAlphaColorsAndASpacedOpacityAreDrawn() {
         assertNull(reason("""{"type": "icon", "icon": "mdi:home", "style": {"left": "50%", "top": "50%", "color": "hsl(120, 100%, 25%)", "opacity": " 0.25 "}}"""))
         assertNull(reason("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "color": "rgba(255, 0, 0, 0.5)"}}"""))
-        assertNull(reason("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "color": "hsla(0, 100%, 50% / 50%)"}}"""))
+        // Commas with a slash alpha are invalid CSS, which HA's browser drops: not claimed (CodeRabbit's #3417 review).
+        assertNotNull(reason("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "color": "hsla(0, 100%, 50% / 50%)"}}"""))
+        assertNull(reason("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "color": "hsla(0, 100%, 50%, 50%)"}}"""))
         store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
         val card = card("""
             {"type": "icon", "icon": "mdi:home", "style": {"left": "30%", "top": "30%", "color": "hsl(120, 100%, 25%)", "opacity": " 0.25 "}},
