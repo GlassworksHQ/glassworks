@@ -625,6 +625,43 @@ class TrendGraphOriginYTest {
         }
     }
 
+    @Test
+    fun percentageHeightAndNonExceedingMinHeightPreserveExactHeight() {
+        // Review finding 2: `height: 100%` under an auto-height parent acts as `auto`, and `min-height` below content
+        // height is a no-op — four vertical tiles with `height: 100%` in a stack must match plain vertical tiles.
+        fun fourthTop(style: String?): Int {
+            val extra = style?.let { """, "card_mod": {"style": "$it"}""" }.orEmpty()
+            val stack = ExactStackColumn(activity)
+            val tiles = (0 until 4).map {
+                TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.lounge", "vertical": true$extra}"""))).also { t ->
+                    t.applyCardMod(t.config)
+                    stack.addView(t, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+            }
+            pass(stack)
+            return tiles[3].top
+        }
+        val plain = fourthTop(null)
+        assertEquals("height: 100% under auto-height stack matches plain", plain, fourthTop("ha-card { height: 100%; }"))
+        assertEquals("min-height: 40px below content matches plain", plain, fourthTop("ha-card { min-height: 40px; }"))
+        // And a graph tile with `height: 100%` (content-sized or 2-row slot) or `min-height: 40px` still snaps.
+        val pctGraph = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { height: 100%; }"}}"""
+        assertEquals(listOf(0f, -1f, 0f), shifts(pctGraph, rows = 0))
+        assertEquals(listOf(0f, -1f, 0f), shifts(pctGraph, rows = 2))
+        val smallMinGraph = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { min-height: 40px; }"}}"""
+        assertEquals(listOf(0f, -1f, 0f), shifts(smallMinGraph, rows = 2))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-280dpi")
+    fun maxHeightLeavesHeightSpecUnchangedAndSkipsGraphSnap() {
+        // Review finding 5: `height: 200px; max-height: 120px` must not override the measure spec to 200 px (350 dev px
+        // at 1.75x) and overlap the next card; leave the slot spec unchanged and skip the snap.
+        val card = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { height: 200px; max-height: 120px; }"}}"""
+        assertEquals("keeps 2-row 120 CSS px slot (210 dev px), not 200 px (350)", Math.round(120f * dp), laid(5800f, card, rows = 2).tile.height)
+        assertEquals(listOf(0f, 0f, 0f), shifts(card, rows = 2))
+    }
+
     private companion object {
         const val GRAPH = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}]}"""
     }

@@ -84,6 +84,8 @@ data class CardModStyle(
     val fixedHeight: String? = null,
     /** `min-height:` on the card, raw CSS, or null for none (`auto`, `0`): read where the card's CSS height matters. */
     val minHeight: String? = null,
+    /** `max-height:` on the card, raw CSS, or null for none (`none`, `auto`, `initial`, `unset`). */
+    val maxHeight: String? = null,
     /**
      * `position: fixed` itself (not `absolute`): the viewport is the containing block, so a card whose own `ha-card`
      * is `height: 100%` is as tall as the screen.
@@ -1263,6 +1265,7 @@ object ThemeResolver {
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
             minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
+            maxHeight = prop("max-height")?.takeUnless { it.trim().lowercase(Locale.ROOT).let { v -> v in NO_INSET || v == "none" } },
             fixedToViewport = position == "fixed",
             fixedCenterY = centerY,
             fixedCenterX = centerX,

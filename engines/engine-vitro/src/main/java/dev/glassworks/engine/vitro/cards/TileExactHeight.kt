@@ -14,27 +14,43 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
 
-/** Literal CSS `px` height for in-flow card_mod `height:` on a tile (#3444); rejects `auto`, `%`, `vh`, `calc(...)`. */
+/** Literal CSS `px` length for card_mod `height:` / `min-height:` on a tile (#3444). */
 private val LITERAL_PX_HEIGHT = Regex("""^\s*(\d+(?:\.\d+)?)\s*px\s*$""", RegexOption.IGNORE_CASE)
 
-/** Positive literal CSS `px` height from an in-flow card_mod `height:` declaration, or null. */
+/** Percentage `height:` (acts as `auto` under an auto-height parent per CSS 2.1 §10.5). */
+private val PERCENT_HEIGHT = Regex("""^\s*(\d+(?:\.\d+)?)\s*%\s*$""")
+
+private fun tileModPx(raw: String?): Float? =
+    raw?.let { LITERAL_PX_HEIGHT.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull()?.takeIf { v -> v > 0f } }
+
+/** Positive literal CSS `px` height from an in-flow card_mod `height:` declaration (none when `max-height` is set). */
 internal fun tileModHeightCss(mod: CardModStyle): Float? {
-    if (mod.positionFixed) return null
-    val raw = mod.fixedHeight ?: return null
-    return LITERAL_PX_HEIGHT.matchEntire(raw)?.groupValues?.get(1)?.toFloatOrNull()?.takeIf { it > 0f }
+    if (mod.positionFixed || mod.maxHeight != null) return null
+    return tileModPx(mod.fixedHeight)
+}
+
+/** True when card_mod `min-height` is non-literal or exceeds [cardCss] (CSS px), so it can grow the card. */
+private fun minHeightExceeds(mod: CardModStyle, cardCss: Double): Boolean {
+    val raw = mod.minHeight ?: return false
+    val px = tileModPx(raw) ?: return true
+    return px.toDouble() > cardCss
 }
 
 /**
  * Applies in-flow card_mod `height:` on a tile ([TileCardView.measureCard], #3444): literal `Npx` measures the tile at
  * `round_half_up(N * dp)` EXACTLY; `auto` unbounds the tile so it sizes to its content instead of stretching to a grid
- * slot. All other declarations leave [heightMeasureSpec] unchanged.
+ * slot. Leaves [heightMeasureSpec] unchanged when `max-height` is set or `min-height` can exceed the height.
  */
 internal fun TileCardView.tileHeightSpec(heightMeasureSpec: Int): Int {
     if (!isTile) return heightMeasureSpec
     val mod = activeCardMod
-    if (mod.positionFixed || mod.minHeight != null) return heightMeasureSpec
-    if (mod.fixedHeight == "auto") return MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+    if (mod.positionFixed || mod.maxHeight != null) return heightMeasureSpec
+    if (mod.fixedHeight == "auto") {
+        if (mod.minHeight != null) return heightMeasureSpec
+        return MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+    }
     val modCss = tileModHeightCss(mod) ?: return heightMeasureSpec
+    if (minHeightExceeds(mod, modCss.toDouble())) return heightMeasureSpec
     return MeasureSpec.makeMeasureSpec(ExactOrigin.roundHalfUp(modCss * cardContext.dp.toDouble()), MeasureSpec.EXACTLY)
 }
 
@@ -94,10 +110,19 @@ private fun TileCardView.tileContentCssAndLaid(
     return (infoCss + featuresCss) to laidPx
 }
 
+private fun TileCardView.verticalPaddingCss(mod: CardModStyle, dp: Float): Float {
+    val modTop = mod.paddingInsets?.top ?: mod.paddingDp
+    val padTopCss = if (modTop != null && cardContext.px(modTop) == paddingTop) modTop else paddingTop / dp
+    val modBot = mod.paddingInsets?.bottom ?: mod.paddingDp
+    val padBotCss = if (modBot != null && cardContext.px(modBot) == paddingBottom) modBot else paddingBottom / dp
+    return padTopCss + padBotCss
+}
+
 /**
  * HA's tile's exact height, device px ([dev.glassworks.engine.vitro.ui.ExactHeight], #2475, #3444), for a tile at its
  * own height (in a stack, masonry column, `rows: auto`, or panel — with or without bottom features) or with an in-flow
- * literal card_mod `height: Npx`. NaN otherwise, and for a Mushroom card drawn as a tile.
+ * literal card_mod `height: Npx`. Percentage heights act as `auto` under an auto-height parent; `min-height` skips only
+ * when non-literal or exceeding the card's CSS height; `max-height` skips. NaN otherwise and for Mushroom cards.
  */
 internal fun TileCardView.tileExactHeightPx(
     ctx: VitroCardContext,
@@ -109,43 +134,51 @@ internal fun TileCardView.tileExactHeightPx(
 ): Float {
     if (!isTile || missingWarning?.visibility == View.VISIBLE) return Float.NaN
     val mod = activeCardMod
-    if (mod.positionFixed || mod.minHeight != null) return Float.NaN
+    if (mod.positionFixed || mod.maxHeight != null) return Float.NaN
     val dp = resources.displayMetrics.density
-    tileModHeightCss(mod)?.let { return it * dp }
-    if (mod.fixedHeight != null && mod.fixedHeight != "auto") return Float.NaN
+    tileModHeightCss(mod)?.let { h -> return if (minHeightExceeds(mod, h.toDouble())) Float.NaN else h * dp }
+    val fixed = mod.fixedHeight
+    if (fixed != null && fixed != "auto" && !PERCENT_HEIGHT.matches(fixed)) return Float.NaN
     val (contentCss, laidPx) = tileContentCssAndLaid(ctx, container, vertical, fixedInfo, title, state) ?: return Float.NaN
+    if (minHeightExceeds(mod, (verticalPaddingCss(mod, dp) + contentCss).toDouble())) return Float.NaN
     return measuredHeight - laidPx + contentCss * dp
 }
 
 /**
  * The card's exact CSS height in device px for [TrendGraphFeatureView] (#3298, #3444):
  * - in-flow literal card_mod `height: Npx`: `N * dp`;
- * - `height: auto`: content CSS height (`56 + k * 54` for horizontal, `102.8 + k * 54` for vertical, plus card_mod
- *   vertical padding), ignoring any sections slot height;
- * - sections fixed-row slot: [HaGridLayout.LayoutParams.fixedExact];
+ * - `height: auto` (or percentage height under an auto-height parent): content CSS height plus card_mod padding;
+ * - sections fixed-row slot (or `height: 100%` inside one): [HaGridLayout.LayoutParams.fixedExact];
  * - content-sized tile (`rows: auto`, stack, masonry, unstretched panel): content CSS height plus card_mod padding.
- * NaN when card_mod pins (`fixed`/`absolute`), sets `min-height`, or sets a non-literal `height` (e.g. `calc(...)`).
- * `position: relative` / `sticky` offsets are ignored by the snap.
+ * NaN when card_mod pins (`fixed`/`absolute`), sets `max-height`, sets a `min-height` that exceeds the card's CSS
+ * height (or is non-literal), or sets a non-literal `height` (e.g. `calc(...)`).
  */
 internal fun TileCardView.tileExactCardHeightPx(): Double {
     if (!isTile || missingWarning?.visibility == View.VISIBLE) return Double.NaN
     val mod = activeCardMod
-    if (mod.positionFixed || mod.minHeight != null) return Double.NaN
+    if (mod.positionFixed || mod.maxHeight != null) return Double.NaN
     val dp = cardContext.dp
-    if (mod.fixedHeight != null && mod.fixedHeight != "auto") {
-        return tileModHeightCss(mod)?.let { it * dp.toDouble() } ?: Double.NaN
+    val slotExact = (layoutParams as? HaGridLayout.LayoutParams)?.fixedExact?.takeUnless { it.isNaN() }?.toDouble()
+    val fixed = mod.fixedHeight
+    fun contentHeightPx(): Double {
+        val (contentCss, _) = tileContentCssAndLaid(cardContext, tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
+            ?: return Double.NaN
+        return (verticalPaddingCss(mod, dp) + contentCss) * dp.toDouble()
     }
-    if (mod.fixedHeight == null) {
-        val slotExact = (layoutParams as? HaGridLayout.LayoutParams)?.fixedExact
-        if (slotExact != null && !slotExact.isNaN()) return slotExact.toDouble()
+    val cardHeightPx: Double = when {
+        tileModHeightCss(mod) != null -> tileModHeightCss(mod)!! * dp.toDouble()
+        fixed == "auto" -> contentHeightPx()
+        fixed != null && PERCENT_HEIGHT.matches(fixed) -> when {
+            slotExact == null -> contentHeightPx()
+            PERCENT_HEIGHT.matchEntire(fixed)?.groupValues?.get(1)?.toFloatOrNull() == 100f -> slotExact
+            else -> Double.NaN
+        }
+        fixed != null -> Double.NaN
+        slotExact != null -> slotExact
+        else -> contentHeightPx()
     }
-    val (contentCss, _) = tileContentCssAndLaid(cardContext, tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
-        ?: return Double.NaN
-    val modTop = mod.paddingInsets?.top ?: mod.paddingDp
-    val padTopCss = if (modTop != null && cardContext.px(modTop) == paddingTop) modTop else paddingTop / dp
-    val modBot = mod.paddingInsets?.bottom ?: mod.paddingDp
-    val padBotCss = if (modBot != null && cardContext.px(modBot) == paddingBottom) modBot else paddingBottom / dp
-    return (padTopCss + padBotCss + contentCss) * dp.toDouble()
+    if (cardHeightPx.isNaN() || minHeightExceeds(mod, cardHeightPx / dp)) return Double.NaN
+    return cardHeightPx
 }
 
 /**
