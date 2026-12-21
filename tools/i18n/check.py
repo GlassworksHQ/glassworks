@@ -2,7 +2,7 @@
 """The catalogs' checks (docs/i18n.md, "Checks in CI"), for the panel's Kotlin catalogs and the web's.
 
 A catalog is a folder of `<lang>.json` files, flat keys to ICU MessageFormat texts in the subset every Glassworks
-formatter reads (pane-api's Message, kiln/packages/i18n's message.ts), English (`en.json`) the source. For each:
+formatter reads (pane-api's Message), English (`en.json`) the source. English is the only language shipped, so a catalog is usually `en.json` alone; the checks below cover any other language file too. For each:
 
 - every text parses, in that subset;
 - every language is one of languages.json's, and has only keys English has;
@@ -22,7 +22,7 @@ Where they are:
 - Kotlin: every `<module>/src/main/resources/dev/glassworks/i18n/<name>/`, asked for through a `Catalog("<name>")`
   bound to a name in that module's code (`private val T = Catalog("timers")`, then `T("timers.board.title", ...)`); a
   file that binds the name asks its own catalog, so two files of a module can each call theirs T.
-- Web: each `--web CATALOGS=SOURCES` pair (default: Kiln's, once it exists), a folder of `<namespace>/<lang>.json`
+- Web: each `--web CATALOGS=SOURCES` pair, a folder of `<namespace>/<lang>.json`
   asked for as `t('key')` or `t("key", {...})` anywhere under SOURCES.
 
 A key is asked for by its literal, the call's first argument: a key built at run time can't be checked, so the code
