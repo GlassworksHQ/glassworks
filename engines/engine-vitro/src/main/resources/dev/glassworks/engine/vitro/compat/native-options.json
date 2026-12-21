@@ -933,7 +933,11 @@
         "service-button": {"gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button"},
         "image": {"gap": "image elements aren't drawn"},
         "conditional": {
-          "keys": {"type": "any", "conditions": "@conditions", "elements": {"list": "@pictureElement"}},
+          "keys": {
+            "type": "any",
+            "conditions": {"list": "@condition", "array": true, "why": "HA's conditional element throws on conditions that aren't a list"},
+            "elements": {"list": "@pictureElement", "array": true, "why": "HA's conditional element throws on elements that aren't a list"}
+          },
           "required": ["conditions", "elements"]
         }
       }

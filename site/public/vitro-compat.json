@@ -2952,9 +2952,15 @@
           "conditional": {
             "keys": {
               "type": "any",
-              "conditions": "@conditions",
+              "conditions": {
+                "list": "@condition",
+                "array": true,
+                "why": "HA's conditional element throws on conditions that aren't a list"
+              },
               "elements": {
-                "list": "@pictureElement"
+                "list": "@pictureElement",
+                "array": true,
+                "why": "HA's conditional element throws on elements that aren't a list"
               }
             },
             "required": [
