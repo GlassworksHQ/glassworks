@@ -119,15 +119,6 @@ class TileStepIconOriginYTest {
         for (f in listOf(0.2f, 0.35f, 0.49f, -0.3f)) assertEquals("$f", whole, icons(laid(5800f + f, modes), names))
     }
 
-    @Test fun whereTheOffsetIsntKnownTheyStayAsTheyWere() {
-        // At its content's height, beside the info, and in a Mushroom template card: no reading of GeckoView's to go by.
-        for ((card, rows) in listOf(
-            NUMBER to 0,
-            NUMBER.replace("\"type\":\"tile\"", "\"type\":\"tile\",\"features_position\":\"inline\"") to 1,
-            NUMBER.replace("\"type\":\"tile\"", "\"type\":\"custom:mushroom-template-card\",\"primary\":\"Level\"") to 2,
-        )) assertEquals(card, icons(laid(5800f, card, rows)), icons(laid(5800.35f, card, rows)))
-    }
-
     @Test fun fractionalCardModPaddingBottomKeepsExactCssOffsetAt15x() {
         // #3466 review: at 1.5x, `padding-bottom: 5px` is 7.5 device px in GeckoView (truncated to 7 in cssPaddingBottomPx).
         // For a 2-row tile (slot 180 px, containerMarginPx -0.5, feature 81 px, inset 20.85 px), exact icon top is
@@ -139,6 +130,15 @@ class TileStepIconOriginYTest {
         val whole = icons(laid(5800f, padded))
         assertEquals("f = +0.35 stays at whole offset", whole, icons(laid(5800.35f, padded)))
         assertEquals("f = -0.4 rounds down 1 px", whole.map { it - 1f }, icons(laid(5799.6f, padded)))
+    }
+
+    @Test fun whereTheOffsetIsntKnownTheyStayAsTheyWere() {
+        // At its content's height, beside the info, and in a Mushroom template card: no reading of GeckoView's to go by.
+        for ((card, rows) in listOf(
+            NUMBER to 0,
+            NUMBER.replace("\"type\":\"tile\"", "\"type\":\"tile\",\"features_position\":\"inline\"") to 1,
+            NUMBER.replace("\"type\":\"tile\"", "\"type\":\"custom:mushroom-template-card\",\"primary\":\"Level\"") to 2,
+        )) assertEquals(card, icons(laid(5800f, card, rows)), icons(laid(5800.35f, card, rows)))
     }
 
     private fun atAWholeTopNothingMoves() {
