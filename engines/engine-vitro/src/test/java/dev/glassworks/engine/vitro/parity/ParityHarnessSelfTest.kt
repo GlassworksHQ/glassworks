@@ -310,6 +310,21 @@ class ParityHarnessSelfTest {
         val m = measure().copy(texts = listOf(moved))
         val regression = result(ParityStatus.REGRESSION, m)
         assertEquals(listOf(regression), fatalResults(listOf(regression), acceptDrift = true))
+
+        val root = java.nio.file.Files.createTempDirectory("placement").toFile()
+        try {
+            val first = File(root, "first.json").apply { writeText("{}") }
+            val second = File(root, "second.json")
+            val drift = ParityBaseline(first) to listOf(result(ParityStatus.REGRESSION, measure(bounds = 12.0)))
+            ParityBaseline.writeStaged(listOf(drift, ParityBaseline(second) to listOf(regression)))
+            assertEquals("{}", first.readText())
+            assertFalse(second.exists())
+
+            ParityBaseline.writeStaged(listOf(drift))
+            assertEquals(12.0, ParityBaseline(first).entry("s1/c")!!.getDouble("bounds"), 0.0)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

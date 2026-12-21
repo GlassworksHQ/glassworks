@@ -1187,15 +1187,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       let out = '';
       let bx = null;
       let lastLine = -1;
-      let lines = 0;
+      // Like VitroDump.Lines, count lines with visible text. A space before a
+      // wrapped word can have its own rect on the preceding line (#3420).
+      const drawnLines = new Set(cutLines);
       const lastKeptOnLine = new Map();
       chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
       chars.forEach((c, i) => {
         if (keep[i] === true) {
           if (c.line !== lastLine && lastLine >= 0) out += ' ';
-          if (c.line !== lastLine) { lines++; lastLine = c.line; }
+          lastLine = c.line;
           out += c.drawn;
           if (!/\s/.test(c.ch)) {
+            drawnLines.add(c.line);
             const r = c.r;
             bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
           }
@@ -1228,7 +1231,10 @@ export async function pageProbe(opts, topLevelViewCards) {
           out += ' ';
         }
       });
-      if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+      if (ellipsized && !out.includes('…')) {
+        out = out.replace(/\s+$/, '') + '…';
+        if (cutLine >= 0) drawnLines.add(cutLine);
+      }
       // The characters read with the clip's left and right edges moved out by `d` CSS px (in, when negative), as
       // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
       // Vitro's dump). Only on a line no ellipsis or clamp cuts, where the clip alone decides. Each line apart, a "\n"
@@ -1254,7 +1260,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       };
       const edge = EDGE / (window.devicePixelRatio || 1);
       const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
-      return { out, ellipsized, lines, bx, peek, edgeChars };
+      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read

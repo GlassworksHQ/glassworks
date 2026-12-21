@@ -48,7 +48,7 @@ describe('the gate', () => {
 
   it('passes: every frame public in Kiln today has its contract, and a stable one passes all of it', () => {
     expect(FRAMES.filter(isPublic).map((f) => `${f.id} ${f.status}`).sort())
-      .toEqual(['aqara-s1-plus stable', 'generic-android stable', 'google-pixel-tablet stable', 'lululemon-mirror stable', 'lululemon-mirror-1.1 alpha', 'samsung-galaxy-tab-a-10-1-2016 stable', 'shelly-wall-display-x1i alpha', 'shelly-wall-display-xl stable', 'sonoff-nspanel-pro-120 beta']);
+      .toEqual(['aqara-s1-plus stable', 'generic-android stable', 'google-pixel-tablet stable', 'lululemon-mirror stable', 'lululemon-mirror-1.1 alpha', 'samsung-galaxy-tab-a-10-1-2016 stable', 'shelly-wall-display-x1i alpha', 'shelly-wall-display-xl stable', 'sonoff-nspanel-pro-120 beta', 'sonoff-nspanel-pro-gen2 alpha']);
     expect(gate(FRAMES, installers(), DRIVERS, MARKS)).toEqual([]);
   });
 

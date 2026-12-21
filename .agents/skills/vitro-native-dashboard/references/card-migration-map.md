@@ -30,7 +30,11 @@ Two cases need extra care.
 | Feature | Allowed `style` | Other options |
 | --- | --- | --- |
 | `alarm-modes` | — | `modes` |
+| `climate-fan-modes` | `dropdown`, `icons` | `fan_modes` |
 | `climate-hvac-modes` | `dropdown`, `icons` | `hvac_modes` |
+| `climate-preset-modes` | `dropdown`, `icons` | `preset_modes` |
+| `climate-swing-horizontal-modes` | `dropdown`, `icons` | `swing_horizontal_modes` |
+| `climate-swing-modes` | `dropdown`, `icons` | `swing_modes` |
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
 | `fan-speed` | `buttons`, `slider` | — |
@@ -55,7 +59,7 @@ Two cases need extra care.
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
-**Picture elements** — `icon`, `state-icon`, `state-label`
+**Picture elements** — `conditional`, `icon`, `state-icon`, `state-label`
 
 ## Views and conditions
 
@@ -104,7 +108,7 @@ The built-in `tile` and the Mushroom entity, light, fan, cover, person, media pl
 | `custom:apexcharts-card` | `custom:mini-graph-card`, `history-graph`, or `statistics-graph` | Line charts only: a `statistics-graph` bar chart sends its view to HA's frontend, and mini-graph-card's bars go to an island |
 | card-mod that reaches inside a card (`$` shadow-root selectors, `ha-card .primary`, `::before`) | HA YAML theme + card-level `card-mod` on `ha-card`, or a `custom:mod-card` wrapper (native) | Vitro natively applies backgrounds (colors, linear gradients), solid borders and side borders, `border-radius`, `box-shadow`, `opacity`, `padding`, `margin`, `font-family` and a pinned `position: fixed` on `ha-card`. See [Mushroom and card-mod](#mushroom-and-card-mod) for `font-size` and SKILL.md step 3 for the full list. |
 | `map`, `energy-*` and other built-in cards Vitro doesn't draw | `picture-elements`, `picture-entity`, `tile`, `history-graph` or `statistics-graph` | The view holding one opens in Home Assistant's frontend, so replace it to keep the view native |
-| `custom:ha-floorplan` | `picture-elements` | Supports `state-icon`, `state-label` and `icon` overlays |
+| `custom:ha-floorplan` | `picture-elements` | Supports `state-icon`, `state-label` and `icon` overlays, and `conditional` elements holding them |
 
 ## Supported Theme Variables (Native)
 
@@ -214,8 +218,8 @@ views:
 ## Options by card
 The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type`, `view_layout`, `visibility`. A bare key can have other constraints. Run the auditor to check nested options and combinations. A value in quotes is a string.
 - `alarm-panel` — `entity`, `name`, `states`
-- `alert` — `alert_color`, `clear_color`, `double_tap_action`, `entity`, `hide_state: true | false`, `hold_action`, `icon`, `name`, `pulse: true | false`, `tap_action`, `vertical: true | false`
-- `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact | camera`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: true | false`, `tap_action`, `vertical: true | false`
+- `alert` — `alert_color`, `clear_color`, `double_tap_action`, `entity`, `hide_state: true | false | "true" | "" | 0`, `hold_action`, `icon`, `name`, `pulse: true | false`, `tap_action`, `vertical: true | false | "true" | "" | 0`
+- `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact | camera`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: true | false`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth`, `show_add_event: false`, `title`
 - `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
@@ -256,8 +260,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:vertical-stack-in-card` when `horizontal: true` — `cards`, `grid_options`, `layout_options`, `title` (falls back)
 - `custom:weather-card` — `current`, `details`, `entity`, `forecast`, `hide_precipitation`, `hourly_forecast`, `icons`, `name`, `number_of_forecasts`
 - `date` — `date_format`, `date_size: small | medium | large`, `no_background: true | false`, `time_zone`, `title`
-- `discovered-devices` — `double_tap_action`, `hide_empty: true | false`, `hold_action`, `tap_action`, `vertical: true | false`
-- `empty-state` — `buttons`, `content`, `content_only: true | false`, `icon`, `icon_color`, `title`
+- `discovered-devices` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
+- `empty-state` — `buttons`, `content`, `content_only: true | false | "true" | "" | 0`, `icon`, `icon_color`, `title`
 - `entities` — `color: state`, `entities`, `footer`, `header`, `show_header_toggle: false`, `state_color: true`, `title`
 - `entity` — `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
@@ -267,31 +271,31 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `grid` — `cards`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | "1" | "2" | "3" | "4" | "5" | "6"`, `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
-- `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false`
+- `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `horizontal-stack` — `cards`, `title`
 - `humidifier` — `entity`, `features`, `name`, `show_current_as_primary: false`
-- `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false`, `title`, `url`
+- `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false | "true" | "" | 0`, `title`, `url`
 - `light` — `double_tap_action`, `entity`, `hold_action`, `icon`, `name`, `tap_action`
 - `logbook` — `entities`, `hours_to_show`, `name_detail: auto`, `state_filter`, `target`, `title`
 - `markdown` — `card_size`, `content`, `double_tap_action`, `entity_id`, `entity_ids`, `hold_action`, `show_empty: true`, `tap_action`, `text_only: true | false`, `title`
 - `media-control` — `entity`, `name`
 - `picture` — `alt_text`, `double_tap_action`, `hold_action`, `image`, `image_entity`, `tap_action`
 - `picture-elements` — `aspect_ratio`, `elements`, `image`
-- `picture-entity` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entity`, `fit_mode: cover`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false`, `show_state: true | false`, `state_filter`, `tap_action`
-- `picture-glance` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover`, `force_dialog: true | false`, `hold_action`, `image`, `show_state: false`, `state_filter`, `tap_action`, `title`
+- `picture-entity` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entity`, `fit_mode: cover`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `tap_action`
+- `picture-glance` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: false`, `state_filter`, `tap_action`, `title`
 - `plant-status` — `entity`, `name`
-- `repairs` — `double_tap_action`, `hide_empty: true | false`, `hold_action`, `tap_action`, `vertical: true | false`
+- `repairs` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
 - `shopping-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
-- `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false`
+- `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `starting` — no additional keys
 - `statistic` — `energy_date_selection: false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
 - `statistics-graph` — `chart_type: line`, `days_to_show`, `energy_date_selection: false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | auto`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format: relative | total | date | time | datetime`, `vertical: true | false`
 - `todo-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
-- `toggle-group` — `color`, `entities`, `title`, `vertical: true | false`
-- `updates` — `double_tap_action`, `hide_empty: true | false`, `hold_action`, `tap_action`, `vertical: true | false`
+- `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
+- `updates` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `vertical-stack` — `cards`, `title`
 - `weather-forecast` when `show_forecast: false` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current`, `tap_action`
 - `weather-forecast` when `show_forecast: true` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type: daily | hourly | twice_daily | legacy | ""`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current: true | false`, `tap_action`
@@ -327,7 +331,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.rowConfig.cases.simple-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
 | `defs.rowConfig.cases.toggle-entity.keys.state_color.why` | Vitro always colors an active row's icon |
 | `defs.rowConfig.cases.toggle-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `defs.rowConfig.cases.weblink.keys.new_tab.why` | Vitro opens a dashboard path in place |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type |
 | `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
@@ -375,10 +378,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.state-badge.gap` | HA draws a label badge with the name under it; Vitro draws the circle only |
 | `defs.pictureElement.cases.service-button.gap` | Vitro's pill and its 'Run' default aren't HA's ha-call-service-button |
 | `defs.pictureElement.cases.image.gap` | image elements aren't drawn |
-| `defs.pictureElement.cases.conditional.gap` | conditional elements aren't drawn |
+| `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
+| `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.entityBadge.cases.(unset).why` | without show_name HA hides the name; Vitro shows a set name |
 | `defs.section.keys.column_span.why` | Vitro clamps a section to 4 columns |
-| `defs.section.keys.title.why` | HA shows a heading's text as it is; Vitro would render it as a template |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
 | `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.bubbleLayout.why` | Vitro draws Bubble's normal and large layouts |
@@ -438,7 +441,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.entities.keys.color.why` | Vitro always colors an active row's icon by its state |
 | `cards.glance.keys.columns.why` | Vitro lays out 1 to 6 whole columns |
 | `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
-| `cards.heading.keys.heading.why` | HA shows a heading's text as it is; Vitro would render it as a template |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
 | `cards.statistics-graph.keys.period.why` | the month axis isn't drawn |
 | `cards.thermostat.keys.entity.why` | HA shows an error for another domain |
@@ -451,7 +453,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.media-control.keys.entity.why` | HA shows an error for another domain |
 | `cards.clock.keys.clock_style.why` | the analog clock isn't drawn |
 | `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
-| `cards.markdown.keys.content.why` | a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables) |
 | `cards.calendar.keys.initial_view.why` | the day and list views aren't drawn as HA does |
 | `cards.logbook.keys.target.why` | a target's devices, areas, floors and labels aren't resolved to entities natively |
 | `cards.logbook.keys.state_filter.list.gap` | the state filter isn't applied |
@@ -486,7 +487,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:bar-card.keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
 | `cards.custom:bar-card.keys.entities.why` | bar-card loops over entities: a single entity there isn't a list |
 | `cards.custom:bar-card.keys.columns.why` | a whole number of bars per row |
-| `cards.custom:mini-media-player.keys.volume_step.why` | a step under 0.01 % is finer than the native slider takes |
 | `cards.custom:mini-media-player.keys.scale.why` | a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet |
 | `cards.custom:mini-media-player.keys.tap_action.why` | the card runs its own tap actions (src/utils/handleClick.js) |
 | `cards.custom:vertical-stack-in-card.why` | vertical-stack-in-card stacks its cards horizontally only for `horizontal: true` |

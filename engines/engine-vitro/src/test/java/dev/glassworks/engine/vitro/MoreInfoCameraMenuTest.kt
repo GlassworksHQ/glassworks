@@ -13,7 +13,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.KeyEvent
 import android.view.View
 import android.widget.PopupWindow
-import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -21,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.TableIntlSource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -286,10 +286,10 @@ class MoreInfoCameraMenuTest {
         for (tag in TableIntlSource.languages) {
             val text = catalog.getString(tag)
             assertTrue(tag, text.contains("Glassworks"))
-            assertEquals(tag, text, CameraSnapshotMenu.unsupported(tag))
+            assertEquals(tag, text, HaToast.unsupported(tag).message)
         }
-        assertEquals("Non pris en charge sur Glassworks", CameraSnapshotMenu.unsupported("fr-CA"))
-        assertEquals("Not supported on Glassworks", CameraSnapshotMenu.unsupported("und"))
+        assertEquals("Non pris en charge sur Glassworks", HaToast.unsupported("fr-CA").message)
+        assertEquals("Not supported on Glassworks", HaToast.unsupported("und").message)
     }
 
     @Test @Config(qualifiers = "w1200dp-h800dp")
