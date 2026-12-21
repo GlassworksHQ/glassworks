@@ -24,27 +24,37 @@ export const slotTexts = (slot) => {
   // ratio on scaled axes: offsetWidth rounds even when the box has a fractional CSS width.
   // null means the nearest scroller cannot be represented, so don't claim an outer one.
   const renderedScale = (el, rect) => {
-    let scaleX = false, scaleY = false;
+    if (!el.offsetWidth || !el.offsetHeight) return null;
+    // Compose the two edge directions, from the scroller out. Translation and transform
+    // origins only move the box (already in rect). Perspective leaves the z=0 plane alone.
+    const edges = new DOMMatrix();
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
       const style = getComputedStyle(e);
-      if (style.rotate !== 'none' || style.perspective !== 'none') return null;
       if (style.transform !== 'none') {
-        const m = new DOMMatrixReadOnly(style.transform);
-        if (!m.is2D || m.b || m.c || m.a <= 0 || m.d <= 0) return null;
-        scaleX ||= m.a !== 1;
-        scaleY ||= m.d !== 1;
+        const transform = new DOMMatrixReadOnly(style.transform);
+        if (!transform.is2D) return null;
+        edges.preMultiplySelf(transform);
       }
       if (style.scale !== 'none') {
         const [x, y = x] = style.scale.split(' ').map(Number);
-        if (!(x > 0 && y > 0)) return null;
-        scaleX ||= x !== 1;
-        scaleY ||= y !== 1;
+        edges.preMultiplySelf(new DOMMatrix().scaleSelf(x, y));
       }
+      if (style.rotate !== 'none') {
+        // Computed planar rotations are in degrees. A nonzero x/y axis tilts out of the plane.
+        const fields = style.rotate.split(' ');
+        const degrees = parseFloat(fields.pop()) % 360;
+        if (degrees && fields.length) return null;
+        if (degrees) edges.preMultiplySelf(new DOMMatrix().rotateSelf(degrees));
+      }
+      // A third translate component moves the plane in depth. Spaces in calc() belong to one component.
+      if (style.translate !== 'none' && style.translate.replace(/\([^)]*\)/g, '').split(' ').length > 2) return null;
       if (topLayer(e)) break;
     }
-    if (!el.offsetWidth || !el.offsetHeight) return null;
-    const sx = scaleX ? rect.width / el.offsetWidth : 1;
-    const sy = scaleY ? rect.height / el.offsetHeight : 1;
+    // Computed matrices round their coefficients, even for rotations that cancel.
+    const nearZero = (v) => Math.abs(v) < 1e-6;
+    if (!nearZero(edges.b) || !nearZero(edges.c) || edges.a <= 0 || edges.d <= 0) return null;
+    const sx = nearZero(edges.a - 1) ? 1 : rect.width / el.offsetWidth;
+    const sy = nearZero(edges.d - 1) ? 1 : rect.height / el.offsetHeight;
     return { sx, sy };
   };
   const scales = new WeakMap();

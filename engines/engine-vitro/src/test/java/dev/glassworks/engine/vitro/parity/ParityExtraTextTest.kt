@@ -14,6 +14,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -364,6 +365,18 @@ class ParityExtraTextTest {
             wrapper.addView(scroll)
             scroll.layout(0, 0, wrapper.width, wrapper.height)
             assertTrue("Same scrollport in a wrapper", paired())
+            val sheet = ParityViews.ancestors(scroll).filterIsInstance<MoreInfoSheet>().first()
+            val footer = checkNotNull(sheet.footerChromeView)
+            val left = footer.left
+            val right = footer.right
+            fun resizeFooter(l: Int, r: Int) = footer.layout(l, footer.top, r, footer.bottom)
+            resizeFooter(left - 8, right + 8)
+            assertTrue("A wider footer covers the whole bottom edge", paired())
+            resizeFooter(left + 1, right + 8)
+            assertFalse("The footer misses the left edge", paired())
+            resizeFooter(left - 8, right - 1)
+            assertFalse("The footer misses the right edge", paired())
+            resizeFooter(left, right)
             // A gap before the footer cannot explain a missing line.
             scroll.offsetTopAndBottom(-1)
             assertFalse("The footer must touch the scrollport", paired())

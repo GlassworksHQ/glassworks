@@ -554,6 +554,29 @@ test('texts: a scaled dialog transforms the scrollport and its border inset toge
   assert.deepEqual(runs[0].scroll, { x: 16, y: 7, w: 150, h: 30 });
 });
 
+for (const [name, outer, inner] of [
+  ['zero rotation', '', 'rotate:0deg'],
+  ['a planar translation', '', 'translate:calc(50% - 54px)'],
+  ['perspective on an ancestor', 'perspective:1000px', ''],
+  ['opposite rotations', 'rotate:90deg', 'transform:rotate(-90deg)'],
+]) {
+  test(`texts: an aligned scrollport keeps its bounds with ${name}`, { skip }, async () => {
+    const [runs] = await texts(`<div style="transform-origin:0 0;${outer}">
+      <div style="width:100px;height:32px;overflow:auto;border:4px solid;transform-origin:0 0;${inner}">
+        <div style="height:90px">Thanks</div>
+      </div>
+    </div>`, [A]);
+    assert.deepEqual(runs[0].scroll, { x: 4, y: 4, w: 100, h: 32 });
+  });
+}
+
+test('texts: perspective with a tilted scroller cannot supply a rectangular scrollport', { skip }, async () => {
+  const [runs] = await texts(`<div style="perspective:1000px">
+    <div style="width:100px;height:32px;overflow:auto;rotate:x 15deg"><div style="height:90px">Thanks</div></div>
+  </div>`, [A]);
+  assert.equal(runs[0].scroll, undefined);
+});
+
 test('texts: no scrollport for a rotated box and no spurious scale on a fractional width', { skip }, async () => {
   const [runs] = await texts(`<div style="width:110.25px;height:24px;overflow:auto"><div style="height:90px">Plain</div></div>
     <div style="width:150px;height:28px;overflow:auto">
