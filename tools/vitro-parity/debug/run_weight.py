@@ -256,6 +256,29 @@ def summarize(con, w, peak):
     return mass, first, last, columns, weight
 
 
+def interior_panel(sub, w, bg, con, peak, excluded):
+    """Two columns of possible AA with paper on all four sides and no adjacent stroke."""
+    def paper(i):
+        return dist(sub[i], bg) <= FLAT
+
+    def ink(i):
+        return con[i] >= peak * INK_CUT and (excluded is None or not excluded[i])
+
+    for i in range(w, len(sub) - 3 * w):
+        if not ink(i) or not 1 <= i % w < w - 2 or con[i] >= peak * (1 - INK_CUT):
+            continue
+        if not paper(i - w) or not paper(i - w + 1):
+            continue
+        shade = sub[i]
+        j = i
+        while (j < len(sub) - w and ink(j) and ink(j + 1) and paper(j - 1) and paper(j + 2)
+               and dist(shade, sub[j]) <= FLAT and dist(shade, sub[j + 1]) <= FLAT):
+            j += w
+        if j - i >= 3 * w and paper(j) and paper(j + 1):
+            return True
+    return False
+
+
 def measure(data, local, details, excluded=None):
     sub, w, color = data
     bgc = background(sub)
@@ -267,6 +290,8 @@ def measure(data, local, details, excluded=None):
             con[i] = 0
     peak = min(tc, max(con))
     mass, first, last, columns, weight = summarize(con, w, peak)
+    if mass and interior_panel(sub, w, bgc, con, peak, excluded):
+        return None
     if local:
         result = local_ink(sub, w, color, excluded)
         if result is None:

@@ -86,6 +86,23 @@ internal object LocalInk {
         return stripes.any { it != null }
     }
 
+    // A flat triple can supply its own paper, and a full-height stripe has exposed ends.
+    // A two-column rectangle surrounded by paper has neither. An intermediate shade
+    // isolated from every stroke can be artwork even when it lies on the AA ramp.
+    fun interiorPanel(px: IntArray, w: Int, bg: Int, on: BooleanArray, contrast: DoubleArray, peak: Double): Boolean {
+        fun paper(i: Int) = distance(px[i], bg) <= FLAT
+        for (i in w until px.size - 3 * w) {
+            if (!on[i] || i % w !in 1 until w - 2 || contrast[i] >= peak * (1 - ParityGates.INK_CUT)) continue
+            if (!paper(i - w) || !paper(i - w + 1)) continue
+            val shade = px[i]
+            var j = i
+            while (j < px.size - w && on[j] && on[j + 1] && paper(j - 1) && paper(j + 2) &&
+                distance(shade, px[j]) <= FLAT && distance(shade, px[j + 1]) <= FLAT) j += w
+            if (j - i >= 3 * w && paper(j) && paper(j + 1)) return true
+        }
+        return false
+    }
+
     // Projection onto the paper-to-core segment gives coverage even for colored or translucent text.
     private fun coverage(bg: Int, core: Int, p: Int): Double {
         val dr = r(core) - r(bg); val dg = g(core) - g(bg); val db = b(core) - b(bg)
