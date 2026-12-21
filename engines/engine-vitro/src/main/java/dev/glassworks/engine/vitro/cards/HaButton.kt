@@ -222,8 +222,10 @@ internal class HaButton(
         tiny.visibility = VISIBLE
     }
 
-    fun setState(enabled: Boolean, loading: Boolean) {
-        isEnabled = enabled && !loading
+    fun setState(enabled: Boolean, loading: Boolean) = applyLook(enabled, loading, disableWhileLoading = true)
+
+    private fun applyLook(enabled: Boolean, loading: Boolean, disableWhileLoading: Boolean) {
+        isEnabled = enabled && (!disableWhileLoading || !loading)
         this.loading = loading
         fun v(name: String) = ctx.theme.color(name)
         val (bg, fg) = when {
@@ -256,14 +258,15 @@ internal class HaButton(
     /**
      * `ha-progress-button` (frontend 20261125.5) over this button: while it works or shows a result, the button is an
      * accent one (`appearance = progress || _result ? "accent"`) in [variant] (`primary`, or `success` / `danger` for the
-     * result), with no taps while [loading]. With [resultShown] the label and the spinner fade out
+     * result). The button stays enabled while [loading] so keyboard/D-pad focus stays on it (as HA's `pointer-events:
+     * none` keeps focus); the caller ignores repeat presses. With [resultShown] the label and the spinner fade out
      * (`ha-button.result::part(label) { opacity: 0 }`) under the result icon the caller draws. A null [variant] gives
      * the button its own look back.
      */
     fun setProgressLook(variant: String?, resultShown: Boolean, loading: Boolean) {
         progressVariant = variant
         this.resultShown = resultShown
-        setState(enabled = true, loading = loading)
+        applyLook(enabled = true, loading = loading, disableWhileLoading = false)
     }
 
     internal companion object {

@@ -357,4 +357,23 @@ class PictureServiceButtonTest {
         idleMainLooper(2, TimeUnit.SECONDS)
         assertTrue("keeps focus after the result clears", first.isFocused)
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aServiceButtonAtPxPositionWrapsInTheRoomRightOfItsPxLeft() {
+        // Combined #3404 + #3417 + #3414: a service button placed in px wraps in the room right of that px position
+        // (not 50 % of the card) and centres with `(cx - w / 2f).roundToInt()`.
+        val dp = activity.resources.displayMetrics.density
+        val (floor, hosts) = laid(
+            """{"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "75px", "top": "40px"}}""",
+            150,
+        )
+        val host = hosts.single()
+        assertEquals(2, lines(host))
+        val room = floor.width - 75f * dp
+        val expectedW = Math.round(maxOf(room, button(host).minContentWidth().toFloat()))
+        assertEquals(expectedW, host.width)
+        assertEquals(Math.round(75f * dp - host.width / 2f), host.left)
+        assertEquals(Math.round(40f * dp - host.height / 2f), host.top)
+    }
 }
