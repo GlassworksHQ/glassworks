@@ -3,7 +3,6 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-REPO="$(cd "$ROOT/../../../.." && pwd)"
 if [ -n "${GW_TEST_SCRIPTS:-}" ]; then
   ROOT="$GW_TEST_SCRIPTS"
 fi
@@ -42,6 +41,7 @@ for s in "$ROOT/glassworks_frame.sh" "$ROOT/glassworks_agent.sh"; do
 done
 
 # 2. Verify glassworks_frame.sh exports the expected Gen 2 config
+# shellcheck disable=SC2016
 OUT=$("$SH" -c '. "$1"; echo "FRAME_ID=$FRAME_ID BOOT_FRAME_VERSION=$BOOT_FRAME_VERSION PKG=$PKG ANIM_DEFAULT=$ANIM_DEFAULT LOADER_ADB_SECURE=$LOADER_ADB_SECURE"' _ "$ROOT/glassworks_frame.sh")
 assert_eq "$OUT" "FRAME_ID=sonoff-nspanel-pro-gen2 BOOT_FRAME_VERSION=0.1.0 PKG=dev.glassworks.nspanel_pro_gen2 ANIM_DEFAULT=/odm/media/bootanimation.zip LOADER_ADB_SECURE=1" "frame config loaded"
 
@@ -50,12 +50,21 @@ check "rc stops watchdog_script" grep -q 'stop watchdog_script' "$ROOT/glasswork
 check "rc closes TCP ADB" grep -q 'setprop service.adb.tcp.port -1' "$ROOT/glassworks.rc"
 check "rc declares glassworks_bundle install service" grep -q 'glassworks_loader.sh install' "$ROOT/glassworks.rc"
 
-# 4. Verify glassworks_agent.sh runs GWA_ONCE cleanly: relaxes relay sysfs permissions to 0666,
+# 4. Verify glassworks_agent.sh runs GWA_ONCE cleanly: restricts relay sysfs permissions to 0660 root:<app_uid>,
 # loads radio lib (CONTRACT=2), stops watchdog_script if running, and stops com.eWeLinkControlPanel.
-BIN="$T/bin"; RELAYS="$T/relays"; OTA="$T/ota"; mkdir -p "$BIN" "$RELAYS" "$OTA"
+BIN="$T/bin"; RELAYS="$T/relays"; OTA="$T/ota"; APPDATA="$T/app_data"; mkdir -p "$BIN" "$RELAYS" "$OTA" "$APPDATA"
 echo 0 > "$RELAYS/relay1"; chmod 0644 "$RELAYS/relay1"
 echo 0 > "$RELAYS/relay2"; chmod 0644 "$RELAYS/relay2"
 touch "$OTA/update.zip"
+
+cat > "$BIN/stat" <<'EOF'
+#!/bin/sh
+echo "10118"
+EOF
+cat > "$BIN/chown" <<EOF
+#!/bin/sh
+echo "chown \$*" >> "$T/actions.log"
+EOF
 
 cat > "$BIN/getprop" <<'EOF'
 #!/bin/sh
@@ -116,7 +125,7 @@ zr_check() { echo "zr_check" >> "$T/actions.log"; }
 EOF
 
 PATH="$BIN:$PATH" GW_AGENT_LIB="$T/agent_stub.sh" GW_RADIO_LIB="$T/radio_stub.sh" \
-  GW_RELAY_DIR="$RELAYS" GWA_VA_OTA="$OTA" GWA_ONCE=1 \
+  GWA_APP_DATA="$APPDATA" GW_RELAY_DIR="$RELAYS" GWA_VA_OTA="$OTA" GWA_ONCE=1 \
   "$SH" "$ROOT/glassworks_agent.sh"
 
 check "CONTRACT=2 announced with radio lib" grep -q '^CONTRACT=2 HAS_RADIO=1$' "$T/props.log"
@@ -124,10 +133,20 @@ check "zr_check invoked in GWA_ONCE" grep -q '^zr_check$' "$T/actions.log"
 check "watchdog_script stopped" grep -q '^stop watchdog_script$' "$T/actions.log"
 check "com.eWeLinkControlPanel force-stopped" grep -q '^am force-stop com.eWeLinkControlPanel$' "$T/actions.log"
 check "vendor OTA zip removed" test ! -e "$OTA/update.zip"
+check "relay1 chowned to root:10118" grep -q "^chown 0:10118 $RELAYS/relay1$" "$T/actions.log"
+check "relay2 chowned to root:10118" grep -q "^chown 0:10118 $RELAYS/relay2$" "$T/actions.log"
 P1=$(python3 -c "import os,stat; print(oct(stat.S_IMODE(os.stat('$RELAYS/relay1').st_mode)))")
 P2=$(python3 -c "import os,stat; print(oct(stat.S_IMODE(os.stat('$RELAYS/relay2').st_mode)))")
-assert_eq "$P1" "0o666" "relay1 chmod 0666"
-assert_eq "$P2" "0o666" "relay2 chmod 0666"
+assert_eq "$P1" "0o660" "relay1 chmod 0660"
+assert_eq "$P2" "0o660" "relay2 chmod 0660"
+
+# 4b. Verify graceful fallback to CONTRACT=1 when radio lib is absent
+: > "$T/props.log"
+EMPTY_BOOT="$T/empty_boot"; mkdir -p "$EMPTY_BOOT"
+PATH="$BIN:$PATH" GW_BOOT="$EMPTY_BOOT" GW_AGENT_LIB="$T/agent_stub.sh" \
+  GWA_APP_DATA="$APPDATA" GW_RELAY_DIR="$RELAYS" GWA_VA_OTA="$OTA" GWA_ONCE=1 \
+  "$SH" "$ROOT/glassworks_agent.sh"
+check "CONTRACT=1 announced when radio lib absent" grep -q '^CONTRACT=1 HAS_RADIO=0$' "$T/props.log"
 
 # 5. Verify agent refuses to run on a mismatched frame id
 cat > "$BIN/getprop" <<'EOF'

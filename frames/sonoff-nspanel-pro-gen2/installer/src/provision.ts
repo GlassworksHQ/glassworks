@@ -20,11 +20,13 @@ export async function homeActivity(p: PanelShell): Promise<string> {
 
 const brief = (activity: string) => {
   const [pkg, cls] = activity.split('/');
-  return cls?.startsWith(`${pkg}.`) ? `${pkg}/${cls.slice(pkg!.length)}` : activity;
+  return pkg && cls?.startsWith(`${pkg}.`) ? `${pkg}/${cls.slice(pkg.length)}` : activity;
 };
 
 export async function provision(p: PanelShell, o: ProvisionOptions, onStep: StepFn = () => {}): Promise<AppResult> {
   const r = new Steps(p, onStep);
+  // Hold HOME while provisioning so an interrupted install never lets the agent take HOME early.
+  await r.try(`touch ${HOME_HOLD}`);
   r.step('Install Glassworks');
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
   await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
@@ -70,8 +72,12 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
 
 export const LAST_MS = 15_000;
 
-export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => setTimeout(res, ms)), lastMs = LAST_MS):
-  Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
+export async function unprovision(
+  p: PanelShell,
+  on: StepFn = () => {},
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => { setTimeout(res, ms); }),
+  lastMs = LAST_MS,
+): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
   const r = new Steps(p, on);
   r.step('Glassworks');
   if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
@@ -88,11 +94,14 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
   await r.try(`touch ${HOME_HOLD}`);
   const vendor = VENDOR_APPS[0];
   let stop = () => {};
-  const gone = new Promise<'timeout'>((res) => { const t = setTimeout(() => res('timeout'), lastMs); stop = () => clearTimeout(t); });
+  const gone = new Promise<'timeout'>((res) => {
+    const t = setTimeout(() => { res('timeout'); }, lastMs);
+    stop = () => { clearTimeout(t); };
+  });
   const outcome = await Promise.race([
     p.run(`pm enable ${vendor}`).then((x) => ({ kind: 'done' as const, out: x.out, code: x.code })),
     gone.then(() => ({ kind: 'timeout' as const })),
-  ]).finally(() => stop());
+  ]).finally(() => { stop(); });
   if (outcome.kind === 'timeout') {
     r.detail('adb went quiet as SONOFF\'s app started (it turns USB debugging off)');
   } else {

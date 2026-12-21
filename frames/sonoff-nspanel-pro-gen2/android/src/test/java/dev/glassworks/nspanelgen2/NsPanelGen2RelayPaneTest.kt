@@ -155,6 +155,36 @@ class NsPanelGen2RelayPaneTest {
         assertNull(SysfsGen2RelayDriver(bad).read())
     }
 
+    @Test fun previouslyOnRelayBecomingUnreadableReportsUnknown() {
+        val dir = Files.createTempDirectory("gen2-relays-unreadable").toFile()
+        var failRead = false
+        val d1 = SysfsGen2RelayDriver(
+            file = File(dir, "relay1"),
+            reader = { if (failRead) throw IOException("EACCES") else "1\n" },
+        )
+        val d2 = SysfsGen2RelayDriver(
+            file = File(dir, "relay2"),
+            reader = { "0\n" },
+        )
+        var published = 0
+        val prefs = app.getSharedPreferences("gen2-relay-unreadable", 0)
+        val def = NsPanelGen2RelayDefinition(prefs, listOf(d1, d2))
+        val pane = NsPanelGen2RelayPane(context { published++ }, listOf(d1, d2), poll = null)
+        pane.start()
+        assertEquals(true, pane.relayOn(1))
+        assertEquals(false, pane.relayOn(2))
+        val afterStart = published
+
+        failRead = true
+        pane.refresh()
+        assertNull(pane.relayOn(1))
+        assertEquals(false, pane.relayOn(2))
+        assertEquals(afterStart + 1, published)
+        val infos = def.settings(pane).single().items.filterIsInstance<SettingsItem.Info>()
+        assertEquals("Unknown", infos[0].detail())
+        assertEquals("Off", infos[1].detail())
+    }
+
     @Test fun definitionExposesPaneSwitchAndLiveSettingsRows() {
         val dir = Files.createTempDirectory("gen2-relays-def").toFile()
         File(dir, "relay1").writeText("1\n")

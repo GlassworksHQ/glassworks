@@ -111,7 +111,7 @@ export function gen2Recipe(o: Gen2RecipeOptions = {}): Recipe<AssetName, SetUpOp
         log('splash: logo.bmp and logo_kernel.bmp replaced in the boot image\'s resources');
       }
       const patched = await (o.patch ?? patchBoot)({ boot, magiskApk, overlay, abi: 'arm64-v8a', preinitDevice: 'cache' });
-      patched.log.forEach((l) => log(l));
+      patched.log.forEach((l) => { log(l); });
       return patched.image;
     },
 

@@ -32,10 +32,13 @@ const BLOBS: Record<string, Uint8Array> = {
   'xl-verify': enc.encode('verify --hybrid'),
   'bundle-keys': enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`),
 };
-const RELEASE = { tag: 'sonoff-nspanel-pro-gen2-v0.1.0', version: '0.1.0', assets: ['glassworks-sonoff-nspanel-pro-gen2-arm64-v8a-0.1.0.apk'] };
+const RELEASE_ASSET = 'glassworks-sonoff-nspanel-pro-gen2-arm64-v8a-0.1.0.apk';
+const RELEASE = { tag: 'sonoff-nspanel-pro-gen2-v0.1.0', version: '0.1.0', assets: [RELEASE_ASSET] };
 const APK = enc.encode('glassworks');
 const COPY_SECTORS = SIM_LAYOUT.loader.copyBytes / 512;
-const LOADER_LBA = SIM_LAYOUT.parts.uboot!.startLba;
+const UBOOT_PART = SIM_LAYOUT.parts.uboot;
+if (!UBOOT_PART) throw new Error('SIM_LAYOUT is missing uboot');
+const LOADER_LBA = UBOOT_PART.startLba;
 
 function world(k: Knobs): World {
   const writes: Write[] = [];
@@ -111,7 +114,9 @@ function world(k: Knobs): World {
     patchBoot: async ({ backup }) => {
       const r = reloadAt<Uint8Array>('install');
       if (r) return r;
-      const b = backup.get('boot')!.slice();
+      const raw = backup.get('boot');
+      if (!raw || raw.length === 0) throw new Error('boot backup missing');
+      const b = raw.slice();
       b[b.length - 1] = 1;
       return b;
     },
@@ -144,11 +149,12 @@ function world(k: Knobs): World {
   const saved: { meta: BackupMeta; files: BackupFile[] }[] = [];
   const manifest = stagedManifest('sonoff-nspanel-pro-gen2', BLOBS);
   const apkSum = crypto.subtle.digest('SHA-256', APK as Uint8Array<ArrayBuffer>).then(toHex);
+  const apkLine = kilnFrame.apk?.line;
   const fetch = (async (url: string) => {
     if (url.endsWith('manifest.json')) return new Response(JSON.stringify({ generated: '', assets: await manifest }));
-    if (url === `/api/release/${kilnFrame.apk!.line}/latest`) return Response.json({ release: { ...RELEASE, digests: { [RELEASE.assets[0]!]: await apkSum } } });
-    if (url === releaseFileUrl(REFRACT, RELEASE.tag, `${RELEASE.assets[0]}.sha256`)) return new Response(`${await apkSum}  ${RELEASE.assets[0]}\n`);
-    const isApk = url === releaseFileUrl(REFRACT, RELEASE.tag, RELEASE.assets[0]!);
+    if (apkLine && url === `/api/release/${apkLine}/latest`) return Response.json({ release: { ...RELEASE, digests: { [RELEASE_ASSET]: await apkSum } } });
+    if (url === releaseFileUrl(REFRACT, RELEASE.tag, `${RELEASE_ASSET}.sha256`)) return new Response(`${await apkSum}  ${RELEASE_ASSET}\n`);
+    const isApk = url === releaseFileUrl(REFRACT, RELEASE.tag, RELEASE_ASSET);
     if (isApk) fired.releaseApk = true;
     const bytes = isApk ? APK : BLOBS[url.replace(/^.*\/(.*)\.bin$/, '$1')];
     if (!bytes) return new Response('not found', { status: 404 });
@@ -195,7 +201,8 @@ function world(k: Knobs): World {
     registry.set({ base: BASE, name: kilnFrame.name, session });
     if (prev) {
       const d = routes.onNavigate(session.store.state, session.started, prev.url);
-      if (d.kind === 'enter') void session.click('route', () => session.route(routes.ENTRIES[d.step]!.route));
+      const entry = d.kind === 'enter' ? routes.ENTRIES[d.step] : undefined;
+      if (entry) void session.click('route', () => session.route(entry.route));
     }
     const clicks = new Clicks();
     let asks = 0;
@@ -234,7 +241,8 @@ function world(k: Knobs): World {
       },
       async retry() {
         clicks.reset();
-        const f = session.store.state.failure!;
+        const f = session.store.state.failure;
+        if (!f) throw new Error('retry called with no failure in store state');
         if (f.at >= 3) void session.click('resume', () => session.route('resume'));
         else session.store.dispatch({ type: 'go', screen: 'connect' });
         await tick();

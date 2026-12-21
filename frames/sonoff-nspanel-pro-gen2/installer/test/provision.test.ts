@@ -16,6 +16,12 @@ describe('Gen 2 provision & unprovision', () => {
     expect(res).toEqual({});
   });
 
+  it('keeps HOME_HOLD set when provision fails before setting home', async () => {
+    const base = new FakeGen2Android({ deviceOwnerFails: 'Error: Not allowed\n', activeAdminFails: 'Error: denied\n' });
+    await expect(provision(base, { apk: new Uint8Array([1, 2, 3]) })).rejects.toThrow('could not obtain device admin');
+    expect(base.homeHold).toBe(true);
+  });
+
   it('falls back to active admin when set-device-owner fails', async () => {
     const panel = new FakeGen2Android({ deviceOwnerFails: 'Error: Not allowed\n' });
     await provision(panel, { apk: new Uint8Array([1, 2, 3]) });

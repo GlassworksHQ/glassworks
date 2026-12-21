@@ -33,7 +33,16 @@ const KIOSK = env('KIOSK_APK', join(REPO, 'frames/aqara-s1-plus/android/build/ou
 const XL_APK = env('XL_APK', join(REPO, 'frames/shelly-wall-display-xl/android/build/outputs/apk/debug/shelly-xl-debug.apk'));
 const X1I_APK = env('X1I_APK', join(REPO, 'frames/shelly-wall-display-x1i/android/build/outputs/apk/debug/shelly-x1i-debug.apk'));
 const NSPANEL_APK = env('NSPANEL_APK', join(REPO, 'frames/sonoff-nspanel-pro-120/android/build/outputs/apk/debug/nspanel-pro-120-debug.apk'));
-const GEN2_APK = env('GEN2_APK', join(REPO, 'frames/sonoff-nspanel-pro-gen2/android/build/outputs/apk/debug/nspanel-pro-gen2-debug.apk'));
+const apkPath = (envKey, fallback) => {
+  const raw = process.env[envKey]?.trim();
+  if (!raw) return fallback;
+  const full = resolve(raw);
+  if (!full.endsWith('.apk') || !existsSync(full) || !statSync(full).isFile()) {
+    throw new Error(`${envKey} must point to an existing .apk file: ${raw}`);
+  }
+  return full;
+};
+const GEN2_APK = apkPath('GEN2_APK', join(REPO, 'frames/sonoff-nspanel-pro-gen2/android/build/outputs/apk/debug/nspanel-pro-gen2-debug.apk'));
 const MIRROR11_APK = env('MIRROR11_APK', join(REPO, 'frames/generic-android/android/build/outputs/apk/debug/generic-android-debug.apk'));
 const KEYBOARD = process.env.KEYBOARD_APK;
 
@@ -119,7 +128,7 @@ const assets = [
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(process.env.X1I_APK || existsSync(X1I_APK) ? [{ name: 'x1i-apk', file: X1I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x1i/android` }] : []),
   ...(process.env.NSPANEL_APK || existsSync(NSPANEL_APK) ? [{ name: 'ns-apk', file: NSPANEL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/android` }] : []),
-  ...(process.env.GEN2_APK || existsSync(GEN2_APK) ? [{ name: 'gen2-apk', file: GEN2_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-gen2/android` }] : []),
+  ...(existsSync(GEN2_APK) ? [{ name: 'gen2-apk', file: GEN2_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-gen2/android` }] : []),
   ...(process.env.MIRROR11_APK || existsSync(MIRROR11_APK) ? [{ name: 'mirror11-apk', file: MIRROR11_APK, license: 'MPL-2.0', source: `${SRC}/tree/main/frames/generic-android` }] : []),
   ...(KEYBOARD || process.argv.includes('--remote') ? [{ name: 'keyboard-apk', file: KEYBOARD ?? '', license: 'Apache-2.0', source: 'https://github.com/rkkr/simple-keyboard' }] : []),
 ];

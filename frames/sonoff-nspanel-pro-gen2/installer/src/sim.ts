@@ -5,7 +5,7 @@ import { SIM_LAYOUT } from './layout';
 import { gen2Recipe } from './recipe';
 import { UPDATE_SERVICE_PROP } from './updates';
 
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 
 let panel: Promise<FakeGen2> | undefined;
 const simulated = () => (panel ??= fakeGen2({ layout: SIM_LAYOUT }));

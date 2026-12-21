@@ -63,14 +63,25 @@ if _src_lib "${GW_RADIO_LIB:-}" radio.sh glassworks_radio.sh; then
 fi
 
 # Stock Gen 2 exposes its two mains relays at /sys/class/st_relay/relay1 and relay2 with 0644 root:root
-# at boot. Relax them to 0666 so the unprivileged Glassworks app can toggle both relays without root.
+# at boot. Restrict write access to root and the installed Glassworks app UID (0660 root:<uid>) so the
+# unprivileged Glassworks app can toggle both relays while unrelated app UIDs remain denied.
+GEN2_RELAY_UID=""
 gen2_relay_perms() {
   _rdir=${GW_RELAY_DIR:-/sys/class/st_relay}
+  [ -d "$APP_DATA" ] || return 0
+  _uid=$(stat -c %u "$APP_DATA" 2>/dev/null || true)
+  case "$_uid" in ''|*[!0-9]*|0) return 0 ;; esac
+  [ "$_uid" = "$GEN2_RELAY_UID" ] && return 0
+  _ok=1
   for _rn in relay1 relay2; do
     _rf="$_rdir/$_rn"
     [ -e "$_rf" ] && [ ! -L "$_rf" ] || continue
-    chmod 0666 "$_rf" 2>/dev/null || say "relay: chmod 0666 $_rf failed"
+    if ! chown "0:$_uid" "$_rf" 2>/dev/null || ! chmod 0660 "$_rf" 2>/dev/null; then
+      say "relay: chown/chmod 0660 $_rf (uid $_uid) failed"
+      _ok=0
+    fi
   done
+  [ "$_ok" = 1 ] && GEN2_RELAY_UID=$_uid
 }
 
 # --- SONOFF's app and launcher watchdog -----------------------------------------------------------
@@ -185,6 +196,7 @@ adb_restore
 adb_start
 LOOPS=${GWA_LOOPS:-}
 while true; do
+  gen2_relay_perms
   adb_harden
   adb_request
   adb_dialog_close

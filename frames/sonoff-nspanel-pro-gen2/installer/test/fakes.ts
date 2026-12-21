@@ -89,6 +89,12 @@ export interface FakeGen2 {
   part(name: string): Uint8Array;
 }
 
+const requirePart = (layout: RockUsbLayout, name: string) => {
+  const part = layout.parts[name];
+  if (!part) throw new Error(`Simulated layout is missing required partition '${name}'`);
+  return part;
+};
+
 export async function fakeGen2(o: FakeGen2Options = {}): Promise<FakeGen2> {
   const layout = o.layout ?? SIM_LAYOUT;
   const copy = layout.loader.copyBytes;
@@ -105,24 +111,27 @@ export async function fakeGen2(o: FakeGen2Options = {}): Promise<FakeGen2> {
       return { copy: 'copyB', unlocked: false };
     },
   });
-  const boot = new Uint8Array(layout.parts.boot!.sectors * 512);
+  const bootPart = requirePart(layout, 'boot');
+  const recoveryPart = requirePart(layout, 'recovery');
+  const loaderPart = requirePart(layout, layout.loader.part);
+  const boot = new Uint8Array(bootPart.sectors * 512);
   boot.set(o.boot ?? arm64Boot(Math.min(boot.length, 0x60000)));
-  const recovery = pattern(layout.parts.recovery!.sectors * 512, 7);
+  const recovery = pattern(recoveryPart.sectors * 512, 7);
   const seed = new RockUsbDevice(device);
-  const loaderLba = layout.parts[layout.loader.part]!.startLba;
+  const loaderLba = loaderPart.startLba;
   await seed.writeLba(loaderLba, stock);
   await seed.writeLba(loaderLba + copy / 512, stock);
-  await seed.writeLba(layout.parts.boot!.startLba, boot);
-  await seed.writeLba(layout.parts.recovery!.startLba, recovery);
+  await seed.writeLba(bootPart.startLba, boot);
+  await seed.writeLba(recoveryPart.startLba, recovery);
   if (layout.parts.misc) await seed.writeLba(layout.parts.misc.startLba, new Uint8Array(2048));
   if (o.copyA === 'temporary') await seed.writeLba(loaderLba, temporary);
   if (o.copyA === 'other') {
     const other = stock.slice();
-    other[copy - 1]! ^= 0xff;
-    other[0]! ^= 0xff;
+    other[copy - 1] = (other[copy - 1] ?? 0) ^ 0xff;
+    other[0] = (other[0] ?? 0) ^ 0xff;
     await seed.writeLba(loaderLba, other);
   }
-  const sectors = (name: string) => layout.parts[name]!;
+  const sectors = (name: string) => requirePart(layout, name);
   return {
     device, layout, stock, temporary, boot, recovery,
     copyA: () => device.rawSectors(loaderLba, copy / 512),
@@ -162,11 +171,11 @@ export class FakeGen2Android implements PanelShell {
     const ok = (out = '') => ({ out, code: 0 });
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }
-    if ((m = /^pm list packages -d (\S+)$/.exec(cmd))) return ok(this.disabled.has(m[1]!) ? `package:${m[1]}\n` : '');
-    if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd))) { this.disabled.add(m[1]!); return ok(`Package ${m[1]} new state: disabled-user\n`); }
-    if ((m = /^pm enable (\S+)$/.exec(cmd))) { this.disabled.delete(m[1]!); return ok(`Package ${m[1]} new state: enabled\n`); }
-    if ((m = /^pm uninstall (\S+)$/.exec(cmd))) { const had = this.installed.delete(m[1]!); if (m[1] === PKG) this.home = undefined; return ok(had ? 'Success\n' : 'Failure [DELETE_FAILED_INTERNAL_ERROR]\n'); }
-    if ((m = /^cmd package set-home-activity (\S+)$/.exec(cmd))) { if (!this.o.homeIgnored) this.home = m[1]; return ok('Success\n'); }
+    if ((m = /^pm list packages -d (\S+)$/.exec(cmd)) && m[1]) return ok(this.disabled.has(m[1]) ? `package:${m[1]}\n` : '');
+    if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd)) && m[1]) { this.disabled.add(m[1]); return ok(`Package ${m[1]} new state: disabled-user\n`); }
+    if ((m = /^pm enable (\S+)$/.exec(cmd)) && m[1]) { this.disabled.delete(m[1]); return ok(`Package ${m[1]} new state: enabled\n`); }
+    if ((m = /^pm uninstall (\S+)$/.exec(cmd)) && m[1]) { const had = this.installed.delete(m[1]); if (m[1] === PKG) this.home = undefined; return ok(had ? 'Success\n' : 'Failure [DELETE_FAILED_INTERNAL_ERROR]\n'); }
+    if ((m = /^cmd package set-home-activity (\S+)$/.exec(cmd)) && m[1]) { if (!this.o.homeIgnored) this.home = m[1]; return ok('Success\n'); }
     if (cmd.startsWith('cmd package resolve-activity --brief')) {
       const vendor = this.disabled.has('com.eWeLinkControlPanel') ? 'com.android.settings/.FallbackHome' : 'com.eWeLinkControlPanel/.MainActivity';
       return ok(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.home ?? vendor}\n`);

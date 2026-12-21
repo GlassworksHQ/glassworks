@@ -45,12 +45,10 @@ export interface Gen2OverlayInputs {
 
 const EM_AARCH64 = 0xb7;
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
-const isArm64Elf = (b: Uint8Array): boolean => {
-  if (b.length < 20 || text(b.subarray(1, 4)) !== 'ELF') return false;
-  const lo = b[18];
-  const hi = b[19];
-  return lo !== undefined && hi !== undefined && (lo | (hi << 8)) === EM_AARCH64;
-};
+const isArm64Elf = (b: Uint8Array): boolean =>
+  b.length >= 20 &&
+  text(b.subarray(1, 4)) === 'ELF' &&
+  new DataView(b.buffer, b.byteOffset, b.byteLength).getUint16(18, true) === EM_AARCH64;
 
 export function gen2Overlay(i: Gen2OverlayInputs): OverlayFile[] {
   if (!/^\s*service\s/m.test(text(i.rc))) throw new Error('glassworks.rc declares no service');
