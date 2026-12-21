@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardColumn
 import dev.glassworks.engine.vitro.ui.ImagePool
+import dev.glassworks.engine.vitro.ui.SnapshotFetch
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -47,7 +48,10 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.InterruptedIOException
+import java.net.HttpURLConnection
 import java.net.InetSocketAddress
+import java.net.URL
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -234,6 +238,35 @@ class AreaCameraTest {
     }
 
     @Test
+    fun cancellationAfterDequeueDisconnectsTheNextHopBeforeItCanRead() {
+        val request = SnapshotFetch()
+        val dequeued = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val result = java.util.concurrent.CompletableFuture<Throwable?>()
+        val conn = object : HttpURLConnection(URL("https://homeassistant.local/picture")) {
+            var disconnected = false
+            override fun disconnect() { disconnected = true }
+            override fun connect() = error("cancelled")
+            override fun usingProxy() = false
+        }
+        request.enqueue(onDrop = { error("already dequeued") }) {
+            dequeued.countDown()
+            result.complete(runCatching {
+                check(resume.await(5, TimeUnit.SECONDS))
+                request.track(conn)
+            }.exceptionOrNull())
+        }
+        try {
+            assertTrue(dequeued.await(5, TimeUnit.SECONDS))
+            request.cancel()
+        } finally {
+            resume.countDown()
+        }
+        assertTrue(result.get(5, TimeUnit.SECONDS) is InterruptedIOException)
+        assertTrue("the cancelled hop must be disconnected", conn.disconnected)
+    }
+
+    @Test
     fun aBlockedImagePoolHoldsOnlyTheLatestQueuedSnapshot() {
         val busy = CountDownLatch(ImagePool.THREADS)
         val resume = CountDownLatch(1)
@@ -262,16 +295,21 @@ class AreaCameraTest {
     }
 
     @Test
-    fun expiredDrippingResponsesFreeAllImageWorkersForTheNextRefresh() {
+    fun expiredDrippingResponsesFreeAllImageWorkersForTheNextRefresh() = checkReplacement("/drip")
+
+    @Test
+    fun disconnectFreesSilentRequestsBeforeTheSocketReadTimeout() = checkReplacement("/late")
+
+    private fun checkReplacement(path: String) {
         val ctx = cameraContext()
-        var url = "/drip"
+        var url = path
         var delivered = 0
         val feeds = List(ImagePool.THREADS) { index ->
             LiveCameraFeed(ctx, "camera.test$index", { url }, stream = false) { delivered++ }
         }
         try {
             feeds.forEach { it.start() }
-            awaitCondition("all image workers occupied") { requests.count { it == "/drip" } == feeds.size }
+            awaitCondition("all image workers occupied") { requests.count { it == path } == feeds.size }
             url = "/fresh"
             main.idleFor(Duration.ofMillis(LiveCameraFeed.SNAPSHOT_MS))
             awaitCondition("all replacements delivered before releasing the old bodies", timeoutMs = 5_000, tick = { main.idle() }) {
