@@ -21,6 +21,11 @@ import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
+/** Has every trend graph in this view read the tile's exact top ([TrendGraphFeatureView.readOriginY]), as the tile lays out. */
+internal fun View.readTrendGraphOrigins(card: View = this) {
+    if (this is TrendGraphFeatureView) readOriginY(card) else if (this is android.view.ViewGroup) for (i in 0 until childCount) getChildAt(i).readTrendGraphOrigins(card)
+}
+
 /**
  * HA's tile `trend-graph` feature (`hui-trend-graph-card-feature.ts`, frontend 20261125.1): a numeric sensor's history
  * over `hours_to_show` (24) from `history/stream`, drawn as `hui-graph-base` draws it, in the feature's 42 px, its

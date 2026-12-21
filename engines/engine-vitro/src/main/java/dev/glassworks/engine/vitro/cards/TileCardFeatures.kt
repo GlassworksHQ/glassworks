@@ -789,11 +789,6 @@ internal class InlineFeaturePair(
     val gapPx: Float,
 )
 
-/** Has every trend graph in this view read the tile's exact top ([TrendGraphFeatureView.readOriginY]), as the tile lays out. */
-internal fun View.readTrendGraphOrigins(card: View = this) {
-    if (this is TrendGraphFeatureView) readOriginY(card) else if (this is android.view.ViewGroup) for (i in 0 until childCount) getChildAt(i).readTrendGraphOrigins(card)
-}
-
 /** What [buildFeatures] made: the card's column and any inline 2-column feature rows. */
 internal class TileFeatureViews(
     val rootCol: LinearLayout,
