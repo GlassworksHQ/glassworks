@@ -602,6 +602,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** The border the card draws now on each side, px, left, top, right, bottom (a copy). */
     val drawnBorderSides: IntArray get() = (drawnBorders ?: NO_BORDER).copyOf()
 
+    /** The bottom side of [drawnBorderSides] and of the CSS padding inside it, px, read in layout without a copy. */
+    internal val drawnBorderBottomPx: Int get() = (drawnBorders ?: NO_BORDER)[3]
+    internal val cssPaddingBottomPx: Int get() = cssPadding?.get(3) ?: 0
+
     /** The border across the card, px: its left and right sides' together ([drawnBorderSides]). */
     protected val drawnBorderAcrossPx: Int get() = (drawnBorders ?: NO_BORDER).let { it[0] + it[2] }
 

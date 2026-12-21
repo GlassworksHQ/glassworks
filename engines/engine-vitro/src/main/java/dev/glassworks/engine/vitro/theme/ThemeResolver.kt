@@ -59,6 +59,8 @@ data class CardModStyle(
     val gapDp: Float? = null,
     /** `font-size:` in sp (`px`/`sp` as-is, `rem`/`em` x16). Cards read it from [CardSurface.activeCardMod]. */
     val fontSizeSp: Float? = null,
+    /** `font-size:` as written (`20px`, `1rem`, `150%`), for a reader that resolves it itself (a tile's icon strut). */
+    val fontSizeCss: String? = null,
     /** `font-weight:` as a CSS weight (100..900); keywords map to 300/400/500/600/700. */
     val fontWeight: Int? = null,
     /**
@@ -80,6 +82,8 @@ data class CardModStyle(
     val fixedWidth: String? = null,
     /** `height:` on a pinned card, raw CSS (`120px`, `50%`), or null for the card's own. */
     val fixedHeight: String? = null,
+    /** `min-height:` on the card, raw CSS, or null for none (`auto`, `0`): read where the card's CSS height matters. */
+    val minHeight: String? = null,
     /**
      * `position: fixed` itself (not `absolute`): the viewport is the containing block, so a card whose own `ha-card`
      * is `height: 100%` is as tall as the screen.
@@ -1243,6 +1247,7 @@ object ThemeResolver {
             paddingInsets = paddingInsets,
             gapDp = gap,
             fontSizeSp = fontSize,
+            fontSizeCss = prop("font-size")?.trim(),
             fontWeight = fontWeight,
             fontFamily = fontFamily,
             letterSpacingEm = letterSpacing,
@@ -1257,6 +1262,7 @@ object ThemeResolver {
             // An explicit `height: auto` is kept: the card's content height, unlike no height (a 100% card's viewport).
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
+            minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
             fixedToViewport = position == "fixed",
             fixedCenterY = centerY,
             fixedCenterX = centerX,
@@ -1537,6 +1543,7 @@ object ThemeResolver {
     }
 
     private val NO_INSET = setOf("auto", "unset", "initial")
+    private val ZERO_LENGTH = Regex("""0+(\.0*)?([a-z]+|%)?""", RegexOption.IGNORE_CASE)
     private val ATTRIBUTE = Regex("""\[[^\]]*\]""")
 
     private fun inset(value: String): String? = value.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET }
