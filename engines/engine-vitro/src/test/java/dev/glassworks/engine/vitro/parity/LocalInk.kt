@@ -91,8 +91,9 @@ internal object LocalInk {
     // weigh the other strokes alone, so a matching fill cannot hide a change.
     fun removePanels(
         px: IntArray, w: Int, bg: Int, on: BooleanArray, contrast: DoubleArray, peak: Double,
-        keepStroke: () -> Boolean, outside: (Int, Int) -> Int?,
+        strokes: ParityGates.Strokes?, outside: (Int, Int) -> Int?,
     ) {
+        strokes?.record(on, w)
         val core = peak * (1 - ParityGates.INK_CUT)
         fun paper(i: Int) = distance(px[i], bg) <= FLAT
 
@@ -149,7 +150,8 @@ internal object LocalInk {
             val hairline = width == 1 && end - first > w
             if (hairline || followsStem) {
                 fun coreIn(columns: IntRange) = px.indices.any { on[it] && contrast[it] >= core && it % w in columns }
-                if (coreIn(0 until x) && coreIn(x + width until w) && keepStroke()) continue
+                if (coreIn(0 until x) && coreIn(x + width until w) &&
+                    strokes?.keep(x, first / w, width, (end - first) / w) != false) continue
             }
             for (k in first until end step w) on.fill(false, k, k + width)
         }

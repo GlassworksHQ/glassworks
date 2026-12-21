@@ -476,6 +476,26 @@ class InkWeightTest {
         assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
     }
 
+    @Test fun matchingHairlinesCanStraddleHalfContrast() {
+        for (count in 3..4) {
+            fun crop(shade: Int) = stemCrop(45).apply {
+                for (row in 0..19) {
+                    val start = row * 50
+                    fill(0xff1c1c1c.toInt(), start + count * 10, start + 50)
+                    if (row in 4..15) for (n in 1..count - 2) {
+                        this[start + n * 10] = 0xff000000.toInt() or (shade * 0x10101)
+                    }
+                }
+            }
+            val faint = crop(141)
+            val bright = crop(142)
+            val (a, b) = stems(faint, bright)
+            assertEquals(12 * (count - 2) / 227.0, b.mass - a.mass, 1e-9)
+            assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
+            assertEquals(b to a, stems(bright, faint))
+        }
+    }
+
     @Test fun aStemHeightPanelCannotHideHeavierStems() {
         checkPaper(patch(6..7, 2..17))
         checkPaper(patch(11..12, 2..17))

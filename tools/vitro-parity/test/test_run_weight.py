@@ -179,6 +179,32 @@ class RunWeightTest(unittest.TestCase):
 
         self.assertLess(self.ratio(letters(False), letters(True)), .94)
 
+    def test_matching_hairlines_can_straddle_half_contrast(self):
+        def field(stems, shade, edge=130, panel=False):
+            def pixel(x, y):
+                if not 2 <= y <= 17 or x >= stems * 10:
+                    return 28
+                if 4 <= y <= 15 and x in range(10, (stems - 1) * 10, 10):
+                    return shade
+                if panel and x == 30 and 4 <= y <= 15:
+                    return 96
+                return {3: edge, 4: 255, 5: edge}.get(x % 10, 28)
+            return self.crop([(pixel(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        for count in (3, 4):
+            for left, right in ((141, 142), (142, 141)):
+                with self.subTest(count=count, left=left):
+                    a, b = field(count, left), field(count, right)
+                    self.assertLess(abs(self.ratio(a, b) - 1), 0.001)
+                    x, y = reader["paired"](a, b, details=True)
+                    self.assertAlmostEqual((right - left) * 12 * (count - 2) / 227, y[0] - x[0])
+
+        # Shared hairlines should not prevent removing an unrelated one-sided fill.
+        heavier = field(4, 142, edge=146)
+        ratio = self.ratio(field(4, 141), heavier)
+        self.assertGreater(ratio, 1.06)
+        self.assertAlmostEqual(ratio, self.ratio(field(4, 141, panel=True), heavier))
+
     def test_uniform_gray_fringe_at_the_crop_boundary(self):
         def pixel(pos):
             x, y = pos

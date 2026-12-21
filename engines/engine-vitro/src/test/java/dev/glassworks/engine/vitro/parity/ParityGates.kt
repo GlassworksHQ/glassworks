@@ -304,6 +304,30 @@ object ParityGates {
      */
     const val NEIGHBOUR_GAP_EM = 0.15
 
+    // Keep the first pass's ink mask even for strokes above half contrast. An
+    // ambiguous strip may be removed only if the other crop lacks that stroke.
+    class Strokes(private val peer: Strokes? = null) {
+        private var ink: BooleanArray? = null
+        private var stride = 0
+        var ambiguous = false
+            private set
+
+        fun record(on: BooleanArray, width: Int) {
+            ink = on
+            stride = width
+        }
+
+        fun keep(x: Int, y: Int, width: Int, height: Int): Boolean {
+            ambiguous = true
+            val other = peer ?: return true
+            val mask = other.ink ?: return false
+            if (x + width > other.stride || y + height > mask.size / other.stride) return false
+            return (y until y + height).all { row ->
+                (x until x + width).all { col -> mask[row * other.stride + col] }
+            }
+        }
+    }
+
     /**
      * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own [background]
      * as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of the columns
@@ -335,7 +359,7 @@ object ParityGates {
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
         otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null, forceLocal: Boolean = false,
-        keepStroke: () -> Boolean = { true },
+        strokes: Strokes? = null,
     ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
@@ -378,7 +402,7 @@ object ParityGates {
             measuredPeak = ink.filter(on, otherBoxes, peak, crossings)
         }
         if (!local && !withColumns && color != null) {
-            LocalInk.removePanels(sub, boxW, bgColor, on, contrast, measuredPeak, keepStroke) { x, y ->
+            LocalInk.removePanels(sub, boxW, bgColor, on, contrast, measuredPeak, strokes) { x, y ->
                 if (x0 + x in 0 until w) px[(y0 + y) * w + x0 + x] else null
             }
         }
@@ -444,19 +468,20 @@ object ParityGates {
         val webCrossings = mutableListOf<Crossing>()
         val vitroCrossings = mutableListOf<Crossing>()
         fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean): Pair<Profile?, Profile?> {
-            var ambiguous = false
-            fun read(keep: Boolean): Pair<Profile?, Profile?> {
-                val stroke = { ambiguous = true; keep }
-                return inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local, stroke) to
-                    inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local, stroke)
+            fun read(left: Strokes, right: Strokes): Pair<Profile?, Profile?> {
+                return inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local, left) to
+                    inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local, right)
             }
-            val original = read(true)
-            if (!ambiguous || original.first?.local == true || original.second?.local == true) return original
+            val webInk = Strokes()
+            val vitroInk = Strokes()
+            val original = read(webInk, vitroInk)
+            if (!webInk.ambiguous && !vitroInk.ambiguous) return original
+            if (original.first?.local == true || original.second?.local == true) return original
             // An isolated hairline and a flat fill can have identical pixels. Test both
             // interpretations symmetrically, keeping whichever exposes more disagreement.
             webCrossings.clear()
             vitroCrossings.clear()
-            val clean = read(false)
+            val clean = read(Strokes(vitroInk), Strokes(webInk))
             fun difference(pair: Pair<Profile?, Profile?>): Double {
                 val x = pair.first?.weight ?: return 0.0
                 val y = pair.second?.weight ?: return 0.0

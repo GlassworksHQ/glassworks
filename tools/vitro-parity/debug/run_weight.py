@@ -260,7 +260,27 @@ def summarize(con, w, peak):
     return mass, first, last, columns, weight
 
 
-def remove_panels(sub, w, bg, con, peak, excluded, outside, keep_stroke):
+class Strokes:
+    """A shared strip stays ink even when only one crop falls below half contrast."""
+
+    def __init__(self, peer=None):
+        self.peer = peer
+        self.ambiguous = False
+        self.ink = None
+        self.width = self.height = 0
+
+    def keep(self, x, y, width, height):
+        self.ambiguous = True
+        other = self.peer
+        if other is None:
+            return True
+        if other.ink is None or x + width > other.width or y + height > other.height:
+            return False
+        return all(other.ink(row * other.width + col)
+                   for row in range(y, y + height) for col in range(x, x + width))
+
+
+def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
     """Remove flat strips too narrow for paper_spans, preserving split stems and AA beside a core."""
     def paper(i):
         return dist(sub[i], bg) <= FLAT
@@ -268,6 +288,8 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, keep_stroke):
     def ink(i):
         return con[i] >= peak * INK_CUT and (excluded is None or not excluded[i])
 
+    if strokes is not None:
+        strokes.ink, strokes.width, strokes.height = ink, w, len(sub) // w
     core = peak * (1 - INK_CUT)
 
     def clear_side(start, end, step):
@@ -336,13 +358,14 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, keep_stroke):
             def core_in(columns):
                 return any(ink(i) and con[i] >= core and i % w in columns for i in range(len(sub)))
 
-            if core_in(range(x)) and core_in(range(x + width, w)) and keep_stroke():
+            if (core_in(range(x)) and core_in(range(x + width, w))
+                    and (strokes is None or strokes.keep(x, first // w, width, (end - first) // w))):
                 continue
         for k in range(first, end, w):
             con[k:k+width] = [0.] * width
 
 
-def measure(data, local, details, excluded=None, keep_stroke=lambda: True):
+def measure(data, local, details, excluded=None, strokes=None):
     sub, w, color, outside = data
     bgc = background(sub)
     bg = luma(bgc)
@@ -353,7 +376,7 @@ def measure(data, local, details, excluded=None, keep_stroke=lambda: True):
             con[i] = 0
     peak = min(tc, max(con))
     if not local and peak >= NO_INK:
-        remove_panels(sub, w, bgc, con, peak, excluded, outside, keep_stroke)
+        remove_panels(sub, w, bgc, con, peak, excluded, outside, strokes)
     mass, first, last, columns, weight = summarize(con, w, peak)
     if local:
         result = local_ink(sub, w, color, excluded)
@@ -384,26 +407,21 @@ def paired(a, b, details=False, excluded=(None, None)):
     if not left or not right:
         return None
     local = textured(*left[:3]) or textured(*right[:3])
-    ambiguous = False
 
-    def keep():
-        nonlocal ambiguous
-        ambiguous = True
-        return True
-
-    def read(stroke):
-        web = measure(left, local, details, excluded[0], stroke)
-        vitro = measure(right, local, details, excluded[1], stroke)
+    def read(web_ink, vitro_ink):
+        web = measure(left, local, details, excluded[0], web_ink)
+        vitro = measure(right, local, details, excluded[1], vitro_ink)
         return None if web is None or vitro is None else (web, vitro)
 
     def difference(pair):
         x, y = (item[-1] if details else item["weight"] for item in pair)
         return abs(x - y) / min(x, y) if min(x, y) > 0 else 0
 
-    original = read(keep)
-    if not ambiguous or original is None:
+    web_ink, vitro_ink = Strokes(), Strokes()
+    original = read(web_ink, vitro_ink)
+    if not (web_ink.ambiguous or vitro_ink.ambiguous) or original is None:
         return original
-    clean = read(lambda: False)
+    clean = read(Strokes(vitro_ink), Strokes(web_ink))
     return clean if clean and difference(clean) > difference(original) else original
 
 
