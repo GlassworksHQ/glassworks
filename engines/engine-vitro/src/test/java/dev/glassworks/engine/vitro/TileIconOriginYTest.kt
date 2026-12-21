@@ -182,25 +182,50 @@ class TileIconOriginYTest {
         }
     }
 
-    @Test
-    fun aFixedInfoVerticalTileKeepsItsGlyphInItsShape() {
-        // HA 2026.8's `.vertical.fixed-info-height` tile in a sections grid (a 2 px gap, a 48 px info block): a block the
-        // shape's exact top isn't modelled for, so the shape stays where the view puts it and its glyph inside it. The
-        // host harness's vertical tiles had their glyph centred as if the shape had no lines under it, out of the shape.
-        for (top in listOf(86f, 86.4f)) {
-            val c = ctx(JSONObject().put("version", "2026.12.0")).apply { cardLayout = "grid" }
-            val t = TileCardView(c, LovelaceParser.parseCard(JSONObject(
-                """{"type": "tile", "entity": "lock.back_door", "vertical": true, "grid_options": {"rows": 2}}""")))
-            val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
-                addView(Above(activity, top), HaGridLayout.LayoutParams(1))
-                addView(t, HaGridLayout.LayoutParams(1, fixedHeight = Math.round(120 * dp), rowSpan = 2))
-            }
-            pass(grid)
-            val frame = field(t, "iconFrame")
-            val glyph = field(t, "iconBadge")
-            val inFrame = topIn(glyph, frame)
-            assertEquals("the glyph inside its 36 px shape at $top: $inFrame", true, inFrame in 0..(frame.height - glyph.height))
+    /** HA 2026.8+'s default vertical tile in a sections grid (`.vertical.fixed-info-height`), in two 56 px rows. */
+    private fun fixedInfo(top: Float, hideState: Boolean = false): Laid {
+        val c = ctx(JSONObject().put("version", "2026.12.0")).apply { cardLayout = "grid" }
+        val t = TileCardView(c, LovelaceParser.parseCard(JSONObject(
+            """{"type": "tile", "entity": "lock.back_door", "vertical": true, "hide_state": $hideState, "grid_options": {"rows": 2}}""")))
+        val above = Above(activity, top)
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(t, HaGridLayout.LayoutParams(1, fixedHeight = Math.round(120 * dp), rowSpan = 2))
         }
+        pass(grid)
+        return Laid(grid, above, t)
+    }
+
+    @Test
+    fun aFixedInfoVerticalTileSnapsItsGlyphFromItsInfoBlock() {
+        // `.vertical.fixed-info-height`: a 2 px gap under the shape, and ha-tile-info's column: the 32 px primary, 2 px,
+        // the 14.4 px secondary, at least 48 px: 48.4. In 120 CSS px (180 device px) the shape sits at
+        // (180 - (36 + 2 + 48.4) * 1.5) / 2 = 25.2, 16.8 CSS px, and its svg 9.125 under that: 34.325. A whole 48 px
+        // block would put it at 34.625, and the tile at 86 would draw its glyph at 121, not 120.
+        val svg = (180 - (36 + 2 + 48.4) * 1.5) / 2 + 9.125
+        for (top in listOf(86f, 86.2f, 86.4f, 85.5f)) {
+            val l = fixedInfo(top)
+            assertEquals("at $top", rhu(top.toDouble()), l.tile.top)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+        }
+        assertEquals(120, where(fixedInfo(86f)).first)
+        // hide_state's empty secondary is 0 px under its 2 px gap: the block is its 48 px minimum, the shape 25.5 down.
+        assertEquals(rhu(86 + (180 - (36 + 2 + 48) * 1.5) / 2 + 9.125), where(fixedInfo(86f, hideState = true)).first)
+        assertEquals(121, where(fixedInfo(86f, hideState = true)).first)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
+    fun aFixedInfoVerticalTileAtTwoX() {
+        // 2x: the shape at (240 - 86.4 * 2) / 2 = 33.6, its svg 367 app units (12.233 px) under it: 45.833.
+        val svg = (240 - (36 + 2 + 48.4) * 2) / 2 + 367 / 30.0
+        for (top in listOf(86f, 86.25f, 85.6f, 86.4f)) {
+            val l = fixedInfo(top)
+            assertEquals("at $top", rhu(top.toDouble()), l.tile.top)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+        }
+        assertEquals(131, where(fixedInfo(85.6f)).first)
+        assertEquals(132, where(fixedInfo(86f)).first)
     }
 
     @Test

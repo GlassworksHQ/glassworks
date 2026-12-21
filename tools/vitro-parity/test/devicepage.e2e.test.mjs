@@ -1765,3 +1765,49 @@ test('align: a tile cell keeps its exact top, every other cell moves to a whole 
     await browser.close();
   }
 });
+
+test('align: a cell holding a tile at any depth keeps its exact top, mixed or not; a cell without one is aligned (#3277)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 600 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      // A stack's cards sit in its shadow root, each in its hui-card, as HA renders them.
+      const stack = (inner) => {
+        const s = document.createElement('hui-vertical-stack-card');
+        s.style.display = 'block';
+        s.attachShadow({ mode: 'open' }).innerHTML = `<div id="root">${inner}</div>`;
+        return s;
+      };
+      const tileCard = '<hui-card><hui-tile-card style="display:block;height:56px"></hui-tile-card></hui-card>';
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      root.innerHTML = '<style>.card{position:relative;display:block}</style><div class="container"></div>';
+      const container = root.querySelector('.container');
+      const heading = '<hui-card><hui-heading-card style="display:block;height:40px"></hui-heading-card></hui-card>';
+      for (const inner of [tileCard + tileCard, tileCard + heading, heading]) {
+        const cell = document.createElement('div');
+        cell.className = 'card';
+        const card = document.createElement('hui-card');
+        card.appendChild(stack(inner));
+        cell.appendChild(card);
+        container.appendChild(cell);
+      }
+    });
+    const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+    const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+    const r = await probe({ align: true });
+    assert.equal(r.slots.length, 3);
+    const [tiles, mixed, plain] = r.slots;
+    assert.equal(tiles.type, 'hui-vertical-stack-card');
+    // 10.3 CSS px down, 15.45 device px: a stack of tiles, each placed from that exact top, stays there.
+    assert.ok(frac(tiles.y) > 0.4, `the stack of tiles keeps its fraction: ${tiles.y * 1.5}`);
+    // 10.3 + 112 = 122.3 CSS px, 183.45 device px: a tile beside a heading stays at its exact top too.
+    assert.ok(frac(mixed.y) > 0.4, `the mixed stack keeps its fraction: ${mixed.y * 1.5}`);
+    // 10.3 + 112 + 96 = 218.3 CSS px, 327.45 device px: a stack without a tile moves to a whole one.
+    assert.ok(frac(plain.y) < 0.02, `the stack without a tile is aligned: ${plain.y * 1.5}`);
+    assert.equal(r.alignedCards, 1);
+  } finally {
+    await browser.close();
+  }
+});

@@ -19,7 +19,8 @@ import { enterCase } from './harness.mjs';
  * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
  * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
  * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
- * pixel, and `alignedCards` counts the cards that sit offset for it.
+ * pixel, except a cell holding a card Vitro places from the cell's exact top (`FROM_EXACT_TOP`: a tile, at any
+ * depth), and `alignedCards` counts the cards that sit offset for it.
  *
  * With `moreInfo` (a More Info screen, once its cards have drawn: [moreInfoDialog] found `dialog`, the surface of HA's
  * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
@@ -431,9 +432,12 @@ export async function pageProbe(opts, topLevelViewCards) {
   // had 10 reds: the nine tile icons #3277 fixes and the Desk plug's entities row, which adds `entities` here once it
   // places its rows from that top.
   const FROM_EXACT_TOP = new Set(['hui-tile-card']);
-  const cellCard = (el) => {
-    const card = el.localName === 'hui-card' ? el : el.querySelector && el.querySelector(':scope > hui-card');
-    return card && [...card.children].find((c) => c.localName !== 'style');
+  // Whether [el] holds a FROM_EXACT_TOP card at any depth (light and shadow trees, the cell itself included: a masonry
+  // view's card, or a grid's slot). Such a cell stays at its exact top whatever else it holds: an aligned cell would move
+  // the tile off the top Vitro places it from, and a card beside it that differs unaligned differs on panels too.
+  const fromExactTop = (el) => {
+    const visit = (n) => FROM_EXACT_TOP.has(n.localName) || [...(n.children || [])].some(visit) || (!!n.shadowRoot && visit(n.shadowRoot));
+    return visit(el);
   };
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
@@ -446,8 +450,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const el of cells) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
-      const inner = cellCard(el);
-      if (inner && FROM_EXACT_TOP.has(inner.localName)) continue;
+      if (fromExactTop(el)) continue;
       // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       const was = moved.get(el);
       if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;

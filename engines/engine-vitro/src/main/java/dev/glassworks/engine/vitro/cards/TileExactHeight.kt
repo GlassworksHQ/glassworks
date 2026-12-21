@@ -55,15 +55,19 @@ internal fun verticalTileExactPx(card: Int, row: Int, padPx: Int, iconPx: Int, l
 
 /**
  * A tile's lines under its icon's shape, exact device px, for where the shape sits ([dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY]):
- * a vertical tile's 22.4 px primary line and 14.4 px secondary, as [tileExactHeightPx] counts them; 0 for a horizontal
- * tile, whose row holds the shape alone. NaN for a fixed info height ([fixedInfo], HA 2026.8's `.fixed-info-height`),
- * whose block this doesn't model: its shape stays where the view puts it.
+ * 0 for a horizontal tile, whose row holds the shape alone; a vertical tile's 22.4 px primary line and 14.4 px secondary,
+ * as [tileExactHeightPx] counts them. With a fixed info height ([fixedInfo], HA 2026.8's `.vertical.fixed-info-height`:
+ * a sections grid's vertical tile whose rows aren't "auto"), ha-tile-info's `.info` column: the primary at least 32 px
+ * (`--_tile-info-fixed-primary-min-height`, kept while empty), 2 px (`--_tile-info-fixed-gap`) over the secondary (0 px
+ * with hide_state's empty span), the block at least 48 px (`--_tile-info-fixed-min-height`). So 48.4 px, and in two
+ * 56 px rows the shape sits at 10 + (100 - 36 - 2 - 48.4) / 2 = 16.8 CSS px.
  */
 internal fun TileCardView.tileLinesExactPx(vertical: Boolean, fixedInfo: Boolean, title: View, state: View): Float {
     if (!vertical) return 0f
-    if (fixedInfo) return Float.NaN
-    var css = 0f
-    if (title.visibility != View.GONE) css += 22.4f
-    if (state.visibility != View.GONE) css += 14.4f
+    val css = if (fixedInfo) {
+        maxOf(48f, 32f + 2f + if (state.visibility == View.VISIBLE) 14.4f else 0f)
+    } else {
+        (if (title.visibility == View.GONE) 0f else 22.4f) + (if (state.visibility == View.GONE) 0f else 14.4f)
+    }
     return css * resources.displayMetrics.density
 }

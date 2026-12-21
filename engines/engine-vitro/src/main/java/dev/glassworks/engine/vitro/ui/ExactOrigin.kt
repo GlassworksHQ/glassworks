@@ -203,7 +203,7 @@ internal object ExactOrigin {
      * (`sections-sidebar-tabs`' Back door). The shape's exact top is where the row centres it, unrounded: `ha-tile-container`
      * [containerShiftPx] from where the view puts it (its -1 px margin past the snapped border), then the row's room, split evenly round the shape,
      * and round a vertical tile's gap and its lines' exact [linesExactPx] too (0 for a horizontal row, the shape alone;
-     * NaN for a layout this doesn't model, whose shape stays at the view's whole top). A tile
+     * a fixed info block's too, [dev.glassworks.engine.vitro.cards.tileLinesExactPx]). A tile
      * in a 56 px row has it at a whole 10 CSS px; one with features under it, or a vertical one, at a fraction.
      * Moves only the [glyph], to snap(f, exact) less the shape's whole top: a pass that lays nothing out again leaves
      * it. Layout only; the inset is worked out once per theme and density ([tileSvgInsetAu]).
@@ -220,11 +220,8 @@ internal object ExactOrigin {
         // The row is as tall as the view lays it out: a cell's rows, or its content at its own height (a stack), which
         // GeckoView's -1 px container margins take half a px off at 1.5x (the shape at 14.5 there, 15 in a 56 px row).
         val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
-        // A layout this doesn't model (NaN: a vertical tile's fixed info block) keeps the shape where the view put it.
-        val shape = if (linesExactPx.isNaN()) (rowTop + frame.top).toDouble() else {
-            val content = frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
-            containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
-        }
+        val content = frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
+        val shape = containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
         val exact = shape + tileSvgInsetAu(ctx).toDouble() / GeckoSnap.perPx(ctx.dp)
         val at = snap(ofY(card), exact) - (rowTop + frame.top + wrap.top)
         if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
@@ -238,7 +235,7 @@ internal object ExactOrigin {
      * How far hui-tile-card's 24 px svg sits under its 36 px shape's top, app units ([SpecialRows.iconInsetAu]).
      * ha-state-icon is a flex item of the shape (`.container ::slotted([slot=icon]) { display: flex }`), so its ha-icon is
      * a block whose one line holds the svg (`ha-svg-icon`: `inline-flex`, `vertical-align: middle`) beside the strut of
-     * the page's font: `--ha-font-size-m` in its regular weight on `--ha-line-height-normal` (14 px Roboto on 1.6). The
+     * the page's font: `--ha-font-size-m` in `--ha-font-weight-normal` on `--ha-line-height-normal` (14 px Roboto, 400, on 1.6). The
      * strut reaches above the middle-aligned svg (10 app units for Roboto at 1.5x), so the line is that much taller than
      * 24 px with the svg at its foot, and the shape centres the line: (2160 - 1450) / 2 + 10 = 365 app units, 9.125
      * device px, 6 CSS px and 1/12, at 1.5x (#3285's device run read 24.125 under the card's top on nine screens), and
@@ -249,7 +246,8 @@ internal object ExactOrigin {
         if (ctx.theme === insetTheme && ctx.dp == insetDp) return insetAu
         val sp = ctx.scaledSp(14f)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = VitroFonts.typeface(ctx.context, 400, sp, fontFamily = VitroFonts.familyFor(ctx.theme))
+            val weight = ctx.theme.vars["ha-font-weight-normal"]?.trim()?.toIntOrNull()?.takeIf { it in 1..1000 } ?: 400
+            typeface = VitroFonts.typeface(ctx.context, weight, sp, fontFamily = VitroFonts.familyFor(ctx.theme))
             textSize = sp * ctx.dp
         }
         val line = ctx.theme.vars["ha-line-height-normal"]?.trim()?.toFloatOrNull()?.takeIf { it > 0f } ?: 1.6f
