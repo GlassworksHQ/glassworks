@@ -5628,8 +5628,7 @@
       "markdown": {
         "keys": {
           "content": {
-            "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
-            "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)"
+            "pattern": "^[\\s\\S]+$"
           },
           "title": "text",
           "text_only": {

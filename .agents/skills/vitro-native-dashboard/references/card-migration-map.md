@@ -452,7 +452,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.media-control.keys.entity.why` | HA shows an error for another domain |
 | `cards.clock.keys.clock_style.why` | the analog clock isn't drawn |
 | `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
-| `cards.markdown.keys.content.why` | a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables) |
 | `cards.calendar.keys.initial_view.why` | the day and list views aren't drawn as HA does |
 | `cards.logbook.keys.target.why` | a target's devices, areas, floors and labels aren't resolved to entities natively |
 | `cards.logbook.keys.state_filter.list.gap` | the state filter isn't applied |
