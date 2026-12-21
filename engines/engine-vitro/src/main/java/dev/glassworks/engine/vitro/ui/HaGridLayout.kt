@@ -245,7 +245,6 @@ internal class HaGridLayout(
 
     private fun rowSpan(child: View): Int = ((child.layoutParams as? LayoutParams)?.rowSpan ?: 1).coerceAtLeast(1)
 
-    /** The height of a grid area [span] rows tall from [row]: the rows and the gaps between them. */
     /** Whether the cell [i]'s [exact] height, more than its whole px, is its one exact row's own height ([rowExactHeight]). */
     private fun ownsRow(i: Int, exact: Double): Boolean {
         val r = rowOf[i]
@@ -253,6 +252,7 @@ internal class HaGridLayout(
             abs(rowExactHeight[r] - exact) < 1e-6
     }
 
+    /** The height of a grid area [span] rows tall from [row]: the rows and the gaps between them. */
     private fun areaHeight(row: Int, span: Int): Int {
         val last = row + span - 1
         return rowTop[last] + rowHeight[last] - rowTop[row]
@@ -430,7 +430,9 @@ internal class HaGridLayout(
                 // A px taller only for its own exact height rounded (a 1551.4 px card's row drawn over 1552 px, as
                 // GeckoView snaps its edges): laid out at the area, not measured again for one px of its own (#3305). Only
                 // when it's the card that sets its row: beside a taller one it's stretched for real, and measured at it.
-                if (lp != null && area == natural + 1 && child.measuredHeight == natural && !readsFractionInMeasure(child) &&
+                // And only the card itself: a wrapper (a card-mod margin's frame) lays its card out at the card's measured
+                // height, so it's measured at the area for the card to fill it (#3319 review).
+                if (lp != null && child is ExactHeight && area == natural + 1 && child.measuredHeight == natural && !readsFractionInMeasure(child) &&
                     ownsRow(i, ExactHeight.of(child, natural))) {
                     lp.laidHeight = area
                 } else if (natural < area) {

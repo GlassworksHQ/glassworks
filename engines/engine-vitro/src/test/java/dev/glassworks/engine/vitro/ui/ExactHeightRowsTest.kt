@@ -107,6 +107,31 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aWrappedCardOwningItsRowIsMeasuredAtItsAreaSoItFillsIt() {
+        // #3319 review: the same 10.6 px card owning its row, inside a card-mod margin's frame. The frame lays its card
+        // out at the card's measured height, so laying the frame out 11 px tall left the card 10: its bottom a px above
+        // the area's. The frame is measured at the area instead, and the card reaches the area's bottom.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val card = object : View(activity.get()), ExactHeight {
+                override val exactHeightPx = 10.6f
+                override fun onMeasure(w: Int, h: Int) =
+                    setMeasuredDimension(MeasureSpec.getSize(w), if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else 10)
+            }
+            val frame = MarginCardFrame(activity.get(), card).apply {
+                addView(card, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(Block(activity.get(), 10, 10.4f))
+                addView(frame)
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(10, frame.top)
+            assertEquals(11, frame.height)
+            assertEquals("the card reaches the area's bottom", frame.height, card.bottom)
+        }
+    }
+
     @Test fun aTieRoundsDownThePage() {
         // 10.5 px blocks: their tops at 10.5 (a tie: 11) and 21, the grid 31.5 (a tie: 32).
         grid(0, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->
