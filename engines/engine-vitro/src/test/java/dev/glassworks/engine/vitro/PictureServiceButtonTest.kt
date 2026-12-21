@@ -96,7 +96,11 @@ class PictureServiceButtonTest {
         assertEquals(listOf("""light.turn_off {"entity_id":"light.a","transition":2} {"entity_id":"light.a"}"""), calls)
         assertEquals(View.INVISIBLE, label.visibility)
         assertEquals(View.VISIBLE, spinner.visibility)
-        assertFalse("no taps while it works", button.isEnabled)
+        // Stays enabled so keyboard/D-pad focus stays on it; press() ignores repeat clicks.
+        assertTrue(button.isEnabled)
+        button.performClick()
+        idleMainLooper()
+        assertEquals("no repeat call while it works", 1, calls.size)
 
         pending.single()(true)
         idleMainLooper()
@@ -328,5 +332,29 @@ class PictureServiceButtonTest {
         frame.draw(android.graphics.Canvas(bmp))
         val inked = (0 until above).sumOf { y -> (0 until frame.width).count { x -> Color.alpha(bmp.getPixel(x, y)) > 0 } }
         assertEquals("nothing above the card's edge", 0, inked)
+    }
+
+    @Test
+    fun aFocusedButtonKeepsFocusThroughProgressAndResult() {
+        val card = card("""{"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "50%", "top": "50%"}},
+            {"type": "service-button", "title": "Other", "action": "light.turn_on", "style": {"left": "50%", "top": "80%"}}""")
+        val (first, _) = all(card).filterIsInstance<HaButton>()
+        first.isFocusableInTouchMode = true
+        assertTrue("takes focus before press", first.requestFocus())
+        assertTrue(first.isFocused)
+
+        first.performClick()
+        idleMainLooper()
+        assertTrue("keeps focus while the call runs", first.isFocused)
+        // A second press during the call sends nothing.
+        first.performClick()
+        idleMainLooper()
+        assertEquals(1, calls.size)
+
+        pending.single()(true)
+        idleMainLooper()
+        assertTrue("keeps focus while showing the result", first.isFocused)
+        idleMainLooper(2, TimeUnit.SECONDS)
+        assertTrue("keeps focus after the result clears", first.isFocused)
     }
 }
