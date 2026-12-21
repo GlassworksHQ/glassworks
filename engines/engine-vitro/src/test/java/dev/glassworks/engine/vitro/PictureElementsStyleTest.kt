@@ -69,6 +69,32 @@ class PictureElementsStyleTest {
     }
 
     @Test
+    fun onlyFiniteNumbersAndWellFormedColorsAreClaimed() {
+        // CodeRabbit's #3417 review. A number Vitro can't hold (a huge position comes out centred, a huge size takes the
+        // default), a lone "." (CSS drops `rgba(255,0,0,.)`, Vitro read it as opaque red), a hue that overflows to NaN (an
+        // error card), commas mixed with a slash alpha (invalid CSS, so HA's browser drops it) and a no-break space (not
+        // CSS whitespace) all fall back.
+        val huge = "1" + "0".repeat(400)
+        fun icon(style: String) = reason("""{"type": "icon", "icon": "mdi:home", "style": {$style}}""")
+        for (style in listOf(
+            """"left": "${huge}px", "top": "50%"""", """"left": "50%", "top": "-$huge%"""",
+            """"left": "50%", "top": "50%", "--mdc-icon-size": "${huge}px"""",
+            """"left": "50%", "top": "50%", "color": "rgba(255,0,0,.)"""",
+            """"left": "50%", "top": "50%", "color": "rgb(., 0, 0)"""",
+            """"left": "50%", "top": "50%", "color": "hsl($huge, 100%, 50%)"""",
+            """"left": "50%", "top": "50%", "color": "hsla(0, 100%, 50% / 50%)"""",
+            """"left": "50%", "top": "50%", "color": "rgb(255, 0, 0 / 50%)"""",
+            """"left": "\u00a050%", "top": "50%"""",
+        )) assertNotNull(style, icon(style))
+        // What CSS reads stays native: a point-led alpha, a percentage alpha, a hue in degrees, digits past the point.
+        for (style in listOf(
+            """"left": "33.33333333%", "top": "999999px", "color": "rgba(255, 0, 0, .5)"""",
+            """"left": "50%", "top": "50%", "color": "rgba(255,0,0,50%)"""",
+            """"left": "50%", "top": "50%", "color": "hsla(120deg, 50%, 50%, 0.25)", "--mdc-icon-size": "24.5px"""",
+        )) assertNull(style, icon(style))
+    }
+
+    @Test
     fun anElementCentredPastTheCardSitsThere() {
         store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
         val card = card("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "-10px", "top": "110%"}}""")

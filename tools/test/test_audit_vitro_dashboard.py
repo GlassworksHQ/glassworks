@@ -38,6 +38,20 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 _, out, _ = run_audit({"views": [{"cards": [{"type": "iframe", **options}]}]})
                 self.assertIn(expected, out)
 
+    def test_picture_element_styles_follow_the_panel(self):
+        # CodeRabbit's #3417 review: the panel's Java regex has no no-break space in `\s`, nor Unicode digits in `\d`;
+        # the checkers read the same patterns, so a style that falls back there falls back here too.
+        def view(style):
+            el = {"type": "icon", "icon": "mdi:home", "style": {"left": "50%", "top": "50%", **style}}
+            return {"views": [{"path": "p", "cards": [{"type": "picture-elements", "image": "/local/p.png", "elements": [el]}]}]}
+        for style in ({"left": "\u00a050%"}, {"left": "\u0665\u0660%"}, {"top": "1" + "0" * 400 + "px"},
+                      {"color": "rgba(255,0,0,.)"}, {"color": "hsla(0, 100%, 50% / 50%)"}):
+            with self.subTest(style=style):
+                _, out, _ = run_audit(view(style))
+                self.assertNotIn("-> NATIVE", out)
+        _, out, _ = run_audit(view({"color": "rgba(255, 0, 0, .5)", "left": "33.33333333%"}))
+        self.assertIn("-> NATIVE", out)
+
     def test_plain_native_view_passes(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
         self.assertEqual(rc, 0)
