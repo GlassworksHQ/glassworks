@@ -9,8 +9,10 @@ Routes cards the way the engine does (compat/CardCompat.kt, WebFallback.kt): a c
 draw goes to an island. A built-in card (or a custom card holding built-in ones) with an option or value Vitro doesn't
 draw as HA does sends its view to HA's frontend: the strict compat rule, read from the engine's own declaration
 (native-options.json, see NativeOptions.kt). For its card_mod, a built-in card stays native and gets a WARN line
-instead, because the island can't draw built-in cards. The card_mod check is coarser than the engine's: the site's
-checker (glassworks.dev/blueprints#vitro-check) and the panel's own report read every property.
+instead, because the island can't draw built-in cards. For custom:mod-card, the audit reads the engine's published
+surface properties. It conservatively flags complex selectors (including functional pseudo-classes other than
+:host(.class)), class-qualified placement and dynamic sizing or transforms it cannot verify. For other cards it checks selectors,
+at-rules, border images and animations only. The site checker and panel report cover those cards in more detail.
 """
 import argparse
 import json
@@ -1098,7 +1100,7 @@ def strip_css_comments(css: str) -> str:
     return "".join(out)
 
 
-def css_parts(css: str):
+def css_parts(css: str, delimiters: str = "{};"):
     """Yield each selector or declaration and its delimiter outside strings, escapes, brackets and functions."""
     quote = ""
     nested = 0
@@ -1118,7 +1120,7 @@ def css_parts(css: str):
             nested += 1
         elif c in ")]":
             nested = max(nested - 1, 0)
-        elif c in "{};" and nested == 0:
+        elif c in delimiters and nested == 0:
             yield css[start:i].strip(), c
             start = i + 1
         i += 1
@@ -1126,15 +1128,114 @@ def css_parts(css: str):
         yield css[start:].strip(), ""
 
 
-def unsupported_declaration(part: str) -> bool:
-    prop, _, raw = part.partition(":")
-    prop = prop.strip().lower()
-    value = re.sub(r"!\s*important\s*$", "", raw, flags=re.I).strip().lower()
-    if not value:
+# The site tests verify this manifest against VitroSupport.kt. A mod-card draws side
+# borders, has no Markdown cascade and only takes card fonts if listed in fontSizeTypes.
+COMPAT = json.loads((Path(__file__).resolve().parents[4] / "site/public/vitro-compat.json").read_text(encoding="utf-8"))
+MOD_PROPERTIES = set(COMPAT["cardProperties"]) | set(COMPAT["cardSideBorderProperties"])
+if "custom:mod-card" in COMPAT["fontSizeTypes"]:
+    MOD_PROPERTIES.update(COMPAT["cardFontProperties"])
+
+IMPORTANT = re.compile(r"!\s*important\s*$", re.I)
+OFFSETS = {"top", "right", "bottom", "left"}
+PLACEMENT = OFFSETS | {"position", "width", "transform"}
+UNSET = {"auto", "unset", "initial"}
+PINNED_LENGTH = re.compile(r"(-?[0-9.]+)(?:px|dp|%|r?em)?")
+BORDER_DECLARATIONS = {"border", "border-style"} | {f"border-{side}{suffix}" for side in OFFSETS for suffix in ("", "-style")}
+BORDER_STYLES = {"dashed", "dotted", "double", "groove", "ridge", "inset", "outset"}
+
+
+def unsupported_mod_value(prop: str, value: str) -> bool:
+    """CardCompat.checkDeclarations and checkCardValue for a mod-card's own surface."""
+    if prop.startswith("--"):
         return False
-    if prop == "animation":
-        return value != "none"  # VitroSupport.BENIGN_VALUES
-    return prop == "border-image" or prop.startswith(("border-image-", "animation-"))
+    if prop not in MOD_PROPERTIES:
+        return (prop not in COMPAT["benignProperties"] and prop not in COMPAT["knownGaps"]
+                and value not in COMPAT["benignValues"].get(prop, ()))
+    if "__tpl__" in value or "var(" in value:
+        return False
+    if prop in ("background", "background-image"):
+        return (any(word in value for word in ("url(", "image-set(", "radial-gradient", "conic-gradient", "repeating-"))
+                or any(delimiter == "," for _, delimiter in css_parts(value, ",")))
+    if prop in BORDER_DECLARATIONS:
+        return bool(BORDER_STYLES.intersection(value.split()))
+    if prop == "box-shadow":
+        return "inset" in value
+    if prop == "height":
+        return value not in UNSET | {"100%", "inherit", "fit-content"}
+    return False
+
+
+def unsupported_mod_placement(placement: dict) -> bool:
+    """Only the winning placement declarations count, even across separate host rules."""
+    position = placement.get("position", "static")
+    pinned = position in ("fixed", "absolute")
+    width = placement.get("width", "auto")
+    offsets = {k: v for k, v in placement.items() if k in OFFSETS and v not in UNSET}
+    transform = placement.get("transform", "none")
+    if not pinned:
+        return (position not in {"static", "relative", "initial", "unset", "inherit"}
+                or width not in UNSET | {"100%"} or transform != "none")
+    if width not in UNSET:
+        length = PINNED_LENGTH.fullmatch(width)
+        if not length or not NUMBER.fullmatch(length[1]) or float(length[1]) <= 0:
+            return True
+    elif "left" in offsets and "right" in offsets:
+        return True
+    if ("top" in offsets and "bottom" in offsets) or any(not PINNED_LENGTH.fullmatch(v) for v in offsets.values()):
+        return True
+    return unsupported_centering(transform, offsets)
+
+
+def unsupported_centering(transform: str, offsets: dict) -> bool:
+    if transform == "none":
+        return False
+    # CardCompat.centeredAxes allows one half-width or half-height shift per axis.
+    centered = set()
+    for fn, _ in css_parts(transform, " "):
+        if not fn:
+            continue
+        match = re.fullmatch(r"translate([xy]?)\((.*)\)", fn)
+        if not match:
+            return True
+        axes = match[1] or "xy"
+        args = [arg.strip() for arg in match[2].split(",")]
+        if len(args) > len(axes):
+            return True
+        for axis, arg in zip(axes, args):
+            if arg in ("0", "0px", "0%"):
+                continue
+            if arg != "-50%" or axis in centered:
+                return True
+            centered.add(axis)
+    return ("x" in centered and (offsets.get("left") != "50%" or "right" in offsets)
+            or "y" in centered and (offsets.get("top") != "50%" or "bottom" in offsets))
+
+
+# An interaction-only selector has no effect at rest. If another selector in the
+# same list targets the host, CardCompat still checks that rule's declarations.
+MOD_HOST = re.compile(r":host\((?:\.[\w-]+)+\)(?:(?:\s*>\s*|\s+)ha-card)?|:host(?: (?:> )?ha-card)?|\.")
+MOD_CARD = re.compile(r"ha-card(?:\.[\w-]+|#[\w-]+|\[[^\]]*\]|:[a-z-]+)*")
+PSEUDO_CLASS = re.compile(r":([a-z-]+)")
+
+
+def mod_rule_applies(selectors: str) -> bool | None:
+    """Return None for selectors outside the modeled subset, False for an inactive rule."""
+    applies = False
+    for selector, _ in css_parts(selectors.lower(), ","):
+        selector = " ".join(selector.split())
+        if not selector or "__tpl__" in selector:
+            continue
+        if MOD_HOST.fullmatch(selector):
+            applies = True
+            continue
+        if not MOD_CARD.fullmatch(selector):
+            return None
+        states = PSEUDO_CLASS.findall(re.sub(r"\[[^\]]*\]", "", selector))
+        if not states:
+            applies = True
+        elif any(state not in COMPAT["benignPseudoClasses"] for state in states):
+            return None
+    return applies
 
 
 def unsupported_sheet(css, card_type: str, own: bool) -> bool:
@@ -1144,6 +1245,11 @@ def unsupported_sheet(css, card_type: str, own: bool) -> bool:
     text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(css))
     depth = 0
     in_keyframes = False
+    mod = card_type == "custom:mod-card"
+    applies = True
+    class_rule = False
+    placement = {}
+    important = set()
     for part, delimiter in css_parts(text):
         was_in_rule = depth > 0
         if delimiter == "{":
@@ -1162,16 +1268,41 @@ def unsupported_sheet(css, card_type: str, own: bool) -> bool:
             elif name != "charset":
                 return True
         elif delimiter == "{":
-            if "$:" in part or "::" in part or LEGACY_PSEUDO.search(part):
+            if mod:
+                applies = mod_rule_applies(part)
+                class_rule = bool(re.search(r"\.[\w-]", part))
+                if applies is None or was_in_rule:
+                    return True
+            elif "$:" in part or "::" in part or LEGACY_PSEUDO.search(part):
                 return True
-            if own and card_type not in ("markdown", "clock"):
+            elif own and card_type not in ("markdown", "clock"):
                 selectors = (sel.strip() for sel in part.split(","))
                 if any(sel and not OWN_CARD_SELECTOR.match(sel) for sel in selectors):
                     return True
-        elif was_in_rule and card_type != "custom:mushroom-chips-card" and unsupported_declaration(part):
-            # The chips card ignores its sheet's declarations (VitroSupport.CARD_MOD_NOT_APPLIED).
-            return True
-    return False
+        elif was_in_rule and applies and card_type not in COMPAT["cardModNotApplied"]:
+            name, _, raw = part.partition(":")
+            prop = name.strip().lower()
+            value = IMPORTANT.sub("", raw).strip().lower()
+            if not prop or not value:
+                continue
+            if mod and prop in PLACEMENT:
+                # CardModClasses selects placement by the card's live classes before
+                # resolving priorities. Don't certify geometry without that match.
+                if class_rule:
+                    return True
+                if IMPORTANT.search(raw):
+                    important.add(prop)
+                elif prop in important:
+                    continue
+                placement[prop] = value
+                continue
+            if mod:
+                if unsupported_mod_value(prop, value):
+                    return True
+            elif (prop == "animation" and value != "none" or prop == "border-image"
+                  or prop.startswith(("border-image-", "animation-"))):
+                return True
+    return mod and unsupported_mod_placement(placement)
 
 
 def card_mod_reason(card: dict, card_type: str):
