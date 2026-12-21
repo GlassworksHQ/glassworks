@@ -210,12 +210,12 @@ internal object SpecialRows {
      * units. `vertical-align: middle` puts the icon's top `(xHeight + height) / 2` over the baseline (`nsLineLayout`,
      * integer division), the x-height rounded to app units as `nsFontMetrics` rounds it.
      */
-    private fun haIconParts(paint: android.graphics.Paint, dp: Float, line: Int = GeckoSnap.lineAu(paint, dp)): IntArray {
+    private fun haIconParts(paint: android.graphics.Paint, dp: Float, line: Int = GeckoSnap.lineAu(paint, dp), iconCss: Float = 24f): IntArray {
         val strutAbove = GeckoSnap.baselineInLine(paint, line, dp)
         val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
         val bounds = android.graphics.RectF().also { x.computeBounds(it, true) }
         val xHeight = GeckoSnap.au(bounds.height(), dp)
-        val icon = GeckoSnap.au(24f * dp, dp)
+        val icon = GeckoSnap.au(iconCss * dp, dp)
         val iconAbove = (xHeight + icon) / 2
         return intArrayOf(strutAbove, line - strutAbove, iconAbove, icon - iconAbove)
     }
@@ -250,10 +250,11 @@ internal object SpecialRows {
     /**
      * How far the svg of an `ha-icon` centred in a box [boxCss] CSS px tall sits under the box's top, app units: the
      * box centres the icon's line ([haIconLineAu]), the svg sits where the line's strut puts it ([offsetAuOf]), both
-     * halved and summed in integer app units as Gecko lays them out. [line] is the strut's line height, app units.
+     * halved and summed in integer app units as Gecko lays them out. [line] is the strut's line height, app units,
+     * and [iconCss] the svg's size.
      */
-    internal fun iconInsetAu(paint: android.graphics.Paint, dp: Float, boxCss: Float, line: Int = GeckoSnap.lineAu(paint, dp)): Int {
-        val parts = haIconParts(paint, dp, line)
+    internal fun iconInsetAu(paint: android.graphics.Paint, dp: Float, boxCss: Float, line: Int = GeckoSnap.lineAu(paint, dp), iconCss: Float = 24f): Int {
+        val parts = haIconParts(paint, dp, line, iconCss)
         return (GeckoSnap.au(boxCss * dp, dp) - lineAuOf(parts)) / 2 + offsetAuOf(parts)
     }
 
