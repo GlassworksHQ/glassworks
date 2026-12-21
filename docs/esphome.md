@@ -144,9 +144,6 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `button` **Open device settings** | `open_settings` | Opens the device's own Android settings app on screen (encrypted connection only). |
 | `button` **Restart app** | `restart_app` | Restarts the Glassworks kiosk process. |
 | `switch` **Hide HA header** | `hide_ha_header` | Hides Home Assistant's top header bar and sidebar live. |
-| `switch` **Music** | `music` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). |
-| `switch` **Sendspin** | `sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; Sendspin guide). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
-| `switch` **AirPlay** | `airplay` | Runs the AirPlay speaker while the Music pane is on (default off; AirPlay guide). |
 | `text_sensor` **IP address** | `ip_address` | Panel's current IP address. |
 | `text_sensor` **Home Assistant URL** / **Signed in** / `button` **Sign out** | `home_assistant_url`, `signed_in`, `sign_out` | Active dashboard server URL, QR sign-in state (`yes`/`no`), and remote sign-out (encrypted connection only). |
 
