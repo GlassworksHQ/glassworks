@@ -12,8 +12,6 @@ A blueprint is simply a YAML template imported into Home Assistant's own config 
 | Settings page | Blueprint | What it does |
 |---|---|---|
 | **Screen** | **Panel night mode** | Shortens idle screen timeout and caps auto-brightness at night, then restores your daytime settings in the morning ([details below](#panel-night-mode)). |
-| **Notifications** | **Doorbell on Glassworks panels** | Rings selected panels, displays a camera snapshot, and opens your doorbell view when the doorbell is pressed ([details](notifications.md#the-doorbell)). |
-| **Notifications** | **Ask on the panels** | Displays an interactive question with up to three action buttons across selected panels; each button runs a script you choose ([details](notifications.md#ask-on-the-panels)). |
 | **Camera** | **Lights on at the panel** | Turns on chosen lights when the panel's camera detects motion and turns them off again after a configurable delay. |
 | **Camera** | **Snapshot when away** | Sends a snapshot from the panel's camera to your phone if motion is detected while nobody is home. |
 

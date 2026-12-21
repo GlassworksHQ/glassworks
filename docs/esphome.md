@@ -3,8 +3,8 @@
 Glassworks exposes your entire panel to Home Assistant as **one native ESPHome device** over the ESPHome API (TCP port `6053`). You do not need to install any custom integration, HACS add-on, Wyoming satellite, or MQTT broker—Home Assistant's built-in ESPHome integration discovers the panel automatically and gives you:
 
 - **Screen and sensor controls:** Control the display like a dimmable light, read presence and ambient light levels, adjust idle timeout and zoom, or switch dashboards remotely.
-- **Home Assistant Assist satellite:** On-device wake word detection (microWakeWord), Assist pipelines, spoken announcements, and voice timers ([Voice and timers guide](voice-and-timers.md)).
-- **Built-in speaker:** A `media_player.<device>_speaker` entity for TTS, announcements, and audio playback, plus automatic pairing for the synchronized [Music Assistant (Sendspin)](sendspin.md) player.
+- **Home Assistant Assist satellite:** On-device wake word detection (microWakeWord), Assist pipelines, spoken announcements, and voice timers (Voice and timers guide).
+- **Built-in speaker:** A `media_player.<device>_speaker` entity for TTS, announcements, and audio playback, plus automatic pairing for the synchronized Music Assistant (Sendspin) player.
 - **Hardware panes:** Depending on your device, controls for the camera, notifications, time zone, and system diagnostics.
 
 To keep Home Assistant's device page clean and uncluttered, Glassworks only enables everyday entities by default. One-time configuration and troubleshooting entities start disabled—you can enable any of them from the panel's device page anytime, or adjust the same settings on the panel itself or the [Manage page](manage.md).
@@ -40,7 +40,7 @@ Until Home Assistant gives the panel its key, anyone on your network can talk to
 | Sensors and diagnostics, the screen light, screen mode, idle timeout, brightness, zoom, **Hide HA header**, the **Dashboard** select (Home Assistant's own dashboards only) | **Dashboard URL** (`dashboard_url`) |
 | **Speaker**: playback, volume, TTS and announcements | **Sign out** (`sign_out`) |
 | **Reload dashboard**, **Restart app** | **Open device settings** (`open_settings`) |
-| Voice, **Do not disturb**, **Camera use** and the camera's motion sensitivity | The `notify` action ([Notifications](notifications.md)) |
+| Voice, **Do not disturb**, **Camera use** and the camera's motion sensitivity | The `notify` action (Notifications) |
 |  | Pane switches and the camera's snapshots, **ONVIF stream** and **Camera privacy** |
 
 Snapshots reach Home Assistant only over the encrypted connection, and turning on the **ONVIF stream** needs it too. Once the stream is on, though, it's read with its own sign-in (see [Camera entities](#camera-entities)), not with the ESPHome key.
@@ -60,7 +60,7 @@ The dashboard's address matters because the panel gives the microphone and the c
 | Manufacturer / model | Read from Android (`Build.MANUFACTURER` / `<Model> (Glassworks)`). |
 | `esphome_version` / `compilation_time` | `2026.10.2` / `Glassworks <app version>` |
 | API version | `1.20` (supports `DeviceCapabilitiesRequest`) |
-| Sendspin capability | `DeviceCapabilitiesResponse.sendspin` (`PAIRING_TOKEN`, `client_id`) and `SendspinPairingTokenRequest` (159) → `Response` (160) over encrypted sessions only ([Sendspin hand-off](sendspin.md#esphome-hand-off-how-ha-gives-ma-the-token)). |
+| Sendspin capability | `DeviceCapabilitiesResponse.sendspin` (`PAIRING_TOKEN`, `client_id`) and `SendspinPairingTokenRequest` (159) → `Response` (160) over encrypted sessions only (Sendspin hand-off). |
 | `voice_assistant_feature_flags` | `61` (`VOICE_ASSISTANT` + `API_AUDIO` + `TIMERS` + `ANNOUNCE` + `START_CONVERSATION`), or `0` while Voice is turned off. Toggling Voice asks Home Assistant to reconnect so capabilities refresh cleanly. |
 
 ### Identity across reinstalls
@@ -127,7 +127,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Sendspin status, AirPlay status | `sendspin_status`, `airplay_status` | Music | Diagnostic | No | Pairing and playback status |
 | Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
 | Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
-| `notify` action (`esphome.<panel>_notify`) | `notify` | Notifications | Action | Listed | Always listed when connected ([Notifications](notifications.md)) |
+| `notify` action (`esphome.<panel>_notify`) | `notify` | Notifications | Action | Listed | Always listed when connected (Notifications) |
 | Camera, Camera presence, Camera privacy | `camera`, `camera_presence`, `camera_privacy` | Camera | None | Yes | Camera-equipped devices only ([Camera entities](#camera-entities)) |
 | Camera use, ONVIF stream, Camera sensitivity, Camera pane | `camera_use`, `onvif_stream`, `camera_sensitivity`, `camera_pane` | Camera | Config | No | Camera-equipped devices only |
 
@@ -173,9 +173,9 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Hide HA header** | `hide_ha_header` | Hides Home Assistant's top header bar and sidebar live. |
 | `media_player` **Speaker** | `speaker` | Supports play, pause, stop, volume, mute, `play_media`, and `announce` (MP3 format). Its volume and mute are the panel's master volume: they apply to everything the panel plays, including voice replies, timers, notifications, Music Assistant, and the dashboard's own sound, and they match the **Sound** page in the panel's settings. |
 | `switch` **Music** | `music` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). |
-| `switch` **Sendspin** | `sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; [Sendspin guide](sendspin.md)). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
-| `switch` **AirPlay** | `airplay` | Runs the AirPlay speaker while the Music pane is on (default off; [AirPlay guide](airplay.md)). |
-| `switch` **Show what's playing** | `music_card` | Shows the audio halo over the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; [Sendspin guide](sendspin.md#show-whats-playing)). |
+| `switch` **Sendspin** | `sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; Sendspin guide). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
+| `switch` **AirPlay** | `airplay` | Runs the AirPlay speaker while the Music pane is on (default off; AirPlay guide). |
+| `switch` **Show what's playing** | `music_card` | Shows the audio halo over the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; Sendspin guide). |
 | `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
 | `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, `Playing` or `Paused` with the artist and title, or `Stopped` with the reason if AirPlay stopped by itself. `Ready` also says so when the panel couldn't announce itself in the AirPlay menu. |
 | `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
@@ -273,7 +273,7 @@ The Camera settings page also offers two ready-made [blueprints](blueprints.md):
 
 ### Video entities
 
-Available on devices with a speaker. The pane starts turned off until you enable it ([Video](video.md)):
+Available on devices with a speaker. The pane starts turned off until you enable it (Video):
 
 | Entity | `object_id` | Category / default | Behavior |
 |---|---|---|---|
@@ -281,11 +281,11 @@ Available on devices with a speaker. The pane starts turned off until you enable
 | Action `stop_media` | `stop_media` | None | Stops playback and closes the player. Encrypted connections only |
 | `text_sensor` **Video** | `video_status` | None / On | `idle`, `loading`, `playing`, `paused` or `error` |
 | `switch` **Video** | `video` | Config / Off | Pane on/off switch |
-| `switch` **FCast** | `video_fcast` | Config / Off, disabled | Runs the FCast receiver while the Video pane is on, so phones can cast to the panel (default off; [Cast from a phone](video.md#cast-from-a-phone-fcast)). Encrypted connections only |
+| `switch` **FCast** | `video_fcast` | Config / Off, disabled | Runs the FCast receiver while the Video pane is on, so phones can cast to the panel (default off; Cast from a phone). Encrypted connections only |
 
 ## Voice assistant
 
-For everyday setup, wake word choices, and troubleshooting, start with **[Voice and timers](voice-and-timers.md)**.
+For everyday setup, wake word choices, and troubleshooting, start with **Voice and timers**.
 
 Under the hood, Glassworks implements the ESPHome voice assistant protocol identically to Home Assistant Voice PE: audio streams over the ESPHome API connection (16 kHz 16-bit mono PCM in 80 ms / 2560-byte frames, with up to 2 seconds of pre-roll audio), and TTS/announcements stream over HTTP using **Media3 ExoPlayer** (`ExoAudioPlayer`, chosen over Android's `MediaPlayer` to avoid an Allwinner CedarX file-descriptor crash in `mediaserver`).
 
@@ -330,7 +330,7 @@ The engine runs ESPHome microWakeWord v2 streaming models (`MicroWakeWord.kt`):
 | Scoring & trigger | Mean of last 5 outputs ≥ `wake_word_threshold` (default: manifest `probability_cutoff`), followed by a 3-second cooldown |
 | Official models | `okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft` from `esphome/micro-wake-word-models` `models/v2`, pinned by SHA-256 in `WakeWords.kt` |
 
-Technical benchmarks and implementation notes live in [research/microwakeword.md](research/microwakeword.md).
+Technical benchmarks and implementation notes live in research/microwakeword.md.
 
 ### Timers on screen
 
@@ -429,6 +429,6 @@ The test suite exercises `EspHomeApiTest` (end-to-end against real `aioesphomeap
 - **One active wake word:** `max_active_wake_words = 1`; custom wake word downloads pushed from Home Assistant are not supported (use the four built-in microWakeWord models).
 - **No acoustic echo cancellation / barge-in:** Wake word detections are paused while listening or speaking; tap the overlay to interrupt.
 - **Shared microphone with GeckoView:** Running in-browser Assist inside the dashboard competes with the on-device wake word engine; toggle **Mute microphone** if using in-browser Assist.
-- **No Chromecast:** Google Cast receivers require Google device certification; use native [Sendspin](sendspin.md) for synced audio instead.
+- **No Chromecast:** Google Cast receivers require Google device certification; use native Sendspin for synced audio instead.
 - **Privileged controls require encryption:** The `notify` action, pane switches, the camera's snapshots, ONVIF stream and **Camera privacy**, **Dashboard URL**, **Sign out** and **Open device settings** refuse changes over unencrypted plaintext connections ([What works without encryption](#what-works-without-encryption)).
 

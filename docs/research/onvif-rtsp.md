@@ -104,7 +104,7 @@ the plan.
 | RTSP | `RtspServer`, `RtspProtocol`, `H264Bitstream` | RTSP 1.0 on port 8554, H.264 as RTP (RFC 6184) over TCP-interleaved or UDP, Digest (MD5, qop=auth) and Basic auth, RTCP sender reports |
 | ONVIF | `OnvifServer`, `OnvifSoap` | Profile S device, media (ver10) and media2 (ver20) services on port 8000, WS-Security UsernameToken and HTTP Digest/Basic, a snapshot URI (`/onvif/snapshot.jpg`), pull-point motion events on `tns1:RuleEngine/CellMotionDetector/Motion` and `tns1:VideoSource/MotionAlarm`, and the same events pushed to a `wsnt:Subscribe` consumer (since 2026-11-20, [below](#upstream-sync-2026-11-20)) |
 | Discovery | `OnvifDiscovery` | WS-Discovery on UDP 3702 (2005/04, and 2009/01 probes answered in kind), Hello and Bye, scopes including `onvif://www.onvif.org/Profile/Streaming` |
-| Motion | `MotionDetectorCore` (in `dev.glassworks.camera`) | The panel's presence and the ONVIF events both come from it: see [camera-presence.md](camera-presence.md) |
+| Motion | `MotionDetectorCore` (in `dev.glassworks.camera`) | The panel's presence and the ONVIF events both come from it: see camera-presence.md |
 
 **What the maintainer tested** (the maintainer, 2026-11-13; not re-run for this note): Home
 Assistant's ONVIF integration and UniFi Protect's third-party adoption. The fork's README records the

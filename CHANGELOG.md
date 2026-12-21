@@ -315,10 +315,10 @@ Everything since 1.0.0 — including the 1.0.9 beta pre-release and every Vitro 
     views (such as maps) open in Home Assistant's frontend. **Settings → Labs** and Manage show how each view draws.
 - **AirPlay audio and What's playing audio halo.** Turn on **AirPlay** (AirPlay 1) under **Settings → Panes → Music**
   to stream from iPhones, iPads and Macs alongside Sendspin, and turn on **Show what's playing** for a pull-up
-  bottom-edge audio halo with track progress, artwork, volume and remote controls ([AirPlay guide](docs/airplay.md)).
+  bottom-edge audio halo with track progress, artwork, volume and remote controls (AirPlay guide).
 - **Video pane (alpha) and FCast casting.** Turn on **Settings → Panes → Video** to play video or audio links from
   Home Assistant (`play_media` action) full screen or in the audio halo, or turn on **FCast** to cast from phones
-  using Grayjay or FCast senders ([Video guide](docs/video.md)).
+  using Grayjay or FCast senders (Video guide).
 - **Live screen rotation, manual brightness slider, and Thermal status.** Rotate the display live under
   **Screen → Rotation** (or via Home Assistant's **Screen rotation** select), adjust fixed brightness under **Screen**
   when Auto brightness is off, and enable the **Thermal status** diagnostic entity in Home Assistant.
@@ -389,15 +389,15 @@ Everything since 1.0.0 — including the 1.0.9 beta pre-release and every Vitro 
   **Settings → Panes → Video**, then call the panel's `play_media` action from a script or automation. A video plays
   full screen with touch controls in the colors of your theme, and a link with no picture plays as a soft glow
   along the bottom edge that you can pull up for its controls. Close stops it, and a **Video** sensor tells Home Assistant whether it's playing, paused or idle. It's off by
-  default and in alpha; see the [Video guide](docs/video.md).
+  default and in alpha; see the Video guide.
 - **Phones can cast videos and music to the panel.** Turn on **FCast** under **Settings → Panes → Video**, or with the
   new **FCast** switch in Home Assistant (enable the entity first), and Grayjay and FCast's sender apps list the panel.
   What you cast plays in the Video player, and your phone keeps control of pause, seeking, speed and its own volume.
-  It's off by default, and while it's on anyone on your network can cast; see [Cast from a phone](docs/video.md#cast-from-a-phone-fcast).
+  It's off by default, and while it's on anyone on your network can cast; see Cast from a phone.
 - **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
   **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
   default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
-  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](docs/airplay.md).
+  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the AirPlay guide.
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
   **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
   restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).
@@ -531,7 +531,7 @@ The panel keeps its Home Assistant device, entity IDs, and settings.
   same Install button; from the Manage page it asks for the code the panel shows, as Reboot does.
 - **Browser Manage page & multi-panel control.** Click *Visit* from Home Assistant (or open `http://<panel>:8099/`) to inspect health, edit every setting live (including radio roles, wall base relays, Bluetooth proxy, and time zone), view rolling 7-day logs, download redacted diagnostics, send test notifications, and reset the panel or toggle network setup from a new **Security** page. Under **All panels**, Home Assistant administrators can manage every panel from one sign-in and copy settings between them.
 - **Appearance themes, Assist edge glow, and timer board.** A new **Appearance** page offers five light/dark themes, a **Custom** color picker, and a **Home Assistant** theme that mirrors your dashboard's colors and dark mode (plus a toggle to follow Home Assistant's dark mode with any theme). Themes apply to both Assist and timers. Assist now shows as an **edge glow** by default, keeping your dashboard visible (the orb is still a pick under *Assist* on the *Appearance* page): the whole border swells and brightens with your voice, light trails around the edges while Assist thinks, and it rests in the corners while the reply plays. Three or more active timers group into one **timer board** card.
-- **Notifications pane.** Show rich Home Assistant notifications with `esphome.<panel>_notify`, including camera snapshots, up to three action buttons, sounds, *Do not disturb*, and full-screen or half-screen (`"size": "half"`) dashboard views that queue cleanly ([docs/notifications.md](docs/notifications.md)). On by default.
+- **Notifications pane.** Show rich Home Assistant notifications with `esphome.<panel>_notify`, including camera snapshots, up to three action buttons, sounds, *Do not disturb*, and full-screen or half-screen (`"size": "half"`) dashboard views that queue cleanly (docs/notifications.md). On by default.
 - **Bluetooth proxy pane.** Relay nearby BLE sensors—and optionally connect to up to 3 active BLE devices (locks, SwitchBots, encrypted sensors) with *Listen and connect*—over the panel's encrypted Home Assistant connection. Off by default.
 - **Diagnostics pane.** Exposes panel health (CPU, temperature, RAM, storage, Wi-Fi signal, and uptime) in Home Assistant and on the panel/Manage pages with 1-hour history lines.
 - **Toggle any pane live without restarting.** Turn Voice, Music, Notifications, Bluetooth proxy, Wall base, Time zone, and Diagnostics on or off from the panel, Manage page, or Home Assistant (encrypted connection required for HA switches).

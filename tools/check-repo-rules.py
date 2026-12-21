@@ -38,11 +38,6 @@ ALLOWED_BINARIES = {
 USER_DOCS = (
     'docs/getting-started.md',
     'docs/manage.md',
-    'docs/voice-and-timers.md',
-    'docs/sendspin.md',
-    'docs/airplay.md',
-    'docs/notifications.md',
-    'docs/video.md',
     'docs/esphome.md',
     'docs/updates.md',
     'docs/blueprints.md',

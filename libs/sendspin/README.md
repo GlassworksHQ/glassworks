@@ -107,7 +107,7 @@ store.
 
 The manifest adds `INTERNET` and `ACCESS_NETWORK_STATE`. Logs use the tag `Glassworks.Sendspin` and never
 contain a key or token. How the player behaves on the S1, and how its sync was measured, is in
-[docs/sendspin.md](../../docs/sendspin.md).
+docs/sendspin.md.
 
 ## Gradle
 

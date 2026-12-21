@@ -105,7 +105,7 @@ numeric comparison (commit, then reveal) covers networks where neither works.
    Two dead ends on the way, both in the test, not the patches. baresip leaves loopback out of its local
    addresses (`ua: no laddr for 127.0.0.1`, `ua_connect` → 22), so the test adds 127.0.0.1 with
    `net_add_address()`. With `call_accept no`, nothing accepted B's INVITE (`no call within 10 s`), as item 14 of the
-   [baresip note](sip-intercom-baresip.md) found for the shard, so the test sets `call_accept yes` like the shard
+   baresip note found for the shard, so the test sets `call_accept yes` like the shard
    does.
 
 7. **One panel on the S1** (2026-12-13, verified). Aqara S1 Plus, Android 10, Glassworks 1.1.4 with the radio as a
@@ -221,7 +221,7 @@ numeric comparison (commit, then reveal) covers networks where neither works.
    $ shards/intercom/native/test/run.sh
    ```
 2. The Android libraries with the patches: `native/build.sh` as in
-   [the baresip note](sip-intercom-baresip.md#how-to-reproduce), step 1.
+   the baresip note, step 1.
 
 ## Open questions
 

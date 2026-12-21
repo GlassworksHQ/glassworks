@@ -321,10 +321,10 @@ Everything since 1.0.0 — including the 1.0.9 beta pre-release and every Vitro 
   `generic-android-v*` releases and auto-selects `arm64-v8a` or `armeabi-v7a`.
 - **AirPlay audio and What's playing audio halo.** Turn on **AirPlay** (AirPlay 1) under **Settings → Panes → Music**
   to stream from iPhones, iPads and Macs alongside Sendspin, and turn on **Show what's playing** for a pull-up
-  bottom-edge audio halo with track progress, artwork, volume and remote controls ([AirPlay guide](../../docs/airplay.md)).
+  bottom-edge audio halo with track progress, artwork, volume and remote controls (AirPlay guide).
 - **Video pane (alpha) and FCast casting.** Turn on **Settings → Panes → Video** to play video or audio links from
   Home Assistant (`play_media` action) full screen or in the audio halo, or turn on **FCast** to cast from phones
-  using Grayjay or FCast senders ([Video guide](../../docs/video.md)).
+  using Grayjay or FCast senders (Video guide).
 - **Battery level, charging, and Thermal status in Home Assistant.** Tablets with a battery report **Battery level**
   and **Charging** (plus opt-in **Battery temperature**, **Charger type** and **Battery health**), and Android 10+
   devices add an opt-in **Thermal status** diagnostic entity.
@@ -403,15 +403,15 @@ Everything since 1.0.0 — including the 1.0.9 beta pre-release and every Vitro 
   **Settings → Panes → Video**, then call the panel's `play_media` action from a script or automation. A video plays
   full screen with touch controls in the colors of your theme, and a link with no picture plays as a soft glow
   along the bottom edge that you can pull up for its controls. Close stops it, and a **Video** sensor tells Home Assistant whether it's playing, paused or idle. It's off by
-  default and in alpha; see the [Video guide](../../docs/video.md).
+  default and in alpha; see the Video guide.
 - **Phones can cast videos and music to the panel.** Turn on **FCast** under **Settings → Panes → Video**, or with the
   new **FCast** switch in Home Assistant (enable the entity first), and Grayjay and FCast's sender apps list the panel.
   What you cast plays in the Video player, and your phone keeps control of pause, seeking, speed and its own volume.
-  It's off by default, and while it's on anyone on your network can cast; see [Cast from a phone](../../docs/video.md#cast-from-a-phone-fcast).
+  It's off by default, and while it's on anyone on your network can cast; see Cast from a phone.
 - **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
   **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
   default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
-  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](../../docs/airplay.md).
+  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the AirPlay guide.
 - **The Mirror's Manage page names Glass Panes' newest image.** A Mirror flashed with the lemon glass panes 2AO
   v1.0.1226 release outside Kiln shows that image by name, as it does images 1 to 3. Comes with the legacy build.
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**,

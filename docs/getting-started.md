@@ -59,9 +59,6 @@ To show a specific dashboard:
 ## Where to go next
 
 - **[The Manage page](manage.md)** - Check panel health, adjust settings, view logs, and manage several panels from your browser.
-- **[Voice and timers](voice-and-timers.md)** - On-device wake words for Home Assistant Assist, on-screen voice timers, and spoken announcements.
-- **[Music Assistant (Sendspin)](sendspin.md)** - Synchronized multi-room audio on your panel.
-- **[Notifications](notifications.md)** - Rich alerts with camera snapshots, action buttons, chimes, or full-screen doorbell views.
 - **[ESPHome entities](esphome.md)** - Every sensor, switch, and control your panel exposes to Home Assistant.
 - **[Blueprints](blueprints.md)** - Ready-made Home Assistant automations for doorbells, interactive prompts, and motion lighting.
 - **[Updating and removing Glassworks](updates.md)** - Installing a newer version, and uninstalling.

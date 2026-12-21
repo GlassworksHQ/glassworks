@@ -22,7 +22,7 @@ Sources pinned at 2026-12-05: shairport-sync `7ce90d8952`, nqptp `ab8fb67483`, g
 ## Question
 
 Glassworks panels are AirPlay 1 speakers today ([`libs/raop`](../../libs/raop/README.md),
-[AirPlay](../airplay.md)). AirPlay 1 speakers still show up in iOS's AirPlay menu, but iOS can't
+AirPlay). AirPlay 1 speakers still show up in iOS's AirPlay menu, but iOS can't
 group them with HomePods or other AirPlay 2 speakers, and the Home app doesn't list them. We wanted
 to know:
 
