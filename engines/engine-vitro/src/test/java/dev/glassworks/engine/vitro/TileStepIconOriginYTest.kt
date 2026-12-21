@@ -1,0 +1,155 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.stepIconInsetAu
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The − and + of a tile's `numeric-input` and `target-temperature` under a fractional card top, as GeckoView draws them
+ * (#3457). Its boxes put them 120.35 device px under a 2-row tile's top at 1.5x, on every one of the 116 icons of run
+ * 50894824645, so from a fraction of 0.15 they round a px lower: at 3860.2 (run 50898182920, w498) they're at 3981, not
+ * the 3980 a whole-px card gives. A 20 px feature icon sits at a whole offset (116 px) and never moves.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class TileStepIconOriginYTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val dp get() = activity.resources.displayMetrics.density
+    private val store = EntityStore().apply {
+        putLocal(EntityState("number.level", "40", mapOf("friendly_name" to "Level", "min" to 0, "max" to 100, "step" to 1)))
+        putLocal(EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "supported_features" to 1, "temperature" to 20,
+            "min_temp" to 7, "max_temp" to 35, "hvac_modes" to listOf("off", "heat"))))
+    }
+
+    /** GeckoView's own number: the svg 20.85 px (834 app units) into the feature's row at 1.5x. */
+    @Test fun theInsetIsTheOneGeckoViewsBoxesHave() = assertEquals(834, stepIconInsetAu(testContext(activity, store)))
+
+    /** A block [exact] device px tall above the tile: its exact height puts the tile's top where it says. */
+    private class Above(context: android.content.Context, var exact: Float) : View(context), ExactHeight {
+        override val exactHeightPx get() = exact
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(exact))
+    }
+
+    private class Laid(val grid: HaGridLayout, val above: Above, val tile: TileCardView)
+
+    private fun View.all(): List<View> = listOf(this) + ((this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).all() } } ?: emptyList())
+
+    private fun pass(l: Laid) {
+        l.grid.measure(MeasureSpec.makeMeasureSpec((498 * dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        l.grid.layout(0, 0, l.grid.measuredWidth, l.grid.measuredHeight)
+    }
+
+    private fun laid(top: Float, json: String, rows: Int = 2): Laid {
+        val config = LovelaceParser.parseCard(JSONObject(json))
+        val tile = TileCardView(testContext(activity, store, cardLayout = "grid"), config)
+        val above = Above(activity, top)
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(tile, if (rows == 0) HaGridLayout.LayoutParams(1) else HaGridLayout.LayoutParams.slot(1, rows * 56f + (rows - 1) * 8f, dp, rowSpan = rows))
+        }
+        return Laid(grid, above, tile).also(::pass)
+    }
+
+    /** Where each icon named [names] is drawn under its card's top, device px. */
+    private fun icons(l: Laid, vararg names: String): List<Float> = l.tile.all().filterIsInstance<MdiIconView>()
+        .filter { it.icon in names && it.isShownIn(l.tile) }
+        .map { icon -> generateSequence(icon as View) { it.parent as View }.takeWhile { it !== l.tile }.sumOf { (it.top + it.translationY).toDouble() }.toFloat() }
+
+    private fun View.isShownIn(card: View) = generateSequence(this) { it.parent as? View }.takeWhile { it !== card }.all { it.visibility == View.VISIBLE }
+
+    @Test fun theStepIconsRoundFromTheCardsExactTop() {
+        for (card in listOf(NUMBER, CLIMATE)) {
+            val moved = listOf(0f, 0.1f, 0.2f, 0.35f, -0.3f, -0.45f).map { f -> icons(laid(5800f + f, card), "mdi:minus", "mdi:plus") }
+            // round_half_up(f + 120.35), with the card's own top at round_half_up(f).
+            assertEquals(card, listOf(120f, 120f, 121f, 121f, 120f, 120f).map { listOf(it, it) }, moved)
+        }
+    }
+
+    @Test fun aNewFractionAloneMovesThem() {
+        val l = laid(5800f, NUMBER)
+        val tile = l.tile
+        val box = tile.top to tile.height
+        for ((top, at) in listOf(5800.2f to 121f, 5800f to 120f, 5800.35f to 121f, 5799.8f to 120f)) {
+            l.above.exact = top
+            l.above.requestLayout()
+            pass(l)
+            assertSame(tile, l.grid.getChildAt(1))
+            assertEquals("the card itself stays where it was", box, tile.top to tile.height)
+            assertEquals("$top", listOf(at, at), icons(l, "mdi:minus", "mdi:plus"))
+        }
+    }
+
+    @Test fun anotherFeatureUnderThemKeepsTheOffset() {
+        val two = """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature"},{"type":"climate-hvac-modes"}]}"""
+        // The hvac row's 54 CSS px are whole here (81 px), so the step icons keep their .35.
+        val (whole, moved) = listOf(5800f, 5800.2f).map { icons(laid(it, two, rows = 3), "mdi:minus", "mdi:plus") }
+        assertEquals(whole.map { it + 1 }, moved)
+    }
+
+    @Test fun iconsAtAWholeOffsetNeverMove() {
+        for (f in listOf(0.2f, 0.35f, 0.49f, -0.3f)) {
+            for ((card, names) in listOf(
+                """{"type":"tile","entity":"climate.hall","features":[{"type":"climate-hvac-modes"}]}""" to arrayOf("mdi:fire", "mdi:power"),
+            )) assertEquals("$f", icons(laid(5800f, card), *names), icons(laid(5800f + f, card), *names))
+        }
+    }
+
+    @Test fun whereTheOffsetIsntKnownTheyStayAsTheyWere() {
+        // At its content's height, beside the info, and in a Mushroom template card: no reading of GeckoView's to go by.
+        for ((card, rows) in listOf(
+            NUMBER to 0,
+            NUMBER.replace("\"type\":\"tile\"", "\"type\":\"tile\",\"features_position\":\"inline\"") to 1,
+            NUMBER.replace("\"type\":\"tile\"", "\"type\":\"custom:mushroom-template-card\",\"primary\":\"Level\"") to 2,
+        )) assertEquals(card, icons(laid(5800f, card, rows), "mdi:minus", "mdi:plus"), icons(laid(5800.35f, card, rows), "mdi:minus", "mdi:plus"))
+    }
+
+    private fun atAWholeTopNothingMoves() {
+        for (card in listOf(NUMBER, CLIMATE)) {
+            val tile = laid(5800f, card).tile
+            val icons = tile.all().filterIsInstance<MdiIconView>().filter { (it.icon == "mdi:minus" || it.icon == "mdi:plus") && it.isShownIn(tile) }
+            assertEquals(2, icons.size)
+            for (icon in icons) {
+                assertEquals(0f, icon.translationY)
+                // CssCenterBox's own centering: where main draws it.
+                val box = icon.parent as View
+                assertEquals(Math.floorDiv(box.height - icon.height + 1, 2), icon.top)
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi") fun atAWholeTopNothingMovesAt1x() = atAWholeTopNothingMoves()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-tvdpi") fun atAWholeTopNothingMovesAtTvdpi() = atAWholeTopNothingMoves()
+    @Test fun atAWholeTopNothingMovesAt1Point5x() = atAWholeTopNothingMoves()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-xhdpi") fun atAWholeTopNothingMovesAt2x() = atAWholeTopNothingMoves()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-420dpi") fun atAWholeTopNothingMovesAt420dpi() = atAWholeTopNothingMoves()
+
+    private companion object {
+        const val NUMBER = """{"type":"tile","entity":"number.level","features":[{"type":"numeric-input","style":"buttons"}]}"""
+        const val CLIMATE = """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature"}]}"""
+    }
+}
