@@ -56,7 +56,12 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         true -> 3000L
         else -> null
     }
-    private val resetAfterMs: Long? = (config.raw.opt("reset_after") as? Number)?.toDouble()?.let { (it * 1000).toLong() }
+    // swipe-card v5 tests truthiness before multiplying by 1000. Only numeric zero disables reset.
+    private val resetAfterMs = when (val seconds = config.raw.opt("reset_after")) {
+        is Number -> seconds.toDouble().takeUnless { it == 0.0 }
+        is String -> seconds.trim().toDoubleOrNull()
+        else -> null
+    }?.let { (it * 1000).toLong().coerceAtLeast(0) }
 
     private var index = 0
     /** Drag offset in px while a finger moves the pager. */
@@ -130,6 +135,15 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
     }
 
+    // Swiper starts the delay on touchEnd, even when a slide handled the touch.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP && isAttachedToWindow) {
+            resetAfterMs?.let { postDelayed(reset, it) }
+        }
+        return handled
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; dragging = false; interacted() }
@@ -196,7 +210,6 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
 
     private fun interacted() {
         removeCallbacks(reset)
-        resetAfterMs?.let { postDelayed(reset, it) }
         // Swiper's autoplay stops on interaction by default (`disableOnInteraction: true`).
         removeCallbacks(autoplay)
         autoplayPosted = false

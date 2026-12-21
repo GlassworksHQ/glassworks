@@ -8377,10 +8377,9 @@
           },
           "reset_after": {
             "range": [
-              0.1,
+              null,
               null
-            ],
-            "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once"
+            ]
           }
         }
       },
