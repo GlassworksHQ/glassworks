@@ -111,18 +111,21 @@ internal object LocalInk {
         }
 
         var followsStem = false
-        fun clearSide(start: Int, end: Int, step: Int): Boolean {
+        fun clearSide(start: Int, end: Int, step: Int, bar: Boolean): Boolean {
             val x = start % w
             val rows = start until end step w
             if (x + step !in 0 until w) return rows.all { clearBeyond(it, step, 0, px[start]) }
-            fun ramp(i: Int) = x + 2 * step in 0 until w && i in px.indices && on[i + step] && on[i + 2 * step] &&
-                contrast[start] <= contrast[i + step] && contrast[i + step] < core && contrast[i + 2 * step] >= core
+            fun fringe(i: Int) = x + 2 * step in 0 until w && i in px.indices && on[i + step] && on[i + 2 * step] &&
+                contrast[i + step] < core && contrast[i + 2 * step] >= core
+            fun ramp(i: Int) = fringe(i) && contrast[start] <= contrast[i + step]
             // A diagonal stroke can join at a corner. Only a straight AA edge
             // continuing along a core can meet a paper patch there.
             if (rows.all { paper(it + step) }) {
                 fun clear(i: Int, dy: Int) = i !in px.indices || paper(i + step) || ramp(i) && ramp(i + dy)
                 return clear(start - w, -w) && clear(end, w)
             }
+            // An interior bar may be brighter than a straight fringe continuing past it.
+            if (bar && (fringe(start - w) || fringe(end)) && rows.all { fringe(it) }) return true
             if (ramp(start - w) || ramp(end)) return rows.all { paper(it + step) || ramp(it) }
             // The patch runs the full length of the stem. It might be a wider stroke.
             followsStem = true
@@ -138,10 +141,11 @@ internal object LocalInk {
             var width = 1
             while (x + width < w && same(first + width)) width++
             var end = first
+            var splitStem = false
             while (end < px.size) {
                 val row = end until end + width
                 if (row.any { !on[it] || distance(px[it], shade) > FLAT }) break
-                if (width == 2 && row.sumOf { contrast[it] } >= core) break
+                if (width == 2 && row.sumOf { contrast[it] } >= core) splitStem = true
                 end += w
             }
             if (end == first || end < px.size && (end until end + width).any { !paper(it) }) continue
@@ -150,15 +154,17 @@ internal object LocalInk {
             // A dot or accent can be a flat rectangle separated from its stem by paper.
             fun aligned(i: Int) = (i % w until px.size step w).any { it !in first until end && on[it] }
             if ((first until first + width).any { aligned(it) }) continue
+            // A two-column stroke can reach core strength even with no solid pixel.
+            // Only try both readings for short bars between stems, away from the bounds.
+            fun coreIn(columns: IntRange) = px.indices.any { on[it] && contrast[it] >= core && it % w in columns }
+            fun interior() = coreIn(0 until x) && coreIn(x + width until w)
+            val bar = width > 1 && end - first <= 2 * w && interior()
+            if (splitStem && !bar) continue
             followsStem = false
-            if (!clearSide(first, end, -1) || !clearSide(first + width - 1, end + width - 1, 1)) continue
-            // Only marks between strokes can change weight without moving the bounds.
-            // One- and two-row bars are too thin for the 3 x 3 paper sample.
-            val hairline = if (width == 1) end - first > w else end - first <= 2 * w
-            if (hairline || followsStem) {
-                fun coreIn(columns: IntRange) = px.indices.any { on[it] && contrast[it] >= core && it % w in columns }
-                if (coreIn(0 until x) && coreIn(x + width until w) &&
-                    strokes?.keep(x, first / w, width, (end - first) / w) != false) continue
+            if (!clearSide(first, end, -1, bar) || !clearSide(first + width - 1, end + width - 1, 1, bar)) continue
+            val vertical = width == 1 && end - first > w
+            if (bar || (vertical || followsStem) && interior()) {
+                if (strokes?.keep(x, first / w, width, (end - first) / w) != false) continue
             }
             for (k in first until end step w) on.fill(false, k, k + width)
         }
