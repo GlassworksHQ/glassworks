@@ -40,7 +40,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowPopupMenu
 
 /**
  * The entities rows HA draws with a control (W5): the number slider and box, the dropdowns, and the Run, Cancel,
@@ -319,23 +318,25 @@ class EntityRowControlsTest {
         put("input_select.mode", "Evening", "options" to listOf("Day", "Evening", "Night"), "friendly_name" to "House mode")
         put("select.dryer", "Cotton", "options" to listOf("Cotton", "Wool"), "friendly_name" to "Dryer")
         val c = entities("\"input_select.mode\"", "{\"entity\": \"select.dryer\", \"name\": \"Program\"}")
+        activity.setContentView(c)
         layout(c, 500)
         // The name is the field's label, over the value: HA's `hide-name`.
         assertEquals(listOf("House mode", "Evening", "Program", "Cotton"), texts(c))
         // The row's name moved into the field: TalkBack still reads the row (which opens More Info) by it.
         assertEquals("House mode", (button(c, "House mode").parent.parent as View).contentDescription)
         (button(c, "House mode").parent as View).performClick()
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        assertEquals(listOf("Day", "Evening", "Night"), (0 until menu.menu.size()).map { menu.menu.getItem(it).title.toString() })
-        shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(2))
+        val menu = activity.shownDropdown()
+        assertEquals(listOf("Day", "Evening", "Night"), menu.dropdownRows().map { it.contentDescription.toString() })
+        menu.dropdownRows()[2].performClick()
         assertEquals(listOf("input_select.select_option"), calls())
         assertEquals("Night", calls[0].third!!.getString("option"))
         // The current option sends nothing.
-        shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(1))
+        (button(c, "House mode").parent as View).performClick()
+        activity.shownDropdown().dropdownRows()[1].performClick()
         assertEquals(1, calls.size)
         (button(c, "Program").parent as View).performClick()
-        val second = ShadowPopupMenu.getLatestPopupMenu()
-        shadowOf(second).onMenuItemClickListener.onMenuItemClick(second.menu.getItem(1))
+        val second = activity.shownDropdown()
+        second.dropdownRows()[1].performClick()
         assertEquals("select.select_option", calls().last())
         assertEquals("Wool", calls.last().third!!.getString("option"))
         assertTrue(moreInfo.isEmpty())

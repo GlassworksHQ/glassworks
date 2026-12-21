@@ -3060,6 +3060,13 @@ export function probeSource(topLevelViewCards) {
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
       if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
     }
+    // The picker uses GeckoView's media preference independently of HA's theme (#3289).
+    if (opts?.referenceBatch) {
+      r.prefersColorScheme = {
+        dark: window.matchMedia('(prefers-color-scheme: dark)').matches,
+        light: window.matchMedia('(prefers-color-scheme: light)').matches,
+      };
+    }
     r.configHold = window.__gwConfigHold || null;
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;

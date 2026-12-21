@@ -6,14 +6,9 @@ package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
-import android.widget.PopupWindow
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -32,7 +27,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 internal open class HaSelectMenuBox(context: Context, private val fill: Drawable) : LinearLayout(context) {
     /** True while [dispatchDraw] draws the children under the fill, which leaves the icons for after it. */
     private var underFill = false
-    private var openMenu: PopupWindow? = null
+    private val popup = HaDropdownPopup()
 
     /**
      * `ha-control-select-menu`'s `ha-dropdown` (20261125.5): [options] (value, label) in a menu centred under the box,
@@ -40,41 +35,11 @@ internal open class HaSelectMenuBox(context: Context, private val fill: Drawable
      * [selected] option is highlighted. A tap closes the menu and hands the option's value to [pick]. Android's
      * PopupMenu can't run right to left in an app without `supportsRtl` (#3276).
      */
-    protected fun showOptions(theme: ResolvedTheme, options: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) {
-        if (openMenu != null || options.isEmpty() || !isAttachedToWindow) return
-        lateinit var window: PopupWindow
-        val menu = HaDropdown(this, theme, centred = true) { window.dismiss() }
-        for ((value, label) in options) {
-            menu.addOption(label, value == selected).setOnClickListener {
-                // A list already closed (its sheet closing, say) picks nothing.
-                if (!window.isShowing) return@setOnClickListener
-                window.dismiss()
-                pick(value)
-            }
-        }
-        window = PopupWindow(menu, MATCH_PARENT, MATCH_PARENT, true).apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setOnDismissListener {
-                openMenu = null
-                menu.restoreTrigger()
-            }
-        }
-        openMenu = window
-        window.showAtLocation(this, Gravity.NO_GRAVITY, 0, 0)
-        // wa-dropdown's showMenu focuses the first item from script. After a tap that focus isn't `:focus-visible`, so
-        // HA draws no ring and only the selected item's tint shows. Opened from a key, the ring shows and the keys move it.
-        if (!isInTouchMode) menu.focusFirstRow()
+    fun showOptions(theme: ResolvedTheme, options: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) {
+        if (options.isNotEmpty()) popup.options(this, theme, options, selected, pick = pick)
     }
 
-    /** Closes the open option list, if any: its window stays up until this box leaves its own, or something closes it. */
-    fun closeOptions() {
-        openMenu?.dismiss()
-    }
-
-    override fun onDetachedFromWindow() {
-        closeOptions()
-        super.onDetachedFromWindow()
-    }
+    fun closeOptions() = popup.dismiss()
 
     // The list was placed and sized for the old screen; a rotation (or any change the activity handles itself) closes it.
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {

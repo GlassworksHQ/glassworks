@@ -9,7 +9,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -171,12 +170,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val opts = options()
         if (opts.isEmpty()) return
         val s = eid?.let { ctx.store[it] }
-        runCatching {
-            PopupMenu(ctx.context, dropdown).apply {
-                opts.forEachIndexed { i, o -> menu.add(0, i, i, s?.let { optionLabel(it, o) } ?: o) }
-                setOnMenuItemClickListener { item -> choose(opts[item.itemId]); true }
-            }.show()
-        }
+        dropdown.showOptions(ctx.theme, opts.map { o -> o to (s?.let { optionLabel(it, o) } ?: o) }, s?.state, ::choose)
     }
 
     override fun render(s: EntityState?) {
