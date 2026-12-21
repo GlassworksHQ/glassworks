@@ -78,7 +78,7 @@ class SectionsExactHeightTest {
 
     @Test fun aMediaPlayerAboveAHeadingIsItsExactHeightTall() {
         // home-media-players-floors' players (#3007 after table): HA's paused Radio is 160.067 CSS px tall, 240.1 device
-        // px, its off TV 57.5, 86.25. Vitro's views are 241 and 87 (the name row whole, the title block whole). The
+        // px, its off TV 57.5, 86.25. Vitro used to round those views up to 241 and 87 (#2203). The
         // heading in the next section, 24 CSS px (36 px) down, starts at 276.1 and 122.25 from the player's top: 276
         // and 122 (241 and 87 gave 277 and 123).
         val store = EntityStore().apply {
