@@ -308,6 +308,10 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
                 val hi = highOf(s)
                 val frac = if (v != null && hi > lo) ((v.coerceIn(lo, hi) - lo) / (hi - lo)).toFloat() else 0f
                 slider.setValue(frac, active = v != null && s.state != "unavailable")
+                // TalkBack hears the number with its unit, and an arrow moves it one step (#3460).
+                slider.scale = SliderScale(lo, hi, stepOf(s), s.unit.orEmpty()) { next ->
+                    if (ctx.store[entityId]?.state != "unavailable") setValue(next)
+                }
             }
         }
         return slider
@@ -343,10 +347,10 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
         setValue(next)
     }
     val stepIcons = ArrayList<Pair<MdiIconView, String>>()
-    fun stepButton(iconName: String, sign: Int, label: String) = CssCenterBox(ctx.context).apply {
+    fun stepButton(iconName: String, sign: Int) = StepIconBox(ctx).apply {
         isClickable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
-        contentDescription = label
+        contentDescription = HaText.ui(if (sign > 0) "ui.components.number-buttons.increment" else "ui.components.number-buttons.decrement")
         addView(
             MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) }.also { stepIcons += it to iconName },
             FrameLayout.LayoutParams(ctx.px(16f), ctx.px(16f)),
@@ -358,9 +362,9 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = featureFill(ctx)
-        addView(stepButton("mdi:minus", -1, "Decrease"), LinearLayout.LayoutParams(ctx.px(35f), MATCH_PARENT))
+        addView(stepButton("mdi:minus", -1), LinearLayout.LayoutParams(ctx.px(35f), MATCH_PARENT))
         addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        addView(stepButton("mdi:plus", 1, "Increase"), LinearLayout.LayoutParams(ctx.px(35f), MATCH_PARENT))
+        addView(stepButton("mdi:plus", 1), LinearLayout.LayoutParams(ctx.px(35f), MATCH_PARENT))
     }
     val disabledFg = disabledColor(ctx)
     featureBinders += { s ->

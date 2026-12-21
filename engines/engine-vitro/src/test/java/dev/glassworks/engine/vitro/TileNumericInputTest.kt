@@ -3,17 +3,23 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.StepIconBox
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,7 +31,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
-/** The tile's `numeric-input` feature: its number and unit in a right-to-left page (#3464). */
+/** The tile's `numeric-input` feature: its number and unit in a right-to-left page (#3464), and what TalkBack hears (#3460). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h800dp-port-mdpi")
@@ -72,5 +78,31 @@ class TileNumericInputTest {
             HaLocale.set(language.copy(language = "he"), notify = false)
             assertTrue("Hebrew $unit", unitIsLeft(unit))
         }
+    }
+
+    @Test
+    fun theSliderReadsItsNumberAndMovesByItsStep() {
+        val slider = shown<HaHorizontalSliderView>(tile("20", "W", "slider")).single()
+        assertEquals("20 W", slider.createAccessibilityNodeInfo().stateDescription.toString().replace('\u00A0', ' '))
+        assertTrue(slider.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        assertEquals("""number.set_value {"entity_id":"number.level","value":20.5}""", calls.single())
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) slider.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_LEFT))
+        assertEquals("""number.set_value {"entity_id":"number.level","value":20}""", calls.last())
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) slider.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_MOVE_END))
+        assertEquals("""number.set_value {"entity_id":"number.level","value":30}""", calls.last())
+        // No number: "Unknown", not the lowest one; and nothing sent while unavailable.
+        val none = shown<HaHorizontalSliderView>(tile("unknown", "W", "slider")).single()
+        assertEquals(HaText.ui("state.default.unknown"), none.createAccessibilityNodeInfo().stateDescription.toString())
+        calls.clear()
+        shown<HaHorizontalSliderView>(tile("unavailable", "W", "slider")).single().performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
+        assertTrue(calls.toString(), calls.isEmpty())
+    }
+
+    @Test
+    fun theButtonsHaveHasNames() {
+        val names = shown<StepIconBox>(tile("20", "W", "buttons")).map { it.contentDescription.toString() }
+        val ha = listOf("decrement", "increment").map { HaText.ui("ui.components.number-buttons.$it") }
+        assertTrue(ha.toString(), ha.all { it.isNotEmpty() })
+        assertEquals(ha, names)
     }
 }
