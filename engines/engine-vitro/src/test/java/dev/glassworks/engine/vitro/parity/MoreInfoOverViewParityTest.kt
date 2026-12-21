@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
+import android.view.View
+import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,7 +18,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
@@ -28,6 +32,25 @@ import java.io.File
 @Config(sdk = [34], application = Application::class)
 class MoreInfoOverViewParityTest {
     private val emptyView = JSONObject().put("type", "sections").put("sections", JSONArray())
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theHistoryButtonFollowsTheHomesLoadedComponents() {
+        val root = ParityFiles.committed
+        val shared = ParityShared.load(root)
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val id = "rtl-he-more-info-header-admin"
+        val json = JSONObject(File(root, "corpus/$id.json").readText())
+        fun historyVisibility(): Int = ParityActivity.use(frame) { activity ->
+            val case = ParityCase.parse(id, json)
+            val render = ParityRenderer(activity, frame, root, shared).render(case, ParityReference.find(root, frame, case), drawBitmap = false)
+            checkNotNull((render.root as VitroView).openSheet).historyTabButton.visibility
+        }
+        assertEquals(View.GONE, historyVisibility())
+        json.getJSONObject("fixture").remove("components")
+        assertEquals(View.VISIBLE, historyVisibility())
+    }
 
     @Test
     fun aMoreInfoCaseNeedsACardOrAView() {

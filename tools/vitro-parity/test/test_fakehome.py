@@ -64,6 +64,12 @@ class Home(unittest.TestCase):
     def case(self, fx):
         H.CASE.update(id="t", fixture=fx)
 
+    def test_components_belong_to_one_home_only(self):
+        self.case({"components": ["frontend", "light", "lovelace"]})
+        self.assertEqual(call({"type": "get_config"})[0]["result"]["components"], ["frontend", "light", "lovelace"])
+        self.case({})
+        self.assertIn("history", call({"type": "get_config"})[0]["result"]["components"])
+
     def test_a_plain_script_exposes_its_action_only_in_its_own_fixture(self):
         self.case({"states": {"script.goodnight": {"state": "on"}}, "entities": [{"ei": "script.goodnight"}]})
         self.assertEqual(H.registry_full()[0]["unique_id"], "goodnight")
