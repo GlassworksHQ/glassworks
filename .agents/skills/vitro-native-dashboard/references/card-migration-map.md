@@ -367,9 +367,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.imageUrl.dataImage.otherwise.why` | a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
-| `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only |
-| `defs.cssPx.why` | Vitro reads a length in px only |
-| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma or slash alpha, only |
+| `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only, up to six digits before the point |
+| `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |
+| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only |
 | `defs.elementStyle.keys.width.gap` | Vitro doesn't size an element yet |
 | `defs.elementStyle.keys.height.gap` | Vitro doesn't size an element yet |
 | `defs.elementStyle.keys.transform.gap` | Vitro doesn't transform an element |
