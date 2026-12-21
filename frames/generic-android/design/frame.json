@@ -7,7 +7,6 @@
   "status": "stable",
   "summary": "Core plus the panes that need no special hardware. No root.",
   "tagline": "Any Android device, as an app. No root.",
-  "legacy": "On Android 6–7, legacy: frozen engine, your Home Assistant only",
   "kiln": "/android",
   "model": {
     "body": {
@@ -122,23 +121,11 @@
         "task": ":generic-android:assembleRelease",
         "apk": "frames/generic-android/android/build/outputs/apk/release/generic-android-release.apk",
         "package": "dev.glassworks.generic_android",
-        "minSdk": 26,
+        "minSdk": 29,
         "writeSettings": false,
         "assets": { "*": "glassworks-generic-android-{abi}-{version}.apk" }
-      },
-      "generic-android-legacy": {
-        "title": "Glassworks for generic Android, legacy build",
-        "tag": "generic-android-legacy-v{version}",
-        "changelog": "frames/generic-android/CHANGELOG.md",
-        "build": "gradle",
-        "task": ":generic-android:assembleLegacy",
-        "apk": "frames/generic-android/android/build/outputs/apk/legacy/generic-android-legacy.apk",
-        "package": "dev.glassworks.generic_android.legacy",
-        "minSdk": 23,
-        "writeSettings": true,
-        "assets": { "*": "glassworks-generic-android-legacy-{abi}-{version}.apk" }
       }
     },
-    "app": ["generic-android", "generic-android-legacy"]
+    "app": ["generic-android"]
   }
 }

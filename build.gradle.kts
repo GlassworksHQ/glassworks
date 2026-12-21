@@ -33,16 +33,6 @@ val s1Abi: String = ((findProperty("s1Abi") as String?) ?: System.getenv("S1_ABI
     ?: releaseAbis.first()
 if (s1Abi !in releaseAbis) throw GradleException("s1Abi '$s1Abi' must be one of ${releaseAbis.joinToString()}")
 extra["s1Abi"] = s1Abi
-// The legacy engine's test APK (engines/engine-gecko-legacy, #198): -PlegacyAbi or LEGACY_ABI. Unset: the lululemon
-// Mirror's first ABI (arm64-v8a: a 64-bit zygote on its MSM8916, frames/lululemon-mirror/research/mirror-abis.md),
-// else the S1's. Lazy: only the two legacy modules read it, so no other build depends on the Mirror's frame.
-extra["legacyAbi"] = lazy {
-    val abi = (providers.gradleProperty("legacyAbi").orNull ?: System.getenv("LEGACY_ABI"))?.trim()?.takeIf { it.isNotEmpty() }
-        ?: frameAbis["lululemon-mirror"]?.first() ?: s1Abi
-    if (abi !in releaseAbis) throw GradleException("legacyAbi '$abi' must be one of ${releaseAbis.joinToString()}")
-    abi
-}
-
 // The libraries published to Maven Central as dev.glassworks:<module name> (#153, docs/releasing.md
 // "Libraries"). A library opts in by applying com.vanniktech.maven.publish and org.jetbrains.dokka, and
 // keeps its own `version` and `description` in its gradle.properties. Only the release workflow has the
