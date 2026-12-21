@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.McgDialView
 import dev.glassworks.engine.vitro.cards.ModernCircularGaugeCardView
+import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.VerticalStackInCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -483,6 +484,103 @@ class StackInCardGaugePortTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         gauge.performClick()
         assertEquals("no tap while it's gone", 1, navigated.size)
+    }
+
+    @Test
+    fun stackInCardKeepBorderRadiusWithoutBackgroundKeepsRoundedStroke() {
+        // #3377 slice 1: stack-in-card 0.2.0 strips background (`background: transparent`) and border-radius
+        // (`border-radius: 0`) independently: `keep: { background: false, border_radius: true }` keeps the child's
+        // rounded border with a transparent fill (both theme default and card_mod border-radius).
+        val st = EntityStore()
+        val themeRadiusPx = context(st).theme.cardBorderRadiusDp * context(st).dp
+        val stack = StackInCardView(
+            context(st),
+            card(
+                """{"type": "custom:stack-in-card", "keep": {"background": false, "border_radius": true}, "cards": [
+                   {"type": "tile", "entity": "light.a"},
+                   {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { border-radius: 20px; background: #0000ff; }"}}]}""",
+            ),
+            builder(st),
+        )
+        val first = stack.children[0] as CardSurface
+        val second = stack.children[1] as CardSurface
+        assertTrue("first child is seamless (transparent)", first.seamless)
+        val firstBg = first.background as GradientDrawable
+        assertEquals("first child fill is transparent", Color.TRANSPARENT, firstBg.color!!.defaultColor)
+        assertEquals("first child keeps theme border radius", themeRadiusPx, firstBg.cornerRadius, 0.01f)
+        val secondBg = second.background as GradientDrawable
+        assertEquals("second child fill stays transparent", Color.TRANSPARENT, secondBg.color!!.defaultColor)
+        assertEquals("second child keeps card_mod border radius", 20f * context(st).dp, secondBg.cornerRadius, 0.01f)
+    }
+
+    @Test
+    fun stackInCardKeepBoxShadowPreservesThemeAndCardModElevation() {
+        // #3377 slice 1: `keep: { box_shadow: true }` leaves `box-shadow` untouched (theme elevation and card_mod
+        // box-shadow both stay), whereas `keep: { box_shadow: false }` strips both to 0.
+        val st = EntityStore()
+        val catalog = ThemeCatalog(
+            defaultTheme = "elevated",
+            themes = mapOf("elevated" to ThemeCatalog.ThemeDefinition(mapOf("ha-card-box-shadow" to "0px 2px 4px rgba(0,0,0,0.3)"))),
+        )
+        val theme = ThemeResolver.resolve(catalog, false)
+        assertTrue("theme has non-zero card elevation", theme.cardElevationDp > 0f)
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = st,
+            theme = theme, resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val build: (CardConfig) -> View = { c ->
+            object : CardSurface(ctx) {}.apply {
+                addView(View(context), android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, 56))
+                applyCardMod(c)
+            }
+        }
+        val kept = StackInCardView(
+            ctx,
+            card(
+                """{"type": "custom:stack-in-card", "keep": {"box_shadow": true}, "cards": [
+                   {"type": "tile", "entity": "light.a"},
+                   {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { box-shadow: 0px 4px 12px rgba(0,0,0,0.4); }"}}]}""",
+            ),
+            build,
+        )
+        assertTrue("kept theme elevation stays > 0", kept.children[0].elevation > 0f)
+        assertEquals("kept theme elevation matches theme", theme.cardElevationDp * ctx.dp, kept.children[0].elevation, 0.01f)
+        assertTrue("kept card_mod elevation stays > 0", kept.children[1].elevation > 0f)
+
+        val stripped = StackInCardView(
+            ctx,
+            card(
+                """{"type": "custom:stack-in-card", "keep": {"box_shadow": false}, "cards": [
+                   {"type": "tile", "entity": "light.a"},
+                   {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { box-shadow: 0px 4px 12px rgba(0,0,0,0.4); }"}}]}""",
+            ),
+            build,
+        )
+        assertEquals("stripped theme elevation is 0", 0f, stripped.children[0].elevation, 0f)
+        assertEquals("stripped card_mod elevation is 0", 0f, stripped.children[1].elevation, 0f)
+    }
+
+    @Test
+    fun stackInCardStripRadiusWithKeepBackgroundSurvivesCardModReapply() {
+        // #3377 slice 1: `keep: { background: true, border_radius: false }` sets inline `border-radius: 0`, so a
+        // subsequent templated card_mod re-render with `border-radius` cannot restore rounded corners.
+        val st = EntityStore()
+        val stack = StackInCardView(
+            context(st),
+            card(
+                """{"type": "custom:stack-in-card", "keep": {"background": true, "border_radius": false}, "cards": [
+                   {"type": "tile", "entity": "light.a"}]}""",
+            ),
+            builder(st),
+        )
+        val child = stack.children[0] as CardSurface
+        assertEquals(0f, (child.background as GradientDrawable).cornerRadius, 0f)
+        child.applyStyleCss("ha-card { background: #112233; border-radius: 16px; }")
+        val bg = child.background as GradientDrawable
+        assertEquals("kept background updates from card_mod", 0xFF112233.toInt(), bg.color!!.defaultColor)
+        assertEquals("stripped border-radius stays 0 after card_mod re-apply", 0f, bg.cornerRadius, 0f)
     }
 
     private fun View.all(): List<View> {
