@@ -344,51 +344,6 @@ class KioskPrefs(
         set(v) = sp.edit().putBoolean("hide_header", v).apply()
 
     /**
-     * The overlays' theme (#691): a [dev.glassworks.theme.Themes] pick id, `glassworks/dark` when none is saved. An id
-     * this build doesn't know reads as the default. A factory reset clears it, as the other settings.
-     */
-    var overlayTheme: String
-        get() = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme).id
-        set(v) = sp.edit().putString("overlay_theme", dev.glassworks.theme.Themes.pick(v, customTheme, haTheme).id).apply()
-
-    /**
-     * The custom theme's palettes (#691's "Custom themes"), or null while none are saved: then `custom/…` reads as the
-     * default. Stored as [dev.glassworks.theme.Themes.encode]'s text; a factory reset clears it.
-     */
-    var customTheme: dev.glassworks.theme.Themes.Theme?
-        get() = dev.glassworks.theme.Themes.decode(sp.getString("overlay_custom", null))
-        set(v) = sp.edit().apply { if (v == null) remove("overlay_custom") else putString("overlay_custom", dev.glassworks.theme.Themes.encode(v)) }.apply()
-
-    /**
-     * How a voice run shows (#691): `glow`, Spark's edge glow with the dashboard in view (the default), or `orb`, the
-     * glass orb over a dimmed dashboard. Anything else, or nothing saved, reads as the edge glow.
-     */
-    var assistLook: String
-        get() = sp.getString(KEY_ASSIST_LOOK, null).takeIf { it == ASSIST_ORB } ?: ASSIST_GLOW
-        set(v) = sp.edit().putString(KEY_ASSIST_LOOK, if (v == ASSIST_ORB) ASSIST_ORB else ASSIST_GLOW).apply()
-
-    /**
-     * What the overlays draw with now: the saved pick, the custom theme's palettes for `custom/…`. While
-     * [followHaDark] is on and Home Assistant has said which it is ([haDark]), the picked theme in HA's variant.
-     */
-    val overlayPick: dev.glassworks.theme.Themes.Pick
-        get() {
-            val saved = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme)
-            // Home Assistant's own theme is already in HA's variant.
-            if (saved.theme.id == dev.glassworks.theme.Themes.HA) return saved
-            val dark = haDark?.takeIf { followHaDark } ?: return saved
-            return dev.glassworks.theme.Themes.Pick(saved.theme, dark)
-        }
-
-    /**
-     * The overlays' theme takes Home Assistant's light or dark (#691's "Follow Home Assistant's dark mode"): the picked
-     * theme stays, its variant follows HA's dark mode. Off by default.
-     */
-    var followHaDark: Boolean
-        get() = sp.getBoolean(KEY_FOLLOW_HA_DARK, false)
-        set(v) = sp.edit().putBoolean(KEY_FOLLOW_HA_DARK, v).apply()
-
-    /**
      * Home Assistant's theme (#691): the colors its dashboard shows now (primary, accent, background), as the kiosk
      * extension last read them, or null while it hasn't. Kept so the overlays have them from the start.
      */
@@ -424,11 +379,6 @@ class KioskPrefs(
     var screensaver: String
         get() = sp.getString(SCREENSAVER, "").orEmpty()
         set(v) = sp.edit().putString(SCREENSAVER, v).apply()
-
-    /** Shorter than [idleOffSec]'s default, or the screen would turn off before the screensaver starts (#2929). */
-    var screensaverSec: Int
-        get() = sp.getInt(SCREENSAVER_SEC, 60)
-        set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
 
     override var idleOffSec: Int
         get() = sp.getInt("idle_off_sec", 120)
@@ -598,9 +548,6 @@ class KioskPrefs(
         const val KEY_FOLLOW_HA_DARK = "overlay_follow_ha_dark"
         const val KEY_HA_DARK = "overlay_ha_dark"
         const val KEY_HA_COLORS = "overlay_ha_colors"
-
-        /** The settings the overlays' theme reads ([overlayPick]): a change to one of them, and they take the theme again. */
-        val THEME_KEYS = setOf("overlay_theme", "overlay_custom", KEY_FOLLOW_HA_DARK, KEY_HA_DARK, KEY_HA_COLORS)
 
         val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "setup_device_steps_migrated")
         private val RESET_KEEPS_PREFIXES = listOf("radio_", "setup_radio_")

@@ -27,8 +27,6 @@ import kotlin.math.roundToInt
 class CoreSettings(
     private val prefs: KioskPrefs,
     private val version: String,
-    /** The screen and sensor status line, on the Log page (diagnostics, not About's). */
-    private val status: () -> String,
     /** The device's own settings app, when it has one (the frame's systemSettings). */
     private val deviceSettings: SettingsItem.Link?,
     private val licences: SettingsItem.Link,
@@ -36,24 +34,11 @@ class CoreSettings(
     private val live: Live = Live(),
     /** What the device has for the Screen page: rows it can't back are left out ([ScreenHardware.of]). */
     private val hardware: ScreenHardware,
-    /** The Screen page's Blueprints card (Panel night mode, #473), or null for none. */
-    private val screenBlueprints: SettingsItem.Blueprints? = null,
     /** Who the dashboard is signed in as in Home Assistant ("Signed in as Alex"); null leaves the row out. */
     private val account: () -> String? = { null },
     /** The app's name, before [version] in About ([dev.glassworks.platform.AppBuild.product]). */
     private val product: String = dev.glassworks.platform.AppBuild.PRODUCT,
-    /** The panel's address on the LAN ([dev.glassworks.platform.PanelAddress]), for the setup page's (null while it has none). */
-    private val panelIp: () -> String? = { null },
     private val now: () -> Long = System::currentTimeMillis,
-    /** The device has a PIN, pattern or password ([dev.glassworks.platform.ScreenLock]): the Screen page says what that means. */
-    private val screenLock: () -> Boolean = { false },
-    /**
-     * The device won't let the app turn the screen on (#1930): its notifications are off on a device that needs them for
-     * that ([dev.glassworks.frame.Frame.wakeNeedsNotifications]). The Screen page says so, and how to allow them.
-     */
-    private val wakeBlocked: () -> Boolean = { false },
-    /** The master volume, for the Sound page; null leaves the page out. */
-    private val volume: MasterVolume? = null,
     /** The Lovelace dashboards known for the panel's Home Assistant, for the Dashboard picker. */
     private val dashboards: () -> List<Dashboard> = { emptyList() },
     /** How Vitro draws the dashboard now, for the details page ([dev.glassworks.engine.Engine.drawing]); null while Vitro is off. */
@@ -64,27 +49,18 @@ class CoreSettings(
     private val deviceTitle: String? = null,
     /** Current screen brightness (0.01..1) for the manual Brightness slider. */
     private val brightnessLevel: () -> Float = { prefs.manualBrightness.takeIf { it > 0f } ?: 1f },
-    private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
         val fullScreen: () -> Unit = {},
         /** The chosen dashboard changed to [url] (same origin): reload the dashboard in place without restarting. */
         val dashboard: (url: String) -> Unit = {},
-        /** The presence sensor takes the new range: null, or why it couldn't. */
-        val presenceRange: () -> String? = { null },
         /** Brightness follows the light sensor, or stops. */
         val brightness: () -> Unit = {},
         /** Manual screen brightness set to [level] (0.01..1). */
         val manualBrightness: (level: Float) -> Unit = {},
         /** Screen rotation changed ([KioskPrefs.screenRotation]): apply the new orientation live. */
         val rotation: () -> Unit = {},
-        /** Wakes a sleeping screen when a setting asks for it to stay on ("always" / Never). */
-        val screenAwake: () -> Unit = {},
-        /** The overlays' theme changed ([KioskPrefs.overlayTheme]): they draw with it from now on. */
-        val theme: () -> Unit = {},
-        /** A factory reset ([FactoryReset.run]); null leaves the row out. */
-        val factoryReset: ((done: (String?) -> Unit) -> Unit)? = null,
     )
 
     fun sections(): Map<SettingsPlace, SettingsSection> = mapOf(
@@ -286,46 +262,15 @@ class CoreSettings(
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */
         const val SCREEN = "screen"
         val ACCOUNT_TITLE: String get() = settingsText("settings.dashboard.account")
-        val RETURN_TO_DASHBOARD: String get() = settingsText("settings.screen.returnToDashboard")
         /** The Sound page's id: the master volume. */
         const val SOUND = "sound"
-        val SOUND_TITLE: String get() = settingsText("settings.sound.title")
-        val SOUND_NOTE: String get() = settingsText("settings.sound.note")
-        val VOLUME_TITLE: String get() = settingsText("settings.sound.volume")
-        val MUTE_TITLE: String get() = settingsText("settings.sound.mute")
-        val MUTE_DETAIL: String get() = settingsText("settings.sound.critical")
         /** The Appearance page's id (#691). */
         const val APPEARANCE = "appearance"
-        val APPEARANCE_TITLE: String get() = settingsText("settings.appearance.title")
-        val THEME_TITLE: String get() = settingsText("settings.appearance.theme")
-        val THEME_NOTE: String get() = settingsText("settings.appearance.note")
-        val FOLLOW_HA_DARK: String get() = settingsText("settings.appearance.follow")
-        /** Under Home Assistant's theme card: where its colors come from. */
-        val HA_THEME_NOTE: String get() = settingsText("settings.appearance.source")
-        val FOLLOW_HA_DARK_DETAIL: String get() = settingsText("settings.appearance.followHint")
-        val CUSTOM_DARK_TITLE: String get() = settingsText("settings.appearance.dark")
-        val CUSTOM_LIGHT_TITLE: String get() = settingsText("settings.appearance.light")
-        val CUSTOM_NOTE: String get() = settingsText("settings.appearance.customHint")
-        val CUSTOM_LIGHT_A: String get() = settingsText("settings.appearance.accent")
-        val CUSTOM_LIGHT_B: String get() = settingsText("settings.appearance.second")
-        val CUSTOM_GROUND: String get() = settingsText("settings.appearance.background")
-        val ASSIST_TITLE: String get() = settingsText("settings.appearance.assist")
-        val ASSIST_ORB_LINE: String get() = settingsText("settings.appearance.orbHint")
-        val ASSIST_GLOW_LINE: String get() = settingsText("settings.appearance.glowHint")
-        val WAKE_TITLE: String get() = settingsText("settings.screen.wake")
         val AUTO_BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.auto")
         val BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.brightness")
         val ROTATION_TITLE: String get() = settingsText("settings.screen.rotation")
-        val SETUP_OVER_NETWORK: String get() = settingsText("settings.security.allowSetup")
-        val CLOSE_SETUP: String get() = settingsText("settings.security.closeSetup")
         /** The Security page's id: a System page on both surfaces ([dev.glassworks.manage.SettingsNav.SYSTEM]). */
         const val SECURITY = "security"
-        val LOCK_TITLE: String get() = settingsText("settings.screen.lock")
-        val LOCK_TURNS_OFF: String get() = settingsText("settings.screen.locks")
-        val LOCK_ALWAYS_ON: String get() = settingsText("settings.screen.locked")
-
-        val WAKE_BLOCKED_TITLE: String get() = settingsText("settings.screen.wakeBlocked")
-
         /** Why the screen stays dark and how to fix it, with the app's name as Android's settings list it. */
         fun wakeBlockedDetail(product: String): String =
             settingsText("settings.screen.wakeBlockedDetail", "product" to product)
@@ -351,19 +296,7 @@ class CoreSettings(
 
         /** About's ask for a star on GitHub: the same words as Kiln's and glassworks.dev's. */
         val STAR_TITLE: String get() = settingsText("settings.about.star")
-        val STAR_DETAIL: String get() = settingsText("settings.about.starDetail")
         const val STAR_ADDRESS = "github.com/GlassworksHQ/glassworks"
-
-        /** The presence sensor's furthest (Home Assistant's `Presence range` number goes as far). */
-        const val RANGE_MAX_M = 2.5f
-        val IDLE_CHOICES = listOf(30, 60, 120, 300, 600, 1800, 0)
-
-        /** "After 2 minutes", "After 45 s", "Never" (0). */
-        fun afterIdle(sec: Int): String = when {
-            sec <= 0 -> settingsText("settings.screen.never")
-            sec % 60 == 0 -> settingsText("settings.screen.minutes", "minutes" to sec / 60)
-            else -> settingsText("settings.screen.seconds", "sec" to sec)
-        }
 
         /** 1.25, 1.5, 2: no trailing zeros. */
         fun number(v: Float): String = String.format(Locale.ROOT, "%.2f", v).trimEnd('0').trimEnd('.')

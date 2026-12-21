@@ -53,7 +53,7 @@ class VitroTurnedOffDetailTest {
     /** The dashboard page's "Vitro was turned off" row, as the panel and the Manage page show it. */
     private fun turnedOffRow(): SettingsItem.Info {
         val core = CoreSettings(
-            prefs(), "0.4.3", status = { "" }, deviceSettings = null,
+            prefs(), "0.4.3", deviceSettings = null,
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
             hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true),
         )

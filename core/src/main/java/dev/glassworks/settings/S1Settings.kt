@@ -56,7 +56,6 @@ object S1Settings {
             ?.let { DockRow.withRow(it, runtime::docked) }
         val core = CoreSettings(
             prefs, version,
-            status = { settingsText("settings.log.voice", "screen" to runtime.screen.status(hardware), "voice" to runtime.voiceState) },
             deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.DEVICE_SETTINGS_DETAIL) { c ->
                 if (!frame.openSystemSettings(c)) Toast.makeText(c, settingsText("settings.device.unavailable"), Toast.LENGTH_LONG).show()
             },
@@ -68,7 +67,6 @@ object S1Settings {
                     if (Looper.myLooper() == Looper.getMainLooper()) runtime.commandSink?.invoke(i)
                     else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
                 },
-                presenceRange = { runtime.screen.applyPresenceRange() },
                 brightness = {
                     val apply = { runtime.screen.refreshBrightness() }
                     if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
@@ -82,20 +80,10 @@ object S1Settings {
                     if (Looper.myLooper() == Looper.getMainLooper()) runtime.commandSink?.invoke(i)
                     else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
                 },
-                screenAwake = {
-                    val wake = { if (!runtime.screen.screenOn) runtime.screen.wake("settings") }
-                    if (Looper.myLooper() == Looper.getMainLooper()) wake() else Handler(Looper.getMainLooper()).post(wake)
-                },
-                factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
             ),
             hardware = hardware,
-            screenBlueprints = blueprints(CoreSettings.SCREEN),
             account = runtime.dashboardAccount::shown,
             product = runtime.build.product,
-            screenLock = { dev.glassworks.platform.ScreenLock.secure(context) },
-            wakeBlocked = { frame.wakeNeedsNotifications && !dev.glassworks.platform.Platform.notificationsAllowed(context) },
-            panelIp = { dev.glassworks.platform.PanelAddress.now(context) },
-            volume = runtime.volume(context),
             dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },
             drawing = { runtime.engine.drawing() },
             device = device,
