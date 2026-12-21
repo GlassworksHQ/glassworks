@@ -1,0 +1,133 @@
+{
+ "title": "feature:climate-swing-modes: climate.climate_modes comes back from unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "climate.climate_modes": "cool"
+ },
+ "transition": {
+  "states": {
+   "climate.climate_modes": {
+    "state": "cool",
+    "last_changed": "-2h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 24.5,
+     "temperature": 22,
+     "hvac_action": "cooling",
+     "fan_modes": [
+      "auto",
+      "low",
+      "medium",
+      "high"
+     ],
+     "fan_mode": "low",
+     "preset_modes": [
+      "none",
+      "eco",
+      "away",
+      "boost"
+     ],
+     "preset_mode": "eco",
+     "swing_modes": [
+      "off",
+      "on",
+      "vertical",
+      "horizontal",
+      "both"
+     ],
+     "swing_mode": "vertical",
+     "swing_horizontal_modes": [
+      "off",
+      "on"
+     ],
+     "swing_horizontal_mode": "on",
+     "supported_features": 953,
+     "friendly_name": "Hallway Thermostat"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "climate.climate_modes",
+  "features": [
+   {
+    "type": "climate-swing-modes"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.climate_modes": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "fan_modes": [
+      "auto",
+      "low",
+      "medium",
+      "high"
+     ],
+     "preset_modes": [
+      "none",
+      "eco",
+      "away",
+      "boost"
+     ],
+     "swing_modes": [
+      "off",
+      "on",
+      "vertical",
+      "horizontal",
+      "both"
+     ],
+     "swing_horizontal_modes": [
+      "off",
+      "on"
+     ],
+     "supported_features": 953,
+     "friendly_name": "Hallway Thermostat"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.climate_modes",
+    "pl": "demo",
+    "di": "dev-hallway",
+    "en": "Thermostat",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hallway",
+    "name": "Hallway"
+   }
+  ]
+ }
+}

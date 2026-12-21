@@ -16,15 +16,19 @@ Patterns: a pattern matches a path and everything under it; `*` matches within o
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
 
-# The workflows, this selector and the files every Gradle module or npm workspace builds with (the root
-# build.gradle.kts reads every frame's frame.json for the ABIs).
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# The workflows, this selector and the CI scripts beside it, and the files every Gradle module or npm workspace builds
+# with (the root build.gradle.kts reads every frame's frame.json for the ABIs). Not tools/ci's own tests or notes:
+# the scripts job, which runs on every change, runs them.
 EVERYTHING = (
-    '.github/workflows', '.github/actions', 'tools/ci',
+    '.github/workflows', '.github/actions', 'tools/ci/*.py', 'tools/ci/*.sh',
     'settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'gradle',
     'frames/*/design/frame.json', 'package.json', 'package-lock.json',
 )
@@ -62,6 +66,11 @@ LIBS = ('libs', 'build-logic')
 LIBS_CODE = ('libs', 'build-logic', '!**/*.md', '!libs/*/src/{test,androidTest}/**')
 
 HOTSPOT_NAME = 'frames/aqara-s1-plus/tools/radio/hotspot-name'
+
+# The device parity run's comparison and gate, JVM test sources its shards run: one list, in a data file, that
+# tools/vitro-parity/affected.py reads from here too. A change to the file is a harness change (tools/vitro-parity).
+with open(os.path.join(ROOT, 'tools/vitro-parity/device-wide.json'), encoding='utf-8') as _f:
+    DEVICE_WIDE_READERS = tuple(json.load(_f)['readers'])
 
 # The capture and device probe suites run in the engine-vitro-parity shard's Chromium.
 # Select that shard even for a test-only change, since the scripts job skips browser tests.
@@ -158,9 +167,9 @@ RULES = {
     # The non-site npm workspaces read across the repo (frames, docs' JSON and images, tools, the panes' pane.json
     # and icons, core's setup page and font, RepoFiles.kt), so this rule is the other way round: what can't reach
     # them is site/ (which runs its own tests in the site job), Markdown (their tests and sources only name it),
-    # and the modules' Kotlin, Java, resources and tests.
+    # tools/ci's own tests (the scripts job runs them), and the modules' Kotlin, Java, resources and tests.
     'web': Rule('web', unless_only=(
-        'site', '**/*.md', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**',
+        'site', '**/*.md', 'tools/ci/test', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**',
         f'{MODULES}/**/src/*/res/**', 'engines/engine-vitro/src/main/resources/**',
         '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
     'refract': Rule('refract', when=('kiln/workers',)),
@@ -184,10 +193,8 @@ RULES = {
         'engines', 'core/src/main', 'core/build.gradle.kts', 'build-logic', 'tools/vitro-parity', 'tools/perf/fakeha.py',
         'tools/perf/hafrontend.py', 'tools/perf/dashboards.py',
         '!**/*.md', '!engines/*/src/test/{java,kotlin}/**', '!engines/conformance', '!tools/vitro-parity/test',
-        # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
-        # list's rules, the text runs and gates it scores with, the spill it masks (NeighbourSpill) and the overflow it
-        # measures (CardOverflow).
-        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,DeviceTextRuns,NeighbourSpill,TextEdgeMask,CardOverflow,ParityGates,ParityDiff,IslandFrames}.kt')),
+        # ... but the device run's comparison and gate are JVM tests the job runs on its shards (DEVICE_WIDE_READERS).
+        *DEVICE_WIDE_READERS)),
     # The Immich client against real servers (#940): the library, its contract setup, and the Photos shard that uses it.
     'immich_contract': Rule('immich-contract', when=('libs/immich', 'shards/photos', '!**/*.md')),
     'nspanel_radio': Rule('nspanel-radio', when=(

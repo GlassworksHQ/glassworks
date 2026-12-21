@@ -28,10 +28,10 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
     /** Keep the service value separate from the displayed label, including a mini-media-player null source. */
     fun <T> options(
         anchor: View, theme: ResolvedTheme, options: List<Pair<T, String>>, selected: T?,
-        placement: Placement = Placement.Select, pick: (T) -> Unit,
+        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, pick: (T) -> Unit,
     ) = show(anchor, theme, placement) { menu, window ->
         for ((value, label) in options) {
-            menu.addOption(label, value == selected).onPick(window, anchor) { pick(value) }
+            menu.addOption(label, value == selected, icon?.invoke(value)).onPick(window, anchor) { pick(value) }
         }
     }
 

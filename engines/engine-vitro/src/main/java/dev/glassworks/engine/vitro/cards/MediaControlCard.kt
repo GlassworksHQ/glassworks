@@ -48,7 +48,6 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -76,7 +75,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     // the title in hui-marquee's `.marquee-inner` (`text-overflow: ellipsis; overflow: hidden`, hui-marquee.ts:70-76).
     private val titleView = label(16.8f, Inter.REGULAR, cut = true)
     private val descriptionView = label(14f, Inter.REGULAR, cut = true)
-    private val mediaInfo = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val nameRow = MediaNameRow(ctx.context, ctx.dp)
+    private val mediaInfo = MediaInfoColumn(nameRow, descriptionView, ctx.dp)
     private val start = GeckoCenterRow(ctx.context)
     private val end = GeckoCenterRow(ctx.context)
     private val controls = GeckoCenterRow(ctx.context).apply { clipChildren = false; clipToPadding = false }
@@ -88,12 +88,12 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     // the join button whole there. A LinearLayout clips each child at its own bounds and at its padding: the rows below
     // the name end at the padding, which cut that icon in half (device run, 2026-12-02).
     private val player = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-    private val nameRow = LinearLayout(ctx.context)
 
     /** The card's exact height ([ExactHeight], #3007): [mediaControlExactHeightPx]. */
     override val exactHeightPx: Float
-        get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.minimumHeight,
-            lower.visibility == VISIBLE && titleControls.visibility == VISIBLE && mediaInfo.visibility == VISIBLE, mediaInfo.measuredHeight, ctx.dp)
+        get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.lineHeightPx,
+            lower.visibility == VISIBLE && titleControls.visibility == VISIBLE && mediaInfo.visibility == VISIBLE, mediaInfo.measuredHeight, ctx.dp,
+            descriptionView.visibility == VISIBLE) + nameRow.insetRemainderPx
 
     private var last: EntityState? = null
     private var narrow = false
@@ -121,11 +121,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             gravity = Gravity.CENTER_VERTICAL
             addView(stateIcon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
             addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            // The row is at least 24.3 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
+            // The row is at least 24.167 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
             // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
             // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
-            // Round the minimum up. At 1.5x, 36 px is below the line box and the loss stacks across players.
-            minimumHeight = ceil(24.3f * ctx.dp).toInt()
         }
         nameView.apply {
             maxLines = Int.MAX_VALUE
@@ -144,7 +142,6 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         val descriptionPx = ((MARQUEE_CSS + 4f + DESCRIPTION_LINE_CSS) * ctx.dp).roundToInt() - titlePx - titleGapPx
         mediaInfo.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, titlePx).apply { bottomMargin = titleGapPx })
         mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, descriptionPx))
-        titleControls.setPadding(0, ctx.px(16f), 0, 0)
         titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
         // `.controls > .start { flex-grow: 1 }`: a flex item can't shrink under its buttons (`min-width: auto`), so in
         // a row too narrow for them and the end buttons (a 150 px idle player: 44 + 56 + 44 in 130 px) the end buttons
@@ -195,6 +192,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 render(last)
             }
         }
+        nameRow.snapInsets(lower.visibility == VISIBLE)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -320,8 +318,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         setTicking(showProgress && state == "playing" && isAttachedToWindow && isShown && !paused)
 
         // `.player { padding: 16px }`, no bottom padding when there are controls but no progress bar.
-        val p = ctx.px(16f)
-        player.setPadding(p - ctx.px(CONTROLS_REACH_CSS), p, p, if (!showProgress && showControls && showLower) 0 else p)
+        // The two top insets are the name row's margins, snapped together in measureCard.
+        val p = ctx.px(PLAYER_PADDING_CSS)
+        player.setPadding(p - ctx.px(CONTROLS_REACH_CSS), 0, p, if (!showProgress && showControls && showLower) 0 else p)
         contentDescription = listOfNotNull(nameView.text?.toString(), title, description.ifEmpty { null }).joinToString(", ")
     }
 

@@ -490,10 +490,15 @@ internal fun VitroView.contain(card: CardConfig, built: View, ctx: VitroCardCont
 internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean =
     conditionsHoldNow(card.visibility + card.conditionalConditions(), ctx)
 
+/** HA's screen query follows the window, even when the card occupies just one narrow column. */
+internal fun VitroCardContext.windowWidthDp(): Int = with(context.resources) {
+    configuration.screenWidthDp.takeIf { it > 0 } ?: (displayMetrics.widthPixels / displayMetrics.density).toInt()
+}
+
 /** Whether every one of [conds] holds now, as [wrapConditions] checks them as it's built ([shownNow]). */
 internal fun VitroView.conditionsHoldNow(conds: List<VisibilityCondition>, ctx: VitroCardContext): Boolean {
     if (conds.isEmpty()) return true
-    val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
+    val widthDp = ctx.windowWidthDp()
     val userId = ctx.haUser().optString("id", "").ifEmpty { null }
     val nowMs = ctx.now()
     return conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId, ctx.scope.viewColumns) }
@@ -567,14 +572,11 @@ internal fun VitroView.wrapConditions(
     onRecheck: ((((snap: Boolean) -> Unit)) -> Unit)? = null,
 ): View {
     if (conds.isEmpty() && contentShown == null) return view
-    val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
     var shown: Boolean? = null
     // [snap]: no fade (the first attach's catch-up, which would otherwise keep a hidden card's room for the fade).
     fun check(snap: Boolean) {
-        val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-        val nowMs = ctx.now()
         val contentMet = contentShown?.invoke() ?: true
-        val visible = contentMet && conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId, ctx.scope.viewColumns) }
+        val visible = contentMet && conditionsHoldNow(conds, ctx)
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.
@@ -586,6 +588,7 @@ internal fun VitroView.wrapConditions(
             }
         }
     }
+    val resize = if (conds.any { it.dependsOnScreen() }) view.guardedRunnable("resize") { check(snap = true) } else null
     val update: () -> Unit = { check(snap = false) }
     // One instance: the periodic check is added and removed by it. A catch-up as the dashboard shows again snaps: nobody
     // saw the change happen, so there's no fade on the first frame.
@@ -616,12 +619,16 @@ internal fun VitroView.wrapConditions(
             // takes what changed since the build, whose check is still queued, and snaps to it with no fade: a card
             // hidden since its build takes no room from its first frame, instead of fading out and then collapsing
             // and moving the cards under it.
-            if (first || resubscribed || ticks) check(snap = first)
+            if (resize != null) {
+                addScreenCheck(resize)
+                resize.run() // Catch a resize while detached before the first frame.
+            } else if (first || resubscribed || ticks) check(snap = first)
             if (ticks) addPeriodicCheck(tick, secondBoundaries(conds))
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsubs.forEach { it() }
             unsubs = emptyList()
+            if (resize != null) removeScreenCheck(resize)
             if (ticks) removePeriodicCheck(tick)
             // A cancelled fade never runs its end action: snap to the state it was heading for.
             v.animate().cancel()

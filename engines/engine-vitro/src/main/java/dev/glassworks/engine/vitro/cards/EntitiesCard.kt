@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.text
@@ -24,7 +23,6 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -633,29 +631,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             // conditional leaves its outer one's holder shown at zero height, taking the gap, as HA's wrapper div does
             // (the card hides `row.parentElement`, the outer row): parity case entities-nested-conditional.
             // In the card's column it is as tall as its row, unrounded when that is ([FractionalColumn]).
-            val holder = object : FrameLayout(ctx.context), FractionalHeight {
-                override fun fractionalHeight(): Float {
-                    val inner = built as? FractionalHeight
-                    return if (inner != null && built.visibility != GONE) inner.fractionalHeight() else measuredHeight.toFloat()
-                }
-
-                override fun placeAt(exactTop: Float, top: Int) {
-                    if (built.visibility != GONE) (built as? FractionalHeight)?.placeAt(exactTop, top + built.top)
-                }
-            }.apply { addView(built, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
-            val widthDp = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt()
-            val update = {
-                val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-                val shown = rowCfg.conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId, ctx.scope.viewColumns) }
-                val want = if (shown) VISIBLE else GONE
-                if (holder.visibility != want) {
-                    holder.visibility = want
-                    fixGaps()
-                }
-            }
+            val holder = ConditionalRowHolder(ctx, built, rowCfg.conditions, ::fixGaps)
             val refs = LinkedHashSet<String>()
             rowCfg.conditions.forEach { it.referencedEntities(refs) }
-            refs.forEach { id -> observe(id) { update() } }
+            refs.forEach { id -> observe(id) { holder.update() } }
             if (rowCfg.conditions.any { it.dependsOnTime() || it.dependsOnUser() }) {
                 // One timer for the card's timed rows, while it's attached ([timedTick]).
                 if (timedRows.isEmpty()) {
@@ -664,9 +643,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         ({ ctx.main.removeCallbacks(timedTick) })
                     }
                 }
-                timedRows += update
+                timedRows += holder::update
             }
-            update()
+            holder.update()
             return holder
         }
 
