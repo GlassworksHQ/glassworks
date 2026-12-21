@@ -89,16 +89,15 @@ internal class AreaCamera(
                             placeholder?.visibility = VISIBLE
                         }
                     }
-                    if (live) camera.onStreamStatus = {
-                        if (camera.shownKind != null) pictureReady()
-                    }
+                    if (live) camera.onVisibleFrame = ::pictureReady
                 }
             }
         } else if (source && !hasSource) {
             feed?.pictureAvailable()
         }
         hasSource = source
-        placeholder?.visibility = if (unavailable || snapshotFailed || (!live && !source)) VISIBLE else GONE
+        val missing = (snapshotFailed || !source) && feed?.shownKind == null
+        placeholder?.visibility = if (unavailable || missing) VISIBLE else GONE
         val wasLive = hasLiveCamera
         visibility = if (id == null) GONE else VISIBLE
         if (wasLive != hasLiveCamera) ViewportCull.contentChanged(card)

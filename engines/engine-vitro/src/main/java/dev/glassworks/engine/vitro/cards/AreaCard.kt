@@ -144,6 +144,10 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         renewing { ctx.store.subscribeAny { changed -> if (changed.any { it in watched }) ctx.main.post { render() } } }
     }
 
+    override fun onCardFailed() {
+        cameraView?.bind(null)
+    }
+
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         cameraView?.paused = paused

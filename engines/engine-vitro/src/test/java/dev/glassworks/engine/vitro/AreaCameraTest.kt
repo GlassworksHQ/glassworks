@@ -13,10 +13,12 @@ import android.widget.ImageView
 import android.widget.ScrollView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -55,6 +57,7 @@ class AreaCameraTest {
     private val store = EntityStore()
     private val requests = CopyOnWriteArrayList<String>()
     private val streams = mutableListOf<LiveCameraFeedTest.FakeStream>()
+    private var pendingCapabilities = false
     private val releaseLatePicture = CountDownLatch(1)
     private val server = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
         val png = android.util.Base64.decode(
@@ -62,8 +65,8 @@ class AreaCameraTest {
         )
         createContext("/") { ex ->
             requests += ex.requestURI.path
-            if (ex.requestURI.path == "/late") releaseLatePicture.await(10, TimeUnit.SECONDS)
-            ex.sendResponseHeaders(if (ex.requestURI.path == "/broken") 404 else 200, png.size.toLong())
+            if (ex.requestURI.path.startsWith("/late")) releaseLatePicture.await(10, TimeUnit.SECONDS)
+            ex.sendResponseHeaders(if (ex.requestURI.path.endsWith("broken")) 404 else 200, png.size.toLong())
             ex.responseBody.use { it.write(png) }
         }
         start()
@@ -96,6 +99,10 @@ class AreaCameraTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            callWs = { msg, done ->
+                if (msg.optString("type") == "camera/capabilities") pendingCapabilities = true
+                else done(false, null, null)
+            },
             cameraPlayers = CameraPlayers(mapOf(CameraStreamKind.MJPEG to factory)),
         )
         ctx.cardLayout = layout
@@ -317,5 +324,57 @@ class AreaCameraTest {
         camera("idle", "/next")
         advance(10_000)
         assertEquals("/next", requests.last())
+    }
+
+    private fun liveHeader(path: String?) =
+        requireNotNull(cameraView(show(""""display_type":"camera","camera_view":"live"""", path = path)))
+
+    @Test
+    fun firstFrameClearsVideoOffWhileReconnectWaitsForCapabilities() {
+        val placeholder = liveHeader("/broken").getChildAt(2)
+        assertTrue(placeholder.isShown)
+        store.putLocal(EntityState("camera.porch", "idle", mapOf(
+            "entity_picture" to "/broken", "supported_features" to CameraStreamChoice.FEATURE_STREAM,
+        )))
+        main.idle()
+        LiveCameraFeed.connectionRestored(store)
+        assertTrue("capabilities answer still pending", pendingCapabilities)
+        streams.single().frame()
+        main.idle()
+        assertEquals(View.GONE, placeholder.visibility)
+    }
+
+    @Test
+    fun rebindAfterFirstFrameDoesNotBringBackTheFailedPoster() {
+        val header = liveHeader("/broken")
+        val placeholder = header.getChildAt(2)
+        assertTrue(placeholder.isShown)
+        streams.single().frame()
+        header.bind("camera.porch")
+        assertEquals(View.GONE, placeholder.visibility)
+    }
+
+    @Test
+    fun aLiveCameraWithoutAPosterShowsVideoOffUntilItsFirstFrame() {
+        val placeholder = liveHeader(null).getChildAt(2)
+        assertTrue(placeholder.isShown)
+        assertTrue(requests.isEmpty())
+        streams.single().frame()
+        assertEquals(View.GONE, placeholder.visibility)
+    }
+
+    @Test
+    fun aLatePosterErrorCannotCoverTheRetriedMjpegStream() {
+        val placeholder = liveHeader("/porch").getChildAt(2)
+        streams.single().fail()
+        camera("idle", "/late-broken")
+        main.idleFor(Duration.ofMillis(LiveCameraFeed.RETRY_MS))
+        awaitCondition("poster still pending") { "/late-broken" in requests }
+        assertEquals(2, streams.size)
+        streams.last().frame()
+        main.idle()
+        releaseLatePicture.countDown()
+        settle()
+        assertEquals(View.GONE, placeholder.visibility)
     }
 }
