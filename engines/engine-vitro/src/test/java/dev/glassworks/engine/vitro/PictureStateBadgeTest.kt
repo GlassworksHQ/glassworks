@@ -297,6 +297,8 @@ class PictureStateBadgeTest {
         // Line spacing uses fontMetricsInt (matching StaticLayout's own integer ascent/descent), so each line matches
         // GeckoView's normalLine (25 px at 1.5x, not 26 px) and a 3-line name doesn't grow 2 px into neighbours.
         assertEquals("line step matches GeckoView normalLine at 1.5x", 25, layout.getLineBaseline(1) - layout.getLineBaseline(0))
+        // Layout width uses ceil(63 * 1.5) = 95 px (matching measuredWidth), not toInt() = 94 px.
+        assertEquals("name layout width is ceil(63 * 1.5)", 95, layout.width)
     }
 
     private companion object {
