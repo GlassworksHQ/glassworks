@@ -1,0 +1,146 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.ButtonGroup
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.AreaCardConfig
+import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AreaControlsTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val store = EntityStore()
+    private val calls = mutableListOf<String>()
+    private val ctx = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { null }, callService = { domain, service, data, _ ->
+            calls += "$domain.$service:" + data!!.getJSONArray("entity_id").join(",").replace("\"", "")
+        }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    ).apply { cardLayout = "grid" }
+
+    @After
+    fun close() = HaDisplay.reset()
+
+    private fun config(options: String, features: String = """{"type":"area-controls"}""") =
+        LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"den",$options,"features":[$features]}"""))
+
+    private fun show(controls: String? = null): AreaCardView {
+        HaDisplay.applyAreas(JSONArray("""[{"area_id":"den","name":"Den"}]"""))
+        val entities = JSONArray()
+        for ((id, state) in mapOf("switch.outlet" to "off", "fan.desk" to "off", "light.desk" to "on",
+            "light.wall" to "off", "light.skip" to "on", "light.hidden" to "on", "cover.blind" to "open",
+            "cover.shutter" to "closing", "cover.curtain" to "closed")) {
+            entities.put(JSONObject().put("ei", id).put("ai", "den").put("hb", id == "light.hidden"))
+            store.putLocal(EntityState(id, state, mapOf("device_class" to id.substringAfter('.'))))
+        }
+        HaDisplay.applyRegistry(JSONObject().put("entities", entities))
+        store.putLocal(EntityState("button.remote", "unknown", emptyMap()))
+        val feature = JSONObject().put("type", "area-controls")
+        if (controls != null) feature.put("controls", JSONArray(controls))
+        val c = config(""""display_type":"compact","exclude_entities":["light.skip"]""", feature.toString())
+        return AreaCardView(ctx, c).also {
+            activity.setContentView(it)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun buttons(v: View): List<View> = when (v) {
+        is ButtonGroup -> List(v.childCount) { v.getChildAt(it) }
+        is ViewGroup -> (0 until v.childCount).flatMap { buttons(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    @Test
+    fun defaultsTakeTheFirstFourAvailableGroupsInFrontendOrder() {
+        val buttons = buttons(show())
+        assertEquals(listOf("Turn off area lights", "Turn on area fans", "Close area shutters", "Close area blinds"),
+            buttons.map { it.contentDescription })
+        buttons.forEach { it.performClick() }
+        assertEquals(listOf("light.turn_off:light.desk,light.wall", "fan.turn_on:fan.desk",
+            "cover.stop_cover:cover.shutter", "cover.close_cover:cover.blind"), calls)
+    }
+
+    @Test
+    fun configuredOrderHasNoCapAndFollowsExplicitEntitiesOutsideTheArea() {
+        val card = show("""["switch",{"entity_id":"button.remote"},"cover-curtain","fan","light","light.skip","light.missing"]""")
+        val controls = buttons(card)
+        assertEquals(5, controls.size)
+        controls.forEach { it.performClick() }
+        assertEquals(listOf("switch.turn_on:switch.outlet", "button.press:button.remote", "cover.open_cover:cover.curtain",
+            "fan.turn_on:fan.desk", "light.turn_off:light.desk,light.wall"), calls)
+        store.putLocal(EntityState("light.desk", "off", emptyMap()))
+        store.putLocal(EntityState("light.missing", "on", emptyMap()))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(6, buttons(card).size)
+        buttons(card)[4].performClick()
+        assertEquals("light.turn_on:light.desk,light.wall", calls.last())
+    }
+
+    @Test
+    fun groupStateFollowsCoverMotionThenOpenThenClosed() {
+        val card = show("""["cover-blind"]""")
+        for ((state, action) in mapOf("opening" to "stop_cover", "closing" to "stop_cover", "open" to "close_cover",
+            "closed" to "open_cover", "unknown" to "open_cover", "unavailable" to "open_cover")) {
+            store.putLocal(EntityState("cover.blind", state, mapOf("device_class" to "blind")))
+            shadowOf(Looper.getMainLooper()).idle()
+            buttons(card).single().performClick()
+            assertEquals("cover.$action:cover.blind", calls.last())
+        }
+    }
+
+    @Test
+    fun anEmptyFeatureRegainsItsButtonHeightWhenItsEntityAppears() {
+        val card = show("""["switch.remote"]""")
+        assertTrue(buttons(card).isEmpty())
+        store.putLocal(EntityState("switch.remote", "on", emptyMap()))
+        shadowOf(Looper.getMainLooper()).idle()
+        val button = buttons(card).single()
+        assertEquals(ctx.px(42f), (button.parent as View).layoutParams.height)
+        assertEquals("Turn off", button.contentDescription)
+        button.performClick()
+        assertEquals(listOf("switch.turn_off:switch.remote"), calls)
+    }
+
+    @Test
+    fun inlineUsesTheFirstSlotAndPairsRemainingFeaturesBelow() {
+        val inline = """"features_position":"inline""""
+        val compact = """"display_type":"compact""""
+        val three = List(3) { """{"type":"area-controls"}""" }.joinToString()
+        assertEquals(HaGridSize(6, 2), HaGridSize.of(config(compact)))
+        assertEquals(HaGridSize(12, 1), HaGridSize.of(config("$compact,$inline")))
+        assertEquals(HaGridSize(12, 4), HaGridSize.of(config(inline)))
+        assertEquals(HaGridSize(12, 5), HaGridSize.of(config(inline, three)))
+        assertEquals(HaGridSize(6, 3), HaGridSize.of(config("""$compact,$inline,"vertical":true""")))
+        assertEquals(HaGridSize(3, 3), HaGridSize.minimums(config("""$compact,$inline,"vertical":true""")))
+        assertEquals(2.0, HaCardSize.of(config("$compact,$inline", three)), 0.0)
+        assertTrue(AreaCardConfig.readsAreaEntities(config(compact).raw))
+    }
+}

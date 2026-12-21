@@ -234,9 +234,9 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
          * vertical tile, and only with at least one feature), and how many rows the ones below take: one per feature at the
          * bottom, else `ceil(below / min(below, 2))` for the features after the inline one.
          */
-        internal fun tileFeatureLayout(raw: org.json.JSONObject): Pair<Boolean, Int> {
+        internal fun tileFeatureLayout(raw: org.json.JSONObject, vertical: Boolean = raw.optBoolean("vertical")): Pair<Boolean, Int> {
             val features = raw.optJSONArray("features")?.length() ?: 0
-            val inline = features > 0 && !raw.optBoolean("vertical", false) && raw.text("features_position") == "inline"
+            val inline = features > 0 && !vertical && raw.text("features_position") == "inline"
             if (!inline) return false to features
             val below = features - 1
             val columns = minOf(below, 2).coerceAtLeast(1)

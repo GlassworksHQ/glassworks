@@ -35,7 +35,9 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridLayout
-import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 
@@ -46,8 +48,7 @@ import dev.glassworks.engine.vitro.model.truthyText
  * The tile row is the area's icon (`mdi:texture-box` without one) and its name, with the `sensor_classes` line
  * under it. `display_type: compact` keeps only the tile row (`vertical` stacks it). Active `alert_classes` sit as
  * orange boxes over the header, or as a badge on the icon when compact. The area itself (name, icon, picture,
- * temperature and humidity sensors) and its entities come from HA's registries ([HaDisplay]). `features` aren't
- * drawn yet.
+ * temperature and humidity sensors) and its entities come from HA's registries ([HaDisplay]). [AreaControls] shares the tile's feature slots.
  */
 class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val raw = config.raw
@@ -96,6 +97,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val tileRowView: LinearLayout
+    private val controls: AreaControls
 
     init {
         if (displayType != "compact") {
@@ -105,7 +107,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             header.addView(alerts, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
-        tileRowView = tileRow()
+        controls = AreaControls(ctx, raw, tileRow())
+        tileRowView = controls.container
         col.addView(tileRowView, LinearLayout.LayoutParams(MATCH_PARENT, if (displayType == "compact") 0 else WRAP_CONTENT,
             if (displayType == "compact") 1f else 0f))
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -166,6 +169,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         (tileRowView.layoutParams as LinearLayout.LayoutParams).takeIf { it.leftMargin != side || it.rightMargin != side }?.let {
             it.leftMargin = side; it.rightMargin = side
         }
+        if (displayType == "compact" && controls.hasFeatures) {
+            // The compact tile's negative margins extend its controls to the outer card edges.
+            (col.layoutParams as LayoutParams).apply { topMargin = side; bottomMargin = side }
+            clipToPadding = false
+        }
+        controls.measure(MeasureSpec.getSize(widthMeasureSpec))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -186,7 +195,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     /** ha-tile-container: a 36 px icon 10 px in, the name 14 px / 500 and the sensors line, 56 px tall. */
     private fun tileRow(): LinearLayout {
         val pad = ctx.px(10f)
-        val row = LinearLayout(ctx.context).apply {
+        val row = MirrorLinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
             // ha-tile-container .vertical side padding: 10 px <= 2026.5, 0 in 2026.6–2026.7 (a147fc4fe), 8 px from 2026.8 (799109031).
@@ -218,9 +227,14 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             gravity = if (fixedInfo) Gravity.CENTER else if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             if (fixedInfo) minimumHeight = ctx.px(48f)
             for (t in listOf(nameView, secondaryView)) {
+                if (t is GeckoCutText) t.pageParagraph = true
                 t.maxLines = 1
                 t.ellipsize = TextUtils.TruncateAt.END
-                t.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
+                t.gravity = Gravity.CENTER_VERTICAL or when {
+                    vertical -> Gravity.CENTER_HORIZONTAL
+                    rtlByHand(t) -> Gravity.RIGHT
+                    else -> Gravity.START
+                }
             }
             if (fixedInfo) {
                 nameView.maxLines = 2
@@ -271,7 +285,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             renderAlerts(active)
         }
         val camera = cameraEntity()
-        watched = (members + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
+        controls.bind(members, excluded, area != null)
+        watched = (members + controls.explicit + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
         if (displayType != "compact") showPicture(camera?.let { ctx.store[it]?.entityPicture } ?: area?.picture)
         contentDescription = listOf(nameView.text, sensors).filter { it.isNotEmpty() }.joinToString(", ")
         // The header's own button (`.picture`, role="button") has no name on HA's page: TalkBack reads it after what
@@ -426,15 +441,10 @@ internal object AreaCardSpec : CardSpec(
     type = "area",
     build = { AreaCardView(ctx, card) },
     masonry = MasonrySize.Static {
-        val compact = raw.optString("display_type", "picture") == "compact"
-        val features = raw.optJSONArray("features")?.length() ?: 0
-        1 + (if (compact) (if (raw.optBoolean("vertical", false)) 1 else 0) else 2) + features
-    },
-    // hui-area-card's getGridOptions: 6 columns; one row for the tile, two more for the picture (not
-    // compact), one more for a vertical compact tile. Its features aren't drawn yet, so they add none.
-    gridDefaults = {
         val compact = AreaCardConfig.displayType(raw) == "compact"
-        HaGridSize(6, 1 + (if (compact) 0 else 2) + (if (compact && raw.optBoolean("vertical", false)) 1 else 0))
+        1 + (if (compact) (if (raw.optBoolean("vertical")) 1 else 0) else 2) + areaFeatureLayout(raw).second
     },
+    gridDefaults = { areaGridSize(raw, minimum = false) },
+    gridMinimums = { areaGridSize(raw, minimum = true) },
     configError = { if (!truthy("area")) "Specify an area" else null },
 )

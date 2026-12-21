@@ -5939,7 +5939,26 @@
           },
           "features": {
             "list": {
-              "gap": "area card features aren't drawn yet"
+              "by": "type",
+              "cases": {
+                "area-controls": {
+                  "keys": {
+                    "type": "any",
+                    "controls": {
+                      "list": {
+                        "anyOf": [
+                          "text",
+                          {
+                            "keys": {
+                              "entity_id": "text"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
             }
           },
           "features_position": {
