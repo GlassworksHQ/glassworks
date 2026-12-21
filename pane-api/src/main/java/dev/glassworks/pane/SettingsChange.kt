@@ -165,12 +165,15 @@ object SettingsChange {
     /**
      * Saves a sign-in's [user] and [password] after the checks a stream's sign-in needs (RTSP and ONVIF
      * put them in `user:password`): a name with no colon or spaces, a password, both within their length.
-     * An empty [password] keeps the one stored, so the name can change alone; with none stored it is
-     * refused. The password is never in what [done] says.
+     * A secret alone (no user name, [SettingsItem.SignIn.askUser] false: the Home Assistant token) may be up to
+     * [SECRET_MAX] long, as a long-lived token is longer than a stream's password. An empty [password] keeps the
+     * one stored, so the name can change alone; with none stored it is refused. The password is never in what
+     * [done] says.
      */
     fun signIn(item: SettingsItem.SignIn, user: String, password: String, done: (String?) -> Unit) {
         // A secret alone has no user name: whatever a surface sends for one is dropped.
         val u = if (item.askUser) user.trim() else ""
+        val max = if (item.askUser) PASSWORD_MAX else SECRET_MAX
         val problem = when {
             !item.askUser -> null
             u.isEmpty() -> T("pane.change.username_empty")
@@ -179,7 +182,7 @@ object SettingsChange {
             else -> null
         } ?: when {
             password.isEmpty() && !runCatching { item.isSet() }.getOrDefault(false) -> TYPE_PASSWORD
-            password.length > PASSWORD_MAX -> T("pane.change.password_long", "max" to PASSWORD_MAX)
+            password.length > max -> T("pane.change.password_long", "max" to max)
             password.any { it.code < 0x20 || it.code == 0x7f } -> T("pane.change.password_characters")
             else -> null
         }
@@ -240,6 +243,9 @@ object SettingsChange {
 
     const val USER_MAX = 64
     const val PASSWORD_MAX = 128
+
+    /** The longest a secret alone may be: a Home Assistant long-lived token is about 180 characters (HaAuth allows 4096). */
+    const val SECRET_MAX = 4096
 
     /** A sign-in's save that threw: no exception text, which could hold what was typed. */
     val COULD_NOT_SIGN_IN: String get() = T("pane.change.sign_in_not_saved")
