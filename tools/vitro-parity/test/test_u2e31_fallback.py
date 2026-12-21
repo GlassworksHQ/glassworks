@@ -118,8 +118,6 @@ class FetchTest(unittest.TestCase):
                     F.install_noto(script, 'Bold', out, get=lambda target: F.fetch(target, connect=net.connect))
                     F.install_noto(script, 'Bold', out, get=self.fail)
                 self.assertEqual(len(net.requests), 3)
-                # A fake HA logger can sleep while the download is in progress.
-                time.sleep(0)
                 self.assertEqual(clock.sleep.call_args_list, [call(2), call(4)])
 
     @patch.object(F, 'time', spec=time)
