@@ -62,7 +62,7 @@ import dev.glassworks.engine.vitro.ui.runGuarded
  *
  * [config] is internal for the features (TileCardFeatures.kt) and the Mushroom template layout (MushroomTileLayout.kt).
  */
-class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : CardSurface(ctx), CssMinContent, dev.glassworks.engine.vitro.ui.ExactHeight {
+class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : CardSurface(ctx), CssMinContent, dev.glassworks.engine.vitro.ui.ExactHeight, dev.glassworks.engine.vitro.ui.LaysOutFromOriginY {
     // HA's tile and Mushroom's cards lay their content out from the card's outer edge.
     override val contentInsideBorder: Boolean get() = false
     /**
@@ -243,6 +243,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (!verticalInfo) tileContainer?.let {
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, ctx.theme.cardBorderWidthDp, 10f)
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, ctx.theme.cardBorderWidthDp, 10f, titleView, stateView)
+            if (isTile && mushroom == null) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge)
         }
         spillIcon()
         tileContainer?.let { snapTileState(it) }

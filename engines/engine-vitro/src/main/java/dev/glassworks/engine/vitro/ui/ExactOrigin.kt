@@ -185,6 +185,34 @@ internal object ExactOrigin {
     }
 
     /**
+     * hui-tile-card's icon glyph, from the card's exact-top fraction (#3277). The 36 px shape ([frame]) sits a whole
+     * 15 device px under the card's top at 1.5x and stays there; its 24 px svg is [TILE_SVG_IN_SHAPE_CSS] further
+     * down, a fraction past a whole px, and GeckoView snaps it from the card's exact top: a tile at 86.4 draws its glyph
+     * at round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110 (`sections-sidebar-tabs`' Back door).
+     * Moves only the [glyph] in its wrap, to the wrap's padding plus snap(f, offset) less round_half_up(offset), so a
+     * pass that lays nothing out again leaves it where it is. Layout only, no allocation.
+     */
+    fun alignTileIconY(card: View, frame: View?, glyph: View) {
+        val wrap = glyph.parent as? View ?: return
+        var top = 0
+        var v: View = frame ?: return
+        while (v !== card) {
+            top += v.top
+            v = v.parent as? View ?: return
+        }
+        val exact = top + TILE_SVG_IN_SHAPE_CSS * card.resources.displayMetrics.density
+        val at = wrap.paddingTop + snap(ofY(card), exact) - roundHalfUp(exact)
+        if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
+    }
+
+    /**
+     * How far the tile's svg sits under its shape's top, CSS px: the 6 px the 36 px shape leaves over its 24 px icon,
+     * and 1/12 px more, which GeckoView lays it out lower (#3285's device run 50690721422: 24.125 device px under the
+     * card's top on every standard tile of nine screens, where the CSS boxes add up to 24.0).
+     */
+    private const val TILE_SVG_IN_SHAPE_CSS = 6.0 + 1.0 / 12.0
+
+    /**
      * The name and state lines of a tile whose content [alignTile] just placed, drawn from the content's exact origin
      * (#2230): the same offset unsnapped. GeckoView snaps the icon's box but draws text glyphs at the fraction, so
      * each line gets what the snap took as its draw-time origin ([GeckoCutText.textOriginPx]): −0.5 px for a card at a
