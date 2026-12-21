@@ -145,6 +145,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
         cameraView?.paused = paused
     }
 

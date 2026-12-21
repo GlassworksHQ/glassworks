@@ -31,7 +31,7 @@ internal fun cameraPlaceholder(ctx: VitroCardContext): FrameLayout? {
 internal class AreaCamera(
     private val ctx: VitroCardContext,
     private val card: AreaCardView,
-    private val live: Boolean,
+    val live: Boolean,
 ) : FrameLayout(ctx.context) {
     private val still = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val host = FrameLayout(context)
@@ -42,6 +42,8 @@ internal class AreaCamera(
     private val scroll = ViewTreeObserver.OnScrollChangedListener { updatePlayback() }
     private val layout = ViewTreeObserver.OnGlobalLayoutListener { updatePlayback() }
     private var hasPicture = false
+    private var hasSource = false
+    private var snapshotFailed = false
     private var windowVisible = false
     var paused = false
         set(value) {
@@ -59,7 +61,9 @@ internal class AreaCamera(
     fun bind(id: String?) {
         val unavailable = placeholder != null && id != null && ctx.store[id]?.state == "unavailable"
         val next = id?.takeUnless { unavailable }
+        val source = next != null && !ctx.store[next]?.entityPicture.isNullOrBlank()
         if (entity != next) {
+            snapshotFailed = false
             feed?.stop()
             still.setImageDrawable(null)
             entity = next
@@ -68,11 +72,22 @@ internal class AreaCamera(
                 LiveCameraFeed(ctx, it, { ctx.store[it]?.entityPicture }, stream = live, host = host,
                     fitMode = "cover", cardType = "area", still = still) { bitmap ->
                     hasPicture = true
+                    snapshotFailed = false
+                    placeholder?.visibility = GONE
                     still.setImageBitmap(bitmap)
+                }.also { camera ->
+                    // A live stream paints over its poster. A failed poster must never mask video.
+                    if (!live) camera.onSnapshotError = {
+                        snapshotFailed = true
+                        placeholder?.visibility = VISIBLE
+                    }
                 }
             }
+        } else if (source && !hasSource) {
+            feed?.pictureAvailable()
         }
-        placeholder?.visibility = if (unavailable) VISIBLE else GONE
+        hasSource = source
+        placeholder?.visibility = if (unavailable || snapshotFailed || (!live && !source)) VISIBLE else GONE
         visibility = if (id == null) GONE else VISIBLE
         updatePlayback()
     }

@@ -97,6 +97,7 @@ internal class LiveCameraFeed(
     /** Only a two-way More Info dialog opts in. Detach before closing the player so Stop runs on its worker. */
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
+    var onSnapshotError: (() -> Unit)? = null
     var onStreamStatus: ((CameraStatus) -> Unit)? = null
     private var unwatchConnection: (() -> Unit)? = null
 
@@ -234,10 +235,7 @@ internal class LiveCameraFeed(
         }
     }
 
-    private val recomputeTask = Runnable {
-        recomputePosted = false
-        recompute()
-    }
+    private val recomputeTask = Runnable { recomputePosted = false; recompute() }
 
     init {
         // Asked now, while the view builds: the answer is usually in when the card starts.
@@ -993,6 +991,8 @@ internal class LiveCameraFeed(
         ctx.main.removeCallbacks(pollTick)
     }
 
+    fun pictureAvailable() { if (running && active && streamFrames == 0) snapshot() }
+
     private fun snapshot() {
         val pic = picture() ?: return
         snapshotsForTests?.invoke(pic)
@@ -1005,7 +1005,8 @@ internal class LiveCameraFeed(
             if (run != generation) return@loadImage
             inFlight = false
             // A streamed frame that arrived after this still was asked for is newer: the still never covers it.
-            if (running && bmp != null && streamFrames == framesBefore) onBitmap(bmp)
+            if (!running || streamFrames != framesBefore) return@loadImage
+            if (bmp != null) onBitmap(bmp) else onSnapshotError?.invoke()
         }
     }
 

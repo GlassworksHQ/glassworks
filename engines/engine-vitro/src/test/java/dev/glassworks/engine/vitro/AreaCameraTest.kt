@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ScrollView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
@@ -22,6 +23,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardColumn
+import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,7 +62,7 @@ class AreaCameraTest {
         createContext("/") { ex ->
             requests += ex.requestURI.path
             if (ex.requestURI.path == "/late") releaseLatePicture.await(10, TimeUnit.SECONDS)
-            ex.sendResponseHeaders(200, png.size.toLong())
+            ex.sendResponseHeaders(if (ex.requestURI.path == "/broken") 404 else 200, png.size.toLong())
             ex.responseBody.use { it.write(png) }
         }
         start()
@@ -74,15 +77,15 @@ class AreaCameraTest {
         HaDisplay.reset()
     }
 
-    private fun camera(state: String, path: String = "/porch") {
-        store.putLocal(EntityState("camera.porch", state, mapOf("entity_picture" to path)))
+    private fun camera(state: String, path: String? = "/porch") {
+        store.putLocal(EntityState("camera.porch", state, path?.let { mapOf("entity_picture" to it) }.orEmpty()))
         main.idle()
     }
 
-    private fun show(options: String, layout: String? = null, state: String = "idle"): AreaCardView {
+    private fun show(options: String, layout: String? = null, state: String = "idle", path: String? = "/porch"): AreaCardView {
         HaDisplay.applyAreas(JSONArray("""[{"area_id":"garden","name":"Garden","icon":"mdi:flower"}]"""))
         HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"camera.porch","ai":"garden"}]}"""))
-        camera(state)
+        camera(state, path)
         val factory = object : CameraStreamFactory {
             override fun create(entityId: String, kind: CameraStreamKind) =
                 LiveCameraFeedTest.FakeStream(kind, activity).also { streams += it }
@@ -211,5 +214,65 @@ class AreaCameraTest {
             assertEquals(layout, (header.width * 9f / 16f).roundToInt(), placeholder.height)
         }
         assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun firstPictureLoadsWithoutWaitingForTheNextTick() {
+        show(""""display_type":"camera"""", path = null)
+        assertTrue(requests.isEmpty())
+        camera("idle", "/first")
+        settle()
+        assertEquals(listOf("/first"), requests.toList())
+    }
+
+    @Test
+    fun failedSnapshotShowsVideoOffUntilTheNextGoodPicture() {
+        val header = requireNotNull(cameraView(show(""""display_type":"camera"""", path = "/broken")))
+        val placeholder = header.getChildAt(2)
+        assertTrue("image load failed", placeholder.isShown)
+        camera("idle", "/fixed")
+        advance(10_000)
+        assertEquals(View.GONE, placeholder.visibility)
+        assertNotNull((header.getChildAt(0) as ImageView).drawable)
+    }
+
+    @Test
+    fun errorTileReleasesTheLivePlayerAndStopsRefreshes() {
+        val card = show(""""display_type":"camera","camera_view":"live"""")
+        val stream = streams.single()
+        card.showErrorTile()
+        assertTrue(stream.closed)
+        val count = requests.size
+        advance(20_000)
+        assertEquals(count, requests.size)
+    }
+
+    @Test
+    fun reattachingAfterRegistryChangeStartsOnlyTheNewCamera() {
+        val card = show(""""display_type":"camera"""")
+        activity.setContentView(View(activity))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"camera.gate","ai":"garden"}]}"""))
+        store.putLocal(EntityState("camera.gate", "idle", mapOf("entity_picture" to "/gate")))
+        activity.setContentView(card, FrameLayout.LayoutParams(300, 250))
+        main.idle()
+        settle()
+        assertEquals(listOf("/porch", "/gate"), requests.toList())
+    }
+
+    @Test
+    fun liveHeaderKeepsItsDrawSlotEvenBeforeItsSurfaceArrives() {
+        val card = show(""""display_type":"camera","camera_view":"live"""", state = "unavailable")
+        activity.setContentView(View(activity))
+        val column = CardColumn(activity, 0, 0)
+        column.addView(View(activity), 300, 700)
+        column.addView(card, 300, 250)
+        val scroll = ScrollView(activity).apply { addView(column) }
+        activity.setContentView(scroll, FrameLayout.LayoutParams(300, 250))
+        main.idle()
+        assertTrue(scroll.height > 0 && card.top > 2 * scroll.height)
+        val cull = ViewportCull(scroll)
+        cull.update()
+        assertTrue("live header was culled", !cull.skips(card))
+        cull.release()
     }
 }
