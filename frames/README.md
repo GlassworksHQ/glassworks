@@ -35,14 +35,7 @@ the frame's page.
 | `device` | Device frame | The generic app, with an unrooted Kiln recipe or runtime settings; no root frame agent |
 | `tested` | Tested device | The generic app as it is, installed like on any Android device. No recipe, no code. `base` names the frame it installs as |
 
-`kindProblems()` ([`packages/frame-card`](../packages/frame-card/README.md)) checks it: a tested device has a
-`base` that is another kind of frame, and no `kiln`, `app` or `recovery`; no other kind has a `base`.
-glassworks.dev's build and Kiln's `frame-designs.test.ts` run it.
-
-Every device glassworks.dev lists has a frame here, planned ones included. The site's URL for a frame is
-its id here, always (`/frames/<id>`): a frame id never changes, because Kiln's routes, the boot generator
-and the release tags (`aqara-s1-plus-v<version>`) use it. The site's one older slug, `/frames/aqara-s1`,
-redirects to `/frames/aqara-s1-plus`.
+A tested device has a `base` that is another kind of frame, and no `kiln`, `app` or `recovery`; no other kind has a `base`.
 
 ## `design/frame.json`
 
@@ -279,44 +272,3 @@ it out, and says why:
 4. A frame that lacks something the pane needs can't run it: `no`, "Needs a microphone."
 5. Otherwise it runs at the pane's status (`planned` while the frame doesn't ship): "Has a microphone."
 
-## Done for a full frame
-
-A `kind: "full"` frame (Kiln install, frame agent, signed frame updates) is done when the items below hold. CI
-checks the ones marked with a test. The rest need a person or a real panel.
-
-| Item | Checked by |
-|---|---|
-| Kiln's boot image and the signed bundle carry the same runtime files; a file left out on purpose is in `BUNDLE_ONLY` with its reason | `kiln/apps/kiln/test/frame-updates-contract.test.ts` |
-| Every asset the recipe asks for, optional ones too, is staged in `kiln/scripts/stage-assets.mjs` and pinned | same |
-| `BOOT_FRAME_VERSION` equals the newest frame release (below it only with `BUNDLE_ONLY` files); bump it in the change that cuts the section | same |
-| The boot image ships the verifier and keyring from its first release, so the first boot image already installs frame updates | same |
-| `tools/root/test/run.sh` exists (the S1's is `tools/radio/test/run.sh`), is a step of `pr.yml`'s `root` job, and runs from Kiln's assembled overlay | `tools/ci/test/test_changes.py` |
-| The first release of its app line and of its frame gets a dry run before the real one ([releasing.md](../docs/releasing.md)) | a person |
-| Setup asks the agent for what needs root (time zone), and the Device page has update channel, silent updates, frame version and frame update | a person |
-| Install, first boot, a reboot, a frame update and Undo, on every stock firmware seen, recorded in `research/` ([hard rule 4](../AGENTS.md)) | a real panel |
-
-## What came from glassworks.dev
-
-All read from [GlassworksHQ/glassworks.dev](https://github.com/GlassworksHQ/glassworks.dev) at
-`main` = `fbfd364f5f87570b3f0a95639340b7ac4cb38a6e` (2026-11-12). Nothing was pushed there.
-
-| Site file | Here | How |
-|---|---|---|
-| `src/lib/devices.ts`: the `aqara-s1` and `lululemon-mirror` entries | `aqara-s1-plus/design/frame.json`, `lululemon-mirror/design/frame.json` | Data copied; the S1's id is this repo's `aqara-s1-plus` and its project link is GlassworksHQ's |
-| `src/lib/devices.ts`: the `generic-android` entry, read at `main` = `8abae2d` (2026-11-12) | `generic-android/design/frame.json` | Data copied field for field. The S1's `install.href` (s1.edm.sh) came from the same read, and was dropped later, because the S1 installs from Kiln. Nothing else differed, apart from the S1's project link |
-| `src/components/deviceGeometry.ts`: `MODELS.s1`, `MODELS.mirror`, `MODELS.tablet` | The `model` sections of those files (`tablet` is generic-android's) | Data copied; the Mirror's stand, computed in code there, written out as 13 tubes. The tablet is a generic shape, not a measured device |
-| `src/components/deviceGeometry.ts`: `geometry()` | `packages/frame-card/src/geometry.ts` | Ported; takes the model as an argument. Same output to 0.001 |
-| `src/components/DeviceModel.tsx`, `DeviceModel.module.css` | `packages/frame-card/src/DeviceModel.*` | Ported; colours mapped to the brand tokens and the device paint (`paint.ts`) |
-| `src/components/DeviceCard.tsx`, `DeviceCard.module.css`, `TiltCard.tsx`; from `DeviceBits.tsx`/`.module.css`: `StatusPill`, `StageMark`, `RatingTags`; from `src/lib/devices.ts`: the types, `cardTags`, `statusText`; four glyphs from `Glyphs.tsx` | `packages/frame-card/src/FrameCard.*`, `frame.ts` | Ported as the card's body, pill and tilt; the outer element is the caller's (Kiln's radio item is `kiln/apps/kiln/src/components/FrameCard.tsx`) |
-| `src/app/frames/frames.module.css`: `.grid`, `.add`; `src/app/globals.css`: `.glass` | `kiln/apps/kiln/src/app/globals.css` (`.frames`, `.yours`, `.glass`) | Restyled from the same rules |
-| `src/app/globals.css` tokens, `src/lib/markGeometry.ts`, `public/brand/favicon-kiln.svg`, `public/brand/app-icon-kiln.svg` | `kiln/packages/brand/src/` | Generated by `kiln/packages/brand/sync.mjs`, pinned in its `source.json`: today `33166cc` on the site's `brand/kiln-favicon` branch (GlassworksHQ/glassworks.dev#12, which adds the two Kiln icons from the site's generator), until that merges |
-
-## How the website reads it
-
-glassworks.dev ([`site/`](../site/README.md)) reads each frame's `design/frame.json` and the card
-that draws it ([`packages/frame-card`](../packages/frame-card/README.md)) from this repo at build
-time, so there is one copy of each, and a frame change and its page change in one PR. How is in
-[that package's README](../packages/frame-card/README.md#how-glassworksdev-takes-it).
-
-When frames move to their own repos (#35), the site points at each frame's released `frame.json`
-instead.
