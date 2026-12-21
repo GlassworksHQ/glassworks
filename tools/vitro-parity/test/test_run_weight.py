@@ -105,10 +105,10 @@ class RunWeightTest(unittest.TestCase):
                         self.assertAlmostEqual(b["weight"] / a["weight"], 1, delta=.01)
 
     def test_interior_panel_cannot_hide_heavier_stems(self):
-        def field(edge, panel=False):
+        def field(edge, x0=0, y0=0, width=0, height=12, level=96):
             def shade(x, y):
-                if panel and 10 <= x <= 11 and 4 <= y <= 15:
-                    return 96
+                if x0 <= x < x0 + width and y0 <= y < y0 + height:
+                    return level
                 if y < 2 or y > 17 or x >= 40:
                     return 28
                 if x % 10 == 4:
@@ -118,12 +118,20 @@ class RunWeightTest(unittest.TestCase):
                 return 28
             return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
 
-        heavier = field(51)
-        self.assertGreater(self.ratio(field(45), heavier), 1.06)
-        panel = field(45, panel=True)
-        self.assertIsNone(reader["profile"](*panel))
-        self.assertIsNone(reader["paired"](panel, heavier))
-        self.assertIsNone(reader["paired"](heavier, panel))
+        plain, heavier = field(45), field(51)
+        ratio = self.ratio(plain, heavier)
+        self.assertGreater(ratio, 1.06)
+        for rect in [(10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2), (10, 4, 2, 2)]:
+            with self.subTest(rect=rect):
+                panel = field(45, *rect)
+                self.assertAlmostEqual(ratio, self.ratio(panel, heavier))
+                self.assertAlmostEqual(1 / ratio, self.ratio(heavier, panel))
+                self.assertLess(self.ratio(panel, field(38)), 0.94)
+                self.assertLess(self.ratio(panel, field(45, 13, 2, 3, 16, 28)), 0.94)
+        for shade in range(130, 142):
+            with self.subTest(shade=shade):
+                split = field(45, 10, 4, 2, 12, shade)
+                self.assertGreater(self.ratio(plain, split), 1.06)
 
     def test_separate_crossbars_and_a_narrow_panel(self):
         pixels = [(28,)*3] * 1000

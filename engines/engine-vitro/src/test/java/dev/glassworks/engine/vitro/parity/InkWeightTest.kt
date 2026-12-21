@@ -382,24 +382,63 @@ class InkWeightTest {
         assertTrue(ratio(1) - 1 > ParityGates.MAX_WEIGHT)
     }
 
-    @Test fun aTwoPixelInteriorPanelCannotHideHeavierStems() {
+    private fun stems(web: IntArray, vitro: IntArray, rows: Boolean = false): Pair<ParityGates.Profile, ParityGates.Profile> {
         val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, -1)
-        fun compare(web: IntArray, vitro: IntArray, rows: Boolean = false) = requireNotNull(ParityGates.pairedProfiles(
+        val (a, b) = requireNotNull(ParityGates.pairedProfiles(
             ParityGates.TextPair(run, run, emptyList()), web, 50, 20, vitro, 50, 20,
             1f, listOf(run), listOf(run), withColumns = rows,
         ))
+        return requireNotNull(a) to requireNotNull(b)
+    }
+
+    private fun patch(x: IntRange, y: IntRange, shade: Int = 96) = stemCrop(45).apply {
+        for (row in y) fill(0xff000000.toInt() or (shade * 0x10101), row * 50 + x.first, row * 50 + x.last + 1)
+    }
+
+    private fun checkPaper(panel: IntArray) {
         val plain = stemCrop(45)
         val heavier = stemCrop(51)
-        val panel = stemCrop(45, panel = true)
-        val (a, b) = compare(plain, heavier)
-        assertTrue(requireNotNull(b).weight / requireNotNull(a).weight - 1 > ParityGates.MAX_WEIGHT)
-        for ((left, right) in listOf(panel to heavier, heavier to panel)) {
-            val (web, native) = compare(left, right)
-            assertTrue(requireNotNull(web).unjudged != null)
-            assertEquals(web, native)
-            val (w, v) = compare(left, right, rows = true)
-            assertEquals(33, requireNotNull(w).width)
-            assertEquals(33, requireNotNull(v).width)
+        val (a, b) = stems(plain, heavier)
+        assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+        val (web, native) = stems(panel, heavier)
+        assertEquals(null, web.unjudged)
+        assertEquals(a.weight, web.weight, 1e-9)
+        assertEquals(b.weight, native.weight, 1e-9)
+        assertEquals(native to web, stems(heavier, panel))
+        val (w, v) = stems(panel, heavier, rows = true)
+        assertEquals(33, w.width)
+        assertEquals(33, v.width)
+    }
+
+    @Test fun aTwoPixelInteriorPanelCannotHideHeavierStems() = checkPaper(stemCrop(45, panel = true))
+    @Test fun aSingleColumnCannotHideHeavierStems() = checkPaper(patch(10..10, 4..15))
+    @Test fun aPanelAtTheCropEdgeCannotHideHeavierStems() {
+        checkPaper(patch(10..11, 0..11))
+        checkPaper(patch(10..11, 8..19))
+    }
+
+    @Test fun aChipOnlyTwoRowsHighCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5))
+    @Test fun aPanelBesideAnAntialiasedEdgeLeavesTheEdgeInPlace() {
+        checkPaper(patch(6..7, 4..15))
+        checkPaper(patch(11..12, 4..15))
+    }
+
+    @Test fun aStemSplitEvenlyBetweenTwoColumnsStillCounts() {
+        val plain = stemCrop(45)
+        for (shade in 130..141) {
+            val (a, b) = stems(plain, patch(10..11, 4..15, shade))
+            assertEquals(null, b.unjudged)
+            assertEquals(a.mass + 24 * (shade - 28) / 227.0, b.mass, 1e-9)
+            assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    @Test fun lighterInkAndAMissingStemStillFail() {
+        val panel = patch(10..10, 4..15)
+        val missing = stemCrop(45).apply { for (row in 2..17) fill(this[0], row * 50 + 13, row * 50 + 16) }
+        for (lighter in listOf(stemCrop(38), missing)) {
+            val (a, b) = stems(panel, lighter)
+            assertTrue(1 - b.weight / a.weight > ParityGates.MAX_WEIGHT)
         }
     }
 
