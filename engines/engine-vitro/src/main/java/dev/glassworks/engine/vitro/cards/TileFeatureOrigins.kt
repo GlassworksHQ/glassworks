@@ -98,7 +98,7 @@ internal fun stepIconInsetAu(ctx: VitroCardContext): Int {
     if (ctx.dp == stepInsetDp) return stepInsetAu
     val sizeCss = 40f / 3f
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = VitroFonts.typeface(ctx.context, 400, sizeCss, fontFamily = "Roboto")
+        typeface = VitroFonts.typeface(ctx.context, 400, sizeCss, fontFamily = VitroFonts.HA_DEFAULT)
         textSize = sizeCss * ctx.dp
     }
     val fm = paint.fontMetrics
