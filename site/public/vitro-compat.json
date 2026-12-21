@@ -2959,6 +2959,45 @@
           }
         ]
       },
+      "serviceButton": {
+        "anyOf": [
+          {
+            "keys": {
+              "type": "any",
+              "title": "text",
+              "action": "@serviceButtonAction",
+              "service": "@serviceButtonAction",
+              "data": "any",
+              "service_data": "any",
+              "target": "any",
+              "style": "@elementStyle"
+            },
+            "required": [
+              "action"
+            ]
+          },
+          {
+            "keys": {
+              "type": "any",
+              "title": "text",
+              "action": "@serviceButtonAction",
+              "service": "@serviceButtonAction",
+              "data": "any",
+              "service_data": "any",
+              "target": "any",
+              "style": "@elementStyle"
+            },
+            "required": [
+              "service"
+            ]
+          }
+        ],
+        "why": "HA's service button needs an action or a service"
+      },
+      "serviceButtonAction": {
+        "pattern": "^[^.]+\\.[^.]",
+        "why": "HA's service button shows an error for an action without a domain and an action name"
+      },
       "pictureElement": {
         "by": "type",
         "default": "(none)",
@@ -3033,9 +3072,8 @@
               "entity"
             ]
           },
-          "service-button": {
-            "gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button"
-          },
+          "service-button": "@serviceButton",
+          "action-button": "@serviceButton",
           "image": {
             "gap": "image elements aren't drawn"
           },

@@ -14,7 +14,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -48,9 +47,9 @@ data class PictureElement(
 
 /**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
- * `state-label`, `state-badge`, `icon` and `service-button` overlays centered on their `left` / `top` percentages,
- * and `conditional` elements' children. The image is `image`, else the `camera_image` entity's picture. `image`
- * elements are not drawn.
+ * `state-label`, `state-badge`, `icon` and `service-button` ([PictureServiceButton]) overlays centered on their
+ * `left` / `top` percentages, and `conditional` elements' children. The image is `image`, else the `camera_image`
+ * entity's picture. `image` elements are not drawn.
  */
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val floorplan = FloorplanLayout(ctx.context)
@@ -136,7 +135,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             "state-label" -> stateLabel(el)
             "state-badge" -> stateBadge(el)
             "icon" -> plainIcon(el)
-            "service-button" -> serviceButton(el)
+            // createHuiElement turns `action-button` into `service-button`.
+            "service-button", "action-button" -> serviceButton(el)
             else -> return
         }
         el.title?.let { view.contentDescription = it }
@@ -280,28 +280,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
-    private fun serviceButton(el: PictureElement): View {
-        // An ha-button in a `white-space: nowrap` element (hui-service-button-element.ts:83-86): its `.label` is
-        // `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292).
-        val button = extLabel(ctx, 13f, ctx.theme.primaryColor, Inter.MEDIUM, cut = true).apply {
-            text = el.title ?: HaText.ui("ui.card.script.run")
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(ctx.px(12f), ctx.px(6f), ctx.px(12f), ctx.px(6f))
-            background = pillBackground(overlayColor(0.85f), 8f * ctx.dp)
-            isClickable = true
-        }
-        val service = el.raw.optString("service", "").ifEmpty { el.raw.optString("action", "") }
-        if (service.contains('.') && !el.raw.has("tap_action")) {
-            val data = el.raw.optJSONObject("service_data") ?: el.raw.optJSONObject("data")
-            val call = ActionConfig("perform-action", service = service, serviceData = data, target = el.raw.optJSONObject("target"))
-            button.setGuardedClickListener { ctx.performAction(call, el.entity) }
-        } else {
-            bindActions(button, el, "none")
-        }
-        return button
-    }
+    private fun serviceButton(el: PictureElement): View = PictureServiceButton(ctx, el.raw)
 
     companion object {
         /** HA's 16:9 until the image tells us its own shape. */
@@ -372,9 +351,12 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     var ratio: Float = 9f / 16f
 
     init {
-        // An element's parts may reach past its own box, as HA's do (a state badge's label hangs under its badge); the
-        // card still clips at its edges.
+        // HA's elements are `overflow: visible`: what an element draws past its own box (a state badge's label hanging
+        // under its badge, or a service button's wrapped lines past its 40 px pill) shows, and only the card's edge
+        // cuts it. Android clips each child to its own bounds when its parent clips children, so this box doesn't; the
+        // card around it clips at this box's edge, the card's.
         clipChildren = false
+        clipToPadding = false
     }
 
     class Params(val xFrac: Float = 0.5f, val yFrac: Float = 0.5f, val fill: Boolean = false) :
@@ -403,6 +385,18 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
             val p = c.layoutParams as? Params
             if (p?.fill == true) {
                 c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            } else if (c is dev.glassworks.engine.vitro.ui.FlexMinWidth) {
+                // An element is absolutely placed, so its used width is CSS's fit-content (CSS 2.1 §10.3.7): its
+                // max-content, unless that's more than the room right of its `left`, then that room, but never under its
+                // widest word. The room keeps its fraction, as CSS's does (95 % of 150 px leaves 7.5). A service button's
+                // title wraps in it (#3404 device run, w150), its pill that wide (`ha-button { width: 100% }`).
+                val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                c.measure(free, free)
+                val room = w - (p?.xFrac ?: 0.5f) * w
+                if (c.measuredWidth > room) {
+                    val used = maxOf(room, c.minContentWidth().toFloat()).roundToInt()
+                    c.measure(MeasureSpec.makeMeasureSpec(used, MeasureSpec.EXACTLY), free)
+                }
             } else {
                 measureChild(c, MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             }

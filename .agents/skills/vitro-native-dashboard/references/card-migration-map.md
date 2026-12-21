@@ -59,7 +59,7 @@ Two cases need extra care.
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
-**Picture elements** — `conditional`, `icon`, `state-badge`, `state-icon`, `state-label`
+**Picture elements** — `action-button`, `conditional`, `icon`, `service-button`, `state-badge`, `state-icon`, `state-label`
 
 ## Views and conditions
 
@@ -374,8 +374,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.elementStyle.why` | Vitro reads only the element's left and top |
 | `defs.unboundAction.why` | the picture card binds no actions natively (it has no entity to bind them to) |
 | `defs.pictureGlanceEntity.anyOf[1].keys.show_state.why` | Vitro draws no state under the icons |
+| `defs.serviceButton.why` | HA's service button needs an action or a service |
+| `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
 | `defs.pictureElement.cases.state-icon.keys.state_color.why` | Vitro always colors the icon by state |
-| `defs.pictureElement.cases.service-button.gap` | Vitro's pill and its 'Run' default aren't HA's ha-call-service-button |
 | `defs.pictureElement.cases.image.gap` | image elements aren't drawn |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
