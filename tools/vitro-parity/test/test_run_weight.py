@@ -29,6 +29,28 @@ class RunWeightTest(unittest.TestCase):
             background = reader["background"](pixels, (33,) * 3)
             self.assertTrue(all(abs(channel - 250) <= 2 for channel in background), background)
 
+    def test_tint_area_preserves_stems_but_not_one_extra_pixel(self):
+        # Mirror InkWeightTest, including the accent becoming the largest single bucket.
+        def weight(count, thicker):
+            field = iter([tint] * count + [paper] * (506 - count) + [accent] * 302)
+            stem = (tint if faint else edge, ink, ink if thicker else edge)
+            pixels = [stem[x % 10 - 3] if 2 <= y <= 17 and 3 <= x <= 35 and 3 <= x % 10 <= 5
+                      else next(field) for y in range(20) for x in range(50)]
+            image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: pixels[xy[1] * 50 + xy[0]])
+            return reader["profile"](image, (0, 0, 50, 20), ink)["weight"]
+
+        for paper, accent, ink, edge, tints in [
+            ((250,) * 3, (74, 144, 217), (33,) * 3, (136,) * 3, [(232, 224, 224), (255, 217, 212), (232,) * 3]),
+            ((58, 39, 102), (16, 77, 16), (246, 202, 117), (151, 118, 105), [(45, 30, 85), (76, 58, 114), (72, 53, 115)]),
+        ]:
+            for tint in tints:
+                for faint in (False, True):
+                    with self.subTest(tint=tint, faint=faint):
+                        base = weight(0, False)
+                        for count in range(253):
+                            self.assertAlmostEqual(weight(count, False) / base, 1.0, delta=0.03, msg=count)
+                            self.assertGreater(weight(count, True) / base, 1.06, msg=count)
+
     def test_fractional_edges_have_the_same_weight_in_both_debug_views(self):
         row = [0, 64, 255, 255, 128, 0]
         image = SimpleNamespace(width=6, height=3, getpixel=lambda xy: (row[xy[0]] if xy[1] == 1 else 0,) * 3)

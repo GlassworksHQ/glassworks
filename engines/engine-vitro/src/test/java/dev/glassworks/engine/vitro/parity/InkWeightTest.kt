@@ -182,26 +182,47 @@ class InkWeightTest {
         assertTrue("thicker ratio $thicker", thicker - 1 > DeviceParityReportTest.weightTolerance("Artist"))
     }
 
-    @Test fun sparseTintOnALightFieldDoesNotChangeTheStemWeight() {
-        val ink = 0xff212121.toInt()
-        val paper = 0xfffafafa.toInt()
-        fun weight(tint: Int): Double {
+    // Four stems and 302 accent pixels stay put. Split the remaining 506 between two
+    // shades, even where the accent overtakes both. A faint left edge can join the tint.
+    private fun checkTintSweep(paper: Int, accent: Int, ink: Int, edge: Int, tint: Int) {
+        fun weight(count: Int, faint: Boolean, thicker: Boolean): Double {
             var backgroundPixel = 0
             val px = IntArray(50 * 20) { i ->
                 val x = i % 50
                 if (i / 50 in 2..17 && x in 3..35 && x % 10 in 3..5) {
-                    if (x % 10 == 4) ink else 0xff888888.toInt()
+                    when (x % 10) {
+                        3 -> if (faint) tint else edge
+                        4 -> ink
+                        else -> if (thicker) ink else edge
+                    }
                 } else when (backgroundPixel++) {
-                    in 0..495 -> paper
-                    in 496..505 -> tint
-                    else -> 0xff4a90d9.toInt()
+                    in 0 until count -> tint
+                    in count until 506 -> paper
+                    else -> accent
                 }
             }
             return requireNotNull(ParityGates.inkProfile(px, 50, 20, intArrayOf(0, 0, 50, 20), ink)).weight
         }
-        val original = weight(paper)
-        for (tint in listOf(0xffe8e0e0.toInt(), 0xffffd9d4.toInt())) {
-            assertEquals(1.0, weight(tint) / original, 0.01)
+        val tolerance = DeviceParityReportTest.weightTolerance("Artist")
+        for (faint in listOf(false, true)) {
+            val base = weight(0, faint, false)
+            for (count in 0..252) {
+                val where = "tint ${tint.toUInt().toString(16)} count $count faint $faint"
+                assertEquals(where, 1.0, weight(count, faint, false) / base, 0.03)
+                assertTrue(where, weight(count, faint, true) / base - 1 > tolerance)
+            }
+        }
+    }
+
+    @Test fun lightTintsPreserveStemsAndExposeOneExtraPixel() {
+        for (tint in listOf(0xffe8e0e0, 0xffffd9d4, 0xffe8e8e8)) {
+            checkTintSweep(0xfffafafa.toInt(), 0xff4a90d9.toInt(), 0xff212121.toInt(), 0xff888888.toInt(), tint.toInt())
+        }
+    }
+
+    @Test fun darkTintsPreserveStemsAndExposeOneExtraPixel() {
+        for (tint in listOf(violet, 0xff4c3a72.toInt(), 0xff483573.toInt())) {
+            checkTintSweep(purple, 0xff104d10.toInt(), gold, 0xff977669.toInt(), tint)
         }
     }
 
