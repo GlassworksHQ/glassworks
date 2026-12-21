@@ -105,7 +105,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             "state-label" -> stateLabel(el)
             "state-badge" -> stateBadge(el)
             "icon" -> plainIcon(el)
-            "service-button" -> serviceButton(el)
+            // createHuiElement turns `action-button` into `service-button`.
+            "service-button", "action-button" -> serviceButton(el)
             else -> return
         }
         el.title?.let { view.contentDescription = it }

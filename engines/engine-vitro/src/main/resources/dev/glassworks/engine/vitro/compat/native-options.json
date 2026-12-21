@@ -895,6 +895,13 @@
         }
       ]
     },
+    "serviceButton": {
+      "anyOf": [
+        {"keys": {"type": "any", "title": "text", "action": "@serviceButtonAction", "service": "@serviceButtonAction", "data": "any", "service_data": "any", "target": "any", "style": "@elementStyle"}, "required": ["action"]},
+        {"keys": {"type": "any", "title": "text", "action": "@serviceButtonAction", "service": "@serviceButtonAction", "data": "any", "service_data": "any", "target": "any", "style": "@elementStyle"}, "required": ["service"]}
+      ],
+      "why": "HA's service button needs an action or a service"
+    },
     "serviceButtonAction": {"pattern": "^[^.]+\\.[^.]", "why": "HA's service button shows an error for an action without a domain and an action name"},
     "pictureElement": {
       "by": "type",
@@ -939,13 +946,8 @@
           }
         },
         "state-badge": {"gap": "HA draws a label badge with the name under it; Vitro draws the circle only"},
-        "service-button": {
-          "anyOf": [
-            {"keys": {"type": "any", "title": "text", "action": "@serviceButtonAction", "service": "@serviceButtonAction", "data": "any", "service_data": "any", "target": "any", "style": "@elementStyle"}, "required": ["action"]},
-            {"keys": {"type": "any", "title": "text", "action": "@serviceButtonAction", "service": "@serviceButtonAction", "data": "any", "service_data": "any", "target": "any", "style": "@elementStyle"}, "required": ["service"]}
-          ],
-          "why": "HA's service button needs an action or a service"
-        },
+        "service-button": "@serviceButton",
+        "action-button": "@serviceButton",
         "image": {"gap": "image elements aren't drawn"},
         "conditional": {"gap": "conditional elements aren't drawn"}
       }

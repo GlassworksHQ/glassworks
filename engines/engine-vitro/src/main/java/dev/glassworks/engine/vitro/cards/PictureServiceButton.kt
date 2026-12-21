@@ -20,7 +20,9 @@ import org.json.JSONObject
  * `ha-progress-button`, which is a 40 px `ha-button` in the primary color.
  *
  * A tap calls `<domain>.<service>` from `action` (else `service`), with `data` (else `service_data`). The target is
- * `target`, else the `entity_id`, `label_id`, `floor_id`, `device_id` and `area_id` that data holds.
+ * `target`, else the `entity_id`, `label_id`, `floor_id`, `device_id` and `area_id` that data holds. HA reads those
+ * target keys from `service_data ?? data` instead, the other way round from the data it sends: with both set, its
+ * target and data disagree. Vitro keeps to one of them for both (#3404 review).
  *
  * While the call runs, the button is an accent one with a spinner in place of its label, and takes no taps. When the
  * call ends, it turns green with a check (`actionSuccess`), or red with an octagram (`actionError`), in white, for 2 s.
@@ -37,6 +39,8 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
     }
     private var progress = false
     private var result: Boolean? = null
+    /** The pending 2 s reset of the shown result: a new result replaces it, so it lasts its full 2 s. */
+    private var clearResult: Runnable? = null
 
     init {
         button.setLabel(raw.text("title").orEmpty())
@@ -57,10 +61,14 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
                 progress = false
                 result = ok
                 render()
-                postDelayed(guardedRunnable("tick") {
+                // HA's `_setResult` leaves the previous timer running, which cuts a second result short; Vitro gives
+                // each result its whole 2 s.
+                clearResult?.let { removeCallbacks(it) }
+                clearResult = guardedRunnable("tick") {
+                    clearResult = null
                     result = null
                     render()
-                }, RESULT_MS)
+                }.also { postDelayed(it, RESULT_MS) }
             }
         }
     }
