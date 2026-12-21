@@ -986,7 +986,13 @@
     { "what": "a thermostat with a custom feature", "route": "frontend",
       "card": { "type": "thermostat", "entity": "climate.living_room", "features": [{ "type": "custom:my-climate-feature" }] } },
     { "what": "a thermostat feature in a style HA's feature doesn't list", "route": "frontend",
-      "card": { "type": "thermostat", "entity": "climate.living_room", "features": [{ "type": "climate-hvac-modes", "style": "buttons" }] } }
+      "card": { "type": "thermostat", "entity": "climate.living_room", "features": [{ "type": "climate-hvac-modes", "style": "buttons" }] } },
+    { "what": "a humidifier card as HA's card picker makes it, with its toggle (#3339)", "route": "native",
+      "card": { "type": "humidifier", "entity": "humidifier.bedroom", "features": [{ "type": "humidifier-toggle" }] } },
+    { "what": "a humidifier's modes and target humidity", "route": "native",
+      "card": { "type": "humidifier", "entity": "humidifier.bedroom", "features": [{ "type": "humidifier-modes", "style": "icons", "modes": ["normal", "eco"] }, { "type": "target-humidity", "style": "slider" }] } },
+    { "what": "a humidifier with a toggle feature, which HA draws empty: left to HA", "route": "frontend",
+      "card": { "type": "humidifier", "entity": "humidifier.bedroom", "features": [{ "type": "toggle" }] } }
   ],
   "views": [
     { "what": "sections with a large maximum", "route": "native",
