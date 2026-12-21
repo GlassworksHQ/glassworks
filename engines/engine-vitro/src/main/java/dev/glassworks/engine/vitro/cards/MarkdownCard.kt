@@ -112,7 +112,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }
         }
         val rawContent = config.raw.optString("content", "")
-        if (isTemplate(rawContent)) {
+        if (isTemplate(rawContent) || "{#" in rawContent) {
             // HA's card renders with the variables `config` and `user`, the signed-in user's name (`hui-markdown-card.ts`
             // _subscribeRenderTemplate), and subscribes again when `hass.user` changes: HA's own view header greets
             // "Welcome {{ user }}", and a name changed in HA greets the new one ([VitroCardContext.watchToken] tells

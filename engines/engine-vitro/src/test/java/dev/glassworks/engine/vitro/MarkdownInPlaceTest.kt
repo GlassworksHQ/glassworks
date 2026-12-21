@@ -49,7 +49,7 @@ class MarkdownInPlaceTest {
         "ha-markdown-element h1 { font-size: 56px; font-weight: 300; line-height: 1; margin: 6px 0 4px }"
 
     /** A templated Markdown card and a way to push its next rendered content. */
-    private fun card(): Pair<MarkdownCardView, (String) -> Unit> {
+    private fun card(source: String = "{{ now() }}", sent: (String) -> Unit = {}): Pair<MarkdownCardView, (String) -> Unit> {
         var push: (String) -> Unit = {}
         val ctx = VitroCardContext(
             context = activity,
@@ -62,9 +62,10 @@ class MarkdownInPlaceTest {
             navigate = {},
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
-            subscribeTemplate = { _, cb -> push = cb; {} },
+            haUser = { JSONObject().put("name", "Wall Panel") },
+            subscribeTemplate = { template, cb -> sent(template); push = cb; {} },
         )
-        val cfg = JSONObject().put("type", "markdown").put("content", "{{ now() }}")
+        val cfg = JSONObject().put("type", "markdown").put("content", source)
             .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", SHEET)))
         val view = MarkdownCardView(ctx, dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(cfg))
         return view to { s -> push(s); ShadowLooper.idleMainLooper() }
@@ -84,6 +85,28 @@ class MarkdownInPlaceTest {
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
         return IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+    }
+
+    @Test
+    fun aJinjaCommentAloneSubscribesAndOnlyTheRenderedTextIsShown() {
+        val source = "Light {# note #}on"
+        val sent = mutableListOf<String>()
+        val (view, push) = card(source) { sent += it }
+        assertEquals(listOf(source), sent)
+        assertTrue(view.texts().none { "note" in it.text })
+        push("Light on")
+        assertEquals("Light on", view.texts().single().text.toString())
+    }
+
+    @Test
+    fun commentsKeepTheUserAndConfigVariablesOfTheMarkdownCard() {
+        val source = "{# note #}{{ user }}: {{ config.type }}"
+        val sent = mutableListOf<String>()
+        card(source) { sent += it }
+        val template = sent.single()
+        assertTrue(template.startsWith("{% set user = \"Wall Panel\" %}{% set config = "))
+        assertTrue(template.contains("markdown"))
+        assertTrue(template.endsWith(" | from_json %}$source"))
     }
 
     @Test
