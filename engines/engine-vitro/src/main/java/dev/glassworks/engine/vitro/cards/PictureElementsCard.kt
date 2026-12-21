@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -33,7 +34,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-/** One overlay of a `picture-elements` card, positioned by its `style.left` / `style.top` percentages. */
+/**
+ * One overlay of a `picture-elements` card, centred on its `style.left` / `style.top`: a fraction of the card
+ * ([xFrac], [yFrac]), or CSS px from its left and top edges ([xPx], [yPx], NaN when the position is a percentage).
+ */
 data class PictureElement(
     val type: String,
     val entity: String?,
@@ -44,6 +48,8 @@ data class PictureElement(
     val xFrac: Float,
     val yFrac: Float,
     val raw: JSONObject,
+    val xPx: Float = Float.NaN,
+    val yPx: Float = Float.NaN,
 )
 
 /**
@@ -114,8 +120,21 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (el.title == null && eid != null && view !is TextView) {
             observe(eid) { s -> view.contentDescription = s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid }
         }
-        floorplan.addView(view, FloorplanLayout.Params(el.xFrac, el.yFrac))
+        // The element's own `opacity` (#3335).
+        styleOf(el)?.text("opacity")?.toFloatOrNull()?.let { view.alpha = it.coerceIn(0f, 1f) }
+        floorplan.addView(view, FloorplanLayout.Params(el.xFrac, el.yFrac, xPx = el.xPx * ctx.dp, yPx = el.yPx * ctx.dp))
     }
+
+    private fun styleOf(el: PictureElement): JSONObject? = el.raw.optJSONObject("style")
+
+    /**
+     * The element's `--mdc-icon-size` in device px ([fallbackCss] CSS px without one): `ha-icon`'s and the state
+     * badge's icon size (#3335).
+     */
+    private fun iconPx(el: PictureElement, fallbackCss: Float): Int = ctx.px(cssPx(styleOf(el)?.text("--mdc-icon-size")) ?: fallbackCss)
+
+    /** The element's CSS `color`, which its text and `ha-icon` inherit (#3335); null without one. */
+    private fun styleColor(el: PictureElement): Int? = styleOf(el)?.text("color")?.let { ThemeResolver.parseColor(it.trim()) }
 
     /** Whether [eid] doesn't exist, as an element's `!stateObj` reads it: HA draws its hui-warning-element then. */
     private fun warnsMissing(eid: String, s: EntityState?): Boolean = s == null && ctx.store.isMissing(eid)
@@ -138,10 +157,15 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun stateIcon(el: PictureElement): View {
         val icon = MdiIconView(ctx.context)
-        // hui-state-icon-element: a bare 40 px state-badge, its 24 px icon in the middle, nothing behind it.
+        // hui-state-icon-element: a bare 40 px state-badge, its icon (24 px, or `--mdc-icon-size`) in the middle, nothing
+        // behind it. A bigger icon reaches past the badge, centred on it.
+        val side = iconPx(el, 24f)
         val halo = FrameLayout(ctx.context).apply {
-            addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+            clipChildren = false
+            addView(icon, LayoutParams(side, side, Gravity.CENTER))
         }
+        // `state_color: false`: state-badge's color is "none", so the icon keeps the badge's `--state-icon-color`.
+        val stateColor = el.raw.opt("state_color") != false
         halo.layoutParams = LayoutParams(ctx.px(40f), ctx.px(40f))
         // hui-state-icon-element: more-info on a tap, whatever the domain (it never toggles by default).
         bindActions(halo, el, "more-info")
@@ -151,7 +175,12 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: the 24 px
                 // `mdi:alert-outline` in `--warning-color`, where the state badge was, with no action.
                 val missing = warnsMissing(eid, s)
-                icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), if (missing) haWarningColor(ctx) else tintFor(s))
+                val color = when {
+                    missing -> haWarningColor(ctx)
+                    stateColor -> tintFor(s)
+                    else -> ctx.theme.stateIconColor
+                }
+                icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), color)
             }
         } else {
             icon.setIcon(el.icon ?: "mdi:home", ctx.theme.stateIconColor)
@@ -160,13 +189,14 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     private fun stateLabel(el: PictureElement): View {
-        // hui-state-label-element: `div { padding: 8px; white-space: nowrap }` in the card's 14 px / 400 on a 22.4 px
-        // line, nothing behind it.
-        val label = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        // hui-state-label-element: `div { padding: 8px; white-space: nowrap }` in the card's 14 px / 400 on a 1.6 line,
+        // nothing behind it. Its own `font-size` and `color` are the text's, as the div inherits them (#3335).
+        val size = cssPx(styleOf(el)?.text("font-size")) ?: 14f
+        val label = extLabel(ctx, size, styleColor(el) ?: ctx.theme.primaryTextColor).apply {
             maxLines = 1
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
-            minHeight = (38.4f * ctx.dp).roundToInt()
+            minHeight = ((size * 1.6f + 16f) * ctx.dp).roundToInt()
         }
         bindActions(label, el, "more-info")
         val eid = el.entity
@@ -228,13 +258,16 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun plainIcon(el: PictureElement): View {
         val icon = MdiIconView(ctx.context)
-        icon.layoutParams = LayoutParams(ctx.px(24f), ctx.px(24f))
+        // `ha-icon`: `--mdc-icon-size` (24 px), in the element's `color` when it has one (#3335).
+        val side = iconPx(el, 24f)
+        icon.layoutParams = LayoutParams(side, side)
         bindActions(icon, el, "more-info")
+        val color = styleColor(el)
         val eid = el.entity
         if (eid != null) {
-            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), tintFor(s)) }
+            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), color ?: tintFor(s)) }
         } else {
-            icon.setIcon(el.icon ?: "mdi:home", ctx.theme.primaryTextColor)
+            icon.setIcon(el.icon ?: "mdi:home", color ?: ctx.theme.primaryTextColor)
         }
         return icon
     }
@@ -266,12 +299,22 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         /** HA's 16:9 until the image tells us its own shape. */
         private const val DEFAULT_RATIO = 9f / 16f
 
-        /** `"35%"` → `0.35`; anything that isn't a 0–100 percentage → `0.5` (the center). */
+        /**
+         * `"35%"` → `0.35`, and a percentage past the card (`-5%`, `150%`) as far past it, as HA places it; anything
+         * that isn't a percentage → `0.5` (the center).
+         */
         fun parsePercent(v: String?): Float {
             val t = v?.trim().orEmpty()
             if (!t.endsWith("%")) return 0.5f
-            val n = t.dropLast(1).trim().toFloatOrNull() ?: return 0.5f
-            return if (n in 0f..100f) n / 100f else 0.5f
+            val n = t.dropLast(1).trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: return 0.5f
+            return n / 100f
+        }
+
+        /** `"120px"` → `120f` CSS px; anything else → null (#3335). */
+        fun cssPx(v: String?): Float? {
+            val t = v?.trim().orEmpty()
+            if (!t.endsWith("px")) return null
+            return t.dropLast(2).trim().toFloatOrNull()?.takeIf { it.isFinite() }
         }
 
         /** HA's `aspect_ratio` (`16:9`, `16x9`, `1.78` or `56%`) as height ÷ width, or null when unset or invalid. */
@@ -302,9 +345,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                     title = o.optString("title", "").ifEmpty { null },
                     prefix = o.optString("prefix", ""),
                     suffix = o.optString("suffix", ""),
-                    xFrac = parsePercent(style?.optString("left", "")),
-                    yFrac = parsePercent(style?.optString("top", "")),
+                    xFrac = parsePercent(style?.text("left")),
+                    yFrac = parsePercent(style?.text("top")),
                     raw = o,
+                    xPx = cssPx(style?.text("left")) ?: Float.NaN,
+                    yPx = cssPx(style?.text("top")) ?: Float.NaN,
                 )
             }
             return out
@@ -330,7 +375,14 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     var ratio: Float = 9f / 16f
 
-    class Params(val xFrac: Float = 0.5f, val yFrac: Float = 0.5f, val fill: Boolean = false) :
+    init {
+        // An element's parts may reach past its own box, as HA's do (a state icon bigger than its 40 px badge); the card
+        // still clips at its edges.
+        clipChildren = false
+    }
+
+    /** Centred on [xFrac] / [yFrac] of the box, or on [xPx] / [yPx] device px from its left and top when they're set. */
+    class Params(val xFrac: Float = 0.5f, val yFrac: Float = 0.5f, val fill: Boolean = false, val xPx: Float = Float.NaN, val yPx: Float = Float.NaN) :
         FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
 
     override fun addView(child: View, params: android.view.ViewGroup.LayoutParams) {
@@ -373,8 +425,8 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 c.layout(0, 0, w, h)
                 continue
             }
-            val cx = (p.xFrac * w).roundToInt()
-            val cy = (p.yFrac * h).roundToInt()
+            val cx = (if (p.xPx.isNaN()) p.xFrac * w else p.xPx).roundToInt()
+            val cy = (if (p.yPx.isNaN()) p.yFrac * h else p.yPx).roundToInt()
             val l = cx - c.measuredWidth / 2
             val t = cy - c.measuredHeight / 2
             c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
