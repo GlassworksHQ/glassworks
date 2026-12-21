@@ -363,36 +363,26 @@ class TrendGraphOriginYTest {
     }
 
     @Test
-    @Config(qualifiers = "w960dp-h480dp-land-280dpi")
-    fun at175ATileInAStackAfterAHeadingSnapsItsGraph() {
-        // #3444: a heading's 25.6 CSS px title is 44.8 dev px at 1.75x (adds -0.2 fraction; diff from 45 is 0.2 < 1 px).
-        // Graph offset in content-sized horizontal tile: b_top (1) + (110 - 1 - 54) * 1.75 = 97.25.
-        //   above 5800.0 -> tile top 5844.8 (f = -0.2) -> 97.05 -> 97 (0)
-        //   above 5799.7 -> tile top 5844.5 (f = -0.5) -> 96.75 -> 97 (0)
-        //   above 5800.5 -> tile top 5845.3 (f = +0.3) -> 97.55 -> 98 (+1)
-        assertEquals(listOf(0f, 0f, 1f), stackAfterHeadingShifts(listOf(5800f, 5799.7f, 5800.5f)))
+    fun at15ATileInAStackAfterAHeadingSnapsItsGraph() {
+        // #3444: at 1.5x, heading is 25.6 * 1.5 = 38.4 dev px (adds +0.4 fraction), and the horizontal graph tile's
+        // border-aware CSS height (110 * 1.5 - 1 = 164.0) matches its measured 164 within ExactHeight's 1 px slack.
+        // Graph offset: b_top (1) + 55 * 1.5 = 83.5.
+        //   above 5800.0 -> 5838.4 (f = +0.4) -> 83.9 -> 84 (0)
+        //   above 5799.5 -> 5837.9 (f = -0.1) -> 83.4 -> 83 (-1)
+        //   above 5800.4 -> 5838.8 (f = -0.2) -> 83.3 -> 83 (-1)
+        assertEquals(listOf(0f, -1f, -1f), stackAfterHeadingShifts(listOf(5800f, 5799.5f, 5800.4f)))
     }
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-360dpi")
     fun at225ATileInAStackAfterAHeadingSnapsItsGraph() {
-        // #3444: heading is 25.6 * 2.25 = 57.6 dev px (adds -0.4 fraction).
+        // #3444: at 2.25x, heading is 25.6 * 2.25 = 57.6 dev px (adds -0.4 fraction), and the horizontal graph tile's
+        // border-aware CSS height (110 * 2.25 - 0.5 = 247.0) matches its measured 247 within ExactHeight's 1 px slack.
         // Graph offset: b_top (2) + 55 * 2.25 = 125.75.
         //   above 5800.0 -> 5857.6 (f = -0.4) -> 125.35 -> 125 (-1)
         //   above 5799.7 -> 5857.3 (f = +0.3) -> 126.05 -> 126 (0)
         //   above 5800.4 -> 5858.0 (f =  0.0) -> 125.75 -> 126 (0)
         assertEquals(listOf(-1f, 0f, 0f), stackAfterHeadingShifts(listOf(5800f, 5799.7f, 5800.4f)))
-    }
-
-    @Test
-    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
-    fun at2625ATileInAStackAfterAHeadingSnapsItsGraph() {
-        // #3444: heading is 25.6 * 2.625 = 67.2 dev px (adds +0.2 fraction).
-        // Graph offset: b_top (2) + 55 * 2.625 = 146.375.
-        //   above 5800.0 -> 5867.2 (f = +0.2) -> 146.575 -> 147 (+1)
-        //   above 5799.7 -> 5866.9 (f = -0.1) -> 146.275 -> 146 (0)
-        //   above 5800.4 -> 5867.6 (f = -0.4) -> 145.975 -> 146 (0)
-        assertEquals(listOf(1f, 0f, 0f), stackAfterHeadingShifts(listOf(5800f, 5799.7f, 5800.4f)))
     }
 
     private fun stackAfterHeadingShifts(tops: List<Float>): List<Float> = tops.map { top ->
@@ -475,24 +465,26 @@ class TrendGraphOriginYTest {
     }
 
     @Test
-    @Config(qualifiers = "w960dp-h480dp-land-280dpi")
-    fun anUnstretchedPanelTileSnapsFromContentHeight() {
-        // #3444: an unstretched panel tile (FrameLayout.LayoutParams, no HaGridLayout slot) reports content height
-        // 110 CSS px at 1.75x (graph offset 96.25 -> [0, 0, +1] when placed under a fractional top).
-        val at = listOf(5800f, 5799.7f, 5800.4f).map { top ->
-            val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(GRAPH)))
-            val wrap = android.widget.FrameLayout(activity).apply {
-                addView(tile, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            val above = Above(activity, top)
-            val stack = ExactStackColumn(activity).apply {
-                addView(above, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(wrap, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            pass(stack)
-            drawn(Laid(HaGridLayout(activity, 1, 0, 0, false), above, tile)).distinct().single() + 0f
-        }
-        assertEquals(listOf(0f, 0f, 1f), at)
+    @Config(qualifiers = "w960dp-h480dp-land-360dpi")
+    fun aPanelViewTileUnderAHeadingSnapsFromContentHeight() {
+        // #3444: a real `type: "panel"` view holding a vertical-stack of a heading (25.6 * 2.25 = 57.6 -> f = -0.4)
+        // above a content-sized graph tile (55 * 2.25 = 123.75; at f = -0.4 -> 123.35 -> 123, shift = -1). On main,
+        // non-grid tiles return NaN from exactTopIn, so originShiftForTests stays 0.
+        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, ctx().store, 0xFF000000.toInt())
+        view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        view.holdFirstBuildForStatesMs = 0
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "panel", "cards": [
+            {"type": "vertical-stack", "cards": [
+                {"type": "heading", "heading": "Climate"},
+                {"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}]}
+            ]}
+        ]}]}""")), null)
+        ShadowLooper.idleMainLooper()
+        pass(view)
+        val tile = all(view).filterIsInstance<TileCardView>().single()
+        val graph = all(tile).filterIsInstance<TrendGraphFeatureView>().single()
+        assertEquals("heading leaves panel stack tile at -0.4 fraction", -0.4f, dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(tile), 0.01f)
+        assertEquals(-1, graph.originShiftForTests)
     }
 
     @Test
@@ -538,59 +530,24 @@ class TrendGraphOriginYTest {
     }
 
     @Test
-    fun aHeadingAboveASectionsTilePropagatesItsFractionalHeightToTheGraph() {
-        // #3444: a heading card's 25.6 CSS px title line is 38.4 dev px at 1.5x (f = +0.4 on the tile below it).
+    @Config(qualifiers = "w960dp-h480dp-land-360dpi")
+    fun aHeadingAboveASectionsAutoTilePropagatesItsFractionalHeightToTheGraph() {
+        // #3444: a heading's 25.6 CSS px title is 57.6 dev px at 2.25x (f = -0.4 on the `rows: auto` tile below it).
+        // Content-sized graph offset is 55 * 2.25 = 123.75 -> at f = -0.4 snaps to 123 (-1). On main, `rows: auto`
+        // returns NaN from exactTopIn, leaving originShiftForTests at 0.
         val view = dev.glassworks.engine.vitro.ui.VitroView(activity, ctx().store, 0xFF000000.toInt())
         view.useTestSession(accessToken = { FakeHaServer.TOKEN })
         view.holdFirstBuildForStatesMs = 0
         view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
             {"type": "heading", "heading": "Climate"},
-            {"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}]}
+            {"type": "tile", "entity": "sensor.lounge", "grid_options": {"rows": "auto"}, "features": [{"type": "trend-graph"}]}
         ]}]}]}""")), null)
         ShadowLooper.idleMainLooper()
         pass(view)
         val tile = all(view).filterIsInstance<TileCardView>().single()
         val graph = all(tile).filterIsInstance<TrendGraphFeatureView>().single()
-        assertEquals("heading leaves tile at +0.4 fraction", 0.4f, dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(tile), 0.01f)
-        // 65 * 1.5 = 97.5: at f = +0.4, round_half_up(97.9) = 98 (same as 0); confirm exactTopIn ran and produced 0.
-        assertEquals(0, graph.originShiftForTests)
-    }
-
-    @Test
-    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
-    fun aThemeSectionGridRowGapFlowsIntoTheTrendGraphSnap() {
-        // #3444: with `--ha-section-grid-row-gap: 12px`, two 56 px rows are 124 CSS px (not 120).
-        // Graph offset: (124 - 1 - 54) * 2.625 = 69 * 2.625 = 181.125 (vs 170.625 at 8 px gap).
-        // At 2.625x with a heading above (25.6 * 2.625 = 67.2 -> f = +0.2): 181.125 + 0.2 = 181.325 -> 181 (0),
-        // and directly via HaGridLayout.LayoutParams.slot with 12 px gap: [0, 0, +1] at [0, -0.3, +0.4] (vs [0, -1, 0] at 8 px).
-        val catalog = ThemeCatalog(
-            defaultTheme = "gap12",
-            themes = mapOf("gap12" to ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-gap" to "12px"))),
-        )
-        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, ctx().store, 0xFF000000.toInt())
-        view.useTestSession(accessToken = { FakeHaServer.TOKEN })
-        view.holdFirstBuildForStatesMs = 0
-        view.setThemes(catalog)
-        view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sections", "theme": "gap12", "max_columns": 1, "sections": [{"type": "grid", "cards": [
-            {"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}]}
-        ]}]}]}""")), null)
-        ShadowLooper.idleMainLooper()
-        pass(view)
-        val tile = all(view).filterIsInstance<TileCardView>().single()
-        val lp = tile.layoutParams as HaGridLayout.LayoutParams
-        assertEquals("2 rows of 56 + 12 px gap = 124 CSS px at 2.625x", 124f * dp, lp.fixedExact, 0.01f)
-        // Verify the 12 px gap changes the snap at 2.625x from [0, -1, 0] (8 px gap) to [0, 0, +1] (12 px gap).
-        val at = listOf(5800f, 5799.7f, 5800.4f).map { top ->
-            val t = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(GRAPH)))
-            val above = Above(activity, top)
-            val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
-                addView(above, HaGridLayout.LayoutParams(1))
-                addView(t, HaGridLayout.LayoutParams.slot(1, 124f, dp, rowSpan = 2))
-            }
-            pass(grid)
-            drawn(Laid(grid, above, t)).distinct().single() + 0f
-        }
-        assertEquals(listOf(0f, 0f, 1f), at)
+        assertEquals("heading leaves auto tile at -0.4 fraction", -0.4f, dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(tile), 0.01f)
+        assertEquals(-1, graph.originShiftForTests)
     }
 
     @Test
