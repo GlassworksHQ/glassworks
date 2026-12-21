@@ -9,6 +9,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Four white stems with a known edge coverage. The interior panel leaves all crop edges clear. */
+internal fun stemCrop(edge: Int, panel: Boolean = false) = IntArray(50 * 20) { i ->
+    val x = i % 50
+    val y = i / 50
+    val shade = when {
+        panel && x in 10..11 && y in 4..15 -> 96
+        y !in 2..17 || x >= 40 -> 28
+        x % 10 == 4 -> 255
+        x % 10 == 3 || x % 10 == 5 -> (28 * (100 - edge) + 255 * edge + 50) / 100
+        else -> 28
+    }
+    0xff000000.toInt() or (shade * 0x10101)
+}
+
 /**
  * Unscaled 20 × 18 crops of the faded ۱۱ in w672/rtl-fa-calendar-month, run 50637271204,
  * shard 7. Strip origins (378, 494) and (1422, 494). The last faint edge falls in a new column only on the web.
@@ -361,10 +375,32 @@ class InkWeightTest {
             ))
             assertEquals(33, requireNotNull(left).width)
             assertEquals(33 + extra, requireNotNull(right).width)
+            assertTrue(left.localWeight != null && right.localWeight != null)
             return right.weight / left.weight
         }
         assertEquals(1.0, ratio(0), 0.01)
         assertTrue(ratio(1) - 1 > ParityGates.MAX_WEIGHT)
+    }
+
+    @Test fun aTwoPixelInteriorPanelCannotHideHeavierStems() {
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, -1)
+        fun compare(web: IntArray, vitro: IntArray, rows: Boolean = false) = requireNotNull(ParityGates.pairedProfiles(
+            ParityGates.TextPair(run, run, emptyList()), web, 50, 20, vitro, 50, 20,
+            1f, listOf(run), listOf(run), withColumns = rows,
+        ))
+        val plain = stemCrop(45)
+        val heavier = stemCrop(51)
+        val panel = stemCrop(45, panel = true)
+        val (a, b) = compare(plain, heavier)
+        assertTrue(requireNotNull(b).weight / requireNotNull(a).weight - 1 > ParityGates.MAX_WEIGHT)
+        for ((left, right) in listOf(panel to heavier, heavier to panel)) {
+            val (web, native) = compare(left, right)
+            assertTrue(requireNotNull(web).unjudged != null)
+            assertEquals(web, native)
+            val (w, v) = compare(left, right, rows = true)
+            assertEquals(33, requireNotNull(w).width)
+            assertEquals(33, requireNotNull(v).width)
+        }
     }
 
     @Test fun flatPaperWithoutInkRetainsItsZeroWidth() {

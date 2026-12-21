@@ -97,11 +97,33 @@ class RunWeightTest(unittest.TestCase):
                     pair = reader["paired"](base, field(ink, True, extra))
                     self.assertIsNotNone(pair)
                     a, b = pair
+                    self.assertEqual((a["paper"], b["paper"]), ("local", "local"))
                     self.assertEqual((a["width"], b["width"]), (33, 33 + extra))
                     if extra:
                         self.assertGreater(b["weight"] / a["weight"], 1.06)
                     else:
                         self.assertAlmostEqual(b["weight"] / a["weight"], 1, delta=.01)
+
+    def test_interior_panel_cannot_hide_heavier_stems(self):
+        def field(edge, panel=False):
+            def shade(x, y):
+                if panel and 10 <= x <= 11 and 4 <= y <= 15:
+                    return 96
+                if y < 2 or y > 17 or x >= 40:
+                    return 28
+                if x % 10 == 4:
+                    return 255
+                if x % 10 in (3, 5):
+                    return (28 * (100 - edge) + 255 * edge + 50) // 100
+                return 28
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        heavier = field(51)
+        self.assertGreater(self.ratio(field(45), heavier), 1.06)
+        panel = field(45, panel=True)
+        self.assertIsNone(reader["profile"](*panel))
+        self.assertIsNone(reader["paired"](panel, heavier))
+        self.assertIsNone(reader["paired"](heavier, panel))
 
     def test_separate_crossbars_and_a_narrow_panel(self):
         pixels = [(28,)*3] * 1000
