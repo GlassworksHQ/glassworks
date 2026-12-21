@@ -223,7 +223,9 @@ export async function restoreRadioOff(
   const cmdTimeoutMs = opts.cmdTimeoutMs ?? RADIO_CMD_MS;
   const runCmd = async (cmd: string): Promise<{ out: string; code: number }> => {
     const c = new AbortController();
-    const t = setTimeout(() => c.abort(new Error(`Timed out waiting for the panel over ADB (${cmd}). Check the USB cable and retry Undo.`)), cmdTimeoutMs);
+    const t = setTimeout(() => {
+      c.abort(new Error(`Timed out waiting for the panel over ADB (${cmd}). Check the USB cable and retry Undo.`));
+    }, cmdTimeoutMs);
     try {
       const res = await p.run(cmd, c.signal);
       return res;
