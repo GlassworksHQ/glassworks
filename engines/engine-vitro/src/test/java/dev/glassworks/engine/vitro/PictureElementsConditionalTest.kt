@@ -105,9 +105,12 @@ class PictureElementsConditionalTest {
         val card = card("""
             {"type": "icon", "icon": "mdi:lightbulb-off", "style": {"left": "20%", "top": "20%"}},
             {"type": "icon", "icon": "mdi:home", "tap_action": {"action": "navigate", "navigation_path": "/lovelace/1"},
-             "hold_action": {"action": "none"}, "style": {"left": "60%", "top": "60%"}}""")
+             "hold_action": {"action": "none"}, "style": {"left": "60%", "top": "60%"}},
+            {"type": "icon", "icon": "mdi:power", "tap_action": {"action": "perform-action", "perform_action": "light.turn_off"},
+             "hold_action": {"action": "call-service", "service": "scene.turn_on"}, "style": {"left": "80%", "top": "80%"}}""")
         val icons = all(card).filterIsInstance<MdiIconView>()
-        assertEquals(listOf("Tap:Show more info: \nHold:Show more info: ", "Tap: Navigate to /lovelace/1"),
+        assertEquals(listOf("Tap:Show more info: \nHold:Show more info: ", "Tap: Navigate to /lovelace/1",
+            "Tap:Perform action light.turn_off\nHold:Perform action scene.turn_on"),
             icons.map { it.contentDescription?.toString() })
     }
 
