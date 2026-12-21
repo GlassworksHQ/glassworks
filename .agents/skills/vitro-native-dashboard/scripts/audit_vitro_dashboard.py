@@ -117,7 +117,11 @@ HA_READS = json.loads((Path(__file__).resolve().parents[4]
 SAFE = re.compile(r"^[A-Za-z0-9_:+\-]{1,48}$")
 
 # A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`).
-NUMBER = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$")
+# A number written as text, as the panel (NativeOptions.kt, Java's ASCII `\s` and `\d`) and the site read one: ASCII
+# digits and whitespace only. Python's own `\s` and `\d` would take a no-break space and other scripts' digits.
+NUMBER = re.compile(r"^[ \t\n\v\f\r]*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?[ \t\n\v\f\r]*$")
+# JavaScript's Number(text) for mini-media-player: it trims Unicode whitespace, but takes ASCII digits only.
+_JS_TEXT_NUMBER = re.compile(r"^\s*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?\s*$")
 
 
 # The `dataImage` spec (compat/DataImages.kt, site/src/lib/vitroDataImages.ts): whether a `data:` image is one Vitro
@@ -826,7 +830,7 @@ def _mmp_number(v):
         if v.strip() == "":
             return 0
         try:
-            return float(v) if NUMBER.match(v) else None
+            return float(v) if _JS_TEXT_NUMBER.match(v) else None
         except ValueError:
             return None
     return None

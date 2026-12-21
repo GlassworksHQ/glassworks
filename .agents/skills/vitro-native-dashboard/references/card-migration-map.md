@@ -370,13 +370,30 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.imageUrl.dataImage.otherwise.why` | a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
-| `defs.percent.why` | Vitro places an element by a 0-100% left/top only |
-| `defs.elementStyle.why` | Vitro reads only the element's left and top |
+| `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only, up to six digits before the point |
+| `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |
+| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only |
+| `defs.elementStyle.keys.width.gap` | Vitro doesn't size an element yet |
+| `defs.elementStyle.keys.height.gap` | Vitro doesn't size an element yet |
+| `defs.elementStyle.keys.transform.gap` | Vitro doesn't transform an element |
+| `defs.elementStyle.why` | Vitro reads only the element's left, top and opacity |
+| `defs.stateIconStyle.keys.color.gap` | a state icon's color is its state badge's, which this style doesn't reach |
+| `defs.stateIconStyle.keys.width.gap` | Vitro doesn't size an element yet |
+| `defs.stateIconStyle.keys.height.gap` | Vitro doesn't size an element yet |
+| `defs.stateIconStyle.keys.transform.gap` | Vitro doesn't transform an element |
+| `defs.stateIconStyle.why` | Vitro reads only a state icon's left, top, opacity and --mdc-icon-size |
+| `defs.iconElementStyle.keys.width.gap` | Vitro doesn't size an element yet |
+| `defs.iconElementStyle.keys.height.gap` | Vitro doesn't size an element yet |
+| `defs.iconElementStyle.keys.transform.gap` | Vitro doesn't transform an element |
+| `defs.iconElementStyle.why` | Vitro reads only an icon's left, top, opacity, --mdc-icon-size and color |
+| `defs.stateLabelStyle.keys.width.gap` | Vitro doesn't size an element yet |
+| `defs.stateLabelStyle.keys.height.gap` | Vitro doesn't size an element yet |
+| `defs.stateLabelStyle.keys.transform.gap` | Vitro doesn't transform an element |
+| `defs.stateLabelStyle.why` | Vitro reads only a state label's left, top, opacity, font-size and color |
 | `defs.unboundAction.why` | the picture card binds no actions natively (it has no entity to bind them to) |
 | `defs.pictureGlanceEntity.anyOf[1].keys.show_state.why` | Vitro draws no state under the icons |
 | `defs.serviceButton.why` | HA's service button needs an action or a service |
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
-| `defs.pictureElement.cases.state-icon.keys.state_color.why` | Vitro always colors the icon by state |
 | `defs.pictureElement.cases.image.gap` | image elements aren't drawn |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
