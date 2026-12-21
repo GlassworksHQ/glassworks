@@ -211,8 +211,8 @@ interface HandsOnOriginY : MeasuresFromOriginY {
 
 /**
  * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it lays out, not as it measures: a glance card's row,
- * which snaps its names and icons from it (#2933), a tile, which snaps its icon's glyph (#3277). A new fraction lays it
- * out again ([ExactOrigin.relayoutY]). A parent that gives a fraction to a card it didn't measure in that pass (its
+ * which snaps its names and icons from it (#2933), a tile, which snaps its icon's glyph (#3277) and draws its trend
+ * graph's path from it. A new fraction lays it out again ([ExactOrigin.relayoutY]). A parent that gives a fraction to a card it didn't measure in that pass (its
  * measure cached, or skipped for a fraction-only change) lays the readers in it out again ([layOutFromOriginY], through
  * [ExactOrigin.layOutReaders]): View.layout skips onLayout at the same bounds for a view not measured since forceLayout,
  * and measuring it again only for that would measure it twice (the sections build's guardrail).

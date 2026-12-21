@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -280,6 +281,23 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     private val clip = Path()
     private val clipRect = RectF()
 
+    /**
+     * How far GeckoView draws the path off the whole px this view sits at, device px: hui-graph-base's svg path isn't
+     * snapped, so it follows the tile's exact top ([ExactOrigin.ofY], in [-0.5, 0.5)), where the view sits at its
+     * round_half_up. A tile at 5799.7 has its border at 5800 and its line 0.3 px higher (#3298's device run, w498: a px
+     * of the line's ink). The feature's own offset in a tile is whole CSS px (12 px padding, 42 px features), which is
+     * whole device px too at 1.5x and 2x. Read as the tile lays out ([readOriginY]); a new one redraws.
+     */
+    private var originShiftY = 0f
+
+    /** Reads [originShiftY] from where the tile now sits, and redraws for a new one. Layout only, no allocation. */
+    internal fun readOriginY() {
+        val f = ExactOrigin.ofY(this)
+        if (f == originShiftY) return
+        originShiftY = f
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         error?.let {
             canvas.drawText(it, width / 2f, height / 2f - (infoPaint.ascent() + infoPaint.descent()) / 2f, infoPaint)
@@ -300,6 +318,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         clip.addRoundRect(clipRect, floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r), Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clip)
+        canvas.translate(0f, originShiftY)
         fill?.let { canvas.drawPath(it, fillPaint) }
         canvas.drawPath(l, linePaint)
         canvas.restore()
