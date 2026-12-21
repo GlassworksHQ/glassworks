@@ -202,8 +202,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
             (frames + ' ha-card { animation: none !important }', False),
             (frames + ' ha-card { animation-name: pulse }', True),
             (frames + ' @media screen { ha-card { opacity: 1 } }', True),
-            ('border-image: none; ha-card { color: red }', False),
-            ('ha-card { --label: "}; border-image: none"; /* animation: pulse */ color: red }', False),
+            ('border-image: none; ha-card { opacity: .5 }', False),
+            ('ha-card { --label: "}; border-image: none"; /* animation: pulse */ opacity: .5 }', False),
             ('ha-card { background: url(data:image/png;base64,AAA); BORDER-IMAGE: var(--frame) }', True),
             ('ha-card { --border-image: none; border: none }', False),
             ('ha-card { animation: {{ states("sensor.effect") }} }', True),
@@ -215,6 +215,29 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(err, "")
                 self.assertEqual(rc, int(frontend), out)
                 self.assertEqual("[HA FRONTEND]" in out, frontend, out)
+
+    def test_mod_card_host_selectors_and_surface_values(self):
+        for css, frontend in (
+            ('ha-card:hover, ha-card:focus-visible { color: red }', False),
+            ('ha-card:hover, :host { color: red }', True),
+            ('ha-card:hover { filter: blur(1px) } ha-card { color: red }', True),
+            ('ha-card[data-name="a,b"] { filter: none !important }', False),
+            ('ha-card { cursor: pointer; backdrop-filter: blur(2px); --accent: red }', False),
+            ('ha-card { --accent: red; font-size: 16px }', True),
+            ('ha-card { unknown-property: var(--accent) }', True),
+            ('ha-card { background: linear-gradient(red, blue); border-left: 1px solid red }', False),
+            ('ha-card { background: red, blue }', True),
+            ('ha-card { background-image: url(/local/test.png) }', True),
+            ('ha-card { border-left-style: dotted }', True),
+            ('ha-card { box-shadow: inset 0 0 1px red }', True),
+            ('ha-card { height: 10px }', True),
+            ('ha-card { width: 50% }', True),
+            ('ha-card { position: fixed; left: 50%; width: 40% !important } :host { width: auto; transform: translateX(-50%) }', False),
+            ('ha-card { position: absolute; left: 0; right: 0 }', True),
+            ('ha-card { position: fixed; transform: translateX(-50%) }', True),
+        ):
+            with self.subTest(css=css):
+                self.assertEqual(auditor.unsupported_sheet(css, "custom:mod-card", True), frontend)
 
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
