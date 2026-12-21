@@ -33,7 +33,12 @@ internal object PictureTooltip {
             "navigate" -> " " + HaText.ui("ui.panel.lovelace.cards.picture-elements.navigate_to", "location" to config.text("navigation_path"))
             "url" -> " " + HaText.ui("ui.panel.lovelace.cards.picture-elements.url", "url_path" to config.text("url_path"))
             "toggle" -> " " + HaText.ui("ui.panel.lovelace.cards.picture-elements.toggle", "name" to name)
-            "call-service" -> HaText.ui("ui.panel.lovelace.cards.picture-elements.perform_action", "name" to config.text("service"))
+            // HA's switch knows only the legacy `call-service` (with `service`), so a `perform-action` tap reads just
+            // "Tap:" there: an oversight Vitro doesn't copy. Both name the action, `perform_action` else `service`.
+            "call-service", "perform-action" -> HaText.ui(
+                "ui.panel.lovelace.cards.picture-elements.perform_action",
+                "name" to (config.text("perform_action") ?: config.text("service")),
+            )
             "more-info" -> HaText.ui("ui.panel.lovelace.cards.picture-elements.more_info", "name" to name)
             else -> ""
         }
