@@ -11,12 +11,11 @@ Because Manage is part of Glassworks Core, every supported device has the exact 
 
 | Page | What you can see and do |
 |---|---|
-| **Overview** | App version, uptime, Home Assistant status, Wi-Fi status, web engine and memory use, and every pane with its live state. Quick actions: **Reload dashboard**, **Restart app** and, where the device allows it, **Reboot**. |
+| **Overview** | App version, uptime, Home Assistant status, Wi-Fi status, web engine and memory use. Quick actions: **Reload dashboard**, **Restart app** and, where the device allows it, **Reboot**. |
 | **All panels** | Every Glassworks panel in your Home Assistant in one place, a jump into any panel's Manage page without signing in again, and copying settings from one panel to another ([details below](#other-panels-through-home-assistant)). |
 | **Home Assistant & dashboard** | The Home Assistant address and access token, the dashboard, and how it fills the screen. |
 | **Screen** | Brightness, orientation and when the screen is on. |
-| **Device** | Hardware details that do not belong to a single pane. |
-| **Panes** | Each pane's own settings, such as voice, Music Assistant, notifications, video and the camera. |
+| **Device** | Hardware details about the device. |
 | **Log** | A rolling 7-day log kept across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
 | **Security** | The browsers signed in to Manage, each with a one-click **Sign out**. |
 | **About** | App and device versions, hardware details, and open-source licences. |
@@ -39,8 +38,6 @@ Manage runs over plain HTTP on your LAN, so set up on a network you trust (see [
 Every change you make on Manage validates and saves through the exact same checks as the panel's on-device menu: switches apply immediately, sliders apply on **Save**, and dialogs apply on confirmation. If a setting requires an app restart to take effect, the page tells you and offers **Restart now**. Sensitive actions—like turning the radio off—always ask for confirmation first.
 
 Manage renders live values when each page loads rather than streaming updates over JavaScript, so refresh the page if you changed a setting simultaneously on the panel or in Home Assistant. *(The one exception is a docking tablet's Device page, which refreshes every 3 seconds while showing **Docked / Not docked**—with a **Pause** link whenever you want to freeze it—and never refreshes while a dialog is open.)* Every setting change is recorded in the **Log** with the administrator's name and the new value.
-
-**Camera stream credentials:** Passwords for the ONVIF/RTSP stream are strictly write-only—once saved, neither the panel nor Manage will ever display the password again. Open the Sign-in dialog to update the username (leaving the password blank keeps the existing one), set a new password, or **Clear** both. Write the password down in your password manager when creating it so you can enter it into Home Assistant's ONVIF integration, Frigate, or UniFi Protect.
 
 ## Signing in
 
@@ -73,7 +70,7 @@ Manage is built to stay safe on a home LAN with minimal attack surface:
 - **Brute-force and spam limits:** Panel codes work once for a single browser and expire after 5 minutes. Five wrong guesses invalidate a code, 10 wrong guesses in 15 minutes pause code entry, and global rate limits cap new codes to 6 every 10 minutes (with a 30-second cooldown) so nobody can spam the wall screen.
 - **Host header & timeout guards:** Requests must finish within 10 seconds and must target the panel's own IP address or local hostname, blocking DNS rebinding.
 - **Zero third-party scripts & strict CSP:** Every page except **All panels** runs with zero JavaScript at all; **All panels** loads only a single local script served by the panel itself under a strict Content-Security-Policy.
-- **Automatic log redaction:** Logs and diagnostic downloads automatically scrub tokens, API keys, passwords, query strings, Thread datasets, and MAC addresses. Still, always skim a diagnostics bundle before uploading it publicly in case a secret appears in an unusual format.
+- **Automatic log redaction:** Logs and diagnostic downloads automatically scrub tokens, API keys, passwords, query strings, and MAC addresses. Still, always skim a diagnostics bundle before uploading it publicly in case a secret appears in an unusual format.
 
 ### What plain HTTP on a LAN does not protect
 
@@ -81,7 +78,6 @@ Like most local Home Assistant setups, Manage runs over `http://` because browse
 
 - Your Manage session cookie (and, for sessions authenticated through Home Assistant, access tokens used by **All panels**) until you sign out
 - Your Home Assistant login exchange or password if Home Assistant itself runs over `http://` (enabling HTTPS and multi-factor authentication on Home Assistant protects your account)
-- A camera stream password typed on Manage (to keep it off the network completely, set it directly on the panel's screen instead)
 
 Use Manage only on a trusted home network.
 
