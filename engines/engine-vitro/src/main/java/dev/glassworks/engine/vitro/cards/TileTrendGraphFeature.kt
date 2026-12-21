@@ -283,39 +283,67 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
 
     /**
      * How far GeckoView draws the path off where this view draws it at a whole card top, whole device px. GeckoView
-     * snaps hui-graph-base's svg origin to the device grid from the tile's exact top ([ExactOrigin.ofY]): its offset in
-     * the card is the card's height less its bottom inset (the border and `.features`' 12 px padding) and what's under
-     * it, which at 1.5x is a half px (120 - 1 - 12 - 42 = 65 CSS px, 97.5), so a tile at 5799.7 draws it a px higher than
-     * one at a whole 5800 (#3298's device run, w498: GeckoView's line -1.0 px; a sub-px translate moved Vitro's 0.3). A
-     * whole top draws what this view draws ([ExactOrigin.snap] at 0), so that stays as it is. Read as the tile lays out
-     * ([readOriginY]); a new one redraws.
+     * snaps hui-graph-base's svg origin to the device grid from the tile's exact top ([ExactOrigin.ofY]), at the graph's
+     * exact offset in the card ([exactTopIn]). At 1.5x that's a half px (120 - 1 - 12 - 42 = 65 CSS px, 97.5), so a tile
+     * at 5799.7 draws it a px higher than one at a whole 5800 (#3298's device run, w498: GeckoView's line -1.0 px; a
+     * sub-px translate moved Vitro's 0.3). A whole top draws what this view draws ([ExactOrigin.snap] at 0), so that
+     * stays as it is. Read as the tile lays out ([readOriginY]); a new one redraws.
      */
     private var originShiftY = 0
 
     /** Reads [originShiftY] in [card], where the tile now sits, and redraws for a new one. Layout only, no allocation. */
     internal fun readOriginY(card: View) {
-        var laid = 0
-        var v: View = this
-        var column: View = this
-        while (v !== card) {
-            laid += v.top
-            column = v
-            v = v.parent as? View ?: return
-        }
-        // The tile's column (the card's child): its last shown row ends the features.
-        var end = 0
-        if (column is android.view.ViewGroup) for (i in 0 until column.childCount) {
-            val row = column.getChildAt(i)
-            if (row.visibility != GONE) end = maxOf(end, column.top + row.bottom)
-        }
-        val laidInset = card.height - end
-        val exactInset = (ctx.theme.cardBorderWidthDp + 12f) * dp
-        val exact = laid + laidInset - exactInset.toDouble()
-        val f = ExactOrigin.ofY(card)
-        val shift = ExactOrigin.snap(f, exact) - ExactOrigin.snap(0f, exact)
+        val exact = exactTopIn(card)
+        val shift = if (exact.isNaN()) 0 else ExactOrigin.ofY(card).let { f -> ExactOrigin.snap(f, exact) - ExactOrigin.snap(0f, exact) }
         if (shift == originShiftY) return
         originShiftY = shift
         invalidate()
+    }
+
+    /**
+     * The graph's exact top in [card], device px, from CSS lengths, as GeckoView lays it out: `hui-card-features` sits at
+     * the bottom of the card's content box, each feature its 42 px over a 12 px gap (the last over the 12 px padding),
+     * so the graph is the card's exact height less its bottom border, its card_mod padding and a feature and its gap for
+     * the graph and each shown row under it. At 2.625x, a 2-row tile's graph is at 65 CSS px, 170.625; the laid px
+     * (`(42 x 2.625)` truncated to 110) put it at 170.875, and a tile at a .3 below a whole px drew it a px low (#3298
+     * review). The card's height is its whole px: a tile's rows (56 px over 8 px gaps) are a multiple of 8 CSS px, whole
+     * at 1.5, 1.75, 2, 2.25, 2.625 and 3x.
+     *
+     * The border is the one the card draws: none for `border: none` or a card inside vertical-stack-in-card. As in
+     * the device-verified 1.5x case, it's counted at its CSS width (the theme's 1 px, a card_mod width), and at its
+     * device px when neither gives what's drawn (0 for none).
+     *
+     * NaN for a graph beside the info (`features_position: inline`): it's centred in the info row, whose exact height
+     * this doesn't know, so it's drawn where the view lays it out.
+     */
+    private fun exactTopIn(card: View): Double {
+        var row: View = this
+        var column: View = this
+        while (true) {
+            val up = column.parent as? View ?: return Double.NaN
+            if (up === card) break
+            row = column
+            column = up
+        }
+        val col = column as? android.view.ViewGroup ?: return Double.NaN
+        val at = col.indexOfChild(row)
+        // The column's first row is the info row: an inline graph.
+        if (at <= 0) return Double.NaN
+        var rows = 1
+        for (i in at + 1 until col.childCount) if (col.getChildAt(i).visibility != GONE) rows++
+        val surface = card as? CardSurface
+        val mod = surface?.activeCardMod
+        val border = surface?.drawnBorderBottomPx ?: 0
+        val modBorder = mod?.borderWidthDp
+        val borderCss = when {
+            modBorder != null && CardSurface.borderPx(modBorder, dp) == border -> modBorder
+            CardSurface.borderPx(ctx.theme.cardBorderWidthDp, dp) == border -> ctx.theme.cardBorderWidthDp
+            else -> border / dp
+        }
+        val pad = surface?.cssPaddingBottomPx ?: 0
+        val modPad = mod?.paddingInsets?.bottom ?: mod?.paddingDp
+        val padCss = if (modPad != null && ctx.px(modPad) == pad) modPad else pad / dp
+        return card.height - (borderCss + padCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
     }
 
     /** Tests: the whole px the path is drawn off this view's top. */
