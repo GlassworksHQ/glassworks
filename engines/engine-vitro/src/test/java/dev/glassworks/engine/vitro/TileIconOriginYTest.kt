@@ -317,6 +317,34 @@ class TileIconOriginYTest {
         }
     }
 
+    @Test
+    fun aPlainVerticalTileWithAThemeSizeAndACardModFontSize() {
+        // CodeRabbit's #3298 merge-risk note: a vertical tile without a fixed info height (no grid rows from HA 2026.8),
+        // `--ha-font-size-m: 21px` and card-mod's 20 px. The lines are the theme's, 21 * 1.6 = 33.6 and 18 * 1.2 = 21.6 px;
+        // the strut is card-mod's 20 px. In two 56 px rows the content (36 px shape, 10 px gap, 55.2 px of lines: 101.2
+        // CSS px) centres in the card: the shape at (180 - 151.8) / 2 = 14.1 device px, its svg the 20 px strut's inset under it.
+        val c = ctx(fontScale = 1.5f)
+        val inset = ExactOrigin.tileSvgInsetAu(c, 20f)
+        val svg = (180 - (36 + 10 + 33.6 + 21.6) * 1.5) / 2 + inset / 40.0
+        for (top in listOf(86f, 86.4f, 85.6f)) {
+            val cfg = LovelaceParser.parseCard(JSONObject(
+                """{"type": "tile", "entity": "lock.back_door", "vertical": true$mod20}"""))
+            val t = TileCardView(ctx(fontScale = 1.5f), cfg).apply { applyCardMod(cfg) }
+            val above = Above(activity, top)
+            val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+                addView(above, HaGridLayout.LayoutParams(1))
+                addView(t, HaGridLayout.LayoutParams(1, fixedHeight = Math.round(120 * dp), rowSpan = 2))
+            }
+            pass(grid)
+            val l = Laid(grid, above, t)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+            assertEquals("in its shape at $top", true, inShape(l))
+            // The name and state at the theme's sizes, not card-mod's.
+            assertEquals(21f * dp, (field(t, "titleView") as TextView).textSize, 1e-3f)
+            assertEquals(18f * dp, (field(t, "stateView") as TextView).textSize, 1e-3f)
+        }
+    }
+
     /** The glyph of a fixed-info tile at 86.0, 86.1 ... 86.9 with card-mod's [css] font-size. */
     private fun glyphs(css: String, fontScale: Float = 1f) =
         (0..9).map { where(fixedInfo(86f + it / 10f, extra = """, "card_mod": {"style": "ha-card { font-size: $css }"}""", fontScale = fontScale)).first }
