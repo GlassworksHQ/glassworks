@@ -152,6 +152,34 @@ data class ViewConfig(
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
 
+    /** Glance icon colors by inherited theme. Only the config is fixed. The theme can change at runtime. */
+    internal val glanceColors: Map<String?, Set<String>> by lazy {
+        val colors = mutableMapOf<String?, MutableSet<String>>()
+        fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
+            val theme = card.theme ?: inherited
+            if (card.type == "glance" && card.raw.optBoolean("show_icon", true)) {
+                val default = EntityRowConfig.explicitStateColor(card.raw)
+                fun record(override: RowStateColor?) {
+                    val color = (override ?: default) as? RowStateColor.Custom ?: return
+                    colors.getOrPut(theme) { mutableSetOf() }.add(color.value)
+                }
+                // A later match can add an icon without rebuilding the view. Include every possible row template.
+                if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
+                    parent.entities().forEach { record(it.stateColor) }
+                    val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
+                    if (rules != null) for (i in 0 until rules.length()) {
+                        record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
+                    }
+                } else {
+                    card.entities().forEach { record(it.stateColor) }
+                }
+            }
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, theme, card) }
+        }
+        CardRouter.viewRoots(this).forEach { walk(it.card, theme) }
+        colors
+    }
+
     /**
      * [CardRouter.referencedEntities] and [CardRouter.followsAllEntities], each worked out once: a view's config never
      * changes (a new config is a new ViewConfig), and opening a view asks for both several times (its first build's

@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.fallbackDecision
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,7 +48,7 @@ import org.robolectric.shadows.ShadowLooper
 class GlanceCardTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
-    private fun context(fontScale: Float = 1f): VitroCardContext {
+    private fun context(fontScale: Float = 1f, catalog: ThemeCatalog = ThemeCatalog()): VitroCardContext {
         val store = EntityStore()
         store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen Pendant")))
         store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio Heater")))
@@ -55,7 +57,7 @@ class GlanceCardTest {
             context = activity,
             haBase = FakeHaServer.BASE,
             store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale),
+            theme = ThemeResolver.resolve(catalog, true).copy(fontScale = fontScale),
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> },
@@ -480,13 +482,106 @@ class GlanceCardTest {
         return icons
     }
 
+    private fun palette(red: String) = ThemeCatalog(
+        defaultTheme = "palette",
+        themes = mapOf("palette" to ThemeCatalog.ThemeDefinition(
+            base = mapOf("red-color" to red, "primary-text-color" to "#123abc"),
+            dark = mapOf("disabled-color" to "#abcdef"),
+        )),
+    )
+
+    @Test
+    fun glanceReadsThemeValuesAsCssEvenWhenTheNameIsAlsoAPaletteOption() {
+        fun tints(value: String): List<Int> {
+            val ctx = context(catalog = palette(value))
+            val entities = """["light.kitchen",{"entity":"switch.patio","color":"var(--red-color)"}]"""
+            return icons(glance(""", "color":"red"""", entities, ctx = ctx)).map { it.tintColor }
+        }
+        val tomato = 0xffff6347.toInt()
+        val orange = 0xffffa500.toInt()
+        val hex = 0xff156789.toInt()
+        assertEquals(listOf(tomato, tomato, orange, orange, hex, hex),
+            tints("tomato") + tints("orange") + tints("#156789"))
+    }
+
+    @Test
+    fun glanceUsesTheDarkThemeAndKeepsTheOptionPalette() {
+        val ctx = context(catalog = palette("orange"))
+        val entities = """["light.kitchen",{"entity":"switch.patio","color":"var(--disabled-color)"}]"""
+        val card = glance(""", "color":"primary-text"""", entities, ctx = ctx)
+        assertEquals(listOf(0xff123abc.toInt(), 0xffabcdef.toInt()), icons(card).map { it.tintColor })
+        assertEquals(0xffff9800.toInt(), icons(glance(""", "color":"orange"""", ctx = ctx)).first().tintColor)
+    }
+
+    @Test
+    fun glanceHandsAnUnresolvedThemeColorToTheFrontendOnlyWhereUsed() {
+        val host = VitroView(activity, EntityStore(), android.graphics.Color.BLACK)
+        fun reason(entities: String, color: String = "red") = host.fallbackDecision(LovelaceParser.parseView(0,
+            JSONObject("""{"cards":[{"type":"glance","color":"$color","entities":$entities}]}""")))
+        val defaults = """["switch.patio"]"""
+        for (value in listOf("oklch(60% 0.2 30)", "var(--missing)", "var(--red-color)")) {
+            host.setThemes(palette(value))
+            val decision = reason(defaults)
+            assertEquals(value, "glance", decision?.cardType)
+            assertEquals(value, "an unsupported theme color for a Glance icon", decision?.reason)
+            assertEquals(value, "glance", reason("""[{"entity":"switch.patio","color":"var(--red-color)"}]""", "blue")?.cardType)
+            assertNull(reason("""[{"entity":"switch.patio","color":"blue"}]"""))
+        }
+        host.setThemes(palette("tomato"))
+        assertNull(reason(defaults))
+    }
+
+    @Test
+    fun glanceChecksTheThemeInheritedFromItsStackAndSkipsHiddenIcons() {
+        val host = VitroView(activity, EntityStore(), android.graphics.Color.BLACK)
+        host.setThemes(palette("color-mix(in srgb, blue 25%, red)").copy(defaultTheme = "default"))
+        fun route(show: Boolean) = host.fallbackDecision(LovelaceParser.parseView(0, JSONObject("""
+            {"cards":[{"type":"vertical-stack","theme":"palette","cards":[
+              {"type":"glance","color":"red","show_icon":$show,"entities":["switch.patio"]}
+            ]}]}
+        """)))
+        assertEquals("glance", route(true)?.cardType)
+        assertNull(route(false))
+    }
+
+    @Test
+    fun glanceChecksColorsInAutoEntitiesTemplatesUntilTheThemeChanges() {
+        val store = EntityStore()
+        store.putLocal(EntityState("switch.patio", "on", emptyMap()))
+        val host = VitroView(activity, store, android.graphics.Color.BLACK)
+        val view = LovelaceParser.parseView(0, JSONObject("""
+            {"cards":[{"type":"custom:auto-entities","card":{"type":"glance","color":"blue"},
+              "filter":{"include":[{"domain":"switch","options":{"color":"red"}}]}}]}
+        """))
+        host.setThemes(palette("oklch(60% 0.2 30)"))
+        assertEquals("glance", host.fallbackDecision(view)?.cardType)
+        host.setThemes(palette("tomato"))
+        assertNull(host.fallbackDecision(view))
+    }
+
+    @Test
+    fun glanceCardColorFollowsTheDomainActiveRule() {
+        val ctx = context()
+        ctx.store.putLocal(EntityState("lock.front", "locked", emptyMap()))
+        ctx.store.putLocal(EntityState("cover.door", "closed", emptyMap()))
+        ctx.store.putLocal(EntityState("alert.door", "off", emptyMap()))
+        val card = glance(""", "color":"red"""", """["lock.front","cover.door","alert.door"]""", ctx = ctx)
+        val normal = ctx.theme.stateIconColor
+        assertEquals(listOf(normal, normal, 0xfff44336.toInt()), icons(card).map { it.tintColor })
+    }
+
     @Test
     fun aGlanceColorOnlyTintsActiveIconsOnTheCardOrEntity() {
-        val normal = context().theme.stateIconColor
-        val unavailable = context().theme.disabledTextColor
+        val theme = context().theme
+        val normal = theme.stateIconColor
+        val unavailable = theme.disabledTextColor
         val red = 0xFFF44336.toInt()
         val custom = 0xFF12AB34.toInt()
-        for ((color, expected) in listOf("red" to red, "#12ab34" to custom)) {
+        for ((color, expected) in listOf(
+            "red" to red, "#12ab34" to custom, "rgb(18, 171, 52)" to custom,
+            "var(--red-color)" to red, "var(--accent-color)" to theme.accentColor,
+            "primary-text" to theme.primaryTextColor, "var(--secondary-text-color)" to theme.secondaryTextColor,
+        )) {
             for (state in listOf("on", "off", "unavailable")) {
                 val ctx = context()
                 ctx.store.putLocal(EntityState("light.kitchen", state, emptyMap()))
@@ -503,6 +598,23 @@ class GlanceCardTest {
                 assertEquals("$color on entity, $state", listOf(tint, if (state == "unavailable") unavailable else normal),
                     icons(override).map { it.tintColor })
             }
+        }
+    }
+
+    @Test
+    fun glanceKeepsTheCardColorUnlessTheEntityOverridesItAtEveryDeviceWidth() {
+        val ctx = context()
+        val red = 0xFFF44336.toInt()
+        for (width in listOf(150, 324, 498, 672)) {
+            fun check(color: String, expected: List<Int>, override: String? = null) {
+                val switch = JSONObject().put("entity", "switch.patio").put("color", override)
+                val view = glance(""", "color":"$color"""", """["light.kitchen",$switch]""", width, ctx)
+                assertEquals("$width px, $color with $override", expected, icons(view).map { it.tintColor })
+            }
+            check("red", listOf(red, red))
+            check("", listOf(0xFFFFC107.toInt(), ctx.theme.stateIconColor))
+            check("#12ab34", listOf(0xFF12AB34.toInt(), 0xFF842DD3.toInt()), "rgb(132, 45, 211)")
+            check("var(--primary-color)", listOf(ctx.theme.primaryColor, red), "var(--red-color)")
         }
     }
 
