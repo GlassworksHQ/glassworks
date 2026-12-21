@@ -47,6 +47,25 @@ class RunWeightTest(unittest.TestCase):
                 if both:
                     self.assertGreaterEqual(ratio(1), 1.06, band)
 
+    def test_separate_crossbars_and_a_narrow_panel(self):
+        pixels = [(28,)*3] * 1000
+        for y in (3, 5, 7, 9, 12):
+            pixels[y*50+5:y*50+11] = [(126,)*3] * 6
+        self.assertFalse(reader["textured"](pixels, 50, (225,)*3))
+        for y in range(20):
+            pixels[y*50+20:y*50+23] = [(48,)*3] * 3
+        self.assertTrue(reader["textured"](pixels, 50, (225,)*3))
+
+    def test_gradient_through_a_stroke(self):
+        pale, blue, ink = (242, 244, 249), (22, 187, 242), (225,)*3
+        amount = reader["gradient"](pale, blue, ink)
+        for x in range(11):
+            for alpha in (0, .35, .75, 1):
+                pixel = tuple(round(alpha*c + (1-alpha)*(a+(b-a)*x/10)) for a, b, c in zip(pale, blue, ink))
+                self.assertAlmostEqual(alpha, amount(pixel), delta=.03)
+        self.assertIsNone(amount((200, 30, 30)))
+        self.assertIsNone(reader["gradient"]((250,)*3, (210,)*3, (33,)*3))
+
     def test_empty_and_ink_dominated_crops(self):
         gold = (246, 202, 117)
         image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: gold if xy[0] < 38 else (58, 39, 102))
@@ -94,7 +113,8 @@ class RunWeightTest(unittest.TestCase):
                 return self.crop(pixels, ink)
 
             base = field(False, 0)
-            self.assertAlmostEqual(self.ratio(base, field(True, 0)), 1, delta=.03, msg=trial)
+            contrast = max(abs(c-b) for c, b in zip(ink, colors[0]))
+            self.assertAlmostEqual(self.ratio(base, field(True, 0)), 1, delta=max(.01, 1/contrast), msg=trial)
             self.assertGreaterEqual(self.ratio(base, field(True, 1)), 1.06, trial)
 
     def test_extra_shade_or_distinct_edges_do_not_hide_a_heavier_stroke(self):
@@ -142,7 +162,7 @@ class RunWeightTest(unittest.TestCase):
             self.assertGreaterEqual(thick["weight"] / thin["weight"], 1.06)
             a, b = paired(plain, art)
             self.assertEqual((b, a), paired(art, plain))
-            self.assertAlmostEqual(a["weight"] / b["weight"], 1., delta=.03)
+            self.assertAlmostEqual(a["weight"] / b["weight"], 1., delta=.01)
             weak = crop([bg + pick(4) for _ in range(1000)])
             self.assertIsNone(paired(weak, art))
             self.assertIsNone(paired(art, weak))

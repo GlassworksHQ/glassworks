@@ -47,12 +47,24 @@ def paper_spans(sub, w, color):
 
 def textured(sub, w, color):
     bg = background(sub)
-    rows = 0
-    for line in paper_spans(sub, w, color):
-        paper = sum(end-start for start, end in line if dist(sub[start], bg) > FLAT)
+    broad_rows = 0
+    for y, line in enumerate(paper_spans(sub, w, color)):
+        paper = 0
+        for left, right in line:
+            shade = sub[left]
+            if dist(shade, bg) <= FLAT:
+                continue
+            paper += right - left
+            if y < 2:
+                continue
+            width = 0
+            for i in range(left, right):
+                width = width + 1 if dist(sub[i-w], shade) <= FLAT and dist(sub[i-2*w], shade) <= FLAT else 0
+                if width == 3:
+                    return True
         if paper * 2 > w:
-            rows += 1
-            if rows >= 3:
+            broad_rows += 1
+            if broad_rows == 3:
                 return True
     return False
 
@@ -66,13 +78,45 @@ def coverage(bg, core, p):
         return 0
     if dot**2 < INK_DIRECTION**2 * base * (vr*vr + vg*vg + vb*vb):
         return 0
+    if dist(p, bg) - dot**2 / base > max(FLAT, base * INK_CUT**2):
+        return 0
     return min(1., dot / base)
 
 
-def local_ink(sub, w, color):
-    core = min(sub, key=lambda p: dist(p, color))
+def gradient(paper, other, core):
+    # Remove the gradient direction when the core falls between the two
+    # papers. As in LocalInk, only accept pixels in their RGB triangle.
+    axis = dist(paper, other)
+    stroke = dist(paper, core)
+    along = (axis + stroke - dist(other, core)) / 2
+    normal = stroke - along**2 / axis if axis else 0
+    if along <= stroke or normal < MIN_SQUARED:
+        return None
+
+    def amount(p):
+        length = dist(paper, p)
+        shade = (axis + length - dist(other, p)) / 2
+        ink = (stroke + length - dist(core, p)) / 2
+        a = (ink - shade * along / axis) / normal
+        b = (shade - a * along) / axis
+        if b < -NO_INK or a + b > 1 + NO_INK or not -NO_INK <= a <= 1 + NO_INK:
+            return None
+        if length - a * ink - b * shade > FLAT:
+            return None
+        return max(0., min(1., a))
+
+    return amount
+
+
+def local_ink(sub, w, color, excluded=None):
+    supported = (p for i, p in enumerate(sub) if (excluded is None or not excluded[i]) and
+                 ((i >= w and dist(p, sub[i-w]) <= FLAT) or (i % w and dist(p, sub[i-1]) <= FLAT)))
+    core = min(supported, key=lambda p: dist(p, color), default=None)
+    if core is None:
+        return None
     spans = paper_spans(sub, w, core)
-    limit = dist(background(sub), core)
+    paper = background(sub)
+    limit = dist(paper, core)
     for y, line in enumerate(spans):
         far = max((dist(sub[i], core) for i, _ in line), default=0)
         spans[y] = [(i, j) for i, j in line if 4 * dist(sub[i], core) >= min(far, limit)]
@@ -80,6 +124,9 @@ def local_ink(sub, w, color):
     supported = [y for y, line in enumerate(spans) if line]
     if not supported:
         return None
+    other = max((sub[i] for line in spans for i, _ in line), key=lambda p: dist(p, paper))
+    project = gradient(paper, other, core)
+
     con = [0.] * len(sub)
     for y, line in enumerate(spans):
         source = y if line else min(supported, key=lambda s: abs(s-y))
@@ -87,18 +134,27 @@ def local_ink(sub, w, color):
         left = None
         for i, j in spans[source] + [(row+w, row+w)]:
             right = i if i < row+w else None
+            flat = left is not None and right is not None and dist(sub[left], sub[right]) <= FLAT
             for k in range(row if left is None else left+1, i):
+                if (left is not None and right is not None and right == left + 2 and
+                        dist(sub[left], sub[right]) > FLAT and dist(sub[y*w+k-row], core) > FLAT):
+                    continue
                 side = right if left is None or (right is not None and right-k < k-left) else left
                 bg = sub[side]
                 if aligned(bg, color, core):
                     ix = y*w + k-row
-                    con[ix] = coverage(bg, core, sub[ix])
+                    value = project(sub[ix]) if project and not flat else None
+                    con[ix] = coverage(bg, core, sub[ix]) if value is None else value
             if source != y:
                 for k in range(i, j):
                     ix = y*w + k-row
                     if aligned(sub[k], color, core):
                         con[ix] = coverage(sub[k], core, sub[ix])
             left = j-1
+    if excluded is not None:
+        for i, remove in enumerate(excluded):
+            if remove:
+                con[i] = 0.
     for i, amount in enumerate(con):
         if INK_CUT <= amount < 0.5:
             y, x = divmod(i, w)
@@ -137,7 +193,7 @@ def crop(im, box, color):
     x, y = max(0, x), max(0, y)
     w, h = right - x, bottom - y
     if w <= 0 or h <= 0:
-        raise ValueError(f"Box outside screenshot: {box}")
+        return None
     sub = [im.getpixel((xx, yy)) for yy in range(y, y + h) for xx in range(x, x + w)]
     return sub, w, color
 
@@ -160,7 +216,7 @@ def summarize(con, w, peak):
     return mass, first, last, columns, weight
 
 
-def measure(data, local, details):
+def measure(data, local, details, excluded=None):
     sub, w, color = data
     bgc = background(sub)
     bg = luma(bgc)
@@ -171,9 +227,11 @@ def measure(data, local, details):
             con[i] = 0
     peak = min(tc, max(con))
     mass, first, last, columns, weight = summarize(con, w, peak)
+    if not mass:
+        return None
     if local:
-        coverage_map = local_ink(sub, w, color)
-        if coverage_map is None or not mass:
+        coverage_map = local_ink(sub, w, color, excluded)
+        if coverage_map is None:
             return None
         weight = summarize(coverage_map, w, 1.)[-1]
     if details:
@@ -184,13 +242,15 @@ def measure(data, local, details):
 
 def profile(im, box, color, details=False):
     data = crop(im, box, color)
-    return measure(data, textured(*data), details)
+    return measure(data, textured(*data), details) if data else None
 
 
-def paired(a, b, details=False):
+def paired(a, b, details=False, excluded=(None, None)):
     left, right = crop(*a), crop(*b)
+    if not left or not right:
+        return None
     local = textured(*left) or textured(*right)
-    web, vitro = measure(left, local, details), measure(right, local, details)
+    web, vitro = measure(left, local, details, excluded[0]), measure(right, local, details, excluded[1])
     if web is None or vitro is None:
         return None
     return web, vitro

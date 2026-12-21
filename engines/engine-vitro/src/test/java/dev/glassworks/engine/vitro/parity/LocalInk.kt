@@ -33,17 +33,26 @@ internal object LocalInk {
         return line
     }
 
-    // On a plain card a grid line may cover one or two rows, and a glyph crossbar
-    // can reach the crop boundary. Look for a patch of paper wider than the strokes
-    // on at least three rows before treating the backdrop as artwork.
+    // Look for another patch of paper in either direction. A side panel need not
+    // fill most of a row. Require three adjacent rows of the same flat colour over
+    // three columns to distinguish it from a grid line or an antialiased crossbar.
+    // A gradient instead has broad rows of varying shades.
     fun textured(px: IntArray, w: Int, color: Int, bg: Int): Boolean {
-        var rows = 0
+        var broadRows = 0
         for (y in 0 until px.size / w) {
             var paper = 0
             for (span in spans(px, w, y, color)) {
-                if (distance(px[span.first], bg) > FLAT) paper += span.last - span.first + 1
+                val shade = px[span.first]
+                if (distance(shade, bg) <= FLAT) continue
+                paper += span.last - span.first + 1
+                if (y < 2) continue
+                var width = 0
+                for (i in span) {
+                    width = if (distance(px[i - w], shade) <= FLAT && distance(px[i - 2 * w], shade) <= FLAT) width + 1 else 0
+                    if (width == 3) return true
+                }
             }
-            if (paper * 2 > w && ++rows >= 3) return true
+            if (paper * 2 > w && ++broadRows == 3) return true
         }
         return false
     }
@@ -56,17 +65,48 @@ internal object LocalInk {
         val base = sq(dr) + sq(dg) + sq(db)
         if (base < MIN_SQUARED || dot <= 0 || dot > base * INK_OVER) return 0.0
         if (dot * dot < INK_DIRECTION * INK_DIRECTION * base * distance(p, bg)) return 0.0
+        // Projection alone accepts a red neighbour beside a grey stem. Bound the residual
+        // perpendicular to the paper-to-core segment as a fraction of its full contrast.
+        if (distance(p, bg) - dot * dot / base > maxOf(FLAT.toDouble(), base * ParityGates.INK_CUT * ParityGates.INK_CUT)) return 0.0
         return (dot / base).coerceAtMost(1.0)
+    }
+
+    // A gradient can cross from lighter than the ink to darker within one glyph.
+    // Remove the paper-to-paper direction before measuring the component toward
+    // the core. Only accept mixtures inside the triangle of the three colors.
+    private class Gradient(val paper: Int, val other: Int, val core: Int) {
+        private val axis = distance(paper, other).toDouble()
+        private val stroke = distance(paper, core).toDouble()
+        private val along = (axis + stroke - distance(other, core)) / 2
+        private val normal = if (axis > 0) stroke - along * along / axis else 0.0
+        val usable = along > stroke && normal >= MIN_SQUARED
+
+        fun coverage(p: Int): Double? {
+            // Dot products of RGB offsets from paper, via squared distances.
+            val length = distance(paper, p)
+            val shade = (axis + length - distance(other, p)) / 2
+            val ink = (stroke + length - distance(core, p)) / 2
+            val a = (ink - shade * along / axis) / normal
+            val b = (shade - a * along) / axis
+            if (b < -NO_INK || a + b > 1 + NO_INK || a !in -NO_INK..1.0 + NO_INK) return null
+            if (length - a * ink - b * shade > FLAT) return null
+            return a.coerceIn(0.0, 1.0)
+        }
     }
 
     /** Use the observed core, even if it is only one pixel wide. Check its direction against the dump. */
     fun weight(px: IntArray, w: Int, color: Int, excluded: BooleanArray?): Double? {
-        val core = px.minBy { distance(it, color) }
+        // Prefer a supported stroke to a lone antialiased pixel near the declared color.
+        val core = px.indices.asSequence().filter { i ->
+            (excluded == null || !excluded[i]) && (i >= w && distance(px[i], px[i - w]) <= FLAT ||
+                i % w > 0 && distance(px[i], px[i - 1]) <= FLAT)
+        }.minByOrNull { distance(px[it], color) }?.let { px[it] } ?: return null
         // A tinted stroke can have a flat center. Paper must be at least halfway
-        // back toward the background. A lone interior patch cannot support both ends of a row.
+        // back toward the background (one quarter of the squared distance). A lone interior patch cannot support both ends of a row.
         // Cap this test by the usual paper contrast: on a two-tone row the farther
         // color must not cause us to erase the paper closer to the text.
-        val reference = distance(ParityGates.background(px), core)
+        val paper = ParityGates.background(px)
+        val reference = distance(paper, core)
         val rows = List(px.size / w) { y ->
             val candidates = spans(px, w, y, core)
             val far = candidates.maxOfOrNull { distance(px[it.first], core) } ?: 0
@@ -76,17 +116,25 @@ internal object LocalInk {
         }
         val supported = rows.indices.filter { rows[it].isNotEmpty() }
         if (supported.isEmpty()) return null
+        val other = rows.asSequence().flatten().map { px[it.first] }.maxBy { distance(it, paper) }
+        val gradient = Gradient(paper, other, core).takeIf { it.usable }
         val result = DoubleArray(px.size)
         for (y in rows.indices) {
             // A horizontal stroke can cover a whole row. Borrow the paper at the same x from the nearest row.
             val source = if (rows[y].isNotEmpty()) y else supported.minBy { abs(it - y) }
             var left = -1
             fun gap(end: Int) {
+                // A single blended pixel between two different patches can be the artwork's edge.
+                if (left >= 0 && end < w && end == left + 2 && distance(px[source * w + left], px[source * w + end]) > FLAT &&
+                    distance(px[y * w + left + 1], core) > FLAT) return
+                // Matching paper on both sides gives a direct measurement.
+                val flat = left >= 0 && end < w && distance(px[source * w + left], px[source * w + end]) <= FLAT
+                val ramp = if (flat) null else gradient
                 for (i in left + 1 until end) {
                     val side = if (left < 0 || end < w && end - i < i - left) end else left
                     val bg = px[source * w + side]
                     val k = y * w + i
-                    if (ParityGates.InkDirection(bg, color).accepts(core)) result[k] = coverage(bg, core, px[k])
+                    if (ParityGates.InkDirection(bg, color).accepts(core)) result[k] = ramp?.coverage(px[k]) ?: coverage(bg, core, px[k])
                 }
             }
             for (span in rows[source]) {

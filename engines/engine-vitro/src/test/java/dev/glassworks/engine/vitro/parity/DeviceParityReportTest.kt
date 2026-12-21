@@ -517,8 +517,10 @@ class DeviceParityReportTest {
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
                             !outside.under(webBox(p.web)) && !outside.under(p.vitro?.let(::vitroBox))
                     }
-                    val unjudged = mutableListOf<String>()
-                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns, unjudged)
+                    val counts = WeightCounts()
+                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns, counts)
+                    val unjudged = counts.unjudged
+                    if (counts.flat > 0) notes += "Flat background for ${counts.flat} paired runs"
                     if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
                     val leftOut = pairs.filter { it !in weighed }
                     // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
@@ -694,10 +696,15 @@ class DeviceParityReportTest {
     /** Cards HA's masonry views left away from where their settled sizes put them, in the web dump (lib/devicepage.mjs). */
     private fun masonryOff(dump: JSONObject): Int = dump.optJSONArray("masonry")?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("differs") ?: 0 } } ?: 0
 
+    private class WeightCounts {
+        var flat = 0
+        val unjudged = mutableListOf<String>()
+    }
+
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
     private fun profiles(
         pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float,
-        webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>, unjudged: MutableList<String>,
+        webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>, counts: WeightCounts,
     ): List<Pair<String, Pair<Double, Double>>> =
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
@@ -705,7 +712,8 @@ class DeviceParityReportTest {
             val (pw, pv) = ParityGates.pairedProfiles(p, a, aw, ah, b, bw, bh, density, webRuns, vitroRuns)
                 ?: return@mapNotNull null
             if (pw == null || pv == null) return@mapNotNull null
-            if (pw.unjudged != null) unjudged += "${p.web.visible} (${pw.unjudged})"
+            if (!pw.local) counts.flat++
+            if (pw.unjudged != null) counts.unjudged += "${p.web.visible} (${pw.unjudged})"
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
             if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
             // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).

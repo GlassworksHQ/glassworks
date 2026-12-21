@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
+import android.graphics.Canvas
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -67,8 +68,15 @@ internal class MediaInfoColumn(
 ) : LinearLayout(name.context), MeasuresFromOriginY {
     init {
         orientation = VERTICAL
-        // GeckoView lets the artist's full line box overhang the snapped block by a device pixel.
-        clipChildren = false
+    }
+
+    // .media-info has overflow: hidden. The artist's own box can extend a pixel
+    // below this column after snapping, even when children clip to their own bounds.
+    override fun dispatchDraw(canvas: Canvas) {
+        val saved = canvas.save()
+        canvas.clipRect(0, 0, width, height)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(saved)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

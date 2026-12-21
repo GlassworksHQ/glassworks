@@ -97,6 +97,13 @@ class InkWeightTest {
         assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("E v e ni"))
     }
 
+    // b617, slot 3. The 74% label crosses the blue gradient at (1409, 904) and (1410, 904).
+    @Test fun gradientBehindThePercentSignDoesNotAddWeight() {
+        val (web, vitro) = artwork("gradient", 0xffe1e1e1.toInt())
+        assertTrue(web.local && vitro.local)
+        assertEquals(1.0, vitro.weight / web.weight, 0.01)
+    }
+
     private val purple = 0xff3a2766.toInt()
     private val violet = 0xff2d1e55.toInt()
     private val gold = 0xfff6ca75.toInt()
@@ -132,7 +139,9 @@ class InkWeightTest {
         val original = weight(a, b, false)
         val same = weight(b, a, false) / original
         val thicker = weight(b, a, true) / original
-        assertEquals("same stems, thicker ratio $thicker", 1.0, same, 0.03)
+        // A fixed RGB edge has different coverage against different paper.
+        // The side-panel fields below reblend the edge and check the same alpha within 1%.
+        assertEquals("same stems, thicker ratio $thicker", 1.0, same, 0.02)
         assertTrue("thicker ratio $thicker", thicker - 1 > DeviceParityReportTest.weightTolerance("Artist"))
     }
 
@@ -183,7 +192,9 @@ class InkWeightTest {
                 ))
                 return requireNotNull(b).weight / requireNotNull(a).weight
             }
-            assertEquals("field $trial", 1.0, ratio(0), 0.03)
+            // At low contrast the RGB rounding of two AA edges costs up to one level.
+            val contrast = (0..2).maxOf { kotlin.math.abs((colors[0] shr (it * 8) and 255) - (ink shr (it * 8) and 255)) }
+            assertEquals("field $trial", 1.0, ratio(0), maxOf(0.01, 1.0 / contrast))
             assertTrue("heavier field $trial", ratio(1) - 1 >= ParityGates.MAX_WEIGHT)
         }
     }
@@ -213,7 +224,7 @@ class InkWeightTest {
             val art = field(0, true)
             val both = compare(plain, art)
             assertTrue(both.first.local && both.second.local)
-            assertEquals(1.0, both.first.weight / both.second.weight, 0.03)
+            assertEquals(1.0, both.first.weight / both.second.weight, 0.01)
             assertEquals(both.second to both.first, compare(art, plain))
             val weak = IntArray(1000) { grey(bg + pick(4)) }
             val neither = compare(art, weak)
@@ -239,6 +250,7 @@ class InkWeightTest {
             val base = weight(emptyList(), edge, false)
             for (tints in listOf(List(96) { 0xffd9d4 } + 0xe8e8e8, List(80) { 0xe8e0e0 } + List(40) { 0xffd9d4 },
                 List(204) { 0xd0d0d0 }, List(156) { 0xd4e8ff })) {
+                // A fixed #888 edge covers 41% over #d0d0d0 versus 53% over #fafafa.
                 assertEquals(1.0, weight(tints, edge, false) / base, 0.03)
                 assertTrue(weight(tints, edge, true) / base - 1 >= ParityGates.MAX_WEIGHT)
             }
@@ -272,6 +284,16 @@ class InkWeightTest {
             assertEquals("red neighbour, band $band", 1.0, ratio(0, true), 0.01)
             if (both) assertTrue("thicker, band $band", ratio(1) - 1 >= ParityGates.MAX_WEIGHT)
         }
+    }
+
+    @Test fun unrelatedCrossbarsDoNotMakeAFlatCropArtwork() {
+        val paper = 0xff1c1c1c.toInt()
+        val ink = 0xffe1e1e1.toInt()
+        val pixels = IntArray(50 * 20) { paper }
+        for (y in listOf(3, 5, 7, 9, 12)) for (x in 5..10) pixels[y * 50 + x] = 0xff7e7e7e.toInt()
+        assertTrue(!LocalInk.textured(pixels, 50, ink, paper))
+        for (y in 0..19) for (x in 20..22) pixels[y * 50 + x] = 0xff303030.toInt()
+        assertTrue(LocalInk.textured(pixels, 50, ink, paper))
     }
 
     @Test fun tightGoldCropCannotSilentlyDisappear() {
