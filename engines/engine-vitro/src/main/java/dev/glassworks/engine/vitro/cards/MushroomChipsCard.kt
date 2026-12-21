@@ -501,15 +501,10 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             syncGap()
         }
 
-        val defaultTap = when {
-            type == "back" || type == "menu" || type == "action" -> "none"
-            eid != null -> "more-info"
-            else -> "none"
-        }
-        val tap = ActionConfig.parse(c.optJSONObject("tap_action"), defaultTap)
-        chip.setGuardedClickListener { ctx.performAction(tap, eid) }
-        chip.bindHoldAction(ctx, ActionConfig.parse(c.optJSONObject("hold_action"), "none"), eid)
-        chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(c), eid)
+        val actions = MushroomActions.ofChip(type, c)
+        chip.setGuardedClickListener { ctx.performAction(actions.tap, eid) }
+        chip.bindHoldAction(ctx, actions.hold, eid)
+        chip.bindDoubleTapAction(ctx, actions.doubleTap, eid)
         val staticColor = MushroomColors.parse(c.optString("icon_color", "").takeUnless(::isTemplate), ctx.theme)
 
         when (type) {
