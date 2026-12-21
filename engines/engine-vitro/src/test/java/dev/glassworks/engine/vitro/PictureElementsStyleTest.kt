@@ -198,6 +198,15 @@ class PictureElementsStyleTest {
         val card = card("""{"type": "icon", "icon": "mdi:home", "style": {"left": "50%", "top": "50%", "--mdc-icon-size": ".5px"}}""")
         val icon = all(card).filterIsInstance<MdiIconView>().single()
         assertEquals(maxOf(1, Math.round(0.5f * dp)), icon.width)
+        // Rounded half up, 0 stays 0, and a negative size isn't claimed (Grok's #3417 delta review).
+        fun side(size: String) = all(card("""{"type": "icon", "icon": "mdi:home", "style": {"left": "50%", "top": "50%", "--mdc-icon-size": "$size"}}"""))
+            .filterIsInstance<MdiIconView>().single().width
+        assertEquals(Math.round(24.5f * dp), side("24.5px"))
+        assertEquals(0, side("0px"))
+        assertNotNull(reason("""{"type": "icon", "icon": "mdi:home", "style": {"left": "50%", "top": "50%", "--mdc-icon-size": "-5px"}}"""))
+        // What admission rejects, the parser doesn't read either: an exponent, a sign, a bare point, a space before px.
+        for (t in listOf("1e2px", "+24px", "24.px", "24 px")) assertNull(t, dev.glassworks.engine.vitro.cards.PictureElementsCardView.cssPx(t))
+        assertEquals(24.5f, dev.glassworks.engine.vitro.cards.PictureElementsCardView.cssPx(" 24.5px "))
     }
 
     @Test

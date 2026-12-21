@@ -51,6 +51,13 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertNotIn("-> NATIVE", out)
         _, out, _ = run_audit(view({"color": "rgba(255, 0, 0, .5)", "left": "33.33333333%"}))
         self.assertIn("-> NATIVE", out)
+        # An opacity as text is read as the panel reads a number: ASCII digits, and only CSS whitespace around them.
+        for opacity in ("\u00a00.25", "\u0660.\u0665"):
+            with self.subTest(opacity=opacity):
+                _, out, _ = run_audit(view({"opacity": opacity}))
+                self.assertNotIn("-> NATIVE", out)
+        _, out, _ = run_audit(view({"opacity": " 0.25 "}))
+        self.assertIn("-> NATIVE", out)
 
     def test_plain_native_view_passes(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
