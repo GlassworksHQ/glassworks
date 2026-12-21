@@ -93,6 +93,8 @@ internal class ButtonGroup(private val ctx: VitroCardContext, private val noStre
     // A cached view comes back at the same size, with nothing in it measured again.
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // Measured before it was here, it knew only the boxes round it then.
+        spillTouch.stop()
         updateSpill()
     }
 

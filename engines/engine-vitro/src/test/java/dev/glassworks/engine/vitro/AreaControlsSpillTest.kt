@@ -96,7 +96,7 @@ class AreaControlsSpillTest {
     private fun boxOf(v: View, host: ViewGroup) = Rect(0, 0, v.width, v.height).also { host.offsetDescendantRectToMyCoords(v, it) }
 
     /** An area card and a plain view side by side, 8 px apart, as the horizontal stack lays them out. */
-    private fun row(width: Int): HorizontalStackRow {
+    private fun row(width: Int, prepare: (AreaCardView) -> Unit = {}): HorizontalStackRow {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { null },
@@ -106,7 +106,7 @@ class AreaControlsSpillTest {
         return HorizontalStackRow(activity, 8).apply {
             dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(8, 0) }
             showDividers = android.widget.LinearLayout.SHOW_DIVIDER_MIDDLE
-            addView(AreaCardView(ctx, LovelaceParser.parseCard(JSONObject(area))))
+            addView(AreaCardView(ctx, LovelaceParser.parseCard(JSONObject(area))).also(prepare))
             addView(View(activity))
             activity.setContentView(this)
             ShadowLooper.idleMainLooper()
@@ -163,6 +163,16 @@ class AreaControlsSpillTest {
         layOut(row, 500)
         assertTrue((row.getChildAt(0) as AreaCardView).contentSpills)
         val last = boxOf(buttons(row).last(), row)
+        assertEquals(listOf("switch.turn_off"), tap(row, last.right - 2f, last.exactCenterY()))
+    }
+
+    @Test
+    fun aCardMeasuredBeforeItIsInTheRowTakesTapsInTheGap() {
+        // At the size the row gives it: once in the window, its buttons aren't measured again.
+        val row = row(500) { layOut(it, 246) }
+        assertEquals(246, row.getChildAt(0).width)
+        val last = boxOf(buttons(row).last(), row)
+        assertTrue(last.right - 2 >= row.getChildAt(0).right)
         assertEquals(listOf("switch.turn_off"), tap(row, last.right - 2f, last.exactCenterY()))
     }
 
