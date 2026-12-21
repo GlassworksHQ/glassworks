@@ -167,6 +167,27 @@ class RunWeightTest(unittest.TestCase):
         image, _, color = self.crop(pixels, (255,) * 3)
         self.assertEqual(45, reader["profile"](image, (0, 0, 48, 20), color)["width"])
 
+    def test_vertical_fringe_can_reach_a_core_outside_the_crop_without_counting_it(self):
+        for top, extra, width in product((True, False), (0, 2), (1, 2)):
+            with self.subTest(top=top, extra=extra, width=width):
+                height = 21 + extra
+                pixels = [(28,) * 3] * (50 * height)
+
+                def row(y):
+                    return (y if top else height - 1 - y) * 50
+
+                for y in range(3 + extra, 19 + extra):
+                    pixels[row(y) + 4] = pixels[row(y) + 14] = (255,) * 3
+                for y in range(1, 4 + extra):
+                    pixels[row(y) + 30:row(y) + 30 + width] = [(96,) * 3] * width
+                image = SimpleNamespace(width=50, height=height, getpixel=lambda xy: pixels[xy[1] * 50 + xy[0]])
+                box = (0, 1 + extra if top else 0, 50, 20)
+                self.assertEqual(11, reader["profile"](image, box, (255,) * 3)["width"])
+                pixels[row(0) + 30 + width - 1] = (255,) * 3
+                mass, first, last, _, _ = reader["profile"](image, box, (255,) * 3, details=True)
+                self.assertEqual(26 + width, last - first + 1)
+                self.assertAlmostEqual(32 + 3 * width * (96 - 28) / 227, mass)
+
     def test_missing_dot_above_one_of_four_stems_still_fails_weight(self):
         def letters(missing):
             pixels = [(28,) * 3] * 1000

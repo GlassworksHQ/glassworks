@@ -438,6 +438,23 @@ class InkWeightTest {
         assertEquals(45, requireNotNull(ParityGates.inkProfile(pixels, 50, 20, box, -1)).width)
     }
 
+    @Test fun verticalFringeCanReachACoreOutsideTheCropWithoutCountingIt() {
+        for (top in listOf(true, false)) for (extra in listOf(0, 2)) for (width in 1..2) {
+            val height = 21 + extra
+            val pixels = IntArray(50 * height) { 0xff1c1c1c.toInt() }
+            fun row(y: Int) = (if (top) y else height - 1 - y) * 50
+            for (y in 3 + extra..18 + extra) for (x in listOf(4, 14)) pixels[row(y) + x] = -1
+            for (y in 1..3 + extra) pixels.fill(0xff606060.toInt(), row(y) + 30, row(y) + 30 + width)
+            val box = intArrayOf(0, if (top) 1 + extra else 0, 50, 20)
+            fun profile() = requireNotNull(ParityGates.inkProfile(pixels, 50, height, box, -1))
+            assertEquals(11, profile().width)
+            pixels[row(0) + 30 + width - 1] = -1
+            val attached = profile()
+            assertEquals(26 + width, attached.width)
+            assertEquals(32 + 3 * width * (96 - 28) / 227.0, attached.mass, 1e-9)
+        }
+    }
+
     @Test fun aMissingDotAboveOneOfFourStemsStillFailsWeight() {
         fun letters(missing: Boolean) = IntArray(1000) { i ->
             val x = i % 50
