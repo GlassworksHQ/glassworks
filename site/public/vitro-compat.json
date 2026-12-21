@@ -2101,6 +2101,62 @@
               }
             }
           },
+          "climate-fan-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "fan_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-preset-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "preset_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-swing-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "swing_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-swing-horizontal-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "swing_horizontal_modes": {
+                "list": "text"
+              }
+            }
+          },
           "target-temperature": {
             "keys": {
               "type": "any",

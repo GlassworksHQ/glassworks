@@ -35,8 +35,14 @@ internal open class HaSelectMenuBox(context: Context, private val fill: Drawable
      * [selected] option is highlighted. A tap closes the menu and hands the option's value to [pick]. Android's
      * PopupMenu can't run right to left in an app without `supportsRtl` (#3276).
      */
-    fun showOptions(theme: ResolvedTheme, options: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) {
-        if (options.isNotEmpty()) popup.options(this, theme, options, selected, pick = pick)
+    fun showOptions(theme: ResolvedTheme, options: List<Pair<String, String>>, selected: String?, pick: (String) -> Unit) =
+        showOptions(theme, options, selected, null, pick)
+
+    /** [showOptions] with each option's [icon] before its label (`renderIcon`, #3342). */
+    fun showOptions(
+        theme: ResolvedTheme, options: List<Pair<String, String>>, selected: String?, icon: ((String) -> String?)?, pick: (String) -> Unit,
+    ) {
+        if (options.isNotEmpty()) popup.options(this, theme, options, selected, icon = icon, pick = pick)
     }
 
     fun closeOptions() = popup.dismiss()
