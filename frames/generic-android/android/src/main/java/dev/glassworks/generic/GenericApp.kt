@@ -66,7 +66,6 @@ class GenericApp : Application(), GlassworksApp {
             app,
             presence = ProximityPresence("Glassworks.Screen"),
             light = AmbientLight("Glassworks.Screen"),
-            agent = FrameAgentFactory.forFrame(DeviceFrame.of(DeviceFrame::systemProperty), app.filesDir),
         )
 
         /**

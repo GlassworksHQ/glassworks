@@ -44,7 +44,7 @@ class GenericParts : AppParts {
     }
 
     override fun managePage(context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage =
-        AppManage(context, runtime, signIn, tokens, prefs, own = FrameAgentFactory.manageOwn(runtime.frame.agent))
+        AppManage(context, runtime, signIn, tokens, prefs)
 
     override fun devicePanes(runtime: GlassworksRuntime, host: DeviceHost): List<Pane> =
         runtime.frame.panes(host.paneContext, host.exec)

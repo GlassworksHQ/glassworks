@@ -559,17 +559,6 @@ build from release `installer-files-3` (sha256 `6aa0dd83…9f80`), which has the
   https://musl.libc.org
 - Reproducible build: [`frames/aqara-s1-plus/tools/root/build-verify.sh`](frames/aqara-s1-plus/tools/root/build-verify.sh).
 
-### `glassworks_verify` hybrid build
-
-The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds, published as release
-`blobs/verify/v2.0.0` (`glassworks_verify-pq-armhf`, `glassworks_verify-pq-aarch64`).
-
-- Everything listed for `s1kiosk_verify` above.
-- **slhdsa-c** (FIPS 205 SLH-DSA): Apache-2.0 OR ISC OR MIT, used under MIT. Copyright (c) The
-  slhdsa-c project authors. https://github.com/pq-code-package/slhdsa-c, commit
-  `dbfe42e6b0268ba31d568166550ee5bffa3be67d` (archive sha256
-  `94c4c971c3669ff931e14421c9841d1b6f753e77d492741ba94b1f59085d2115`).
-
 ### `glassworks_serial_bridge` (NSPanel Pro 120)
 
 The serial-to-TCP bridge for the NSPanel Pro 120's Zigbee coordinator mode, built by

@@ -103,12 +103,6 @@ interface Frame {
     val bootScaleFloor: Float get() = 0f
 
     /**
-     * The frame's agent (docs/frame-agent.md): what it asks of the root side, by capability, never by frame id.
-     * [NoAgent] (the default) for a frame without one.
-     */
-    val agent: FrameAgent get() = NoAgent
-
-    /**
      * The frame's own version and releases (#139), or null on a device its vendor updates (any generic Android device):
      * then it has no Frame version row and no Frame update entity.
      */

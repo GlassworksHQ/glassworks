@@ -164,7 +164,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [Glassworks Principles](docs/princip
 | `panes/` | Modular panes (Assist, Timers, Sendspin/AirPlay, Video, Camera, Notifications, Bluetooth proxy, Zigbee/Thread, Diagnostics) |
 | `libs/` | Standalone MIT protocol libraries (`esphome-api`, `sendspin`, `bluetooth-proxy`, `voice`, `raop`, `synced-audio`, `ha-webrtc`, `avtransport`, `urlcast`) |
 | [`kiln/`](kiln/apps/kiln/README.md) | Kiln, the browser-based WebUSB installer |
-| [`frame-agent/`](frame-agent/README.md) | Shared POSIX/mksh root-side agent core (bundle loader, silent updater, overlays, ADB management) |
 | [`frames/`](frames/README.md) | Per-device definitions: README, Kiln recipe (`installer/`), design data (`design/frame.json`), and device research |
 | [`packages/`](packages/frame-card/README.md) | Shared React and TypeScript packages used by Kiln and glassworks.dev |
 | [`site/`](site/README.md) | [glassworks.dev](https://www.glassworks.dev) website, docs portal, and brand asset generator |

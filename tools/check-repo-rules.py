@@ -96,8 +96,7 @@ def check_mksh_scripts(root: Path, files: list[str]) -> list[str]:
         if not f.endswith('.sh'):
             continue
         in_scope = (
-            f.startswith('frame-agent/')
-            or re.match(r'^frames/[^/]+/tools/(root|radio)/[^/]+\.sh$', f)
+            re.match(r'^frames/[^/]+/tools/(root|radio)/[^/]+\.sh$', f)
         )
         if not in_scope or any(m in Path(f).name for m in HOST_SCRIPT_MARKERS):
             continue

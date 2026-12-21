@@ -92,15 +92,6 @@ A frame defines a single hardware device: its sensors, CPU architectures (ABIs),
 - **Frames isolate vendor internals.** Vendor daemons, binder calls, and serial ports stay hidden behind clean frame interfaces.
 - **No vendor firmware in the repository.** Document offsets and protocol behavior in research notes, and never commit proprietary binaries.
 
-#### The frame agent
-
-The **frame agent** is the privileged root-side service a rooted frame runs to handle hardware tasks the Android app cannot perform directly—such as managing a Zigbee/Thread radio, stopping vendor daemons, or binding privileged ports. On the Aqara S1 Plus, this service is `glassworks_agent` ([frame-loader.md](../frames/aqara-s1-plus/research/frame-loader.md)), which handles radio modes and firewall rules, radio firmware flashing, persistent time zones, Bluetooth address lookup, and the setup hotspot portal ([radio.md](../frames/aqara-s1-plus/docs/radio.md)).
-
-- **Executes, never decides:** The agent carries out requests from the app and reports status back, leaving all user decisions to the app and Home Assistant.
-- **Validates every input:** It only reads verified files owned by the app and never lets unprivileged Android properties trigger unsigned code (see the S1 Plus threat model in [root.md](../frames/aqara-s1-plus/research/root.md)).
-- **Updatable via the frame bundle:** Fixes reach panels without a full reflash, while the boot image keeps a fallback copy.
-- **One agent per frame:** Root capabilities live in a single unified agent rather than a separate root daemon per pane.
-
 ### Panes
 
 <a href="https://www.glassworks.dev/brand#parts"><picture><source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-pane-on-dark.svg"><img alt="Glassworks Pane" src="https://www.glassworks.dev/brand/badge-pane-on-light.svg" height="30"></picture></a>

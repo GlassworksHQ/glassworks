@@ -34,7 +34,6 @@ Glassworks is not a thin WebView wrapper. Most of the hard work lives in five la
 
 ### 2. Zero-`su` root boundary and defense-in-depth security
 
-- **No `su` grant to the app:** On rooted frames like the Aqara S1 Plus, the Android app never invokes `su`. Privileged operations pass through a single unified [frame agent](frame-agent.md) (`glassworks_agent`) and a TOCTOU-hardened C verifier (`s1kiosk_verify.c`) using Monocypher Ed25519 verification, component-by-component `openat(O_NOFOLLOW)`, and strict ownership, link-count, and size checks. Frame bundles are Ed25519-signed against a boot-baked public key with monotonic anti-rollback and crash-loop fallback.
 - **Fail-closed secret storage:** Credentials, Noise PSKs, and tokens are sealed at rest with AES-256-GCM in Android Keystore using AAD bound to each `(file, key)` pair ([secrets.md](secrets.md)). Transient Keystore outages fail closed rather than falling back to plaintext or overwriting keys.
 - **Hardened local Manage & pairing surface:** Session tokens are persisted only as SHA-256 hashes; `HttpOnly; SameSite=Strict` cookies, `Host` allowlisting, `Origin` validation, and constant-time CSRF checks guard LAN requests. HA OAuth uses PKCE S256 and enforces admin checks; 6-digit on-panel pairing codes use `SecureRandom` with constant-time compare and lockout throttling.
 - **Protocol and legacy-engine isolation:** Privileged ESPHome entities require Noise encryption (`Noise_NNpsk0_25519_ChaChaPoly_SHA256`); ONVIF camera streams are opt-in with pre-parse XXE refusal and SSRF protections; the Android 6–7 legacy engine runs a fail-closed origin lockdown extension disabling WebRTC and speculative connections.
@@ -64,5 +63,5 @@ Every 1.0 panel updates automatically under Home Assistant's *Settings → Updat
 
 - [Glassworks Principles](principles.md) — design rules and explicit non-goals
 - [Getting Started](getting-started.md) — install Glassworks with Kiln
-- [Developers](../frames/README.md) — how frames, panes, and the frame agent fit together
+- [Developers](../frames/README.md) — how frames and panes fit together
 - [Open Hardware Research](research/README.md) — teardowns, boot chains, and bring-up logs

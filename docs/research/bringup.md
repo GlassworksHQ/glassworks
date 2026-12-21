@@ -222,7 +222,7 @@ how likely the device is to work with Glassworks and which entry points to test 
       `glassworks_agent_lib.sh`, `glassworks_update.sh`, `glassworks_firstboot.sh`) and provide thin
       frame hooks in `frames/<id>/tools/root/` (`glassworks.rc`, `glassworks_frame.sh` declaring
       `FRAME_ID=<id>` and semver `BOOT_FRAME_VERSION`, and `glassworks_agent.sh`) against
-      [docs/frame-agent.md](../frame-agent.md) and `FrameAgentContract`, with fast off-device shell
+      docs/frame-agent.md and `FrameAgentContract`, with fast off-device shell
       tests (`tools/root/test/run.sh`).
     - **Signed OTA frame updates (`frame-bundle`):** wire the entire chain atomically — never ship
       `glassworks_bundle` or `"frame-bundle"` half-wired. CI enforces all layers together

@@ -38,7 +38,6 @@ class GenericAndroid(
     private val context: Context,
     override val presence: PresenceSource? = null,
     override val light: LightSource? = null,
-    override val agent: FrameAgent = NoAgent,
     private val prop: (String) -> String = DeviceFrame::systemProperty,
 ) : Frame {
     private val deviceFrame = DeviceFrame.of(prop)

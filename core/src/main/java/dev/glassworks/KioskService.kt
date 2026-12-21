@@ -16,7 +16,6 @@ import android.net.Network
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.SystemClock
-import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.Capability
 import dev.glassworks.frame.ServiceWork
 import dev.glassworks.i18n.Catalog

@@ -42,7 +42,6 @@ Architecture, design philosophy, pane and frame development, standalone librarie
 | [Glassworks Principles](principles.md) | Design philosophy, core rules, and what Glassworks deliberately does not build |
 | [Pane API & what makes a pane](../pane-api/src/main/java/dev/glassworks/README.md) | Writing a pane plugin and the criteria for new features |
 | [Writing a frame](../frames/README.md) | Defining a new device (`frame.json`, 3D models, recovery animations, and Kiln recipes) |
-| [The frame agent](frame-agent.md) | Contract between Glassworks Core and a rooted frame's privileged helper service |
 | [S1 Plus radio technical reference](../frames/aqara-s1-plus/docs/radio.md) | Deep-dive technical reference for radio modes, firmware, firewall rules, and the root helper |
 | [Clarity benchmark spec](perf.md) | Full Clarity benchmark specification, scoring rubric, and `tools/perf/run.sh` runner reference |
 | [Kiln web installer](../kiln/apps/kiln/README.md) | Architecture and development guide for the WebUSB installer |

@@ -26,7 +26,6 @@ def load(name, rel):
 
 plan = load('plan', 'tools/release/plan.py')
 appversion = load('appversion', 'tools/release/appversion.py')
-make_bundle = load('make_bundle', 'frame-agent/make-bundle.py')
 discord = load('discord_release', 'tools/ci/discord_release.py')
 
 RELEASE_YML = (ROOT / '.github/workflows/release.yml').read_text()
@@ -74,8 +73,6 @@ class FrameIds(unittest.TestCase):
                 self.assertTrue(plan.frame_id_ok(fid), 'plan.py --item frame:<id>')
                 for cond in sign:
                     self.assertTrue(bash_test(cond, 'id', fid), f'release.yml sign-bundle: {cond}')
-                if rel.get('bundle') == 'signed':
-                    self.assertTrue(make_bundle.FRAME_RE.fullmatch(fid), 'make-bundle.py --frame')
                 self.assertTrue(appversion.tag_pattern(f'frames/{fid}').match(tag), 'check-newer-than-released.sh')
                 self.assertTrue(discord.is_release_tag(tag), 'discord_release.py (the Discord release feed)')
 
