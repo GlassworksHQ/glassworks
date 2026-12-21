@@ -1812,7 +1812,7 @@ test('align: a tile cell keeps its exact top, every other cell moves to a whole 
   }
 });
 
-test('align: a cell holding a tile at any depth keeps its exact top, mixed or not; a cell without one is aligned (#3277)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+test('align: a bare tile keeps its exact top; a stack or stack-in-card holding tiles is aligned, as one without (#3277, #3298)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   try {
@@ -1841,8 +1841,12 @@ test('align: a cell holding a tile at any depth keeps its exact top, mixed or no
       const container = el('div', '');
       container.className = 'container';
       root.append(css, container);
-      for (const cards of [[tileCard(), tileCard()], [tileCard(), heading()], [heading()]]) {
-        const cell = el('div', '', el('hui-card', '', stack(...cards)));
+      // stack-in-card draws its cards in a vertical stack of its own.
+      const stackInCard = (...cards) => el('vertical-stack-in-card', 'display:block', stack(...cards));
+      const cells = [el('hui-card', '', el('hui-tile-card', 'display:block;height:56px')), el('hui-card', '', stackInCard(tileCard(), tileCard())),
+        el('hui-card', '', stack(tileCard(), heading())), el('hui-card', '', stack(heading()))];
+      for (const card of cells) {
+        const cell = el('div', '', card);
         cell.className = 'card';
         container.append(cell);
       }
@@ -1850,16 +1854,17 @@ test('align: a cell holding a tile at any depth keeps its exact top, mixed or no
     const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
     const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
     const r = await probe({ align: true });
-    assert.equal(r.slots.length, 3);
-    const [tiles, mixed, plain] = r.slots;
-    assert.equal(tiles.type, 'hui-vertical-stack-card');
-    // 10.3 CSS px down, 15.45 device px: a stack of tiles, each placed from that exact top, stays there.
-    assert.ok(frac(tiles.y) > 0.4, `the stack of tiles keeps its fraction: ${tiles.y * 1.5}`);
-    // 10.3 + 112 = 122.3 CSS px, 183.45 device px: a tile beside a heading stays at its exact top too.
-    assert.ok(frac(mixed.y) > 0.4, `the mixed stack keeps its fraction: ${mixed.y * 1.5}`);
-    // 10.3 + 112 + 96 = 218.3 CSS px, 327.45 device px: a stack without a tile moves to a whole one.
-    assert.ok(frac(plain.y) < 0.02, `the stack without a tile is aligned: ${plain.y * 1.5}`);
-    assert.equal(r.alignedCards, 1);
+    assert.equal(r.slots.length, 4);
+    const [bare, inCard, mixed, plain] = r.slots;
+    assert.deepEqual(r.slots.map((s) => s.type), ['hui-tile-card', 'vertical-stack-in-card', 'hui-vertical-stack-card', 'hui-vertical-stack-card']);
+    // 10.3 CSS px down, 15.45 device px: a tile that is the cell's own card, placed from that exact top, stays there.
+    assert.ok(frac(bare.y) > 0.4, `the bare tile keeps its fraction: ${bare.y * 1.5}`);
+    // The containers move to a whole px, tiles inside or not: their own title and rows don't follow the exact top yet
+    // (#2913), so #3298's w150 vertical-stack-in-card-nested went red at a 0.4 fraction its screen's packing gave it.
+    for (const [name, s] of [['the stack-in-card of tiles', inCard], ['the stack of a tile and a heading', mixed], ['the stack without a tile', plain]]) {
+      assert.ok(frac(s.y) < 0.02, `${name} is aligned: ${s.y * 1.5}`);
+    }
+    assert.equal(r.alignedCards, 3);
   } finally {
     await browser.close();
   }
