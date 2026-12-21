@@ -414,6 +414,22 @@ def profile(im, box, color, details=False):
     return measure(data, textured(*data[:3]), details) if data else None
 
 
+def same_picture(a, b):
+    """Whether two runs' boxes, over both images at one place, hold the same pixels within FLAT: on the screen, or box on box.
+
+    A row over a gradient takes its paper from the nearest sample, so a pixel two levels off that tips one sample over a cut
+    can move a run's weight by several percent. The same picture has one weight, whichever samples each side kept (#3458)."""
+    (left, lb, _), (right, rb, _) = a, b
+    for dx, dy in ((0, 0), (rb[0] - lb[0], rb[1] - lb[1])):
+        x, y = min(lb[0], rb[0] - dx), min(lb[1], rb[1] - dy)
+        x2, y2 = max(lb[0] + lb[2], rb[0] - dx + rb[2]), max(lb[1] + lb[3], rb[1] - dy + rb[3])
+        if min(x, y, x + dx, y + dy) < 0 or max(x2 - left.width, y2 - left.height, x2 + dx - right.width, y2 + dy - right.height) > 0:
+            continue
+        if all(dist(left.getpixel((i, j)), right.getpixel((i + dx, j + dy))) <= FLAT for j in range(y, y2) for i in range(x, x2)):
+            return True
+    return False
+
+
 def paired(a, b, details=False, excluded=(None, None)):
     """None means no measurable pair. The Kotlin report also carries the reason for missing ink."""
     left, right = crop(*a), crop(*b)
@@ -426,6 +442,12 @@ def paired(a, b, details=False, excluded=(None, None)):
         vitro = measure(right, local, details, excluded[1], vitro_ink)
         return None if web is None or vitro is None else (web, vitro)
 
+    def settled(pair):
+        if not pair or not local or not same_picture(a, b):
+            return pair
+        web, vitro = pair
+        return web, (*vitro[:-1], web[-1]) if details else {**vitro, "weight": web["weight"]}
+
     def difference(pair, reverse):
         a, b = (item[-1] if details else item["weight"] for item in pair)
         x, y = (b, a) if reverse else (a, b)
@@ -434,12 +456,12 @@ def paired(a, b, details=False, excluded=(None, None)):
     web_ink, vitro_ink = Strokes(), Strokes()
     original = read(web_ink, vitro_ink)
     if not (web_ink.ambiguous or vitro_ink.ambiguous) or original is None:
-        return original
+        return settled(original)
     clean = read(Strokes(vitro_ink), Strokes(web_ink))
     # Keep the measured ink if swapping the crops would change which reading wins.
     if clean and all(difference(clean, rev) > difference(original, rev) for rev in (False, True)):
-        return clean
-    return original
+        return settled(clean)
+    return settled(original)
 
 
 def main(b, web_box, vitro_box, color='225,225,225'):
