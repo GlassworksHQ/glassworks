@@ -103,18 +103,29 @@ private fun firstMatch(
 }
 
 /**
- * HA can record scroll content behind a sticky footer (update notes). Only look below
- * the viewport when HA also placed the run there. Keep all clips inside the scroll body.
+ * HA can record scroll content behind a sticky footer (update notes), or a fraction of a
+ * line box at the scroll edge. Keep all clips inside the scroll body in either case.
  */
 private fun belowViewport(render: VitroRender, text: RefText, vt: VitroText, needle: String, from: Int): Int {
     if (indexOfFolded(vt.normalized, needle, from, standalone(needle)) < 0) return -1
     val rect = render.slots[text.slot]
     val scroll = ParityViews.ancestors(vt.view).takeWhile { it !== render.slotViews[text.slot] }
         .filterIsInstance<ScrollView>().firstOrNull() ?: return -1
-    val bottom = ParityViews.offsetIn(render.root, scroll).second + scroll.height
-    if ((rect.y + text.box.y) * render.density < bottom || !scroll.canScrollVertically(1)) return -1
+    if (!scroll.canScrollVertically(1)) return -1
+    val bottom = (ParityViews.offsetIn(render.root, scroll).second + scroll.height) / render.density.toDouble()
+    val haTop = rect.y + text.box.y
+    if (haTop < bottom - 1.0) return -1
     val idx = shownOccurrence(render, vt, needle, from, rect, clipTo = scroll.getChildAt(0))
-    if (idx < 0 || render.textMetrics(vt, vt.offsets[idx]).second * render.density < bottom) return -1
+    if (idx < 0) return -1
+    val offset = vt.offsets[idx]
+    if (render.textMetrics(vt, offset).second < bottom) return -1
+    if (haTop < bottom) {
+        // A fractional sliver in HA must meet the same edge in Vitro, never a copy farther down.
+        val layout = vt.layout ?: return -1
+        val origin = ParityViews.contentOrigin(render.root, vt.view).second + vt.originY
+        val top = (origin + layout.getLineTop(layout.getLineForOffset(offset))) / render.density.toDouble()
+        if (abs(top - haTop) > 1.0) return -1
+    }
     return idx
 }
 

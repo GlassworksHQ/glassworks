@@ -290,20 +290,24 @@ class ParityExtraTextTest {
 
     @Test
     fun textBelowAScrollViewportCannotReplaceAVisibleLabel() {
-        fun notes(): View {
+        fun notes(top: Int = 50): View {
             val body = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(View(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 50))
+                addView(View(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, top))
                 addView(label("Thanks"))
             }
             val scroller = android.widget.ScrollView(ctx).apply { addView(body) }
             return FrameLayout(ctx).apply { addView(scroller, FrameLayout.LayoutParams(200, 40)) }
         }
         assertEquals(listOf("Thanks"), measure(notes(), "Thanks" to 14).missingTexts)
-        assertEquals(emptyList<String>(), measure(notes(), "Thanks" to 14, y = 50).missingTexts)
+        assertEquals(emptyList<String>(), measure(notes(), "Thanks" to 14, y = 50.0).missingTexts)
+        // The Activity clock at the scroll edge: HA records 0.73 CSS px of line box, Android snaps to the edge.
+        assertEquals(listOf("Thanks"), measure(notes(), "Thanks" to 14, y = 39.27).missingTexts)
+        assertEquals(listOf("Thanks"), measure(notes(40), "Thanks" to 14, y = 38.9).missingTexts)
+        assertEquals(emptyList<String>(), measure(notes(40), "Thanks" to 14, y = 39.27).missingTexts)
     }
 
-    private fun measure(content: View, vararg labels: Pair<String, Int>, y: Int = 0): ParityMeasure {
+    private fun measure(content: View, vararg labels: Pair<String, Int>, y: Double = 0.0): ParityMeasure {
         val render = render(content, slotW = 400)
         val d = ctx.resources.displayMetrics.density.toDouble()
         val ref = ParityReference(java.io.File("none.png"), org.json.JSONObject()
