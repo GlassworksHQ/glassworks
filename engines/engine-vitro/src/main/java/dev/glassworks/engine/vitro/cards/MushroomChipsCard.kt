@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -34,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.windowWidthDp
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -57,6 +59,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
     private val binders = ArrayList<() -> (() -> Unit)>()
+
+    private val screenRefreshes = ArrayList<() -> Unit>()
 
     /** Conditional chips whose rules read the clock or the user: re-checked on a timer while attached. */
     private val timedRefreshes = ArrayList<() -> Unit>()
@@ -178,8 +182,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             buildChip(inner).also { addView(it, LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
         }
         if (conditions.isEmpty()) return
-        val widthDp = ctx.context.resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024
         fun refresh() {
+            val widthDp = ctx.windowWidthDp()
             val uid = ctx.haUser().optString("id", "").ifEmpty { null }
             val nowMs = ctx.now()
             val show = conditions.all { VisibilityCondition.evaluateAt(it, nowMs, { id -> ctx.store[id] }, widthDp, uid, ctx.scope.viewColumns) }
@@ -195,6 +199,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 ctx.store.subscribe(id) { ctx.main.post { refresh() } }
             }
         }
+        if (conditions.any { it.dependsOnScreen() }) screenRefreshes += ::refresh
         if (conditions.any { it.dependsOnTime() || it.dependsOnUser() }) timedRefreshes += ::refresh
         conditions.filterTo(timedConditions) { it.dependsOnTime() }
     }
@@ -604,8 +609,18 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         }
     }
 
+    private fun refreshScreenConditions() {
+        if (screenRefreshes.isNotEmpty()) runGuarded("resize") { screenRefreshes.forEach { it() } }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        refreshScreenConditions()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        refreshScreenConditions()
         if (subscriptions.isEmpty()) binders.forEach { subscriptions += it() }
         if (timedRefreshes.isNotEmpty()) {
             timedTick.setPaused(!isShown)
