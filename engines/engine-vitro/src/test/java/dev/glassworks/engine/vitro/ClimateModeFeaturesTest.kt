@@ -197,4 +197,62 @@ class ClimateModeFeaturesTest {
             dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
         }
     }
+
+    @Test
+    fun aPickFromAMenuLeftOpenSendsOnlyWhatTheClimateStillOffers() {
+        // CodeRabbit's #3400 thread: the dropdown can stay open while the climate goes unavailable or drops the mode. A
+        // pick then sends nothing and changes nothing; an `unknown` climate still takes one, as HA's menu stays enabled.
+        fun pickAfter(next: EntityState, row: Int) {
+            store.putLocal(hall)
+            val menu = shownMenus(tile("""{"type": "climate-fan-modes"}""")).single()
+            menu.performClick()
+            idleMainLooper()
+            val rows = activity.shownDropdown().dropdownRows()
+            store.putLocal(next)
+            idleMainLooper()
+            rows[row].performClick()
+            idleMainLooper()
+        }
+        pickAfter(hall.copy(state = "unavailable"), 2)
+        assertTrue(calls.toString(), calls.isEmpty())
+        assertEquals("low", store["climate.hall"]?.attributes?.get("fan_mode"))
+        pickAfter(hall.copy(attributes = hall.attributes + ("fan_modes" to listOf("auto", "low"))), 2)
+        assertTrue("high is no longer offered: $calls", calls.isEmpty())
+        pickAfter(hall.copy(attributes = hall.attributes + ("supported_features" to 1)), 2)
+        assertTrue("the fan mode isn't supported any more: $calls", calls.isEmpty())
+        pickAfter(hall.copy(state = "unknown"), 2)
+        assertEquals("""climate.set_fan_mode {"entity_id":"climate.hall","fan_mode":"high"}""", calls.single())
+    }
+
+    @Test
+    fun aRightToLeftPageKeepsALongLabelBesideItsIcon() {
+        // CodeRabbit's #3400 thread: in a right-to-left row the label comes first, and a label wider than the menu took
+        // the whole row, pushing its icon out. The label gets only the room beside the 24 px icon and its gap.
+        val long = "superturbo".repeat(12)
+        store.putLocal(hall.copy(attributes = hall.attributes + ("fan_modes" to listOf("auto", long))))
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(previous.copy(language = "he"), notify = false)
+        try {
+            val menu = shownMenus(tile("""{"type": "climate-fan-modes"}""")).single()
+            menu.performClick()
+            idleMainLooper()
+            val row = activity.shownDropdown().dropdownRows()[1] as LinearLayout
+            val label = row.getChildAt(0) as TextView
+            val glyph = row.getChildAt(1) as MdiIconView
+            val dp = activity.resources.displayMetrics.density
+            assertEquals((24 * dp).toInt(), glyph.width)
+            assertTrue("the icon inside the row: ${glyph.left}..${glyph.right} of ${row.width}", glyph.left >= 0 && glyph.right <= row.width - row.paddingRight)
+            assertTrue("the label before it: ${label.left}..${label.right}, icon at ${glyph.left}", label.right <= glyph.left && label.left >= row.paddingLeft)
+            // A short label still sits against its icon, at the row's right.
+            val short = activity.shownDropdown().dropdownRows()[0] as LinearLayout
+            val shortGlyph = short.getChildAt(1)
+            val shortLabel = short.getChildAt(0) as TextView
+            assertEquals(short.width - short.paddingRight, shortGlyph.right)
+            val gap = shortGlyph.left - (shortGlyph.layoutParams as LinearLayout.LayoutParams).leftMargin
+            val textEnd = shortLabel.left + shortLabel.totalPaddingLeft + shortLabel.layout.getLineRight(0)
+            assertTrue("the label's text ends where its icon's gap begins: $textEnd vs $gap", kotlin.math.abs(textEnd - gap) <= 1f)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
+        }
+    }
 }
