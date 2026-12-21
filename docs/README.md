@@ -8,30 +8,22 @@ Guides for setting up and using Glassworks every day on any supported panel.
 
 | Guide | What it covers |
 |---|---|
-| [Getting started](getting-started.md) | What Glassworks is, supported devices, installing with Kiln, first boot, and picking your dashboard |
-| [The Manage page](manage.md) | Managing your panel from a browser at `http://<panel>:8099/`: settings, logs, diagnostics, network setup, and managing multiple panels |
+| [Getting started](getting-started.md) | What Glassworks is, supported devices, installing the app, connecting it to Home Assistant, and picking your dashboard |
+| [The Manage page](manage.md) | Managing your panel from a browser at `http://<panel>:8099/`: first-time setup, settings, logs, diagnostics, and managing multiple panels |
 | [Voice and timers](voice-and-timers.md) | Using Home Assistant Assist, on-device wake words, on-screen voice timers, announcements, and troubleshooting |
 | [Music Assistant (Sendspin)](sendspin.md) | Setting up the native synchronized Music Assistant player |
 | [Notifications](notifications.md) | Sending alerts from Home Assistant with camera pictures, action buttons, sounds, Do not disturb, and full-screen or half-screen views |
 | [Video](video.md) | Playing a video or audio link from Home Assistant on the panel, full screen or as a glow along the bottom edge, and casting to it from a phone |
 | [ESPHome entities](esphome.md) | Complete reference for every sensor, switch, control, and action your panel exposes to Home Assistant |
 | [Blueprints](blueprints.md) | Ready-made Home Assistant automations for night mode, doorbells, interactive questions, and motion-triggered lights |
-| [Updates and restoring stock software](updates.md) | Updating Glassworks from Home Assistant, silent updates, beta channels, and returning to stock firmware |
+| [Updating and removing Glassworks](updates.md) | Installing a newer version with adb or Obtainium, moving from a development build, and uninstalling |
 | [Clarity performance grades](clarity.md) | What Clarity A+ to E grades mean, what gets tested, and how to read a device's grade |
 | [Try Vitro](vitro.md) | Choose Vitro (Beta) during setup, check compatibility and report a card that looks wrong |
 
 ## Devices
 
-Device-specific setup instructions, hardware details, and supported features live in each device's folder under [`frames/`](../frames/README.md), and each guide is linked from its device on [glassworks.dev/frames](https://www.glassworks.dev/frames).
+Device-specific setup instructions, hardware details, and supported features live in each device's folder under [`frames/`](../frames/README.md).
 
-<p align="center">
-  <a href="https://www.glassworks.dev/frames">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/frames/catalog-on-dark.svg">
-      <img alt="Every Glassworks frame and its status, from glassworks.dev/frames" src="https://www.glassworks.dev/frames/catalog-on-light.svg" width="760">
-    </picture>
-  </a>
-</p>
 
 ## Developers and hardware makers
 
@@ -41,12 +33,8 @@ Architecture, design philosophy, pane and frame development, standalone librarie
 |---|---|
 | [Glassworks Principles](principles.md) | Design philosophy, core rules, and what Glassworks deliberately does not build |
 | [Pane API & what makes a pane](../pane-api/src/main/java/dev/glassworks/README.md) | Writing a pane plugin and the criteria for new features |
-| [Writing a frame](../frames/README.md) | Defining a new device (`frame.json`, 3D models, recovery animations, and Kiln recipes) |
-| [S1 Plus radio technical reference](../frames/aqara-s1-plus/docs/radio.md) | Deep-dive technical reference for radio modes, firmware, firewall rules, and the root helper |
+| [Writing a frame](../frames/README.md) | Defining a new device (`frame.json` and its 3D model) |
 | [Clarity benchmark spec](perf.md) | Full Clarity benchmark specification, scoring rubric, and `tools/perf/run.sh` runner reference |
-| [Kiln web installer](../kiln/apps/kiln/README.md) | Architecture and development guide for the WebUSB installer |
-| [Kiln design prototypes](design/kiln/README.md) | Screen prototypes and data-driven recovery-mode animations |
-| [Adding a community image to Kiln](kiln-images.md) | Recipe format, safety steps, review process, and `?image=` links |
 | [Panel secrets and security](secrets.md) | How credentials and keys are sealed with the Android Keystore, and threat-model boundaries |
 | [Text and languages (i18n)](i18n.md) | Glassworks is English only: how text is stored in catalogs, how code asks for it, and the CI check |
 | [APK size budgets](size.md) | Per-frame and per-pane APK size tracking and CI budgets |
@@ -63,7 +51,7 @@ The Android app internals are documented in [frames/aqara-s1-plus/android/README
 Reverse-engineering notes, hardware bring-up logs, protocol captures, and design studies—including dead ends and dated measurements.
 
 - **[How we got here](research/README.md)** — The full engineering index, covering hardware teardowns, boot logs, FEL recovery and DRAM fixes, Magisk root, de-bloating, wall base UART protocols, and bring-up playbooks.
-- **[Onboarding design notes](onboarding.md)** — Technical design and protocol notes for first-boot Wi-Fi (Improv), automatic ESPHome encryption, QR sign-in, and the dashboard picker.
+- **[Onboarding design notes](onboarding.md)** — Technical design and protocol notes for automatic ESPHome encryption, how Home Assistant is found, and the dashboard picker.
 
 ## Images
 
