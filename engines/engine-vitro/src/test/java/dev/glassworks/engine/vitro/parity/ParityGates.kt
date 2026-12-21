@@ -304,6 +304,38 @@ object ParityGates {
      */
     const val NEIGHBOUR_GAP_EM = 0.15
 
+    // Track the live mask as panels are removed. The retry checks the peer's
+    // remaining ink, including strokes too bright to be panel candidates.
+    class Strokes(private val peer: Strokes? = null) {
+        private var ink: BooleanArray? = null
+        private var stride = 0
+        var ambiguous = false
+            private set
+
+        fun record(on: BooleanArray, width: Int) {
+            ink = on
+            stride = width
+        }
+
+        private fun contains(x: Int, y: Int): Boolean {
+            val mask = ink ?: return false
+            return x in 0 until stride && y in 0 until mask.size / stride && mask[y * stride + x]
+        }
+
+        fun keep(x: Int, y: Int, width: Int, height: Int): Boolean {
+            ambiguous = true
+            val other = peer ?: return true
+            // A retry removes the entire strip, even if a shorter counterpart shares ink.
+            // At the corpus density of 1.5x, a one-CSS-pixel shift rounds to one or two
+            // device pixels. Shared stems outside the strip cannot stand in for a missing bar.
+            for (row in y - 2 until y + height + 2) for (col in x - 2 until x + width + 2) {
+                val inside = col in x until x + width && row in y until y + height
+                if (other.contains(col, row) && (inside || !contains(col, row))) return true
+            }
+            return false
+        }
+    }
+
     /**
      * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own [background]
      * as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of the columns
@@ -335,6 +367,7 @@ object ParityGates {
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
         otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null, forceLocal: Boolean = false,
+        strokes: Strokes? = null,
     ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
@@ -376,6 +409,11 @@ object ParityGates {
             }
             measuredPeak = ink.filter(on, otherBoxes, peak, crossings)
         }
+        if (!local && !withColumns && color != null) {
+            LocalInk.removePanels(sub, boxW, bgColor, on, contrast, measuredPeak, strokes) { x, y ->
+                if (x0 + x in 0 until w && y0 + y in 0 until h) px[(y0 + y) * w + x0 + x] else null
+            }
+        }
         val columns = if (withColumns) DoubleArray(boxW) else null
         var mass = 0.0
         var left = 0.0; var right = 0.0
@@ -400,9 +438,6 @@ object ParityGates {
         // Keep the luma silhouette when the crop has a patch of flat paper.
         // Honour neighbour ownership even when a ramp needs locally measured bounds.
         val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
-        if (!withColumns && color != null && LocalInk.interiorPanel(sub, boxW, bgColor, on, contrast, measuredPeak)) {
-            return profile.copy(unjudged = "isolated interior panel")
-        }
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
         return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile) }
@@ -440,9 +475,29 @@ object ParityGates {
         val vitroNeighbours = neighbourBoxes(v, vitroRuns)
         val webCrossings = mutableListOf<Crossing>()
         val vitroCrossings = mutableListOf<Crossing>()
-        fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean) =
-            inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local) to
-                inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local)
+        fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean): Pair<Profile?, Profile?> {
+            fun read(left: Strokes, right: Strokes): Pair<Profile?, Profile?> {
+                return inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local, left) to
+                    inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local, right)
+            }
+            val webInk = Strokes()
+            val vitroInk = Strokes()
+            val original = read(webInk, vitroInk)
+            if (!webInk.ambiguous && !vitroInk.ambiguous) return original
+            if (original.first?.local == true || original.second?.local == true) return original
+            // A hairline can look like a flat fill. Drop it only when the reported
+            // difference grows in both orders, so swapping crops preserves the reading.
+            webCrossings.clear()
+            vitroCrossings.clear()
+            val clean = read(Strokes(vitroInk), Strokes(webInk))
+            fun difference(pair: Pair<Profile?, Profile?>, reverse: Boolean): Double {
+                val x = (if (reverse) pair.second else pair.first)?.weight ?: return 0.0
+                val y = (if (reverse) pair.first else pair.second)?.weight ?: return 0.0
+                return if (x > 0) abs(y / x - 1) else 0.0
+            }
+            fun stronger(reverse: Boolean) = difference(clean, reverse) > difference(original, reverse)
+            return if (stronger(false) && stronger(true)) clean else original
+        }
         var profiles = measure(webNeighbours, vitroNeighbours, false)
         val local = profiles.first?.local == true || profiles.second?.local == true
         if (profiles.first?.local != profiles.second?.local && local) {

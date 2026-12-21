@@ -235,7 +235,11 @@ def crop(im, box, color):
     if w <= 0 or h <= 0:
         return None
     sub = [im.getpixel((xx, yy)) for yy in range(y, y + h) for xx in range(x, x + w)]
-    return sub, w, color
+
+    def outside(dx, dy):
+        return im.getpixel((x + dx, y + dy)) if 0 <= x + dx < im.width and 0 <= y + dy < im.height else None
+
+    return sub, w, color, outside
 
 
 def summarize(con, w, peak):
@@ -256,31 +260,126 @@ def summarize(con, w, peak):
     return mass, first, last, columns, weight
 
 
-def interior_panel(sub, w, bg, con, peak, excluded):
-    """Two columns of possible AA with paper on all four sides and no adjacent stroke."""
+class Strokes:
+    """A shared strip stays ink even when only one crop falls below half contrast."""
+
+    def __init__(self, peer=None):
+        self.peer = peer
+        self.ambiguous = False
+        self.ink = None
+        self.width = self.height = 0
+
+    def contains(self, x, y):
+        return (self.ink is not None and 0 <= x < self.width and 0 <= y < self.height
+                and self.ink(y * self.width + x))
+
+    def keep(self, x, y, width, height):
+        self.ambiguous = True
+        other = self.peer
+        if other is None:
+            return True
+
+        # Even a shorter bar shares ink. Exclude nearby stems common to both crops.
+        for row in range(y - 2, y + height + 2):
+            for col in range(x - 2, x + width + 2):
+                inside = x <= col < x + width and y <= row < y + height
+                if other.contains(col, row) and (inside or not self.contains(col, row)):
+                    return True
+        return False
+
+
+def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
+    """Remove flat strips too narrow for paper_spans, preserving split stems and AA beside a core."""
     def paper(i):
         return dist(sub[i], bg) <= FLAT
 
     def ink(i):
         return con[i] >= peak * INK_CUT and (excluded is None or not excluded[i])
 
-    for i in range(w, len(sub) - 3 * w):
-        if not ink(i) or not 1 <= i % w < w - 2 or con[i] >= peak * (1 - INK_CUT):
+    if strokes is not None:
+        strokes.ink, strokes.width, strokes.height = ink, w, len(sub) // w
+    core = peak * (1 - INK_CUT)
+
+    def clear_beyond(i, dx, dy, shade):
+        # Trace the fringe outside the crop without adding to its measured mass.
+        y, x = divmod(i, w)
+        while True:
+            x += dx
+            y += dy
+            pixel = outside(x, y)
+            if pixel is None or dist(pixel, shade) > FLAT:
+                return pixel is None or dist(pixel, bg) <= FLAT
+
+    def clear_side(start, end, step):
+        nonlocal follows_stem
+        x = start % w
+        rows = range(start, end, w)
+        if not 0 <= x + step < w:
+            return all(clear_beyond(i, step, 0, sub[start]) for i in rows)
+
+        def ramp(i):
+            return (0 <= x + 2 * step < w and 0 <= i < len(sub) and ink(i + step) and ink(i + 2 * step)
+                    and con[start] <= con[i + step] < core <= con[i + 2 * step])
+
+        if all(paper(i + step) for i in rows):
+            def clear(i, dy):
+                return not 0 <= i < len(sub) or paper(i + step) or (ramp(i) and ramp(i + dy))
+
+            return clear(start - w, -w) and clear(end, w)
+        if ramp(start - w) or ramp(end):
+            return all(paper(i + step) or ramp(i) for i in rows)
+        follows_stem = True
+        return all(ramp(i) for i in rows)
+
+    for first in range(len(sub)):
+        if not ink(first) or con[first] >= peak / 2 or first >= w and not paper(first - w):
             continue
-        if not paper(i - w) or not paper(i - w + 1):
+        shade = sub[first]
+        x = first % w
+
+        def same(i):
+            return ink(i) and dist(sub[i], shade) <= FLAT and (i < w or paper(i - w))
+
+        if x and same(first - 1):
             continue
-        shade = sub[i]
-        j = i
-        while (j < len(sub) - w and ink(j) and ink(j + 1) and paper(j - 1) and paper(j + 2)
-               and dist(shade, sub[j]) <= FLAT and dist(shade, sub[j + 1]) <= FLAT):
-            j += w
-        if j - i >= 3 * w and paper(j) and paper(j + 1):
-            return True
-    return False
+        width = 1
+        while x + width < w and same(first + width):
+            width += 1
+        end = first
+        while end < len(sub):
+            row = range(end, end + width)
+            if not all(ink(i) and dist(sub[i], shade) <= FLAT for i in row):
+                break
+            if width == 2 and sum(con[i] for i in row) >= core:
+                break
+            end += w
+        if end == first or end < len(sub) and not all(paper(i) for i in range(end, end + width)):
+            continue
+        if first < w and not all(clear_beyond(i, 0, -1, shade) for i in range(first, first + width)):
+            continue
+        if end >= len(sub) and not all(clear_beyond(i, 0, 1, shade) for i in range(end - w, end - w + width)):
+            continue
+        # Keep a detached dot or accent aligned with its stem.
+        if any(ink(i) for x in range(first, first + width)
+               for i in range(x % w, len(sub), w) if not first <= i < end):
+            continue
+        follows_stem = False
+        if not clear_side(first, end, -1) or not clear_side(first + width - 1, end + width - 1, 1):
+            continue
+        hairline = end - first > w if width == 1 else end - first <= 2 * w
+        if hairline or follows_stem:
+            def core_in(columns):
+                return any(ink(i) and con[i] >= core and i % w in columns for i in range(len(sub)))
+
+            if (core_in(range(x)) and core_in(range(x + width, w))
+                    and (strokes is None or strokes.keep(x, first // w, width, (end - first) // w))):
+                continue
+        for k in range(first, end, w):
+            con[k:k+width] = [0.] * width
 
 
-def measure(data, local, details, excluded=None):
-    sub, w, color = data
+def measure(data, local, details, excluded=None, strokes=None):
+    sub, w, color, outside = data
     bgc = background(sub)
     bg = luma(bgc)
     con = [abs(luma(p) - bg) / 255 for p in sub]
@@ -289,9 +388,9 @@ def measure(data, local, details, excluded=None):
         if not aligned(bgc, color, p) or con[i] > tc * INK_OVER:
             con[i] = 0
     peak = min(tc, max(con))
+    if not local and peak >= NO_INK:
+        remove_panels(sub, w, bgc, con, peak, excluded, outside, strokes)
     mass, first, last, columns, weight = summarize(con, w, peak)
-    if mass and interior_panel(sub, w, bgc, con, peak, excluded):
-        return None
     if local:
         result = local_ink(sub, w, color, excluded)
         if result is None:
@@ -312,7 +411,7 @@ def measure(data, local, details, excluded=None):
 
 def profile(im, box, color, details=False):
     data = crop(im, box, color)
-    return measure(data, textured(*data), details) if data else None
+    return measure(data, textured(*data[:3]), details) if data else None
 
 
 def paired(a, b, details=False, excluded=(None, None)):
@@ -320,11 +419,27 @@ def paired(a, b, details=False, excluded=(None, None)):
     left, right = crop(*a), crop(*b)
     if not left or not right:
         return None
-    local = textured(*left) or textured(*right)
-    web, vitro = measure(left, local, details, excluded[0]), measure(right, local, details, excluded[1])
-    if web is None or vitro is None:
-        return None
-    return web, vitro
+    local = textured(*left[:3]) or textured(*right[:3])
+
+    def read(web_ink, vitro_ink):
+        web = measure(left, local, details, excluded[0], web_ink)
+        vitro = measure(right, local, details, excluded[1], vitro_ink)
+        return None if web is None or vitro is None else (web, vitro)
+
+    def difference(pair, reverse):
+        a, b = (item[-1] if details else item["weight"] for item in pair)
+        x, y = (b, a) if reverse else (a, b)
+        return abs(y / x - 1) if x > 0 else 0
+
+    web_ink, vitro_ink = Strokes(), Strokes()
+    original = read(web_ink, vitro_ink)
+    if not (web_ink.ambiguous or vitro_ink.ambiguous) or original is None:
+        return original
+    clean = read(Strokes(vitro_ink), Strokes(web_ink))
+    # Keep the measured ink if swapping the crops would change which reading wins.
+    if clean and all(difference(clean, rev) > difference(original, rev) for rev in (False, True)):
+        return clean
+    return original
 
 
 def main(b, web_box, vitro_box, color='225,225,225'):
