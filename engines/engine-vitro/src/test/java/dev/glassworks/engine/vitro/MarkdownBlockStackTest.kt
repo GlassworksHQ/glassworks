@@ -652,9 +652,11 @@ class MarkdownBlockStackTest {
         }
     }
 
-    /** The parity corpus's markdown-table rows: a 15 px name and unit beside a 17 px value, 9 px over each line. */
+    /** The parity corpus's markdown-table rows: a 15 px name and unit beside a 17 px value, 9 px over each line, no other padding. */
     private fun roomTable(align: String = "") = card(
-        "<table><tr><td>Living Room</td><td>21.4°</td><td>47%</td></tr><tr><td>Fridge</td><td>3.4°</td><td>49 W</td></tr></table>",
+        // `role="presentation"`, as the corpus: HA's sheet then drops the cells' 0.25em block padding, which would differ
+        // between the 15 and 17 px cells and give the 15 px ones 0.75 px more room.
+        "<table role=\"presentation\"><tr><td>Living Room</td><td>21.4°</td><td>47%</td></tr><tr><td>Fridge</td><td>3.4°</td><td>49 W</td></tr></table>",
         "ha-markdown-element table { width: 100%; border-spacing: 0; } " +
             "ha-markdown-element td { font-size: 15px; line-height: 1.6; padding-top: 9px; white-space: nowrap; $align} " +
             "ha-markdown-element td:nth-child(2) { text-align: right; font-size: 17px; }",
