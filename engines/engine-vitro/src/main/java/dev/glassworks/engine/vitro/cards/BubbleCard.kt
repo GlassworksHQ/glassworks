@@ -109,8 +109,15 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         else -> ctx.viewType != null && ctx.viewType != "masonry"
     }
 
-    /** `--row-height`: a sections view's grid sets it (56 px); elsewhere each stylesheet's own fallback applies. */
-    private val rowHeightVar: Float? = if (ctx.viewType == "sections") 56f else null
+    /**
+     * `--row-height` and `--row-gap`: a sections view's grid sets them from the theme's `--ha-section-grid-row-height`
+     * and `--ha-section-grid-row-gap` (hui-grid-section.ts:227-229, frontend 20261125.5: 56 and 8 px by default);
+     * elsewhere each of Bubble Card's stylesheets keeps its own fallback (#3325).
+     */
+    private val rowHeightVar: Float? =
+        if (ctx.viewType == "sections") ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-section-grid-row-height"], 56f) else null
+    private val rowGap: Float =
+        if (ctx.viewType == "sections") ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-section-grid-row-gap"], 8f) else 8f
 
     /**
      * `applyRowSize`: the card's `rows` or `grid_options.rows` as `--row-size` (a number; `auto` leaves it). The compat
@@ -159,7 +166,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         // var(--row-gap,8px) * (var(--row-size,0.8) - 1))`.
         val height = if (large) {
             val size = rowSize(0.8f, BUBBLE_MIN_ROWS_SEPARATOR)
-            (rowHeightVar ?: 44f) * size + 8f * (size - 1f)
+            (rowHeightVar ?: 44f) * size + rowGap * (size - 1f)
         } else {
             40f
         }
@@ -214,7 +221,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         // `--row-height` (56 px unless a grid sets it).
         val height = if (large) {
             val size = rowSize(1f, BUBBLE_MIN_ROWS)
-            (rowHeightVar ?: 56f) * size + 8f * (size - 1f)
+            (rowHeightVar ?: 56f) * size + rowGap * (size - 1f)
         } else {
             50f
         }
