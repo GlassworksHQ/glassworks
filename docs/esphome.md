@@ -15,7 +15,7 @@ To keep Home Assistant's device page clean and uncluttered, Glassworks only enab
 ## Add it to Home Assistant
 
 1. **Install Glassworks** on your panel ([Getting started](getting-started.md)). The first time voice is needed, the panel automatically downloads the four official microWakeWord models (`okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft`) from [esphome/micro-wake-word-models](https://github.com/esphome/micro-wake-word-models) and verifies their SHA-256 hashes. *(The CLI installer also pushes them via `tools/voice/fetch-models.sh`.)*
-2. **Automatic discovery:** The panel advertises `_esphomelib._tcp` over mDNS using its unique node name (for example, `aqara-s1-plus-a1b2c3`). Open **Settings → Devices & services** in Home Assistant and click **Add** on the discovered ESPHome device.
+2. **Automatic discovery:** The panel advertises `_esphomelib._tcp` over mDNS using its unique node name (for example, `pixel-tablet-a1b2c3`). Open **Settings → Devices & services** in Home Assistant and click **Add** on the discovered ESPHome device.
 3. **Manual setup (across VLANs):** If mDNS does not cross your network segments, click **Add integration → ESPHome**, enter the panel's IP address, and use port `6053`.
 4. **Configure voice (optional):** On the device page, pick your **Assist pipeline** and **Wake word**, then say the wake word to test.
 
@@ -56,7 +56,7 @@ The dashboard's address matters because the panel gives the microphone and the c
 | Field | Value |
 |---|---|
 | `name` / `friendly_name` | Device node name with MAC suffix (e.g. `aqara-s1-plus-a1b2c3`) and friendly display name (`Aqara S1 Plus`). See [Names](#names). |
-| MAC (unique ID in HA) | Persisted in app preferences (`device_mac`). Derived on first start from the first available source: `ro.glassworks.device.mac` (stamped by Kiln on the Mirror), `wlan0` Wi-Fi MAC, SHA-256 of `ro.serialno` (locally administered), `ANDROID_ID`, or a random fallback. |
+| MAC (unique ID in HA) | Persisted in app preferences (`device_mac`). Derived on first start from the first available source: `ro.glassworks.device.mac`, `wlan0` Wi-Fi MAC, SHA-256 of `ro.serialno` (locally administered), `ANDROID_ID`, or a random fallback. |
 | Manufacturer / model | Frame-defined on dedicated frames (`Aqara` / `Panel Hub S1 Plus (Glassworks)`), or read from Android (`Build.MANUFACTURER` / `<Model> (Glassworks)`) on Generic Android. |
 | `esphome_version` / `compilation_time` | `2026.10.2` / `Glassworks <app version>` |
 | API version | `1.20` (supports `DeviceCapabilitiesRequest`) |
@@ -70,12 +70,7 @@ Home Assistant keys each device and all of its entities by the panel's MAC addre
 <!-- check-status: some frames -->
 | Frame | After reinstall or reflash | How identity is preserved |
 |---|---|---|
-| **Aqara S1 Plus** | Same device | Updates install in place and keep saved preferences. Even after a full data wipe, Android 10 allows reading `wlan0`, producing the exact same MAC. |
-| **lululemon Studio Mirror** | Same device (once flashed with `ro.glassworks.device.mac`) | Because reflashing wipes `userdata`, Kiln derives a deterministic MAC from `fastboot getvar serialno` and writes it into `build.prop`. |
-| **Generic Android (Android 6–7)** | Same device | Derived deterministically from `ro.serialno`. |
-| **Generic Android (Android 8+)** | Same device (unless factory reset or signing key changes) | Derived from `ANDROID_ID`, which stays stable for the app's signing key until a factory reset. |
-
-**Preserving the ESPHome encryption key across reflashes:** When reflashing a Mirror (or switching a rooted S1 Plus from a debug build to a release), wiping app data would normally erase the API key and cause Home Assistant to prompt for re-authentication. To avoid that interruption, Kiln and the CLI installers read the existing key over the adb-only `@glassworks_api_key` socket right before flashing, keep it strictly in memory (never written to disk or logs), signal the fresh app via `ro.glassworks.api_key.handover=1` (or `files/secrets-handover` on S1) to hold its ESPHome API closed for up to 15 minutes until handover completes, and inject the key back on first boot so Home Assistant reconnects automatically without prompting.
+| **Generic Android** | Same device (unless factory reset or signing key changes) | Derived from `ANDROID_ID`, which stays stable for the app's signing key until a factory reset. |
 
 ## Entities
 
@@ -162,8 +157,8 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 |---|---|---|
 | `light` **Screen** | `screen` | Turns the screen on or off (`ScreenPolicy.wake/sleep`). Setting brightness applies a fixed brightness level and turns **Auto brightness** off. |
 | `switch` **Auto brightness** | `auto_brightness` | Adjusts screen brightness automatically using the ambient light sensor (listed only on frames with a light sensor). |
-| `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor (VI5300 ToF on S1 Plus). Camera-based presence uses `camera_presence` instead. |
-| `sensor` **Illuminance** (`lx`) | `illuminance` | Ambient light reading in lux (MK6212 on S1 Plus). |
+| `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor. Camera-based presence uses `camera_presence` instead. |
+| `sensor` **Illuminance** (`lx`) | `illuminance` | Ambient light reading in lux. |
 | `binary_sensor` **Docked** (`plug`) | `docked` | Reports whether a docking tablet is sitting on its charging dock ([Docked](#docked)). |
 | `select` **Screen mode** | `screen_mode` | `presence` wakes on approach and sleeps after the idle timeout. Switching to `always` wakes the panel and keeps it awake. Turning the screen off explicitly keeps it off even if someone approaches or Home Assistant sends `always` again. Presence still reports in both modes. |
 | `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before turning the screen off (`0` = never). Setting a value above 0 switches **Screen mode** to `presence`. By default, the panel returns to its saved dashboard when the timeout expires. To keep the last view, turn off **Screen → Return to dashboard when idle** on the panel or in Manage. Automated by [Panel night mode](blueprints.md). |
@@ -197,14 +192,13 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 
 Screen and sensor entities adapt automatically to each device's hardware so Home Assistant only lists entities your panel can actually support:
 
-| Entities | Hardware required | Aqara S1 Plus | Pixel Tablet | lululemon Mirror | Other Android |
-|---|---|---|---|---|---|
-| `screen`, `screen_mode`, `idle_timeout`, `screen_rotation` | None | Yes | Yes | Yes | Yes |
-| `presence` | Built-in presence/proximity sensor | Yes (VI5300) | No | No | If proximity sensor exists |
-| `presence_range` | Adjustable-range presence sensor | Yes | No | No | No |
-| `auto_brightness`, `illuminance`, `max_brightness` | Ambient light sensor | Yes (MK6212) | Yes | No | If light sensor exists |
-| `camera_presence` | Camera ([Camera entities](#camera-entities)) | No | Yes | Yes | If camera exists |
-
+| Entities | Hardware required | Pixel Tablet | Other Android |
+|---|---|---|---|
+| `screen`, `screen_mode`, `idle_timeout`, `screen_rotation` | None | Yes | Yes |
+| `presence` | Built-in presence/proximity sensor | No | If proximity sensor exists |
+| `presence_range` | Adjustable-range presence sensor | No | No |
+| `auto_brightness`, `illuminance`, `max_brightness` | Ambient light sensor | Yes | If light sensor exists |
+| `camera_presence` | Camera ([Camera entities](#camera-entities)) | Yes | If camera exists |
 Camera motion presence always uses `camera_presence` rather than `presence`, keeping the entity list stable whenever you toggle the Camera pane on or off (and letting devices with both sensors report them separately).
 
 ### Docked
