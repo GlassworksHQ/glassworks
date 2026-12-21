@@ -7,6 +7,17 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.2.0-beta.1] - 2026-12-21
+
+**Beta of Glassworks 1.2: official Photos and Intercom shards, draft translations, faster Vitro with RTL support, and custom wake words.**
+
+### Added
+- **Shards (beta) with official Photos and Intercom.** Install add-ons from the panel's Shards page or Manage, including the official Photos screensaver (`1.1.0`) and Intercom (`1.0.0`, beta).
+- **Draft translations and custom microWakeWord manifest URLs on Manage.**
+
+### Changed
+- **Faster Vitro with RTL layout support and shared 1.2 fixes.** See the [repo changelog](../../CHANGELOG.md) for the full shared 1.2 beta notes. Frame updates stay on their own release track.
+
 ## [0.1.0] - 2026-12-20
 
 **First alpha release of Glassworks for the Shelly Wall Display X1i.**
