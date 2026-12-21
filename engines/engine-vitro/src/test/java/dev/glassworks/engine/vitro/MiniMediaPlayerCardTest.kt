@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -187,6 +189,57 @@ class MiniMediaPlayerCardTest {
             assertEquals(0.31 + step / 100, calls.last().data.getDouble("volume_level"), 1e-14)
         }
     }
+
+    private fun volumeSlider(step: Double, options: String = ""): MmpSlider {
+        val v = card(store(entity("playing", *playing)), """, "volume_step": $step$options""")
+        return laidOut(v, 500f).all().filterIsInstance<MmpSlider>().single()
+    }
+
+    private fun MmpSlider.press(key: Int) {
+        assertTrue(onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key)))
+        assertTrue(onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key)))
+    }
+
+    @Test fun volumeKeysSnapFromTheMinimumAndReadTheLivePercentage() {
+        val slider = volumeSlider(0.00009)
+        slider.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(0.3100005, calls.last().data.getDouble("volume_level"), 1e-14)
+        assertEquals("31.00005%", slider.createAccessibilityNodeInfo().stateDescription.toString())
+        slider.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(0.3099996, calls.last().data.getDouble("volume_level"), 1e-14)
+        val limited = volumeSlider(0.001, """, "min_volume": 30.999, "max_volume": 31.001""")
+        limited.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(0.30999, calls.last().data.getDouble("volume_level"), 1e-14)
+        assertFalse(limited.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+    }
+
+    @Test fun talkBackScrollMovesOneVolumeStepEvenWhenTheRangeIndexStaysPut() {
+        for ((step, text) in listOf(0.001 to "31.001%", 1e-9 to "31.000000001%")) {
+            for (sign in listOf(1, -1)) {
+                val slider = volumeSlider(step)
+                val action = if (sign > 0) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                val before = calls.size
+                assertTrue(slider.performAccessibilityAction(action, null))
+                assertEquals(before + 1, calls.size)
+                assertEquals(0.31 + sign * step / 100, calls.last().data.getDouble("volume_level"), 1e-14)
+                if (sign > 0) assertEquals(text, slider.createAccessibilityNodeInfo().stateDescription.toString())
+            }
+        }
+    }
+
+    @Test fun draggingSnapsToAnInteriorFineStep() {
+        for ((step, expected) in listOf(0.001 to 0.32123, 0.00009 to 0.3212343)) {
+            val slider = volumeSlider(step)
+            val inset = 8f * activity.resources.displayMetrics.density
+            val x = inset + (slider.width - 2 * inset) * 0.3212342f
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 5, action, if (action == MotionEvent.ACTION_DOWN) inset else x, slider.height / 2f, 0)
+                try { assertTrue(slider.onTouchEvent(event)) } finally { event.recycle() }
+            }
+            assertEquals(expected, calls.last().data.getDouble("volume_level"), 1e-14)
+        }
+    }
+
 
     @Test
     fun statelessVolumeStepsUpAndDown() {
