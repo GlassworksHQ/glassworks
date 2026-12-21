@@ -89,6 +89,7 @@ class AreaCameraTest {
         server.stop(0)
         workers.shutdownNow()
         HaDisplay.reset()
+        settle()
     }
 
     private fun camera(state: String, path: String? = "/porch") {
@@ -263,14 +264,27 @@ class AreaCameraTest {
     fun hidingInvalidatesThePendingStillAndResumingRequestsTheCurrentOne() {
         val header = stalledArea()
         hideWindow(activity.window.decorView)
-        camera("idle", "/back")
+        camera("idle", "/next-held")
         main.idleFor(Duration.ofSeconds(20))
         assertEquals(listOf("/late"), requests.toList())
         showWindow(activity.window.decorView)
         assertEquals(pending + 2, VitroCardContext.pendingImageLoads.get())
+        releaseNextPicture.countDown()
         releaseLatePicture.countDown()
         settle()
-        assertEquals(listOf("/late", "/back"), requests.toList())
+        assertEquals(listOf("/late", "/next-held"), requests.toList())
+        assertNotNull((header.getChildAt(0) as ImageView).drawable)
+    }
+
+    @Test
+    fun aClearedSessionsOutstandingGetDoesNotReportATimeout() {
+        val header = stalledArea()
+        VitroImageCache.clear()
+        expireSnapshot()
+        assertEquals(View.GONE, header.getChildAt(2).visibility)
+        releaseNextPicture.countDown()
+        releaseLatePicture.countDown()
+        settle()
         assertNotNull((header.getChildAt(0) as ImageView).drawable)
     }
 
@@ -285,10 +299,18 @@ class AreaCameraTest {
     }
 
     @Test
-    fun aPictureCardAlsoClearsTheTimeoutPlaceholderWhenTheReplacementArrives() {
+    fun aPictureGlanceClearsTheTimeoutPlaceholderWhenTheReplacementArrives() {
+        checkPictureRefresh("""{"type":"picture-glance","camera_image":"camera.porch","entities":[]}""")
+    }
+
+    @Test
+    fun aPictureEntityCanUseTheCameraItselfAsTheSource() {
+        checkPictureRefresh("""{"type":"picture-entity","entity":"camera.porch"}""")
+    }
+
+    private fun checkPictureRefresh(config: String) {
         camera("idle", "/late")
-        val card = PictureCardView(cameraContext(), LovelaceParser.parseCard(JSONObject(
-            """{"type":"picture-glance","camera_image":"camera.porch","entities":[]}""")))
+        val card = PictureCardView(cameraContext(), LovelaceParser.parseCard(JSONObject(config)))
         activity.setContentView(card)
         showWindow(activity.window.decorView)
         main.idle()
