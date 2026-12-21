@@ -652,16 +652,23 @@ class MarkdownBlockStackTest {
         }
     }
 
-    /** The parity corpus's markdown-table rows: a 15 px name and unit beside a 17 px value, 9 px over each line, no other padding. */
-    private fun roomTable(align: String = "") = card(
-        // `role="presentation"`, as the corpus: HA's sheet then drops the cells' 0.25em block padding, which would differ
-        // between the 15 and 17 px cells and give the 15 px ones 0.75 px more room.
-        "<table role=\"presentation\"><tr><td>Living Room</td><td>21.4°</td><td>47%</td></tr><tr><td>Fridge</td><td>3.4°</td><td>49 W</td></tr></table>",
-        "ha-markdown-element table { width: 100%; border-spacing: 0; } " +
-            "ha-markdown-element td { font-size: 15px; line-height: 1.6; padding-top: 9px; white-space: nowrap; $align} " +
-            "ha-markdown-element td:nth-child(2) { text-align: right; font-size: 17px; }",
-        width = 672,
-    )
+    /**
+     * The parity corpus's markdown-table rows: a 15 px name and unit beside a 17 px value, 9 px over each line, no other
+     * padding (`role="presentation"`, as the corpus: HA's sheet then drops the cells' 0.25em block padding, which would
+     * differ between the 15 and 17 px cells). A presentation table's cells are `vertical-align: middle` by HA's own rule,
+     * which a card-mod `td` rule doesn't outweigh; [valign] is the attribute HA's sheet reads instead.
+     */
+    private fun roomTable(valign: String = ""): MarkdownCardView {
+        val td = if (valign.isEmpty()) "<td>" else "<td valign=\"$valign\">"
+        return card(
+            "<table role=\"presentation\"><tr>${td}Living Room</td>${td}21.4°</td>${td}47%</td></tr>" +
+                "<tr>${td}Fridge</td>${td}3.4°</td>${td}49 W</td></tr></table>",
+            "ha-markdown-element table { width: 100%; border-spacing: 0; } " +
+                "ha-markdown-element td { font-size: 15px; line-height: 1.6; padding-top: 9px; white-space: nowrap; } " +
+                "ha-markdown-element td:nth-child(2) { text-align: right; font-size: 17px; }",
+            width = 672,
+        )
+    }
 
     @Test
     fun aMiddleCellsLineSitsWhereItsRowCentresIt() {
@@ -682,13 +689,13 @@ class MarkdownBlockStackTest {
             assertEquals("pass $pass: $b", -1, b.getValue("Fridge") - b.getValue("3.4°"))
             assertEquals("pass $pass: $b", -1, b.getValue("49 W") - b.getValue("3.4°"))
         }
-        // `vertical-align: top` keeps the line at the cell's top: 2.4 px higher, so its baseline rounds 2 or 3 px up.
-        val top = baselines(roomTable("vertical-align: top; ")).toMap()
+        // `valign="top"` keeps the line at the cell's top: 2.4 px higher, so its baseline rounds 2 or 3 px up.
+        val top = baselines(roomTable("top")).toMap()
         val middle = baselines(card).toMap()
         assertTrue("$top vs $middle", (middle.getValue("Living Room") - top.getValue("Living Room")) in 2..3)
         assertEquals(middle.getValue("21.4°"), top.getValue("21.4°"))
-        // `vertical-align: bottom`: the whole 4.8 px of room above the line, 2 or 3 px under the middle's baseline.
-        val bottom = baselines(roomTable("vertical-align: bottom; ")).toMap()
+        // `valign="bottom"`: the whole 4.8 px of room above the line, 2 or 3 px under the middle's baseline.
+        val bottom = baselines(roomTable("bottom")).toMap()
         assertTrue("$bottom vs $middle", (bottom.getValue("Living Room") - middle.getValue("Living Room")) in 2..3)
         assertEquals(middle.getValue("21.4°"), bottom.getValue("21.4°"))
     }
