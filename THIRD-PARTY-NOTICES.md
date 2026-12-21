@@ -2,8 +2,7 @@
 
 Glassworks' own code is MIT ([LICENSE](LICENSE)), except the Glassworks core, which is MPL-2.0
 ([its README](pane-api/src/main/java/dev/glassworks/README.md#licence)). This file lists the third-party code that the
-project distributes: in the S1 app's APK (with the signed radio bundle that release APKs carry), in
-the official shards (`.gwp` add-ons, [section 5](#5-official-shards)), and in the files Kiln, the web installer at
+project distributes: in the S1 app's APK (with the signed radio bundle that release APKs carry), and in the files Kiln, the web installer at
 https://kiln.glassworks.dev, serves. For each part it gives the version, the licence
 (as an SPDX identifier), where it comes from and where its source is. The libraries published to Maven
 Central (`dev.glassworks:*`, [docs/releasing.md](docs/releasing.md#libraries)) contain only this
@@ -33,10 +32,9 @@ missing from section 1.
 4. [The web installer page itself](#4-the-web-installer-page-itself)
    - [Kiln, the Next.js installer](#kiln-the-nextjs-installer)
    - [glassworks.dev, the project site](#glassworksdev-the-project-site)
-5. [Official shards](#5-official-shards)
    - [Intercom](#intercom)
-6. [Not distributed by this project](#6-not-distributed-by-this-project)
-7. [Corresponding source for GPL, LGPL and MPL parts](#7-corresponding-source-for-gpl-lgpl-and-mpl-parts)
+5. [Not distributed by this project](#5-not-distributed-by-this-project)
+6. [Corresponding source for GPL, LGPL and MPL parts](#6-corresponding-source-for-gpl-lgpl-and-mpl-parts)
 
 ---
 
@@ -60,58 +58,6 @@ of `:kiosk`, including transitive dependencies. The versions are the ones Gradle
 - GeckoView's own list of the third-party code it contains, with every licence text, is inside the
   APK (`about:license`, in `assets/omni.ja`). It is also at
   https://hg.mozilla.org/releases/mozilla-release/file/7b34a03a910d0385299f4a9f27aa585a786862d8/toolkit/content/license.html
-
-### The legacy build of Glassworks for generic Android (#198)
-
-`dev.glassworks.generic_android.legacy`, for Android 6 and 7: the `legacy` build type of
-[`frames/generic-android/android`](frames/generic-android/android). Its libraries are the generic app's (all
-listed in this section), with these differences. `checkLegacyThirdPartyNotices` in that build file fails a legacy
-build if one is missing here.
-
-- **GeckoView 144** in place of 159: `org.mozilla.geckoview:geckoview-arm64-v8a:144.0.20251027123126` (the
-  arm64-v8a APK), `org.mozilla.geckoview:geckoview-armeabi-v7a:144.0.20251027123126` (the armeabi-v7a APK), and
-  `org.mozilla.geckoview:geckoview-exoplayer2:144.0.20251027123126`. Licence, copyright, upstream and `about:license`
-  as for GeckoView 159 above. Source: mozilla-release revision `5f480a9ab713ba79e5a14face39aacb038c36f30`,
-  https://hg.mozilla.org/releases/mozilla-release/rev/5f480a9ab713ba79e5a14face39aacb038c36f30
-- **desugar_jdk_libs** 2.1.5 (`com.android.tools:desugar_jdk_libs:2.1.5`): OpenJDK's `java.time`, `java.util`
-  and other classes for Android versions that lack them (core library desugaring). The build compiles the ones the
-  app calls into the APK's code. Licence: GPL-2.0-only WITH Classpath-exception-2.0 (`LICENSES/GPL-2.0.txt`,
-  `LICENSES/Classpath-exception-2.0.txt`): the exception lets the app link it and keep its own licence.
-  Copyright: Oracle and/or its affiliates, and Google LLC. Upstream and source: https://github.com/google/desugar_jdk_libs
-  (release 2.1.5). Allowed by the maintainer on 2026-11-16 as the one exception to the repo's no-GPL rule
-  (`AGENTS.md`, rule 4), in two apps: this legacy APK, and the legacy engine's debug test app
-  (`dev.glassworks.s1.legacy`, never released; test builds on branches named `legacy` upload it). Extended by the
-  maintainer on 2026-11-25 to a third: Vitro's debug test app (`dev.glassworks.vitro.test`,
-  `engines/engine-vitro/test-app`, minSdk 23, debug only and never released; CI builds it for the emulator jobs).
-  Only those three ship its classes. The current generic builds (minSdk 26) set desugaring up too, because AGP turns it on per
-  module, but none of its classes go into their APKs. The S1 app doesn't use it.
-- **AndroidX and kotlinx.coroutines at GeckoView 144's versions**, which it resolves to in place of the current
-  build's (all Apache-2.0; copyright, upstream and source as for the current versions under Kotlin and AndroidX):
-  - `androidx.annotation:annotation-experimental:1.5.1`
-  - `androidx.annotation:annotation-jvm:1.9.1`
-  - `androidx.annotation:annotation:1.9.1`
-  - `androidx.collection:collection-jvm:1.5.0`
-  - `androidx.collection:collection:1.5.0`
-  - `androidx.concurrent:concurrent-futures:1.1.0`
-  - `androidx.core:core:1.17.0`
-  - `androidx.lifecycle:lifecycle-common-jvm:2.9.3`
-  - `androidx.lifecycle:lifecycle-common:2.9.3`
-  - `androidx.lifecycle:lifecycle-process:2.9.3`
-  - `androidx.lifecycle:lifecycle-runtime-android:2.9.3`
-  - `androidx.lifecycle:lifecycle-runtime:2.9.3`
-  - `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1`
-  - `org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.8.1`
-  - `org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1`
-  - `org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1`
-
-### The Google Play build of Glassworks for generic Android (#1499)
-
-`dev.glassworks.play`: the `play` build type of [`frames/generic-android/android`](frames/generic-android/android),
-one app bundle for every ABI the frame runs, which Google Play splits per device. Its libraries are the generic app's
-(all listed in this section), with one difference: GeckoView 159's multi-ABI AAR
-(`org.mozilla.geckoview:geckoview:159.0.20261102144711`, listed under GeckoView above) in place of the per-ABI ones.
-`checkPlayThirdPartyNotices` in that build file fails a Play build if one is missing here. Like every build, it has no
-Google Play services client libraries.
 
 ### libwebrtc (Vitro's WebRTC camera streams)
 
@@ -444,13 +390,6 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - **Comic Neue** (`ofl/comicneue/ComicNeue-Regular.ttf` and `-Bold.ttf`, SHA-256
     `a0ee5a37c8b27c4db0700137d928598b1e23b0089e1546a8961909176b779360` and
     `3e7e5fccfd7e0788f317b43312151c1bd5cf058c9697a8d83eac3939050bd61e`): Copyright 2014 The Comic Neue Project Authors.
-- **D8** (`com.android.tools:r8` 9.3.28, BSD-3-Clause, Copyright (c) 2016, the R8 project authors;
-  https://r8.googlesource.com/r8): the shard Gradle plugin (`libs/shard-gradle-plugin`, #940) runs it at build time to
-  make a shard's `classes.dex`, from Google's Maven repository in the shard author's own build. Neither the plugin nor a
-  shard contains it.
-- `libs/shard-format/src/test/resources/dev/glassworks/shard/format/slh-dsa-sha2-128s-acvp.json` (a unit test
-  fixture): one FIPS 205 SLH-DSA test case from NIST's ACVP-Server repository
-  (https://github.com/usnistgov/ACVP-Server), a U.S. government work not subject to copyright.
 
 ---
 
@@ -779,43 +718,7 @@ renders above:
 
 ---
 
-## 5. Official shards
-
-Shards are add-ons a panel owner installs, each a signed `.gwp` file ([docs/design/shards](docs/design/shards/README.md)).
-Their own code is this project's MIT code. What else an official shard carries is listed here. The Google Play build
-(`dev.glassworks.play`) carries the official Photos and Intercom shards compiled into the app instead (#2483), with
-the same libraries: what's listed here ships in that app too, and its Open source licences screen shows this file.
-
-### Intercom
-
-The SIP intercom shard (`shards/intercom`, #940) carries three native libraries per ABI (armeabi-v7a, arm64-v8a),
-built from pinned, hash-checked sources by `shards/intercom/native/build.sh` with the Android NDK r27c
-([docs/research/sip-intercom-baresip.md](docs/research/sip-intercom-baresip.md)). Nothing GPL or LGPL is compiled in.
-
-- **baresip** 4.14.0 (tag commit `96a5de241db5f6a57fab30e8b73f9f54bdf9be53`), in `libbaresip.so`, with these of its
-  modules only: account, contact, menu, cons, stdio, debug_cmd, g711, opus, aaudio, opensles, ausine, aufile, auconv,
-  auresamp, ice, stun, turn, srtp, dtls_srtp, in_band_dtmf, rtcpsummary, vumeter. Licence: BSD-3-Clause, Copyright (C)
-  2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2021, Richard
-  Aas; Copyright (c) 2010 - 2021, Creytiv.com. https://github.com/baresip/baresip
-  **Modified:** Glassworks carries two patches to it, `shards/intercom/native/patches/` (custom headers on a call's
-  2xx answer both ways, and a `call_sdp()` getter), each with its upstream function and reason in its header.
-- **re (libre)** 4.14.0 (tag commit `7e18b65d09696a1b0418888d82be2e44e2917af6`), `libre.so`: BSD-3-Clause, Copyright
-  (C) 2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2020,
-  Richard Aas; Copyright (c) 2010 - 2020, Creytiv.com. https://github.com/baresip/re
-- **OpenSSL** 3.5.10, linked statically into `libre.so`: Apache-2.0, Copyright 1995-2026 The OpenSSL Project
-  Authors. https://www.openssl.org
-- **Opus** 1.5.2, linked into `libbaresip.so`: BSD-3-Clause, Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
-  Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla,
-  Amazon. Opus is subject to the royalty-free patent licences in its `COPYING` (IETF IPR disclosures 1524, 1914 and
-  1526). https://opus-codec.org
-- **LLVM's compiler runtime and libunwind**, which the NDK links into every native library: Apache-2.0 WITH
-  LLVM-exception (`LICENSES/LLVM-exception.txt`), the LLVM Project contributors. https://github.com/llvm/llvm-project
-- `libintercom.so`, the shard's bridge to baresip (`shards/intercom/native/jni/intercom.c`), is this project's MIT
-  code.
-
-Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked from the system, not shipped.
-
-## 6. Not distributed by this project
+## 5. Not distributed by this project
 
 - **Silicon Labs `zigbeed`** (EmberZNet 8.2.2). This is Silicon Labs object code under the Silicon Labs
   MSLA. The project neither ships nor hosts it. The panel downloads it from Silicon Labs' own release
@@ -926,7 +829,7 @@ Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked
 
 ---
 
-## 7. Corresponding source for GPL, LGPL and MPL parts
+## 6. Corresponding source for GPL, LGPL and MPL parts
 
 | Component | Licence | Where it ships | Corresponding source |
 |---|---|---|---|
