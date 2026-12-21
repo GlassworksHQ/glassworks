@@ -222,13 +222,14 @@ internal object ExactOrigin {
         val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
         val content = frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
         val shape = containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
-        val exact = shape + tileSvgInsetAu(ctx).toDouble() / GeckoSnap.perPx(ctx.dp)
+        val exact = shape + tileSvgInsetAu(ctx, (card as? CardSurface)?.activeCardMod?.fontSizeSp).toDouble() / GeckoSnap.perPx(ctx.dp)
         val at = snap(ofY(card), exact) - (rowTop + frame.top + wrap.top)
         if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
     }
 
     private var insetTheme: ResolvedTheme? = null
     private var insetDp = 0f
+    private var insetModSp: Float? = null
     private var insetAu = 0
 
     /**
@@ -239,12 +240,13 @@ internal object ExactOrigin {
      * strut reaches above the middle-aligned svg (10 app units for Roboto at 1.5x), so the line is that much taller than
      * 24 px with the svg at its foot, and the shape centres the line: (2160 - 1450) / 2 + 10 = 365 app units, 9.125
      * device px, 6 CSS px and 1/12, at 1.5x (#3285's device run read 24.125 under the card's top on nine screens), and
-     * 367 (12.233) at 2x, all in integer app units as Gecko halves them. Worked out once per theme and density (a new
-     * one allocates its paint); the same theme and density after that allocate nothing.
+     * 367 (12.233) at 2x, all in integer app units as Gecko halves them. card-mod's `ha-card { font-size }` ([modSp])
+     * reaches the icon too: ha-icon inherits it, so its strut is that size instead (#3303). Worked out once per theme,
+     * density and card-mod size (a new one allocates its paint); the same ones after that allocate nothing.
      */
-    fun tileSvgInsetAu(ctx: VitroCardContext): Int {
-        if (ctx.theme === insetTheme && ctx.dp == insetDp) return insetAu
-        val sp = ctx.scaledSp(14f)
+    fun tileSvgInsetAu(ctx: VitroCardContext, modSp: Float? = null): Int {
+        if (ctx.theme === insetTheme && ctx.dp == insetDp && modSp == insetModSp) return insetAu
+        val sp = ctx.scaledSp(modSp ?: 14f)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             val weight = ctx.theme.vars["ha-font-weight-normal"]?.trim()?.toIntOrNull()?.takeIf { it in 1..1000 } ?: 400
             typeface = VitroFonts.typeface(ctx.context, weight, sp, fontFamily = VitroFonts.familyFor(ctx.theme))
@@ -254,6 +256,7 @@ internal object ExactOrigin {
         insetAu = SpecialRows.iconInsetAu(paint, ctx.dp, 36f, Math.round(line * paint.textSize * GeckoSnap.perPx(ctx.dp)))
         insetTheme = ctx.theme
         insetDp = ctx.dp
+        insetModSp = modSp
         return insetAu
     }
 

@@ -244,21 +244,26 @@ class TileIconOriginYTest {
         // card-mod's `ha-card { font-size: 20px }`: the primary's line is 20 * 1.6 = 32 px (its 32 px box), the
         // secondary's 15 * 1.2 = 18, so the block is 32 + 2 + 18 = 52 px, past its 48 px minimum, and the shape sits at
         // 10 + (100 - 36 - 2 - 52) / 2 = 15 CSS px, 22.5 device px. A 48.4 px block would leave it at 25.2.
+        // ha-icon inherits the 20 px too: its strut's 48 px line holds the svg about 8 px down (30 px Roboto rounds out
+        // to 28 over 8, a 6 px half-leading, the svg's middle 7.92 over the baseline), so the shape centres a 1920 au
+        // line, not 1450: the svg about 11.1 px under the shape's top, not 9.125.
         val mod = """, "card_mod": {"style": "ha-card { font-size: 20px }"}"""
-        val svg = (180 - (36 + 2 + 52) * 1.5) / 2 + 9.125
+        val inset = ExactOrigin.tileSvgInsetAu(ctx(), 20f)
+        assertEquals("the strut's inset, app units: $inset", true, inset in 435..450)
+        val svg = (180 - (36 + 2 + 52) * 1.5) / 2 + inset / 40.0
         for (top in listOf(86f, 86.4f, 85.6f)) {
             val l = fixedInfo(top, extra = mod)
             assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
             assertEquals("in its shape at $top", true, inShape(l))
         }
-        assertEquals(118, where(fixedInfo(86f, extra = mod)).first)
+        assertEquals(120, where(fixedInfo(86f, extra = mod)).first)
     }
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
     fun aFixedInfoBlockGrowsWithCardModsFontSizeAtTwoX() {
         val mod = """, "card_mod": {"style": "ha-card { font-size: 20px }"}"""
-        val svg = (240 - (36 + 2 + 52) * 2) / 2 + 367 / 30.0
+        val svg = (240 - (36 + 2 + 52) * 2) / 2 + ExactOrigin.tileSvgInsetAu(ctx(), 20f) / 30.0
         for (top in listOf(86f, 86.25f, 85.6f)) {
             val l = fixedInfo(top, extra = mod)
             assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
