@@ -201,8 +201,7 @@ internal object ExactOrigin {
      * 36 px shape's exact top plus its inset in the shape ([tileSvgInsetAu]) and snaps it from the card's exact top: a
      * tile at 86.4 draws its glyph at round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110
      * (`sections-sidebar-tabs`' Back door). The shape's exact top is where the row centres it, unrounded: `ha-tile-container`
-     * [containerShiftPx] from where the view puts it (its -1 px margin past the snapped border), then the row's room
-     * (less what a tile at its own height, not in fixed grid rows, is taller than its exact height, [ExactHeight]), split evenly round the shape,
+     * [containerShiftPx] from where the view puts it (its -1 px margin past the snapped border), then the row's room, split evenly round the shape,
      * and round a vertical tile's gap and its lines' exact [linesExactPx] too (NaN: a row with the shape alone). A tile
      * in a 56 px row has it at a whole 10 CSS px; one with features under it, or a vertical one, at a fraction.
      * Moves only the [glyph], to snap(f, exact) less the shape's whole top: a pass that lays nothing out again leaves
@@ -217,12 +216,9 @@ internal object ExactOrigin {
             rowTop += v.top
             v = v.parent as? View ?: return
         }
-        // A tile at its own height (a stack, or a grid row of its own height) is its exact height tall in GeckoView, which
-        // its whole px round up; a fixed number of grid rows (`.fit-rows`) gives it their height, the room the shape centres in.
-        val fixedRows = (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight != null
-        val exactCard = if (fixedRows) Float.NaN else (card as? ExactHeight)?.exactHeightPx ?: Float.NaN
-        val slack = if (exactCard.isNaN()) 0.0 else (card.height - exactCard).toDouble()
-        val room = row.height - row.paddingTop - row.paddingBottom - slack
+        // The row is as tall as the view lays it out: a cell's rows, or its content at its own height (a stack), which
+        // GeckoView's -1 px container margins take half a px off at 1.5x (the shape at 14.5 there, 15 in a 56 px row).
+        val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
         val content = if (linesExactPx.isNaN()) frame.height.toDouble()
             else frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
         val shape = containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
