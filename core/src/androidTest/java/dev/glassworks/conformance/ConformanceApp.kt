@@ -118,9 +118,9 @@ class FakeParts : AppParts {
     override fun overlays(runtime: GlassworksRuntime, host: OverlayHost) = emptyList<PaneOverlay>()
     override val components = dev.glassworks.AppComponents(
         dev.glassworks.MainActivity::class.java, dev.glassworks.KioskService::class.java,
-        dev.glassworks.AdminReceiver::class.java, dev.glassworks.update.UpdateInstallReceiver::class.java,
+        dev.glassworks.AdminReceiver::class.java,
     )
     override fun paneFile(context: Context, namespace: String): SharedPreferences = context.getSharedPreferences("conformance", Context.MODE_PRIVATE)
-    override fun managePage(context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage =
+    override fun managePage(context: Context, runtime: GlassworksRuntime, prefs: KioskPrefs): ManagePage =
         error("no Manage page in the conformance test")
 }
