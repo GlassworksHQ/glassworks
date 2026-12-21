@@ -219,6 +219,42 @@ class AreaCameraTest {
         return header
     }
 
+    private fun snapshotJustBeforePoll(): AreaCamera {
+        val header = requireNotNull(cameraView(show(""""display_type":"camera"""", path = null)))
+        hideWindow(activity.window.decorView)
+        showWindow(activity.window.decorView)
+        main.idleFor(Duration.ofMillis(9_900))
+        camera("idle", "/late")
+        awaitCondition("late-starting GET reaches the camera") { "/late" in requests }
+        return header
+    }
+
+    @Test
+    fun aPictureArrivingJustBeforeThePollCanStillFinishAfterIt() {
+        val header = snapshotJustBeforePoll()
+        main.idleFor(Duration.ofMillis(200))
+        assertEquals(View.GONE, header.getChildAt(2).visibility)
+        releaseLatePicture.countDown()
+        settle()
+        assertEquals(listOf("/late"), requests.toList())
+        assertNotNull((header.getChildAt(0) as ImageView).drawable)
+    }
+
+    @Test
+    fun aMidIntervalSnapshotGetsExactlyTenSecondsBeforeReplacement() {
+        val header = snapshotJustBeforePoll()
+        camera("idle", "/next-held")
+        main.idleFor(Duration.ofMillis(9_999))
+        assertEquals(pending + 1, VitroCardContext.pendingImageLoads.get())
+        assertEquals(View.GONE, header.getChildAt(2).visibility)
+        main.idleFor(Duration.ofMillis(1))
+        assertTrue(header.getChildAt(2).isShown)
+        awaitCondition("replacement starts at the request deadline") { "/next-held" in requests }
+        releaseNextPicture.countDown()
+        releaseLatePicture.countDown()
+        settle()
+    }
+
     private fun expireSnapshot() {
         camera("idle", "/next-held")
         main.idleFor(Duration.ofSeconds(10))
