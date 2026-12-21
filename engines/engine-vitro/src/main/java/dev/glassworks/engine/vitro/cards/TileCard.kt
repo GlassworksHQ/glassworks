@@ -243,7 +243,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (!verticalInfo) tileContainer?.let {
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, ctx.theme.cardBorderWidthDp, 10f)
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, ctx.theme.cardBorderWidthDp, 10f, titleView, stateView)
-            if (isTile && mushroom == null) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge)
+            if (isTile && mushroom == null) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge, titleView.typeface)
         }
         spillIcon()
         tileContainer?.let { snapTileState(it) }

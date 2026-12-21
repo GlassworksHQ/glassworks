@@ -4,9 +4,13 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 
 /**
  * Where GeckoView draws what's inside a card that starts between device pixels (#2843). Measured on Firefox 159.0.1,
@@ -186,13 +190,13 @@ internal object ExactOrigin {
 
     /**
      * hui-tile-card's icon glyph, from the card's exact-top fraction (#3277). The 36 px shape ([frame]) sits a whole
-     * 15 device px under the card's top at 1.5x and stays there; its 24 px svg is [TILE_SVG_IN_SHAPE_CSS] further
-     * down, a fraction past a whole px, and GeckoView snaps it from the card's exact top: a tile at 86.4 draws its glyph
-     * at round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110 (`sections-sidebar-tabs`' Back door).
+     * 15 device px under the card's top at 1.5x and stays there; its 24 px svg sits [tileSvgOffset] further down, a
+     * fraction past a whole px, and GeckoView snaps it from the card's exact top: a tile at 86.4 draws its glyph at
+     * round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110 (`sections-sidebar-tabs`' Back door).
      * Moves only the [glyph] in its wrap, to the wrap's padding plus snap(f, offset) less round_half_up(offset), so a
-     * pass that lays nothing out again leaves it where it is. Layout only, no allocation.
+     * pass that lays nothing out again leaves it where it is. [face] is the card's font. Layout only, no allocation.
      */
-    fun alignTileIconY(card: View, frame: View?, glyph: View) {
+    fun alignTileIconY(card: View, frame: View?, glyph: View, face: Typeface?) {
         val wrap = glyph.parent as? View ?: return
         var top = 0
         var v: View = frame ?: return
@@ -200,17 +204,42 @@ internal object ExactOrigin {
             top += v.top
             v = v.parent as? View ?: return
         }
-        val exact = top + TILE_SVG_IN_SHAPE_CSS * card.resources.displayMetrics.density
+        val exact = top + tileSvgOffset(face, card.resources.displayMetrics.density)
         val at = wrap.paddingTop + snap(ofY(card), exact) - roundHalfUp(exact)
         if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
     }
 
+    private var svgFace: Typeface? = null
+    private var svgDp = 0f
+    private var svgPx = 0.0
+
     /**
-     * How far the tile's svg sits under its shape's top, CSS px: the 6 px the 36 px shape leaves over its 24 px icon,
-     * and 1/12 px more, which GeckoView lays it out lower (#3285's device run 50690721422: 24.125 device px under the
-     * card's top on every standard tile of nine screens, where the CSS boxes add up to 24.0).
+     * How far hui-tile-card's 24 px svg sits under its 36 px shape's top, device px, in the card's [face]: 6 CSS px and
+     * half of what the line it sits on adds. ha-state-icon is a flex item of the shape (`.container ::slotted([slot=icon])
+     * { display: flex }`), so its ha-icon is a block whose one line holds the svg (`ha-svg-icon`: `inline-flex`,
+     * `vertical-align: middle`) beside the strut of the page's 14 px font at `line-height: 1.6` (`--ha-font-size-m`,
+     * `--ha-line-height-normal`). The strut reaches above the svg's top by its ascent over the line (GeckoView's, rounded
+     * out to device px) less 12 px and half the x-height: 0.25 device px for Roboto at 1.5x, which GeckoView lays out as
+     * 10 app units. The line is that much taller than 24 px with the svg at its foot, and the shape centres it, so the
+     * svg sits half of it, 5 app units (1/12 CSS px), under 6 px: 24.125 device px under the card's top, as #3285's
+     * device run (50690721422) read on every standard tile of nine screens, where the boxes alone add up to 24.0.
+     * Kept for the last face and density, so a layout pass allocates nothing.
      */
-    private const val TILE_SVG_IN_SHAPE_CSS = 6.0 + 1.0 / 12.0
+    fun tileSvgOffset(face: Typeface?, dp: Float): Double {
+        if (face === svgFace && dp == svgDp) return svgPx
+        val paint = android.graphics.Paint().apply {
+            typeface = face
+            textSize = 14f * dp
+        }
+        val fm = paint.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, paint.textSize, 1.6f * paint.textSize, face)
+        val reach = (above - 12f * dp - GeckoMiddleIcon.xHeight(paint) / 2f).coerceAtLeast(0f)
+        val perPx = GeckoSnap.perPx(dp)
+        svgPx = 6.0 * dp + Math.round(reach * perPx) / 2.0 / perPx
+        svgFace = face
+        svgDp = dp
+        return svgPx
+    }
 
     /**
      * The name and state lines of a tile whose content [alignTile] just placed, drawn from the content's exact origin

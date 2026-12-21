@@ -26,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -35,6 +36,7 @@ import org.robolectric.shadows.ShadowLooper
  * shape, the border and the text stay where they were.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // the font's real metrics: the svg's offset comes from them
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class TileIconOriginYTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
@@ -106,6 +108,17 @@ class TileIconOriginYTest {
         fractional.tile.requestLayout()
         pass(fractional.grid)
         assertEquals(glyph4, where(fractional).first)
+    }
+
+    @Test
+    fun theSvgsOffsetComesFromTheLineItSitsOn() {
+        // HA's CSS, not a measured constant: the 14 px Roboto strut at line-height 1.6 reaches 0.25 device px above the
+        // middle-aligned 24 px svg at 1.5x (GeckoView's rounded-out ascent, 20 px, over a 33.6 px line: 23.8, less 18
+        // and half the 11.09 px x-height), 10 app units; the shape centres the 24.17 px line, so the svg sits 5 of them,
+        // 0.125 device px, under its 6 CSS px. With the shape's whole 15 px, 24.125: #3285's device run's reading.
+        val tile = laid(86f).tile
+        val face = all(tile).filterIsInstance<TextView>().first { it.text.toString() == "Back door" }.typeface
+        assertEquals(9.125, dev.glassworks.engine.vitro.ui.ExactOrigin.tileSvgOffset(face, 1.5f), 1e-9)
     }
 
     @Test
