@@ -700,6 +700,24 @@ class MarkdownBlockStackTest {
         assertEquals(middle.getValue("21.4°"), bottom.getValue("21.4°"))
     }
 
+    @Test
+    fun aRowsTallestCellKeepsItsLineWhateverItsVerticalAlign() {
+        // A plain table (not `role="presentation"`) keeps HA's 0.25em block padding, so its 15 px cells pad 0.5 CSS px
+        // less than the 17 px value: the value is the row's tallest cell and has no room to move in, top, middle or
+        // bottom. Its room has to come from the heights the table sized the row by: the cell's whole-px height left it
+        // a fraction, and its baseline moved a px at the bottom.
+        fun values(align: String) = baselines(card(
+            "<table><tr><td>Living Room</td><td>21.4°</td></tr><tr><td>Fridge</td><td>3.4°</td></tr></table>",
+            "ha-markdown-element table { width: 100%; border-spacing: 0; } " +
+                "ha-markdown-element td { font-size: 15px; line-height: 1.6; padding-top: 9px; white-space: nowrap; vertical-align: $align; } " +
+                "ha-markdown-element td:nth-child(2) { text-align: right; font-size: 17px; }",
+            width = 672,
+        )).toMap().let { listOf(it.getValue("21.4°"), it.getValue("3.4°")) }
+        val middle = values("middle")
+        assertEquals(middle, values("top"))
+        assertEquals(middle, values("bottom"))
+    }
+
     private fun View.forceLayoutTree() {
         forceLayout()
         (this as? ViewGroup)?.let { g -> for (i in 0 until g.childCount) g.getChildAt(i).forceLayoutTree() }
