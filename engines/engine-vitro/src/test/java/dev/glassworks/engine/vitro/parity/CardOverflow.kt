@@ -58,7 +58,7 @@ internal object CardOverflow {
 
     /**
      * Per side, left, top, right, bottom, keyed by a row's place along the side from the cell's start ([side]'s `p -
-     * from`): whose each row that crosses the whole gap is ([lead]), and which rows have ink touching the cell ([seeded]).
+     * from`): whose each row that crosses the whole gap is ([lead]), and which rows to check for a matching tip ([seeded]).
      */
     class Hints(val lead: List<HashMap<Int, Byte>> = List(4) { HashMap() }, val seeded: List<HashSet<Int>> = List(4) { HashSet() })
 
@@ -262,6 +262,21 @@ internal object CardOverflow {
             }
             return false
         }
+        // When a separate stroke enters the peer band on a seeded row, its corner can land a row higher or lower
+        // on the other screen. In a narrow area stack the light reaches the edge and the switch is 2 px out on
+        // that row in HA, 3 px out one row up in Vitro. A lone edge mark gives no reason to follow adjacent rows.
+        fun seed(r: Int, k: Int, key: Int) {
+            hints.seeded[side] += key
+            var gap = false
+            for (j in k + 1 until min(PEER_BAND, caps[r])) {
+                if (!ink(r, j)) gap = true
+                else if (gap) {
+                    hints.seeded[side] += key - 1
+                    hints.seeded[side] += key + 1
+                    return
+                }
+            }
+        }
         val seen = BitSet()
         val shape = BitSet()
         val kept = BitSet()
@@ -275,11 +290,11 @@ internal object CardOverflow {
         var most = 0.0
         for (r0 in first until last) {
             val key = lo + r0 - from
-            // On a row whose ink touches the cell on the other screen, ink a px or two further out is followed too.
+            // Check all the tips in a matching row without searching deeper into the gap.
             val peer = agreed?.seeded?.get(side)?.contains(key) == true
             for (k0 in 0 until min(if (peer) PEER_BAND else BAND, caps[r0])) {
                 if (!ink(r0, k0)) continue
-                if (k0 < BAND) hints.seeded[side] += key
+                if (k0 < BAND) seed(r0, k0, key)
                 if (seen[r0 * depth + k0]) continue
                 seen.set(r0 * depth + k0)
                 queue[0] = r0 * depth + k0
