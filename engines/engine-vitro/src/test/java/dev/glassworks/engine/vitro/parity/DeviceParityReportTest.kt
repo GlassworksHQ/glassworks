@@ -461,7 +461,7 @@ class DeviceParityReportTest {
                     // The card answers for its own overflow past the margin, which no crop judges ([CardOverflow]).
                     val webReach = if (si == null) null else webReach(wi)
                     val vitroReach = if (si == null) null else vitroReach(vi)
-                    val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach.extents, vitroReach.extents, m)
+                    val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach, vitroReach, m)
                     // On a packed screen, ink that crosses the crop's outer edge too, on either side, where a packed
                     // neighbour's reach holds it and this card's doesn't: a neighbour's overflow with no text in the crop
                     // decided a card's shape (#3043). The card's own ink running out, and ink no card holds, stay in.
