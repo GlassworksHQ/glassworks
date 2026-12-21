@@ -511,16 +511,21 @@ class MdTableView(
         val v = cell.view
         val pad = padding(cell)
         val padH = pad[0] + pad[2]
-        val onlyText = v.childCount > 0 && (0 until v.childCount).all { v.getChildAt(it) is TextView }
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         v.measure(unspecified, unspecified)
-        val max = if (onlyText) {
-            (0 until v.childCount).maxOf {
-                val tv = v.getChildAt(it) as TextView
-                if (tv.text.isEmpty()) 0f else android.text.Layout.getDesiredWidth(tv.text, tv.paint) + tv.compoundPaddingLeft + tv.compoundPaddingRight
+        val measured = (v.measuredWidth - v.paddingLeft - v.paddingRight).toFloat()
+        var max = if (v.childCount == 0) measured else 0f
+        for (i in 0 until v.childCount) {
+            val child = v.getChildAt(i)
+            if (child.visibility == GONE) continue
+            if (child !is TextView) {
+                max = measured
+                break
             }
-        } else {
-            (v.measuredWidth - v.paddingLeft - v.paddingRight).toFloat()
+            if (child.text.isNotEmpty()) {
+                val width = android.text.Layout.getDesiredWidth(child.text, child.paint)
+                max = maxOf(max, width + child.compoundPaddingLeft + child.compoundPaddingRight)
+            }
         }
         val min = if (cell.style.noWrap) max else minOf(max, widestChild(v))
         return floatArrayOf(padH + min, padH + max)
@@ -534,9 +539,10 @@ class MdTableView(
         var widest = 0f
         for (i in 0 until group.childCount) {
             val child = group.getChildAt(i)
+            if (child.visibility == GONE) continue
             val width = when (child) {
                 is TextView -> widestWord(child)
-                is MdListFrame -> widestChild(child.content)
+                is MdListFrame -> if (child.content.visibility == GONE) 0f else widestChild(child.content)
                 is ViewGroup -> widestChild(child) + child.paddingLeft + child.paddingRight
                 else -> 0f
             }
