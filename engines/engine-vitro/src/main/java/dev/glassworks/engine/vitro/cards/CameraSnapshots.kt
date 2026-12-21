@@ -6,17 +6,20 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import dev.glassworks.engine.vitro.ui.SnapshotFetch
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 
 /** Only the current request can deliver a still or end the wait for it. All callbacks run on the main thread. */
 internal class CameraSnapshots(
     private val ctx: VitroCardContext,
+    private val currentPicture: () -> String?,
     private val streamFrames: () -> Int,
     private val onBitmap: (Bitmap) -> Unit,
     private val onError: () -> Unit,
 ) {
-    private class Request(val frame: Int) {
+    private class Request(val frame: Int, val picture: String) {
+        val fetch = SnapshotFetch()
         val session = VitroImageCache.generation
         val startedAt = SystemClock.uptimeMillis()
     }
@@ -26,6 +29,7 @@ internal class CameraSnapshots(
     private fun Request.current() = session == VitroImageCache.generation && frame == streamFrames()
 
     fun invalidate() {
+        pending?.fetch?.cancel()
         pending = null
     }
 
@@ -41,15 +45,25 @@ internal class CameraSnapshots(
 
     fun load(picture: String) {
         if (pending != null) return
-        val request = Request(streamFrames())
+        val request = Request(streamFrames(), picture)
         pending = request
         val sep = if ('?' in picture) '&' else '?'
-        ctx.loadImage("$picture${sep}t=${System.currentTimeMillis()}") { bitmap ->
-            if (pending !== request) return@loadImage
-            invalidate()
-            // A newer stream frame wins. A session clear delivers null even on success.
-            if (!request.current()) return@loadImage
-            if (bitmap != null) onBitmap(bitmap) else onError()
+        ctx.loadSnapshot("$picture${sep}t=${System.currentTimeMillis()}", request.fetch) { bitmap ->
+            // These stills are never shared or cached. Only the accepted frame belongs to the view.
+            if (pending !== request) {
+                bitmap?.recycle()
+                return@loadSnapshot
+            }
+            pending = null
+            if (!request.current()) {
+                bitmap?.recycle()
+                return@loadSnapshot
+            }
+            val latest = currentPicture()
+            if (latest != request.picture) {
+                bitmap?.recycle()
+                if (latest != null) load(latest)
+            } else if (bitmap != null) onBitmap(bitmap) else onError()
         }
     }
 }
