@@ -707,4 +707,138 @@ describe('undo keeps the panel on its Wi-Fi', () => {
     expect(p.cmds).toContain('pm disable-user --user 0 sh.edm.s1kiosk');
     expect(p.cmds).not.toContain('pm uninstall sh.edm.s1kiosk');
   });
+
+  it('restores radio mode to off (restarting agent) when on stock RCP firmware', async () => {
+    const p = new UndoWifiPanel();
+    p.wifiDump = fixture('dumpsys-wifi-other.txt');
+    const props: Record<string, string> = {
+      'init.svc.glassworks_agent': 'running',
+      'persist.glassworks.radio_mode': 'thread',
+      'sys.glassworks.radio.status': 'error thread: otbr failed',
+      'sys.glassworks.radio.fw': 'idle stock: never flashed by the kiosk',
+    };
+    let statusPolls = 0;
+    const baseRun = p.run.bind(p);
+    p.run = async (cmd) => {
+      if (cmd.startsWith('getprop ')) {
+        p.cmds.push(cmd);
+        const key = cmd.slice(8);
+        if (key === 'sys.glassworks.radio.status' && props['persist.glassworks.radio_mode'] === 'off') {
+          statusPolls += 1;
+          // Stale error from previous mode on first poll, then applying, then S1's full ok off detail string.
+          if (statusPolls === 2) props[key] = 'applying off';
+          if (statusPolls >= 3) props[key] = 'ok off: Aqara radio services stopped, radio idle';
+        }
+        return { out: `${props[key] ?? ''}\n`, code: 0 };
+      }
+      if (cmd === 'setprop persist.glassworks.radio_mode off') {
+        p.cmds.push(cmd);
+        props['persist.glassworks.radio_mode'] = 'off';
+        return { out: '', code: 0 };
+      }
+      if (cmd === 'setprop ctl.restart glassworks_agent') {
+        p.cmds.push(cmd);
+        return { out: '', code: 0 };
+      }
+      return baseRun(cmd);
+    };
+
+    const result = await unprovision(p, () => {}, noSleep, 5_000, 10, 5_000);
+    expect(result).toEqual({ app: 'removed', note: 'Glassworks is removed.' });
+    const offIdx = p.cmds.indexOf('setprop persist.glassworks.radio_mode off');
+    const restartIdx = p.cmds.indexOf('setprop ctl.restart glassworks_agent');
+    const uninstallIdx = p.cmds.indexOf('pm uninstall sh.edm.s1kiosk');
+    expect(offIdx).toBeGreaterThanOrEqual(0);
+    expect(restartIdx).toBeGreaterThan(offIdx);
+    expect(uninstallIdx).toBeGreaterThan(restartIdx);
+    expect(p.cmds.some((c) => c.includes('fw-request'))).toBe(false);
+  });
+
+  it('restores radio mode to off and flashes stock RCP firmware before removing Glassworks on Undo', async () => {
+    const p = new UndoWifiPanel();
+    p.wifiDump = fixture('dumpsys-wifi-other.txt');
+    const props: Record<string, string> = {
+      'init.svc.glassworks_agent': 'running',
+      'persist.glassworks.radio_mode': 'thread',
+      'sys.glassworks.radio.status': 'ok thread: REST :8081',
+      'sys.glassworks.radio.fw': 'error silabs-rcp-4.5: interrupted flash, radio held off',
+      'sys.glassworks.radio.fw_targets': 'stock:abcdef123456:0024 silabs-rcp-4.5:112233445566:4.5.0',
+    };
+    let statusPolls = 0;
+    let fwPolls = 0;
+    let fwStaged = false;
+    const baseRun = p.run.bind(p);
+    p.run = async (cmd) => {
+      if (cmd.startsWith('getprop ')) {
+        p.cmds.push(cmd);
+        const key = cmd.slice(8);
+        if (key === 'sys.glassworks.radio.fw' && fwStaged) {
+          fwPolls += 1;
+          // Stale interrupted-flash error on first poll, then flashing, then ok stock (which restarts agent into off).
+          if (fwPolls === 2) props[key] = 'flashing stock: 50%';
+          if (fwPolls >= 3) {
+            props[key] = 'ok stock: APP 0024';
+            props['sys.glassworks.radio.status'] = 'applying off';
+          }
+        }
+        if (key === 'sys.glassworks.radio.status' && props[key] === 'applying off') {
+          if (++statusPolls >= 2) props[key] = 'ok off: Aqara radio services stopped, radio idle';
+        }
+        return { out: `${props[key] ?? ''}\n`, code: 0 };
+      }
+      if (cmd === 'setprop persist.glassworks.radio_mode off') {
+        p.cmds.push(cmd);
+        props['persist.glassworks.radio_mode'] = 'off';
+        return { out: '', code: 0 };
+      }
+      if (cmd.startsWith('su -c ') && cmd.includes('fw-request')) {
+        p.cmds.push(cmd);
+        fwStaged = true;
+        return { out: '', code: 0 };
+      }
+      return baseRun(cmd);
+    };
+
+    const result = await unprovision(p, () => {}, noSleep, 5_000, 10, 5_000);
+    expect(result).toEqual({ app: 'removed', note: 'Glassworks is removed.' });
+    const offIdx = p.cmds.indexOf('setprop persist.glassworks.radio_mode off');
+    const fwIdx = p.cmds.findIndex((c) => c.includes('fw-request'));
+    const uninstallIdx = p.cmds.indexOf('pm uninstall sh.edm.s1kiosk');
+    expect(offIdx).toBeGreaterThanOrEqual(0);
+    expect(fwIdx).toBeGreaterThan(offIdx);
+    expect(uninstallIdx).toBeGreaterThan(fwIdx);
+  });
+
+  it('treats S1 ok off detail string with idle stock firmware as already off (no-op)', async () => {
+    const p = new UndoWifiPanel();
+    p.wifiDump = fixture('dumpsys-wifi-other.txt');
+    const baseRun = p.run.bind(p);
+    p.run = async (cmd) => {
+      if (cmd === 'getprop persist.glassworks.radio_mode') { p.cmds.push(cmd); return { out: 'off\n', code: 0 }; }
+      if (cmd === 'getprop sys.glassworks.radio.status') { p.cmds.push(cmd); return { out: 'ok off: Aqara radio services stopped, radio idle\n', code: 0 }; }
+      if (cmd === 'getprop sys.glassworks.radio.fw') { p.cmds.push(cmd); return { out: 'idle stock: never flashed by the kiosk\n', code: 0 }; }
+      return baseRun(cmd);
+    };
+    const result = await unprovision(p, () => {}, noSleep, 5_000, 10, 5_000);
+    expect(result).toEqual({ app: 'removed', note: 'Glassworks is removed.' });
+    expect(p.cmds).not.toContain('setprop persist.glassworks.radio_mode off');
+    expect(p.cmds).not.toContain('setprop ctl.restart glassworks_agent');
+  });
+
+  it('aborts Undo before removing Glassworks if S1 stock radio firmware rollback fails', async () => {
+    const p = new UndoWifiPanel();
+    const baseRun = p.run.bind(p);
+    p.run = async (cmd) => {
+      if (cmd === 'getprop persist.glassworks.radio_mode') return { out: 'off\n', code: 0 };
+      if (cmd === 'getprop sys.glassworks.radio.status') return { out: 'ok off: Aqara radio services stopped, radio idle\n', code: 0 };
+      if (cmd === 'getprop sys.glassworks.radio.fw') return { out: 'ok silabs-rcp-4.5: APP 4.5.0\n', code: 0 };
+      if (cmd === 'getprop init.svc.glassworks_agent') return { out: 'running\n', code: 0 };
+      if (cmd === 'getprop sys.glassworks.radio.fw_targets') return { out: 'stock:abcdef123456:0024\n', code: 0 };
+      if (cmd.startsWith('su -c ') && cmd.includes('fw-request')) return { out: 'Permission denied\n', code: 1 };
+      return baseRun(cmd);
+    };
+    await expect(unprovision(p, () => {}, noSleep, 5_000, 10, 5_000)).rejects.toThrow('Non-stock radio firmware is installed');
+    expect(p.cmds).not.toContain('pm uninstall sh.edm.s1kiosk');
+    expect(p.cmds).not.toContain('pm disable-user --user 0 sh.edm.s1kiosk');
+  });
 });

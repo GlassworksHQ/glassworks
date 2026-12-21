@@ -129,7 +129,7 @@ describe('Gen 2 provision & unprovision', () => {
       radioRestoreError: 'error off: recovery failed',
     });
     await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
-    await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('Radio firmware did not return to Zigbee NCP');
+    await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('Radio firmware did not return to stock');
     expect(panel.installed.has(PKG)).toBe(true);
     expect(panel.disabled.has(VENDOR_APPS[0])).toBe(true);
   });

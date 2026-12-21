@@ -1,6 +1,6 @@
 // Glassworks on the SONOFF NSPanel Pro (Gen 2) over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, dropAdmin, grantPermissions, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { GEN2_APP, HOME, HOME_HOLD, VENDOR_APPS } from './app';
 
@@ -74,45 +74,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
 }
 
 export const LAST_MS = 15_000;
-export const RADIO_OFF_MS = 90_000;
-export const RADIO_POLL_MS = 1_000;
-
-async function restoreRadioNcp(
-  p: PanelShell,
-  r: Steps,
-  sleep: (ms: number) => Promise<void>,
-  timeoutMs: number,
-  pollMs: number,
-): Promise<void> {
-  const mode = (await p.run('getprop persist.glassworks.radio_mode')).out.trim();
-  const status = (await p.run('getprop sys.glassworks.radio.status')).out.trim();
-  const needsRestore = (mode !== '' && mode !== 'off') || (status !== '' && status !== 'ok off');
-  if (!needsRestore) return;
-
-  r.step('Radio firmware');
-  const agentState = (await p.run('getprop init.svc.glassworks_agent')).out.trim();
-  if (agentState !== 'running') {
-    throw new Error('The frame agent is not running to restore Zigbee NCP firmware. Restart the panel and retry Undo.');
-  }
-  const set = await p.run('setprop persist.glassworks.radio_mode off');
-  if (set.code !== 0) {
-    throw new Error('Could not switch radio mode to off before Undo. Reconnect and try again.');
-  }
-  r.detail(`restoring Zigbee NCP firmware (was ${mode || status})`);
-  let last = status;
-  for (let waited = 0; waited < timeoutMs; waited += pollMs) {
-    last = (await p.run('getprop sys.glassworks.radio.status')).out.trim();
-    if (last === 'ok off') {
-      r.detail('Zigbee NCP firmware restored (ok off)');
-      return;
-    }
-    if (last.startsWith('error ')) {
-      throw new Error(`Radio firmware did not return to Zigbee NCP (${last}). Keep power connected and retry Undo.`);
-    }
-    await sleep(pollMs);
-  }
-  throw new Error(`Timed out waiting for Zigbee NCP firmware to restore (last status: ${last || 'none'}). Keep power connected and retry Undo.`);
-}
+export { RADIO_OFF_MS, RADIO_POLL_MS };
 
 export async function unprovision(
   p: PanelShell,
@@ -124,7 +86,7 @@ export async function unprovision(
 ): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
   const r = new Steps(p, on);
   // Restore the EFR32MG24 back to Zigbee NCP before removing Glassworks or handing HOME back to eWeLink.
-  await restoreRadioNcp(p, r, sleep, radioMs, radioPollMs);
+  await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
   r.step('Glassworks');
   if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`));

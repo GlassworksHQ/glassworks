@@ -96,7 +96,7 @@
   "wayBack": {
     "how": "restore-backup",
     "depths": ["keep"],
-    "why": "Undo switches the MG24 radio back to Zigbee NCP firmware over ADB, gives eWeLink the home screen back, and removes Glassworks before restoring stock boot and U-Boot Copy A from Kiln's backup; if Android won't start, recovery-only restore skips ADB without erasing /data."
+    "why": "Undo switches the MG24 radio back to Zigbee NCP firmware over ADB, gives eWeLink the home screen back, and removes Glassworks before restoring stock boot and U-Boot Copy A from Kiln's backup; if Android won't start, recovery-only restore skips ADB without erasing /data (if Thread or Zigbee router was active, reinstall Glassworks and run normal Undo afterward to restore Zigbee NCP firmware)."
   },
   "words": {
     "name": "SONOFF NSPanel Pro (Gen 2)",
