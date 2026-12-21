@@ -304,8 +304,8 @@ object ParityGates {
      */
     const val NEIGHBOUR_GAP_EM = 0.15
 
-    // Keep the first pass's ink mask even for strokes above half contrast. An
-    // ambiguous strip may be removed only if the other crop lacks that stroke.
+    // Track the live mask as panels are removed. The retry checks the peer's
+    // remaining ink, including strokes too bright to be panel candidates.
     class Strokes(private val peer: Strokes? = null) {
         private var ink: BooleanArray? = null
         private var stride = 0
@@ -325,13 +325,13 @@ object ParityGates {
         fun keep(x: Int, y: Int, width: Int, height: Int): Boolean {
             ambiguous = true
             val other = peer ?: return true
-            // Shift the entire strip together by at most one pixel. A stem present on
-            // both sides cannot also stand in for a missing strip beside it.
+            // One CSS pixel at 2x can shift a whole strip by two device pixels.
+            // Shared stems cannot stand in for a missing strip beside them.
             fun counterpart(col: Int, row: Int): Boolean {
                 val inside = col in x until x + width && row in y until y + height
                 return other.contains(col, row) && (inside || !contains(col, row))
             }
-            for (dy in -1..1) for (dx in -1..1) {
+            for (dy in -2..2) for (dx in -2..2) {
                 if ((y until y + height).all { row ->
                         (x until x + width).all { col -> counterpart(col + dx, row + dy) }
                     }) return true
@@ -489,17 +489,18 @@ object ParityGates {
             val original = read(webInk, vitroInk)
             if (!webInk.ambiguous && !vitroInk.ambiguous) return original
             if (original.first?.local == true || original.second?.local == true) return original
-            // An isolated hairline and a flat fill can have identical pixels. Test both
-            // interpretations against the web weight, the denominator used by the gate.
+            // A hairline can look like a flat fill. Drop it only when the reported
+            // difference grows in both orders, so swapping crops preserves the reading.
             webCrossings.clear()
             vitroCrossings.clear()
             val clean = read(Strokes(vitroInk), Strokes(webInk))
-            fun difference(pair: Pair<Profile?, Profile?>): Double {
-                val x = pair.first?.weight ?: return 0.0
-                val y = pair.second?.weight ?: return 0.0
+            fun difference(pair: Pair<Profile?, Profile?>, reverse: Boolean): Double {
+                val x = (if (reverse) pair.second else pair.first)?.weight ?: return 0.0
+                val y = (if (reverse) pair.first else pair.second)?.weight ?: return 0.0
                 return if (x > 0) abs(y / x - 1) else 0.0
             }
-            return if (difference(clean) > difference(original)) clean else original
+            fun stronger(reverse: Boolean) = difference(clean, reverse) > difference(original, reverse)
+            return if (stronger(false) && stronger(true)) clean else original
         }
         var profiles = measure(webNeighbours, vitroNeighbours, false)
         val local = profiles.first?.local == true || profiles.second?.local == true

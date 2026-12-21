@@ -286,7 +286,7 @@ class Strokes:
 
         return any(all(counterpart(col + dx, row + dy)
                        for row in range(y, y + height) for col in range(x, x + width))
-                   for dy in range(-1, 2) for dx in range(-1, 2))
+                   for dy in range(-2, 3) for dx in range(-2, 3))
 
 
 def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
@@ -362,7 +362,7 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
         follows_stem = False
         if not clear_side(first, end, -1) or not clear_side(first + width - 1, end + width - 1, 1):
             continue
-        hairline = end - first > w if width == 1 else end - first == w
+        hairline = end - first > w if width == 1 else end - first <= 2 * w
         if hairline or follows_stem:
             def core_in(columns):
                 return any(ink(i) and con[i] >= core and i % w in columns for i in range(len(sub)))
@@ -422,8 +422,9 @@ def paired(a, b, details=False, excluded=(None, None)):
         vitro = measure(right, local, details, excluded[1], vitro_ink)
         return None if web is None or vitro is None else (web, vitro)
 
-    def difference(pair):
-        x, y = (item[-1] if details else item["weight"] for item in pair)
+    def difference(pair, reverse):
+        a, b = (item[-1] if details else item["weight"] for item in pair)
+        x, y = (b, a) if reverse else (a, b)
         return abs(y / x - 1) if x > 0 else 0
 
     web_ink, vitro_ink = Strokes(), Strokes()
@@ -431,7 +432,10 @@ def paired(a, b, details=False, excluded=(None, None)):
     if not (web_ink.ambiguous or vitro_ink.ambiguous) or original is None:
         return original
     clean = read(Strokes(vitro_ink), Strokes(web_ink))
-    return clean if clean and difference(clean) > difference(original) else original
+    # Keep the measured ink if swapping the crops would change which reading wins.
+    if clean and all(difference(clean, rev) > difference(original, rev) for rev in (False, True)):
+        return clean
+    return original
 
 
 def main(b, web_box, vitro_box, color='225,225,225'):
