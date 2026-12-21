@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 
 /**
@@ -97,6 +98,8 @@ internal class LiveCameraFeed(
     /** Only a two-way More Info dialog opts in. Detach before closing the player so Stop runs on its worker. */
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
+    var onFrameVisibility: ((Boolean) -> Unit)? = null
+    var onSnapshotError: (() -> Unit)? = null
     var onStreamStatus: ((CameraStatus) -> Unit)? = null
     private var unwatchConnection: (() -> Unit)? = null
 
@@ -234,10 +237,7 @@ internal class LiveCameraFeed(
         }
     }
 
-    private val recomputeTask = Runnable {
-        recomputePosted = false
-        recompute()
-    }
+    private val recomputeTask = Runnable { recomputePosted = false; recompute() }
 
     init {
         // Asked now, while the view builds: the answer is usually in when the card starts.
@@ -470,12 +470,11 @@ internal class LiveCameraFeed(
             }
         }
         if (!stream) return
-        // HA may have restarted with other settings: its answer is asked again (the players run on meanwhile), now,
-        // or when the camera shows.
+        // Players keep drawing while capabilities are refreshed, now or when the camera shows.
         capabilities = null
         capabilitiesAsked = false
         capabilitiesFailed = false
-        if (capabilities == null && !capabilitiesAsked && active) {
+        if (active) {
             ctx.main.removeCallbacks(askAgain)
             capabilitiesRetryMs = CAPABILITIES_RETRY_MS
             askCapabilities()
@@ -846,13 +845,12 @@ internal class LiveCameraFeed(
     /** Whether the still shows now ([still]): hidden while a shown player's picture of this run is on screen. */
     private var stillHidden = false
 
-    /**
-     * Hides the still while a stream covers it, and shows it again as soon as nothing does. INVISIBLE, not GONE:
-     * the card's layout (and a card sized to the still's shape) stays as it is.
-     */
+    /** Keep the still's layout size while covered. A visible frame can precede the capabilities reply. */
     private fun updateStill() {
+        val showing = running && active && onScreen
+        if (showing) onFrameVisibility?.invoke(shownKind != null)
         val view = still ?: return
-        val covered = running && active && onScreen &&
+        val covered = showing &&
             slots.values.any { it.drawing && it.hasFrame && it.frame.alpha > 0f && it.frame.coversFrame }
         if (covered == stillHidden) return
         stillHidden = covered
@@ -993,19 +991,23 @@ internal class LiveCameraFeed(
         ctx.main.removeCallbacks(pollTick)
     }
 
+    fun pictureAvailable() { if (running && active && streamFrames == 0) snapshot() }
+
     private fun snapshot() {
         val pic = picture() ?: return
         snapshotsForTests?.invoke(pic)
         if (inFlight) return
         inFlight = true
         val run = generation
+        val cacheGeneration = VitroImageCache.generation // A cleared session delivers null even on success.
         val framesBefore = streamFrames
         val sep = if ('?' in pic) '&' else '?'
         ctx.loadImage("$pic${sep}t=${System.currentTimeMillis()}") { bmp ->
             if (run != generation) return@loadImage
             inFlight = false
             // A streamed frame that arrived after this still was asked for is newer: the still never covers it.
-            if (running && bmp != null && streamFrames == framesBefore) onBitmap(bmp)
+            if (!running || streamFrames != framesBefore || cacheGeneration != VitroImageCache.generation) return@loadImage
+            if (bmp != null) onBitmap(bmp) else onSnapshotError?.invoke()
         }
     }
 
