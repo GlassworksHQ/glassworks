@@ -39,39 +39,26 @@ test('strict titles and chips record the full request even without a card variab
   }
 });
 
-test('a late first event after acknowledgement still supplies the title', (t) => {
-  let now = 100;
-  t.mock.method(performance, 'now', () => now);
+test('a strict render waits for its first event however late it comes', () => {
   const rec = wsRecorder({ fake: true });
   const socket = rec.socket();
   const variables = { config: { type: 'custom:mushroom-title-card' }, user: 'Sam' };
   socket.sent({ id: 1, type: 'render_template', template: 'Hi {{ user }}', variables, strict: true });
+  assert.deepEqual(pendingFirstEvents(rec.calls), ['render_template']);
+  // The acknowledgement alone never means an empty field: a slow result would leave a reference without its text.
   socket.received({ id: 1, type: 'result', success: true, result: null });
-  now += 1500;
   assert.deepEqual(pendingFirstEvents(rec.calls), ['render_template']);
   socket.received({ id: 1, type: 'event', event: { result: 'Hi Sam' } });
   assert.deepEqual(pendingFirstEvents(rec.calls), []);
   assert.deepEqual(rec.calls[0].events, [{ result: 'Hi Sam' }]);
 });
 
-test('a silent strict render waits two seconds from acknowledgement unless it reports errors', (t) => {
-  let now = 100;
-  t.mock.method(performance, 'now', () => now);
+test('a render the fake HA says has no event is complete, and its recording is a plain answer', () => {
   const rec = wsRecorder({ fake: true });
   const socket = rec.socket();
-  const variables = { config: { type: 'custom:mushroom-title-card' } };
-  const request = { type: 'render_template', template: '{{ area }}', variables, strict: true };
-  socket.sent({ ...request, id: 1 });
-  now += 3000;
-  assert.deepEqual(pendingFirstEvents(rec.calls), ['render_template']);
-  socket.received({ id: 1, type: 'result', success: true, result: null });
-  now += 1999;
-  assert.deepEqual(pendingFirstEvents(rec.calls), ['render_template']);
-  now += 1;
+  const request = { type: 'render_template', template: '{{ area }}', variables: { config: { type: 'custom:mushroom-title-card' } }, strict: true };
+  socket.sent({ id: 1, ...request });
+  socket.received({ id: 1, type: 'result', success: true, result: null, no_event: true });
   assert.deepEqual(pendingFirstEvents(rec.calls), []);
   assert.deepEqual(rec.calls, [{ request, result: null, events: [] }]);
-  socket.sent({ ...request, id: 2, report_errors: true });
-  socket.received({ id: 2, type: 'result', success: true, result: null });
-  now += 3000;
-  assert.deepEqual(pendingFirstEvents(rec.calls), ['render_template']);
 });

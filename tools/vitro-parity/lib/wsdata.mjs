@@ -64,15 +64,15 @@ const recorded = (msg) => RECORDED_TYPES.has(msg.type) || (msg.type === 'subscri
  */
 const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
 
-// Strict Mushroom renders without report_errors can be accepted without an event. Allow a late
-// first result before treating the field as empty. Keep timing out of the serialized recording.
-const SILENT_RENDER_WAIT_MS = 2000;
-const silentRenderDeadline = new WeakMap();
+// HA accepts a strict render without report_errors and sends no event when the template fails. Only the fake HA knows
+// that no event will come, and says so on its answer (`no_event`, fakehome.py): a wait here couldn't tell it from a slow
+// result. Kept beside the calls, out of the recording.
+const noEventComes = new WeakSet();
 
 /** The subscriptions in [calls] still waiting for the event a card draws, by type. */
 export const pendingFirstEvents = (calls) =>
   calls.filter((c) => FIRST_EVENT.has(c.request?.type) && !('error' in c) &&
-    performance.now() < (silentRenderDeadline.get(c) ?? Infinity) &&
+    !noEventComes.has(c) &&
     !(c.events || []).some((ev) => c.request.type !== 'logbook/event_stream' || !(ev && ev.partial)))
     .map((c) => c.request.type);
 
@@ -131,9 +131,7 @@ export function wsRecorder({ fake = false } = {}) {
           if (msg.type === 'result') {
             if (msg.success) {
               call.result = msg.result ?? null;
-              if (call.request.strict && !call.request.report_errors && mushroomRender(call.request)) {
-                silentRenderDeadline.set(call, performance.now() + SILENT_RENDER_WAIT_MS);
-              }
+              if (msg.no_event) noEventComes.add(call);
             } else call.error = msg.error ?? { code: 'unknown' };
           } else if (msg.type === 'event') {
             call.events.push(msg.event ?? null);

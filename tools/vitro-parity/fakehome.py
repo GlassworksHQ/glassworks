@@ -922,9 +922,10 @@ def _render_template(c, m):
     except Exception as e:     # noqa: BLE001 - HA answers a broken template with an error, not a dropped socket
         if m.get("report_errors"):
             return c.result(m["id"], None, success=False, error={"code": "template_error", "message": str(e)})
-        # HA accepts the subscription but sends no event on a strict template error without report_errors.
+        # HA accepts the subscription but sends no event on a strict template error without report_errors. Its page
+        # can't tell that from a slow result; `no_event`, which it ignores, tells the capture's recorder (lib/wsdata.mjs).
         if m.get("strict") and isinstance(e, TemplateError):
-            return _sub(c, m)
+            return c.send({"id": m["id"], "type": "result", "success": True, "result": None, "no_event": True})
         return _sub(c, m, {"error": str(e), "level": "ERROR"})
     _sub(c, m, {"result": out, "listeners": {"all": False, "domains": [], "entities": sorted(states()), "time": False}})
 
