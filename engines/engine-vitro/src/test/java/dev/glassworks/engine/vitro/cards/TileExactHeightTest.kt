@@ -23,6 +23,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * Border-aware exact CSS heights of content-sized tiles ([TileCardView.exactHeightPx] / [tileExactHeightPx],
@@ -51,6 +52,15 @@ class TileExactHeightTest {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
         tile.layout(0, 0, tile.measuredWidth, tile.measuredHeight)
+        // Drain any background trend-graph build before the test exits so Robolectric's looper reset cannot orphan
+        // GraphWork.pending for later render tests in the same JVM.
+        val deadline = System.nanoTime() + 10_000_000_000L
+        do {
+            ShadowLooper.idleMainLooper()
+            if (GraphWork.pending.get() == 0) break
+            Thread.sleep(5)
+        } while (System.nanoTime() < deadline)
+        ShadowLooper.idleMainLooper()
         return tile
     }
 
