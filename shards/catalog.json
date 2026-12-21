@@ -22,7 +22,7 @@
       "id": "intercom",
       "name": "Intercom",
       "description": "Turns the panel into an intercom: panels call each other with no server to set up, and a SIP door station can ring it too.",
-      "version": "0.1.0",
+      "version": "1.0.0",
       "publisher": "Glassworks",
       "apiVersion": 1,
       "minApp": "1.2.0",
