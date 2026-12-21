@@ -545,6 +545,33 @@ class InkWeightTest {
         assertEquals(b to a, stems(marked, plain))
     }
 
+    @Test fun aCrossbarThickEnoughToLookLikePaperAddsWeightBetweenTheStems() {
+        val plain = twoRowBar(28)
+        for (height in 3..4) for (shade in listOf(130, 135, 142)) {
+            val marked = patch(6..12, 9 until 9 + height, shade).apply {
+                for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + 20, row * 50 + 50)
+            }
+            val (a, b) = stems(plain, marked)
+            assertEquals(13, a.width)
+            assertEquals(a.width, b.width)
+            assertEquals(7 * height * (shade - 28) / 227.0, b.mass - a.mass, 1e-9)
+            assertEquals(b.mass / a.mass, b.weight / a.weight, 1e-9)
+            assertTrue(1 - a.weight / b.weight > ParityGates.MAX_WEIGHT)
+            assertEquals(b to a, stems(marked, plain))
+        }
+    }
+
+    @Test fun aPatchThatStopsShortOfTheStemsIsStillPaper() {
+        val plain = twoRowBar(28)
+        for (x in listOf(7..11, 6..11, 7..12)) {
+            val patch = plain.copyOf()
+            for (y in 9..11) patch.fill(0xff828282.toInt(), y * 50 + x.first, y * 50 + x.last + 1)
+            val (a, b) = stems(plain, patch)
+            assertEquals(a.weight, b.weight, 1e-9)
+            assertEquals(b to a, stems(patch, plain))
+        }
+    }
+
     @Test fun aTwoRowBarCanBeBrighterThanTheAdjacentFringe() {
         val faint = twoRowBar(130)
         val bright = twoRowBar(131)

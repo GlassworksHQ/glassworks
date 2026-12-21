@@ -264,6 +264,33 @@ class RunWeightTest(unittest.TestCase):
                     else:
                         self.assertLess(change, .001)
 
+    def test_crossbar_thick_enough_to_look_like_paper(self):
+        def field(left, right, height, level):
+            def shade(x, y):
+                if left <= x <= right and 9 <= y < 9 + height:
+                    return level
+                if x >= 20 or not 2 <= y <= 17:
+                    return 28
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        plain = field(6, 12, 0, 28)
+        for height, level in product((3, 4), (130, 135, 142)):
+            with self.subTest(height=height, level=level):
+                marked = field(6, 12, height, level)
+                a, b = reader["paired"](plain, marked, details=True)
+                self.assertEqual((3, 15), a[1:3])
+                self.assertEqual(a[1:3], b[1:3])
+                self.assertAlmostEqual(7 * height * (level - 28) / 227, b[0] - a[0])
+                self.assertAlmostEqual(b[0] / a[0], b[-1] / a[-1])
+                self.assertLess(a[-1] / b[-1], .94)
+                self.assertEqual((b, a), reader["paired"](marked, plain, details=True))
+        for left, right in ((7, 11), (6, 11), (7, 12)):
+            with self.subTest(left=left, right=right):
+                patch = field(left, right, 3, 130)
+                self.assertAlmostEqual(1, self.ratio(plain, patch))
+                self.assertAlmostEqual(1, self.ratio(patch, plain))
+
     def test_longer_bar_keeps_the_ink_it_shares_with_a_shorter_one(self):
         def bar(left, right, dy, level):
             def shade(x, y):
