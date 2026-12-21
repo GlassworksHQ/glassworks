@@ -16,7 +16,7 @@ device, no HA.
 A report dir is a folder with report.json, or any folder above such folders (a downloaded artifact, the device run's
 shards): every report.json under it is read.
 
-The host harness's findings are structural (card count, bounds, font size, texts), keyed `<frame>/<case>`; the device
+The host harness's findings are structural (card count, bounds, font size, text position, texts), keyed `<frame>/<case>`; the device
 run's are visual, keyed `<width>/<case>` (`w320/tile-light`: the card's width on the device canvas, or `view`).
 
 A family is one source (host or device), one card type (custom: dropped; a Bubble Card's card_type; a generic
@@ -71,7 +71,7 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # The host harness's thresholds (Threshold in ParityModel.kt), structure only, and how much worse a known case may get
 # before the harness calls it a regression (ParityBaseline's slack in ParityReport.kt). test_report_issues checks both
 # against the Kotlin.
-HOST_THRESHOLD = {"bounds": 3.0, "font": 1.0, "texts": 0, "text-extra": 0}
+HOST_THRESHOLD = {"bounds": 3.0, "position": 8.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
 DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
                 "chrome-pos": 2.0, "chrome-color": 0.05, "overflow": 1.0}
@@ -104,7 +104,7 @@ CARD = "card"
 CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text-wrap", "text")
 
 CHECK_WORDS = {
-    "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "texts": "texts found",
+    "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "position": "text position", "texts": "texts found",
     "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
     "size": "text size", "chrome-pos": "chrome position", "chrome-color": "chrome color",
     "overflow": "overflow past the card", "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
@@ -172,7 +172,7 @@ def pct(v):
 
 def host_checks(r, threshold):
     """The host harness's failing checks for one result, from its numbers (ParityMeasure.over in ParityReport.kt):
-    structure only (card count, bounds, font size, texts missing and extra). Its pixels are shown, never judged."""
+    structure only (card count, bounds, font size, text position, texts missing and extra). Its pixels are shown, never judged."""
     if "pixelTolerant" not in r:
         return {}, {}
     t = dict(HOST_THRESHOLD, **{k: v for k, v in threshold.items() if k in HOST_THRESHOLD})
@@ -193,6 +193,10 @@ def host_checks(r, threshold):
     if r.get("fontDelta", 0) > t["font"]:
         checks["font"] = r["fontDelta"]
         shown["font"] = f"Δ{r['fontDelta']:.1f} px > {t['font']:.0f}"
+    # positionDelta includes raw offsets due to font advances and slot reflow, even in old reports.
+    if r.get("placementDelta", 0) > HOST_THRESHOLD["position"]:
+        checks["position"] = r["placementDelta"]
+        shown["position"] = f"Δ{r['placementDelta']:.1f} px > {HOST_THRESHOLD['position']:.0f}"
     missing = r.get("missingTexts") or []
     if len(missing) > t["texts"]:
         checks["texts"] = len(missing)
@@ -480,6 +484,7 @@ def title(fam):
         "bounds": "is a few px off HA's size or place" if fam.band == "slight" else
                   "has a different size or place than HA's" if fam.band == "clear" else "is far off HA's size or place",
         "font": "draws its text at another size than HA",
+        "position": "puts text in a different place than HA",
         "ink": f"draws {how} different shapes than HA (ink)",
         "shape": f"draws a shape {how} unlike HA's",
         "weight": "draws text bolder or lighter than HA",
@@ -567,7 +572,7 @@ def open_record(entry):
     defaults for an omitted measure (ParityOpen and ParityBaseline read 0), and the signed card-slot delta. An older
     entry's pixel and region aren't judged any more, so they aren't read."""
     b = entry.get("bounds", 0)
-    return {"bounds": UNBOUNDED if isinstance(b, str) else (b or 0), "font": entry.get("font", 0) or 0,
+    return {"position": 0, "bounds": UNBOUNDED if isinstance(b, str) else (b or 0), "font": entry.get("font", 0) or 0,
             "texts": entry.get("missingText", 0) or 0, "text-extra": entry.get("extraText", 0) or 0,
             "slotDelta": entry.get("slotDelta", 0) or 0}
 
@@ -1169,7 +1174,7 @@ def plan_closes(actions, issues, open_entries, run, history, baseline=(), max_cl
 # -------------------------------------------------------------------------------------------------------------- writing
 
 SOURCE_WORDS = {
-    "host": "the Vitro parity harness on the host, which checks structure (card count, bounds, font sizes, texts): Vitro "
+    "host": "the Vitro parity harness on the host, which checks structure (card count, bounds, font sizes, text position, texts): Vitro "
             "under Robolectric against Home Assistant's own render in headless Chromium, on the fake HA (made-up entities)",
     "device": "the device parity run: Home Assistant's frontend in GeckoView and Vitro on one API 29 emulator, every card "
               "at four card widths (150, 324, 498 and 672 CSS px) on one canvas, on the fake HA (made-up entities)",
@@ -1197,7 +1202,7 @@ def value(check, v):
         return f"Δ{v:.2f}"
     if check == "shape":
         return f"SSIM {1 - v:.2f}"
-    if check in ("bounds", "font", "size"):
+    if check in ("bounds", "font", "position", "size"):
         return "∞" if v >= UNBOUNDED else f"{v:.1f} px"
     if check in ("texts", "text-missing"):
         return f"{int(v)} missing"
@@ -1207,7 +1212,7 @@ def value(check, v):
 def threshold(source, check):
     if source == "host":
         return {"bounds": f"{HOST_THRESHOLD['bounds']:.0f} px", "font": f"{HOST_THRESHOLD['font']:.0f} px",
-                "texts": "none missing", "text-extra": "none extra", "text-wrap": "the same line breaks",
+                "position": f"{HOST_THRESHOLD['position']:.0f} px", "texts": "none missing", "text-extra": "none extra", "text-wrap": "the same line breaks",
                 "cards": "the same count"}[check]
     return {"ink": pct(DEVICE_GATES["ink"]), "shape": f"at least SSIM {DEVICE_GATES['shape']:.2f}",
             "region": f"Δ{DEVICE_GATES['region']:.2f}",

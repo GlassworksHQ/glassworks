@@ -55,6 +55,273 @@ class ExactHeightRowsTest {
 
     private fun tops(g: ViewGroup) = (0 until g.childCount).map { g.getChildAt(it).top }
 
+    @Test fun aCellAPxTallerOnlyForItsOwnFractionIsLaidOutAtItNotMeasuredAgain() {
+        // #3305: in a stretching grid, a 10.6 px card under a 10.4 px one: its row runs from 10.4 to 21, drawn from 10
+        // to 21, 11 px where the card measures 10. That px is its own exact height rounded, as GeckoView snaps its edges,
+        // so it's laid out 11 px tall and measured once (the sections view's measure guardrail); a cell really
+        // stretched (a taller card beside it) is measured at its area, as before.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            var measures = 0
+            val counted = object : View(activity.get()), ExactHeight {
+                override val exactHeightPx = 10.6f
+                override fun onMeasure(w: Int, h: Int) {
+                    measures++
+                    setMeasuredDimension(MeasureSpec.getSize(w), if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else 10)
+                }
+            }
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(Block(activity.get(), 10, 10.4f))
+                addView(counted)
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(10, counted.top)
+            assertEquals(11, counted.height)
+            assertEquals(10, counted.measuredHeight)
+            assertEquals(1, measures)
+        }
+    }
+
+    @Test fun aCellStretchedAPxByATallerCardBesideItIsMeasuredAtIt() {
+        // #3319 review: a 38.4 px card beside a 39 px one. The row is the 39 px card's, so the shorter card is really
+        // stretched, 38 to 39, and measured at it (what's inside it fills the 39), though its own 38.4 would round to 39
+        // too. Only a card whose own exact height sets its row is laid out at the area unmeasured.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            var measures = 0
+            val short = object : View(activity.get()), ExactHeight {
+                override val exactHeightPx = 38.4f
+                override fun onMeasure(w: Int, h: Int) {
+                    measures++
+                    setMeasuredDimension(MeasureSpec.getSize(w), if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else 38)
+                }
+            }
+            val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = true).apply {
+                addView(short, HaGridLayout.LayoutParams(1))
+                addView(Block(activity.get(), 39, 39f), HaGridLayout.LayoutParams(1))
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(39, short.measuredHeight)
+            assertEquals(39, short.height)
+            assertEquals(2, measures)
+        }
+    }
+
+    @Test fun aWrappedCardOwningItsRowIsMeasuredAtItsAreaSoItFillsIt() {
+        // #3319 review: the same 10.6 px card owning its row, inside a card-mod margin's frame. The frame lays its card
+        // out at the card's measured height, so laying the frame out 11 px tall left the card 10: its bottom a px above
+        // the area's. The frame is measured at the area instead, and the card reaches the area's bottom.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val card = object : View(activity.get()), ExactHeight {
+                override val exactHeightPx = 10.6f
+                override fun onMeasure(w: Int, h: Int) =
+                    setMeasuredDimension(MeasureSpec.getSize(w), if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else 10)
+            }
+            val frame = MarginCardFrame(activity.get(), card).apply {
+                addView(card, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(Block(activity.get(), 10, 10.4f))
+                addView(frame)
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(10, frame.top)
+            assertEquals(11, frame.height)
+            assertEquals("the card reaches the area's bottom", frame.height, card.bottom)
+        }
+    }
+
+    @Test fun aCardThatReadsItsFractionAsItMeasuresGetsItBeforeItsFirstMeasure() {
+        // #3319 (with #3309's history graphs): a card that reads its exact-top fraction as it measures, under a 10.4 px
+        // block. The rows above it are measured and exact when its turn comes, so it gets its 0.4 first and is measured
+        // once; it was measured at 0, then again when the grid gave it 0.4 (the sections view's measure guardrail).
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val reader = object : View(activity.get()), MeasuresFromOriginY {
+                override fun onMeasure(w: Int, h: Int) {
+                    seen += ExactOrigin.ofY(this)
+                    setMeasuredDimension(MeasureSpec.getSize(w), 20)
+                }
+            }
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(Block(activity.get(), 10, 10.4f))
+                addView(reader)
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(1, seen.size)
+            assertEquals(0.4f, seen[0], 1e-3f)
+            assertEquals(0.4f, ExactOrigin.ofY(reader), 1e-3f)
+        }
+    }
+
+    /** A card that reads its exact-top fraction as it measures, recording each fraction it measured at in [seen]. */
+    private fun reader(activity: Activity, seen: MutableList<Float>) = object : View(activity), MeasuresFromOriginY {
+        override fun onMeasure(w: Int, h: Int) {
+            seen += ExactOrigin.ofY(this)
+            setMeasuredDimension(MeasureSpec.getSize(w), 20)
+        }
+    }
+
+    /** [cells] in a one-column grid with [gap] between rows and the grid's own exact-top fraction [fy], laid out. */
+    private fun readerGrid(activity: Activity, gap: Int = 0, fy: Float = 0f, cells: List<View>) =
+        HaGridLayout(activity, 1, 0, gap, stretch = true).apply {
+            layoutParams = HaGridLayout.LayoutParams(1).apply { originFractionY = fy }
+            cells.forEach { addView(it) }
+            measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            layout(0, 0, 100, measuredHeight)
+        }
+
+    @Test fun aReaderUnderACardThatReportsNoneKeepsTheTwoPassPath() {
+        // #3319 review: a 10.4 px card, then one that reports no exact height, which ends the exact rows: the rows from
+        // it down are main's whole px and the reader's fraction 0. Nothing is preset: taking the second card's 10 px as
+        // exact would put the reader at 20.4 and preset 0.4, then the grid would give it 0 and measure it again.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            readerGrid(activity.get(), cells = listOf(Block(activity.get(), 10, 10.4f), Plain(activity.get(), 10), r))
+            assertEquals(0f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals(listOf(0f), seen)
+        }
+    }
+
+    @Test fun aReaderThatReportsNoneUnderTwoFractionalRowsIsMeasuredOnce() {
+        // #3319 review: two 38.4 px cards over a reader that reports no exact height (a Markdown card of several
+        // blocks, a history graph still loading). The exact rows end at the reader's: its top is the whole rows' 76,
+        // where the exact 76.8 rounds to 77, so the grid gives it 0. The preset gives it that too (nothing), and it's
+        // measured once; presetting -0.2 measured it at -0.2, then again at 0.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            readerGrid(activity.get(), cells = listOf(Block(activity.get(), 38, 38.4f), Block(activity.get(), 38, 38.4f), r))
+            assertEquals(0f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals(listOf(0f), seen)
+        }
+    }
+
+    @Test fun aReaderGetsItsFractionFirstWithARowGapAndTheGridsOwnFraction() {
+        // #3319 review: a 10.2 px card, a 3 px row gap, the grid at a 0.1 fraction. The reader's exact top is 13.2,
+        // 13.3 with the grid's 0.1, rounding to the whole rows' 13: it gets 0.3 before its one measure.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            readerGrid(activity.get(), gap = 3, fy = 0.1f, cells = listOf(Block(activity.get(), 10, 10.2f), r))
+            assertEquals(0.3f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals(1, seen.size)
+            assertEquals(0.3f, seen[0], 1e-3f)
+        }
+    }
+
+    @Test fun aReaderInTheFirstRowGetsTheGridsFractionFirst() {
+        // #3319 review: a reader in the first row of a grid at 0.4 (a section at 74.4) gets the grid's own fraction
+        // before its one measure; it was measured at 0, then at 0.4.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            readerGrid(activity.get(), fy = 0.4f, cells = listOf(r))
+            assertEquals(0.4f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals(1, seen.size)
+            assertEquals(0.4f, seen[0], 1e-3f)
+        }
+    }
+
+    @Test fun aReaderBesideACardSpanningIntoItsRowKeepsTheTwoPassPath() {
+        // #3319 review: a card spanning rows 0 and 1 in the other column, so row 0's exact height isn't known from the
+        // rows above alone: nothing is preset. The 40 px card adds what the rows lack (40 - 10.4 - 20 = 9.6) to both,
+        // 4.8 each, so row 0 is 15.2: the reader is measured at 0, then at the 0.2 the grid gives it, and stretched to
+        // its row at that.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = true).apply {
+                addView(Block(activity.get(), 10, 10.4f), HaGridLayout.LayoutParams(1))
+                addView(Block(activity.get(), 40, 40f), HaGridLayout.LayoutParams(1, rowSpan = 2))
+                addView(r, HaGridLayout.LayoutParams(1))
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(0.2f, ExactOrigin.ofY(r), 1e-3f)
+            // Measured at 0, then at 0.2, then stretched to its row at 0.2.
+            assertEquals(listOf(0f, 0.2f, 0.2f), seen.map { Math.round(it * 10) / 10f })
+        }
+    }
+
+    @Test fun aFixedSlotAFractionOfARowTallKeepsItsExactHeight() {
+        // #3324: `grid_options: {rows: 1.3}` is a fixed slot of 75.2 CSS px, 112.8 device px at 1.5x, which the slot's
+        // whole px truncated to 112. The block under it starts at 112.8, drawn at 113 with the -0.2 it rounds from, and
+        // the slot is measured and laid out at the 113 px its exact edges snap to. A whole slot is its whole px, as before.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val slot = View(activity.get())
+            val under = Block(activity.get(), 10, 10f)
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(slot, HaGridLayout.LayoutParams(1, fixedHeight = 112, fixedExact = 112.8f))
+                addView(under, HaGridLayout.LayoutParams(1))
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(113, under.top)
+            assertEquals(-0.2f, ExactOrigin.ofY(under), 1e-3f)
+            assertEquals(113, slot.height)
+            assertEquals("measured at the snapped area, so what's in it fills it", 113, slot.measuredHeight)
+            assertEquals(122.8f, g.exactHeightPx, 1e-3f)
+        }
+    }
+
+    /** A 1-column grid ([columns] columns) of a slot [whole] / [exact] px tall and [others], measured and laid out. */
+    private fun fractionalSlot(columns: Int = 1, rowGap: Int = 0, whole: Int = 112, exact: Float = 112.8f, slot: (Activity) -> View = { View(it) },
+                               others: (Activity) -> List<View>, test: (View, List<View>, HaGridLayout) -> Unit) {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val s = slot(activity.get())
+            val rest = others(activity.get())
+            val g = HaGridLayout(activity.get(), columns, 0, rowGap, stretch = true).apply {
+                addView(s, HaGridLayout.LayoutParams(1, fixedHeight = whole, fixedExact = exact))
+                rest.forEach { addView(it, HaGridLayout.LayoutParams(1)) }
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            test(s, rest, g)
+        }
+    }
+
+    @Test fun aFractionalSlotAtThreeTimesIsTheWholePxItsEdgesSnapTo() {
+        // #3408 review: 1.3 rows at 3.0x are 75.2 CSS px, 225.6 device px: the slot is drawn over 226, and the block
+        // under it starts at 225.6, drawn at 226.
+        fractionalSlot(whole = 225, exact = 225.6f, others = { listOf(Block(it, 10, 10f)) }) { slot, (under), _ ->
+            assertEquals(226, slot.height)
+            assertEquals(226, under.top)
+        }
+    }
+
+    @Test fun aFractionalSlotBesideATallerCardKeepsItsOwnEdges() {
+        // #3408 review: beside a 114 px card the row is 114 px, but the 112.8 px slot is drawn over the 113 px its own
+        // edges snap to, not stretched to the row, nor its px truncated to 112.
+        fractionalSlot(columns = 2, others = { listOf(Block(it, 114, 114f)) }) { slot, _, _ ->
+            assertEquals(113, slot.measuredHeight)
+            assertEquals(113, slot.height)
+        }
+    }
+
+    @Test fun aCardThatReportsNoExactHeightUnderAFractionalSlotStartsWhereHasDoes() {
+        // #3408 review: under the 112.8 px slot and a 12 px gap, HA's next card starts at 124.8, drawn at 125. One that
+        // reports no exact height starts the whole rows, which now count the slot as the 113 px it covers, not 112.
+        fractionalSlot(rowGap = 12, others = { listOf(Plain(it, 40)) }) { slot, (under), _ ->
+            assertEquals(113, slot.height)
+            assertEquals(125, under.top)
+        }
+    }
+
+    @Test fun aFrameInAFractionalSlotLaysItsCardOutOverTheSnappedPx() {
+        // A card-mod margin's frame lays its card out at the card's measured height: the frame is measured at the 113 px
+        // the slot is drawn over, so the card in it fills them.
+        var card: View? = null
+        fractionalSlot(slot = { a -> android.widget.FrameLayout(a).apply { addView(View(a).also { card = it }, android.widget.FrameLayout.LayoutParams(-1, -1)) } },
+            others = { listOf(Block(it, 10, 10f)) }) { slot, _, _ ->
+            assertEquals(113, slot.height)
+            assertEquals(113, card!!.height)
+        }
+    }
+
     @Test fun aTieRoundsDownThePage() {
         // 10.5 px blocks: their tops at 10.5 (a tie: 11) and 21, the grid 31.5 (a tie: 32).
         grid(0, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->

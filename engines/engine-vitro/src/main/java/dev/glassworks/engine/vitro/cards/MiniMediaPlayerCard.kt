@@ -394,7 +394,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (sliderShown) {
             slider.track = if (onArt) themeColor("mini-media-player-overlay-color") ?: Color.argb(0xBF, 255, 255, 255) else sliderTrack
             slider.indicator = if (onArt) accent else themeColor("primary-color") ?: ctx.theme.primaryColor
-            slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.volPercent.toDouble(), p.muted, "Volume")
+            slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.vol * 100.0, p.muted, "Volume")
         }
         val levelShown = controls?.volume?.contains(MmpControl.LEVEL) == true
         levelView.visibility = if (levelShown) VISIBLE else GONE

@@ -1,0 +1,45 @@
+{
+ "title": "Area: the first camera in the area refreshes its picture",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "area",
+  "area": "den",
+  "display_type": "camera",
+  "camera_view": "auto"
+ },
+ "fixture": {
+  "states": {
+   "camera.porch": {
+    "state": "idle",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Porch camera",
+     "supported_features": 2,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "camera.porch",
+    "pl": "demo",
+    "en": "Porch camera",
+    "ai": "den"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "icon": "mdi:flower"
+   }
+  ],
+  "floors": []
+ },
+ "expect": {
+  "camera.porch": "idle"
+ }
+}

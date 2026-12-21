@@ -3004,7 +3004,23 @@
             "gap": "image elements aren't drawn"
           },
           "conditional": {
-            "gap": "conditional elements aren't drawn"
+            "keys": {
+              "type": "any",
+              "conditions": {
+                "list": "@condition",
+                "array": true,
+                "why": "HA's conditional element throws on conditions that aren't a list"
+              },
+              "elements": {
+                "list": "@pictureElement",
+                "array": true,
+                "why": "HA's conditional element throws on elements that aren't a list"
+              }
+            },
+            "required": [
+              "conditions",
+              "elements"
+            ]
           }
         }
       },
@@ -5510,10 +5526,9 @@
               },
               "forecast_slots": {
                 "range": [
-                  1,
+                  null,
                   null
-                ],
-                "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+                ]
               },
               "secondary_info_attribute": "text",
               "round_temperature": {
@@ -5667,30 +5682,11 @@
             ]
           },
           "card_size": {
-            "values": [
-              0,
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8,
-              9,
-              10,
-              11,
-              12,
-              13,
-              14,
-              15,
-              16,
-              17,
-              18,
-              19,
-              20
+            "range": [
+              null,
+              null
             ],
-            "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it"
+            "numberOnly": true
           },
           "entity_id": "any",
           "entity_ids": "any",
@@ -5967,15 +5963,11 @@
           "display_type": {
             "values": [
               "picture",
-              "compact"
-            ],
-            "why": "the camera picture isn't refreshed every 10 s as hui-image does"
-          },
-          "show_camera": {
-            "values": [
-              false
+              "compact",
+              "camera"
             ]
           },
+          "show_camera": "@bool",
           "camera_view": "any",
           "aspect_ratio": "@aspectRatio",
           "sensor_classes": {
@@ -7865,12 +7857,11 @@
               },
               {
                 "range": [
-                  0.01,
+                  1e-12,
                   100
                 ]
               }
-            ],
-            "why": "a step under 0.01 % is finer than the native slider takes"
+            ]
           },
           "max_volume": {
             "range": [
@@ -8415,10 +8406,9 @@
           },
           "reset_after": {
             "range": [
-              0.1,
+              null,
               null
-            ],
-            "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once"
+            ]
           }
         }
       },
