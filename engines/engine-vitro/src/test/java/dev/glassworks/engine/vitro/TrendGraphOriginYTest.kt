@@ -312,8 +312,8 @@ class TrendGraphOriginYTest {
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-360dpi")
     fun aTileInAStackIsDrawnWhereItIsLaidOut() {
-        // A vertical tile, then the graph's tile, in a stack (ExactStackColumn): no slot gives the graph's tile a CSS height,
-        // and the vertical tile above it has no exact height with which to give it its fraction. No shift at 2.25x.
+        // A vertical tile, then the graph's tile, in a stack (ExactStackColumn): the graph's tile isn't in a sections slot,
+        // so it has no slot CSS height (fixedExact) to take its offset from. No shift at 2.25x.
         val at = listOf(5800f, 5799.7f, 5800.4f).map { top ->
             val vertical = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.lounge", "vertical": true}""")))
             val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(GRAPH)))
@@ -327,6 +327,50 @@ class TrendGraphOriginYTest {
             drawn(Laid(HaGridLayout(activity, 1, 0, 0, false), above, tile)).distinct().single() + 0f
         }
         assertEquals(listOf(0f, 0f, 0f), at)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-280dpi")
+    fun aTileInAStackInASectionsSlotIsDrawnWhereItIsLaidOut() {
+        // Grok's #3298 review: the slot's params sit on the stack, not on the tile, so the tile has no slot CSS height of
+        // its own: no shift at 1.75x, where a slot tile's graph would move a px at 5799.7 (113.45 rounds to 113).
+        val at = listOf(5800f, 5799.7f, 5800.4f).map { top ->
+            val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(GRAPH)))
+            val above = Above(activity, top)
+            val stack = ExactStackColumn(activity).apply {
+                addView(tile, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+                addView(above, HaGridLayout.LayoutParams(1))
+                addView(stack, HaGridLayout.LayoutParams.slot(1, 120f, dp, rowSpan = 2))
+            }
+            pass(grid)
+            drawn(Laid(grid, above, tile)).distinct().single() + 0f
+        }
+        assertEquals(listOf(0f, 0f, 0f), at)
+    }
+
+    @Test
+    fun aCardModMinHeightLeavesTheGraphWhereItIsLaidOut() {
+        // Grok's #3298 review: `min-height: 200px` grows HA's card past its 120 px slot, which the view doesn't follow:
+        // no shift, as on main, on `ha-card` or `:host`.
+        for (style in listOf("ha-card { min-height: 200px; }", ":host { min-height: 200px; }")) {
+            val card = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "$style"}}"""
+            assertEquals(style, listOf(0f, 0f, 0f), shifts(card))
+        }
+        // A zero minimum grows nothing: the slot's offset, a px up at 5799.7.
+        val zero = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { min-height: 0; }"}}"""
+        assertEquals(listOf(0f, -1f, 0f), shifts(zero))
+    }
+
+    @Test
+    fun aCardModHeightOrPositionLeavesTheGraphWhereItIsLaidOut() {
+        // `:host { height }` sizes the card as `ha-card`'s does; `position: absolute` takes it out of its slot; `height:
+        // auto` is its content's height (110 CSS px), not the slot's 120: none has the slot's offset.
+        for (style in listOf(":host { height: 200px; }", "ha-card { position: absolute; }", "ha-card { height: auto; }")) {
+            val card = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "$style"}}"""
+            assertEquals(style, listOf(0f, 0f, 0f), shifts(card))
+        }
     }
 
     @Test
