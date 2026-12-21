@@ -49,7 +49,7 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
         }
         dismiss()
         val options = items.zip(labels(s, attribute, items))
-        popup.options(anchor, ctx.theme, options, s.attributes[attribute] as? String, HaDropdown.Placement.Start, ::pick)
+        popup.options(anchor, ctx.theme, options, s.attributes[attribute] as? String, HaDropdown.Placement.Start, pick = ::pick)
     }
 
     fun dismiss() = popup.dismiss()

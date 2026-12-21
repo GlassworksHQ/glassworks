@@ -38,7 +38,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "ci"))
-from changes import matches, select as ci_select  # noqa: E402
+from changes import DEVICE_WIDE_READERS, matches, select as ci_select  # noqa: E402
 
 PARITY = "engines/engine-vitro/src/test/parity"
 VITRO_SRC = "engines/engine-vitro/src/main/java/"
@@ -148,7 +148,8 @@ PANEL_TEXT = ("core/src/main/resources/dev/glassworks/i18n", "core/src/main/asse
 NOT_WIDE = (
     "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + VITRO_RES, *("!" + p for p in PANEL_TEXT),
     "!engines/*/src/test/{java,kotlin,resources,js}/**", "!engines/conformance", "!**/*.md",
-    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,DeviceTextRuns,NeighbourSpill,CardOverflow,ParityGates,LocalInk,ParityDiff,IslandFrames}.kt",
+    # The comparison's readers: tools/vitro-parity/device-wide.json, as changes.py loads it.
+    *DEVICE_WIDE_READERS,
 )
 # The harness's host-only parts: drawn by no device screen, so a change runs the smoke set alone (it still exercises
 # the device job's summary and the reporter's dry run). Everything else in tools/vitro-parity is device-wide.

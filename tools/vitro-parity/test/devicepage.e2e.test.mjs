@@ -121,6 +121,18 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
     // No room for one letter before the "…": GeckoView draws the letters clipped at the padding box, no ellipsis.
     assert.ok(!narrow.visible.includes('…') && narrow.visible.startsWith('R'), narrow.visible);
     assert.equal(narrow.ellipsized, false);
+
+    // Like the collapsed space after "five" in GeckoView's narrow markdown-title-overflow.
+    // pre-wrap keeps a rect for that space in Chromium too. Only the word adds a line to this run.
+    await page.setContent(`<style>p{margin:0;width:14ch;font:14px/22px monospace;white-space:pre-wrap}</style>
+      <masonry-layout><hui-card><div><p>Updated <strong>five</strong> minutes.</p>
+      <p>Two words on two lines.</p></div></hui-card></masonry-layout>`);
+    const { texts } = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const word = texts.find((t) => t.visible === 'minutes.');
+    const bold = texts.find((t) => t.visible === 'five');
+    assert.ok(word.box.y > bold.box.y);
+    assert.equal(word.lines, 1);
+    assert.equal(texts.at(-1).lines, 2);
   } finally {
     await browser.close();
   }

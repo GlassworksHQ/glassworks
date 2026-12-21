@@ -21,3 +21,6 @@ internal fun JSONObject.truthyText(key: String): String? = when (val v = opt(key
     is Number -> v.toDouble().let { d -> if (d == 0.0 || d.isNaN()) null else text(key) }
     else -> text(key)
 }
+
+/** A display flag that HA defaults to true before spreading the config. Empty, zero and null override that default. */
+internal fun JSONObject.defaultOn(key: String): Boolean = !has(key) || optBoolean(key, false)
