@@ -243,6 +243,27 @@ class RunWeightTest(unittest.TestCase):
                     else:
                         self.assertLess(change, .001)
 
+    def test_longer_bar_keeps_the_ink_it_shares_with_a_shorter_one(self):
+        def bar(left, right, dy, level):
+            def shade(x, y):
+                if left <= x <= right and 9 <= y - dy <= 10:
+                    return level
+                if x >= 20 or not 2 <= y <= 17:
+                    return 28
+                return {3: 130, 4: 255, 5: 130}.get(x % 10, 28)
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        for level, lo, hi in ((130, 6, 12), (135, 7, 11)):
+            full = bar(lo, hi, 0, level)
+            for cut, dy in product((1, 2), range(-2, 3)):
+                for left, right in ((lo + cut, hi), (lo, hi - cut)):
+                    short = bar(left, right, dy, level)
+                    with self.subTest(level=level, dy=dy, left=left, right=right):
+                        a, b = reader["paired"](short, full, details=True)
+                        self.assertAlmostEqual(2 * cut * (level - 28) / 227, b[0] - a[0])
+                        self.assertLess(b[-1] / a[-1], 1.06)
+                        self.assertEqual((b, a), reader["paired"](full, short, details=True))
+
     def test_matching_hairlines_can_straddle_half_contrast(self):
         def field(stems, shade, edge=130, panel=False, dx=0, dy=0, bars=2):
             def pixel(x, y):

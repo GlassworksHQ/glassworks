@@ -537,6 +537,26 @@ class InkWeightTest {
         assertEquals(b to a, stems(bright, faint))
     }
 
+    @Test fun aLongerBarCannotLoseTheInkItSharesWithAShorterOne() {
+        for (shade in listOf(130, 135)) {
+            // At 135, leave a column of paper beside the darker fringe.
+            val bar = if (shade == 130) 6..12 else 7..11
+            fun crop(x: IntRange, dy: Int) = patch(x, (9 + dy)..(10 + dy), shade).apply {
+                for (y in 0..19) fill(0xff1c1c1c.toInt(), y * 50 + 20, y * 50 + 50)
+            }
+            val long = crop(bar, 0)
+            for (cut in 1..2) for (dy in -2..2) {
+                for (x in listOf(bar.first + cut..bar.last, bar.first..bar.last - cut)) {
+                    val short = crop(x, dy)
+                    val (a, b) = stems(short, long)
+                    assertEquals(2 * cut * (shade - 28) / 227.0, b.mass - a.mass, 1e-9)
+                    assertTrue(b.weight / a.weight - 1 in 0.0..ParityGates.MAX_WEIGHT)
+                    assertEquals(b to a, stems(long, short))
+                }
+            }
+        }
+    }
+
     @Test fun matchingHairlinesCanStraddleHalfContrast() {
         fun crop(count: Int, shade: Int, bars: Int, dx: Int = 0, dy: Int = 0) = stemCrop(45).apply {
             for (row in 0..19) {
