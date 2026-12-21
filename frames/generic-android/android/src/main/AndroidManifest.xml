@@ -85,6 +85,16 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- The panel's access code, full screen, for the Manage page's sign-in (AccessCode). Only adb's shell can
+             start it: WRITE_SECURE_SETTINGS, as for the main activity. No overlay permission needed. -->
+        <activity
+            android:name="dev.glassworks.manage.CodeActivity"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation" />
+
         <service
             android:name="dev.glassworks.KioskService"
             android:exported="false"

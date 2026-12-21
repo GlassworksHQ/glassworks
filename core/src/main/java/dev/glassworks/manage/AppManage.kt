@@ -58,7 +58,8 @@ import java.util.Locale
  * An app's Manage page (#33): the core's [ManageServer] on port 8099 with the QR-code pages ([SignInServer])
  * behind it, what the page shows about this panel, and its actions. Made by [HaAuth.startServer], which owns
  * the port. Every app on the core serves this one; what only one app has (the S1's radio link and root side)
- * comes in [own] (#23).
+ * comes in [own] (#23). A browser without a session signs in with the panel's access code ([AccessLogin]), which
+ * answers before [ManageServer] does.
  */
 open class AppManage(
     context: Context, private val runtime: GlassworksRuntime, private val prefs: KioskPrefs,
@@ -90,15 +91,28 @@ open class AppManage(
     /** The panes' Blueprints cards; the Manage page links them in a new tab. */
     private val blueprints = PanelBlueprints.forPanel(app, runtime, prefs)
 
+    private val sessions = SessionStore(File(dir, "sessions.json"))
+
     val server = ManageServer(
         host = host,
         haBase = { prefs.haBase },
-        sessions = SessionStore(File(dir, "sessions.json")),
+        sessions = sessions,
         code = runtime.panelCode,
         log = log,
         ownHosts = ::ownHosts,
         event = ::event,
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
+    )
+
+    /** The sign-in with the panel's access code, in front of [server]. */
+    private val login = AccessLogin(
+        access = AccessCode.forApp(app),
+        sessions = sessions,
+        server = server,
+        haBase = { prefs.haBase },
+        ownHosts = ::ownHosts,
+        packageName = app.packageName,
+        event = ::event,
     )
 
     /** A line for the Manage page's Log, and Android's. */
@@ -107,7 +121,9 @@ open class AppManage(
         runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
     }
 
-    override fun http(port: Int) = HttpServer(port, server::handle, log = { Log.d(TAG, it) })
+    private fun route(req: HttpRequest): HttpResponse = login.handle(req) ?: server.handle(req)
+
+    override fun http(port: Int) = HttpServer(port, this::route, log = { Log.d(TAG, it) })
 
     /** What the Manage page shows now: its Overview, and the panel menu's. */
     override fun status(): PanelStatus = host.status()
@@ -246,8 +262,8 @@ open class AppManage(
             prefs.haSeen -> manageText("manage.disconnected")
             else -> manageText("manage.ha.notAdded")
         }
-        // The dashboard's own sign-in is the QR flow: offer it here while the panel has none.
-        return if (!HaAuth.signedIn && base != null) Tile("Home Assistant", value, manageText("manage.ha.dashboard"), if (connected) Tile.Tone.WORKING else Tile.Tone.OFF, href = "/signin")
+        // The QR sign-in page is gone, so the tile no longer links to it.
+        return if (!HaAuth.signedIn && base != null) Tile("Home Assistant", value, manageText("manage.ha.dashboard"), if (connected) Tile.Tone.WORKING else Tile.Tone.OFF)
         else Tile("Home Assistant", value, host, if (connected) Tile.Tone.OK else if (prefs.haSeen) Tile.Tone.PROBLEM else Tile.Tone.OFF)
     }
 
