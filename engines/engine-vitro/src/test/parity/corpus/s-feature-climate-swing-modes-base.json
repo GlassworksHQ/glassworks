@@ -10,6 +10,10 @@
    "arm": "base"
   },
   {
+   "field": "style",
+   "arm": "unset"
+  },
+  {
    "field": "swing_modes",
    "arm": "unset"
   }

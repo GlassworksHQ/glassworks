@@ -49,7 +49,12 @@
     }
    }
   },
-  "source": []
+  "source": [
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+   "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+  ]
  },
  "card": {
   "type": "tile",

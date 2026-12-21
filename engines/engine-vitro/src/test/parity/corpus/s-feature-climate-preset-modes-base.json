@@ -12,6 +12,10 @@
   {
    "field": "preset_modes",
    "arm": "unset"
+  },
+  {
+   "field": "style",
+   "arm": "unset"
   }
  ],
  "expect": {
