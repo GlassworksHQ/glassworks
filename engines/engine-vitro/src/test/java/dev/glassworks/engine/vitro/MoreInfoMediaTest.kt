@@ -35,7 +35,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowPopupMenu
 
 /** The sheet's media player against more-info-media_player and data/media-player, frontend 20261125.1. */
 @RunWith(RobolectricTestRunner::class)
@@ -243,8 +242,8 @@ class MoreInfoMediaTest {
                 version = release
                 show("playing", 2048, "source_list" to listOf("fm"), "group_entities" to listOf("media_player.study"))
                 button("Source").performClick()
-                val menu = ShadowPopupMenu.getLatestPopupMenu()
-                return menu.menu.getItem(0).title.toString().also { menu.dismiss() }
+                val menu = activity.shownDropdown()
+                return menu.dropdownRows().single().contentDescription.toString().also { menu.dismiss() }
             }
             assertEquals("fm", label("2026.11.0"))
             assertEquals("Radio", label("2026.12.0"))
@@ -311,14 +310,14 @@ class MoreInfoMediaTest {
     @Test fun missingOrEmptySourcesStillOpenAnEmptyDropdown() {
         show("on", 2048)
         button("Source").performClick()
-        val first = checkNotNull(ShadowPopupMenu.getLatestPopupMenu())
-        assertEquals(0, first.menu.size())
+        val first = activity.shownDropdown()
+        assertEquals(0, first.dropdownRows().size)
         first.dismiss()
         show("on", 2048, "source_list" to emptyList<String>())
         button("Source").performClick()
-        val next = checkNotNull(ShadowPopupMenu.getLatestPopupMenu())
+        val next = activity.shownDropdown()
         assertTrue(next !== first)
-        assertEquals(0, next.menu.size())
+        assertEquals(0, next.dropdownRows().size)
         next.dismiss()
         assertTrue(calls.isEmpty())
     }
@@ -662,10 +661,10 @@ class MoreInfoMediaTest {
             "sound_mode_list" to listOf("Hall", "Stereo"), "sound_mode" to "Hall")
         fun pick(label: String, index: Int) {
             button(label).performClick()
-            val popup = ShadowPopupMenu.getLatestPopupMenu()
-            assertTrue(popup.menu.getItem(0).isChecked)
-            shadowOf(popup).onMenuItemClickListener.onMenuItemClick(popup.menu.getItem(index))
-            popup.dismiss()
+            val popup = activity.shownDropdown()
+            assertTrue(popup.dropdownRows()[0].isSelected)
+            popup.dropdownRows()[index].performClick()
+            assertFalse(popup.isShowing)
         }
         pick("Source", 0)
         pick("Sound mode", 0)

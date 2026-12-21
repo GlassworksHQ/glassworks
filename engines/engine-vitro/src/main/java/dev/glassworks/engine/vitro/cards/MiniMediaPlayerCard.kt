@@ -13,7 +13,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -21,6 +20,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PageParagraph
@@ -441,27 +441,13 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val p = player ?: return
         val list = p.sources
         if (list.isEmpty()) return
-        sourceMenu?.dismiss()
-        runCatching {
-            sourceMenu = PopupMenu(ctx.context, sourceButton).apply {
-                list.forEachIndexed { i, o -> menu.add(0, i, i, o.orEmpty()) }
-                setOnMenuItemClickListener { item ->
-                    // A click from the menu's window, outside the card's guards.
-                    runGuarded("source") {
-                        val pick = list[item.itemId]
-                        // dropdown.js onChange: only another source than the selected one.
-                        if (pick != player?.source) send(player?.setSource(pick))
-                    }
-                    true
-                }
-                setOnDismissListener { if (sourceMenu === it) sourceMenu = null }
-                show()
-            }
+        val options = list.map { it to it.orEmpty() }
+        sourceMenu.options(sourceButton, ctx.theme, options, p.source, HaDropdown.Placement.MiniSource(unit)) { pick ->
+            if (pick != player?.source) send(player?.setSource(pick))
         }
     }
 
-    /** The source menu while it's open: closed with the card (detached, or failed). */
-    private var sourceMenu: PopupMenu? = null
+    private val sourceMenu = HaDropdownPopup()
 
     private fun loadArt(url: String?) {
         if (url == null || url == artUrl) return
@@ -734,7 +720,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** The card failed (HA's error card shows): its tick ends. */
     override fun onCardFailed() {
         setTicking(false)
-        sourceMenu?.dismiss()
+        sourceMenu.dismiss()
     }
 
     /**
@@ -751,7 +737,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     override fun onDetachedFromWindow() {
         setTicking(false)
-        sourceMenu?.dismiss()
+        sourceMenu.dismiss()
         super.onDetachedFromWindow()
     }
 

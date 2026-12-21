@@ -19,7 +19,6 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -487,6 +486,7 @@ internal object EntityRowControls {
      */
     private fun selectControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control {
         val field = SelectField(ctx, rowContentWidth)
+        val popup = HaDropdownPopup()
         var current: EntityState? = null
         fun options(s: EntityState?): List<String> = (s?.attributes?.get("options") as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
         // `select` options are shown as HA formats them (`formatEntityState(stateObj, option)`); input_select's as written.
@@ -496,11 +496,8 @@ internal object EntityRowControls {
             val s = current ?: return@setOnGuardedClick
             val opts = options(s)
             if (opts.isEmpty()) return@setOnGuardedClick
-            runCatching {
-                PopupMenu(ctx.context, field).apply {
-                    opts.forEachIndexed { i, o -> menu.add(0, i, i, label(s, o)) }
-                    setOnMenuItemClickListener { item -> field.sheetGuarded("action") { choose(ctx, row.entity, opts[item.itemId], showAtOnce = s.domain == "select") }; true }
-                }.show()
+            popup.options(field, ctx.theme, opts.map { it to label(s, it) }, s.state) { value ->
+                choose(ctx, row.entity, value, showAtOnce = s.domain == "select")
             }
         }
         return Control(field, hideName = true, rowHeightDp = 56f, update = { s ->
