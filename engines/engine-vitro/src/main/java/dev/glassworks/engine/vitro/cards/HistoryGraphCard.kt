@@ -130,7 +130,28 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         if (fixedHeight && slotCharts.isNotEmpty() && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             measureInSlot(this, slotCharts, widthMeasureSpec, heightMeasureSpec, ctx.dp) { w, h -> super.measureCard(w, h) }
         } else {
+            if (!fixedHeight) snapChartHeights()
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
+    /**
+     * At 497.8 CSS px the line charts are 348.35 device px each. The legend rows and gaps are whole
+     * pixels at 1.5x. Carry the fraction across them so two charts take 697 px together.
+     * Rounding each up to 349 would put the measured card outside the grid's one-pixel tolerance.
+     */
+    private fun snapChartHeights() {
+        val lines = shown?.lines ?: return
+        val width = ExactOrigin.exactWidthOf(this)
+        val height = width?.let { historyChartPx(it, drawnBorderAcrossPx, ctx.dp).toDouble() }
+        for (i in lines.indices) {
+            val chart = lines[i].host.chart
+            val px = if (height == null) -1 else ExactOrigin.roundHalfUp((i + 1) * height) - ExactOrigin.roundHalfUp(i * height)
+            if (chart.snappedHeightPx == px) continue
+            chart.snappedHeightPx = px
+            // The parent can pass the same width spec when only the track fraction changed.
+            var v: View? = chart
+            while (v != null && v !== this) { v.forceLayout(); v = v.parent as? View }
         }
     }
 
@@ -488,9 +509,11 @@ private const val ECHARTS_AREA_OPACITY = 0.7f
  * 429 px is 428.35, HA's 285.567 (#3007).
  */
 internal fun exactHistoryHeightPx(measured: Int, charts: Int, count: Int, exactWidthPx: Float, borderPx: Int, dp: Float): Float {
-    val chart = defaultHistoryChartHeight((exactWidthPx - borderPx) / dp.toDouble() - 32.0) * dp
-    return measured - charts + count * chart
+    return measured - charts + count * historyChartPx(exactWidthPx, borderPx, dp)
 }
+
+private fun historyChartPx(width: Float, border: Int, dp: Float) =
+    defaultHistoryChartHeight((width - border) / dp.toDouble() - 32.0) * dp
 
 /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
 internal fun defaultHistoryChartHeight(widthCss: Double): Float = min(max(widthCss.toFloat() / 2f, 200f), 350f)

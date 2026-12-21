@@ -7,12 +7,14 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.view.View.MeasureSpec
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -94,6 +96,61 @@ class HistoryGraphTitleExactTest {
         // px: 323.0 device px, which the view draws whole, so nothing past it. No title adds nothing.
         assertEquals(PLAIN_PAST_WHOLE, pastWhole(null), 0.01f)
     }
+
+    /** Run 50730315896, b003. The 36 tracks span 746.7 device px, drawn at 747. */
+    private fun checkSection(split: Boolean, expected: Float) {
+        val store = EntityStore()
+        val states = JSONObject()
+        val entities = JSONArray()
+        fun series(id: String, name: String, value: String, unit: String? = null, device: String? = null) {
+            entities.put(id)
+            store.putLocal(EntityState(id, value, buildMap {
+                put("friendly_name", name)
+                if (unit != null) put("unit_of_measurement", unit)
+                if (device != null) put("device_class", device)
+            }))
+            states.put(id, JSONArray().put(JSONObject().put("s", value).put("lu", (VitroClock.now() - 600_000L) / 1000.0)))
+        }
+        if (split) {
+            series("sensor.office", "Office", "47", "%", "humidity")
+            series("sensor.phone", "Phone", "88", "%", "battery")
+            series("sensor.bedroom", "Bedroom", "54", "%", "humidity")
+        } else {
+            series("binary_sensor.office", "Occupancy", "on")
+            series("binary_sensor.door", "Front door", "off")
+            series("sensor.temperature", "Temperature", "21", "°C", "temperature")
+        }
+        val config = JSONObject().put("type", "history-graph").put("entities", entities)
+            .put("split_device_classes", split).put("label_position", "below")
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val unsubscribe: () -> Unit = {}
+            val session = testSession(store = store, touch = false, subscribeWs = { msg, onEvent, _ ->
+                if (msg.optString("type") == "history/stream") onEvent(JSONObject().put("states", states))
+                unsubscribe
+            })
+            val card = HistoryGraphCardView(testContext(activity, session = session), LovelaceParser.parseCard(config))
+            val section = HaGridLayout(activity, 36, 12, 12, stretch = true)
+            section.addView(card, HaGridLayout.LayoutParams(36, full = true))
+            activity.setContentView(FrameLayout(activity).apply { addView(section, 747, FrameLayout.LayoutParams.WRAP_CONTENT) })
+            repeat(3) {
+                idleWithGraphWork()
+                section.measure(MeasureSpec.makeMeasureSpec(747, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                section.layout(0, 0, 747, section.measuredHeight)
+            }
+            assertEquals(expected, card.exactHeightPx, 0.01f)
+            assertEquals(Math.round(expected), card.measuredHeight)
+            assertEquals(expected, section.exactHeightPx, 0.01f)
+            // On the same dashboard the 48-track, 672 CSS px section has no fraction.
+            section.columns = 48
+            section.measure(MeasureSpec.makeMeasureSpec(1008, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            assertEquals(if (split) 1131f else 847f, section.exactHeightPx, 0.01f)
+        }
+    }
+
+    @Test fun timelineAndLineKeepTheFractionAtTheLegend() = checkSection(false, 716.35f)
+
+    @Test fun splitChartsRoundTheirCombinedHeightOnce() = checkSection(true, 869.7f)
 
     private companion object {
         const val PLAIN_PAST_WHOLE = 0f
