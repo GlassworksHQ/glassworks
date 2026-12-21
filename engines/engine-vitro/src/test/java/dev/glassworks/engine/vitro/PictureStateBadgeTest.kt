@@ -143,6 +143,29 @@ class PictureStateBadgeTest {
     }
 
     @Test
+    fun moneyRoundsToTwoDecimalsTakesALowerCaseCodeAndDropsInfinity() {
+        // #3414 review: HA's getDefaultFormatOptions caps the fraction at 2 whatever the locale's own currency has (en-KW
+        // formats its dinar with 3), Intl takes "usd" as USD, and MONETARY_TYPE_MAP has no "infinity" part, so Infinity
+        // shows only its currency.
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(previous.copy(language = "en-KW", numberFormat = "language"), notify = false)
+        try {
+            store.putLocal(EntityState("sensor.cost", "12.345", mapOf("friendly_name" to "Cost", "unit_of_measurement" to "USD", "device_class" to "monetary")))
+            store.putLocal(EntityState("sensor.low", "12.5", mapOf("friendly_name" to "Low", "unit_of_measurement" to "usd", "device_class" to "monetary")))
+            store.putLocal(EntityState("sensor.inf", "Infinity", mapOf("friendly_name" to "Inf", "unit_of_measurement" to "USD", "device_class" to "monetary")))
+            val (cost, low, inf) = badges(
+                """{"type": "state-badge", "entity": "sensor.cost"}, {"type": "state-badge", "entity": "sensor.low"}, """ +
+                    """{"type": "state-badge", "entity": "sensor.inf"}""",
+            )
+            assertEquals(listOf("12.35", "$"), listOf(cost.shown[0], cost.shown[2]))
+            assertEquals(listOf("12.50", "$"), listOf(low.shown[0], low.shown[2]))
+            assertEquals(listOf("", "$"), listOf(inf.shown[0], inf.shown[2]))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     fun anUnavailableBinarySensorIsAnEmptyCircleWithItsShortWord() {
         // Codacy's #3414 thread: _computeShowIcon is false while unavailable (ha-state-label-badge.ts:209-210), and
         // _computeValue is null for an icon domain (183-184) before its unavailable check (193).
