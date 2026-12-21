@@ -283,9 +283,11 @@ class MoreInfoFanTest {
         val (preset, direction, oscillating) = menus
         // A real pick: the menu opens HA's options, and choosing one sends it.
         direction.performClick()
-        val popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        assertEquals("forward and reverse", 2, popup.menu.size())
-        org.robolectric.Shadows.shadowOf(popup).onMenuItemClickListener.onMenuItemClick(popup.menu.getItem(1))
+        ShadowLooper.idleMainLooper()
+        val popup = org.robolectric.Shadows.shadowOf(activity.application).latestPopupWindow
+        val options = all(popup.contentView).filter { it is android.widget.LinearLayout && it.contentDescription != null }
+        assertEquals("forward and reverse", 2, options.size)
+        options[1].performClick()
         assertEquals(listOf("""fan.set_direction {"entity_id":"$ID","direction":"reverse"}"""), services)
         services.clear()
         preset.onPick!!.invoke("auto")

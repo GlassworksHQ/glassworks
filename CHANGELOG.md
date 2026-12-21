@@ -26,6 +26,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **The panel's own screens can show German (a draft translation): setup, the sign-in and Thread pages, the Device page, updates and overlays, in the Home Assistant profile's language or Android's. What it sends to Home Assistant stays English.**
 - **Every panel’s Screen, Camera and Notifications pages offer their Home Assistant blueprints,** not just the Aqara S1’s. (#2832)
 - **Holding the Home Assistant title or menu button in Vitro’s sidebar opens Home Assistant’s sidebar editor,** as it does in Home Assistant. Closing the editor returns you to the same page. (#2833)
+- **Add your own wake word from a microWakeWord manifest URL.** On Manage, paste the address of an ESPHome `micro_wake_word` manifest. The panel downloads the model, shows its progress, and offers the word in Home Assistant’s wake word select next to the four built-in ones. (#3217)
+- **Alpha support for the Shelly Wall Display X1i, and compact setup screens for square panels.** The 4-inch 720×720 Shelly Wall Display X1i installs and undoes in Kiln over USB without opening the case. Square touch panels use a compact setup layout with a full, scannable QR code. (#3259)
 
 ### Changed
 
@@ -40,6 +42,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro dashboards open faster on slower panels.** The app compiles the libraries that Vitro’s cards and cameras use ahead of time, and the video player no longer keeps a hidden video surface when nothing plays. On an NSPanel Pro 120, the heavy reference dashboard’s median open went from 12.5 s to 7.3 s. (#3057, #3077)
 - **Vitro draws one-line text a little faster.** Names, labels and states no longer measure their text twice; they look the same. (#3081)
 - **Panels return to the saved dashboard when the screen times out.** To keep a subview or a page opened by Home Assistant on screen, turn off **Return to dashboard when idle** in Screen settings. (#3145)
+- **Vitro does less layout work on slower panels.** When a dashboard keeps missing its frame budget, Vitro groups more cards together, so large dashboards finish building in fewer layout passes. Closing a video or browser surface no longer makes Vitro recheck every card for transparency. (#3202, #3204)
 
 ### Fixed
 
@@ -104,6 +107,18 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro draws the letters of one-line labels at Home Assistant’s subpixel positions,** so labels like “Add target” no longer have letters shifted by a fraction of a pixel. (#3034)
 - **Vitro draws a few theme colors as Home Assistant does.** The calendar’s Today button and the entities card’s Run button use Home Assistant’s blue in light mode, a loading tile’s placeholder bar is Home Assistant’s grey, and the camera’s “enhanced by cloud” tag follows a theme that sets only a primary color. (#3084, #3130)
 - **A scene’s Activate button and an event entity’s row line up with Home Assistant’s.** The Activate label and the event’s time and type no longer sit a few pixels low. (#3120, #3126)
+- **More cards mirror in right-to-left languages, as in Home Assistant.** In Hebrew and Arabic, Mushroom chips and the Mushroom select, media player and climate cards now run from the right. So do mini-media-player, clock-weather-card, heading badges and the calendar card’s month view. History graphs put the value axis and timeline names on the right and graph legends start on the right, while time still runs left to right. More Info’s timer actions and presets start on the right. A shortened English name or number keeps its rightmost characters beside the ellipsis. Mushroom climate’s horizontal mode buttons sit at the end edge in either direction. (#3152, #3158, #3161, #3167, #3174, #3176, #3180, #3194, #3196, #3206, #3222, #3224, #3279)
+- **Hebrew and Arabic text matches Home Assistant more closely.** Hebrew to-do items wrap like Home Assistant’s, and relative times such as two-week due dates use its Hebrew wording. Arabic names use the same font as the web dashboard, and a smaller unit after an Arabic name no longer adds height to the line. (#3151, #3155, #3168, #3237)
+- **Calendar cards use each language’s own formats.** The month view’s “+N more” links follow each language’s format in all 35 FullCalendar locales that format them, such as German `+ weitere 2`, Japanese `他 2 件` and Russian `+ ещё 2`. Persian calendars show Solar Hijri day numbers. (#3197, #3238)
+- **Activity and glance cards follow the dashboard’s text size and line up with Home Assistant.** With a larger theme text size, Activity rows, day headers, More Info’s Activity times and the empty logbook message grow with the rest of the dashboard. Glance cards scale too. They keep names, icons and values aligned when a heading wraps or several cards stack, and their titles sit at Home Assistant’s height. (#3148, #3177, #3181, #3210)
+- **History and Activity line up with Home Assistant.** Two-line sources and missing entities sit at the right height. Battery sensors in the sources list show their level instead of a question mark. Logbook times and arrows stay level when entries wrap. (#3159, #3163, #3193)
+- **More of Vitro’s controls sit exactly where Home Assistant draws them.** The °C beside climate More Info’s big number, the open, stop and close buttons on cover tiles, centered one-line labels on vertical Mushroom and climate cards, and mini-media-player’s icon and wrapped track title no longer sit a pixel off. Light tile color controls keep the selected hue bright with the saturation marker on its track, and More Info’s timer presets use Home Assistant’s softer label color. (#3137, #3178, #3241, #3258, #3278, #3281)
+- **Panel views and wide dashboards keep Home Assistant’s layout.** A card-mod card on a panel view keeps its spacing and text colors. Mushroom cards inside a panel’s mod-card wrapper stay square and borderless. Short headings no longer stretch cards across an empty sidebar. (#3231, #3262, #3265)
+- **Markdown cards show inline code on a padded, rounded background.** On narrow cards, the code and its punctuation wrap together as they do in Home Assistant. (#3192)
+- **Vitro handles an invalid primary text color in a theme as Home Assistant does.** A circular reference uses the page’s fallback color. A value such as `banana` makes text black, including on dark cards. (#3154)
+- **An Entities card shows the right controls for each cover.** Blinds, curtains and doors show the controls they support, including tilt. Auto-entities views that list covers stay in Vitro. (#3208)
+- **Web fonts respect CSS `unicode-range` on Android 10 and later, even when a font file has extra glyphs.** A font declared for one script no longer replaces characters outside its range. Android 6–9 panels keep the single-face fallback. (#3209)
+- **A shard using the camera no longer gets frames from a replaced stream.** Frames and status events from the camera’s previous rate no longer reach the shard’s analyzer or switch the privacy indicator. (#3250)
 
 ## [1.1.8] - 2026-12-15
 

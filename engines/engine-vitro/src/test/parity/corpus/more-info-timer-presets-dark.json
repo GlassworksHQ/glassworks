@@ -1,0 +1,48 @@
+{
+ "title": "More Info of a paused timer in dark mode with four actions and five preset labels under the button fill (#3280)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "timer.tea"
+ },
+ "more_info": "timer.tea",
+ "expect": {
+  "timer.tea": "paused"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "timer.tea": {
+    "state": "paused",
+    "last_changed": -1800,
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:03:00",
+     "remaining": "0:02:30",
+     "friendly_name": "Tea"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.tea",
+    "pl": "timer",
+    "en": "Tea",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300,
+       900,
+       3600
+      ]
+     }
+    }
+   }
+  ]
+ }
+}
