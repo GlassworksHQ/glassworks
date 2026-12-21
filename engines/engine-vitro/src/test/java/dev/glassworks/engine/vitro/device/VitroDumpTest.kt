@@ -37,6 +37,54 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroDumpTest {
+    private fun markdownRuns(content: String): List<Pair<String, String>> =
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val view = VitroView(activity.get(), EntityStore(), Color.BLACK)
+            view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            view.darkMode = true
+            activity.get().setContentView(view)
+            view.holdFirstBuildForStatesMs = 0
+            val dashboard = """{"views":[{"type":"panel","cards":[{"type":"markdown","content":${JSONObject.quote(content)}}]}]}"""
+            view.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
+            ShadowLooper.idleMainLooper()
+            view.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 600, 480)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            val at = IntArray(2).also { view.getLocationOnScreen(it) }
+            val texts = VitroDump.dump(view, 1.5f).getJSONArray("texts")
+            (0 until texts.length()).map { i ->
+                val run = texts.getJSONObject(i)
+                val text = run.getString("visible")
+                val color = run.getString("color")
+                val box = run.getJSONObject("box")
+                val x = box.getInt("x") - at[0]
+                val y = box.getInt("y") - at[1]
+                val ink = Color.parseColor(color)
+                assertTrue("No $color ink for $text", (y until y + box.getInt("h")).any { row ->
+                    (x until x + box.getInt("w")).any { bitmap.getPixel(it, row) == ink }
+                })
+                text to color
+            }
+        }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun markdownLinkReportsItsDrawnColor() {
+        assertEquals(listOf("Open settings" to "#ff009ac7"), markdownRuns("[Open settings](/config)"))
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun inlineLinkKeepsTheSurroundingTextInItsOwnColor() {
+        assertEquals(
+            listOf("Go to" to "#ffe1e1e1", "Open settings" to "#ff009ac7", "now" to "#ffe1e1e1"),
+            markdownRuns("Go **to** [Open settings](/config) now"),
+        )
+    }
+
     @Test
     @Config(sdk = [29, 34], qualifiers = "hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
