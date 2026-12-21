@@ -32,6 +32,8 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -427,13 +429,14 @@ internal class TimerFlowRow(private val ctx: VitroCardContext, gapCss: Float, ro
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = pageRtl(this)
         var y = 0
         for (row in rows(r - l)) {
             val rowW = row.sumOf { outerW(it) } + gap * (row.size - 1)
             var x = (r - l - rowW) / 2
             val rowH = row.maxOf { it.measuredHeight }
             for (v in row) {
-                val left = x + slotPad(v)
+                val left = inlineLeft(rtl, width, x + slotPad(v), v.measuredWidth)
                 v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
                 x += outerW(v) + gap
             }
