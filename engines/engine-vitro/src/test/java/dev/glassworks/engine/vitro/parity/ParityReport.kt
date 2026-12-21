@@ -124,13 +124,13 @@ data class ParityResult(
 }
 
 /**
- * The results that fail the run. A render error or a missing reference always does; a regression does unless
- * [acceptDrift] (a baseline update or a collect run, which record drift rather than judge it).
+ * Errors and missing references always fail. [acceptDrift] lets collection and baseline updates
+ * record drift. Wrap and placement regressions still fail because the baseline cannot store them.
  */
 fun fatalResults(results: List<ParityResult>, acceptDrift: Boolean): List<ParityResult> = results.filter {
     it.status == ParityStatus.ERROR || it.status == ParityStatus.NO_REFERENCE ||
-        // A baseline update accepts drift it can record; a wrap (#2589) it can't, so it still fails the run.
-        (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty()))
+        (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty() ||
+            it.measure?.positionFailure() != null))
 }
 
 internal fun pct(v: Double) = String.format(Locale.ROOT, "%.1f%%", v * 100)

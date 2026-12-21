@@ -61,25 +61,33 @@ internal fun VitroRender.anchorOffset(
         if (!centered && !rightAligned) return null
         val edge = horizontalBounds(vt, start, vt.offsets[length - 1] + 1)?.second ?: return null
         val endDx = edge - slot.x - ref.box.right
-        val aligned = if (centered) (dx + endDx) / 2 else endDx
-        return aligned.takeIf { abs(it) < abs(dx) }
+        return if (centered) (dx + endDx) / 2 else endDx
     }
-    val previous = matches[i - 1] ?: return null
-    val before = refs[i - 1]
-    if (previous.run !== vt || previous.elided || before.slot != ref.slot || before.breaks != null ||
-        haCuts(before, slot) || before.box.y >= ref.box.bottom || ref.box.y >= before.box.bottom ||
-        previous.start >= index) return null
-    val from = vt.offsets[previous.start]
-    if (layout.getLineForOffset(from) != line) return null
-    val after = previous.start + needles[i - 1].length
-    if (after > index || vt.normalized.substring(after, index).isNotBlank()) return null
-    val (left, right) = horizontalBounds(vt, from, vt.offsets[after - 1] + 1) ?: return null
-    val advance = (right - left) - before.box.w
-    return when {
-        before.box.right <= ref.box.x -> dx - advance
-        rtl && ref.box.right <= before.box.x -> dx + advance
-        else -> null
+    // Each earlier word's advance affects every following range, but only inside one
+    // contiguous line. Subtract width differences, leaving translation and extra gaps intact.
+    var adjusted = dx
+    var cursor = i
+    while (cursor > 0) {
+        val previous = matches[cursor - 1] ?: break
+        val before = refs[cursor - 1]
+        val current = refs[cursor]
+        if (previous.run !== vt || previous.elided || before.slot != ref.slot || before.breaks != null ||
+            haCuts(before, slot) || before.box.y >= current.box.bottom || current.box.y >= before.box.bottom) break
+        val from = vt.offsets[previous.start]
+        if (layout.getLineForOffset(from) != line) break
+        val after = previous.start + needles[cursor - 1].length
+        val next = matches.getValue(cursor).start
+        if (after > next || vt.normalized.substring(after, next).isNotBlank()) break
+        val (left, right) = horizontalBounds(vt, from, vt.offsets[after - 1] + 1) ?: break
+        val advance = (right - left) - before.box.w
+        adjusted += when {
+            before.box.right <= current.box.x -> -advance
+            rtl && current.box.right <= before.box.x -> advance
+            else -> break
+        }
+        cursor--
     }
+    return adjusted.takeIf { cursor < i }
 }
 
 /** A pair shares a row on only one side and its change of separation accounts for the slot resize.

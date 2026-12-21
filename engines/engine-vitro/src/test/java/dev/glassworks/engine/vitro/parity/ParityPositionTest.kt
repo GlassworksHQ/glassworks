@@ -91,6 +91,37 @@ class ParityPositionTest {
     }
 
     @Test
+    fun matchingLeftEdgesDoNotHideMovementOfTheCenterOrRightEdge() {
+        for ((gravity, expected) in listOf(Gravity.CENTER to 12.0, Gravity.END to 24.0)) {
+            slot.removeAllViews()
+            label("Room", 0) { this.gravity = gravity or Gravity.CENTER_VERTICAL }
+            val width = (slot.getChildAt(0) as TextView).paint.measureText("Room")
+            val x = if (gravity == Gravity.CENTER) 120 - width / 2 else 240 - width
+            val m = measure(ha("Room", 20).put("x", x).put("w", width + 24))
+            assertEquals(0.0, m.positionDelta, 1.0)
+            assertEquals(expected, m.placementDelta, 1.0)
+            assertTrue(m.over(Threshold()).any { "position" in it })
+        }
+    }
+
+    @Test
+    fun aSuffixInheritsAdvanceChangesAcrossTheEntireContiguousPrefix() {
+        label("Kitchen room °C", 0)
+        val view = slot.getChildAt(0) as TextView
+        val paint = view.paint
+        val kitchen = ha("Kitchen", 20).put("w", paint.measureText("Kitchen") + 20)
+        val room = ha("room", 20).put("x", paint.measureText("Kitchen ") + 20).put("w", paint.measureText("room"))
+        val unit = ha("°C", 20).put("x", paint.measureText("Kitchen room ") + 20).put("w", paint.measureText("°C"))
+        val still = measure(kitchen, room, unit)
+        assertEquals(0.0, still.texts.last().anchorDx!!, 1.0)
+        assertEquals(emptyList<String>(), still.over(Threshold()))
+        view.translationX = 12f
+        val shifted = measure(kitchen, room, unit)
+        assertEquals(12.0, shifted.texts.last().anchorDx!!, 1.0)
+        assertTrue(shifted.over(Threshold()).any { "position" in it })
+    }
+
+    @Test
     fun aRightAlignedLabelKeepsItsRightEdgeWhenFallbackAdvancesChange() {
         label("آبان", 0) {
             textDirection = View.TEXT_DIRECTION_RTL
