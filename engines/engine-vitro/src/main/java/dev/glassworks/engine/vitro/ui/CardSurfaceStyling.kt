@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.View
@@ -46,26 +47,37 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
 internal fun uniformBorders(sides: Pair<IntArray, IntArray>): Boolean =
     sides.first.all { it == sides.first[0] } && sides.second.all { it == sides.second[0] }
 
+/** Zeroes corner rounding on a kept background drawable (`stack-in-card` with `keep: { background: true, border_radius: false }`). */
+internal fun stripDrawableRadius(drawable: Drawable?) {
+    when (drawable) {
+        is GradientDrawable -> (drawable.mutate() as GradientDrawable).cornerRadius = 0f
+        is LayerDrawable -> for (i in 0 until drawable.numberOfLayers) stripDrawableRadius(drawable.getDrawable(i))
+    }
+}
+
 /**
  * Builds the transparent surface for a card held by `stack-in-card` (`keep.background == false`): `background: transparent`
- * inline beats `card_mod`'s fill, while the card keeps its border (the theme's or its `card_mod`'s). Square and
- * unfilled, so the stack's cards read as rows of one card. A card whose own style has no border (a text-only Markdown
- * card's `.text-only`) stays without one ([surfaceDropped]).
+ * inline beats `card_mod`'s fill, while the card keeps its border (the theme's or its `card_mod`'s). When [keepRadius]
+ * is true (`keep.border_radius == true`), the card also keeps its rounded border instead of squaring corners to `0px`.
+ * A card whose own style has no border (a text-only Markdown card's `.text-only`) stays without one ([surfaceDropped]).
  */
 internal fun buildSeamlessSurface(
     mod: CardModStyle,
     theme: ResolvedTheme,
     dp: Float,
     surfaceDropped: Boolean,
+    keepRadius: Boolean,
 ): SurfaceAppearance {
+    val radiusPx = if (keepRadius) (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * dp else 0f
     val sides = if (surfaceDropped) null else sideBorders(mod, theme, dp)
     if (sides != null && !uniformBorders(sides)) {
         val (widths, colors) = sides
         val drawable = HaCardDrawable().apply {
             setColor(Color.TRANSPARENT)
+            if (radiusPx > 0f) cornerRadius = radiusPx
             setBorderSides(widths, colors)
         }
-        return SurfaceAppearance(drawable, outlineClip = false, borderWidths = widths)
+        return SurfaceAppearance(drawable, outlineClip = radiusPx > 0f, borderWidths = widths)
     }
     val strokePx = when {
         surfaceDropped -> 0
@@ -76,6 +88,7 @@ internal fun buildSeamlessSurface(
     val drawable = if (strokePx > 0 && Color.alpha(strokeColor) > 0) {
         HaCardDrawable().apply {
             setColor(Color.TRANSPARENT)
+            if (radiusPx > 0f) cornerRadius = radiusPx
             setStroke(strokePx, strokeColor)
         }
     } else {
@@ -83,19 +96,23 @@ internal fun buildSeamlessSurface(
     }
     return SurfaceAppearance(
         background = drawable,
-        outlineClip = false,
+        outlineClip = drawable != null && radiusPx > 0f,
         borderWidths = intArrayOf(strokePx, strokePx, strokePx, strokePx),
     )
 }
 
-/** Builds a restyled card surface from `card_mod` ([mod]) over [theme]. */
+/**
+ * Builds a restyled card surface from `card_mod` ([mod]) over [theme]. When [stripRadius] is true (`stack-in-card`
+ * with `keep.background == true, keep.border_radius == false`), corners stay squared at `0px`.
+ */
 internal fun buildCardModSurface(
     mod: CardModStyle,
     theme: ResolvedTheme,
     dp: Float,
     cardModSurfaceOnly: Boolean,
+    stripRadius: Boolean,
 ): SurfaceAppearance {
-    val radiusPx = (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * dp
+    val radiusPx = if (stripRadius) 0f else (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * dp
     val sides = sideBorders(mod, theme, dp)
     val sidesApart = sides?.takeUnless(::uniformBorders)
     val strokePx = when {
@@ -144,7 +161,7 @@ internal fun buildCardModSurface(
         }
     }
     val widths = sidesApart?.first ?: intArrayOf(strokePx, strokePx, strokePx, strokePx)
-    return SurfaceAppearance(background = background, outlineClip = true, borderWidths = widths)
+    return SurfaceAppearance(background = background, outlineClip = !stripRadius, borderWidths = widths)
 }
 
 /**

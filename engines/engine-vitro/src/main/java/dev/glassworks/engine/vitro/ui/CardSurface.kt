@@ -635,11 +635,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val hasSurface = Color.alpha(theme.cardBackgroundColor) > 0 || strokePx > 0
         if (hasSurface) {
             background = HaCardDrawable().apply {
-                cornerRadius = theme.cardBorderRadiusDp * ctx.dp
+                cornerRadius = if (stripRadius) 0f else theme.cardBorderRadiusDp * ctx.dp
                 setColor(theme.cardBackgroundColor)
                 if (strokePx > 0) setStroke(strokePx, theme.cardBorderColor)
             }
-            outlineClip = true
+            outlineClip = !stripRadius
             setBorderInset(strokePx)
         } else {
             background = null
@@ -649,29 +649,37 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         theme.cardMod.opacity?.let { alpha = it }
         baselineElevationDp = if (shadowless) 0f else theme.cardElevationDp
         elevation = baselineElevationDp * ctx.dp
+        if (seamless) applySeamlessSurface(activeCardMod)
         if (borderless) dropBorder()
     }
 
     /**
      * True once a seamless container (`stack-in-card`) has taken this card's surface off: later `card_mod`
-     * renders still set padding and opacity but no longer bring the background or border back.
+     * renders still set padding and opacity but no longer bring the background back.
      */
     var seamless: Boolean = false
         private set
 
+    /** Whether a seamless container stripped this card's border radius (`keep.border_radius == false`). */
+    private var stripRadius: Boolean = false
+
     /**
-     * Shares a parent card's surface (stack-in-card): no shadow, and unless [keepBackground], no fill and no rounding,
-     * the card keeping only its border ([applySeamlessSurface]).
+     * Shares a parent card's surface (stack-in-card): strips shadow unless [keepBoxShadow], strips fill unless
+     * [keepBackground], and strips rounding unless [keepRadius] ([applySeamlessSurface]).
      */
     fun makeSeamless(keepBackground: Boolean = false, keepRadius: Boolean = false, keepBoxShadow: Boolean = false, keepMargin: Boolean = false) {
         seamless = !keepBackground
-        shadowless = true
-        baselineElevationDp = 0f
-        elevation = 0f
+        stripRadius = !keepRadius
+        if (!keepBoxShadow) {
+            shadowless = true
+            baselineElevationDp = 0f
+            elevation = 0f
+        }
         if (!keepBackground) {
             applySeamlessSurface(activeCardMod)
         } else if (!keepRadius) {
-            (background as? GradientDrawable)?.mutate()?.let { (it as GradientDrawable).cornerRadius = 0f }
+            stripDrawableRadius(background)
+            outlineClip = false
         }
         onMadeSeamless(keepBackground, keepRadius, keepBoxShadow, keepMargin)
     }
@@ -718,9 +726,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         setBorderInsets(surface.borderWidths)
     }
 
-    /** Applies stack-in-card's transparent surface ([buildSeamlessSurface]). */
+    /** Applies stack-in-card's transparent surface ([buildSeamlessSurface]), keeping radius when [stripRadius] is false. */
     private fun applySeamlessSurface(mod: CardModStyle) {
-        applyAppearance(buildSeamlessSurface(mod, ctx.theme, ctx.dp, surfaceDropped))
+        applyAppearance(buildSeamlessSurface(mod, ctx.theme, ctx.dp, surfaceDropped, keepRadius = !stripRadius))
     }
 
     /** The card's own `card_mod` as last applied (re-rendered live for templated styles). Empty when none. */
@@ -785,7 +793,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             restyled = false
         }
         if (restyle && !seamless) {
-            applyAppearance(buildCardModSurface(mod, theme, ctx.dp, cardModSurfaceOnly))
+            applyAppearance(buildCardModSurface(mod, theme, ctx.dp, cardModSurfaceOnly, stripRadius))
         }
         val pad = if (cardModSurfaceOnly) null else mod.paddingInsets ?: mod.paddingDp?.let { dev.glassworks.engine.vitro.theme.EdgeInsetsDp(it, it, it, it) }
         if (pad != null) {
