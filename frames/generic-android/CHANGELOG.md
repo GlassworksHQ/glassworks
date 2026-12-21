@@ -11,6 +11,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+## [1.2.0-beta.1] - 2026-12-21
+
+**Shards (beta) with official Photos and Intercom, draft translations, faster Vitro with RTL support, and custom wake words.**
+
 ### Added
 
 - **Shard settings can pick Home Assistant entities, hold lists, colors and times of day, and show some settings only when another says so (developer preview).** On the panel and in Manage (#2491).

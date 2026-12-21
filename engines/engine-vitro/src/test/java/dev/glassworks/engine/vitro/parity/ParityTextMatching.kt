@@ -188,9 +188,11 @@ private fun VitroRender.scrollBottom(scroll: ScrollView, slot: CssRect, ha: CssR
     if (abs(left - ha.x) > 1 || abs(left + scroll.width / d - ha.right) > 1 || abs(top - ha.y) > 1) return null
     val bottom = top + scroll.height / d
     if (abs(bottom - ha.bottom) <= 1) return bottom
-    val sheet = scroll.parent?.parent as? MoreInfoSheet ?: return null
+    val sheet = ParityViews.ancestors(scroll).filterIsInstance<MoreInfoSheet>().firstOrNull() ?: return null
     val footer = sheet.footerChromeView ?: return null
-    if (footer.parent !== scroll.parent || footer.top != scroll.bottom) return null
+    // A wrapper can move either view into a different parent. The footer must cover the full bottom edge in root px.
+    val (footerX, footerY) = ParityViews.offsetIn(root, footer)
+    if (footerX > x || footerX + footer.width < x + scroll.width || footerY != y + scroll.height) return null
     return bottom.takeIf { abs(it + footer.height / d - ha.bottom) <= 1 }
 }
 

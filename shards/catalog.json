@@ -16,7 +16,11 @@
       "key": "2b37 faca 3f59 de7d 2f8f f2d7 f2c8 568f",
       "license": "MIT",
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/photos",
-      "gwp": null
+      "gwp": {
+        "url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/photos/v1.1.0/photos-1.1.0.gwp",
+        "sha256": "a0a5dde120ad174fb03e38259f2db58e87788b16f411c6e4937ce5548ab47395",
+        "size": 54067
+      }
     },
     {
       "id": "intercom",
@@ -33,7 +37,11 @@
       "key": "2b37 faca 3f59 de7d 2f8f f2d7 f2c8 568f",
       "license": "MIT",
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/intercom",
-      "gwp": null
+      "gwp": {
+        "url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/intercom/v1.0.0/intercom-1.0.0.gwp",
+        "sha256": "e64beeee3e7e31b3cbdbd3593d0b905762e22291b6e29251625bd0a48d6f8eb5",
+        "size": 6296220
+      }
     }
   ]
 }

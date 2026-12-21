@@ -573,9 +573,13 @@ class SetupOverlay(
     /** The rail's rows are in [railStrip] (a phone held upright), or in the rail's column. */
     private var stripped: Boolean? = null
 
+    /** The step [railStrip] was last auto-centered on, so periodic refreshes don't yank a user's swipe back. */
+    private var stripCenteredFor: String? = null
+
     private fun railStrip(on: Boolean) {
         if (stripped == on) return
         stripped = on
+        stripCenteredFor = null
         (railRows.parent as? ViewGroup)?.removeView(railRows)
         rail.removeView(railStrip)
         railRows.horizontal = on
@@ -787,6 +791,7 @@ class SetupOverlay(
         cancelFinish()
         panes.forgetPreview()
         viewing = null // opened again, it starts on its own step, not the one last looked at
+        stripCenteredFor = null
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
         manualShown = false
         waysOpen = false // opened again, the Wi-Fi step's other ways start folded
@@ -831,11 +836,14 @@ class SetupOverlay(
             groups(),
             shown,
         )
-        // A phone's strip brings the step on screen into view.
-        if (stripped == true) railStrip.post {
-            val v = railRows.current ?: return@post
-            val x = v.left - (railStrip.width - v.width) / 2
-            railStrip.scrollTo(x.coerceAtLeast(0), 0)
+        // A phone's strip brings the step on screen into view when the step changes, without fighting a user's swipe.
+        if (stripped == true && stripCenteredFor != shown) {
+            stripCenteredFor = shown
+            railStrip.post {
+                val v = railRows.current ?: return@post
+                val x = v.left - (railStrip.width - v.width) / 2
+                railStrip.scrollTo(x.coerceAtLeast(0), 0)
+            }
         }
         // The plates set one per step: none on the first, all three on the last.
         val current = flow.indexOf(m.step).coerceAtLeast(0)
