@@ -29,7 +29,7 @@ class ManageUsbDebugging(
      * The ADB cards, after the Security page's own.
      * [shown]: the `usb` mark of the last computer allow/remove ([Result]).
      */
-    fun cards(v: ManagePages.Viewer, shown: String?, netShown: String? = null): String {
+    fun cards(v: ManagePages.Viewer, shown: String?): String {
         val result = Result.entries.firstOrNull { it.key == shown }
         val status = result?.let { status(it.ok, it.text) }.orEmpty()
         val notice = computers.notice()?.let { status(false, it) }.orEmpty()
