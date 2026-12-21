@@ -848,6 +848,7 @@ class HomeAdminCardsTest {
             listOf("accent", "success", 0xFF00883C, 0xFF036730, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000),
             listOf("accent", "warning", 0xFFFF9342, 0xFF9D3800, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000),
             listOf("accent", "danger", 0xFFDC3146, 0xFFB30532, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000),
+            listOf("filled", "brand", 0xFFDFF3FC, 0xFF002E3E, 0xFF009AC7, 0xFF37C8FD, 0x00000000, 0x00000000),
             listOf("filled", "neutral", 0xFFE6E6E6, 0xFF202020, 0xFF5E5E5E, 0xFF989898, 0x00000000, 0x00000000),
             listOf("filled", "success", 0xFFC2F2C1, 0xFF052310, 0xFF036730, 0xFF00AC49, 0x00000000, 0x00000000),
             listOf("filled", "warning", 0xFFFFE0C8, 0xFF3B0F00, 0xFF9D3800, 0xFFF36D00, 0x00000000, 0x00000000),
@@ -857,6 +858,10 @@ class HomeAdminCardsTest {
             listOf("outlined", "success", 0x00000000, 0x00000000, 0xFF00883C, 0xFF5DC36F, 0xFF036730, 0xFF036730),
             listOf("outlined", "warning", 0x00000000, 0x00000000, 0xFFC94E00, 0xFFFF9342, 0xFF9D3800, 0xFFC94E00),
             listOf("outlined", "danger", 0x00000000, 0x00000000, 0xFFDC3146, 0xFFFD8F90, 0xFFB30532, 0xFFDC3146),
+            listOf("plain", "brand", 0x00000000, 0x00000000, 0xFF009AC7, 0xFF37C8FD, 0x00000000, 0x00000000),
+            listOf("plain", "neutral", 0x00000000, 0x00000000, 0xFF5E5E5E, 0xFF989898, 0x00000000, 0x00000000),
+            listOf("plain", "success", 0x00000000, 0x00000000, 0xFF036730, 0xFF00AC49, 0x00000000, 0x00000000),
+            listOf("plain", "warning", 0x00000000, 0x00000000, 0xFF9D3800, 0xFFF36D00, 0x00000000, 0x00000000),
             listOf("plain", "danger", 0x00000000, 0x00000000, 0xFFB30532, 0xFFF3676C, 0x00000000, 0x00000000),
         )
         for (dark in listOf(false, true)) {
@@ -885,13 +890,39 @@ class HomeAdminCardsTest {
                 assertEquals("icon $tag", wantFg, icon.tintColor)
                 assertEquals("border $tag", wantBorder, btn.borderColor)
             }
-            // Disabled outlined button takes --ha-color-on-disabled-quiet for both text and border.
-            val disabledOutlined = dev.glassworks.engine.vitro.cards.HaButton(c, accent = false, outlined = true).apply {
-                setLabel("Off"); setState(enabled = false, loading = false)
-            }
+            // Disabled state for all four appearances: accent, filled, outlined, plain.
             val disabledQuiet = c.theme.color("ha-color-on-disabled-quiet")
-            assertEquals("disabled outlined border (dark=$dark)", disabledQuiet, disabledOutlined.borderColor)
-            assertEquals("disabled outlined fg (dark=$dark)", disabledQuiet, all(disabledOutlined).filterIsInstance<TextView>().single().currentTextColor)
+            val disabledCases = listOf(
+                Triple("accent", dev.glassworks.engine.vitro.cards.HaButton(c, accent = true),
+                    Triple(c.theme.color("ha-color-fill-disabled-loud-resting"), c.theme.color("ha-color-on-disabled-loud"), 0)),
+                Triple("filled", dev.glassworks.engine.vitro.cards.HaButton(c, accent = false, filled = true),
+                    Triple(c.theme.color("ha-color-fill-disabled-normal-resting"), c.theme.color("ha-color-on-disabled-normal"), 0)),
+                Triple("outlined", dev.glassworks.engine.vitro.cards.HaButton(c, accent = false, outlined = true),
+                    Triple(0, disabledQuiet, disabledQuiet)),
+                Triple("plain", dev.glassworks.engine.vitro.cards.HaButton(c, accent = false),
+                    Triple(0, disabledQuiet, 0)),
+            )
+            for ((name, btn, want) in disabledCases) {
+                btn.setLabel("Off")
+                btn.setState(enabled = false, loading = false)
+                val bg = (btn.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+                assertFalse("disabled $name isEnabled (dark=$dark)", btn.isEnabled)
+                assertEquals("disabled $name alpha (dark=$dark)", dev.glassworks.engine.vitro.cards.HaButton.DISABLED_OPACITY, btn.alpha, 0.001f)
+                assertEquals("disabled $name bg (dark=$dark)", want.first, bg)
+                assertEquals("disabled $name fg (dark=$dark)", want.second, all(btn).filterIsInstance<TextView>().single().currentTextColor)
+                assertEquals("disabled $name border (dark=$dark)", want.third, btn.borderColor)
+            }
+            // Loading state keeps variant colors, disables clicks, hides label/icon and shows the spinner.
+            val loadingBtn = dev.glassworks.engine.vitro.cards.HaButton(
+                c, accent = false, outlined = true, variant = dev.glassworks.engine.vitro.cards.HaButton.Variant.SUCCESS,
+            ).apply { setLabel("Save"); setStartIcon("mdi:check"); setState(enabled = true, loading = true) }
+            assertFalse("loading isEnabled (dark=$dark)", loadingBtn.isEnabled)
+            assertEquals("loading label hidden (dark=$dark)", View.INVISIBLE, all(loadingBtn).filterIsInstance<TextView>().single().visibility)
+            assertEquals("loading icon hidden (dark=$dark)", View.INVISIBLE, all(loadingBtn).filterIsInstance<MdiIconView>().single().visibility)
+            val spinner = all(loadingBtn).filterIsInstance<dev.glassworks.engine.vitro.cards.HaSpinner>().single()
+            assertEquals("loading spinner visible (dark=$dark)", View.VISIBLE, spinner.visibility)
+            assertEquals("loading spinner color (dark=$dark)", c.theme.color("ha-color-on-success-quiet"), spinner.color)
+            assertEquals("loading border kept (dark=$dark)", c.theme.color("ha-color-border-success-loud"), loadingBtn.borderColor)
         }
         // Unknown appearance or variant still falls back to HA's frontend.
         for (bad in listOf(
@@ -915,6 +946,7 @@ class HomeAdminCardsTest {
                 "secondary-text" to theme.secondaryTextColor,
                 "disabled" to if (dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(),
                 "var(--red-color)" to 0xFFF44336.toInt(),
+                "var(--light-grey-color)" to 0xFFBDBDBD.toInt(),
                 "var(--primary-text-color)" to theme.primaryTextColor,
                 "" to theme.secondaryTextColor,
             )
