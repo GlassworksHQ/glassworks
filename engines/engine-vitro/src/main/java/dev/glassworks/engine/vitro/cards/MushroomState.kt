@@ -41,7 +41,7 @@ internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: Entity
     return when (type) {
         "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") named("blue", 0xFF2196F3) else null
         "custom:mushroom-light-card" -> if (!mushroomActive(s)) null
-            else (if (raw.optBoolean("use_light_color", false)) s.lightTintColor() else null) ?: named("orange", 0xFFFF9800)
+            else (if (raw.optBoolean("use_light_color", false)) s.mushroomOwnColor() else null) ?: named("orange", 0xFFFF9800)
         "custom:mushroom-fan-card" -> if (mushroomActive(s)) named("green", 0xFF4CAF50) else null
         else -> if (mushroomActive(s)) named("blue", 0xFF2196F3) else null
     }

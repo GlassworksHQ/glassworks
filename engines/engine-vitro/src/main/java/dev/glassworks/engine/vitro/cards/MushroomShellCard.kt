@@ -18,6 +18,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -188,13 +190,13 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
         // mushroom-state-item: the shape and the info. With `layout: horizontal` it and the actions are flex: 1
         // halves of the row, so a long title truncates at the middle as in HA. `layout: vertical` stacks the shape
-        // over the info (`.container.vertical { flex-direction: column }`), both centered, `--spacing` apart.
+        // over the info (`.container.vertical { flex-direction: column }`), both centered, `--spacing` apart, as an icon alone is.
         val stateItem = MirrorLinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             clipChildren = false
             // Its own end padding (horizontal) mustn't cut the badge either.
             clipToPadding = false
-            gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
+            gravity = if (vertical || appearance.noInfo) Gravity.CENTER else Gravity.CENTER_VERTICAL
             // `icon_type: none`: mushroom-state-item draws no icon box.
             if (appearance.iconType != "none") {
                 // The shape, and Mushroom's badge on its top right (16 px, 3 px past the shape's edge).
@@ -267,6 +269,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         setGuardedClickListener { ctx.performAction(actions.tap, eid) }
         bindHoldAction(actions.hold, eid)
         bindDoubleTapAction(actions.doubleTap, eid)
+        // With its name hidden there's nothing on screen that says which entity this is: TalkBack is told, as it asks.
+        if (hideName) VitroAccess.role(this, A11yRole.BUTTON, name = {
+            listOfNotNull(nameText(shownState), secondary.text.takeIf { !hideState }).filter { it.isNotBlank() }.joinToString(", ")
+        })
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         config.raw.optJSONObject("icon_tap_action")?.let { ActionConfig.parse(it) }?.let { iconTap ->
             shape.isClickable = true
