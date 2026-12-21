@@ -286,15 +286,37 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun plainIcon(el: PictureElement): View {
         val icon = MdiIconView(ctx.context)
-        icon.layoutParams = LayoutParams(ctx.px(24f), ctx.px(24f))
-        bindActions(icon, el, "more-info")
+        val box = iconLine(icon, ctx.px(24f))
+        bindActions(box, el, "more-info")
         val eid = el.entity
         if (eid != null) {
             observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), tintFor(s)) }
         } else {
             icon.setIcon(el.icon ?: "mdi:home", ctx.theme.primaryTextColor)
         }
-        return icon
+        return box
+    }
+
+    /**
+     * hui-icon-element's box around its [icon] of [side] px. Placed absolutely, the host is a block holding one line:
+     * its `ha-icon` is `display: inline-flex`, as big as its glyph, and sits on the baseline (a box with no text has its
+     * bottom for a baseline). That line is the card's 14 px strut on HA's 1.6 line, so the host reaches the strut's
+     * descent and half-leading under the icon, and the strut's top above it when the icon is shorter. translate(-50%,
+     * -50%) centres that box, not the icon: a 40 px icon sits about 3.3 CSS px above its `top`. The box is also what a
+     * tap hits, as HA's hit test takes the host's rect.
+     */
+    private fun iconLine(icon: View, side: Int): View {
+        val probe = extLabel(ctx, 14f, 0)
+        val fm = probe.paint.fontMetrics
+        val size = probe.textSize
+        val line = size * 1.6f
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, line, probe.typeface)
+        val top = maxOf(side.toFloat(), above)
+        return FrameLayout(ctx.context).apply {
+            clipChildren = false
+            addView(icon, LayoutParams(side, side).apply { topMargin = (top - side).roundToInt() })
+            layoutParams = LayoutParams(side, (top + line - above).roundToInt())
+        }
     }
 
     private fun serviceButton(el: PictureElement): View {
