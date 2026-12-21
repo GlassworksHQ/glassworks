@@ -66,6 +66,9 @@ class PictureStateBadgeTest {
         val badge = badges("""{"type": "state-badge", "entity": "sensor.t"}""").single()
         // The unit keeps its case (`has-unit_of_measurement`).
         assertEquals(listOf("21.5", null, "°C", "Hall temperature"), badge.shown)
+        // Lines break only between words: "Hall", then "temperature", wider than the 63 px, cut with an ellipsis.
+        assertEquals("Hall", badge.nameLines.first())
+        assertEquals(true, badge.nameLines[1].startsWith("temp") && badge.nameLines[1].endsWith("…"))
         // 5em of the name's 12.6 px wide; the badge 56.7 px tall, then the name 12.6 px under it.
         val dp = activity.resources.displayMetrics.density
         assertEquals(ceil(63 * dp).toInt(), badge.measuredWidth)
@@ -107,6 +110,9 @@ class PictureStateBadgeTest {
         val badge = badges("""{"type": "state-badge", "entity": "sensor.kitchen"}""").single()
         assertEquals("Temperature", badge.shown[3])
         assertEquals(true, badge.contentDescription.toString().startsWith("Temperature: "))
+        // A word wider than the name's 63 px stays whole on one line, cut with an ellipsis as CSS does, never broken.
+        assertEquals(1, badge.nameLines.size)
+        assertEquals(true, badge.nameLines.single().endsWith("…"))
     }
 
     @Test

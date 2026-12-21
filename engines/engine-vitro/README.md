@@ -627,7 +627,7 @@ The dashboard has seven views:
 | `hacs` | The Tier 2 cards |
 | `panel-custom` | A full-screen custom card in a Tier 3 island |
 | `mixed-island` | Native cards next to a custom card served from `/local` |
-| `advanced` | A floorplan with `picture-elements`, five tiles with features under them (`climate-hvac-modes`, `target-temperature`, `fan-speed`, `cover-position`, `light-color-temp`, `media-player-volume-slider`), a humidifier, a calendar, a logbook, and a HACS-style wrapper card. Vitro opens this view in Home Assistant's frontend because it doesn't draw the floorplan's `state-badge` element (all six tile features draw natively) |
+| `advanced` | A floorplan with `picture-elements`, five tiles with features under them (`climate-hvac-modes`, `target-temperature`, `fan-speed`, `cover-position`, `light-color-temp`, `media-player-volume-slider`), a humidifier, a calendar, a logbook, and a HACS-style wrapper card. Vitro draws the floorplan natively, its `state-badge` element included, and all six tile features |
 
 The `hacs` view names Mushroom, Bubble Card, mini-graph-card and clock-weather-card, but the showcase doesn't ship their scripts. Without them Home Assistant's frontend can't draw those cards, so the side-by-side has nothing to compare there. To compare them, download each card's release bundle (the `.js` file from its GitHub release or your HACS folder) into one folder, then serve that folder and register each bundle as a resource:
 

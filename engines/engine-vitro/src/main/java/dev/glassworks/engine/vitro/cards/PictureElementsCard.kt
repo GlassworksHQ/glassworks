@@ -178,7 +178,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     private fun stateBadge(el: PictureElement): View {
-        // HA's label badge with its name under it ([PictureStateBadge], #3331).
+        // HA's label badge with its name under it ([PictureStateBadge], #3331). A tap on the label hanging under a
+        // badge without a name misses it, as in HA: the element's box (its host's rect) doesn't reach the overflow.
         val badge = PictureStateBadge(ctx, el.raw)
         bindActions(badge, el, "more-info")
         val eid = el.entity ?: return badge

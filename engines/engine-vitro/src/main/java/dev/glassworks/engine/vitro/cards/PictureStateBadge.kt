@@ -18,14 +18,15 @@ import android.text.TextUtils
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.data.HaEntityName
-import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaDuration
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.haWarningColor
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.Locale
@@ -82,9 +83,22 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     /** A timer's time left, once a second while it runs (`_startInterval`). */
     private val tick = Runnable { state?.let { bind(it, missing) } }
 
+    /**
+     * The direction its texts run in: `ha-label-badge.has-unit_of_measurement { direction: ltr }`, else the page's (a
+     * right-to-left page's badge reads right to left).
+     */
+    internal val rtl: Boolean get() = upper && pageRtl(this)
+
+    /** [text] as a paragraph of [rtl]'s direction: a leading mark sets it for the canvas's first-strong rule. */
+    private fun directed(text: String): String = (if (rtl) "\u200F" else "\u200E") + text
+
     /** What it shows, for tests: the value, the icon, the label (as drawn: upper case unless a unit) and the name. */
     internal val shown: List<String?>
         get() = listOf(value, icon, label?.let { if (upper) it.uppercase(Locale.ROOT) else it }, state?.let { title(it) })
+
+    /** The name's lines as drawn, for tests. */
+    internal val nameLines: List<String>
+        get() = title()?.let { t -> (0 until t.lineCount).map { t.text.subSequence(t.getLineStart(it), t.getLineEnd(it)).toString().trim() } }.orEmpty()
 
     /** Shows [s] (null: not known yet), or HA's warning while the entity is [gone]. */
     fun bind(s: EntityState?, gone: Boolean) {
@@ -143,20 +157,54 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         else -> null
     }
 
-    /** `formatEntityStateToParts` as (`valueFromParts`, `unitFromParts`): a number and its unit apart, else the state. */
+    /**
+     * `formatEntityStateToParts` as (`valueFromParts`, `unitFromParts`). On HA's numeric path (a unit, a state class, a
+     * number domain or a numeric sensor class) it's the number as HA formats it, or the state as it is when it isn't
+     * one ("standby" with a unit of W: "standby" and "W"), and its unit. A duration is its formatted time alone, and
+     * money is its amount and currency symbol, apart (`style: currency`). Off that path it's the state, no unit.
+     */
     private fun parts(s: EntityState): Pair<String, String?> {
-        val unit = s.unit
-        val n = HaFormat.jsNumber(s.state)
-        if (unit != null && s.numericDisplay && n != null && !n.isNaN() && s.deviceClass != "duration") {
-            return HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble()) to unit
-        }
-        return s.plainState() to null
+        if (!s.numericDisplay) return s.plainState() to null
+        if (s.deviceClass == "duration") s.unit?.let { u -> HaDuration.format(s.state, u, HaDisplay.displayPrecision(s.entityId)) }?.let { return it to null }
+        if (s.deviceClass == "monetary") money(s)?.let { return it }
+        return EntityCardView.stateValue(s) to s.unit
     }
 
-    /** The name under the badge: `name` (`null`: none), else HA's default entity name, else the state's name. */
+    /**
+     * A monetary state's amount and currency symbol as `Intl.NumberFormat`'s parts give them (`style: currency`, at
+     * least 2 decimals, the display precision when it has one): "12.50" and "$" for 12.5 USD. Null when the state isn't
+     * a number or the unit isn't a currency code, where HA falls back to the plain number and unit.
+     */
+    private fun money(s: EntityState): Pair<String, String?>? = runCatching {
+        val amount = s.state.trim().toBigDecimal()
+        val format = java.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag(HaLocale.current.language))
+        format.currency = java.util.Currency.getInstance(s.unit)
+        val precision = HaDisplay.displayPrecision(s.entityId)
+        format.minimumFractionDigits = precision ?: 2
+        format.maximumFractionDigits = precision ?: maxOf(2, format.maximumFractionDigits)
+        val parts = format.formatToCharacterIterator(amount)
+        val number = StringBuilder()
+        val symbol = StringBuilder()
+        var c = parts.first()
+        while (c != java.text.CharacterIterator.DONE) {
+            val fields = parts.attributes.keys
+            when {
+                java.text.NumberFormat.Field.CURRENCY in fields -> symbol.append(c)
+                fields.any { it in NUMBER_FIELDS } -> number.append(c)
+            }
+            c = parts.next()
+        }
+        number.toString() to symbol.toString()
+    }.getOrNull()
+
+    /**
+     * The name under the badge: `name` (`null`: none), else `hass.formatEntityName(stateObj)`: the registry's name links
+     * (`next_name_part`: the device only when the entity is linked to it or has no name of its own), else the state's
+     * name. That's [EntityState.displayName], which TalkBack reads too.
+     */
     private fun title(s: EntityState): String {
         if (raw.has("name")) return raw.text("name").orEmpty()
-        return HaEntityName.formatDefault(s.entityId, s.displayName).ifEmpty { s.displayName }
+        return s.displayName
     }
 
     /** The name's `line-height: normal` as GeckoView lays it out: its height and its baseline's distance from its top. */
@@ -169,10 +217,48 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val s = state ?: return null
         if (missing) return null
         titleLayout?.let { return it }
-        val text = title(s).takeIf { it.isNotEmpty() } ?: return null
         val w = (TITLE_WIDTH * dp).toInt()
+        val text = cssLines(title(s).takeIf { it.isNotEmpty() } ?: return null, w.toFloat())
+        // Shaped and ordered as one paragraph in the badge's direction (mixed scripts keep their order, #3414 review),
+        // each line the normal line box's height: the font's own height plus the rest as spacing.
+        titlePaint.textAlign = Paint.Align.LEFT
+        val m = titlePaint.fontMetrics
+        val extra = titleLine()[0] - (m.descent - m.ascent)
         return StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, w)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build().also { titleLayout = it }
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).setLineSpacing(extra, 1f)
+            .setTextDirection(if (rtl) android.text.TextDirectionHeuristics.RTL else android.text.TextDirectionHeuristics.LTR)
+            .build().also { titleLayout = it }
+    }
+
+    /**
+     * [text] broken as CSS breaks it at `.title`'s width: only where a line may break (between words, never inside one,
+     * `overflow-wrap: normal`), each line as full as it fits. A word wider than the line stays whole on its own line,
+     * which `overflow: hidden; text-overflow: ellipsis` cuts ("Temperat…" at 12.6 px in 63 px). The lines are joined
+     * with newlines, so the layout breaks them nowhere else.
+     */
+    private fun cssLines(text: String, width: Float): String {
+        val breaks = java.text.BreakIterator.getLineInstance(Locale.forLanguageTag(HaLocale.current.language))
+        breaks.setText(text)
+        val lines = ArrayList<String>()
+        var line = ""
+        var start = breaks.first()
+        var end = breaks.next()
+        while (end != java.text.BreakIterator.DONE) {
+            val piece = text.substring(start, end)
+            val next = line + piece
+            if (line.isEmpty() || titlePaint.measureText(next.trimEnd()) <= width) {
+                line = next
+            } else {
+                lines += line.trimEnd()
+                line = piece
+            }
+            start = end
+            end = breaks.next()
+        }
+        if (line.isNotEmpty()) lines += line.trimEnd()
+        return lines.joinToString("\n") { l ->
+            if (titlePaint.measureText(l) <= width) l else TextUtils.ellipsize(l, titlePaint, width, TextUtils.TruncateAt.END).toString()
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -222,17 +308,18 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
             valuePaint.textSize = size * dp
             valuePaint.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
             valuePaint.color = text
-            canvas.drawText(TextUtils.ellipsize(v, valuePaint, inner, TextUtils.TruncateAt.END).toString(), cx, baseline, valuePaint)
+            canvas.drawText(directed(TextUtils.ellipsize(v, valuePaint, inner, TextUtils.TruncateAt.END).toString()), cx, baseline, valuePaint)
         }
         label?.let { drawLabel(canvas, it, cx, ring) }
         // The name's lines where StaticLayout breaks them, each on its own normal line box, centred.
+        // The name's layout, its first baseline moved from the font's ascent to the normal line box's (its spacing falls
+        // under each line, where CSS splits it around the text).
         title()?.let { t ->
-            val (line, above) = titleLine().let { it[0] to it[1] }
-            titlePaint.textAlign = Paint.Align.CENTER
-            for (i in 0 until t.lineCount) {
-                val words = t.text.subSequence(t.getLineStart(i), t.getLineEnd(i)).toString().trimEnd()
-                canvas.drawText(words, cx, outer + TITLE_GAP * dp + i * line + above, titlePaint)
-            }
+            val above = titleLine()[1]
+            canvas.save()
+            canvas.translate((width - t.width) / 2f, outer + TITLE_GAP * dp + above - t.getLineBaseline(0))
+            t.draw(canvas)
+            canvas.restore()
         }
     }
 
@@ -257,7 +344,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         canvas.drawRoundRect(box, radius, radius, fill)
         // Its line is 1em of the label's 10.5 px: the text's baseline from its own half-leading.
         val textBaseline = box.top + (top + (LABEL_FONT - (ASCENT + DESCENT) * size) / 2f + ASCENT * size) * dp
-        canvas.drawText(shown, cx, textBaseline, labelPaint)
+        canvas.drawText(directed(shown), cx, textBaseline, labelPaint)
     }
 
     private fun drawIcon(canvas: Canvas, name: String, cx: Float, cy: Float, color: Int) {
@@ -279,6 +366,12 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private companion object {
         /** HA's own state badges show an icon for these domains, never a value. */
         val ICON_DOMAINS = setOf("alarm_control_panel", "binary_sensor", "device_tracker", "person", "scene", "sun", "timer")
+
+        /** `Intl` number parts HA keeps as the value (integer, group, decimal, fraction, signs). */
+        val NUMBER_FIELDS = setOf(
+            java.text.NumberFormat.Field.INTEGER, java.text.NumberFormat.Field.GROUPING_SEPARATOR, java.text.NumberFormat.Field.DECIMAL_SEPARATOR,
+            java.text.NumberFormat.Field.FRACTION, java.text.NumberFormat.Field.SIGN,
+        )
 
         // CSS px at the card's 14 px font.
         const val INNER = 52.5f
