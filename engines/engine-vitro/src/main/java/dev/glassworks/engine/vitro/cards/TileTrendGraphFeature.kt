@@ -342,7 +342,8 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         if (height.isNaN()) return Double.NaN
         val surface = card as? CardSurface
         val mod = surface?.activeCardMod
-        if (mod != null && (mod.positionFixed || mod.fixedHeight != null)) return Double.NaN
+        // A card card_mod pins or sizes itself: `height` (`auto` too, its content's height, not the slot's), `min-height`.
+        if (mod != null && (mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null)) return Double.NaN
         val border = surface?.drawnBorderBottomPx ?: 0
         val modBorder = mod?.borderWidthDp
         val borderCss = when {
