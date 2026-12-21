@@ -109,6 +109,10 @@ object ScreenReadiness {
         }
     }
 
+    /** A code field must be ready on both sides of the screenshot, even after the spinner budget expires. */
+    fun codeFocusPending(before: JSONObject?, after: JSONObject?): Boolean =
+        before?.optBoolean("codeFocusPending") == true || after?.optBoolean("codeFocusPending") == true
+
     /** A screenshot can only show the stream if its frame and player were ready around the capture. */
     fun cameraPending(before: JSONObject?, after: JSONObject?): Boolean =
         before?.optBoolean("cameraPending") == true || after?.optBoolean("cameraPending") == true

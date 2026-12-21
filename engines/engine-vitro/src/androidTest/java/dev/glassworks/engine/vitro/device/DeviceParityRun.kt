@@ -501,6 +501,7 @@ class DeviceParityRun {
                     // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),
                     // never settle while the chart/timeline hasn't drawn yet.
+                    if (dialogOpen && d.optBoolean("codeFocusPending")) continue
                     if (ScreenReadiness.dialogStillPending(
                             dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs, d.optBoolean("cameraPending"),
                         )
@@ -813,6 +814,7 @@ class DeviceParityRun {
             var pairDump: JSONObject? = null
             // The fallback can keep the last shot even if none of the 16 rounds settled.
             var pairPending = false
+            var focusPending = false
             var cameraWait: String? = null
             // The camera stream around screenshot [s]: pending while its frame isn't decoded, or isn't painted on [s].
             fun streamPending(before: JSONObject?, after: JSONObject?, s: Bitmap) =
@@ -847,8 +849,9 @@ class DeviceParityRun {
                     val after = dump(freeze = true)
                     ScreenReadiness.recordAxisChange(before, after)
                     val rects = after?.let { rectKey(it) }
+                    focusPending = ScreenReadiness.codeFocusPending(before, after)
                     pairPending = streamPending(before, after, s)
-                    val consistent = drawn && !pairPending && before != null && rects != null && rectKey(before) == rects
+                    val consistent = drawn && !focusPending && !pairPending && before != null && rects != null && rectKey(before) == rects
                     if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
                         if (++same >= need) { stable = true; shot = s; pairDump = after; framed = true; break }
                         s.recycle()
@@ -911,16 +914,21 @@ class DeviceParityRun {
                 ScreenReadiness.recordAxisChange(before, after)
                 val rects = after?.let { rectKey(it) }
                 val consistent = drawn && before != null && rects != null && rectKey(before) == rects &&
-                    !streamPending(before, after, s)
+                    !ScreenReadiness.codeFocusPending(before, after) && !streamPending(before, after, s)
                 if (consistent && (unframed || rewaited || rects == rectKey(pairDump!!))) {
                     repinned = s; pairDump = after; framed = true
                     pairPending = false
+                    focusPending = false
                 } else s.recycle()
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
             }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
             // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
             if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
+            if (dialogOpen && (focusPending || finalDump.optBoolean("codeFocusPending"))) {
+                ready = false
+                dialogError = "$engine: code input never became ready for capture"
+            }
             // Check both the last poll on timeout and the frozen capture in case the stream restarted.
             if (dialogOpen && (pairPending || finalDump.optBoolean("cameraPending"))) {
                 ready = false

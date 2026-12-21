@@ -17,6 +17,16 @@ private val DIALOG = 0xFF1C1C1C.toInt()
 /** When the device parity run captures a screen (DeviceParityRun's rule), on made-up polls. */
 class ScreenReadinessTest {
     @Test
+    fun theCodeInputMustHaveFocusBeforeAndAfterTheScreenshot() {
+        val pending = JSONObject().put("codeFocusPending", true)
+        val focused = JSONObject().put("codeFocusPending", false)
+        assertTrue(ScreenReadiness.codeFocusPending(pending, focused))
+        assertTrue(ScreenReadiness.codeFocusPending(focused, pending))
+        assertFalse(ScreenReadiness.codeFocusPending(focused, focused))
+        assertFalse(ScreenReadiness.codeFocusPending(null, JSONObject()))
+    }
+
+    @Test
     fun statisticsTicksCanMoveWithoutChangingTheSlotOrGrid() {
         // #1333, b551 section 0. Compare the two snapshots without prescribing either position.
         fun sample(x: Double, grid: Double = 25.48828125) = JSONObject("""

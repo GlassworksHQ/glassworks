@@ -464,6 +464,38 @@ test('camera More Info waits for its HLS frame and settled player around the scr
   }
 });
 
+test('an unavailable camera waits for fullscreen to fade but keeps its status badge (#3451)', () =>
+  withDialogProbe(async (dialog) => {
+    const url = new URL('../../../engines/engine-vitro/src/test/parity/corpus/more-info-camera-unavailable.json', import.meta.url);
+    const fixture = { id: 'more-info-camera-unavailable', ...JSON.parse(readFileSync(url, 'utf8')) };
+    const { states } = planBatches([fixture], { heightOf: () => 200 })[0].fixture;
+    document.querySelector = (sel) => sel === 'home-assistant' ? { hass: { states } } : null;
+    const badge = makeEl('ha-camera-stream-badge', { props: { classList: { contains: (name) => name === 'visible' } } });
+    const fullscreen = makeEl('ha-icon-button', { props: { classList: { contains: (name) => name === 'control' } } });
+    const shadow = makeShadow([badge, fullscreen]);
+    const query = shadow.querySelectorAll.bind(shadow);
+    shadow.querySelectorAll = (sel) => sel.includes('.overlay .control') ? [badge, fullscreen] : query(sel);
+    const player = makeEl('ha-camera-player', { shadow, props: { _status: { unavailable: true } } });
+    dialog.children.push(player);
+    player.parentNode = dialog;
+    const probe = (freeze) => pageProbe({ moreInfo: fixture.more_info, passive: true, freeze, dialog: { el: dialog } });
+    assert.equal((await probe(false)).cameraPending, false, 'normal polls allow the overlay');
+    const waiting = await probe(true);
+    assert.equal(waiting.cameraWait, 'controls still visible');
+    assert.equal(waiting.cameraPending, true);
+    const style = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = (el) => el === fullscreen ? { ...style(el), opacity: '0' } : style(el);
+    const ready = await probe(true);
+    assert.equal(ready.cameraPending, false);
+    assert.equal(ready.cameraBox, null, 'no stream to wait for');
+    player._status = { connecting: true };
+    assert.equal((await probe(true)).cameraPending, false, 'Connecting also stays visible');
+    player._status = { disconnected: 'home_assistant' };
+    assert.equal((await probe(true)).cameraPending, false, 'Disconnected also stays visible');
+    player._status = { connecting: false };
+    assert.equal((await probe(true)).cameraPending, true, 'a fading Live badge is still transient');
+  }));
+
 function streamFixture(dialog, type, children) {
   const entity = 'camera.porch';
   const attributes = { supported_features: 2, access_token: 'fixture' };
