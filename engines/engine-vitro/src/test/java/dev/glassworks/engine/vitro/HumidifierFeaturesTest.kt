@@ -4,9 +4,11 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaControlSelect
@@ -50,9 +52,15 @@ class HumidifierFeaturesTest {
     private val calls = mutableListOf<String>()
     /** HA refuses the calls: the optimistic state goes back. */
     private var refuse = false
+    /** HA answers later: each call's answer waits in [answers]. */
+    private var late = false
+    private val answers = mutableListOf<(Boolean) -> Unit>()
     private val ctx by lazy {
         testContext(activity, store, session = testSession(store,
-            callServiceThen = { domain, service, data, _, done -> calls += "$domain.$service $data"; done(!refuse) }))
+            callServiceThen = { domain, service, data, _, done ->
+                calls += "$domain.$service $data"
+                if (late) answers += done else done(!refuse)
+            }))
     }
     private val host by lazy { FrameLayout(activity).also { activity.setContentView(it) } }
 
@@ -221,6 +229,97 @@ class HumidifierFeaturesTest {
         dial.draw(android.graphics.Canvas(bitmap))
         val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
         assertTrue(pixels.count { it == ctx.theme.stateInactiveColor } > 50)
+    }
+
+    private fun step(card: View, sign: String) {
+        shown<View>(card).last { it.contentDescription == HaText.ui("ui.components.number-buttons.$sign") }.performClick()
+        idle()
+    }
+
+    private fun sent() = calls.map { JSONObject(it.substringAfter(' ')).getInt("humidity") }
+
+    /** The humidifier as HA reports it, over anything Vitro shows meanwhile. */
+    private fun report(humidity: Int, vararg extra: Pair<String, Any?>) {
+        store.putLocal(bedroom.copy(attributes = bedroom.attributes + ("humidity" to humidity) + ("target_humidity_step" to 5) + extra))
+        idle()
+    }
+
+    @Test
+    fun quickTapsAddUpWhileHaAnswersTheOnesBefore() {
+        report(40)
+        val view = card("""{"type": "target-humidity", "style": "buttons"}""", """{"type": "target-humidity"}""")
+        val slider = shown<HaHorizontalSliderView>(view).single()
+        fun shows(value: String) = shown<TextView>(view).any { it.text.toString() == value }
+        late = true
+        step(view, "increment")
+        step(view, "increment")
+        // The first call's state comes while the second is on its way: HA's _pendingSync keeps the target at 50.
+        report(45)
+        assertTrue(shows("50%"))
+        step(view, "increment")
+        assertEquals(listOf(45, 50, 55), sent())
+        // So does a report of something else.
+        report(45, "current_humidity" to 42)
+        assertTrue(shows("55%"))
+        // The first two answers don't end the wait for the third.
+        answers[0](true); answers[1](false); idle()
+        report(50)
+        assertTrue(shows("55%"))
+        // After the last answer the target stays until HA's next report, which wins.
+        answers[2](true); idle()
+        assertTrue(shows("55%"))
+        report(55)
+        report(60)
+        assertTrue(shows("60%"))
+        assertEquals(0.6f, slider.value, 0.001f)
+    }
+
+    @Test
+    fun aRefusedTargetGoesBackAndOneLeftPendingIsDroppedWithItsCard() {
+        report(40)
+        val view = card("""{"type": "target-humidity", "style": "buttons"}""")
+        fun shows(value: String) = shown<TextView>(view).any { it.text.toString() == value }
+        late = true
+        step(view, "increment")
+        assertTrue(shows("45%"))
+        answers[0](false); idle()
+        assertTrue(shows("40%"))
+        // Off the screen with a call on its way: back on HA's target, and the old answer changes nothing.
+        step(view, "increment")
+        val lp = view.layoutParams
+        host.removeView(view)
+        report(35)
+        host.addView(view, lp)
+        idle()
+        assertTrue(shows("35%"))
+        step(view, "increment")
+        answers[1](false); idle()
+        assertTrue(shows("40%"))
+        assertEquals(listOf(45, 45, 40), sent())
+        // The entity gone and back: HA's target again.
+        store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray(listOf("humidifier.bedroom"))))
+        idle()
+        report(70)
+        assertTrue(shows("70%"))
+    }
+
+    @Test
+    fun theTargetSliderReadsItsHumidityAndMovesByItsStep() {
+        val slider = shown<HaHorizontalSliderView>(card("""{"type": "target-humidity"}""")).single()
+        val info = slider.createAccessibilityNodeInfo()
+        assertEquals("45%", info.stateDescription.toString())
+        assertTrue(slider.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        assertEquals(listOf(46), sent())
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+        // Sent when the key comes up, as HA's keyup does.
+        assertEquals(1, calls.size)
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT))
+        assertEquals(listOf(46, 45), sent())
+        idle()
+        // An unset target isn't read as the lowest one.
+        store.putLocal(bedroom.copy(attributes = bedroom.attributes - "humidity"))
+        idle()
+        assertEquals(HaText.ui("state.default.unknown"), slider.createAccessibilityNodeInfo().stateDescription.toString())
     }
 
     @Test

@@ -120,6 +120,13 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
     }
 
     if (isSlider) {
+        // Sliders span the full [min, max] range, so keep low and high from crossing.
+        fun pick(handle: ClimateHandle?, value: Double) = schedule(handle, when (handle) {
+            ClimateHandle.LOW -> minOf(value, targets.high ?: value)
+            ClimateHandle.HIGH -> maxOf(value, targets.low ?: value)
+            null -> value
+        })
+
         fun sliderFor(handle: ClimateHandle?): HaHorizontalSliderView =
             HaHorizontalSliderView(ctx, ctx.theme.activeColor("climate"), haGeometry = true) { frac ->
                 val st = ctx.store[entityId] ?: return@HaHorizontalSliderView
@@ -127,14 +134,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
                 val min = num(st, "min_temp") ?: 0.0
                 val max = num(st, "max_temp") ?: 100.0
                 val step = ClimateTargets.stepOf(st.attributes, unit)
-                var next = steppedSliderValue(frac, min, max, step)
-                // Sliders span the full [min, max] range, so keep low and high from crossing.
-                when (handle) {
-                    ClimateHandle.LOW -> targets.high?.let { next = minOf(next, it) }
-                    ClimateHandle.HIGH -> targets.low?.let { next = maxOf(next, it) }
-                    null -> Unit
-                }
-                schedule(handle, next)
+                pick(handle, steppedSliderValue(frac, min, max, step))
             }.apply { keepBar = true }
 
         val single = sliderFor(null)
@@ -151,7 +151,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             addView(rangeRow, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
 
-        fun bindSlider(s: HaHorizontalSliderView, st: EntityState, v: Double?, attribute: String, disabled: Boolean) {
+        fun bindSlider(s: HaHorizontalSliderView, st: EntityState, v: Double?, handle: ClimateHandle?, attribute: String, disabled: Boolean) {
             val min = num(st, "min_temp") ?: 0.0
             val max = num(st, "max_temp") ?: 100.0
             val stateColor = HaStateColor.of(ctx, st) ?: featureColor(st)
@@ -161,6 +161,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             s.inactiveColor = bgColor
             s.isEnabled = !disabled
             s.contentDescription = HaDisplay.attributeName(st, attribute)
+            s.scale = SliderScale(min, max, ClimateTargets.stepOf(st.attributes, unit), unit) { pick(handle, it) }
             val frac = if (v != null && max > min) ((v.coerceIn(min, max) - min) / (max - min)).toFloat() else 0f
             s.setValue(frac, active = v != null && !disabled)
         }
@@ -177,12 +178,12 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
                 single.visibility = if (asRange) GONE else VISIBLE
                 rangeRow.visibility = if (asRange) VISIBLE else GONE
                 when {
-                    asSingle -> bindSlider(single, st, t.value, "temperature", disabled = false)
+                    asSingle -> bindSlider(single, st, t.value, null, "temperature", disabled = false)
                     asRange -> {
-                        bindSlider(low, st, t.low, "target_temp_low", disabled = false)
-                        bindSlider(high, st, t.high, "target_temp_high", disabled = false)
+                        bindSlider(low, st, t.low, ClimateHandle.LOW, "target_temp_low", disabled = false)
+                        bindSlider(high, st, t.high, ClimateHandle.HIGH, "target_temp_high", disabled = false)
                     }
-                    else -> bindSlider(single, st, null, "temperature", disabled = true)
+                    else -> bindSlider(single, st, null, null, "temperature", disabled = true)
                 }
             }
         }

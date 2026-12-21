@@ -2106,7 +2106,9 @@
                     "fan_only",
                     "off"
                   ]
-                }
+                },
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -2120,7 +2122,9 @@
                 ]
               },
               "fan_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -2134,7 +2138,9 @@
                 ]
               },
               "preset_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -2148,7 +2154,9 @@
                 ]
               },
               "swing_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -2162,7 +2170,9 @@
                 ]
               },
               "swing_horizontal_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -5071,7 +5081,9 @@
                     "fan_only",
                     "off"
                   ]
-                }
+                },
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -5085,7 +5097,9 @@
                 ]
               },
               "fan_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -5099,7 +5113,9 @@
                 ]
               },
               "preset_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -5113,7 +5129,9 @@
                 ]
               },
               "swing_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -5127,7 +5145,9 @@
                 ]
               },
               "swing_horizontal_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -5141,7 +5161,9 @@
                 ]
               },
               "operation_modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -5189,7 +5211,9 @@
                 ]
               },
               "modes": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },

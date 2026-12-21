@@ -346,8 +346,20 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.stateContent.why` | Vitro doesn't show a device's or a floor's name as a state |
 | `defs.humidifierFeature.why` | a card feature Vitro doesn't draw as HA does |
+| `defs.humidifierFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.thermostatFeature.why` | a card feature Vitro doesn't draw as HA does |
+| `defs.thermostatFeature.cases.climate-hvac-modes.keys.hvac_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.climate-fan-modes.keys.fan_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.climate-swing-modes.keys.swing_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.thermostatFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.why` | a tile feature Vitro doesn't draw as HA does |
+| `defs.tileFeature.cases.climate-hvac-modes.keys.hvac_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.climate-fan-modes.keys.fan_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.climate-swing-modes.keys.swing_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.climate-swing-horizontal-modes.keys.swing_horizontal_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.filterCondition.why` | only state and numeric_state conditions on the row's own entity are drawn |
 | `defs.filterConditionValue.list.why` | a value that is an entity id also matches that entity's state |
 | `defs.stateFilter.anyOf[0].why` | a number compares as a number in HA; Vitro compares the text |

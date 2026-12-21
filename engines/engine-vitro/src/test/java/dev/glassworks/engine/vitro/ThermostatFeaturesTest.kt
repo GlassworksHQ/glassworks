@@ -3,9 +3,11 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaControlSelect
@@ -207,6 +209,41 @@ class ThermostatFeaturesTest {
             val value = if (domain == "climate") "21.5" else "50.5"
             assertEquals("""$domain.set_temperature {"entity_id":"$entity","temperature":$value}""", calls.single())
         }
+    }
+
+    @Test
+    fun theTargetTemperatureSliderReadsItsDegreesAndMovesByItsStep() {
+        val slider = shown<HaHorizontalSliderView>(card("""{"type": "target-temperature", "style": "slider"}""")).single()
+        assertEquals("21 °C", slider.createAccessibilityNodeInfo().stateDescription.toString().replace('\u00A0', ' '))
+        assertTrue(slider.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        assertEquals("21.5 °C", slider.createAccessibilityNodeInfo().stateDescription.toString().replace('\u00A0', ' '))
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) slider.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_RIGHT))
+        idle(1100)
+        assertEquals("""climate.set_temperature {"entity_id":"climate.hall","temperature":22}""", calls.single())
+        // The ends are the climate's own.
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) slider.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_MOVE_END))
+        idle(1100)
+        assertEquals("""climate.set_temperature {"entity_id":"climate.hall","temperature":30}""", calls.last())
+    }
+
+    @Test
+    fun theSwingModesSetTheirOwnAttribute() {
+        store.putLocal(hall.copy(attributes = hall.attributes + mapOf("supported_features" to (32 or 512), "swing_modes" to listOf("off", "vertical"),
+            "swing_mode" to "off", "swing_horizontal_modes" to listOf("off", "on"), "swing_horizontal_mode" to "off")))
+        val selects = shown<HaControlSelect>(card("""{"type": "climate-swing-modes", "style": "icons"}""", """{"type": "climate-swing-horizontal-modes", "style": "icons"}"""))
+        tapOption(selects[0], 1)
+        tapOption(selects[1], 1)
+        assertEquals(listOf("""climate.set_swing_mode {"entity_id":"climate.hall","swing_mode":"vertical"}""",
+            """climate.set_swing_horizontal_mode {"entity_id":"climate.hall","swing_horizontal_mode":"on"}"""), calls)
+    }
+
+    @Test
+    fun aModeListThatIsntAListGoesToHa() {
+        // HA's filterModes throws on it.
+        val card = { f: String -> LovelaceParser.parseCard(JSONObject(json("climate.hall", arrayOf(f)))) }
+        assertNotNull(WebFallback.cardReason(card("""{"type": "climate-hvac-modes", "hvac_modes": "heat"}""")))
+        assertNotNull(WebFallback.cardReason(card("""{"type": "climate-preset-modes", "preset_modes": "eco"}""")))
+        assertNull(WebFallback.cardReason(card("""{"type": "climate-hvac-modes", "hvac_modes": ["heat"]}""")))
     }
 
     @Test
