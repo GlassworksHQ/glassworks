@@ -74,7 +74,7 @@ internal class CssLinesColumn(context: Context) : LinearLayout(context) {
  * A box that centres its children as a browser snaps a centred box: at half a px, down and right (`(63 - 24) / 2` is
  * 19.5, which GeckoView draws at 20), where Android's gravity floors it to 19.
  */
-internal class CssCenterBox(context: android.content.Context) : FrameLayout(context) {
+internal open class CssCenterBox(context: android.content.Context) : FrameLayout(context) {
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val w = right - left - paddingLeft - paddingRight
         val h = bottom - top - paddingTop - paddingBottom
