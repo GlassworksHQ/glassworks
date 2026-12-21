@@ -486,7 +486,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:bar-card.keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
 | `cards.custom:bar-card.keys.entities.why` | bar-card loops over entities: a single entity there isn't a list |
 | `cards.custom:bar-card.keys.columns.why` | a whole number of bars per row |
-| `cards.custom:mini-media-player.keys.volume_step.why` | a step under 0.01 % is finer than the native slider takes |
 | `cards.custom:mini-media-player.keys.scale.why` | a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet |
 | `cards.custom:mini-media-player.keys.tap_action.why` | the card runs its own tap actions (src/utils/handleClick.js) |
 | `cards.custom:vertical-stack-in-card.why` | vertical-stack-in-card stacks its cards horizontally only for `horizontal: true` |

@@ -7803,12 +7803,11 @@
               },
               {
                 "range": [
-                  0.01,
+                  1e-12,
                   100
                 ]
               }
-            ],
-            "why": "a step under 0.01 % is finer than the native slider takes"
+            ]
           },
           "max_volume": {
             "range": [
