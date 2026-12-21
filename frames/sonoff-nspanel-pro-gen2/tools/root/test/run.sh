@@ -140,12 +140,14 @@ P2=$(python3 -c "import os,stat; print(oct(stat.S_IMODE(os.stat('$RELAYS/relay2'
 assert_eq "$P1" "0o660" "relay1 chmod 0660"
 assert_eq "$P2" "0o660" "relay2 chmod 0660"
 
-# 4b. Verify graceful fallback to CONTRACT=1 when radio lib is absent
+# 4b. Verify graceful fallback to CONTRACT=1 when radio lib is absent (run from an isolated dir
+# so ${0%/*}/glassworks_radio.sh is also absent even when GW_TEST_SCRIPTS points to a full overlay)
 : > "$T/props.log"
 EMPTY_BOOT="$T/empty_boot"; mkdir -p "$EMPTY_BOOT"
+cp "$ROOT/glassworks_agent.sh" "$EMPTY_BOOT/glassworks_agent.sh"
 PATH="$BIN:$PATH" GW_BOOT="$EMPTY_BOOT" GW_AGENT_LIB="$T/agent_stub.sh" \
   GWA_APP_DATA="$APPDATA" GW_RELAY_DIR="$RELAYS" GWA_VA_OTA="$OTA" GWA_ONCE=1 \
-  "$SH" "$ROOT/glassworks_agent.sh"
+  "$SH" "$EMPTY_BOOT/glassworks_agent.sh"
 check "CONTRACT=1 announced when radio lib absent" grep -q '^CONTRACT=1 HAS_RADIO=0$' "$T/props.log"
 
 # 5. Verify agent refuses to run on a mismatched frame id
