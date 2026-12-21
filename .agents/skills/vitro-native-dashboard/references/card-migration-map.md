@@ -327,7 +327,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.rowConfig.cases.simple-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
 | `defs.rowConfig.cases.toggle-entity.keys.state_color.why` | Vitro always colors an active row's icon |
 | `defs.rowConfig.cases.toggle-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `defs.rowConfig.cases.weblink.keys.new_tab.why` | Vitro opens a dashboard path in place |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type |
 | `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |

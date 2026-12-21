@@ -17,9 +17,12 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.ui.Inter
+import org.json.JSONObject
 
 /**
  * A toast as HA's `showToast` asks for one (`ShowToastParams`): [message], an optional [action] button (its label and
@@ -37,6 +40,22 @@ class HaToast(
     val onDismiss: (() -> Unit)? = null,
 ) {
     class Action(val text: String, val run: () -> Unit)
+
+    companion object {
+        // App copy follows the HA profile language. HA's own catalogs supply the menu label.
+        private val notices by lazy {
+            val path = "/dev/glassworks/engine/vitro/strings/not-supported.json"
+            HaToast::class.java.getResourceAsStream(path)?.bufferedReader()?.use { JSONObject(it.readText()) }
+                ?: JSONObject()
+        }
+
+        internal fun unsupported(language: String = HaLocale.current.language) = HaToast(
+            notices.text(language)
+                ?: notices.text(language.substringBefore('-'))
+                ?: notices.text("en")
+                ?: "Not supported on Glassworks"
+        )
+    }
 }
 
 /**
