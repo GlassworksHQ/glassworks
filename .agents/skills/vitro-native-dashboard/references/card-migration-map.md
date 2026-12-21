@@ -30,7 +30,11 @@ Two cases need extra care.
 | Feature | Allowed `style` | Other options |
 | --- | --- | --- |
 | `alarm-modes` | — | `modes` |
+| `climate-fan-modes` | `dropdown`, `icons` | `fan_modes` |
 | `climate-hvac-modes` | `dropdown`, `icons` | `hvac_modes` |
+| `climate-preset-modes` | `dropdown`, `icons` | `preset_modes` |
+| `climate-swing-horizontal-modes` | `dropdown`, `icons` | `swing_horizontal_modes` |
+| `climate-swing-modes` | `dropdown`, `icons` | `swing_modes` |
 | `cover-open-close` | — | — |
 | `cover-position` | — | — |
 | `fan-speed` | `buttons`, `slider` | — |

@@ -457,6 +457,10 @@
             "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}}
           }
         },
+        "climate-fan-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "fan_modes": {"list": "text"}}},
+        "climate-preset-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "preset_modes": {"list": "text"}}},
+        "climate-swing-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "swing_modes": {"list": "text"}}},
+        "climate-swing-horizontal-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "swing_horizontal_modes": {"list": "text"}}},
         "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "cover-position": {"keys": {"type": "any"}},
         "light-color": {"keys": {"type": "any", "controls": {"values": ["hue", "saturation", "hue_saturation"]}}},
