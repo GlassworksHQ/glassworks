@@ -521,7 +521,9 @@ class GlanceCardTest {
         val defaults = """["switch.patio"]"""
         for (value in listOf("oklch(60% 0.2 30)", "var(--missing)", "var(--red-color)")) {
             host.setThemes(palette(value))
-            assertEquals(value, "glance", reason(defaults)?.cardType)
+            val decision = reason(defaults)
+            assertEquals(value, "glance", decision?.cardType)
+            assertEquals(value, "an unsupported theme color for a Glance icon", decision?.reason)
             assertEquals(value, "glance", reason("""[{"entity":"switch.patio","color":"var(--red-color)"}]""", "blue")?.cardType)
             assertNull(reason("""[{"entity":"switch.patio","color":"blue"}]"""))
         }

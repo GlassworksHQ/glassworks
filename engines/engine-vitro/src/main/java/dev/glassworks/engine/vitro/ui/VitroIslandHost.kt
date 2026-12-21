@@ -22,6 +22,9 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
 
 /**
  * Why [view] went to HA's frontend this session after its islands kept failing ([IslandCoordinator.gaveUpViews]), or
@@ -73,7 +76,7 @@ private fun VitroView.glanceThemeDecision(view: ViewConfig): WebFallback.Decisio
         if (name == "default" || name !in themeCatalog.themes) continue
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
         if (colors.any { HaStateColor.badgeColor(theme, it) == null }) {
-            return WebFallback.Decision("a glance icon color the theme sets to an unsupported value", "glance")
+            return WebFallback.Decision(T("vitro.fallback.glanceColor"), "glance")
         }
     }
     return null
