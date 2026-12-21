@@ -825,6 +825,48 @@ describe('undo keeps the panel on its Wi-Fi', () => {
     expect(p.cmds).not.toContain('setprop ctl.restart glassworks_agent');
   });
 
+  it('confirms ok off after a firmware-only rollback when mode was already off', async () => {
+    const p = new UndoWifiPanel();
+    p.wifiDump = fixture('dumpsys-wifi-other.txt');
+    const props: Record<string, string> = {
+      'init.svc.glassworks_agent': 'running',
+      'persist.glassworks.radio_mode': 'off',
+      'sys.glassworks.radio.status': 'ok off: Aqara radio services stopped, radio idle',
+      'sys.glassworks.radio.fw': 'ok silabs-rcp-4.5: APP 4.5.0',
+      'sys.glassworks.radio.fw_targets': 'stock:abcdef123456:0024 silabs-rcp-4.5:112233445566:4.5.0',
+    };
+    let statusPolls = 0;
+    let fwStaged = false;
+    const baseRun = p.run.bind(p);
+    p.run = async (cmd, signal) => {
+      if (cmd.startsWith('getprop ')) {
+        expect(signal).toBeInstanceOf(AbortSignal);
+        p.cmds.push(cmd);
+        const key = cmd.slice(8);
+        if (key === 'sys.glassworks.radio.fw' && fwStaged) {
+          props[key] = 'ok stock: APP 0024';
+          props['sys.glassworks.radio.status'] = 'applying off';
+        }
+        if (key === 'sys.glassworks.radio.status' && props[key] === 'applying off') {
+          if (++statusPolls >= 2) props[key] = 'ok off: Aqara radio services stopped, radio idle';
+        }
+        return { out: `${props[key] ?? ''}\n`, code: 0 };
+      }
+      if (cmd.startsWith('su -c ') && cmd.includes('fw-request')) {
+        expect(signal).toBeInstanceOf(AbortSignal);
+        p.cmds.push(cmd);
+        fwStaged = true;
+        return { out: '', code: 0 };
+      }
+      return baseRun(cmd);
+    };
+
+    const result = await unprovision(p, () => {}, noSleep, 5_000, 10, 5_000);
+    expect(result).toEqual({ app: 'removed', note: 'Glassworks is removed.' });
+    expect(statusPolls).toBeGreaterThanOrEqual(2);
+    expect(p.cmds).not.toContain('setprop ctl.restart glassworks_agent');
+  });
+
   it('aborts Undo before removing Glassworks if S1 stock radio firmware rollback fails', async () => {
     const p = new UndoWifiPanel();
     const baseRun = p.run.bind(p);
