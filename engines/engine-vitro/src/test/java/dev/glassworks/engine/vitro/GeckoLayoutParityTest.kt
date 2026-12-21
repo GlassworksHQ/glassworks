@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.HeadingRow
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -152,16 +153,59 @@ class GeckoLayoutParityTest {
 
     @Test
     fun headingsAndSectionTitlesWithBracesStayLiteral() {
-        val title = "{{ states('sensor.x') }}"
-        val heading = card("""{"type":"heading","heading":"$title"}""")
-        val view = LovelaceParser.parseView(0, JSONObject("""{"type":"sections","sections":[
-            {"type":"grid","title":"$title","cards":[]}]}"""))
         val sent = mutableListOf<String>()
-        for (config in listOf(heading, view.sections.single().cards.first())) {
-            val h = HeadingCardView(ctx(subscribe = { template, _ -> sent += template; {} }), config).measureAt(498f)
-            assertEquals(title, all(h).filterIsInstance<TextView>().single().text.toString())
+        for (title in listOf("{{ states('sensor.x') }}", "{% if light %}On{% endif %}")) {
+            val heading = card("""{"type":"heading","heading":"$title","heading_style":"subtitle","tap_action":{"action":"more-info"}}""")
+            val view = LovelaceParser.parseView(0, JSONObject("""{"type":"sections","sections":[
+                {"type":"grid","title":"$title","cards":[]}]}"""))
+            for (config in listOf(heading, view.sections.single().cards.first())) {
+                val h = HeadingCardView(ctx(subscribe = { template, _ -> sent += template; {} }), config).measureAt(498f)
+                assertEquals(title, all(h).filterIsInstance<TextView>().single().text.toString())
+            }
         }
         assertTrue(sent.toString(), sent.isEmpty())
+    }
+
+    @Test
+    fun aLiteralBraceTitlePositionsItsChevronAfterTheWholeRun() {
+        val short = chevronGap("{{ x }}", 324f)
+        val long = chevronGap("{{ kitchen_lights }}", 324f)
+        assertTrue(long.second > short.second)
+        for ((x, box) in listOf(short, long)) {
+            // Gecko snaps the advance, while TextView rounds the label width up.
+            assertTrue("chevron at $x after $box", x - box in 11..12)
+        }
+    }
+
+    @Test
+    fun aSubtitleKeyDoesNotCreateASecondLineOrATemplate() {
+        val sent = mutableListOf<String>()
+        for (extra in listOf("Details", "{{ details }}")) {
+            // Exercise the renderer even when a caller bypasses the parser's unknown-key filter.
+            val raw = JSONObject().put("type", "heading").put("heading", "Kitchen").put("subtitle", extra)
+            val h = HeadingCardView(ctx(subscribe = { template, _ -> sent += template; {} }), CardConfig("heading", raw))
+            h.measureAt(324f)
+            assertEquals(listOf("Kitchen"), all(h).filterIsInstance<TextView>().map { it.text.toString() })
+            assertEquals(25.6f * dp, h.exactHeightPx, 0.01f)
+        }
+        assertTrue(sent.toString(), sent.isEmpty())
+    }
+
+    @Test
+    fun hidingTheLastButtonBadgeResizesTheExistingSubtitleLine() {
+        val h = HeadingCardView(ctx(), card("""{"type":"heading","heading":"{{ room }}","heading_style":"subtitle",
+            "badges":[{"type":"button","icon":"mdi:power","visibility":[
+              {"condition":"state","entity":"light.desk_lamp","state":"off"}]}]}"""))
+        activity.setContentView(h)
+        h.measureAt(324f)
+        val label = all(h).filterIsInstance<TextView>().first { it.text.toString() == "{{ room }}" }
+        assertEquals(39, label.height)
+        store.putLocal(EntityState("light.desk_lamp", "on", emptyMap()))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        h.measureAt(324f)
+        assertEquals(25, label.height)
+        assertEquals(11, h.paddingTop)
+        assertEquals("{{ room }}", label.text.toString())
     }
 
     @Test
