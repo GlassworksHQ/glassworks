@@ -74,8 +74,10 @@ class MoreInfoCameraMenuTest {
         return requireNotNull(views.singleOrNull { it.isShown && it.contentDescription == name }) { "missing $name" }
     }
 
-    private fun menu(sheet: MoreInfoSheet): PopupWindow {
-        sheet.headerChromeView.control("Menu").performClick()
+    private fun menu(sheet: MoreInfoSheet, tap: Boolean = true): PopupWindow {
+        val trigger = sheet.headerChromeView.control("Menu")
+        trigger.setDropdownTouchMode(tap)
+        trigger.performClick()
         idleMainLooper()
         return shadowOf(activity.application).latestPopupWindow.also { assertTrue(it.isShowing) }
     }
@@ -178,13 +180,31 @@ class MoreInfoCameraMenuTest {
         popup.dismiss()
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTappedSnapshotMenuKeepsTheTriggerTintWithoutHighlightingDownload() {
+        dev.glassworks.engine.vitro.ui.MdiIcons.init(activity)
+        val sheet = open(false, "streaming")
+        val trigger = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet, tap = true)
+        val item = popup.contentView.control("Download snapshot")
+        assertTrue(trigger.isSelected)
+        assertFalse(item.isFocused)
+        assertEquals(null, item.background)
+        assertTrue(item.performClick())
+        idleMainLooper()
+        assertFalse(popup.isShowing)
+        assertFalse(trigger.isSelected)
+        assertEquals(listOf("Not supported on Glassworks"), messages)
+    }
+
     @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun openingSelectsTheTriggerAndOutlinesTheFocusedActionUntilEscape() {
         val sheet = open(false, "streaming")
         val anchor = sheet.headerChromeView.control("Menu")
         val previous = anchor.background
-        val popup = menu(sheet)
+        val popup = menu(sheet, tap = false)
         val item = popup.contentView.control("Download snapshot")
         assertTrue(anchor.isSelected)
         assertTrue(item.isFocused)
@@ -208,7 +228,7 @@ class MoreInfoCameraMenuTest {
         for (dark in listOf(false, true)) {
             val sheet = open(false, "streaming", dark)
             val anchor = sheet.headerChromeView.control("Menu")
-            val popup = menu(sheet)
+            val popup = menu(sheet, tap = false)
             val item = popup.contentView.control("Download snapshot")
             val rows = item.parent as View
             val trigger = Bitmap.createBitmap(anchor.width, anchor.height, Bitmap.Config.ARGB_8888)

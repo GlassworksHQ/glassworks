@@ -6,8 +6,11 @@ package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.device.HeaderOverflowTap
 import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -36,6 +39,23 @@ import java.io.File
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DeviceChromeReportTest {
+    @Test
+    fun theOverflowTriggerGetsOneTouchInScreenPixelsEvenWhileOpening() {
+        val actions = mutableListOf<Int>()
+        val tap = HeaderOverflowTap { event ->
+            assertEquals(InputDevice.SOURCE_TOUCHSCREEN, event.source)
+            assertEquals(1048f, event.x, 0f)
+            assertEquals(62f, event.y, 0f)
+            actions += event.action
+        }
+        val probe = JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5}""")
+        tap.web(probe)
+        assertTrue(actions.isEmpty())
+        probe.put("overflowTap", JSONObject("""{"x":692,"y":28}"""))
+        repeat(2) { tap.web(probe) }
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), actions)
+    }
+
     @get:Rule
     val tmp = TemporaryFolder()
 

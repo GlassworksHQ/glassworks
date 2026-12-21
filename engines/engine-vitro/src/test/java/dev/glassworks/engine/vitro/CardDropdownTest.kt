@@ -51,6 +51,12 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 import org.robolectric.util.ReflectionHelpers
 
+/** performClick alone doesn't change the window's input mode. */
+internal fun View.setDropdownTouchMode(tap: Boolean) {
+    val info = ReflectionHelpers.getField<Any>(this, "mAttachInfo")
+    ReflectionHelpers.setField(info, "mInTouchMode", tap)
+}
+
 internal fun Activity.shownDropdown(): PopupWindow =
     shadowOf(application).latestPopupWindow.also { assertTrue(it.isShowing) }
 
@@ -103,8 +109,7 @@ class CardDropdownTest {
     }
 
     private fun open(view: View, name: String, tap: Boolean = true): PopupWindow {
-        val info = ReflectionHelpers.getField<Any>(view, "mAttachInfo")
-        ReflectionHelpers.setField(info, "mInTouchMode", tap)
+        view.setDropdownTouchMode(tap)
         assertTrue(view.performClick())
         idleMainLooper()
         val window = activity.shownDropdown()
