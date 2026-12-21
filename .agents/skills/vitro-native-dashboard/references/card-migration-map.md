@@ -496,7 +496,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:auto-entities.keys.entities.why` | an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through |
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view) |
-| `cards.custom:swipe-card.keys.reset_after.why` | 0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once |
 | `view.keys.background.why` | the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image) |
 | `view.keys.max_columns.why` | Vitro clamps to 1-6 whole columns |
 | `view.keys.visible.why` | only the tab bar reads it; the view is drawn the same |

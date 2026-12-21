@@ -694,6 +694,8 @@
       "card": { "type": "markdown", "title": "Home", "content": "{# note #}\\n{{ user }} at {{ config.title }}" } },
     { "what": "An empty Markdown source is still invalid", "route": "frontend",
       "card": { "type": "markdown", "content": "" } },
+    { "what": "swipe-card: zero disables the reset timer", "route": "native",
+      "card": { "type": "custom:swipe-card", "reset_after": 0, "cards": [{"type": "custom:button-card"}, {"type": "custom:button-card"}] } },
     { "what": "claims: a Markdown card's whole-number card_size", "route": "native",
       "card": { "type": "markdown", "content": "Hi", "card_size": 6 } },
     { "what": "claims: a Markdown card's fractional card_size", "route": "frontend",
