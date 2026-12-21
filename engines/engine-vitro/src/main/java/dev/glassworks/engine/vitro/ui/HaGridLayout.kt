@@ -99,10 +99,11 @@ internal class HaGridLayout(
 
     /**
      * [span] columns and [rowSpan] rows (`grid-row: span var(--row-size, 1)`); [fixedHeight] px for a card with a fixed
-     * number of grid rows (`.fit-rows`), else its own height. A [full]-width child (`columns: full`) spans every
-     * column the grid has, whatever its [span] was when it was added.
+     * number of grid rows (`.fit-rows`), else its own height, and [fixedExact] the slot's exact height, device px, when
+     * a fraction of a row makes it one (Bubble Card's 1.3 rows: 75.2 CSS px, 112.8 at 1.5x, in a 112 px slot; #3324).
+     * A [full]-width child (`columns: full`) spans every column the grid has, whatever its [span] was when it was added.
      */
-    class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false) :
+    class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false, val fixedExact: Float = Float.NaN) :
         ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT), ExactOrigin.Carrier, ExactOrigin.CarrierY {
         /** How far the cell's exact left is from its whole px ([ExactOrigin]), set as the grid measures and places it. */
         override var originFraction = 0f
@@ -353,8 +354,9 @@ internal class HaGridLayout(
             }
             // Main's height (a grid in it may measure past it, rounding its exact rows from its fraction).
             val whole = fixed ?: ExactHeight.mainOf(child, height)
-            // A fixed slot is its CSS height; a card its own exact one when it reports it ([ExactHeight]), else NaN.
-            val exact = if (fixed != null) whole.toDouble() else ExactHeight.of(child, height)
+            // A fixed slot is its CSS height (its exact one for a fraction of a row); a card its own exact one when it
+            // reports it ([ExactHeight]), else NaN.
+            val exact = if (fixed != null) lp?.fixedExact?.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: whole.toDouble() else ExactHeight.of(child, height)
             items += HaCssGrid.Item(row, spans[k].second, whole, if (exact.isNaN()) whole.toDouble() else exact)
             if (exact.isNaN()) unreported += k
         }
@@ -452,8 +454,18 @@ internal class HaGridLayout(
             for (i in shown) {
                 val child = getChildAt(i)
                 val lp = child.layoutParams as? LayoutParams
-                if (lp?.fixedHeight != null) continue
                 val area = areaHeight(rowOf[i], rowSpanOf[i])
+                if (lp?.fixedHeight != null) {
+                    // A fixed slot a fraction of a row tall drawn over the px its exact edges snap to: measured at them, so
+                    // what's in it fills them (a card-mod margin's frame lays its card out at the card's measured height).
+                    val snapped = !lp.fixedExact.isNaN() && area != lp.fixedHeight && abs(area - lp.fixedExact) < 1f
+                    val want = if (snapped) area else lp.fixedHeight
+                    if (child.measuredHeight != want) {
+                        val ws = MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
+                        guard(child, "measure") { child.measure(ws, MeasureSpec.makeMeasureSpec(if (want == 0) child.minimumHeight else want, MeasureSpec.EXACTLY)) }
+                    }
+                    continue
+                }
                 // Its own height, as it last measured without one (its measured height, unless it's stretched now).
                 val natural = lp?.naturalHeight?.takeIf { it >= 0 } ?: child.measuredHeight
                 val ws = lp?.naturalWidthSpec ?: MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)

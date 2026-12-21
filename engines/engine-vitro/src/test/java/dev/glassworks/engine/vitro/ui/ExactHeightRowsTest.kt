@@ -247,6 +247,27 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aFixedSlotAFractionOfARowTallKeepsItsExactHeight() {
+        // #3324: `grid_options: {rows: 1.3}` is a fixed slot of 75.2 CSS px, 112.8 device px at 1.5x, which the slot's
+        // whole px truncated to 112. The block under it starts at 112.8, drawn at 113 with the -0.2 it rounds from, and
+        // the slot is measured and laid out at the 113 px its exact edges snap to. A whole slot is its whole px, as before.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val slot = View(activity.get())
+            val under = Block(activity.get(), 10, 10f)
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(slot, HaGridLayout.LayoutParams(1, fixedHeight = 112, fixedExact = 112.8f))
+                addView(under, HaGridLayout.LayoutParams(1))
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(113, under.top)
+            assertEquals(-0.2f, ExactOrigin.ofY(under), 1e-3f)
+            assertEquals(113, slot.height)
+            assertEquals("measured at the snapped area, so what's in it fills it", 113, slot.measuredHeight)
+            assertEquals(122.8f, g.exactHeightPx, 1e-3f)
+        }
+    }
+
     @Test fun aTieRoundsDownThePage() {
         // 10.5 px blocks: their tops at 10.5 (a tie: 11) and 21, the grid 31.5 (a tie: 32).
         grid(0, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->

@@ -493,8 +493,10 @@ internal fun VitroView.buildSection(
     }
     fun heightCss(rowSize: Double?) = rowSize?.let { r -> (r * (rowHeight + rowGap) - rowGap).toFloat().coerceAtLeast(0f) }
     /** [size]'s slot: `grid-row: span var(--row-size, 1)`, a card with a fixed number of rows spans them. */
-    fun slotParams(size: HaGridSize) =
-        HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize)?.let { px(it) }, size.rows ?: 1, full = size.columns == null)
+    fun slotParams(size: HaGridSize) = heightCss(size.rowSize).let { css ->
+        HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, css?.let { px(it) }, size.rows ?: 1, full = size.columns == null,
+            fixedExact = css?.let { it * dp } ?: Float.NaN)
+    }
 
     /** Build the card at [k] with the layout params and listeners its slot needs. */
     fun slotCard(k: Int): View {

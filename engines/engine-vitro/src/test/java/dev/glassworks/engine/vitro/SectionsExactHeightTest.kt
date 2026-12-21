@@ -121,6 +121,14 @@ class SectionsExactHeightTest {
         assertEquals(listOf(0, 74, 149, 343), headingTops(view, lights))
     }
 
+    @Test fun aFractionOfARowsFixedSlotKeepsTheSectionsExact() {
+        // #3324: a Bubble Card with `grid_options: {rows: 1.3}` is a fixed slot of 75.2 CSS px, 112.8 device px. Its
+        // section starts at 74.4, and the heading under it at 74.4 + 112.8 + 36 = 223.2: 223, where the slot's px,
+        // truncated to 112, put it at 222.
+        val bubble = """{"type":"grid","cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.hall","grid_options":{"rows":1.3}}]}"""
+        assertEquals(listOf(0, 223), headingTops(sections(heading("A"), bubble, heading("B")), lights))
+    }
+
     @Test fun aSectionWithOneRowThatReportsNothingReportsNothing() {
         // A tile's fixed row over the row of a card that reports no exact height: the section reports none either, so
         // from it down the sections are main's whole px. It starts at 222, its rows 84 + 12 + that card, and the heading
