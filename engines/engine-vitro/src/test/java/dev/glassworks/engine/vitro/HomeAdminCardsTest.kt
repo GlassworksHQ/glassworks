@@ -842,22 +842,22 @@ class HomeAdminCardsTest {
         // #3387: ha-button's four appearances (accent, filled, outlined, plain) across all five variants (brand,
         // neutral, success, warning, danger), in both light and dark modes.
         val expected = listOf(
-            // (appearance, variant, lightBg, darkBg, lightFg, darkFg)
-            listOf("accent", "brand", 0xFF009AC7, 0xFF009AC7, 0xFFFFFFFF, 0xFFFFFFFF),
-            listOf("accent", "neutral", 0xFF5E5E5E, 0xFF989898, 0xFFFFFFFF, 0xFFFFFFFF),
-            listOf("accent", "success", 0xFF00883C, 0xFF036730, 0xFFFFFFFF, 0xFFFFFFFF),
-            listOf("accent", "warning", 0xFFFF9342, 0xFF9D3800, 0xFFFFFFFF, 0xFFFFFFFF),
-            listOf("accent", "danger", 0xFFDC3146, 0xFFB30532, 0xFFFFFFFF, 0xFFFFFFFF),
-            listOf("filled", "neutral", 0xFFE6E6E6, 0xFF202020, 0xFF5E5E5E, 0xFF989898),
-            listOf("filled", "success", 0xFFC2F2C1, 0xFF052310, 0xFF036730, 0xFF00AC49),
-            listOf("filled", "warning", 0xFFFFE0C8, 0xFF3B0F00, 0xFF9D3800, 0xFFF36D00),
-            listOf("filled", "danger", 0xFFFFDEDC, 0xFF3E0913, 0xFFB30532, 0xFFF3676C),
-            listOf("outlined", "brand", 0x00000000, 0x00000000, 0xFF18BCF2, 0xFF7BD4FB),
-            listOf("outlined", "neutral", 0x00000000, 0x00000000, 0xFF7A7A7A, 0xFFB1B1B1),
-            listOf("outlined", "success", 0x00000000, 0x00000000, 0xFF00883C, 0xFF5DC36F),
-            listOf("outlined", "warning", 0x00000000, 0x00000000, 0xFFC94E00, 0xFFFF9342),
-            listOf("outlined", "danger", 0x00000000, 0x00000000, 0xFFDC3146, 0xFFFD8F90),
-            listOf("plain", "danger", 0x00000000, 0x00000000, 0xFFB30532, 0xFFF3676C),
+            // (appearance, variant, lightBg, darkBg, lightFg, darkFg, lightBorder, darkBorder)
+            listOf("accent", "brand", 0xFF009AC7, 0xFF009AC7, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000),
+            listOf("accent", "neutral", 0xFF5E5E5E, 0xFF989898, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000),
+            listOf("accent", "success", 0xFF00883C, 0xFF036730, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000),
+            listOf("accent", "warning", 0xFFFF9342, 0xFF9D3800, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000),
+            listOf("accent", "danger", 0xFFDC3146, 0xFFB30532, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0x00000000),
+            listOf("filled", "neutral", 0xFFE6E6E6, 0xFF202020, 0xFF5E5E5E, 0xFF989898, 0x00000000, 0x00000000),
+            listOf("filled", "success", 0xFFC2F2C1, 0xFF052310, 0xFF036730, 0xFF00AC49, 0x00000000, 0x00000000),
+            listOf("filled", "warning", 0xFFFFE0C8, 0xFF3B0F00, 0xFF9D3800, 0xFFF36D00, 0x00000000, 0x00000000),
+            listOf("filled", "danger", 0xFFFFDEDC, 0xFF3E0913, 0xFFB30532, 0xFFF3676C, 0x00000000, 0x00000000),
+            listOf("outlined", "brand", 0x00000000, 0x00000000, 0xFF18BCF2, 0xFF7BD4FB, 0xFF009AC7, 0xFF009AC7),
+            listOf("outlined", "neutral", 0x00000000, 0x00000000, 0xFF7A7A7A, 0xFFB1B1B1, 0xFF5E5E5E, 0xFFB1B1B1),
+            listOf("outlined", "success", 0x00000000, 0x00000000, 0xFF00883C, 0xFF5DC36F, 0xFF036730, 0xFF036730),
+            listOf("outlined", "warning", 0x00000000, 0x00000000, 0xFFC94E00, 0xFFFF9342, 0xFF9D3800, 0xFFC94E00),
+            listOf("outlined", "danger", 0x00000000, 0x00000000, 0xFFDC3146, 0xFFFD8F90, 0xFFB30532, 0xFFDC3146),
+            listOf("plain", "danger", 0x00000000, 0x00000000, 0xFFB30532, 0xFFF3676C, 0x00000000, 0x00000000),
         )
         for (dark in listOf(false, true)) {
             val c = testContext(activity, store, theme = ThemeResolver.resolve(ThemeCatalog(), dark))
@@ -877,12 +877,21 @@ class HomeAdminCardsTest {
                 val bg = (btn.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
                 val label = all(btn).filterIsInstance<TextView>().single()
                 val icon = all(btn).filterIsInstance<MdiIconView>().single()
-                val wantBg = (row[if (dark) 3 else 2] as Long).toInt()
-                val wantFg = (row[if (dark) 5 else 4] as Long).toInt()
+                val wantBg = (row[if (dark) 3 else 2] as Number).toInt()
+                val wantFg = (row[if (dark) 5 else 4] as Number).toInt()
+                val wantBorder = (row[if (dark) 7 else 6] as Number).toInt()
                 assertEquals("bg $tag", wantBg, bg)
                 assertEquals("fg $tag", wantFg, label.currentTextColor)
                 assertEquals("icon $tag", wantFg, icon.tintColor)
+                assertEquals("border $tag", wantBorder, btn.borderColor)
             }
+            // Disabled outlined button takes --ha-color-on-disabled-quiet for both text and border.
+            val disabledOutlined = dev.glassworks.engine.vitro.cards.HaButton(c, accent = false, outlined = true).apply {
+                setLabel("Off"); setState(enabled = false, loading = false)
+            }
+            val disabledQuiet = c.theme.color("ha-color-on-disabled-quiet")
+            assertEquals("disabled outlined border (dark=$dark)", disabledQuiet, disabledOutlined.borderColor)
+            assertEquals("disabled outlined fg (dark=$dark)", disabledQuiet, all(disabledOutlined).filterIsInstance<TextView>().single().currentTextColor)
         }
         // Unknown appearance or variant still falls back to HA's frontend.
         for (bad in listOf(
