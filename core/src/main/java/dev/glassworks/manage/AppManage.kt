@@ -494,7 +494,7 @@ open class AppManage(
             tag.startsWith("Glassworks.Screen") -> LogSource.SCREEN
             tag.startsWith("Glassworks.Wifi") -> LogSource.WIFI
             tag.startsWith("Glassworks.Update") -> LogSource.UPDATES
-            tag.startsWith("Glassworks.Improv") || tag.startsWith("Glassworks.SetupChannel") || tag == "Glassworks.Hotspot" -> LogSource.SETUP
+            tag.startsWith("Glassworks.SetupChannel") || tag == "Glassworks.Hotspot" -> LogSource.SETUP
             tag.startsWith("Glassworks.Voice") -> LogSource.VOICE
             tag == "Glassworks.Sendspin" -> LogSource.MUSIC
             tag == "Glassworks.Auth" -> LogSource.SIGN_IN

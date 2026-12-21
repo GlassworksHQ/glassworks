@@ -664,7 +664,7 @@ class PanelDevice(
             },
         ),
         // --- kiosk
-        // authOnly (#847) here and on open_settings, improv_ble and sign_out: on a panel with no ESPHome key yet anyone
+        // authOnly (#847) here and on open_settings and sign_out: on a panel with no ESPHome key yet anyone
         // on the LAN can talk plaintext to the API. The dashboard's host becomes a secure context that gets the
         // microphone and the camera, so only Home Assistant with the key may set it. The panel and Manage still can.
         TextEntity(

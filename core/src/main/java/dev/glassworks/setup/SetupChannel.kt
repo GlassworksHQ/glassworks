@@ -42,7 +42,7 @@ private val T = Catalog("onboarding")
  * (`ws://`), like everything else here. `wifi.join` is refused while the panel is on a network ([ChannelState.online]),
  * so in practice it comes over the panel's own setup hotspot (WPA2, so encrypted on the air, but readable by anyone
  * else who joined it with the key from the screen) or over USB. Nothing encrypts this channel on a LAN either
- * (docs/manage.md). Kiln's USB wizard keeps Improv Serial for Wi-Fi.
+ * (docs/manage.md).
  */
 data class ChannelState(
     val ip: String?,

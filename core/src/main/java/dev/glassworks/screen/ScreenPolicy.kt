@@ -44,7 +44,7 @@ import kotlin.math.log10
  * [sleepMode] is [SleepMode.BACKLIGHT_OFF] it never does: Android's display stays on, and sleep is a [blackout]
  * (brightness 0 and a black screen over the page) that any [wake] ends.
  *
- * A wake that comes without a touch ([wake]: Home Assistant, a timer, voice, Improv, a notification)
+ * A wake that comes without a touch ([wake]: Home Assistant, a timer, voice, a notification)
  * holds a screen wake lock until the kiosk's own idle timeout puts the screen to sleep (#257). After a
  * lockNow() the window's keep-screen-on flag doesn't keep the screen on, so without the lock Android's
  * own `screen_off_timeout` turned it off again about 20 s after the wake.

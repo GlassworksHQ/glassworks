@@ -29,7 +29,7 @@ object PanelAddress {
 
     /**
      * The first usable address of the LAN networks in [networks], the default network's first. With [wifiOnly], only a
-     * Wi-Fi network counts: "the panel is on Wi-Fi", which Ethernet alone doesn't make true (Improv's initial state).
+     * Wi-Fi network counts: "the panel is on Wi-Fi", which Ethernet alone doesn't make true.
      */
     fun pick(networks: List<ClientNetwork>, wifiOnly: Boolean = false): String? = networks
         .filter { it.lan && (!wifiOnly || it.wifi) }

@@ -17,7 +17,7 @@ import dev.glassworks.platform.PlatformApi
  * from the background, so [promote] then drops types until one start is accepted. Every refusal is
  * logged, so the first cause is not hidden by the next. Android 14 refuses a service with no type
  * at all, so when neither type is left the service runs as [CONNECTED_DEVICE], which needs no
- * runtime permission (the ESPHome API and Improv over BLE). The S1 never gets there.
+ * runtime permission (the ESPHome API). The S1 never gets there.
  *
  * [promote] runs again whenever a grant may have changed. It calls [startWith] only when the
  * wanted types differ from the ones the service runs with.

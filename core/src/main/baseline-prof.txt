@@ -2,7 +2,7 @@
 # baseline profile (human-readable rules; docs/research/art-start-path.md). The release build merges every module's
 # file into the APK (assets/dexopt/baseline.prof), and ProfileInstaller hands it to Android at the first start:
 # Android compiles these ahead of time the next time it optimizes the app. `*` is one package level, `**` any depth.
-# A package listed here runs at every start; the ones left out run only when someone opens them (settings, setup screens, Improv provisioning).
+# A package listed here runs at every start; the ones left out run only when someone opens them (settings, setup screens).
 
 # The shell: MainActivity, KioskService, the runtime, prefs
 HSPLdev/glassworks/*;->**(**)**

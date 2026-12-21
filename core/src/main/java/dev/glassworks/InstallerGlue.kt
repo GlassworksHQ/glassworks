@@ -6,7 +6,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** Small helpers for the installer socket servers (Improv Serial, setup channel). */
+/** Small helpers for the setup channel: run on the main thread, or after a delay. */
 object InstallerGlue {
     private val main = Handler(Looper.getMainLooper())
 
