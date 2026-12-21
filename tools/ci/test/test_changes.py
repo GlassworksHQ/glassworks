@@ -151,7 +151,7 @@ class PrTypes(unittest.TestCase):
             self.assertIn('vitro_parity', running(f), f)
         # The device comparison's own objects: the spill masks DeviceParityReportTest scores with (PR #799's review,
         # finding 6), its gates and its crops.
-        for name in ('DeviceParityReportTest', 'DeviceTextRuns', 'NeighbourSpill', 'ParityGates', 'ParityDiff'):
+        for name in ('DeviceParityReportTest', 'DeviceTextRuns', 'NeighbourSpill', 'CardOverflow', 'ParityGates', 'ParityDiff'):
             f = f'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{name}.kt'
             self.assertIn('vitro_parity', running(f), f)
         # A test with a drawing change beside it still runs it.
@@ -209,6 +209,35 @@ class PrTypes(unittest.TestCase):
     def test_workflows_and_shared_build_files_run_everything(self):
         for f in ('.github/workflows/core-emulators.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
                   'package.json', 'package-lock.json', 'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):
+            self.assertEqual(running(f), set(changes.RULES), f)
+
+    def test_the_device_wide_readers_are_one_data_file(self):
+        # The device comparison's readers live in tools/vitro-parity/device-wide.json, which affected.py reads through
+        # this selector: an edit to the file runs Vitro's tests and the device run, as an edit to affected.py does,
+        # not every job.
+        data = json.loads((ROOT / 'tools/vitro-parity/device-wide.json').read_text(encoding='utf-8'))
+        self.assertEqual(tuple(data['readers']), changes.DEVICE_WIDE_READERS)
+        for f in changes.DEVICE_WIDE_READERS:
+            self.assertTrue((ROOT / f).is_file(), f)
+            self.assertIn('vitro_parity', running(f), f)
+        jobs = running('tools/vitro-parity/device-wide.json')
+        self.assertTrue({'app', 'app_vitro', 'vitro_parity'} <= jobs, jobs)
+        self.assertNotEqual(jobs, set(changes.RULES))
+        self.assertEqual(jobs, running('tools/vitro-parity/affected.py'))
+        for f in ('root', 'refract', 'branding', 'immich_contract', 'perf_webrtc', 'app_kiosk', 'site'):
+            self.assertNotIn(f, jobs)
+
+    def test_tools_ci_tests_run_only_the_scripts_job(self):
+        # The scripts job runs on every change (pr.yml: `if: ${{ !cancelled() }}`) and runs tools/ci/test: a change to
+        # those tests alone needs no other job.
+        self.assertRegex((ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8'),
+                         r"(?m)^  scripts:\n    needs: changes\n    if: \$\{\{ !cancelled\(\) \}\}\n")
+        self.assertEqual(running('tools/ci/test/test_changes.py'), set())
+        self.assertEqual(running('tools/ci/test/test_rerun_flakes.py', 'tools/ci/test/fixtures/x.json'), set())
+
+    def test_the_selector_its_scripts_and_the_workflows_still_run_everything(self):
+        for f in ('tools/ci/changes.py', 'tools/ci/rerun_flakes.py', 'tools/ci/gradle-without-central.sh',
+                  '.github/workflows/pr.yml', '.github/actions/setup/action.yml'):
             self.assertEqual(running(f), set(changes.RULES), f)
 
     def test_a_module_build_file_is_not_the_root_one(self):

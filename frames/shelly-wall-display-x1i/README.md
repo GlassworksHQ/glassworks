@@ -52,7 +52,7 @@ Glassworks on a Rockchip RK3326-S panel with 1 GB RAM and Android 11. Its catalo
 
 ## Status
 
-What works today on real hardware (tested on stock Shelly `2.7.1`, with Stargate Device Owner active):
+What works today on real hardware (verified through stock Shelly `2.8.7`, with Stargate Device Owner active):
 
 - **No-disassembly RockUSB Loader entry, backup, and verified Undo.** Unclipping the display from its power base,
   holding the rear pinhole button (just above the crossed-out bin icon), and plugging in a USB-C to USB-A data cable
@@ -83,7 +83,7 @@ Still to verify on a powered wall base: live mains load switching on `relay1`, w
 |---|---|
 | SoC | Rockchip RK3326-S (quad-core Cortex-A35, Mali-G31), 1 GB RAM (`968 MiB` usable + `484 MiB` zram0), 8 GB eMMC |
 | OS | Android 11 (`API 30`, 64-bit and 32-bit apps, software FBE on `/data`) |
-| Shelly software | Tested on stock Shelly `2.7.1` (`2.7.1-857d7175`, with Stargate Device Owner active) |
+| Shelly software | Verified on stock Shelly `2.7.1` through `2.8.7` (with Stargate Device Owner active) |
 | Dimensions | 86.5 × 86.5 mm; 35.7 mm deep with the rear power base |
 | Display | 4.0-inch capacitive touchscreen, 720 × 720 (square, upright) |
 | Radio | Wi-Fi 6 dual-band and Bluetooth 5.0 LE (AIC8800). No Zigbee or Thread radio |

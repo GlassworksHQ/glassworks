@@ -19,9 +19,11 @@ import dev.glassworks.engine.vitro.cards.HeadingRow
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -33,7 +35,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 import kotlin.math.abs
 
 /**
@@ -105,6 +106,24 @@ class GeckoLayoutParityTest {
     // --- shortcut: ha-tile-container's `.vertical.fixed-info-height` ---
 
     @Test
+    fun aVerticalShortcutSnapsItsIconFromTheExactTrack() {
+        val c = ctx().apply { cardLayout = "grid" }
+        // GeckoView b680 at hdpi. The 36 px glyph starts at 94.5 in the narrow cell,
+        // but at 355.35 in the nominal 498 CSS px cell whose track is only 497.8.
+        for (flag in listOf("\"true\"", "true")) {
+            val shortcut = ShortcutCardView(c, card("""{"type":"shortcut","vertical":$flag,"label":"Kitchen",
+                "description":"Lights and blinds","icon":"mdi:silverware-fork-knife"}"""))
+            val icon = all(shortcut).filterIsInstance<MdiIconView>().single()
+            for ((width, track, x) in listOf(Triple(150f, 150f, 95), Triple(324f, 324f, 225),
+                Triple(498f, 497.8f, 355), Triple(672f, 672f, 486))) {
+                shortcut.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = track }
+                shortcut.measureAt(width, 120f)
+                assertEquals("vertical=$flag at $width", x, leftIn(icon, shortcut))
+            }
+        }
+    }
+
+    @Test
     fun aVerticalShortcutInAGridCellCentersHasFixedInfoBlock() {
         // In a section's grid, hui-shortcut-card passes fixedInfoHeight: a 2 px gap under the 36 px icon and a 48 px
         // info block (its primary line at least 32 px). In a two-row cell (120 px) that block is 36 + 2 + 48 = 86 px,
@@ -152,25 +171,60 @@ class GeckoLayoutParityTest {
     }
 
     @Test
-    fun headingChevronMovesWhenATemplateChangesWithoutGrowingTaller() {
-        lateinit var render: (String) -> Unit
-        val h = HeadingCardView(ctx(subscribe = { _, onText -> render = onText; {} }), card(
-            """{"type":"heading","heading":"{{ title }}","heading_style":"subtitle","tap_action":{"action":"more-info"}}"""))
-        activity.setContentView(h)
-        val label = all(h).filterIsInstance<TextView>().single()
-        val arrow = all(h).filterIsInstance<MdiIconView>().single()
-        fun show(title: String): Int {
-            render(title)
-            // Only the traversal requested by the card can move the arrow.
-            ShadowLooper.idleMainLooper()
-            assertEquals(title, label.text.toString())
-            return arrow.left - label.left
+    fun headingsAndSectionTitlesWithBracesStayLiteral() {
+        val sent = mutableListOf<String>()
+        for (title in listOf("{{ 6 * 7 }}", "{{ states('sensor.x') }}", "{% if light %}On{% endif %}")) {
+            val heading = card("""{"type":"heading","heading":"$title","heading_style":"subtitle","tap_action":{"action":"more-info"}}""")
+            val view = LovelaceParser.parseView(0, JSONObject("""{"type":"sections","sections":[
+                {"type":"grid","title":"$title","cards":[]}]}"""))
+            for (config in listOf(heading, view.sections.single().cards.first())) {
+                val h = HeadingCardView(ctx(subscribe = { template, _ -> sent += template; {} }), config).measureAt(498f)
+                assertEquals(title, all(h).filterIsInstance<TextView>().single().text.toString())
+            }
         }
-        assertEquals(50, show("Loft"))
-        val height = label.height
-        assertEquals(84, show("Kitchen"))
-        assertEquals(height, label.height)
-        assertEquals(50, show("Hall"))
+        assertTrue(sent.toString(), sent.isEmpty())
+    }
+
+    @Test
+    fun aLiteralBraceTitlePositionsItsChevronAfterTheWholeRun() {
+        val short = chevronGap("{{ x }}", 324f)
+        val long = chevronGap("{{ kitchen_lights }}", 324f)
+        assertTrue(long.second > short.second)
+        for ((x, box) in listOf(short, long)) {
+            // Gecko snaps the advance, while TextView rounds the label width up.
+            assertTrue("chevron at $x after $box", x - box in 11..12)
+        }
+    }
+
+    @Test
+    fun aSubtitleKeyDoesNotCreateASecondLineOrATemplate() {
+        val sent = mutableListOf<String>()
+        for (extra in listOf("Details", "{{ details }}")) {
+            // Exercise the renderer even when a caller bypasses the parser's unknown-key filter.
+            val raw = JSONObject().put("type", "heading").put("heading", "Kitchen").put("subtitle", extra)
+            val h = HeadingCardView(ctx(subscribe = { template, _ -> sent += template; {} }), CardConfig("heading", raw))
+            h.measureAt(324f)
+            assertEquals(listOf("Kitchen"), all(h).filterIsInstance<TextView>().map { it.text.toString() })
+            assertEquals(25.6f * dp, h.exactHeightPx, 0.01f)
+        }
+        assertTrue(sent.toString(), sent.isEmpty())
+    }
+
+    @Test
+    fun hidingTheLastButtonBadgeResizesTheExistingSubtitleLine() {
+        val h = HeadingCardView(ctx(), card("""{"type":"heading","heading":"{{ room }}","heading_style":"subtitle",
+            "badges":[{"type":"button","icon":"mdi:power","visibility":[
+              {"condition":"state","entity":"light.desk_lamp","state":"off"}]}]}"""))
+        activity.setContentView(h)
+        h.measureAt(324f)
+        val label = all(h).filterIsInstance<TextView>().first { it.text.toString() == "{{ room }}" }
+        assertEquals(39, label.height)
+        store.putLocal(EntityState("light.desk_lamp", "on", emptyMap()))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        h.measureAt(324f)
+        assertEquals(25, label.height)
+        assertEquals(11, h.paddingTop)
+        assertEquals("{{ room }}", label.text.toString())
     }
 
     @Test

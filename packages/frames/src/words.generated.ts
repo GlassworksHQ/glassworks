@@ -70,6 +70,16 @@ export const words6: Loaders = {
   "pl": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/pl.json"),
   "sv": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/sv.json"),
 };
+export const words7: Loaders = {
+  "de": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/de.json"),
+  "fr": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/fr.json"),
+  "es": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/es.json"),
+  "nl": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/nl.json"),
+  "it": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/pl.json"),
+  "sv": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/sv.json"),
+};
 export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = {
   "de": {
     "the": "das Panel",
@@ -137,4 +147,5 @@ export const FRAME_WORDS: Readonly<Record<string, Loaders>> = {
   "shelly-wall-display-x1i": words4,
   "shelly-wall-display-xl": words5,
   "sonoff-nspanel-pro-120": words6,
+  "sonoff-nspanel-pro-gen2": words7,
 };

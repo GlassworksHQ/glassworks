@@ -198,8 +198,24 @@ object ParityGates {
             val c = counts.getOrPut(k) { IntArray(4) }
             c[0]++; c[1] += r(p); c[2] += g(p); c[3] += b(p)
         }
-        val best = counts.values.maxByOrNull { it[0] }!!
+        val best = counts.maxWith(compareBy<Map.Entry<Int, IntArray>> { it.value[0] }.thenBy { -it.key }).value
         return (0xff shl 24) or ((best[1] / best[0]) shl 16) or ((best[2] / best[0]) shl 8) or (best[3] / best[0])
+    }
+
+    /** Test a pixel against the direction of a background-to-text blend in RGB. */
+    internal class InkDirection(private val bg: Int, color: Int) {
+        private val dr = (r(color) - r(bg)).toDouble()
+        private val dg = (g(color) - g(bg)).toDouble()
+        private val db = (b(color) - b(bg)).toDouble()
+        private val dn = sqrt(dr * dr + dg * dg + db * db)
+
+        fun accepts(p: Int): Boolean {
+            val vr = (r(p) - r(bg)).toDouble()
+            val vg = (g(p) - g(bg)).toDouble()
+            val vb = (b(p) - b(bg)).toDouble()
+            val vn = sqrt(vr * vr + vg * vg + vb * vb)
+            return vn > 0 && dn > 0 && (vr * dr + vg * dg + vb * db) / (vn * dn) >= INK_DIRECTION
+        }
     }
 
     /** Which pixels of [px] are ink: visibly off its background (pixelmatch's threshold, [ParityDiff.MAX_DELTA]). */
@@ -245,10 +261,11 @@ object ParityGates {
      */
     data class Profile(
         val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList(),
-        private val weightWidth: Double = width.toDouble(),
+        private val weightWidth: Double = width.toDouble(), val localWeight: Double? = null, val unjudged: String? = null,
     ) {
+        val local: Boolean get() = localWeight != null || unjudged != null
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
-        val weight: Double get() = if (weightWidth == 0.0) 0.0 else mass / weightWidth
+        val weight: Double get() = localWeight ?: if (weightWidth == 0.0) 0.0 else mass / weightWidth
     }
 
     /**
@@ -288,9 +305,9 @@ object ParityGates {
     const val NEIGHBOUR_GAP_EM = 0.15
 
     /**
-     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
-     * (its most common color) as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of
-     * the columns and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
+     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own [background]
+     * as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of the columns
+     * and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
      * and not its color: a lighter grey weighs what the same strokes in white weigh, and a wrong color is the region
      * gate's ([MAX_REGION]).
      *
@@ -317,7 +334,7 @@ object ParityGates {
      */
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
-        otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null,
+        otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null, forceLocal: Boolean = false,
     ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
@@ -326,27 +343,32 @@ object ParityGates {
         var k = 0
         for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
         val bgColor = background(sub)
+        val local = forceLocal || color != null && LocalInk.textured(sub, x1 - x0, color, bgColor)
+        val boxW = x1 - x0
+        fun noInk(): Profile {
+            if (!local) return Profile(0.0, 0, 0)
+            // A tight crop can have more foreground than paper. Local paper
+            // then supplies the bounds as well as the weight.
+            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns) }
+                ?: Profile(0.0, 0, 0, unjudged = "insufficient stroke contrast")
+        }
         val bg = luma(bgColor)
         val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
         val peak = if (color != null) {
             val tc = abs(luma(color) - bg) / 255.0
-            if (tc < NO_INK) return Profile(0.0, 0, 0)
-            val dr = (r(color) - r(bgColor)).toDouble(); val dg = (g(color) - g(bgColor)).toDouble(); val db = (b(color) - b(bgColor)).toDouble()
-            val dn = sqrt(dr * dr + dg * dg + db * db)
+            if (tc < NO_INK) return noInk()
+            val direction = InkDirection(bgColor, color)
             for (i in sub.indices) {
-                val p = sub[i]
-                val vr = (r(p) - r(bgColor)).toDouble(); val vg = (g(p) - g(bgColor)).toDouble(); val vb = (b(p) - b(bgColor)).toDouble()
-                val vn = sqrt(vr * vr + vg * vg + vb * vb)
-                if (vn == 0.0 || (vr * dr + vg * dg + vb * db) / (vn * dn) < INK_DIRECTION || contrast[i] > tc * INK_OVER) contrast[i] = 0.0
+                if (!direction.accepts(sub[i]) || contrast[i] > tc * INK_OVER) contrast[i] = 0.0
             }
             min(tc, contrast.maxOrNull() ?: 0.0)
         } else {
             contrast.maxOrNull() ?: 0.0
         }
-        if (peak < NO_INK) return Profile(0.0, 0, 0)
-        val boxW = x1 - x0
+        if (peak < NO_INK) return noInk()
         val boxH = y1 - y0
         val on = BooleanArray(sub.size) { min(1.0, contrast[it] / peak) >= INK_CUT }
+        val beforeFilter = if (local && otherBoxes.isNotEmpty()) on.copyOf() else null
         var measuredPeak = peak
         if (otherBoxes.isNotEmpty() && minGapPx > 0.0) {
             val ink = CrossingInk(boxW, boxH, x0, y0, bg, contrast, minGapPx) { x, y ->
@@ -369,13 +391,22 @@ object ParityGates {
             if (x >= maxX) right = if (x > maxX) c else max(right, c)
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
         }
-        if (maxX < 0) return Profile(0.0, 0, 0)
+        if (maxX < 0) return Profile(0.0, 0, 0) // Never restore ink removed by neighbour ownership.
         val shares = if (columns == null) emptyList() else (minX..maxX).map { columns[it - x0] / mass }
         // An antialiased edge crossing INK_CUT adds a whole column to the bounds, even for a faint tip.
         // Count each edge by its strongest coverage for weight only. Keep the pixel bounds for width and shape.
         val width = maxX - minX + 1
         val weightWidth = if (width == 1) 1.0 else width - 2 + left + right
-        return Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
+        // Keep the luma silhouette when the crop has a patch of flat paper.
+        // Honour neighbour ownership even when a ramp needs locally measured bounds.
+        val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
+        if (!withColumns && color != null && LocalInk.interiorPanel(sub, boxW, bgColor, on, contrast, measuredPeak)) {
+            return profile.copy(unjudged = "isolated interior panel")
+        }
+        if (!local) return profile
+        val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
+        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile) }
+            ?: profile.copy(unjudged = "insufficient paper or stroke contrast")
     }
 
     data class Neighbour(val box: IntArray, val color: Int?, val text: String = "")
@@ -409,15 +440,32 @@ object ParityGates {
         val vitroNeighbours = neighbourBoxes(v, vitroRuns)
         val webCrossings = mutableListOf<Crossing>()
         val vitroCrossings = mutableListOf<Crossing>()
-        fun measure(a: List<Neighbour>, b: List<Neighbour>) =
-            inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings) to
-                inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings)
-        val profiles = measure(webNeighbours, vitroNeighbours)
+        fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean) =
+            inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local) to
+                inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local)
+        var profiles = measure(webNeighbours, vitroNeighbours, false)
+        val local = profiles.first?.local == true || profiles.second?.local == true
+        if (profiles.first?.local != profiles.second?.local && local) {
+            webCrossings.clear()
+            vitroCrossings.clear()
+            profiles = measure(webNeighbours, vitroNeighbours, true)
+        }
         // Owners and components can be visited in different orders. Repeated crossings still count.
         fun List<Crossing>.counts() = groupingBy { it }.eachCount()
-        if (webCrossings == vitroCrossings || webCrossings.counts() == vitroCrossings.counts()) return profiles
-        // Preserve the older, independent gap test even when the crossing evidence differs.
-        return measure(webNeighbours.map { it.copy(color = null) }, vitroNeighbours.map { it.copy(color = null) })
+        if (webCrossings != vitroCrossings && webCrossings.counts() != vitroCrossings.counts()) {
+            // Preserve the older, independent gap test even when the crossing evidence differs.
+            profiles = measure(webNeighbours.map { it.copy(color = null) }, vitroNeighbours.map { it.copy(color = null) }, local)
+        }
+        // Missing local paper affects weight only. Keep the measured geometry and
+        // the identity of the inkless side for the independent row checks.
+        if (withColumns) return profiles
+        val reason = profiles.first?.unjudged ?: profiles.second?.unjudged
+            ?: "insufficient stroke contrast".takeIf { local && (profiles.first?.local != true || profiles.second?.local != true) }
+        if (reason != null) {
+            val missing = Profile(0.0, 0, 0, unjudged = reason)
+            return missing to missing
+        }
+        return profiles
     }
 
     /** Cumulative ink share inside each column, interpolating across its width. */

@@ -6,11 +6,12 @@ import { flowData, type Driver, type Knobs } from './harness';
 import { mirrorApp, mirrorFastboot, mirrorInPlace } from './mirror';
 import { mirror11 } from './mirror11';
 import { nspanel } from './nspanel';
+import { nspanelGen2 } from './sonoff-nspanel-pro-gen2';
 import { s1 } from './s1';
 import { shellyX1i } from './shelly-x1i';
 import { shellyXl } from './shelly-xl';
 
-export const DRIVERS: Driver[] = [s1, mirrorFastboot, mirrorInPlace, mirrorApp, mirror11, android, shellyXl, shellyX1i, nspanel];
+export const DRIVERS: Driver[] = [s1, mirrorFastboot, mirrorInPlace, mirrorApp, mirror11, android, shellyXl, shellyX1i, nspanel, nspanelGen2];
 
 export type CaseKind = 'clean' | 'auth-refused-while-booting' | 'usb-drop' | 'reload' | 'stalled-download' | 'no-touch' | 'channel-drop';
 export interface Case { id: string; kind: CaseKind; knobs: Knobs; what: string; step?: string }

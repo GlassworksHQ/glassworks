@@ -32,6 +32,7 @@ describe('kindProblems', () => {
       'shelly-wall-display-x1i': 'full',
       'shelly-wall-display-xl': 'full',
       'sonoff-nspanel-pro-120': 'full',
+      'sonoff-nspanel-pro-gen2': 'full',
     });
     expect(read('google-pixel-tablet').base).toBe('generic-android');
   });

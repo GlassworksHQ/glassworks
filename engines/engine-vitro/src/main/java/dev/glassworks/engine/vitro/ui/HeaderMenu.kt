@@ -271,9 +271,11 @@ internal class HaDropdown(
      * One of `ha-control-select-menu`'s options (20261125.5): an `ha-dropdown-item` with only its label, which takes
      * the page's direction. On a right-to-left page it sits at the right and reads as an RTL paragraph, so "2. Cotton"
      * shows as "Cotton .2" (#3276). The [selected] one is `:host([selected])`: medium weight in `--primary-color` on
-     * `--ha-color-fill-primary-quiet-resting`. HA doesn't add a check mark.
+     * `--ha-color-fill-primary-quiet-resting`. HA doesn't add a check mark. An [icon] is `renderIcon`'s
+     * `<span slot="icon">` (a climate mode feature's attribute icon, #3342): 24 px, `.75em` before the label, in
+     * `--ha-color-on-neutral-normal`, a selected option's in `--primary-color` (`--icon-primary-color`).
      */
-    fun addOption(label: String, selected: Boolean): View {
+    fun addOption(label: String, selected: Boolean, icon: String? = null): View {
         val fill = when {
             !selected -> null
             sourceUnit != null -> 0x267f7f7f
@@ -287,10 +289,25 @@ internal class HaDropdown(
         // Android lays the row out left to right on a panel (no supportsRtl), so the page's inline start is put by hand.
         if (pageRtl(this)) item.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
         val primary = selected && sourceUnit == null
-        item.addView(label(label, if (primary) 500 else 400, if (primary) theme.primaryColor else theme.primaryTextColor, item).apply {
+        val text = label(label, if (primary) 500 else 400, if (primary) theme.primaryColor else theme.primaryTextColor, item).apply {
             maxLines = 1
             transformationMethod = PageParagraph
-        })
+        }
+        if (icon == null) item.addView(text) else {
+            val glyph = MdiIconView(context).apply { setIcon(icon, if (primary) theme.primaryColor else iconColor) }
+            val lp = LinearLayout.LayoutParams(px(24f), px(24f))
+            // The row lays out left to right, so a right-to-left page's icon goes after its label, at the right. The
+            // label comes first, so it takes the weight: it gets only the room left beside the icon and its gap, its
+            // text against them: a long one is cut on the side away from its icon, not the icon pushed out of the row.
+            if (pageRtl(this)) {
+                text.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                item.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f))
+                item.addView(glyph, lp.apply { leftMargin = px(size * .75f) })
+            } else {
+                item.addView(glyph, lp.apply { rightMargin = px(size * .75f) })
+                item.addView(text)
+            }
+        }
         if (sourceUnit != null) item.minimumHeight = px(sourceUnit * .8f)
         rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, if (sourceUnit != null) WRAP_CONTENT else px(40f)))
         return item

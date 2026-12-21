@@ -216,7 +216,7 @@ class VitroListenerReleaseTest {
         assertTrue("the heading's badge follows its entity", store.listenerCount("sensor.hall") > 0)
         assertTrue("the chip follows its entity", store.listenerCount("light.porch") > 0)
         assertTrue("the conditional chip follows its condition", store.listenerCount("input_boolean.guest") > 0)
-        assertEquals("the heading's, the chip's and the title's templates", 3, liveTemplates.size)
+        assertEquals("only the Mushroom chip and title subscribe to templates", 2, liveTemplates.size)
 
         dropView(vv)
         assertEquals(0, store.listenerCount("sensor.hall"))

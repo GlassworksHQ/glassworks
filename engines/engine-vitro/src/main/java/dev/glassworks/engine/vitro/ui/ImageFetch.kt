@@ -1,0 +1,107 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.graphics.Bitmap
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.io.InterruptedIOException
+import java.net.HttpURLConnection
+import java.util.concurrent.Executors
+
+/** Cancellation for a single uncached camera GET, including each redirect and spool retry. */
+internal class SnapshotFetch {
+    @Volatile var cancelled = false
+        private set
+    @Volatile private var connection: HttpURLConnection? = null
+
+    // Enqueued and cancelled on the main thread. Once a worker takes the task, only that worker finishes it.
+    private var dropQueued: (() -> Unit)? = null
+
+    fun enqueue(onDrop: () -> Unit, fetch: () -> Unit) {
+        val task = Runnable { fetch() }
+        dropQueued = { if (ImagePool.remove(task)) onDrop() }
+        ImagePool.executor.execute(task)
+    }
+
+    fun track(conn: HttpURLConnection) {
+        synchronized(this) {
+            if (!cancelled) {
+                connection = conn
+                return
+            }
+        }
+        // HaFetch is still configuring this hop. Nobody else owns it if cancellation won the race.
+        conn.disconnect()
+        throw InterruptedIOException("Snapshot cancelled")
+    }
+
+    fun release() {
+        connection = null
+    }
+
+    fun cancel() {
+        val conn = synchronized(this) {
+            cancelled = true
+            connection.also { connection = null }
+        }
+        dropQueued?.invoke()
+        dropQueued = null
+        ImageBody.cancelSpoolWait(this)
+        if (conn == null) return
+        // Disconnect can block on a read. Never queue it on the main thread or behind the GETs it must free.
+        disconnects.execute { runCatching { conn.disconnect() } }
+    }
+
+    private fun checkActive() {
+        if (cancelled) throw InterruptedIOException("Snapshot cancelled")
+    }
+
+    /** Some connections wait for a read before disconnecting. A trickle of bytes must not keep the worker. */
+    fun cancellable(input: InputStream): InputStream = object : FilterInputStream(input) {
+        override fun read(): Int {
+            checkActive()
+            return super.read()
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            checkActive()
+            return super.read(buffer, offset, length)
+        }
+    }
+
+    private companion object {
+        val disconnects = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-snapshot-close").apply { isDaemon = true } }
+    }
+}
+
+/** [VitroCardContext.loadImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
+internal fun VitroCardContext.fetchBitmap(
+    fullUrl: String, public: Boolean, fullColor: Boolean, snapshot: SnapshotFetch?, drawSvg: (() -> Bitmap?) -> Unit,
+): Bitmap? =
+    runCatching {
+        val conn = session.http.open(fullUrl, withToken = !public) { snapshot?.track(this) } ?: return@runCatching null
+        try {
+            // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
+            // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
+            // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
+            if (conn.responseCode in 200..299) {
+                val declared = SvgPicture.declaredSvg(fullUrl, conn.contentType)
+                conn.inputStream.use {
+                    ImageBody.decode(snapshot?.cancellable(it) ?: it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
+                        // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
+                        SvgPicture.prepare(fullUrl, bytes, length, total, VitroCardContext.MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                            ?.let(drawSvg)
+                        null
+                    }
+                }
+            } else {
+                null
+            }
+        } finally {
+            snapshot?.release()
+            conn.disconnect()
+        }
+    }.getOrElse { if (it is ImageBody.SpoolBusy) throw it else null }

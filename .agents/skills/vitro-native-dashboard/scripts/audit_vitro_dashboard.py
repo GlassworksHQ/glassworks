@@ -9,8 +9,10 @@ Routes cards the way the engine does (compat/CardCompat.kt, WebFallback.kt): a c
 draw goes to an island. A built-in card (or a custom card holding built-in ones) with an option or value Vitro doesn't
 draw as HA does sends its view to HA's frontend: the strict compat rule, read from the engine's own declaration
 (native-options.json, see NativeOptions.kt). For its card_mod, a built-in card stays native and gets a WARN line
-instead, because the island can't draw built-in cards. The card_mod check is coarser than the engine's: the site's
-checker (glassworks.dev/blueprints#vitro-check) and the panel's own report read every property.
+instead, because the island can't draw built-in cards. For custom:mod-card, the audit reads the engine's published
+surface properties. It conservatively flags complex selectors (including functional pseudo-classes other than
+:host(.class)), class-qualified placement and dynamic sizing or transforms it cannot verify. For other cards it checks selectors,
+at-rules, border images and animations only. The site checker and panel report cover those cards in more detail.
 """
 import argparse
 import json
@@ -719,8 +721,12 @@ def swipe_card_reason(card: dict) -> str | None:
 # clock-weather-card's `tap_action.action` values (ClockWeatherCardModel.TAP_ACTIONS).
 CLOCK_WEATHER_TAP_ACTIONS = {"more-info", "toggle", "navigate", "url", "perform-action", "call-service", "assist",
                              "fire-dom-event", "none"}
-# A gradient key as JavaScript's Number() reads it (decimal, exponent or 0x/0o/0b; not NaN or Infinity).
-_JS_NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$|^0[xX][0-9a-fA-F]+$|^0[oO][0-7]+$|^0[bB][01]+$")
+# HaFormat.jsTrim includes BOM, unlike Kotlin Char.isWhitespace. Neither trims NEL.
+_SHARED_WS = "\t\n\x0b\x0c\r \xa0\u1680" + "".join(chr(c) for c in range(0x2000, 0x200B)) + "\u2028\u2029\u202f\u205f\u3000"
+_JS_WS_CHARS = _SHARED_WS + "\ufeff"
+_KOTLIN_WS_CHARS = _SHARED_WS + "\x1c\x1d\x1e\x1f"
+# A gradient key as JavaScript's Number() reads it (decimal, exponent or 0x/0o/0b).
+_JS_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+", re.ASCII)
 # A gradient color as the card's own check reads it (ClockWeatherCardModel.rgb): a whole `#hex`, or `rgb(`/`rgba(` and
 # three numbers. Only that start is read, in the card and in the engine, so text after the third number doesn't make it
 # fail: a full match here would call a card Tier 3 that the panel draws natively.
@@ -733,11 +739,14 @@ def _gradient_key(key) -> bool:
     """Whether a gradient key is a number as the card reads it (ClockWeatherCardModel.gradientKey): JavaScript's
     Number() of the trimmed key, not empty and finite. YAML can give an int or float key (`-10:`), so it's read as text
     first, as Home Assistant stores it."""
-    k = str(key).strip()
-    if not k or not _JS_NUMBER.match(k):
+    k = str(key).strip(_JS_WS_CHARS)
+    if not _JS_NUMBER.fullmatch(k):
         return False
     value = int(k, 0) if k[:2].lower() in ("0x", "0o", "0b") else float(k)
-    return math.isfinite(value)
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # A radix integer too large for a double becomes Infinity in JS.
+        return False
 
 
 def _known_time_zone(zone: str) -> bool:
@@ -852,8 +861,6 @@ _CSS_NAMED_COLORS = frozenset((
     "slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat "
     "white whitesmoke yellow yellowgreen"
 ).split())
-# Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL.
-_KOTLIN_WS_CHARS = "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \xa0\u1680" + "".join(chr(c) for c in range(0x2000, 0x200B)) + "\u2028\u2029\u202f\u205f\u3000"
 _ASCII_CTRL_CHARS = "".join(chr(c) for c in range(0x21))
 _KOTLIN_DOUBLE = re.compile(r"^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$", re.ASCII)
 _KOTLIN_HEX_DOUBLE = re.compile(r"^[+-]?0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+[fFdD]?$", re.ASCII)
@@ -1054,11 +1061,9 @@ OWN_CARD_SELECTOR = re.compile(
     r"(?:\.[\w-]+|#[\w-]+|\[[^\]]*\]|:(?:hover|active|focus|focus-visible|focus-within)(?![\w-]))*$",
     re.I,
 )
-# At-rules the renderer doesn't evaluate (@media, @supports) send the card off: only keyframes and @charset are
-# harmless there. This coarse check also sends @keyframes off, as the animation it serves isn't drawn natively.
-HARMLESS_AT_RULES = {"-webkit-keyframes", "charset"}
+# CardCompat ignores the definition. Applying an animation is a separate declaration.
+KEYFRAMES = {"keyframes", "-webkit-keyframes"}
 AT_RULE = re.compile(r"@([a-zA-Z-]+)")
-# Jinja is masked before reading selectors, as the renderer replaces it first.
 JINJA = re.compile(r"\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}")
 
 
@@ -1095,49 +1100,8 @@ def strip_css_comments(css: str) -> str:
     return "".join(out)
 
 
-def at_rules(css: str) -> list[str]:
-    """The names of the sheet's at-rules, as CardCompat.topLevelAtRules finds them.
-
-    An @ counts only where a rule can start (the start of the sheet, or after a {, } or ;, whitespace aside) and
-    outside quoted strings and parentheses, so url(/local/a@home.png) or [data-label="@media"] isn't one. Unlike the
-    engine, this coarse check also counts one nested in a rule.
-    """
-    out = []
-    parens = 0
-    quote = ""
-    rule_start = True
-    i = 0
-    while i < len(css):
-        c = css[i]
-        if c == "\\":
-            i += 1
-        elif quote:
-            if c == quote or c == "\n":
-                quote = ""
-        elif c in "\"'":
-            quote = c
-        elif c == "(":
-            parens += 1
-        elif c == ")":
-            parens = max(parens - 1, 0)
-        elif c == "@" and parens == 0 and rule_start:
-            m = AT_RULE.match(css, i)
-            if m:
-                out.append(m.group(1).lower())
-        if not c.isspace():
-            rule_start = not quote and c in "{};"
-        i += 1
-    return out
-
-
-def rule_preludes(css: str) -> list[str]:
-    """The text before each rule's {, as the engine's rule readers find it (ThemeResolver.cssRulesImportant).
-
-    Quoted text and escapes aren't structure: a { or ; in a string ([data-label="a;b"]) neither opens a rule nor ends
-    a selector. A prelude starts after the last {, } or ; before it (a bare declaration ahead of a rule isn't part of
-    it), where a ; inside brackets or parentheses doesn't count.
-    """
-    out = []
+def css_parts(css: str, delimiters: str = "{};"):
+    """Yield each selector or declaration and its delimiter outside strings, escapes, brackets and functions."""
     quote = ""
     nested = 0
     start = 0
@@ -1156,33 +1120,189 @@ def rule_preludes(css: str) -> list[str]:
             nested += 1
         elif c in ")]":
             nested = max(nested - 1, 0)
-        elif c == "{":
-            out.append(css[start:i])
+        elif c in delimiters and nested == 0:
+            yield css[start:i].strip(), c
             start = i + 1
-            nested = 0
-        elif c == "}" or (c == ";" and nested == 0):
-            start = i + 1
-            nested = 0
         i += 1
-    return out
+    if start < len(css):
+        yield css[start:].strip(), ""
 
 
-def mask_css(css: str) -> str:
-    """The CSS without comments and Jinja: what the renderer reads rules from."""
-    return JINJA.sub(" ", strip_css_comments(css))
+# The site tests verify this manifest against VitroSupport.kt. A mod-card draws side
+# borders, has no Markdown cascade and only takes card fonts if listed in fontSizeTypes.
+COMPAT = json.loads((Path(__file__).resolve().parents[4] / "site/public/vitro-compat.json").read_text(encoding="utf-8"))
+MOD_PROPERTIES = set(COMPAT["cardProperties"]) | set(COMPAT["cardSideBorderProperties"])
+if "custom:mod-card" in COMPAT["fontSizeTypes"]:
+    MOD_PROPERTIES.update(COMPAT["cardFontProperties"])
+
+IMPORTANT = re.compile(r"!\s*important\s*$", re.I)
+OFFSETS = {"top", "right", "bottom", "left"}
+PLACEMENT = OFFSETS | {"position", "width", "transform"}
+UNSET = {"auto", "unset", "initial"}
+PINNED_LENGTH = re.compile(r"(-?[0-9.]+)(?:px|dp|%|r?em)?")
+BORDER_DECLARATIONS = {"border", "border-style"} | {f"border-{side}{suffix}" for side in OFFSETS for suffix in ("", "-style")}
+BORDER_STYLES = {"dashed", "dotted", "double", "groove", "ridge", "inset", "outset"}
 
 
-def reaches_inside(card_type: str, css: str) -> bool:
-    """A rule in the card's own sheet for something inside it (ha-card .card-header): not applied natively."""
-    if card_type in ("markdown", "clock"):
+def unsupported_mod_value(prop: str, value: str) -> bool:
+    """CardCompat.checkDeclarations and checkCardValue for a mod-card's own surface."""
+    if prop.startswith("--"):
         return False
-    text = mask_css(css)
-    for prelude in rule_preludes(text):
-        for sel in prelude.split(","):
-            t = sel.strip()
-            if t and not t.startswith("@") and not OWN_CARD_SELECTOR.match(t):
-                return True
+    if prop not in MOD_PROPERTIES:
+        return (prop not in COMPAT["benignProperties"] and prop not in COMPAT["knownGaps"]
+                and value not in COMPAT["benignValues"].get(prop, ()))
+    if "__tpl__" in value or "var(" in value:
+        return False
+    if prop in ("background", "background-image"):
+        return (any(word in value for word in ("url(", "image-set(", "radial-gradient", "conic-gradient", "repeating-"))
+                or any(delimiter == "," for _, delimiter in css_parts(value, ",")))
+    if prop in BORDER_DECLARATIONS:
+        return bool(BORDER_STYLES.intersection(value.split()))
+    if prop == "box-shadow":
+        return "inset" in value
+    if prop == "height":
+        return value not in UNSET | {"100%", "inherit", "fit-content"}
     return False
+
+
+def unsupported_mod_placement(placement: dict) -> bool:
+    """Only the winning placement declarations count, even across separate host rules."""
+    position = placement.get("position", "static")
+    pinned = position in ("fixed", "absolute")
+    width = placement.get("width", "auto")
+    offsets = {k: v for k, v in placement.items() if k in OFFSETS and v not in UNSET}
+    transform = placement.get("transform", "none")
+    if not pinned:
+        return (position not in {"static", "relative", "initial", "unset", "inherit"}
+                or width not in UNSET | {"100%"} or transform != "none")
+    if width not in UNSET:
+        length = PINNED_LENGTH.fullmatch(width)
+        if not length or not NUMBER.fullmatch(length[1]) or float(length[1]) <= 0:
+            return True
+    elif "left" in offsets and "right" in offsets:
+        return True
+    if ("top" in offsets and "bottom" in offsets) or any(not PINNED_LENGTH.fullmatch(v) for v in offsets.values()):
+        return True
+    return unsupported_centering(transform, offsets)
+
+
+def unsupported_centering(transform: str, offsets: dict) -> bool:
+    if transform == "none":
+        return False
+    # CardCompat.centeredAxes allows one half-width or half-height shift per axis.
+    centered = set()
+    for fn, _ in css_parts(transform, " "):
+        if not fn:
+            continue
+        match = re.fullmatch(r"translate([xy]?)\((.*)\)", fn)
+        if not match:
+            return True
+        axes = match[1] or "xy"
+        args = [arg.strip() for arg in match[2].split(",")]
+        if len(args) > len(axes):
+            return True
+        for axis, arg in zip(axes, args):
+            if arg in ("0", "0px", "0%"):
+                continue
+            if arg != "-50%" or axis in centered:
+                return True
+            centered.add(axis)
+    return ("x" in centered and (offsets.get("left") != "50%" or "right" in offsets)
+            or "y" in centered and (offsets.get("top") != "50%" or "bottom" in offsets))
+
+
+# An interaction-only selector has no effect at rest. If another selector in the
+# same list targets the host, CardCompat still checks that rule's declarations.
+MOD_HOST = re.compile(r":host\((?:\.[\w-]+)+\)(?:(?:\s*>\s*|\s+)ha-card)?|:host(?: (?:> )?ha-card)?|\.")
+MOD_CARD = re.compile(r"ha-card(?:\.[\w-]+|#[\w-]+|\[[^\]]*\]|:[a-z-]+)*")
+PSEUDO_CLASS = re.compile(r":([a-z-]+)")
+
+
+def mod_rule_applies(selectors: str) -> bool | None:
+    """Return None for selectors outside the modeled subset, False for an inactive rule."""
+    applies = False
+    for selector, _ in css_parts(selectors.lower(), ","):
+        selector = " ".join(selector.split())
+        if not selector or "__tpl__" in selector:
+            continue
+        if MOD_HOST.fullmatch(selector):
+            applies = True
+            continue
+        if not MOD_CARD.fullmatch(selector):
+            return None
+        states = PSEUDO_CLASS.findall(re.sub(r"\[[^\]]*\]", "", selector))
+        if not states:
+            applies = True
+        elif any(state not in COMPAT["benignPseudoClasses"] for state in states):
+            return None
+    return applies
+
+
+def unsupported_sheet(css, card_type: str, own: bool) -> bool:
+    if not isinstance(css, str):
+        return True
+    # Preserve a value for templated declarations, like CardCompat.checkSheetUncached.
+    text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(css))
+    depth = 0
+    in_keyframes = False
+    mod = card_type == "custom:mod-card"
+    applies = True
+    class_rule = False
+    placement = {}
+    important = set()
+    for part, delimiter in css_parts(text):
+        was_in_rule = depth > 0
+        if delimiter == "{":
+            depth += 1
+        elif delimiter == "}":
+            depth = max(0, depth - 1)
+        if in_keyframes:
+            # Skip the definition, including nested from/to and percentage selectors.
+            in_keyframes = depth > 0
+            continue
+        at = AT_RULE.match(part)
+        if at:
+            name = at.group(1).lower()
+            if name in KEYFRAMES and delimiter == "{" and not was_in_rule:
+                in_keyframes = True
+            elif name != "charset":
+                return True
+        elif delimiter == "{":
+            if mod:
+                applies = mod_rule_applies(part)
+                class_rule = bool(re.search(r"\.[\w-]", part))
+                if applies is None or was_in_rule:
+                    return True
+            elif "$:" in part or "::" in part or LEGACY_PSEUDO.search(part):
+                return True
+            elif own and card_type not in ("markdown", "clock"):
+                selectors = (sel.strip() for sel in part.split(","))
+                if any(sel and not OWN_CARD_SELECTOR.match(sel) for sel in selectors):
+                    return True
+        elif was_in_rule and applies and card_type not in COMPAT["cardModNotApplied"]:
+            name, _, raw = part.partition(":")
+            prop = name.strip().lower()
+            value = IMPORTANT.sub("", raw).strip().lower()
+            if not prop or not value:
+                continue
+            if mod and prop in PLACEMENT:
+                # CardModClasses selects placement by the card's live classes before
+                # resolving priorities. Don't certify geometry without that match.
+                if class_rule:
+                    return True
+                if IMPORTANT.search(raw):
+                    important.add(prop)
+                elif prop in important:
+                    continue
+                placement[prop] = value
+                continue
+            if mod:
+                if unsupported_mod_value(prop, value):
+                    return True
+            elif (prop == "animation" and value != "none" or prop == "border-image"
+                  or prop.startswith(("border-image-", "animation-"))):
+                return True
+    return mod and unsupported_mod_placement(placement)
 
 
 def card_mod_reason(card: dict, card_type: str):
@@ -1191,22 +1311,13 @@ def card_mod_reason(card: dict, card_type: str):
     if not isinstance(cm, dict):
         return None
     style = cm.get("style")
-    def complex_css(css) -> bool:
-        if not isinstance(css, str):
-            return True
-        # Read without comments and Jinja, as the engine reads the sheet.
-        text = mask_css(css)
-        return ("$:" in text or "::" in text or LEGACY_PSEUDO.search(text) is not None
-                or any(at not in HARMLESS_AT_RULES for at in at_rules(text)))
-    def own(css) -> bool:
-        return complex_css(css) or (isinstance(css, str) and reaches_inside(card_type, css))
     if isinstance(style, dict):
-        unsupported = any(not supported_style_key(card_type, k) or (own(v) if k == "." else complex_css(v))
+        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".")
                           for k, v in style.items())
     else:
-        unsupported = isinstance(style, str) and own(style)
+        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True)
     if unsupported:
-        return "complex Shadow-DOM / pseudo / keyframe card_mod (only ha-card container styles mirror natively)"
+        return "card_mod uses an unsupported selector, at-rule or declaration"
     return None
 
 

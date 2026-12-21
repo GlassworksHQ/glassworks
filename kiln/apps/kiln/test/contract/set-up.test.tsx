@@ -14,6 +14,8 @@ import { SETUP_SOCKET, type PaneCard } from '@glassworks/setup-channel';
 import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
+import { GEN2_APP } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
+import { kilnFrame as gen2Frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 import { X1I_APP } from '@glassworks/shelly-wall-display-x1i-installer';
 import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
 import { XL_APP } from '@glassworks/shelly-wall-display-xl-installer';
@@ -44,6 +46,7 @@ const PACKAGES: Record<string, string> = {
   [x1iFrame.id]: X1I_APP.package,
   [xlFrame.id]: XL_APP.package,
   [nsPanel.id]: nsPanel.appId.package,
+  [gen2Frame.id]: GEN2_APP.package,
 };
 
 /** Set-up as every session builds it, for frame `id`, on `panel`; `shown` is every state it showed, in order. */
