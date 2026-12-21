@@ -121,8 +121,6 @@ class GlassworksRuntime(
 
     override var onVoiceUi: (() -> Unit)? = null
 
-    @Volatile override var voiceCancel: (() -> Unit)? = null
-
     override fun managePage(context: Context, prefs: KioskPrefs): ManagePage =
         app.managePage(context, this, prefs)
 

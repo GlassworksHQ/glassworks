@@ -34,6 +34,4 @@ interface DeviceHost {
     /** Runs [block] when the device stops, after its panes have stopped. */
     fun onStop(block: () -> Unit)
 
-    /** Cancels the current voice run ([PanelDevice.cancelVoice]); esphome-main. Null while no pane can. The device clears it at stop. */
-    var cancelVoice: (() -> Unit)?
 }

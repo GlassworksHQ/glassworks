@@ -250,7 +250,6 @@ class PanelDevice(
         synchronized(stopHooks) { stopHooks.toList().also { stopHooks.clear() } }.forEach { hook ->
             try { hook() } catch (e: Exception) { EspHomeLog.w("A pane's stop hook failed: $e") }
         }
-        host?.let { it.cancelVoice = null }
         dockWatcher?.let { w -> if (Looper.myLooper() == Looper.getMainLooper()) w.stop() else main.post { w.stop() } }
         exec.shutdownNow()
         mdns.stop()
@@ -534,11 +533,6 @@ class PanelDevice(
     /** Home Assistant is connected and listening to the panel's states now. */
     fun homeAssistantConnected(): Boolean = server?.hasSubscriber == true
 
-    /** The user cancelled the current voice run (tap on the overlay). */
-    fun cancelVoice() {
-        exec.execute { host?.cancelVoice?.invoke() }
-    }
-
     /** Hooks the app's panes left for [stop] ([DeviceHost.onStop]). */
     private val stopHooks = ArrayList<() -> Unit>()
 
@@ -552,7 +546,6 @@ class PanelDevice(
         override fun resolveUrl(url: String) = this@PanelDevice.resolveUrl(url)
         override fun ipAddress() = this@PanelDevice.ipAddress()
         override fun onStop(block: () -> Unit) { synchronized(stopHooks) { stopHooks += block } }
-        @Volatile override var cancelVoice: (() -> Unit)? = null
     }
 
     // ------------------------------------------------------------------ entities

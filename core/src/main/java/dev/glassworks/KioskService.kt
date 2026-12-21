@@ -73,7 +73,6 @@ open class KioskService : Service() {
         glassworks.screen.start(this)
         frameWork = glassworks.frame.serviceWork(this) { main.post { if (frameWork != null) promote() } }?.also { it.start() }
         runtime.app.serviceStarted(this, runtime)
-        glassworks.voiceCancel = { device?.cancelVoice() }
         HaAuth.startServer(this)
         codeOverlay = CodeOverlay(this, touch = glassworks.frame.input == dev.glassworks.frame.Input.TOUCH) { glassworks.panelCode.dismiss() }
         // Without "draw over other apps" the code can't show: the Manage page says so instead of waiting for it.
@@ -146,7 +145,6 @@ open class KioskService : Service() {
         wifiStates = null
         wifiRecovery?.close()
         wifiRecovery = null
-        glassworks.voiceCancel = null
         runtime.device = null
         device?.stop()
         device = null

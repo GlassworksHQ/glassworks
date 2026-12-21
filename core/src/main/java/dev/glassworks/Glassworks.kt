@@ -101,9 +101,6 @@ interface Glassworks {
     /** Called on the main thread after every voice event (the activity's voice overlay). */
     var onVoiceUi: (() -> Unit)?
 
-    /** Cancels the current voice run (stops streaming and playback); null while the service isn't running. */
-    var voiceCancel: (() -> Unit)?
-
     /** The app's classes for the core's components ([AppComponents]): start and name these, never the core's own. */
     val components: AppComponents
 
