@@ -857,7 +857,8 @@
             "values": [
               false
             ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones",
+            "issue": 3368
           },
           "round_temperatures": "@bool",
           "weather_icon_type": {
@@ -892,7 +893,8 @@
             "values": [
               false
             ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones",
+            "issue": 3368
           },
           "round_temperatures": "@bool",
           "weather_icon_type": {
@@ -926,7 +928,8 @@
       },
       "configString": {
         "pattern": "^",
-        "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"
+        "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it",
+        "issue": "none"
       },
       "action": {
         "by": "action",
@@ -946,13 +949,15 @@
                     "values": [
                       "add_integration"
                     ],
-                    "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page"
+                    "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page",
+                    "issue": 3361
                   }
                 },
                 "required": [
                   "type"
                 ],
-                "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page"
+                "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page",
+                "issue": 3361
               },
               "confirmation": "@confirmation"
             },
@@ -960,7 +965,8 @@
               "home_panel"
             ],
             "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page",
-            "note": "#1728: ha-panel-home.ts _handleLLCustomEvent answers add_integration with showAddIntegrationDialog, which no URL opens without a brand or domain; Vitro opens /config/integrations/dashboard on the Home panel (HomeDashboardStrategy.eventPath) and nothing elsewhere, where HA has no listener"
+            "note": "#1728: ha-panel-home.ts _handleLLCustomEvent answers add_integration with showAddIntegrationDialog, which no URL opens without a brand or domain; Vitro opens /config/integrations/dashboard on the Home panel (HomeDashboardStrategy.eventPath) and nothing elsewhere, where HA has no listener",
+            "issue": 3361
           },
           "none": {
             "keys": {
@@ -989,7 +995,8 @@
               "action": "any",
               "navigation_path": {
                 "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page in HA"
+                "why": "a path that isn't absolute resolves against the current page in HA",
+                "issue": 3375
               },
               "navigation_replace": "any",
               "confirmation": "@confirmation"
@@ -1079,7 +1086,8 @@
               "type": "any"
             }
           }
-        }
+        },
+        "issue": "none"
       },
       "entitylessAction": {
         "by": "action",
@@ -1096,7 +1104,8 @@
               "action": "any",
               "navigation_path": {
                 "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page in HA"
+                "why": "a path that isn't absolute resolves against the current page in HA",
+                "issue": 3375
               },
               "navigation_replace": "any",
               "confirmation": "@confirmation"
@@ -1139,7 +1148,8 @@
               "confirmation": "@confirmation"
             }
           }
-        }
+        },
+        "issue": "none"
       },
       "noAction": {
         "by": "action",
@@ -1151,7 +1161,8 @@
               "action": "any"
             }
           }
-        }
+        },
+        "issue": 3354
       },
       "miniGraphAction": {
         "by": "action",
@@ -1178,7 +1189,8 @@
               "action": "any",
               "navigation_path": {
                 "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page"
+                "why": "a path that isn't absolute resolves against the current page",
+                "issue": 3375
               }
             }
           },
@@ -1195,7 +1207,8 @@
               "service_data": "any"
             }
           }
-        }
+        },
+        "issue": "none"
       },
       "miniGraphAggregate": {
         "values": [
@@ -1304,11 +1317,13 @@
               "condition": "any",
               "after": {
                 "pattern": "^\\d{1,2}:\\d{2}(:\\d{2})?$",
-                "why": "a time from an entity isn't read"
+                "why": "a time from an entity isn't read",
+                "issue": 3348
               },
               "before": {
                 "pattern": "^\\d{1,2}:\\d{2}(:\\d{2})?$",
-                "why": "a time from an entity isn't read"
+                "why": "a time from an entity isn't read",
+                "issue": 3348
               },
               "weekdays": "any"
             }
@@ -1335,7 +1350,8 @@
       },
       "icon": {
         "pattern": "^\\s*(mdi|hass):[A-Za-z0-9-]+\\s*$",
-        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph",
+        "issue": 3350
       },
       "rowEntity": {
         "entity": [
@@ -1376,7 +1392,8 @@
           "timer"
         ],
         "why": "HA draws this domain's row with its own control or picture",
-        "note": "HA draws this domain's row with its own control (valve, climate, water_heater, humidifier, media_player, date/time/text inputs); Vitro would draw a switch or plain state text. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
+        "note": "HA draws this domain's row with its own control (valve, climate, water_heater, humidifier, media_player, date/time/text inputs); Vitro would draw a switch or plain state text. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView.",
+        "issue": 3344
       },
       "rowSecondaryInfo": {
         "list": "text",
@@ -1391,7 +1408,8 @@
           "datetime",
           ""
         ],
-        "why": "a timestamp format Vitro doesn't draw as HA does"
+        "why": "a timestamp format Vitro doesn't draw as HA does",
+        "issue": 3343
       },
       "plainRow": {
         "keys": {
@@ -1408,13 +1426,15 @@
             "values": [
               true
             ],
-            "why": "Vitro always colors an active row's icon"
+            "why": "Vitro always colors an active row's icon",
+            "issue": 3344
           },
           "color": {
             "values": [
               "state"
             ],
-            "why": "Vitro always colors an active row's icon by its state"
+            "why": "Vitro always colors an active row's icon by its state",
+            "issue": 3344
           }
         }
       },
@@ -1458,13 +1478,15 @@
                 "values": [
                   true
                 ],
-                "why": "Vitro always colors an active row's icon"
+                "why": "Vitro always colors an active row's icon",
+                "issue": 3344
               },
               "color": {
                 "values": [
                   "state"
                 ],
-                "why": "Vitro always colors an active row's icon by its state"
+                "why": "Vitro always colors an active row's icon by its state",
+                "issue": 3344
               }
             }
           },
@@ -1487,13 +1509,15 @@
                 "values": [
                   true
                 ],
-                "why": "Vitro always colors an active row's icon"
+                "why": "Vitro always colors an active row's icon",
+                "issue": 3344
               },
               "color": {
                 "values": [
                   "state"
                 ],
-                "why": "Vitro always colors an active row's icon by its state"
+                "why": "Vitro always colors an active row's icon by its state",
+                "issue": 3344
               }
             }
           },
@@ -1516,13 +1540,15 @@
                 "values": [
                   true
                 ],
-                "why": "Vitro always colors an active row's icon"
+                "why": "Vitro always colors an active row's icon",
+                "issue": 3344
               },
               "color": {
                 "values": [
                   "state"
                 ],
-                "why": "Vitro always colors an active row's icon by its state"
+                "why": "Vitro always colors an active row's icon by its state",
+                "issue": 3344
               }
             }
           },
@@ -1600,7 +1626,8 @@
                 "values": [
                   false
                 ],
-                "why": "Vitro opens a dashboard path in place"
+                "why": "Vitro opens a dashboard path in place",
+                "issue": 3344
               }
             }
           },
@@ -1621,7 +1648,8 @@
               "row": "@rowConfig"
             }
           }
-        }
+        },
+        "issue": 3344
       },
       "entityRow": {
         "anyOf": [
@@ -1654,26 +1682,30 @@
               "entities": {
                 "list": "@buttonsHeaderEntry",
                 "array": true,
-                "why": "HA's processConfigEntities throws on entities that aren't a list"
+                "why": "HA's processConfigEntities throws on entities that aren't a list",
+                "issue": "none"
               }
             },
             "required": [
               "entities"
             ]
           }
-        }
+        },
+        "issue": "none"
       },
       "buttonsHeaderEntry": {
         "anyOf": [
           {
             "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$",
-            "why": "HA's processConfigEntities throws on an invalid entity id"
+            "why": "HA's processConfigEntities throws on an invalid entity id",
+            "issue": "none"
           },
           {
             "keys": {
               "entity": {
                 "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$",
-                "why": "HA's processConfigEntities throws on an invalid entity id"
+                "why": "HA's processConfigEntities throws on an invalid entity id",
+                "issue": "none"
               },
               "name": "@name",
               "icon": "@icon",
@@ -1774,7 +1806,8 @@
           "weather",
           "zone"
         ],
-        "why": "HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon"
+        "why": "HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon",
+        "issue": 3346
       },
       "glanceEntity": {
         "anyOf": [
@@ -1788,13 +1821,15 @@
                 "values": [
                   true
                 ],
-                "why": "Vitro reads the card's show_state, not an entity's"
+                "why": "Vitro reads the card's show_state, not an entity's",
+                "issue": 3345
               },
               "show_last_changed": {
                 "values": [
                   false
                 ],
-                "why": "Vitro always shows the state"
+                "why": "Vitro always shows the state",
+                "issue": 3345
               },
               "state_color": {
                 "values": [
@@ -1857,7 +1892,8 @@
           "weather",
           "zone"
         ],
-        "why": "HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value"
+        "why": "HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value",
+        "issue": 3346
       },
       "buttonColor": {
         "anyOf": [
@@ -1870,7 +1906,8 @@
           }
         ],
         "why": "HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only",
-        "note": "hui-button-card (frontend 20261125.1) sets --state-color from computeCssColor(color) while the entity is active or there is none; `none` (also what state_color: false means) leaves --state-icon-color, and an empty color is no color"
+        "note": "hui-button-card (frontend 20261125.1) sets --state-color from computeCssColor(color) while the entity is active or there is none; `none` (also what state_color: false means) leaves --state-icon-color, and an empty color is no color",
+        "issue": 3373
       },
       "buttonIconHeight": {
         "anyOf": [
@@ -1887,7 +1924,8 @@
           }
         ],
         "why": "Vitro reads icon_height in px only",
-        "note": "hui-button-card puts icon_height in ha-state-icon's `height` through styleMap. A px length is drawn; an empty one sets nothing; a bare word CSS rejects for `height` (`Lounge`, `none`) or one that computes to auto (`auto`, `initial`, `unset`, `revert`) leaves the default. `inherit`, `stretch`, other units and calc() fall back"
+        "note": "hui-button-card puts icon_height in ha-state-icon's `height` through styleMap. A px length is drawn; an empty one sets nothing; a bare word CSS rejects for `height` (`Lounge`, `none`) or one that computes to auto (`auto`, `initial`, `unset`, `revert`) leaves the default. `inherit`, `stretch`, other units and calc() fall back",
+        "issue": 3374
       },
       "buttonCard": {
         "by": "show_state",
@@ -1920,7 +1958,8 @@
                     ]
                   }
                 ],
-                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph",
+                "issue": 3350
               },
               "show_name": {
                 "values": [
@@ -1959,7 +1998,8 @@
                     ]
                   }
                 ],
-                "why": "HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value"
+                "why": "HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value",
+                "issue": 3346
               },
               "name": "@name",
               "icon": {
@@ -1971,7 +2011,8 @@
                     ]
                   }
                 ],
-                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph",
+                "issue": 3350
               },
               "show_name": {
                 "values": [
@@ -1999,12 +2040,14 @@
               "double_tap_action": "@action"
             }
           }
-        }
+        },
+        "issue": "none"
       },
       "stateContent": {
         "pattern": "^(?!(device_name|parent_device_name|floor_name)$)[\\s\\S]+$",
         "why": "Vitro doesn't show a device's or a floor's name as a state",
-        "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn, and device_class as the integration's name for the class; the other name contents aren't"
+        "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn, and device_class as the integration's name for the class; the other name contents aren't",
+        "issue": 3372
       },
       "tileFeature": {
         "by": "type",
@@ -2214,7 +2257,8 @@
               }
             }
           }
-        }
+        },
+        "issue": 3342
       },
       "filterEntity": {
         "anyOf": [
@@ -2278,19 +2322,22 @@
               }
             }
           }
-        }
+        },
+        "issue": 3351
       },
       "filterConditionValue": {
         "list": {
           "pattern": "^(?!\\w+\\.\\w+$)",
-          "why": "a value that is an entity id also matches that entity's state"
+          "why": "a value that is an entity id also matches that entity's state",
+          "issue": 3351
         }
       },
       "stateFilter": {
         "anyOf": [
           {
             "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-            "why": "a number compares as a number in HA; Vitro compares the text"
+            "why": "a number compares as a number in HA; Vitro compares the text",
+            "issue": 3351
           },
           {
             "by": "operator",
@@ -2302,11 +2349,13 @@
                   "operator": "any",
                   "value": {
                     "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-                    "why": "a number compares as a number in HA"
+                    "why": "a number compares as a number in HA",
+                    "issue": 3351
                   }
                 }
               }
-            }
+            },
+            "issue": 3351
           }
         ]
       },
@@ -2336,7 +2385,8 @@
               }
             }
           }
-        }
+        },
+        "issue": 3351
       },
       "badgeEntity": {
         "entity": [
@@ -2380,7 +2430,8 @@
           "zone"
         ],
         "why": "HA's badge shows its state differently for this domain (a relative time)",
-        "note": "HA's state-display defaults (a light's brightness, a fan's speed, a cover's state and position, a climate's state and temperature, a timer's countdown, an update's status) compared in heading-badges and heading-badges-options. Left out: humidifier and valve (not compared yet) and the timestamp domains"
+        "note": "HA's state-display defaults (a light's brightness, a fan's speed, a cover's state and position, a climate's state and temperature, a timer's countdown, an update's status) compared in heading-badges and heading-badges-options. Left out: humidifier and valve (not compared yet) and the timestamp domains",
+        "issue": 3346
       },
       "viewBadgeEntity": {
         "entity": [
@@ -2430,7 +2481,8 @@
           "zone"
         ],
         "why": "HA's badge shows more than the state for this domain (a climate's temperature, a humidifier's humidity, a timer's countdown, an update's progress, a valve's position)",
-        "note": "state-display's default content (frontend 20261028.5): climate, humidifier and valve add an attribute, timer and update a countdown or install status that Vitro's badge doesn't draw; a light's brightness, a fan's speed and a cover's position it does"
+        "note": "state-display's default content (frontend 20261028.5): climate, humidifier and valve add an attribute, timer and update a countdown or install status that Vitro's badge doesn't draw; a light's brightness, a fan's speed and a cover's position it does",
+        "issue": 3347
       },
       "headingBadge": {
         "by": "type",
@@ -2478,15 +2530,18 @@
               "visibility": "@badgeVisibility"
             }
           }
-        }
+        },
+        "issue": "none"
       },
       "hexColor": {
         "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
-        "why": "only a plain hex color is read the same as HA's theme2hex"
+        "why": "only a plain hex color is read the same as HA's theme2hex",
+        "issue": 3373
       },
       "cssHexColor": {
         "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-        "why": "a CSS name, var() or theme color name is resolved differently from HA's raw CSS"
+        "why": "a CSS name, var() or theme color name is resolved differently from HA's raw CSS",
+        "issue": 3373
       },
       "graphFooter": {
         "by": "type",
@@ -2494,14 +2549,16 @@
         "why": "only a graph footer is drawn",
         "cases": {
           "graph": "@graphHeaderFooter"
-        }
+        },
+        "issue": 3344
       },
       "graphHeaderFooter": {
         "keys": {
           "type": "any",
           "entity": {
             "pattern": "^(counter|input_number|number|sensor)\\.[A-Za-z0-9_]+$",
-            "why": "HA shows an error for another domain or an invalid entity id"
+            "why": "HA shows an error for another domain or an invalid entity id",
+            "issue": "none"
           },
           "detail": {
             "values": [
@@ -2557,7 +2614,8 @@
           "separator-dot",
           "separator-new-line"
         ],
-        "why": "HA 2026.12's presets and separator-comma aren't drawn yet"
+        "why": "HA 2026.12's presets and separator-comma aren't drawn yet",
+        "issue": 3349
       },
       "todoOptions": {
         "keys": {
@@ -2588,13 +2646,15 @@
             "values": [
               "none"
             ],
-            "why": "Vitro doesn't sort the items"
+            "why": "Vitro doesn't sort the items",
+            "issue": 3352
           },
           "item_tap_action": {
             "values": [
               "toggle"
             ],
-            "why": "a row tap toggles in Vitro; HA's edit dialog isn't there"
+            "why": "a row tap toggles in Vitro; HA's edit dialog isn't there",
+            "issue": 3352
           }
         },
         "required": [
@@ -2607,7 +2667,8 @@
           true,
           false
         ],
-        "why": "Vitro reads a YAML boolean; HA treats any non-empty string (even \"false\") as true"
+        "why": "Vitro reads a YAML boolean; HA treats any non-empty string (even \"false\") as true",
+        "issue": 3385
       },
       "cssColor": {
         "anyOf": [
@@ -2643,7 +2704,8 @@
             "pattern": "^\\s*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*([,/]\\s*[\\d.]+%?\\s*)?\\)|hsla?\\(\\s*[\\d.]+(deg)?\\s*,\\s*[\\d.]+%\\s*,\\s*[\\d.]+%\\s*([,/]\\s*[\\d.]+%?\\s*)?\\))\\s*$"
           }
         ],
-        "why": "HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only"
+        "why": "HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only",
+        "issue": 3373
       },
       "imageUrl": {
         "dataImage": {
@@ -2820,26 +2882,31 @@
           },
           "otherwise": {
             "pattern": "^(?![\\x00-\\x20]|[/\\\\][\\t\\n\\r]*[/\\\\]|media-source://|data:)[^\\x00-\\x20]",
-            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\\\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804)"
+            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\\\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804)",
+            "issue": 3353
           }
         },
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",
-        "note": "MdSvg (cards/MarkdownSvg.kt) draws the svg subset; DataImagesTest holds this list to it. HA's generated person initials (generate-lovelace-config.ts) are such an SVG."
+        "note": "MdSvg (cards/MarkdownSvg.kt) draws the svg subset; DataImagesTest holds this list to it. HA's generated person initials (generate-lovelace-config.ts) are such an SVG.",
+        "issue": 3353
       },
       "aspectRatio": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
-        "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%"
+        "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%",
+        "issue": "none"
       },
       "percent": {
         "pattern": "^\\s*(100(\\.0+)?|\\d{1,2}(\\.\\d+)?)%\\s*$",
-        "why": "Vitro places an element by a 0-100% left/top only"
+        "why": "Vitro places an element by a 0-100% left/top only",
+        "issue": 3335
       },
       "elementStyle": {
         "keys": {
           "left": "@percent",
           "top": "@percent"
         },
-        "why": "Vitro reads only the element's left and top"
+        "why": "Vitro reads only the element's left and top",
+        "issue": 3335
       },
       "unboundAction": {
         "by": "action",
@@ -2851,7 +2918,8 @@
               "action": "any"
             }
           }
-        }
+        },
+        "issue": 3354
       },
       "pictureGlanceEntity": {
         "anyOf": [
@@ -2873,7 +2941,8 @@
                 "values": [
                   false
                 ],
-                "why": "Vitro draws no state under the icons"
+                "why": "Vitro draws no state under the icons",
+                "issue": 3355
               },
               "attribute": "text",
               "prefix": "text",
@@ -2902,7 +2971,8 @@
                 "values": [
                   true
                 ],
-                "why": "Vitro always colors the icon by state"
+                "why": "Vitro always colors the icon by state",
+                "issue": 3335
               },
               "title": "text",
               "style": "@elementStyle",
@@ -2941,16 +3011,20 @@
             }
           },
           "state-badge": {
-            "gap": "HA draws a label badge with the name under it; Vitro draws the circle only"
+            "gap": "HA draws a label badge with the name under it; Vitro draws the circle only",
+            "issue": 3331
           },
           "service-button": {
-            "gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button"
+            "gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button",
+            "issue": 3332
           },
           "image": {
-            "gap": "image elements aren't drawn"
+            "gap": "image elements aren't drawn",
+            "issue": 3333
           },
           "conditional": {
-            "gap": "conditional elements aren't drawn"
+            "gap": "conditional elements aren't drawn",
+            "issue": 3334
           }
         }
       },
@@ -3055,7 +3129,8 @@
               "hold_action": "@action",
               "double_tap_action": "@action",
               "visibility": "@visibility"
-            }
+            },
+            "issue": 3347
           }
         }
       },
@@ -3117,19 +3192,22 @@
               3,
               4
             ],
-            "why": "Vitro clamps a section to 4 columns"
+            "why": "Vitro clamps a section to 4 columns",
+            "issue": 3357
           },
           "title": {
             "pattern": "^(?![\\s\\S]*\\{\\{)",
             "why": "HA shows a heading's text as it is; Vitro would render it as a template",
-            "note": "HA's normalizeSectionConfig (data/lovelace/config/normalize.ts) moves it into a heading card (`heading: title`) ahead of the section's cards, and so does LovelaceParser: this is that heading's own check, so every checker routes it without building the card"
+            "note": "HA's normalizeSectionConfig (data/lovelace/config/normalize.ts) moves it into a heading card (`heading: title`) ahead of the section's cards, and so does LovelaceParser: this is that heading's own check, so every checker routes it without building the card",
+            "issue": 3384
           },
           "visibility": "@visibility"
         }
       },
       "bubbleText": {
         "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
-        "why": "Bubble renders templates (Jinja or its JavaScript) itself"
+        "why": "Bubble renders templates (Jinja or its JavaScript) itself",
+        "issue": 3388
       },
       "bubbleIcon": {
         "anyOf": [
@@ -3140,14 +3218,16 @@
             ]
           }
         ],
-        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph",
+        "issue": 3350
       },
       "bubbleLayout": {
         "values": [
           "normal",
           "large"
         ],
-        "why": "Vitro draws Bubble's normal and large layouts"
+        "why": "Vitro draws Bubble's normal and large layouts",
+        "issue": 3363
       },
       "bubbleRows": {
         "range": [
@@ -3155,7 +3235,8 @@
           24
         ],
         "why": "a row size Vitro doesn't lay out",
-        "note": "Below one row a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS"
+        "note": "Below one row a large button is too short for its 42 px icon (Bubble clips it; rows 0.125 leaves no height at all). BubbleCardView's BUBBLE_MIN_ROWS",
+        "issue": 3363
       },
       "bubbleSeparatorRows": {
         "range": [
@@ -3163,7 +3244,8 @@
           24
         ],
         "why": "a row size Vitro doesn't lay out",
-        "note": "Bubble's own separator default is 0.8; BubbleCardView's BUBBLE_MIN_ROWS_SEPARATOR"
+        "note": "Bubble's own separator default is 0.8; BubbleCardView's BUBBLE_MIN_ROWS_SEPARATOR",
+        "issue": 3363
       },
       "bubbleGridOptions": {
         "keys": {
@@ -3181,7 +3263,8 @@
                 ]
               }
             ],
-            "why": "a row size Vitro doesn't lay out"
+            "why": "a row size Vitro doesn't lay out",
+            "issue": 3363
           }
         }
       },
@@ -3201,7 +3284,8 @@
                 ]
               }
             ],
-            "why": "a row size Vitro doesn't lay out"
+            "why": "a row size Vitro doesn't lay out",
+            "issue": 3363
           }
         }
       },
@@ -3257,7 +3341,8 @@
               "zone"
             ],
             "why": "Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way",
-            "note": "getClimateColor (cards/climate/helpers.js) and computeDisplayTimer aren't ported"
+            "note": "getClimateColor (cards/climate/helpers.js) and computeDisplayTimer aren't ported",
+            "issue": 3363
           },
           "name": "@bubbleText",
           "icon": "@bubbleIcon",
@@ -3269,7 +3354,8 @@
           "attribute": {
             "pattern": "^(?![\\s\\S]*forecast)(?!(start_time|end_time|timestamp|next_dawn|next_dusk|next_midnight|next_noon|next_rising|next_setting)$)[A-Za-z0-9_]+$",
             "why": "Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way",
-            "note": "TIMESTAMP_DOMAIN_CONTENTS (tools/state-content.js): Bubble writes these as relative times and keeps them current; BubbleStateLine doesn't"
+            "note": "TIMESTAMP_DOMAIN_CONTENTS (tools/state-content.js): Bubble writes these as relative times and keeps them current; BubbleStateLine doesn't",
+            "issue": 3363
           },
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
@@ -3301,12 +3387,14 @@
             "pattern": "^(?![\\s\\S]*\\b(user|config|area)\\b)[\\s\\S]*$"
           }
         ],
-        "note": "Mushroom renders templates with the variables config and user (plus entity, and area on the template card), strict; Vitro's render_template gets only `entity` (a {% set %} prefix), so a template that reads user, config or area renders differently"
+        "note": "Mushroom renders templates with the variables config and user (plus entity, and area on the template card), strict; Vitro's render_template gets only `entity` (a {% set %} prefix), so a template that reads user, config or area renders differently",
+        "issue": 3376
       },
       "mushroomTemplateIcon": {
         "why": "as mushroomTemplate; an icon `weather-<name>` (no mdi: prefix) outside Mushroom's 14 weather pictures is a bare name ha-state-icon draws nothing for, and Vitro a stand-in glyph",
         "note": "An icon `weather-<condition>` for one of Mushroom's weatherSVGs (sunny, cloudy, ...) draws Mushroom's weather picture, natively too (TileCardView.buildMushroomTemplate)",
-        "pattern": "^(?!weather-(?!(?:clear-night|cloudy|fog|lightning|lightning-rainy|partlycloudy|pouring|rainy|hail|snowy|snowy-rainy|sunny|windy|windy-variant)$))(?:(?![\\s\\S]*(\\{\\{|\\{%))|(?![\\s\\S]*\\b(user|config|area)\\b))[\\s\\S]*$"
+        "pattern": "^(?!weather-(?!(?:clear-night|cloudy|fog|lightning|lightning-rainy|partlycloudy|pouring|rainy|hail|snowy|snowy-rainy|sunny|windy|windy-variant)$))(?:(?![\\s\\S]*(\\{\\{|\\{%))|(?![\\s\\S]*\\b(user|config|area)\\b))[\\s\\S]*$",
+        "issue": 3376
       },
       "mushroomRgbColor": {
         "why": "Vitro reads Mushroom's color names and #hex only",
@@ -3342,7 +3430,8 @@
             "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
           }
         ],
-        "note": "Mushroom's computeRgbColor: a name from its COLORS or #hex; anything else (rgba(), CSS names) is invalid there and Mushroom keeps its default, where Vitro would draw it. light-grey/dark-grey aren't in Vitro's table; `disabled` is theme-dependent in Mushroom"
+        "note": "Mushroom's computeRgbColor: a name from its COLORS or #hex; anything else (rgba(), CSS names) is invalid there and Mushroom keeps its default, where Vitro would draw it. light-grey/dark-grey aren't in Vitro's table; `disabled` is theme-dependent in Mushroom",
+        "issue": 3373
       },
       "mushroomTemplateRgbColor": {
         "anyOf": [
@@ -3388,7 +3477,8 @@
           {
             "pattern": "^rgba?\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*(,\\s*(0|1|0?\\.\\d+)\\s*)?\\)$"
           }
-        ]
+        ],
+        "issue": 3373
       },
       "mushroomTemplateCssColor": {
         "anyOf": [
@@ -3493,21 +3583,26 @@
             }
           },
           "light": {
-            "gap": "Vitro's light chip taps, holds and colors differently from Mushroom's"
+            "gap": "Vitro's light chip taps, holds and colors differently from Mushroom's",
+            "issue": 3336
           },
           "back": {
-            "gap": "Vitro's back chip does nothing on tap"
+            "gap": "Vitro's back chip does nothing on tap",
+            "issue": 3337
           },
           "menu": {
-            "gap": "Vitro's menu chip does nothing on tap"
+            "gap": "Vitro's menu chip does nothing on tap",
+            "issue": 3337
           }
-        }
+        },
+        "issue": 3337
       },
       "mushroomChipCardMod": {
         "keys": {
           "style": {
             "pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$",
-            "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"
+            "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)",
+            "issue": "none"
           }
         }
       },
@@ -3547,13 +3642,15 @@
             "values": [
               false
             ],
-            "why": "the tile path (no controls) doesn't read it"
+            "why": "the tile path (no controls) doesn't read it",
+            "issue": 3364
           },
           "hide_icon": {
             "values": [
               false
             ],
-            "why": "the tile path doesn't read it"
+            "why": "the tile path doesn't read it",
+            "issue": 3364
           },
           "primary_info": {
             "values": [
@@ -3685,7 +3782,8 @@
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
-        }
+        },
+        "issue": 3364
       },
       "mushroomFanCard": {
         "keys": {
@@ -3999,7 +4097,8 @@
             "pattern": "^(?!\\s*[<>=!])(?!\\$\\$)(?!.*[mhdMHD]\\s+[aA][gG][oO]\\s*$)(?:/.*/|(?!/)[^*]*|(?!/)[^*+?()\\[\\]{}|^$\\\\]*\\*[^+?()\\[\\]{}|^$\\\\]*)$"
           }
         ],
-        "note": "auto-entities 1.16.1 value match (Me): a numeric comparison, a /regex/, a * glob or an exact string. Left out: `!=` and `!` (parseFloat of '=5' is NaN, so the real card matches everything), comparisons with a non-number, a leading space before an operator (Vitro's COMPARE trims it, the real card doesn't), `$$` (JSON.stringify), 'N m/h/d ago', a value starting with / but not ending with it, and globs with regex characters (the real card doesn't escape them, Vitro does). Strings only: the real card compares a number or boolean with ===, Vitro coerces it"
+        "note": "auto-entities 1.16.1 value match (Me): a numeric comparison, a /regex/, a * glob or an exact string. Left out: `!=` and `!` (parseFloat of '=5' is NaN, so the real card matches everything), comparisons with a non-number, a leading space before an operator (Vitro's COMPARE trims it, the real card doesn't), `$$` (JSON.stringify), 'N m/h/d ago', a value starting with / but not ending with it, and globs with regex characters (the real card doesn't escape them, Vitro does). Strings only: the real card compares a number or boolean with ===, Vitro coerces it",
+        "issue": 3370
       },
       "autoEntitiesState": {
         "why": "auto-entities also matches the translated state; Vitro matches the raw state only",
@@ -4011,7 +4110,8 @@
             "pattern": "^[a-z0-9_.*-]+$"
           }
         ],
-        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation",
+        "issue": 3370
       },
       "autoEntitiesRule": {
         "keys": {
@@ -4046,7 +4146,8 @@
                 "values": [
                   false
                 ],
-                "why": "without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list"
+                "why": "without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list",
+                "issue": 3370
               },
               "numeric": "text",
               "ignore_case": "text",
@@ -4056,7 +4157,8 @@
                   1,
                   null
                 ],
-                "why": "count: 0 is falsy and ignored by auto-entities; Vitro shows nothing"
+                "why": "count: 0 is falsy and ignored by auto-entities; Vitro shows nothing",
+                "issue": 3370
               },
               "first": {
                 "range": [
@@ -4073,7 +4175,8 @@
                 "values": [
                   false
                 ],
-                "why": "the 'none' comparator returns 0, so the real card never reverses; Vitro does"
+                "why": "the 'none' comparator returns 0, so the real card never reverses; Vitro does",
+                "issue": 3370
               },
               "numeric": "text",
               "ignore_case": "text",
@@ -4100,13 +4203,15 @@
                   true,
                   false
                 ],
-                "why": "entity ids never tie, so reversing the sorted list equals the reversed comparator"
+                "why": "entity ids never tie, so reversing the sorted list equals the reversed comparator",
+                "issue": "none"
               },
               "numeric": {
                 "values": [
                   false
                 ],
-                "why": "numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings"
+                "why": "numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings",
+                "issue": 3370
               },
               "ignore_case": {
                 "values": [
@@ -4135,7 +4240,8 @@
                 "values": [
                   false
                 ],
-                "why": "Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties)"
+                "why": "Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties)",
+                "issue": 3370
               },
               "numeric": {
                 "values": [
@@ -4304,7 +4410,8 @@
                 "values": [
                   false
                 ],
-                "why": "many entities share last_changed after an HA restart: ties"
+                "why": "many entities share last_changed after an HA restart: ties",
+                "issue": 3370
               },
               "numeric": "text",
               "count": {
@@ -4378,7 +4485,8 @@
         "anyOf": [
           {
             "pattern": "^(?![\\s\\S]*(\\{%|\\{\\{|\\[\\[\\[))",
-            "why": "modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here"
+            "why": "modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here",
+            "issue": 3366
           },
           "@namePart",
           {
@@ -4388,7 +4496,8 @@
       },
       "barCardColor": {
         "pattern": "^\\s*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*(,\\s*[\\d.]+%?\\s*)?\\)|hsla?\\(\\s*[\\d.]+(deg)?\\s*,\\s*[\\d.]+%\\s*,\\s*[\\d.]+%\\s*(,\\s*[\\d.]+%?\\s*)?\\)|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*(,\\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*\\))\\s*)?\\))\\s*$",
-        "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme"
+        "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme",
+        "issue": 3373
       },
       "barCardHeight": {
         "anyOf": [
@@ -4402,7 +4511,8 @@
             "pattern": "^\\s*\\d+(\\.\\d+)?px\\s*$"
           }
         ],
-        "why": "a bar's height as a number or in px"
+        "why": "a bar's height as a number or in px",
+        "issue": "none"
       },
       "barCardSeverity": {
         "note": "bar-card 3.2.0's severity range: `from`, `to`, `color`, `icon`, `hide`, and `text` for a state that isn't a number. The last range that matches wins. `value` is bar-card 1.x's key, which 3.2.0 doesn't read: such a range never matches",
@@ -4460,7 +4570,8 @@
             "values": [
               "off"
             ],
-            "why": "Vitro doesn't draw bar-card's min and max"
+            "why": "Vitro doesn't draw bar-card's min and max",
+            "issue": 3367
           }
         }
       },
@@ -4504,7 +4615,8 @@
               "severity": {
                 "list": "@barCardSeverity",
                 "array": true,
-                "why": "bar-card calls severity.forEach: a single range isn't a list"
+                "why": "bar-card calls severity.forEach: a single range isn't a list",
+                "issue": "none"
               },
               "positions": "@barCardPositions",
               "direction": {
@@ -4515,7 +4627,8 @@
                   "up-reverse",
                   "down-reverse"
                 ],
-                "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"
+                "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)",
+                "issue": 3367
               },
               "attribute": "text",
               "limit_value": "any",
@@ -4526,7 +4639,8 @@
                     "values": [
                       "off"
                     ],
-                    "why": "Vitro doesn't run bar-card's change animation"
+                    "why": "Vitro doesn't run bar-card's change animation",
+                    "issue": 3367
                   },
                   "speed": "any"
                 }
@@ -4547,7 +4661,8 @@
         "keys": {
           "type": "text",
           "visibility": {
-            "gap": "mod-card builds its card without hui-card, so HA shows it whatever its visibility says"
+            "gap": "mod-card builds its card without hui-card, so HA shows it whatever its visibility says",
+            "issue": "none"
           }
         },
         "required": [
@@ -4560,7 +4675,8 @@
         "keys": {
           "type": "@vsicCardType",
           "visibility": {
-            "gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"
+            "gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says",
+            "issue": "none"
           }
         },
         "others": "any"
@@ -4570,7 +4686,8 @@
         "keys": {
           "type": "@vsicCardType",
           "visibility": {
-            "gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"
+            "gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says",
+            "issue": "none"
           },
           "grid_options": {
             "keys": {
@@ -4579,7 +4696,8 @@
                   0,
                   null
                 ],
-                "why": "vertical-stack-in-card weighs a card's width by a number of columns"
+                "why": "vertical-stack-in-card weighs a card's width by a number of columns",
+                "issue": "none"
               }
             },
             "others": "any"
@@ -4589,7 +4707,8 @@
       },
       "vsicCardType": {
         "pattern": "^(?!(divider|conditional|entity-filter|custom:auto-entities|custom:layout-card|custom:swipe-card)$)",
-        "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
+        "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet",
+        "issue": 3377
       },
       "vsicOwnGrid": {
         "note": "vertical-stack-in-card 1.1.4's getGridOptions is `rows: 'auto'`; a fixed height makes its ha-card's `height: 100%` and the cards' flex weights fill a box Vitro sizes differently",
@@ -4598,7 +4717,8 @@
             "values": [
               "auto"
             ],
-            "why": "vertical-stack-in-card is drawn at its own height"
+            "why": "vertical-stack-in-card is drawn at its own height",
+            "issue": 3377
           }
         },
         "others": "any"
@@ -4609,7 +4729,8 @@
             "values": [
               "auto"
             ],
-            "why": "vertical-stack-in-card is drawn at its own height"
+            "why": "vertical-stack-in-card is drawn at its own height",
+            "issue": 3377
           }
         },
         "others": "any"
@@ -4684,22 +4805,26 @@
             }
           }
         ],
-        "note": "box_shadow: Vitro always takes the children's shadow off. border_radius without background: stack-in-card keeps the child's rounded border, but Vitro strokes it square (applySeamlessSurface)"
+        "note": "box_shadow: Vitro always takes the children's shadow off. border_radius without background: stack-in-card keeps the child's rounded border, but Vitro strokes it square (applySeamlessSurface)",
+        "issue": 3377
       },
       "cssBox": {
         "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px)){0,3}\\s*$",
-        "why": "paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does"
+        "why": "paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does",
+        "issue": 3374
       },
       "layoutCardGrid": {
         "keys": {
           "grid-template-columns": {
             "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
             "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
-            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
+            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas",
+            "issue": 3369
           },
           "grid-gap": {
             "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)\\s*$",
-            "why": "one px value; Vitro uses the first number for both row and column gap"
+            "why": "one px value; Vitro uses the first number for both row and column gap",
+            "issue": 3369
           },
           "margin": "@cssBox",
           "padding": "@cssBox"
@@ -4724,14 +4849,16 @@
               1,
               null
             ],
-            "why": "0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1"
+            "why": "0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1",
+            "issue": 3369
           },
           "min_height": {
             "range": [
               1,
               null
             ],
-            "why": "0 is falsy in layout-card (default 5); Vitro uses 0"
+            "why": "0 is falsy in layout-card (default 5); Vitro uses 0",
+            "issue": 3369
           },
           "card_margin": "@cssBox",
           "margin": "@cssBox",
@@ -4810,7 +4937,8 @@
               "conditions": "@badgeConditions"
             }
           }
-        }
+        },
+        "issue": 3348
       }
     },
     "common": {
@@ -4870,7 +4998,8 @@
               "zone"
             ],
             "why": "HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain",
-            "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*. Still left out: device_tracker (its badge not compared yet), valve, and the other timestamp domains (event, image, ...)"
+            "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*. Still left out: device_tracker (its badge not compared yet), valve, and the other timestamp domains (event, image, ...)",
+            "issue": 3343
           },
           "color": "@cssColor",
           "state_content": {
@@ -4919,7 +5048,8 @@
               "time",
               "datetime"
             ],
-            "why": "an object time format (a type and a style) isn't drawn"
+            "why": "an object time format (a type and a style) isn't drawn",
+            "issue": 3343
           }
         }
       },
@@ -4935,19 +5065,22 @@
             "values": [
               false
             ],
-            "why": "Vitro shows the header toggle only under a title"
+            "why": "Vitro shows the header toggle only under a title",
+            "issue": 3344
           },
           "state_color": {
             "values": [
               true
             ],
-            "why": "Vitro always colors an active row's icon"
+            "why": "Vitro always colors an active row's icon",
+            "issue": 3344
           },
           "color": {
             "values": [
               "state"
             ],
-            "why": "Vitro always colors an active row's icon by its state"
+            "why": "Vitro always colors an active row's icon by its state",
+            "issue": 3344
           }
         }
       },
@@ -4984,7 +5117,8 @@
               5,
               6
             ],
-            "why": "Vitro lays out 1 to 6 whole columns"
+            "why": "Vitro lays out 1 to 6 whole columns",
+            "issue": 3378
           },
           "state_color": {
             "values": [
@@ -5016,7 +5150,8 @@
             "values": [
               true
             ],
-            "why": "Vitro shows the card when no entity passes"
+            "why": "Vitro shows the card when no entity passes",
+            "issue": 3351
           }
         }
       },
@@ -5024,7 +5159,8 @@
         "keys": {
           "heading": {
             "pattern": "^(?![\\s\\S]*\\{\\{)",
-            "why": "HA shows a heading's text as it is; Vitro would render it as a template"
+            "why": "HA shows a heading's text as it is; Vitro would render it as a template",
+            "issue": 3384
           },
           "heading_style": {
             "values": [
@@ -5052,7 +5188,8 @@
               "number",
               "sensor"
             ],
-            "why": "HA shows an error for another domain"
+            "why": "HA shows an error for another domain",
+            "issue": "none"
           },
           "name": "@name",
           "icon": "@icon",
@@ -5231,7 +5368,8 @@
               "week",
               "auto"
             ],
-            "why": "the month axis isn't drawn"
+            "why": "the month axis isn't drawn",
+            "issue": 3358
           },
           "stat_types": {
             "list": {
@@ -5369,7 +5507,8 @@
               "climate",
               "water_heater"
             ],
-            "why": "HA shows an error for another domain"
+            "why": "HA shows an error for another domain",
+            "issue": "none"
           },
           "name": "@name",
           "show_current_as_primary": {
@@ -5379,7 +5518,8 @@
           },
           "features": {
             "list": {
-              "gap": "Vitro's hvac mode bar isn't HA's card feature yet (mode order, colors, style, hvac_modes)"
+              "gap": "Vitro's hvac mode bar isn't HA's card feature yet (mode order, colors, style, hvac_modes)",
+              "issue": 3338
             }
           }
         }
@@ -5390,7 +5530,8 @@
             "entity": [
               "humidifier"
             ],
-            "why": "HA shows an error for another domain"
+            "why": "HA shows an error for another domain",
+            "issue": "none"
           },
           "name": "@name",
           "show_current_as_primary": {
@@ -5400,7 +5541,8 @@
           },
           "features": {
             "list": {
-              "gap": "humidifier card features aren't drawn"
+              "gap": "humidifier card features aren't drawn",
+              "issue": 3339
             }
           }
         }
@@ -5450,7 +5592,8 @@
                   "legacy",
                   ""
                 ],
-                "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
+                "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn",
+                "issue": "none"
               },
               "show_current": {
                 "values": [
@@ -5463,7 +5606,8 @@
                   1,
                   null
                 ],
-                "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+                "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end",
+                "issue": "none"
               },
               "secondary_info_attribute": "text",
               "round_temperature": {
@@ -5485,7 +5629,8 @@
             "entity": [
               "light"
             ],
-            "why": "HA shows an error for another domain"
+            "why": "HA shows an error for another domain",
+            "issue": "none"
           },
           "name": "@name",
           "icon": "@icon",
@@ -5500,7 +5645,8 @@
             "entity": [
               "alarm_control_panel"
             ],
-            "why": "HA shows an error for another domain"
+            "why": "HA shows an error for another domain",
+            "issue": "none"
           },
           "name": "@name",
           "states": {
@@ -5522,7 +5668,8 @@
             "entity": [
               "media_player"
             ],
-            "why": "HA shows an error for another domain"
+            "why": "HA shows an error for another domain",
+            "issue": "none"
           },
           "name": "@name"
         }
@@ -5534,7 +5681,8 @@
             "values": [
               "digital"
             ],
-            "why": "the analog clock isn't drawn"
+            "why": "the analog clock isn't drawn",
+            "issue": 3349
           },
           "clock_size": {
             "values": [
@@ -5559,7 +5707,8 @@
           },
           "time_zone": {
             "pattern": "^(UTC|GMT|[A-Z][A-Za-z_-]+(/[A-Za-z0-9_+-]+){1,2})$",
-            "why": "HA passes the zone to Intl as it is (no local/server)"
+            "why": "HA passes the zone to Intl as it is (no local/server)",
+            "issue": "none"
           },
           "no_background": {
             "values": [
@@ -5602,7 +5751,8 @@
         "keys": {
           "content": {
             "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
-            "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)"
+            "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)",
+            "issue": 3386
           },
           "title": "text",
           "text_only": {
@@ -5640,7 +5790,8 @@
               19,
               20
             ],
-            "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it"
+            "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it",
+            "issue": "none"
           },
           "entity_id": "any",
           "entity_ids": "any",
@@ -5665,7 +5816,8 @@
             "values": [
               "dayGridMonth"
             ],
-            "why": "the day and list views aren't drawn as HA does"
+            "why": "the day and list views aren't drawn as HA does",
+            "issue": 3359
           },
           "show_add_event": {
             "values": [
@@ -5724,7 +5876,8 @@
             "required": [
               "entity_id"
             ],
-            "why": "a target's devices, areas, floors and labels aren't resolved to entities natively"
+            "why": "a target's devices, areas, floors and labels aren't resolved to entities natively",
+            "issue": 3340
           },
           "title": "text",
           "hours_to_show": {
@@ -5740,7 +5893,8 @@
           },
           "state_filter": {
             "list": {
-              "gap": "the state filter isn't applied"
+              "gap": "the state filter isn't applied",
+              "issue": 3340
             }
           }
         }
@@ -5839,7 +5993,8 @@
             "values": [
               "cover"
             ],
-            "why": "stills are always cropped to cover"
+            "why": "stills are always cropped to cover",
+            "issue": 3356
           },
           "show_name": "@bool",
           "show_state": "@bool",
@@ -5882,13 +6037,15 @@
             "values": [
               "cover"
             ],
-            "why": "stills are always cropped to cover"
+            "why": "stills are always cropped to cover",
+            "issue": 3356
           },
           "show_state": {
             "values": [
               false
             ],
-            "why": "Vitro draws no state under the icons"
+            "why": "Vitro draws no state under the icons",
+            "issue": 3355
           },
           "force_dialog": "@bool",
           "tap_action": "@action",
@@ -5912,14 +6069,16 @@
           "color": "@cssColor",
           "navigation_path": {
             "pattern": "^/",
-            "why": "a path that isn't absolute resolves against the current page in HA"
+            "why": "a path that isn't absolute resolves against the current page in HA",
+            "issue": 3375
           },
           "display_type": {
             "values": [
               "picture",
               "compact"
             ],
-            "why": "the camera picture isn't refreshed every 10 s as hui-image does"
+            "why": "the camera picture isn't refreshed every 10 s as hui-image does",
+            "issue": 3328
           },
           "show_camera": {
             "values": [
@@ -5939,7 +6098,8 @@
           },
           "features": {
             "list": {
-              "gap": "area card features aren't drawn yet"
+              "gap": "area card features aren't drawn yet",
+              "issue": 3327
             }
           },
           "features_position": {
@@ -6011,7 +6171,8 @@
                 ]
               }
             ],
-            "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+            "why": "only Material Design Icons are bundled; another icon set would draw the home glyph",
+            "issue": 3350
           },
           "icon_color": {
             "anyOf": [
@@ -6022,7 +6183,8 @@
                 ]
               }
             ],
-            "why": "an empty color is none, the icon in --secondary-text-color"
+            "why": "an empty color is none, the icon in --secondary-text-color",
+            "issue": 3387
           },
           "title": "text",
           "content": "text",
@@ -6037,13 +6199,15 @@
                     "filled",
                     "plain"
                   ],
-                  "why": "Vitro draws HA's accent (the default), filled and plain buttons"
+                  "why": "Vitro draws HA's accent (the default), filled and plain buttons",
+                  "issue": 3387
                 },
                 "variant": {
                   "values": [
                     "brand"
                   ],
-                  "why": "Vitro draws HA's brand buttons"
+                  "why": "Vitro draws HA's brand buttons",
+                  "issue": 3387
                 },
                 "icon": {
                   "anyOf": [
@@ -6054,7 +6218,8 @@
                       ]
                     }
                   ],
-                  "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                  "why": "only Material Design Icons are bundled; another icon set would draw the home glyph",
+                  "issue": 3350
                 },
                 "tap_action": "@action"
               }
@@ -6149,7 +6314,8 @@
         "keys": {
           "url": {
             "pattern": "^[A-Za-z][A-Za-z0-9+.\\-]*://",
-            "why": "a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN)"
+            "why": "a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN)",
+            "issue": "none"
           },
           "aspect_ratio": "@aspectRatio",
           "title": "text",
@@ -6192,7 +6358,8 @@
               "5",
               "6"
             ],
-            "why": "Vitro clamps the grid to 1-6 whole columns"
+            "why": "Vitro clamps the grid to 1-6 whole columns",
+            "issue": 3378
           }
         }
       },
@@ -6437,7 +6604,8 @@
               true,
               false
             ],
-            "why": "Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it"
+            "why": "Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it",
+            "issue": "none"
           },
           "features": {
             "list": "@tileFeature"
@@ -6906,7 +7074,8 @@
                 "return_home"
               ]
             },
-            "why": "same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure"
+            "why": "same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure",
+            "issue": "none"
           },
           "tap_action": "@action",
           "hold_action": "@action",
@@ -7170,7 +7339,8 @@
               "switch": "@bubbleButton",
               "state": "@bubbleButton",
               "name": "@bubbleButton"
-            }
+            },
+            "issue": 3363
           },
           "separator": {
             "keys": {
@@ -7183,7 +7353,8 @@
               "modules": "any"
             }
           }
-        }
+        },
+        "issue": 3362
       },
       "custom:mini-graph-card": {
         "note": "mini-graph-card 0.13.0 (src/buildConfig.js, src/main.js, src/graph.js), checked in HA's frontend by tools/vitro-parity/debug/mini-graph-probe.mjs; MiniGraphCompat checks the combinations and the colors",
@@ -7198,7 +7369,8 @@
                     "number",
                     "counter"
                   ],
-                  "why": "the card graphs numeric states only"
+                  "why": "the card graphs numeric states only",
+                  "issue": 3365
                 },
                 {
                   "keys": {
@@ -7209,7 +7381,8 @@
                         "number",
                         "counter"
                       ],
-                      "why": "the card graphs numeric states only"
+                      "why": "the card graphs numeric states only",
+                      "issue": 3365
                     },
                     "name": "text",
                     "color": "text",
@@ -7323,7 +7496,8 @@
             "values": [
               "interval"
             ],
-            "why": "a `date` or `hour` group ends the window at the next midnight or hour"
+            "why": "a `date` or `hour` group ends the window at the next midnight or hour",
+            "issue": 3365
           },
           "line_width": {
             "range": [
@@ -7440,7 +7614,8 @@
                 "values": [
                   "line"
                 ],
-                "why": "Vitro draws the line graph only"
+                "why": "Vitro draws the line graph only",
+                "issue": 3365
               },
               "fill": {
                 "values": [
@@ -7539,11 +7714,13 @@
           },
           "time_zone": {
             "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$",
-            "why": "an IANA time zone"
+            "why": "an IANA time zone",
+            "issue": "none"
           },
           "locale": {
             "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
-            "why": "a BCP 47 language tag"
+            "why": "a BCP 47 language tag",
+            "issue": "none"
           },
           "temperature_unit": {
             "values": [
@@ -7585,7 +7762,8 @@
               "input_number",
               "counter"
             ],
-            "why": "modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number"
+            "why": "modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number",
+            "issue": 3366
           },
           "name": "@mcgName",
           "icon": "@icon",
@@ -7595,14 +7773,16 @@
               null,
               null
             ],
-            "why": "a number, not a template"
+            "why": "a number, not a template",
+            "issue": 3366
           },
           "max": {
             "range": [
               null,
               null
             ],
-            "why": "a number, not a template"
+            "why": "a number, not a template",
+            "issue": 3366
           },
           "decimals": {
             "range": [
@@ -7652,7 +7832,8 @@
             "values": [
               "standard"
             ],
-            "why": "Vitro draws the standard 270° gauge only"
+            "why": "Vitro draws the standard 270° gauge only",
+            "issue": 3366
           },
           "header_position": {
             "values": [
@@ -7703,7 +7884,8 @@
           "severity": {
             "list": "@barCardSeverity",
             "array": true,
-            "why": "bar-card calls severity.forEach: a single range isn't a list"
+            "why": "bar-card calls severity.forEach: a single range isn't a list",
+            "issue": "none"
           },
           "positions": "@barCardPositions",
           "direction": {
@@ -7714,7 +7896,8 @@
               "up-reverse",
               "down-reverse"
             ],
-            "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)"
+            "why": "Vitro draws bar-card's horizontal bars only (`direction: up` stands them up)",
+            "issue": 3367
           },
           "attribute": "text",
           "limit_value": "any",
@@ -7725,7 +7908,8 @@
                 "values": [
                   "off"
                 ],
-                "why": "Vitro doesn't run bar-card's change animation"
+                "why": "Vitro doesn't run bar-card's change animation",
+                "issue": 3367
               },
               "speed": "any"
             }
@@ -7736,7 +7920,8 @@
           "entities": {
             "list": "@barCardEntity",
             "array": true,
-            "why": "bar-card loops over entities: a single entity there isn't a list"
+            "why": "bar-card loops over entities: a single entity there isn't a list",
+            "issue": "none"
           },
           "title": "text",
           "columns": {
@@ -7750,7 +7935,8 @@
               7,
               8
             ],
-            "why": "a whole number of bars per row"
+            "why": "a whole number of bars per row",
+            "issue": "none"
           },
           "align": "any",
           "title_position": "any",
@@ -7820,7 +8006,8 @@
                 ]
               }
             ],
-            "why": "a step under 0.01 % is finer than the native slider takes"
+            "why": "a step under 0.01 % is finer than the native slider takes",
+            "issue": "none"
           },
           "max_volume": {
             "range": [
@@ -7867,7 +8054,8 @@
               1,
               1.25
             ],
-            "why": "a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet"
+            "why": "a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet",
+            "issue": 3371
           },
           "hide": {
             "keys": {
@@ -8082,7 +8270,8 @@
                   "haptic": "any"
                 }
               }
-            }
+            },
+            "issue": 3371
           },
           "show_source": {
             "anyOf": [
@@ -8145,14 +8334,16 @@
                 "list": "@vsicRowCard"
               },
               "title": {
-                "gap": "a title over a horizontal vertical-stack-in-card spills its row past the card in HA"
+                "gap": "a title over a horizontal vertical-stack-in-card spills its row past the card in HA",
+                "issue": "none"
               },
               "horizontal": "any",
               "grid_options": "@vsicOwnGrid",
               "layout_options": "@vsicOwnLayout"
             }
           }
-        }
+        },
+        "issue": "none"
       },
       "custom:auto-entities": {
         "keys": {
@@ -8181,7 +8372,8 @@
                 }
               ]
             },
-            "why": "an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through"
+            "why": "an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through",
+            "issue": 3370
           },
           "filter": {
             "keys": {
@@ -8229,7 +8421,8 @@
               0,
               null
             ],
-            "why": "mod-card returns report_size from getCardSize as a number"
+            "why": "mod-card returns report_size from getCardSize as a number",
+            "issue": "none"
           }
         }
       },
@@ -8351,7 +8544,8 @@
             }
           }
         },
-        "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, whose columns differ; Vitro draws layout-card masonry"
+        "note": "with no layout_type, layout-card uses HA's own hui-masonry-view, whose columns differ; Vitro draws layout-card masonry",
+        "issue": 3369
       },
       "custom:swipe-card": {
         "keys": {
@@ -8368,7 +8562,8 @@
               0.1,
               null
             ],
-            "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once"
+            "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once",
+            "issue": 3389
           }
         }
       },
@@ -8411,7 +8606,8 @@
         "panel": "@bool",
         "background": {
           "pattern": "^(?![\\s\\S]*[uU][rR][lL]\\()",
-          "why": "the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image)"
+          "why": "the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image)",
+          "issue": 3360
         },
         "cards": "any",
         "sections": {
@@ -8429,7 +8625,8 @@
             5,
             6
           ],
-          "why": "Vitro clamps to 1-6 whole columns"
+          "why": "Vitro clamps to 1-6 whole columns",
+          "issue": 3378
         },
         "subview": "@bool",
         "back_path": "text",
@@ -8437,13 +8634,15 @@
           "anyOf": [
             "any"
           ],
-          "why": "only the tab bar reads it; the view is drawn the same"
+          "why": "only the tab bar reads it; the view is drawn the same",
+          "issue": "none"
         },
         "show_icon_and_title": {
           "anyOf": [
             "any"
           ],
-          "why": "only the tab bar reads it; the view is drawn the same"
+          "why": "only the tab bar reads it; the view is drawn the same",
+          "issue": "none"
         },
         "layout": "any",
         "dense_section_placement": {
@@ -8486,7 +8685,8 @@
           }
         },
         "footer": {
-          "gap": "the view footer isn't drawn"
+          "gap": "the view footer isn't drawn",
+          "issue": 3341
         },
         "sidebar": {
           "keys": {

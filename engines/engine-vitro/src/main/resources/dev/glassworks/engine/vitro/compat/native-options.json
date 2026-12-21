@@ -283,7 +283,7 @@
             "name": "text",
             "url": "text",
             "icon": "@icon",
-            "new_tab": {"values": [false], "why": "Vitro opens a dashboard path in place", "issue": "none"}
+            "new_tab": {"values": [false], "why": "Vitro opens a dashboard path in place", "issue": 3344}
           }
         },
         "buttons": {"keys": {"type": "any", "entities": {"list": "@buttonsRowEntry"}}},
@@ -655,7 +655,7 @@
     },
     "bool": {
       "values": [true, false],
-      "why": "Vitro reads a YAML boolean; HA treats any non-empty string (even \"false\") as true", "issue": "none"
+      "why": "Vitro reads a YAML boolean; HA treats any non-empty string (even \"false\") as true", "issue": 3385
     },
     "cssColor": {
       "anyOf": [
@@ -1012,7 +1012,7 @@
         "column_span": {"values": [1, 2, 3, 4], "why": "Vitro clamps a section to 4 columns", "issue": 3357},
         "title": {
           "pattern": "^(?![\\s\\S]*\\{\\{)",
-          "why": "HA shows a heading's text as it is; Vitro would render it as a template", "issue": "none",
+          "why": "HA shows a heading's text as it is; Vitro would render it as a template", "issue": 3384,
           "note": "HA's normalizeSectionConfig (data/lovelace/config/normalize.ts) moves it into a heading card (`heading: title`) ahead of the section's cards, and so does LovelaceParser: this is that heading's own check, so every checker routes it without building the card"
         },
         "visibility": "@visibility"
@@ -1020,7 +1020,7 @@
     },
     "bubbleText": {
       "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$",
-      "why": "Bubble renders templates (Jinja or its JavaScript) itself", "issue": 3213
+      "why": "Bubble renders templates (Jinja or its JavaScript) itself", "issue": 3388
     },
     "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph", "issue": 3350},
     "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws Bubble's normal and large layouts", "issue": 3363},
@@ -1702,7 +1702,7 @@
       "keys": {
         "heading": {
           "pattern": "^(?![\\s\\S]*\\{\\{)",
-          "why": "HA shows a heading's text as it is; Vitro would render it as a template", "issue": "none"
+          "why": "HA shows a heading's text as it is; Vitro would render it as a template", "issue": 3384
         },
         "heading_style": {"values": ["title", "subtitle"]},
         "icon": "@icon",
@@ -1910,7 +1910,7 @@
       "keys": {
         "content": {
           "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
-          "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)", "issue": "none"
+          "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)", "issue": 3386
         },
         "title": "text",
         "text_only": {"values": [true, false]},
@@ -2065,14 +2065,14 @@
     "empty-state": {
       "keys": {
         "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph", "issue": 3350},
-        "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color", "issue": 1893},
+        "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color", "issue": 3387},
         "title": "text",
         "content": "text",
         "content_only": "@bool",
         "buttons": {"list": {"keys": {
           "text": "text",
-          "appearance": {"values": ["accent", "filled", "plain"], "why": "Vitro draws HA's accent (the default), filled and plain buttons", "issue": 1893},
-          "variant": {"values": ["brand"], "why": "Vitro draws HA's brand buttons", "issue": 1893},
+          "appearance": {"values": ["accent", "filled", "plain"], "why": "Vitro draws HA's accent (the default), filled and plain buttons", "issue": 3387},
+          "variant": {"values": ["brand"], "why": "Vitro draws HA's brand buttons", "issue": 3387},
           "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph", "issue": 3350},
           "tap_action": "@action"
         }}}
@@ -2759,7 +2759,7 @@
         "start_card": {"range": [1, null]},
         "reset_after": {
           "range": [0.1, null],
-          "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once", "issue": "none"
+          "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once", "issue": 3389
         }
       }
     },

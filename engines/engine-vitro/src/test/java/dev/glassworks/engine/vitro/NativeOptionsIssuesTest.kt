@@ -22,9 +22,9 @@ class NativeOptionsIssuesTest {
         when (node) {
             is JSONObject -> {
                 visit(node, path)
-                for (key in node.keys()) {
-                    if (key != "why" && key != "gap" && key != "note" && key != "issue") walk(node.opt(key), "$path.$key", visit)
-                }
+                // Every key, so an option that happens to be named `issue` or `why` is checked too: the reasons
+                // themselves are strings and numbers, which visit nothing.
+                for (key in node.keys()) walk(node.opt(key), "$path.$key", visit)
             }
             is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i), "$path[$i]", visit)
         }
@@ -34,12 +34,13 @@ class NativeOptionsIssuesTest {
         val problems = mutableListOf<String>()
         walk(schema, "", visit = { spec, path ->
             val reason = spec.opt("gap") as? String ?: spec.opt("why") as? String
-            val issue = spec.opt("issue")
+            // In a `keys` map, `issue` can be an option's name: its spec is an object, not a tag.
+            val issue = spec.opt("issue")?.takeUnless { it is JSONObject || it is JSONArray }
             val valid = issue == "none" || (issue is Int && issue > 0)
             when {
-                reason != null && !spec.has("issue") -> problems += "$path: a fallback reason with no \"issue\" (an issue number, or \"none\")"
+                reason != null && issue == null -> problems += "$path: a fallback reason with no \"issue\" (an issue number, or \"none\")"
                 reason != null && !valid -> problems += "$path: \"issue\" is $issue, not an issue number or \"none\""
-                reason == null && spec.has("issue") -> problems += "$path: an \"issue\" with no gap or why to track"
+                reason == null && issue != null -> problems += "$path: an \"issue\" with no gap or why to track"
             }
         })
         return problems
@@ -55,12 +56,14 @@ class NativeOptionsIssuesTest {
     fun anUntrackedReasonFails() {
         val schema = JSONObject(
             """{"cards": {"a": {"values": [1], "why": "w"}, "b": {"gap": "g", "issue": 0},
-               "c": {"values": [1], "issue": 12}, "d": {"gap": "g", "issue": 12}, "e": {"values": [1], "why": "w", "issue": "none"}}}""",
+               "c": {"values": [1], "issue": 12}, "d": {"gap": "g", "issue": 12}, "e": {"values": [1], "why": "w", "issue": "none"},
+               "f": {"keys": {"issue": {"gap": "g"}, "why": {"values": [1]}}}}}""",
         )
         val found = problems(schema)
-        assertTrue(found.toString(), found.size == 3)
+        assertTrue(found.toString(), found.size == 4)
         assertTrue(found.toString(), found.any { it.startsWith(".cards.a:") })
         assertTrue(found.toString(), found.any { it.startsWith(".cards.b:") })
         assertTrue(found.toString(), found.any { it.startsWith(".cards.c:") })
+        assertTrue(found.toString(), found.any { it.startsWith(".cards.f.keys.issue:") })
     }
 }
