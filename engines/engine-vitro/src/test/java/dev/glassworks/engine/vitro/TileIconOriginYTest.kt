@@ -98,10 +98,11 @@ class TileIconOriginYTest {
         assertEquals(86, fractional.tile.top)
         val (glyph, shape, name) = where(whole)
         val (glyph4, shape4, name4) = where(fractional)
-        // The glyph's box is 3 px over its svg (the wrap's 8 CSS px padding, 6 of the shape's): at a whole top it's at
-        // 86 + 24 - 3, and at 86.4 a px lower, round_half_up(86.4 + 24.125) - 3.
-        assertEquals(86 + 24 + 3, glyph)
-        assertEquals(rhu(86.4 + 24.125) + 3, glyph4)
+        // The glyph's box is its 24 px svg's, 6 CSS px into the 36 px shape at 15: at a whole top it's at 86 + 24, and
+        // at 86.4 a px lower, round_half_up(86.4 + 24.125).
+        assertEquals(86 + 24, glyph)
+        assertEquals(rhu(86.4 + 24.125), glyph4)
+        assertEquals("the shape at the card's whole 15 px", 86 + 15, shape)
         assertEquals("the shape stays at the card's whole 15 px", shape, shape4)
         assertEquals("the name stays", name, name4)
         // Laid out again, nothing accumulates.

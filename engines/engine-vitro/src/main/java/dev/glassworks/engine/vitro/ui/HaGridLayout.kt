@@ -366,7 +366,12 @@ internal class HaGridLayout(
                 if (lp.originFractionY != f) {
                     lp.originFractionY = f
                     val child = getChildAt(i)
-                    ExactOrigin.relayoutY(child)
+                    val reads = ExactOrigin.relayoutY(child)
+                    // One that reads it only as it lays out (a tile's glyph, a glance's row) keeps its measure, measured
+                    // again at it: View.layout runs onLayout at the same bounds only for a view measured since forceLayout.
+                    if (reads && !readsFractionInMeasure(child)) guard(child, "measure") {
+                        child.measure(MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(child.measuredHeight, MeasureSpec.EXACTLY))
+                    }
                     // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now.
                     if (readsFractionInMeasure(child)) {
                         val ws = if (lp.naturalWidthSpec != 0) lp.naturalWidthSpec else MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
