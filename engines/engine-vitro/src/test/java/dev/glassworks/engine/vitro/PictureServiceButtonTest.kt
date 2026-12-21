@@ -214,7 +214,8 @@ class PictureServiceButtonTest {
         val (floor, hosts) = laid("""{"type": "service-button", "title": "Run the evening scene now", "action": "scene.turn_on",
             "style": {"left": "35%", "top": "40%"}}""", 150)
         val host = hosts.single()
-        assertTrue("inside the card: ${host.top} to ${host.bottom} of ${floor.height}", host.top - 8 >= 0 && host.bottom + 8 <= floor.height)
+        // The host is as tall as its lines (a tap on them reaches the action), so its box holds them.
+        assertTrue("inside the card: ${host.top} to ${host.bottom} of ${floor.height}", host.top >= 0 && host.bottom <= floor.height)
         assertEquals(4, lines(host))
         val bmp = android.graphics.Bitmap.createBitmap(floor.width, floor.height, android.graphics.Bitmap.Config.ARGB_8888)
         floor.draw(android.graphics.Canvas(bmp))
@@ -238,8 +239,10 @@ class PictureServiceButtonTest {
         val (edge, long) = hosts
         assertEquals(button(edge).minContentWidth(), edge.width)
         assertEquals(2, lines(edge))
-        assertTrue("wider than the card: ${long.width}", long.width > floor.width / 2)
+        // The long word: its min-content, more than the room right of its `left` (50 %), so it runs past the card.
+        val room = floor.width - Math.round(floor.width * 0.5f)
         assertEquals(button(long).minContentWidth(), long.width)
+        assertTrue("past the room right of its left: ${long.width} > $room", long.width > room)
         assertEquals(1, lines(long))
     }
 
@@ -267,5 +270,63 @@ class PictureServiceButtonTest {
         val (floor, hosts) = laid("""{"type": "conditional", "conditions": [], "elements": [$wrapping]}""", 150)
         assertEquals(listOf(2, 4), hosts.map(::lines))
         for ((host, left) in hosts.zip(listOf(0.5f, 0.35f))) assertEquals(usedWidth(host, floor.width, left), host.width)
+    }
+
+    /** Taps [floor] at ([x], [y]) in its own px, down and up, as a finger does. */
+    private fun tap(floor: View, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(t, t + 50, action, x, y, 0)
+            floor.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idleMainLooper()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTapOnASpilledLineRunsTheAction() {
+        // Grok's #3404 review: HA's label spills out of the button's box but is still in ha-button, so a tap on a line drawn
+        // past the 40 px pill bubbles to the element's action. A tap just outside the label's box hits nothing.
+        val (floor, hosts) = laid("""{"type": "service-button", "title": "Run the evening scene now", "action": "scene.turn_on",
+            "target": {"entity_id": "scene.evening"}, "style": {"left": "35%", "top": "40%"}}""", 150)
+        val host = hosts.single()
+        val pill = button(host)
+        val label = all(pill).filterIsInstance<TextView>().single()
+        assertEquals(4, lines(host))
+        val x = host.left + host.width / 2f
+        val labelTop = host.top + pill.top + label.top
+        assertTrue("the first line spills above the pill: $labelTop < ${host.top + pill.top}", labelTop < host.top + pill.top)
+        tap(floor, x, labelTop - 3f)
+        assertTrue("above the label: nothing, $calls", calls.isEmpty())
+        tap(floor, x, labelTop + 3f)
+        assertEquals(listOf("scene.turn_on"), calls.map { it.substringBefore(' ') })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theCardsEdgeCutsTheSpilledLines() {
+        // HA's ha-card is `overflow: hidden`: a four-line button at the card's top has its first lines cut at the card's
+        // edge. Drawn with room above the card, nothing of them shows there.
+        val card = card("""{"type": "service-button", "title": "Run the evening scene now", "action": "scene.turn_on",
+            "style": {"left": "35%", "top": "0%"}}""")
+        val dp = activity.resources.displayMetrics.density
+        val above = (30 * dp).toInt()
+        val frame = android.widget.FrameLayout(activity)
+        (card.parent as? ViewGroup)?.removeView(card)
+        frame.addView(card, android.widget.FrameLayout.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = above })
+        frame.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        frame.layout(0, 0, frame.measuredWidth, frame.measuredHeight)
+        val host = all(card).filterIsInstance<HaButton>().single().parent as View
+        val label = all(button(host)).filterIsInstance<TextView>().single()
+        // The label's top in the card: its own and each ancestor's offset, up to the card's child.
+        var top = label.top
+        var v: View = label
+        while (v.parent !== card) { v = v.parent as View; top += v.top }
+        assertTrue("the first line would reach above the card: $top", top < 0)
+        val bmp = android.graphics.Bitmap.createBitmap(frame.width, frame.height, android.graphics.Bitmap.Config.ARGB_8888)
+        frame.draw(android.graphics.Canvas(bmp))
+        val inked = (0 until above).sumOf { y -> (0 until frame.width).count { x -> Color.alpha(bmp.getPixel(x, y)) > 0 } }
+        assertEquals("nothing above the card's edge", 0, inked)
     }
 }
