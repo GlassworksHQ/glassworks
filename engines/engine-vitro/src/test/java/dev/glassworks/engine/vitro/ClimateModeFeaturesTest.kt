@@ -1,0 +1,172 @@
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaControlSelect
+import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+
+/**
+ * HA's climate fan, preset, swing and horizontal swing mode features (frontend 20261125.5,
+ * `HuiModeSelectCardFeatureBase`), drawn natively on a tile (#3342).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h800dp-port-mdpi")
+class ClimateModeFeaturesTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val calls = mutableListOf<String>()
+    private val ctx by lazy {
+        testContext(activity, store, session = testSession(store,
+            callService = { domain, service, data, _ -> calls += "$domain.$service $data" }))
+    }
+    private val hall = EntityState("climate.hall", "cool", mapOf(
+        "supported_features" to (1 or 8 or 16 or 32 or 512),
+        "fan_modes" to listOf("auto", "low", "high"), "fan_mode" to "low",
+        "preset_modes" to listOf("none", "eco"), "preset_mode" to "eco",
+        "swing_modes" to listOf("off", "vertical"), "swing_mode" to "off",
+        "swing_horizontal_modes" to listOf("off", "on"), "swing_horizontal_mode" to "on",
+    ))
+
+    @Before fun setup() {
+        dev.glassworks.engine.vitro.ui.MdiIcons.init(activity)
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
+            .put("component.climate.entity_component._.state_attributes.fan_mode.name", "Fan mode")
+            .put("component.climate.entity_component._.state_attributes.fan_mode.state.auto", "Auto")
+            .put("component.climate.entity_component._.state_attributes.fan_mode.state.low", "Low")
+            .put("component.climate.entity_component._.state_attributes.fan_mode.state.high", "High")
+            .put("component.climate.entity_component._.state_attributes.preset_mode.state.eco", "Eco")), true, listOf("climate"))
+        HaDisplay.applyIcons(JSONObject("""{"resources": {"climate": {"_": {"state_attributes": {
+            "fan_mode": {"default": "mdi:circle-medium", "state": {"auto": "mdi:fan-auto", "low": "mdi:fan-speed-1", "high": "mdi:fan-speed-3"}},
+            "preset_mode": {"default": "mdi:circle-medium", "state": {"eco": "mdi:leaf"}},
+            "swing_mode": {"default": "mdi:arrow-oscillating", "state": {"off": "mdi:arrow-oscillating-off", "vertical": "mdi:arrow-up-down"}},
+            "swing_horizontal_mode": {"default": "mdi:circle-medium", "state": {"off": "mdi:arrow-oscillating-off", "on": "mdi:arrow-expand-horizontal"}}
+        }}}}}"""), true, listOf("climate"))
+        store.putLocal(hall)
+    }
+
+    @After fun restore() = HaDisplay.reset()
+
+    private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) List(v.childCount) { all(v.getChildAt(it)) }.flatten() else emptyList()
+
+    private fun tile(vararg features: String): View {
+        val card = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "climate.hall", "features": [${features.joinToString()}]}"""))
+        val view = TileCardView(ctx, card)
+        activity.setContentView(view)
+        showWindow(activity.window.decorView)
+        idleMainLooper()
+        return view
+    }
+
+    private fun shownMenus(view: View) = all(view).filterIsInstance<HaSelectMenuBox>().filter { it.isShown }
+
+    @Test
+    fun theFourFeaturesAreDrawnNatively() {
+        for (type in listOf("climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes")) {
+            val card = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "climate.hall", "features": [{"type": "$type"}]}"""))
+            assertNull(type, WebFallback.cardReason(card))
+        }
+    }
+
+    @Test
+    fun theDropdownShowsTheCurrentModesIconAndNameAndListsEachModeWithItsIcon() {
+        val menu = shownMenus(tile("""{"type": "climate-fan-modes"}""")).single()
+        val icons = all(menu).filterIsInstance<MdiIconView>()
+        assertEquals(listOf("mdi:fan-speed-1", "mdi:menu-down"), icons.map { it.icon })
+        assertEquals("Low", all(menu).filterIsInstance<TextView>().single().text.toString())
+        assertEquals("Fan mode", menu.contentDescription.toString())
+
+        menu.performClick()
+        idleMainLooper()
+        val rows = activity.shownDropdown().dropdownRows()
+        assertEquals(listOf("Auto", "Low", "High"), rows.map { it.contentDescription.toString() })
+        assertEquals(listOf("mdi:fan-auto", "mdi:fan-speed-1", "mdi:fan-speed-3"), rows.map { (it.getChildAt(0) as MdiIconView).icon })
+        assertEquals(listOf(false, true, false), rows.map { it.isSelected })
+        assertEquals(ctx.theme.primaryColor, (rows[1].getChildAt(0) as MdiIconView).tintColor)
+        rows[2].performClick()
+        idleMainLooper()
+        assertEquals("""climate.set_fan_mode {"entity_id":"climate.hall","fan_mode":"high"}""", calls.single())
+        assertEquals("mdi:fan-speed-3", icons[0].icon)
+    }
+
+    @Test
+    fun withoutAValueTheDropdownShowsItsSlotIconAndNoName() {
+        store.putLocal(hall.copy(attributes = hall.attributes - "preset_mode"))
+        val menu = shownMenus(tile("""{"type": "climate-preset-modes"}""")).single()
+        assertEquals("mdi:tune-variant", all(menu).filterIsInstance<MdiIconView>().first().icon)
+        assertEquals("", all(menu).filterIsInstance<TextView>().single().text.toString())
+        // A value that isn't one of the configured modes keeps its icon but shows no name.
+        store.putLocal(hall)
+        idleMainLooper()
+        val swing = shownMenus(tile("""{"type": "climate-swing-modes", "swing_modes": ["vertical"]}""")).single()
+        assertEquals("mdi:arrow-oscillating-off", all(swing).filterIsInstance<MdiIconView>().first().icon)
+        assertEquals("", all(swing).filterIsInstance<TextView>().single().text.toString())
+    }
+
+    @Test
+    fun iconsStyleShowsTheConfiguredModesAsIconsAndSetsTheAttribute() {
+        val view = tile("""{"type": "climate-swing-horizontal-modes", "style": "icons", "swing_horizontal_modes": ["on", "off", "both"]}""")
+        val select = all(view).filterIsInstance<HaControlSelect>().single { it.isShown }
+        val icons = all(select).filterIsInstance<MdiIconView>()
+        assertEquals(listOf("mdi:arrow-expand-horizontal", "mdi:arrow-oscillating-off"), icons.map { it.icon })
+        assertTrue(all(select).filterIsInstance<TextView>().none { it.isShown && it.text.isNotEmpty() })
+        (icons[1].parent.parent as View).performClick()
+        idleMainLooper()
+        assertEquals("""climate.set_swing_horizontal_mode {"entity_id":"climate.hall","swing_horizontal_mode":"off"}""", calls.single())
+    }
+
+    @Test
+    fun aClimateWithoutTheFeatureOrUnavailableHidesOrDisablesIt() {
+        store.putLocal(hall.copy(attributes = hall.attributes + ("supported_features" to (1 or 8))))
+        val view = tile("""{"type": "climate-fan-modes"}""", """{"type": "climate-preset-modes"}""")
+        assertEquals(1, shownMenus(view).size)
+        store.putLocal(hall.copy(state = "unavailable", attributes = hall.attributes + ("supported_features" to (1 or 8))))
+        idleMainLooper()
+        val menu = shownMenus(view).single()
+        assertFalse(menu.isEnabled)
+        menu.performClick()
+        idleMainLooper()
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun aRightToLeftPagePutsEachOptionsIconAfterItsLabel() {
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(previous.copy(language = "he"), notify = false)
+        try {
+            val menu = shownMenus(tile("""{"type": "climate-fan-modes"}""")).single()
+            menu.performClick()
+            idleMainLooper()
+            val row = activity.shownDropdown().dropdownRows()[0] as LinearLayout
+            assertTrue(row.getChildAt(0) is TextView)
+            assertEquals("mdi:fan-auto", (row.getChildAt(1) as MdiIconView).icon)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
+        }
+    }
+}
