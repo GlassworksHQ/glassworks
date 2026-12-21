@@ -1214,16 +1214,6 @@ class SplitTest(unittest.TestCase):
                 '"s1/s-mushroom-fan-z": {\n  "owner": "#799",\n  "issue": "#9001"'))
 
 
-class WorkflowTest(unittest.TestCase):
-    """pr.yml files issues only on main and the nightly, from one job that alone may write them."""
-
-    def jobs(self):
-        yml = read(os.path.join(REPO, ".github", "workflows", "pr.yml"))
-        parts = re.split(r"^  ([a-z0-9-]+):\n", yml.split("\njobs:\n", 1)[1], flags=re.M)
-        return dict(zip(parts[1::2], parts[2::2]))
-
-
-
 class KotlinConstantsTest(unittest.TestCase):
     """The thresholds the reporter judges by are the harness's own."""
 
