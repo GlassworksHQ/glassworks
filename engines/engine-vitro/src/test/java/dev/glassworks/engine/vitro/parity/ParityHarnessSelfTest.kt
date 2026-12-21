@@ -1170,6 +1170,25 @@ class ParityHarnessSelfTest {
             assertTrue("a differently cut badge name is caught: ${wrongCut.texts.single().wrap}", wrongCut.texts.single().wrap != null)
         }
     }
+
+    /** #3441: any custom [dev.glassworks.engine.vitro.cards.DrawnTextSource] is read by both host and device readers. */
+    @Test
+    fun hostAndDeviceReadersShareOneDrawnTextSourceContract() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val paint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f }
+        val custom = object : android.view.View(ctx), dev.glassworks.engine.vitro.cards.DrawnTextSource {
+            override fun drawnTexts(): List<dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText> {
+                val layout = android.text.StaticLayout.Builder.obtain("Canvas run", 0, 10, paint, 120).build()
+                return listOf(dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText("Canvas run", layout, 4, 2, paint, 120, 24))
+            }
+        }
+        val slot = android.widget.FrameLayout(ctx).apply { addView(custom, android.widget.FrameLayout.LayoutParams(140, 40)) }
+        slot.measure(android.view.View.MeasureSpec.makeMeasureSpec(140, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(40, android.view.View.MeasureSpec.EXACTLY))
+        slot.layout(0, 0, 140, 40)
+        assertEquals(listOf("Canvas run"), ParityViews.drawnTexts(slot).map { it.second.text.toString() })
+        assertEquals(listOf("Canvas run"), dev.glassworks.engine.vitro.device.VitroDump.drawnTextStrings(slot))
+    }
 }
 
 /** The committed-fixture checks for private attributes, token parameters and external URLs. */
