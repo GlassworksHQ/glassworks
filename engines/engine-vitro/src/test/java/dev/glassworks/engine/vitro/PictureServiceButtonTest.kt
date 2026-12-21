@@ -155,34 +155,117 @@ class PictureServiceButtonTest {
 
     private fun fillOf(button: View) = (button.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
 
+    /** A picture-elements card of [elements] laid out [widthDp] wide; its service buttons' hosts and their floorplan. */
+    private fun laid(elements: String, widthDp: Int): Pair<ViewGroup, List<View>> {
+        val c = card(elements)
+        val w = (widthDp * activity.resources.displayMetrics.density).toInt()
+        c.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        val hosts = all(c).filterIsInstance<HaButton>().map { it.parent as View }
+        return (hosts[0].parent as ViewGroup) to hosts
+    }
+
+    private fun button(host: View) = all(host).filterIsInstance<HaButton>().single()
+
+    private fun lines(host: View) = all(host).filterIsInstance<TextView>().single().lineCount
+
+    /**
+     * CSS 2.1 §10.3.7's used width of an element placed at [left] of a [floor] px card: its max-content, unless that's
+     * more than the room right of its `left`, then that room, but never under its widest word (min-content).
+     * ha-progress-button's `ha-button { width: 100% }` makes the pill that wide.
+     */
+    private fun usedWidth(host: View, floor: Int, left: Float): Int {
+        val b = button(host)
+        b.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val room = floor - floor * left
+        return if (b.measuredWidth <= room) b.measuredWidth else Math.round(maxOf(room, b.minContentWidth().toFloat()))
+    }
+
+    private val wrapping = """{"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "50%", "top": "55%"}},
+        {"type": "service-button", "title": "Run the evening scene now", "action": "scene.turn_on", "style": {"left": "35%", "top": "80%"}}"""
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // the font's real widths: where the lines break comes from them
     fun aServiceButtonWrapsItsLabelInTheRoomRightOfItsPosition() {
         // #3404's device run, w150/picture-elements-service-button: an element is absolutely placed, so CSS sizes it to
         // fit, min(max-content, max(min-content, the card's width less its `left`)), and the button's `.button` wraps its
         // text (`text-wrap: wrap` over the element's inherited `white-space: nowrap`). On a narrow card "Lights off" at
-        // 50 % is two lines and "Run the evening scene now" at 35 % four, the 40 px pill centred on them; a wide card keeps
-        // each on one line.
-        val elements = """{"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "50%", "top": "55%"}},
-            {"type": "service-button", "title": "Run the evening scene now", "action": "scene.turn_on", "style": {"left": "35%", "top": "80%"}}"""
-        fun laid(width: Int): Pair<View, List<HaButton>> {
-            val c = card(elements)
-            c.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
-            val buttons = all(c).filterIsInstance<HaButton>()
-            return (buttons[0].parent.parent as View) to buttons
-        }
-        fun lines(b: HaButton) = all(b).filterIsInstance<TextView>().single().lineCount
+        // 50 % is two lines and "Run the evening scene now" at 35 % four, the 40 px pill as wide as that room and centred
+        // on its lines; a wide card keeps each on one line.
         val dp = activity.resources.displayMetrics.density
-        val (floor, narrow) = laid((150 * dp).toInt())
+        val (floor, narrow) = laid(wrapping, 150)
         assertEquals(listOf(2, 4), narrow.map(::lines))
-        // Each as wide as the room right of its position, or its widest word where that's wider.
-        for ((b, left) in narrow.zip(listOf(0.5f, 0.35f))) {
-            val room = floor.width - Math.round(floor.width * left)
-            assertTrue("${b.width} within ${room} or its widest word ${b.minContentWidth()}", b.width <= maxOf(room, b.minContentWidth()))
-            assertEquals((40 * dp).toInt(), b.height)
+        for ((host, left) in narrow.zip(listOf(0.5f, 0.35f))) {
+            val used = usedWidth(host, floor.width, left)
+            assertEquals("the element at its used width", used, host.width)
+            assertEquals("the pill fills it (`ha-button { width: 100% }`)", used, button(host).width)
+            assertEquals((40 * dp).toInt(), button(host).height)
         }
-        val (_, wide) = laid((600 * dp).toInt())
+        val (_, wide) = laid(wrapping, 600)
         assertEquals(listOf(1, 1), wide.map(::lines))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wrappedLinesArePaintedAboveAndBelowThePill() {
+        // Grok's #3404 review: the button's lines spill out of its 40 px pill (`overflow: visible`), and nothing between
+        // it and the card clips them; HA's card clips at its own edge only. Four lines of 14 px are 56 px over a 40 px pill.
+        // At 40 % of the card's height its lines stay inside the card, where the card's own edge doesn't clip them.
+        val (floor, hosts) = laid("""{"type": "service-button", "title": "Run the evening scene now", "action": "scene.turn_on",
+            "style": {"left": "35%", "top": "40%"}}""", 150)
+        val host = hosts.single()
+        assertTrue("inside the card: ${host.top} to ${host.bottom} of ${floor.height}", host.top - 8 >= 0 && host.bottom + 8 <= floor.height)
+        assertEquals(4, lines(host))
+        val bmp = android.graphics.Bitmap.createBitmap(floor.width, floor.height, android.graphics.Bitmap.Config.ARGB_8888)
+        floor.draw(android.graphics.Canvas(bmp))
+        // No picture loaded and a plain pill: outside the pill, only the label's lines paint.
+        fun inked(top: Int, bottom: Int) = (maxOf(0, top) until minOf(floor.height, bottom)).sumOf { y ->
+            (maxOf(0, host.left) until minOf(floor.width, host.right)).count { x -> Color.alpha(bmp.getPixel(x, y)) > 0 }
+        }
+        val pillTop = host.top + button(host).top
+        val pillBottom = pillTop + button(host).height
+        assertTrue("the first line, above the pill", inked(pillTop - 12, pillTop) > 0)
+        assertTrue("the last line, below the pill", inked(pillBottom, pillBottom + 12) > 0)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun noRoomOrAWordWiderThanTheCardTakesTheWidestWord() {
+        // `left: 100%` leaves no room, and a word wider than the card can't break: both take their min-content, the widest
+        // word, past the card's edge, one word a line.
+        val (floor, hosts) = laid("""{"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "100%", "top": "50%"}},
+            {"type": "service-button", "title": "Pneumonoultramicroscopic", "action": "light.turn_off", "style": {"left": "50%", "top": "20%"}}""", 150)
+        val (edge, long) = hosts
+        assertEquals(button(edge).minContentWidth(), edge.width)
+        assertEquals(2, lines(edge))
+        assertTrue("wider than the card: ${long.width}", long.width > floor.width / 2)
+        assertEquals(button(long).minContentWidth(), long.width)
+        assertEquals(1, lines(long))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aRightToLeftDashboardPlacesAndWrapsItTheSame() {
+        // `left` is a physical side: in Hebrew the element sits and wraps as in English, the room still right of `left`.
+        val (floor, ltr) = laid(wrapping, 150)
+        val ltrBoxes = ltr.map { listOf(it.left, it.width, lines(it)) }
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(previous.copy(language = "he"), notify = false)
+        try {
+            val (rtlFloor, rtl) = laid(wrapping, 150)
+            assertEquals(floor.width, rtlFloor.width)
+            assertEquals(ltrBoxes, rtl.map { listOf(it.left, it.width, lines(it)) })
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aServiceButtonInAConditionalElementWrapsTheSame() {
+        // A conditional element's children are placed on the card by their own styles: the same room, the same lines.
+        val (floor, hosts) = laid("""{"type": "conditional", "conditions": [], "elements": [$wrapping]}""", 150)
+        assertEquals(listOf(2, 4), hosts.map(::lines))
+        for ((host, left) in hosts.zip(listOf(0.5f, 0.35f))) assertEquals(usedWidth(host, floor.width, left), host.width)
     }
 }
