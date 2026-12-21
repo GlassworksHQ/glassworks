@@ -9,8 +9,15 @@ import org.json.JSONObject
 
 /** What the app tells a page as it connects ([MainActivity]'s page host, [dev.glassworks.engine.PageHost.onConnect]). */
 internal object PageConnect {
-    /** [port]'s greeting: the app's current [state] (presence, light, screen, voice). [config]: the app's settings. */
+    /**
+     * [port]'s greeting: the app's current [state] (presence, light, screen, voice) and its settings, [config] (Full
+     * screen's header and sidebar, whether to copy HA's storage). The app sends a `config` otherwise only when a setting
+     * changes: content.js asks for it as it starts, a Vitro page never did, and after an app restart it kept its
+     * defaults, the header and the sidebar hidden, with Full screen off (#3383). Every engine's page has it from the
+     * start now. content.js applies it as its own request's answer, twice over to the same effect.
+     */
     fun greet(port: PagePort, state: JSONObject, config: JSONObject) {
         port.post(JSONObject().put("type", "state").put("state", state))
+        port.post(JSONObject().put("type", "config").put("config", config))
     }
 }
