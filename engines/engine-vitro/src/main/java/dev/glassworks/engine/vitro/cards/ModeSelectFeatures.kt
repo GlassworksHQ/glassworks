@@ -35,7 +35,7 @@ internal class ModeSelectFeature(
 /** `OPERATION_MODES` (`data/water_heater.ts`). */
 private val WATER_HEATER_MODE_ORDER = listOf("electric", "gas", "heat_pump", "eco", "performance", "high_demand", "off")
 
-/** HA's four climate attribute mode features (#3342) and the water heater's by type. */
+/** HA's four climate attribute mode features (#3342), the humidifier's modes and the water heater's by type. */
 internal val MODE_SELECT_FEATURES = mapOf(
     "climate-fan-modes" to ModeSelectFeature("climate", "fan_mode", "fan_modes", 8, "mdi:fan"),
     "climate-preset-modes" to ModeSelectFeature("climate", "preset_mode", "preset_modes", 16, "mdi:tune-variant"),
@@ -46,6 +46,7 @@ internal val MODE_SELECT_FEATURES = mapOf(
         "water_heater", "operation_mode", "operation_list", null, "mdi:water-boiler", configKey = "operation_modes",
         defaultStyle = "icons", order = WATER_HEATER_MODE_ORDER, label = "ui.card.water_heater.mode",
     ),
+    "humidifier-modes" to ModeSelectFeature("humidifier", "mode", "available_modes", 1, "mdi:tune-variant", configKey = "modes"),
 )
 
 /**

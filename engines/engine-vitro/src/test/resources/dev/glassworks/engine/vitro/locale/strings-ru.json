@@ -82,6 +82,7 @@
  "ui.card.home-summary.count_warnings": "{count} {count, plural,\n one {предупреждение}\n few {предупреждения}\n many {предупреждений}\n other {предупреждений}\n}",
  "ui.card.home-summary.no_media_playing": "Не воспроизводят",
  "ui.card.home-summary.nobody_home": "Никого нет дома",
+ "ui.card.humidifier.state": "Состояние",
  "ui.card.light.brightness": "Яркость",
  "ui.card.light.color_temperature": "Цветовая температура",
  "ui.card.light.hue": "Оттенок",

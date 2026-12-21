@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.KeyedText
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.NumberText
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
@@ -853,7 +854,7 @@ internal class ThermostatDialView(
                 }
                 if (cur != null && cur in min..max && (showActive || sm == SliderMode.FULL)) onArcMarker(canvas, cur)
             }
-            drawThumb(canvas, tgt, color ?: ctx.theme.secondaryTextColor, isFocused)
+            drawThumb(canvas, tgt, color ?: ctx.theme.stateInactiveColor, isFocused)
         }
         drawGlow(canvas, actionTint)
 
@@ -1061,7 +1062,8 @@ internal class ThermostatDialView(
     /**
      * The current temperature's line (`.label.secondary`): the thermometer at the info's icon size (16 px, 14 px when
      * small), the space the markup leaves, then the temperature, centered, in [color]. The widths are GeckoView's
-     * ([measureCurRow]) and the icon sits where GeckoView draws it ([GeckoMiddleIcon]).
+     * ([measureCurRow]) and the icon sits where GeckoView draws it ([GeckoMiddleIcon]). The climate's line is left to
+     * right in any page (`.secondary { direction: ltr }`); the humidifier's follows the page, its icon on the right.
      */
     private fun drawCurrentRow(canvas: Canvas, cur: Double, color: Int, top: Float, lineH: Float) {
         val curText = curText(cur)
@@ -1072,17 +1074,18 @@ internal class ThermostatDialView(
         val space = if (waterHeater) 0f else curSpaceW
         val textW = curTextW
         val baseline = geckoLineBaseline(top, lineH, curPaint)
+        val iconLast = humidifier && pageRtl(this)
         inLabelBox(canvas, iconSize + space + textW, top, lineH) { left ->
             if (iconSize > 0f) {
                 val iconTop = GeckoMiddleIcon.snap(GeckoMiddleIcon.top(baseline, curPaint.textSize, iconSize, lineH))
                 iconPath.set(thermometer)
                 iconMatrix.setScale(iconSize / 24f, iconSize / 24f)
-                iconMatrix.postTranslate(GeckoMiddleIcon.snap(left), iconTop)
+                iconMatrix.postTranslate(GeckoMiddleIcon.snap(if (iconLast) left + textW + space else left), iconTop)
                 iconPath.transform(iconMatrix)
                 fill.color = color
                 canvas.drawPath(iconPath, fill)
             }
-            canvas.drawText(curText, left + iconSize + space, baseline, curPaint)
+            canvas.drawText(curText, if (iconLast) left else left + iconSize + space, baseline, curPaint)
         }
     }
 
@@ -1158,8 +1161,10 @@ internal class ThermostatDialView(
                 if (cur != null && cur in min..max) onArcMarker(canvas, cur)
             }
         }
-        drawThumb(canvas, lo, handleColor(ClimateHandle.LOW), isFocused && selected == ClimateHandle.LOW)
-        drawThumb(canvas, hi, handleColor(ClimateHandle.HIGH), isFocused && selected == ClimateHandle.HIGH)
+        // `--low-color` and `--high-color`: both the off state's color while the thermostat is off.
+        val off = ctx.theme.stateInactiveColor
+        drawThumb(canvas, lo, if (isActive) handleColor(ClimateHandle.LOW) else off, isFocused && selected == ClimateHandle.LOW)
+        drawThumb(canvas, hi, if (isActive) handleColor(ClimateHandle.HIGH) else off, isFocused && selected == ClimateHandle.HIGH)
         drawGlow(canvas, actionTint)
         val tint = actionTint ?: ctx.theme.primaryTextColor
         drawInfo(canvas, labelText(), tint, Primary.RANGE, cur, tint)

@@ -185,7 +185,7 @@ What the generated view holds is drawn by the usual rules: a card or option Vitr
 | `shopping-list`, `section` | Yes | Home Assistant's older names: the to-do list card on the shopping list, and its error card |
 | `iframe` | No | Its page in a browser island of its own, sized and sandboxed as Home Assistant does. An iframe of one of Home Assistant's own pages opens the view in Home Assistant's frontend |
 | `thermostat` | Yes | A heat/cool range shows both targets, as Home Assistant does. Its `features` are drawn for every type that shows something on a climate or a water heater: `climate-hvac-modes`, `climate-preset-modes`, `climate-fan-modes`, `climate-swing-modes`, `climate-swing-horizontal-modes`, `water-heater-operation-modes`, `target-temperature` and `target-humidity`. Any other feature opens its view in Home Assistant's frontend |
-| `humidifier` | Not yet | The reference Home Assistant has no humidifier to compare against |
+| `humidifier` | Yes | With its `features`: `humidifier-toggle` (on every humidifier card Home Assistant's card picker makes), `humidifier-modes` and `target-humidity`. Any other feature opens its view in Home Assistant's frontend |
 | `gauge` | Yes | Severity colors, `segments` and `needle: true` |
 | `sensor`, `history-graph`, `statistics-graph` | Yes | See [Graphs](#rendering-like-home-assistant-does) |
 | `weather-forecast` | Yes | Current conditions and daily, hourly, twice-daily or legacy forecasts (`forecast_slots >= 1`) |

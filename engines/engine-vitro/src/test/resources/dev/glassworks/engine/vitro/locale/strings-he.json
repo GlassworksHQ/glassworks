@@ -82,6 +82,7 @@
  "ui.card.home-summary.count_warnings": "{count} {count, plural,\n one {אזהרה}\n other {אזהרות}\n}",
  "ui.card.home-summary.no_media_playing": "אין מדיה שמתנגנת",
  "ui.card.home-summary.nobody_home": "אין אף אחד בבית",
+ "ui.card.humidifier.state": "מצב",
  "ui.card.light.brightness": "בהירות",
  "ui.card.light.color_temperature": "טמפרטורת הצבע",
  "ui.card.light.hue": "גוון",

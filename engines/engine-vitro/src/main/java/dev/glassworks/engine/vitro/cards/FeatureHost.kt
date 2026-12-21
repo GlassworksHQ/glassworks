@@ -33,6 +33,7 @@ internal fun FeatureHost.buildClimateFeature(type: String, cfg: JSONObject, enti
     in MODE_SELECT_FEATURES -> buildModeSelectFeature(MODE_SELECT_FEATURES.getValue(type), cfg, entityId)
     "target-temperature" -> buildTargetTemperatureFeature(cfg, entityId)
     "target-humidity" -> buildTargetHumidityFeature(cfg, entityId)
+    "humidifier-toggle" -> buildHumidifierToggleFeature(entityId)
     else -> null
 }
 

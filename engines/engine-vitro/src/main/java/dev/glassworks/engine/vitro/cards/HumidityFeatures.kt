@@ -10,8 +10,12 @@ import android.view.View.VISIBLE
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
+
+// The humidity card features ported from HA frontend 20261125.5: `target-humidity` and `humidifier-toggle`. The
+// humidifier's modes are in ModeSelectFeatures.kt.
 
 /** `ClimateEntityFeature.TARGET_HUMIDITY`. */
 private const val CLIMATE_TARGET_HUMIDITY = 4
@@ -72,4 +76,35 @@ internal fun FeatureHost.buildTargetHumidityFeature(cfg: JSONObject?, entityId: 
         }
     }
     return slider
+}
+
+/**
+ * `hui-humidifier-toggle-card-feature.ts`: an `ha-control-select` of off and on, as icons in the humidifier's state
+ * color. A pick shows at once and calls `humidifier.turn_on` or `turn_off`.
+ */
+internal fun FeatureHost.buildHumidifierToggleFeature(entityId: String): View {
+    val select = HaControlSelect(ctx)
+    var names: List<String>? = null
+    fun pick(state: String) {
+        val cur = ctx.store[entityId] ?: return
+        if (cur.state == "unavailable" || cur.state == state) return
+        ctx.callOptimistic(cur.copy(state = state), "humidifier", if (state == "on") "turn_on" else "turn_off", JSONObject().put("entity_id", entityId))
+    }
+    featureBinders += { s ->
+        val shown = s != null && s.domain == "humidifier"
+        select.visibility = if (shown) VISIBLE else GONE
+        if (s != null && shown) {
+            val labels = listOf("off", "on").map { HaDisplay.stateLabel(s.copy(state = it)) ?: it }
+            if (labels != names) {
+                names = labels
+                select.setOptions(listOf(
+                    HaControlSelect.Option("off", "mdi:power", null, labels[0], ::pick),
+                    HaControlSelect.Option("on", "mdi:water-percent", null, labels[1], ::pick),
+                ))
+            }
+            select.contentDescription = HaText.ui("ui.card.humidifier.state")
+            select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
+        }
+    }
+    return select
 }

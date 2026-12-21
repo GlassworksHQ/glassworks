@@ -431,6 +431,16 @@
       "why": "Vitro doesn't show a device's or a floor's name as a state",
       "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn, and device_class as the integration's name for the class; the other name contents aren't"
     },
+    "humidifierFeature": {
+      "by": "type",
+      "why": "a card feature Vitro doesn't draw as HA does",
+      "note": "hui-card-features on the humidifier card (frontend 20261125.5): the types that draw something for a humidifier. Every other type goes to HA's frontend",
+      "cases": {
+        "humidifier-toggle": {"keys": {"type": "any"}},
+        "humidifier-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "modes": {"list": "text"}}},
+        "target-humidity": {"keys": {"type": "any", "style": {"values": ["slider", "buttons"]}}}
+      }
+    },
     "thermostatFeature": {
       "by": "type",
       "why": "a card feature Vitro doesn't draw as HA does",
@@ -1877,7 +1887,7 @@
         "entity": {"entity": ["humidifier"], "why": "HA shows an error for another domain"},
         "name": "@name",
         "show_current_as_primary": {"values": [false]},
-        "features": {"list": {"gap": "humidifier card features aren't drawn"}}
+        "features": {"list": "@humidifierFeature"}
       }
     },
     "weather-forecast": {

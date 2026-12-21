@@ -82,6 +82,7 @@
  "ui.card.home-summary.count_warnings": "{count} {count, plural,\n one {avertissement}\n other {avertissements}\n}",
  "ui.card.home-summary.no_media_playing": "Pas de lecture en cours",
  "ui.card.home-summary.nobody_home": "Personne à la maison",
+ "ui.card.humidifier.state": "État",
  "ui.card.light.brightness": "Luminosité",
  "ui.card.light.color_temperature": "Température de couleur",
  "ui.card.light.hue": "Teinte",

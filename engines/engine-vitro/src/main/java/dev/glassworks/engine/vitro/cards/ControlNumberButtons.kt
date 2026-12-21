@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 
@@ -68,7 +69,15 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
         }
     }
 
-    private fun showValue() = value.setTextIfChanged((number ?: "") + if (narrow) "" else unitPart)
+    /**
+     * `.value` is a flex row of the number and its `.unit`, two boxes laid out in the page's direction: "%45" and
+     * "C° 21.0" in a right-to-left page. A mark between them there, or the bidi algorithm keeps a % with its number.
+     */
+    private fun showValue() {
+        val n = number.orEmpty()
+        val unit = if (narrow) "" else unitPart
+        value.setTextIfChanged(if (n.isNotEmpty() && unit.isNotEmpty() && pageRtl(this)) "$n$RIGHT_TO_LEFT_MARK$unit" else n + unit)
+    }
 
     /** Shows [v], written as [text], in [unit], named [name]; − stops at [min] and + at [max]. */
     fun bind(name: String, v: Double?, text: String?, unit: String, min: Double?, max: Double?, disabled: Boolean) {
@@ -85,5 +94,9 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
             button.isClickable = !off
             (button.getChildAt(0) as? MdiIconView)?.tintColor = fg
         }
+    }
+
+    private companion object {
+        const val RIGHT_TO_LEFT_MARK = '\u200F'
     }
 }

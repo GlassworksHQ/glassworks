@@ -5168,6 +5168,43 @@
             }
           }
         }
+      },
+      "humidifierFeature": {
+        "by": "type",
+        "why": "a card feature Vitro doesn't draw as HA does",
+        "note": "hui-card-features on the humidifier card (frontend 20261125.5): the types that draw something for a humidifier. Every other type goes to HA's frontend",
+        "cases": {
+          "humidifier-toggle": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "humidifier-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "modes": {
+                "list": "text"
+              }
+            }
+          },
+          "target-humidity": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "slider",
+                  "buttons"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "common": {
@@ -5737,9 +5774,7 @@
             ]
           },
           "features": {
-            "list": {
-              "gap": "humidifier card features aren't drawn"
-            }
+            "list": "@humidifierFeature"
           }
         }
       },
