@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -306,8 +307,13 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
      * so the graph is the card's exact height less its bottom border, its card_mod padding and a feature and its gap for
      * the graph and each shown row under it. At 2.625x, a 2-row tile's graph is at 65 CSS px, 170.625; the laid px
      * (`(42 x 2.625)` truncated to 110) put it at 170.875, and a tile at a .3 below a whole px drew it a px low (#3298
-     * review). The card's height is its whole px: a tile's rows (56 px over 8 px gaps) are a multiple of 8 CSS px, whole
-     * at 1.5, 1.75, 2, 2.25, 2.625 and 3x.
+     * review). The card's height is its sections slot's CSS height ([HaGridLayout.LayoutParams.fixedExact]: its rows of
+     * the theme's `--ha-section-grid-row-height` over `--ha-section-grid-row-gap`), never its laid px: 2 rows of 50 px
+     * at 2.625x are 283.5, laid out at 284.
+     *
+     * NaN wherever that CSS height isn't known, and the graph is drawn where the view lays it out, as before #3298: a
+     * tile at its content's height (`rows: auto`, a stack, a masonry or panel view), whose height HA sums from its
+     * content (110 CSS px with one graph, 192.5 at 1.75x where the view is 192), or one card_mod sizes or moves itself.
      *
      * The border is the one the card draws: none for `border: none` or a card inside vertical-stack-in-card. As in
      * the device-verified 1.5x case, it's counted at its CSS width (the theme's 1 px, a card_mod width), and at its
@@ -331,8 +337,12 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         if (at <= 0) return Double.NaN
         var rows = 1
         for (i in at + 1 until col.childCount) if (col.getChildAt(i).visibility != GONE) rows++
+        // NaN for a slot of the card's own height (`rows: auto`).
+        val height = (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedExact ?: return Double.NaN
+        if (height.isNaN()) return Double.NaN
         val surface = card as? CardSurface
         val mod = surface?.activeCardMod
+        if (mod != null && (mod.positionFixed || mod.fixedHeight != null)) return Double.NaN
         val border = surface?.drawnBorderBottomPx ?: 0
         val modBorder = mod?.borderWidthDp
         val borderCss = when {
@@ -343,7 +353,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         val pad = surface?.cssPaddingBottomPx ?: 0
         val modPad = mod?.paddingInsets?.bottom ?: mod?.paddingDp
         val padCss = if (modPad != null && ctx.px(modPad) == pad) modPad else pad / dp
-        return card.height - (borderCss + padCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
+        return height - (borderCss + padCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
     }
 
     /** Tests: the whole px the path is drawn off this view's top. */
