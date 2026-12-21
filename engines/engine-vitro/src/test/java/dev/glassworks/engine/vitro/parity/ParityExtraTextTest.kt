@@ -12,8 +12,10 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -169,7 +171,7 @@ class ParityExtraTextTest {
             addView(View(ctx), LinearLayout.LayoutParams(1, 60))
             addView(below)
         }
-        val scroller = android.widget.ScrollView(ctx).apply { addView(column) }
+        val scroller = ScrollView(ctx).apply { addView(column) }
         val content = FrameLayout(ctx).apply { addView(scroller, FrameLayout.LayoutParams(200, 40)) }
         val render = render(content, slotW = 300)
         val runs = render.texts(0)
@@ -316,7 +318,7 @@ class ParityExtraTextTest {
             addView(View(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, top))
             addView(label(text))
         }
-        val scroller = android.widget.ScrollView(ctx).apply { addView(body) }
+        val scroller = ScrollView(ctx).apply { addView(body) }
         return FrameLayout(ctx).apply { addView(scroller, FrameLayout.LayoutParams(200, 40)) }
     }
 
@@ -335,6 +337,37 @@ class ParityExtraTextTest {
         // Another scroller overlaps the same line but starts farther right.
         scroll.put("x", 20)
         assertEquals(listOf("Thanks"), missing(40, 39.27, x = 30.0))
+    }
+
+    @Test
+    fun aWrapperAroundTheUpdateNotesScrollerKeepsTheSameFooterEdge() {
+        val root = ParityFiles.committed
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        val case = ParityCase.loadAll(root).first { it.id == "more-info-update-notes" }
+        val dir = root.resolve("refs/s1")
+        val ref = ParityReference(dir.resolve("${case.id}.png"), org.json.JSONObject(dir.resolve("${case.id}.json").readText()))
+        val thanks = ref.texts.single { it.text == "Thanks" }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        ParityActivity.use(frame) { activity ->
+            val render = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ref)
+            val runs = render.texts(thanks.slot)
+            fun paired() = matchTexts(render, ref.slots, listOf(thanks), listOf(thanks.text), mapOf(thanks.slot to runs)).isNotEmpty()
+            assertTrue("The last line scrolls behind the sticky footer", paired())
+            val label = runs.first { "Thanks" in it.normalized }
+            val scroll = ParityViews.ancestors(label.view).filterIsInstance<ScrollView>().first()
+            val panel = scroll.parent as ViewGroup
+            val index = panel.indexOfChild(scroll)
+            val wrapper = FrameLayout(activity)
+            panel.removeView(scroll)
+            panel.addView(wrapper, index, scroll.layoutParams)
+            wrapper.layout(scroll.left, scroll.top, scroll.right, scroll.bottom)
+            wrapper.addView(scroll)
+            scroll.layout(0, 0, wrapper.width, wrapper.height)
+            assertTrue("Same scrollport in a wrapper", paired())
+            // A gap before the footer cannot explain a missing line.
+            scroll.offsetTopAndBottom(-1)
+            assertFalse("The footer must touch the scrollport", paired())
+        }
     }
 
     @Test
