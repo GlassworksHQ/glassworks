@@ -1,0 +1,66 @@
+{
+ "title": "History Add target on a Hebrew page with a Latin search and numbered results (#3027)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "route": "native",
+ "panel": "/history",
+ "panel_action": "add_target",
+ "panel_search": "kit",
+ "fixture": {
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Kitchen Lights 2. Ceiling",
+     "brightness": 200
+    }
+   },
+   "light.kitchen_island": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Kitchen Lights Island"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "hue",
+    "di": "dev-kitchen-lights",
+    "en": "2. Ceiling",
+    "hn": true
+   },
+   {
+    "ei": "light.kitchen_island",
+    "pl": "hue",
+    "di": "dev-kitchen-lights",
+    "en": "Island",
+    "hn": true
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen-lights",
+    "name": "Kitchen Lights",
+    "area_id": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": null
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ },
+ "text_rows": true
+}

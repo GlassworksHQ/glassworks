@@ -543,13 +543,17 @@ class DeviceParityRun {
                 while (SystemClock.elapsedRealtime() < bootDeadline) {
                     val hasSession = onMain {
                         host.loaded && VitroDump.vitroView(page.view)?.session != null &&
-                            dev.glassworks.engine.vitro.data.HaText.ui("ui.panel.history.sources").isNotEmpty()
+                            FrontendStringsGate.panelReady(lang)
                     }
                     if (hasSession) break
                     SystemClock.sleep(200)
                 }
                 val panelNow = if (frozenAt > 0) frozenAt else System.currentTimeMillis()
                 val opened = onMain {
+                    if (!FrontendStringsGate.panelReady(lang)) {
+                        Log.w(TAG, "$id: panel strings not ready for the profile language")
+                        return@onMain false
+                    }
                     val vv = VitroDump.vitroView(page.view) ?: return@onMain false
                     val widthCss = activity.root.width / density
                     val baseQ = HistoryQuery.of(panel, panelNow)
