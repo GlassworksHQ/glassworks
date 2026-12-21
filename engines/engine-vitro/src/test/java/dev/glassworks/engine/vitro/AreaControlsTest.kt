@@ -8,6 +8,7 @@ import android.app.Activity
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.ButtonGroup
 import dev.glassworks.engine.vitro.data.EntityState
@@ -33,6 +34,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -209,6 +211,32 @@ class AreaControlsTest {
         measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(ctx.px(60f), View.MeasureSpec.EXACTLY))
         layout(0, 0, measuredWidth, measuredHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun narrowInlineNameFitsUpToTheFeatureTrack() {
+        val card = inlineCard(ctx.px(150f))
+        val slot = buttons(card).first().parent.parent as View
+        val info = (slot.parent as ViewGroup).getChildAt(1) as ViewGroup
+        val name = info.getChildAt(0) as TextView
+        // GeckoView gives the 37.125 px run 37.5 px between the content insets.
+        assertEquals(38, info.width)
+        assertEquals("Den", name.text.toString())
+        assertEquals(0, name.layout.getEllipsisCount(0))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun stackedInlineControlsStayOnTheirTrackWhenInfoCollapses() {
+        ctx.cardLayout = null
+        ctx.viewType = "sections"
+        // Two 71 CSS px cards in a 150 px stack. ha-tile-container lets the icon overflow.
+        val card = inlineCard(ctx.px(71f))
+        val slot = buttons(card).first().parent.parent as View
+        assertEquals(78, slot.left)
+        assertEquals(0, (slot.parent as ViewGroup).getChildAt(1).width)
     }
 
     @Test
