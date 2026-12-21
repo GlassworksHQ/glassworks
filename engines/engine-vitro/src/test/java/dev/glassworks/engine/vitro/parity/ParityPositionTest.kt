@@ -124,6 +124,60 @@ class ParityPositionTest {
     }
 
     @Test
+    fun aSuffixKeepsTheWordsTranslationAsWellAsItsOwnExtraGap() {
+        label("Kitchen °C", 0) { translationX = -6f }
+        val paint = (slot.getChildAt(0) as TextView).paint
+        val word = ha("Kitchen", 20).put("w", paint.measureText("Kitchen") - 20)
+        val x = paint.measureText("Kitchen ").toInt() - 20
+        // The word is 20 px wider and the whole line moved 6 px left. The unit moved another 5.
+        val m = measure(word, ha("°C", 20, x + 5))
+        assertEquals(-11.0, m.texts.last().anchorDx!!, 1.0)
+        assertTrue(m.over(Threshold()).any { "position" in it })
+        // Even a raw shift under the limit can represent a translation past the advance difference.
+        assertEquals(26.0, measure(word, ha("°C", 20, x + 20)).placementDelta, 1.0)
+    }
+
+    @Test
+    fun aUnitFollowsItsArabicWordToTheLeftOnAnRtlLine() {
+        label("المطبخ °C", 0) { textDirection = View.TEXT_DIRECTION_RTL }
+        val paint = (slot.getChildAt(0) as TextView).paint
+        val width = paint.measureText("المطبخ") + 20
+        val word = ha("المطبخ", 20).put("x", 240 - width).put("w", width)
+        val x = (240 - width - paint.measureText(" °C")).toInt()
+        fun unit(left: Int) = ha("°C", 20, left).put("w", paint.measureText("°C"))
+        val m = measure(word, unit(x))
+        assertTrue(m.texts.last().dx!! > 18)
+        assertEquals(0.0, m.texts.last().anchorDx!!, 1.0)
+        assertEquals(emptyList<String>(), m.over(Threshold()))
+        assertEquals(28.0, measure(word, unit(x - 28)).placementDelta, 1.0)
+    }
+
+    @Test
+    fun centeredWeekdaysKeepTheirCenterWhenTheirAdvancesChange() {
+        label("چهارشنبه", 0) { gravity = Gravity.CENTER }
+        val width = (slot.getChildAt(0) as TextView).paint.measureText("چهارشنبه") + 12
+        fun weekday(center: Int) = ha("چهارشنبه", 20).put("x", center - width / 2).put("w", width)
+        val still = measure(weekday(120))
+        assertEquals(6.0, still.positionDelta, 1.0)
+        assertEquals(0.0, still.placementDelta, 1.0)
+        assertEquals(28.0, measure(weekday(92)).placementDelta, 1.0)
+    }
+
+    @Test
+    fun aStartAlignedWeekdayCanBeCenteredByItsCell() {
+        // CalendarCard places its start-aligned weekday at the exact center of its column.
+        label("چهارشنبه", 0) {
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                translationX = (width - layout.getLineWidth(0)) / 2 - layout.getLineLeft(0)
+            }
+        }
+        val width = (slot.getChildAt(0) as TextView).paint.measureText("چهارشنبه") + 12
+        val m = measure(ha("چهارشنبه", 20).put("x", 120 - width / 2).put("w", width))
+        assertEquals(6.0, m.texts.single().dx!!, 1.0)
+        assertEquals(0.0, m.placementDelta, 1.0)
+    }
+
+    @Test
     fun aRowThatReflowsDoesNotMaskMovementElsewhereInTheSameSlot() {
         label("Title", 0)
         label("First", 80)
@@ -133,10 +187,41 @@ class ParityPositionTest {
         val reflow = m.copy(bounds = 32.0, vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
         assertTrue(reflow.over(Threshold()).single().startsWith("bounds"))
         val known = JSONObject().put("bounds", 32)
+        // Two centered rows joined. Leaving the second label at its old x or translating it
+        // after the join must still fail, even though its vertical shift matches the resize.
+        for (x in listOf(0.0, 88.0)) {
+            val shifted = reflow.copy(texts = m.texts.dropLast(1) + m.texts.last().copy(dx = x))
+            assertTrue(ParityBaseline.worseThan(known, shifted).any { "position" in it })
+        }
         for ((x, y) in listOf(28.0 to 0.0, 0.0 to -28.0)) {
             val moved = reflow.copy(texts = listOf(m.texts.first().copy(dx = x, dy = y)) + m.texts.drop(1))
             assertTrue(ParityBaseline.worseThan(known, moved).any { "position" in it })
         }
+    }
+
+    @Test
+    fun aLegendLabelMustKeepItsValueBesideItWhenRowsJoin() {
+        label("Hallway", 0)
+        label("19°C", 0) { translationX = 80f }
+        label("Fridge", 0) { translationX = 120f }
+        label("4°C", 0) { translationX = 200f }
+        val m = measure(ha("Hallway", 20, 60), ha("19°C", 20, 140),
+            ha("Fridge", 52, 60), ha("4°C", 52, 140))
+        val joined = m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
+        assertEquals(emptyList<String>(), joined.over(Threshold()))
+        val moved = joined.copy(texts = m.texts.map { if (it.text == "Fridge") it.copy(dx = 0.0) else it })
+        assertTrue(moved.over(Threshold()).any { "position" in it })
+    }
+
+    @Test
+    fun splittingALegendRowStillChecksHorizontalPosition() {
+        label("First", 0) { translationX = 60f }
+        label("Second", 32) { translationX = 60f }
+        val m = measure(ha("First", 20), ha("Second", 20, 120))
+        val split = m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1232.0)))
+        assertEquals(emptyList<String>(), split.over(Threshold()))
+        val moved = split.copy(texts = listOf(m.texts.first(), m.texts.last().copy(dx = -32.0)))
+        assertTrue(moved.over(Threshold()).any { "position" in it })
     }
 
     @Test

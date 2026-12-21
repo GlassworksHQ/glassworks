@@ -34,11 +34,8 @@ internal fun VitroRender.horizontalBounds(vt: VitroText, start: Int, end: Int): 
 
 internal data class TextMatch(val run: VitroText, val start: Int, val elided: Boolean)
 
-/**
- * A fallback font with different advances moves the left edge of a right-aligned label, or a suffix after
- * a word. Check the anchored edge or gap as well before reporting a translation. Keep the original dx
- * in the report and never correct independent views, separate lines or the position of a clipped range.
- */
+/** Compare the aligned edge of a whole label, or remove just the advance difference of an inline
+ * prefix. Its translation still counts against the suffix. A clipped or wrapped range has no such anchor. */
 internal fun VitroRender.anchorOffset(
     i: Int, refs: List<RefText>, matches: Map<Int, TextMatch>, needles: List<String>, dx: Double,
 ): Double? {
@@ -49,30 +46,40 @@ internal fun VitroRender.anchorOffset(
     val start = vt.offsets[index]
     val line = layout.getLineForOffset(start)
     if (ref.breaks != null || layout.getLineForOffset(vt.offsets[index + length - 1]) != line) return null
-    val rightAligned = when (layout.alignment) {
-        Layout.Alignment.ALIGN_NORMAL -> layout.getParagraphDirection(line) < 0
-        Layout.Alignment.ALIGN_OPPOSITE -> layout.getParagraphDirection(line) > 0
-        else -> false
-    }
+    val rtl = layout.getParagraphDirection(line) < 0
     val slot = slots[ref.slot]
-    val offset = if (rightAligned && length == vt.normalized.length) {
-        val right = horizontalBounds(vt, start, vt.offsets.last() + 1)?.second ?: return null
-        right - slot.x - ref.box.right
-    } else {
-        val previous = matches[i - 1] ?: return null
-        val before = refs[i - 1]
-        if (previous.run !== vt || previous.elided || before.slot != ref.slot || before.breaks != null ||
-            haCuts(before, slot) || before.box.right > ref.box.x || before.box.y >= ref.box.bottom ||
-            ref.box.y >= before.box.bottom || previous.start >= index) return null
-        val from = vt.offsets[previous.start]
-        if (layout.getLineForOffset(from) != line) return null
-        val after = previous.start + needles[i - 1].length
-        if (after > index || vt.normalized.substring(after, index).isNotBlank()) return null
-        val end = vt.offsets[after - 1] + 1
-        val right = horizontalBounds(vt, from, end)?.second ?: return null
-        dx - (right - slot.x - before.box.right)
+    if (index == 0) {
+        // Some labels (calendar weekdays) are centered by translating a start-aligned line inside
+        // its cell. Its center then coincides with the unrounded cell center to within a device px.
+        val center = vt.view.translationX + vt.originX + (layout.getLineLeft(line) + layout.getLineRight(line)) / 2
+        val whole = length == vt.normalized.length
+        val centered = whole && (layout.alignment == Layout.Alignment.ALIGN_CENTER ||
+            (vt.view.translationX != 0f && abs(center - vt.view.width / 2f) <= 1f))
+        // In an RTL paragraph the first word also has a fixed right edge when a unit follows.
+        val rightAligned = if (rtl) layout.alignment == Layout.Alignment.ALIGN_NORMAL
+            else whole && layout.alignment == Layout.Alignment.ALIGN_OPPOSITE
+        if (!centered && !rightAligned) return null
+        val edge = horizontalBounds(vt, start, vt.offsets[length - 1] + 1)?.second ?: return null
+        val endDx = edge - slot.x - ref.box.right
+        val aligned = if (centered) (dx + endDx) / 2 else endDx
+        return aligned.takeIf { abs(it) < abs(dx) }
     }
-    return offset.takeIf { abs(it) < abs(dx) }
+    val previous = matches[i - 1] ?: return null
+    val before = refs[i - 1]
+    if (previous.run !== vt || previous.elided || before.slot != ref.slot || before.breaks != null ||
+        haCuts(before, slot) || before.box.y >= ref.box.bottom || ref.box.y >= before.box.bottom ||
+        previous.start >= index) return null
+    val from = vt.offsets[previous.start]
+    if (layout.getLineForOffset(from) != line) return null
+    val after = previous.start + needles[i - 1].length
+    if (after > index || vt.normalized.substring(after, index).isNotBlank()) return null
+    val (left, right) = horizontalBounds(vt, from, vt.offsets[after - 1] + 1) ?: return null
+    val advance = (right - left) - before.box.w
+    return when {
+        before.box.right <= ref.box.x -> dx - advance
+        rtl && ref.box.right <= before.box.x -> dx + advance
+        else -> null
+    }
 }
 
 /** A pair shares a row on only one side and its change of separation accounts for the slot resize.
@@ -86,6 +93,36 @@ internal fun TextCheck.changedRow(runs: List<TextCheck>, resize: Double): Boolea
         val after = abs(y + offset - (other.haMid + other.dy))
         (before <= POSITION_LIMIT) != (after <= POSITION_LIMIT) && abs(after - before - resize) <= POSITION_LIMIT
     }
+}
+
+/** The two positions of a label with known x on both sides. */
+private class RowLabel(val box: CssRect, val mid: Double, val dx: Double, val dy: Double) {
+    fun x(vitro: Boolean) = if (vitro) box.x + dx else box.x
+    private fun y(vitro: Boolean) = if (vitro) mid + dy else mid
+    fun beside(other: RowLabel, vitro: Boolean) = abs(y(vitro) - other.y(vitro)) <= POSITION_LIMIT
+}
+
+private fun TextCheck.rowLabel(): RowLabel? =
+    if (haBox == null || haMid == null || dx == null || dy == null) null else RowLabel(haBox, haMid, dx, dy)
+
+/**
+ * Compare a label with the labels that stayed beside it (a legend name and its value), then
+ * check the row itself. Compare its center with the row of its last item on the split side,
+ * since that item determines the trailing inset (for example a More chip). Use HA widths
+ * on both sides to keep the comparison independent of font advances.
+ */
+internal fun TextCheck.reflowDx(runs: List<TextCheck>, resize: Double): Double {
+    val label = rowLabel() ?: return abs(dx ?: 0.0)
+    val joinedInVitro = resize < 0
+    val labels = runs.filter { it.slot == slot }.mapNotNull { it.rowLabel() }
+    val joined = labels.filter { label.beside(it, joinedInVitro) }
+    val last = joined.last()
+    val split = labels.filter { last.beside(it, !joinedInVitro) }
+    fun center(row: List<RowLabel>, vitro: Boolean) =
+        (row.minOf { it.x(vitro) } + row.maxOf { it.x(vitro) + it.box.w }) / 2
+    val shift = center(joined, joinedInVitro) - center(split, !joinedInVitro)
+    val partners = joined.filter { label.beside(it, !joinedInVitro) }
+    return maxOf(abs(shift), partners.maxOf { abs(label.dx - it.dx) })
 }
 
 /** Pair runs before judging their metrics. Each slot has its own search cursors. */

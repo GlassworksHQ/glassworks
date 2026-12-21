@@ -43,6 +43,7 @@ data class TextCheck(
     val wrap: String? = null,
     val slot: Int = 0,
     val haMid: Double? = null,
+    val haBox: CssRect? = null,
     /** Offset of the aligned edge or inline gap when font advances explain part of [dx]. */
     val anchorDx: Double? = null,
 ) {
@@ -86,7 +87,7 @@ data class ParityMeasure(
         if (abs(resize) <= POSITION_LIMIT || !run.changedRow(texts, resize)) return delta
         // A label in a split or joined row may stay at its old height or move with the slot's bottom.
         val dy = run.dy ?: return delta
-        return minOf(abs(dy), abs(dy - resize))
+        return max(run.reflowDx(texts, resize), minOf(abs(dy), abs(dy - resize)))
     }
 
     val placementDelta: Double get() = texts.maxOfOrNull(::displacement) ?: 0.0
@@ -289,11 +290,11 @@ object ParityCompare {
             val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, vt.offsets[idx + needle.length - 1] + 1)) {
                 t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
             } else t.box.y + t.box.h / 2
-            val anchor = if (fieldDx == null && rawDx != null && abs(rawDx) > POSITION_LIMIT) {
+            val anchor = if (fieldDx == null && rawDx != null) {
                 render.anchorOffset(i, references, matches, needles, rawDx)
             } else null
             texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
-                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap, slot = t.slot, haMid = haMid, anchorDx = anchor)
+                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap, slot = t.slot, haMid = haMid, haBox = t.box, anchorDx = anchor)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
