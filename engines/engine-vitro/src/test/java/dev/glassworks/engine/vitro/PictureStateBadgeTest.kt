@@ -126,6 +126,43 @@ class PictureStateBadgeTest {
     }
 
     @Test
+    fun moneyFollowsTheNumberFormatAndAStateThatIsNoNumberHasNoCurrency() {
+        // #3414 review: HA's formatNumberToParts formats with numberFormatToLocale, not the language: decimal_comma is
+        // "de"'s 12,50. A state that isn't a number is one literal part, so it's the value and there's no unit.
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(previous.copy(language = "en", numberFormat = "decimal_comma"), notify = false)
+        try {
+            store.putLocal(EntityState("sensor.cost", "12.5", mapOf("friendly_name" to "Cost", "unit_of_measurement" to "USD", "device_class" to "monetary")))
+            store.putLocal(EntityState("sensor.na", "n/a", mapOf("friendly_name" to "Bill", "unit_of_measurement" to "USD", "device_class" to "monetary")))
+            val (cost, na) = badges("""{"type": "state-badge", "entity": "sensor.cost"}, {"type": "state-badge", "entity": "sensor.na"}""")
+            assertEquals(listOf("12,50", "$"), listOf(cost.shown[0], cost.shown[2]))
+            assertEquals(listOf("n/a", null), listOf(na.shown[0], na.shown[2]))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    fun anUnavailableBinarySensorIsAnEmptyCircleWithItsShortWord() {
+        // Codacy's #3414 thread: _computeShowIcon is false while unavailable (ha-state-label-badge.ts:209-210), and
+        // _computeValue is null for an icon domain (183-184) before its unavailable check (193).
+        store.putLocal(EntityState("binary_sensor.door", "unavailable", mapOf("friendly_name" to "Door", "device_class" to "door")))
+        val door = badges("""{"type": "state-badge", "entity": "binary_sensor.door"}""").single()
+        assertEquals(listOf(null, null, "UNAVAI"), door.shown.take(3))
+    }
+
+    @Test
+    fun aNameLinkedToItsDevicePutsTheDeviceFirst() {
+        // `np: device`: the registry links the entity's name to its device's, so formatEntityName joins them.
+        dev.glassworks.engine.vitro.data.HaDisplay.applyDevices(org.json.JSONArray("""[{"id": "d-kitchen", "name": "Kitchen"}]"""))
+        dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.kitchen_t", "di": "d-kitchen", "en": "Temp", "np": "device"}]}"""))
+        store.putLocal(EntityState("sensor.kitchen_t", "21", mapOf("friendly_name" to "Kitchen Temp", "unit_of_measurement" to "°C")))
+        val badge = badges("""{"type": "state-badge", "entity": "sensor.kitchen_t"}""").single()
+        assertEquals("Kitchen Temp", badge.shown[3])
+        assertEquals(true, badge.contentDescription.toString().startsWith("Kitchen Temp: "))
+    }
+
+    @Test
     fun theMoonAZoneAndAPictureShowWhatHasDoes() {
         dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.moon_phase", "pl": "moon"}]}"""))
         store.putLocal(EntityState("sensor.moon_phase", "full_moon", mapOf("friendly_name" to "Moon")))
@@ -175,12 +212,37 @@ class PictureStateBadgeTest {
     }
 
     @Test
+    fun aMixedNameIsOrderedInTheBadgesDirection() {
+        // #3414 review: the name is one paragraph in the badge's direction. "אב Hi" starts with Hebrew: on a right-to-left
+        // badge the Hebrew word sits right of "Hi"; on a unit badge (left to right) it sits left of it.
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(previous.copy(language = "he"), notify = false)
+        try {
+            store.putLocal(EntityState("sensor.t", "21", mapOf("friendly_name" to "T", "unit_of_measurement" to "°C")))
+            store.putLocal(EntityState("person.sam", "home", mapOf("friendly_name" to "Sam")))
+            val (unit, person) = badges("""
+                {"type": "state-badge", "entity": "sensor.t", "name": "אב Hi"},
+                {"type": "state-badge", "entity": "person.sam", "name": "אב Hi"}""")
+            fun hebrewRightOfLatin(b: PictureStateBadge): Boolean {
+                val layout = b.nameLayout!!
+                val text = layout.text.toString()
+                assertEquals(1, layout.lineCount)
+                return layout.getPrimaryHorizontal(text.indexOf('א')) > layout.getPrimaryHorizontal(text.indexOf('H'))
+            }
+            assertEquals("right to left: Hebrew first, on the right", true, hebrewRightOfLatin(person))
+            assertEquals("left to right: Hebrew first, on the left", false, hebrewRightOfLatin(unit))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     fun aNewStateRedrawsTheBadge() {
         store.putLocal(EntityState("sensor.t", "21", mapOf("friendly_name" to "T", "unit_of_measurement" to "°C")))
         val badge = badges("""{"type": "state-badge", "entity": "sensor.t"}""").single()
         store.putLocal(EntityState("sensor.t", "unavailable", mapOf("friendly_name" to "T", "unit_of_measurement" to "°C")))
         idleMainLooper()
-        assertEquals(listOf("—", null, "UNAVAI"), badge.shown.take(3).let { listOf(it[0], it[1], it[2]?.uppercase()) })
+        assertEquals("with a unit the label keeps HA's case", listOf("—", null, "Unavai"), badge.shown.take(3))
     }
 
     private companion object {
