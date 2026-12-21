@@ -5,14 +5,13 @@
 package dev.glassworks.engine.gecko
 
 /**
- * The current engine: no [PageGuard], so pages load anything, as before #198. The legacy engine
- * (engines/engine-gecko-legacy) compiles this module's GeckoEngine.kt with its own GeckoVariant.kt instead.
+ * The engine has one variant: no [PageGuard], so pages load anything.
  */
 internal object GeckoVariant {
     /** Shown after the engine's version on the Manage page. */
     const val LABEL = ""
 
-    /** Engine.lockedDown: only the legacy engine says it is frozen and held to Home Assistant (#29). */
+    /** Engine.lockedDown: this engine is not frozen or held to Home Assistant (#29). */
     const val LOCKED_DOWN = false
 
     fun guard(logTag: String): PageGuard? = null

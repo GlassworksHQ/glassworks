@@ -7,9 +7,8 @@ package dev.glassworks.engine.gecko
 import org.mozilla.geckoview.GeckoRuntime
 
 /**
- * What a page may load, for an engine that can't be trusted with the open web: the frozen GeckoView of the
- * legacy engine (engines/engine-gecko-legacy, #198) loads only the panel's Home Assistant. [GeckoVariant] picks
- * it. The current engine has none, and its pages load as they always did.
+ * What a page may load, for an engine that can't be trusted with the open web: a guarded engine loads only the panel's Home Assistant. [GeckoVariant] picks
+ * it. This engine has none, and its pages load as they always did.
  */
 internal interface PageGuard {
     /** Gecko prefs the guard adds to the generated config. */
