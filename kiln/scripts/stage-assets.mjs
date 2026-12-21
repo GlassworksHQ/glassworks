@@ -37,6 +37,7 @@ const apkPath = (envKey, fallback) => {
   const raw = process.env[envKey]?.trim();
   if (!raw) return fallback;
   const full = resolve(raw);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- developer-only local build override, checked to be an existing .apk file
   if (!full.endsWith('.apk') || !existsSync(full) || !statSync(full).isFile()) {
     throw new Error(`${envKey} must point to an existing .apk file: ${raw}`);
   }
@@ -128,6 +129,7 @@ const assets = [
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(process.env.X1I_APK || existsSync(X1I_APK) ? [{ name: 'x1i-apk', file: X1I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x1i/android` }] : []),
   ...(process.env.NSPANEL_APK || existsSync(NSPANEL_APK) ? [{ name: 'ns-apk', file: NSPANEL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/android` }] : []),
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- repo debug APK path or validated GEN2_APK developer override
   ...(existsSync(GEN2_APK) ? [{ name: 'gen2-apk', file: GEN2_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-gen2/android` }] : []),
   ...(process.env.MIRROR11_APK || existsSync(MIRROR11_APK) ? [{ name: 'mirror11-apk', file: MIRROR11_APK, license: 'MPL-2.0', source: `${SRC}/tree/main/frames/generic-android` }] : []),
   ...(KEYBOARD || process.argv.includes('--remote') ? [{ name: 'keyboard-apk', file: KEYBOARD ?? '', license: 'Apache-2.0', source: 'https://github.com/rkkr/simple-keyboard' }] : []),

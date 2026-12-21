@@ -19,8 +19,11 @@ export async function homeActivity(p: PanelShell): Promise<string> {
 }
 
 const brief = (activity: string) => {
-  const [pkg, cls] = activity.split('/');
-  return pkg && cls?.startsWith(`${pkg}.`) ? `${pkg}/${cls.slice(pkg.length)}` : activity;
+  const slash = activity.indexOf('/');
+  if (slash <= 0) return activity;
+  const pkg = activity.slice(0, slash);
+  const cls = activity.slice(slash + 1);
+  return cls.startsWith(`${pkg}.`) ? `${pkg}/${cls.slice(pkg.length)}` : activity;
 };
 
 export async function provision(p: PanelShell, o: ProvisionOptions, onStep: StepFn = () => {}): Promise<AppResult> {
