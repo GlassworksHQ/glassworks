@@ -379,12 +379,16 @@ class VitroView(
         return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType))
     }
 
-    /**
-     * Visibility re-checks for `time` and `user` conditions, run just after each minute boundary.
-     * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
-     */
+    private val screenChecks = LinkedHashSet<Runnable>()
+    internal fun addScreenCheck(check: Runnable) { screenChecks += check }
+    internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        screenChecks.toList().forEach { it.run() }
+    }
+
+    /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
-    /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val periodicTick = object : Runnable {
         override fun run() {
             runPeriodicChecks(catchUp = false)

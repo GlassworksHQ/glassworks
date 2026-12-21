@@ -525,23 +525,17 @@ sealed class VisibilityCondition {
         }
     }
 
-    /** True when this condition (or one nested in it) depends on the clock, so the view must re-check it. */
-    fun dependsOnTime(): Boolean = when (this) {
-        is Time -> true
-        is And -> conditions.any { it.dependsOnTime() }
-        is Or -> conditions.any { it.dependsOnTime() }
-        is Not -> conditions.any { it.dependsOnTime() }
-        else -> false
+    /** A listener must also follow rules nested inside a group, even if a sibling currently decides the result. */
+    private fun anyLeaf(matches: (VisibilityCondition) -> Boolean): Boolean = when (this) {
+        is And -> conditions.any { it.anyLeaf(matches) }
+        is Or -> conditions.any { it.anyLeaf(matches) }
+        is Not -> conditions.any { it.anyLeaf(matches) }
+        else -> matches(this)
     }
 
-    /** True when this condition (or one nested in it) depends on who is signed in. */
-    fun dependsOnUser(): Boolean = when (this) {
-        is User -> true
-        is And -> conditions.any { it.dependsOnUser() }
-        is Or -> conditions.any { it.dependsOnUser() }
-        is Not -> conditions.any { it.dependsOnUser() }
-        else -> false
-    }
+    fun dependsOnTime(): Boolean = anyLeaf { it is Time }
+    fun dependsOnUser(): Boolean = anyLeaf { it is User }
+    fun dependsOnScreen(): Boolean = anyLeaf { it is Screen }
 
     fun referencedEntities(out: MutableSet<String>) {
         when (this) {
