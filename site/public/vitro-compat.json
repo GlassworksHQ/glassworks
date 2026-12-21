@@ -4842,7 +4842,7 @@
           "",
           0
         ],
-        "note": "Stock display flags with JavaScript truthiness. Leave ambiguous nonempty strings such as quoted false or zero to the frontend."
+        "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
       }
     },
     "common": {

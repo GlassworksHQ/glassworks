@@ -20,8 +20,8 @@ def resolve(defs, spec):
 
 
 def scalar(value):
-    # Keep YAML strings like "12" distinct from numbers and an empty string visible.
-    if isinstance(value, str) and value and not value.isdecimal():
+    # Quote strings that would otherwise read as booleans, null, numbers or a missing value.
+    if isinstance(value, str) and value.lower() not in {"", "true", "false", "null"} and not value.isdecimal():
         return value
     return json.dumps(value, ensure_ascii=False)
 
