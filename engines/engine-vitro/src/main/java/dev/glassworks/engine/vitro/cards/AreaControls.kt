@@ -69,10 +69,10 @@ internal class AreaControls(
         }
     }
 
-    fun measure(cardWidth: Int) {
+    fun measure(containerWidth: Int) {
         val slot = slot ?: return
         val halfGap = ctx.featureColumnGapCss / 2f
-        val start = (cardWidth / 2f + (12f + halfGap) * ctx.dp).roundToInt()
+        val start = (containerWidth / 2f + (12f + halfGap) * ctx.dp).roundToInt()
         // ha-tile-container gives the feature a fixed track. The negative border margin
         // extends the far edge without taking width away from the weighted info column.
         val end = (container.layoutParams as LinearLayout.LayoutParams).rightMargin
@@ -81,7 +81,7 @@ internal class AreaControls(
         val info = row.getChildAt(1).layoutParams as LinearLayout.LayoutParams
         val minimum = row.paddingStart + icon.width + icon.marginEnd + info.marginEnd
         (slot.layoutParams as LinearLayout.LayoutParams).apply {
-            width = (cardWidth - end - start).coerceAtLeast(0)
+            width = (containerWidth - end - start).coerceAtLeast(0)
             // Once the name reaches zero, the icon and its gaps can overflow .content.
             // MirrorLinearLayout mirrors the resolved physical bounds after measurement.
             leftMargin = (start - minimum).coerceAtMost(0)
@@ -96,9 +96,9 @@ internal class AreaControls(
             val buttons = (keys ?: DOMAINS).mapNotNull { key ->
                 when {
                     !areaKnown -> null
-                    key in DOMAINS -> domainButton(key, states)
+                    key in DOMAINS -> domainButton(key, members, states)
                     key in excluded -> null
-                    else -> ctx.store[key]?.let { button(key, it, listOf(it), explicit = true) }
+                    else -> ctx.store[key]?.let { button(key, it, explicit = true) { listOf(key) } }
                 }
             }
             view.bind(if (keys == null) buttons.take(4) else buttons)
@@ -118,17 +118,23 @@ internal class AreaControls(
         }
     }
 
-    private fun domainButton(key: String, states: List<EntityState>): GroupButton? {
+    private fun domainButton(key: String, members: List<String>, states: List<EntityState>): GroupButton? {
         val domain = key.substringBefore('-')
         val deviceClass = key.substringAfter('-', "").ifEmpty { null }
-        val entities = states.filter { it.domain == domain && (deviceClass == null || it.deviceClass == deviceClass) }
+        fun inGroup(s: EntityState) = s.domain == domain && (deviceClass == null || s.deviceClass == deviceClass)
+        val entities = states.filter(::inGroup)
         if (entities.isEmpty()) return null
         // ha-domain-icon follows the group, never an individual entity's icon override.
         val group = EntityState("$domain.", groupState(entities), deviceClass?.let { mapOf("device_class" to it) }.orEmpty())
-        return button(key, group, entities, explicit = false)
+        return button(key, group, explicit = false) {
+            // Until HA has answered for every entity (a new view, a reconnect), the store may hold only some of the
+            // area's: a tap sends nothing then, rather than a command to part of the group. A member HA has no state
+            // for (a disabled one) is left out, as in HA. Read at the tap, for the answer can come before its render.
+            if (ctx.store.answeredAll) members.filter { id -> ctx.store[id]?.let(::inGroup) == true } else emptyList()
+        }
     }
 
-    private fun button(key: String, state: EntityState, entities: List<EntityState>, explicit: Boolean): GroupButton {
+    private fun button(key: String, state: EntityState, explicit: Boolean, targets: () -> List<String>): GroupButton {
         val active = HaStateActive.of(state)
         val action = if (active) "off" else "on"
         val labelKey = if (explicit) {
@@ -146,11 +152,12 @@ internal class AreaControls(
         }
         val color = if (active) HaStateColor.of(ctx, state) ?: ctx.theme.activeColor(state.domain) else null
         return GroupButton(key, MdiIcons.resolveIconName(null, state), label, disabled = false, activeColor = color) {
+            val ids = targets().ifEmpty { return@GroupButton }
             // HA 20261125.5 tests literal "on" even for a single player or thermostat. Use
             // the label's active state for explicit entities. Domain states are already grouped.
             val service = if (state.domain == "cover" && (state.state == "opening" || state.state == "closing")) "stop_cover"
                 else ToggleGroupCardView.toggleAction(state.domain, !active)
-            ctx.callService(state.domain, service, JSONObject().put("entity_id", JSONArray(entities.map { it.entityId })), null)
+            ctx.callService(state.domain, service, JSONObject().put("entity_id", JSONArray(ids)), null)
         }
     }
 

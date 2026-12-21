@@ -70,6 +70,7 @@ class AreaControlsTest {
         }
         HaDisplay.applyRegistry(JSONObject().put("entities", entities))
         store.putLocal(EntityState("button.remote", "unknown", emptyMap()))
+        store.markSnapshot(emptySet())
         val feature = JSONObject().put("type", "area-controls")
         if (controls != null) feature.put("controls", JSONArray(controls))
         val c = config(""""display_type":"compact","features_position":"${if (inline) "inline" else "bottom"}","exclude_entities":["light.skip"]""", List(rows) { feature }.joinToString(","))
@@ -195,6 +196,67 @@ class AreaControlsTest {
 
     @Test
     fun explicitHeatingClimateTurnsOff() = checkActiveControl("climate.den", "heat")
+
+    @Test
+    fun aGroupWaitsForHomeAssistantsAnswerBeforeItSends() {
+        val card = show("""["light",{"entity_id":"button.remote"}]""")
+        val (group, single) = buttons(card)
+        // The view changed: the states are the ones known before, HA's answer is on its way.
+        val owner = Any()
+        store.resetSnapshot(owner)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("looks as it does in HA", group.isEnabled && group.isClickable)
+        group.performClick()
+        assertEquals(emptyList<String>(), calls)
+        // A single entity's own button can't miss any.
+        single.performClick()
+        assertEquals(listOf("button.press:button.remote"), calls)
+        // Part of the answer (the entities of another view) isn't all of them.
+        store.markSnapshot(setOf("light.desk"), owner)
+        group.performClick()
+        assertEquals(1, calls.size)
+
+        // The answer has a light the store didn't. The same button sends at once, before the card renders again.
+        val answer = JSONObject()
+        for (id in listOf("light.desk", "light.wall", "light.late")) answer.put(id, JSONObject().put("s", "on"))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.desk","ai":"den"},{"ei":"light.late","ai":"den"},
+            {"ei":"light.disabled","ai":"den"},{"ei":"light.wall","ai":"den"}]}"""))
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        store.applyCompressedEvent(JSONObject().put("a", answer), snapshotScope = emptySet())
+        store.markSnapshot(emptySet(), owner)
+        group.performClick()
+        // light.disabled is in the registry and has no state: HA leaves it out too.
+        assertEquals("light.turn_off:light.desk,light.late,light.wall", calls.last())
+        assertTrue("same button", buttons(card).first() === group)
+
+        // The connection came back: its new subscription has to answer too.
+        val again = Any()
+        store.resetSnapshot(again)
+        group.performClick()
+        assertEquals(2, calls.size)
+        store.markSnapshot(emptySet(), again)
+        group.performClick()
+        assertEquals(3, calls.size)
+    }
+
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun inlineTrackIsHalfOfTheContainerInsideCardModPadding() {
+        fun slot(padding: Int): Pair<View, View> {
+            val card = show(inline = true)
+            card.setPadding(padding, 0, padding, 0)
+            card.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(60, View.MeasureSpec.EXACTLY))
+            card.layout(0, 0, 600, 60)
+            val slot = buttons(card).first().parent.parent as View
+            return slot to slot.parent as View
+        }
+        val (plain, whole) = slot(0)
+        val (inset, container) = slot(24)
+        // 50% of the container ha-card's padding leaves, less the same 15 px: 24 px less than half of the whole card.
+        assertEquals(plain.width - 24, inset.width)
+        assertEquals("ends with the container", whole.width - plain.right, container.width - inset.right)
+    }
 
     @Test
     fun areaMembershipIncludesTheDevicesAreaAndExcludesConfigEntities() {

@@ -192,7 +192,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             }
             clipToPadding = false
         }
-        controls.measure(MeasureSpec.getSize(widthMeasureSpec))
+        // The feature's track is a share of `.container`, which card_mod's `ha-card` padding insets.
+        controls.measure(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - 2 * side)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 

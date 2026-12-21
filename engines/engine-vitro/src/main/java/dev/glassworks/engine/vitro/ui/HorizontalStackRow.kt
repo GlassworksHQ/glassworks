@@ -67,7 +67,17 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // HA lets a card's overflowing content paint into the gap, e.g. narrow inline area controls.
-        clipChildren = (0 until childCount).none { (getChildAt(it) as? CardSurface)?.contentSpills == true }
+        clipChildren = !cardSpills(this)
+        clipToPadding = clipChildren
+    }
+
+    /** Whether a card in [group] spills ([CardSurface.contentSpills]), in this row or in a stack or grid inside it. */
+    private fun cardSpills(group: android.view.ViewGroup): Boolean = (0 until group.childCount).any { i ->
+        when (val v = group.getChildAt(i)) {
+            is CardSurface -> v.visibility != GONE && v.contentSpills
+            is android.view.ViewGroup -> v.visibility != GONE && cardSpills(v)
+            else -> false
+        }
     }
 
     // `display: flex` from the inline start: the first card on the right in a right-to-left page ([mirrorChildren]),

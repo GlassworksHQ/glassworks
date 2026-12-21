@@ -36,6 +36,9 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
 
     init {
         orientation = VERTICAL
+        // CSS `overflow: visible`, as the grid: what a card paints past its box is clipped where it was before.
+        clipChildren = false
+        clipToPadding = false
     }
 
     override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean = p is CardParams

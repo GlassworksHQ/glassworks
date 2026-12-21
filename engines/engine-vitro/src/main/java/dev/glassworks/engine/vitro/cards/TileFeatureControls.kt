@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -60,6 +61,8 @@ internal class ButtonGroup(private val ctx: VitroCardContext, private val noStre
     }
 
     private val spill = if (noStretch) CardSpill(this) else null
+    private val spillTouch = SpillTouch(this)
+    private var overflows = false
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (spill == null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -73,11 +76,29 @@ internal class ButtonGroup(private val ctx: VitroCardContext, private val noStre
         clipToPadding = false
         super.onMeasure(MeasureSpec.makeMeasureSpec(maxOf(width, minimum), MeasureSpec.EXACTLY), heightMeasureSpec)
         setMeasuredDimension(width, measuredHeight)
-        if (width < minimum) spill.spill() else spill.unspill()
+        overflows = width < minimum
+        updateSpill()
+    }
+
+    private fun updateSpill() {
+        if (overflows) {
+            spill?.spill()
+            spillTouch.start()
+        } else {
+            spill?.unspill()
+            spillTouch.stop()
+        }
+    }
+
+    // A cached view comes back at the same size, with nothing in it measured again.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateSpill()
     }
 
     override fun onDetachedFromWindow() {
         spill?.unspill()
+        spillTouch.stop()
         super.onDetachedFromWindow()
     }
 

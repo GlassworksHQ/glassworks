@@ -295,6 +295,9 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
     val title = card.title?.takeIf { it.isNotEmpty() } ?: return root.also(pad)
     val exact = root is ExactStackColumn
     return (if (exact) ExactStackColumn(context) else LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }).apply {
+        // CSS `overflow: visible`, as [ExactStackColumn] and the grid.
+        clipChildren = false
+        clipToPadding = false
         pad(this)
         val header = stackTitle(ctx, title)
         // Its 24 and 16 px paddings, and its line box: 1.2 times its font size, as [stackTitle] sets it.
