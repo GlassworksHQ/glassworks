@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -48,7 +50,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * and 40% of its height, its box ending 10% above the bottom. In place of the card, HA's `hui-warning` when the
  * entity is missing, unavailable, or its value isn't a number (`isNaN`: unknown, a word, a missing attribute).
  */
-class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val raw = config.raw
     private val minVal = raw.optDouble("min", 0.0).takeIf { !it.isNaN() } ?: 0.0
     private val maxVal = raw.optDouble("max", 100.0).takeIf { !it.isNaN() } ?: 100.0
@@ -93,6 +95,20 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
         }
     }
+
+    /**
+     * The card's exact height ([ExactHeight], #3467): [gaugeExactHeightPx] in the cell's exact width, or in its whole one
+     * when the gauge is at its widest either way. NaN with a warning in the gauge's place or a padding of card_mod's.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val border = 2 * drawnBorderPx
+            if (warning != null || paddingTop + paddingBottom != border) return Float.NaN
+            val nameCss = if (nameView.text.isEmpty()) 0f else NAME_LINE
+            val width = ExactOrigin.exactWidthOf(this)
+                ?: (measuredWidth - 1f).takeIf { it - border >= (GAUGE_MAX_WIDTH + 2 * GAUGE_PADDING) * ctx.dp } ?: return Float.NaN
+            return gaugeExactHeightPx(width, border, nameCss, ctx.dp)
+        }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // A fixed grid height: the gauge also fits the height the name leaves (`100cqh * 100 / 55`).
@@ -271,6 +287,30 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             thresholds.firstOrNull { value >= it.first }?.second
     }
 }
+
+/** `ha-gauge { max-width: 250px }`, the card's `padding: var(--ha-space-3)` and its name's line, CSS px. */
+private const val GAUGE_MAX_WIDTH = 250f
+private const val GAUGE_PADDING = 12f
+private const val NAME_LINE = 28f
+
+/**
+ * A gauge card's height as GeckoView lays it out, device px, [widthPx] wide with [borderPx] of border top and bottom:
+ * the 100 x 55 SVG in whole app units (1/60 CSS px), and under its baseline half the leading and the descent of the
+ * page's 14 px Roboto on a 1.6 line, its ascent and descent rounded to whole device px. That is 9.8 px at 1.5x, so
+ * 296.05 px for a gauge 250 CSS px wide with its [nameCss] line, and 192.65 in a 150 px cell.
+ */
+internal fun gaugeExactHeightPx(widthPx: Float, borderPx: Int, nameCss: Float, dp: Float): Float {
+    val gauge = minOf((widthPx - borderPx) / dp - 2 * GAUGE_PADDING, GAUGE_MAX_WIDTH).coerceAtLeast(0f)
+    val svg = kotlin.math.floor(gauge * 0.55 * 60 + 1e-3) / 60
+    val ascent = (ROBOTO_ASCENT * 14 * dp).roundToInt()
+    val descent = (ROBOTO_DESCENT * 14 * dp).roundToInt()
+    val underSvg = (1.6f * 14 * dp - ascent - descent) / 2 + descent
+    return ((svg + 2 * GAUGE_PADDING + nameCss) * dp).toFloat() + underSvg + borderPx
+}
+
+/** Roboto's `hhea` ascender and descender, em. */
+private const val ROBOTO_ASCENT = 1900f / 2048
+private const val ROBOTO_DESCENT = 500f / 2048
 
 /** One of `ha-gauge`'s levels: from [level] to the end of the arc, in [color]; [label] replaces the value there. */
 internal class GaugeLevel(val level: Double, val color: Int, val label: String?)
