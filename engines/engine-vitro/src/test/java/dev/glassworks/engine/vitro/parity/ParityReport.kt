@@ -556,6 +556,12 @@ class ParityBaseline(private val file: File) {
     }
 
     companion object {
+        /** A fatal result in any selected corpus prevents all baseline writes. */
+        internal fun writeStaged(staged: List<Pair<ParityBaseline, List<ParityResult>>>) {
+            if (staged.any { (_, results) -> fatalResults(results, acceptDrift = true).isNotEmpty() }) return
+            staged.forEach { (baseline, results) -> baseline.write(results) }
+        }
+
         /** Why [m] is worse than the measures recorded in [b] (a baseline.json or open.json entry), with the slack. */
         fun worseThan(b: JSONObject, m: ParityMeasure, t: Threshold = Threshold()): List<String> = buildList {
             val known = boundsOf(b)
