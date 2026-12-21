@@ -1,40 +1,13 @@
 package dev.glassworks.auth
 
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONObject
 import java.net.IDN
 import java.net.URI
-import java.net.URLDecoder
 import java.net.URLEncoder
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.util.Base64
 import java.util.Locale
 
-/**
- * Home Assistant OAuth2 / IndieAuth client logic for the QR sign-in (pure JVM, see OAuthTest).
- *
- * Checked against Home Assistant 2026.11.0:
- * - `components/auth/indieauth.py` `verify_redirect_uri`: the redirect_uri is accepted without any
- *   fetch when it has the **same scheme and netloc** (host + port) as the client_id;
- *   `_parse_client_id`: http(s), no fragment/userinfo, and the host is a domain name or a *local*
- *   IP (private LAN addresses are fine).
- * - `components/auth/__init__.py` `TokenView`: form-encoded POST `/auth/token`;
- *   `grant_type=authorization_code` + `code` + `client_id` returns `access_token`, `token_type`,
- *   `refresh_token`, `expires_in` (1800), `ha_auth_provider`; codes are single use and expire after
- *   10 min (`AUTH_CODE_EXPIRATION`) → `{"error":"invalid_request","error_description":"Invalid code"}`.
- *   `grant_type=refresh_token` + `refresh_token` + `client_id` returns `access_token`, `expires_in`;
- *   the client_id must equal the one the refresh token was created for, else `invalid_request`; an
- *   unknown/revoked token gives `invalid_grant`. `POST /auth/revoke` with `token` always answers 200.
- * - frontend `src/data/auth.ts` `redirectWithAuthCode`: the phone is sent to
- *   `<redirect_uri>?code=<code>&state=<state>` (plus `&storeToken=true` if ticked).
- * - PKCE (RFC 7636, S256 only): `components/auth/login_flow.py` `LoginFlowIndexView` takes
- *   `code_challenge` + `code_challenge_method`; `__init__.py` `TokenView` `_verify_code_verifier` then
- *   requires `code_verifier` at `/auth/token`. HA before 2026.10 ignores both, so we always send them.
- */
+/** Home Assistant address helpers (pure JVM, see OAuthTest): the origin and authority of a URL. */
 object OAuth {
-    const val SIGNIN_PORT = 8099
+    const val MANAGE_PORT = 8099
 
     /**
      * `http://h:8123/` or `http://h:8123/lovelace/x` → `http://h:8123` (scheme://host[:port]), stripping default
@@ -125,7 +98,7 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     fun clear() { token = null; expiresAt = 0L; generation++ }
 }
 
-/** What is stored after a successful sign-in. Never log [refreshToken]. */
+/** The long-lived token the panel holds for the Home Assistant at [haBase]. Never log [refreshToken]. */
 data class StoredAuth(val haBase: String, val clientId: String, val refreshToken: String) {
     override fun toString() = "StoredAuth(haBase=$haBase, clientId=$clientId, refreshToken=<redacted>)"
 

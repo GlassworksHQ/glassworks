@@ -267,7 +267,7 @@ open class MainActivity : Activity() {
     // ---- dashboard, discovery, sign-in screen (docs/onboarding.md)
 
     /**
-     * Loads the dashboard. Signed in with the QR code → with `external_auth=1` (the frontend then
+     * Loads the dashboard. Signed in → with `external_auth=1` (the frontend then
      * gets tokens from the app); otherwise as before (the GeckoView's own login session). No URL
      * yet (setting "auto", HA not found) → the "Where is Home Assistant?" screen. [home]: the Home key's, a new start
      * ([dev.glassworks.engine.Page.loadHome]).
@@ -431,7 +431,7 @@ open class MainActivity : Activity() {
 
     /** A panel with no dashboard yet: say where on the network to open Manage. */
     private fun showSetUp() {
-        val t = OfflineText.setUp(dev.glassworks.platform.PanelAddress.now(this), dev.glassworks.auth.OAuth.SIGNIN_PORT) ?: return
+        val t = OfflineText.setUp(dev.glassworks.platform.PanelAddress.now(this), dev.glassworks.auth.OAuth.MANAGE_PORT) ?: return
         showLoadingScreen(LoadingOverlay.State.Connecting(t.title, t.detail, host = false))
     }
 
@@ -1156,8 +1156,6 @@ open class MainActivity : Activity() {
         override fun onLocationChange(url: String?) {
             currentUrl = url
             clarityFrames.onLocation(url, glassworks.screen.testDashboard)
-            // An unauthenticated HA frontend redirects to /auth/authorize: the setup screen covers it
-            // with the QR code (unless the user asked for the panel's own login page).
         }
 
         // Once signed in, every top-level HA page gets external_auth=1, so the content script

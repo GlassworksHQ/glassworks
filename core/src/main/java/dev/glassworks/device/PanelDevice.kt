@@ -287,7 +287,7 @@ class PanelDevice(
             model = "${frame.hardware.model} (${runtime.build.product})",
             voiceFeatures = voiceFeatures(),
             // Home Assistant's "Visit" link on the device page opens the Manage page (#33).
-            webserverPort = OAuth.SIGNIN_PORT,
+            webserverPort = OAuth.MANAGE_PORT,
         )
         EspHomeLog.i("ESPHome device '${id.name}' mac ${id.macAddress}, voice=${id.voiceFeatures != 0}")
         if (!unlessStopped { initEntities(id); acquireLocks() }) return

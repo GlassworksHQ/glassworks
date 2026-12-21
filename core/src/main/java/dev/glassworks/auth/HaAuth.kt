@@ -8,11 +8,8 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.ManagePage
 import dev.glassworks.KioskPrefs
 import dev.glassworks.manage.orWithout
-import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.glassworks
-import dev.glassworks.frame.nodeName
-import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
 import dev.glassworks.dashboard.DashboardPlanner
@@ -27,9 +24,9 @@ import java.util.concurrent.atomic.AtomicReference
 private val T = Catalog("auth")
 
 /**
- * The panel's Home Assistant credentials: the refresh token from the QR sign-in (stored in the
- * private `auth` prefs, never logged) and a cached access token. Process-wide; the sign-in server
- * is started by KioskService, the GeckoView bridge in MainActivity asks for access tokens.
+ * The panel's Home Assistant credential: the long-lived access token typed in Manage or Settings (stored in the
+ * private `auth` prefs, never logged). Process-wide; KioskService starts Manage's web server, the GeckoView
+ * bridge in MainActivity asks for access tokens.
  */
 object HaAuth {
     /** Result for the frontend's `externalAuthSetToken(success, data)` callback. */
@@ -62,10 +59,6 @@ object HaAuth {
     /** Fetches the user's Lovelace dashboards over HA's websocket; replaceable in tests. */
     @Volatile var dashboardClient: (base: String, token: String) -> List<Dashboard>? = dashboardGateway::dashboards
     private var server: HttpServer? = null
-    /**
-     * The sign-in server's pending sign-ins ([signInStates]), made once per process and kept across server restarts, so
-     * a factory reset drops the ones the live server holds ([forgetPendingSignIns]).
-     */
     /** The Manage page while the server runs: the settings menu's Overview shows and does what its Overview does. */
     var manage: ManagePage? = null
         private set
@@ -146,14 +139,13 @@ object HaAuth {
     }
 
     /**
-     * Starts the panel's web server on [OAuth.SIGNIN_PORT] (retries if the port is busy): the QR-code
-     * sign-in pages ([SignInServer]) and, behind them, the app's Manage page ([dev.glassworks.Glassworks.managePage], #33).
+     * Starts the panel's web server on [OAuth.MANAGE_PORT] (retries if the port is busy): the app's Manage page ([dev.glassworks.Glassworks.managePage], #33).
      */
     @Synchronized
     fun startServer(context: Context) {
         init(context)
         if (server != null) return
-        // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.
+        // A Manage page that can't load (a class Android 6 refuses, #435) must not take the app down with it.
         val m = manage ?: orWithout("The Manage page", { AuthLog.w(it) }) {
             val page = context.glassworks.managePage(context, prefs)
             try {
@@ -165,13 +157,13 @@ object HaAuth {
             }
             page
         }?.also { manage = it }
-        val s = m?.http(OAuth.SIGNIN_PORT) ?: return
+        val s = m?.http(OAuth.MANAGE_PORT) ?: return
         // Setup over the LAN (#34) shares the port: the setup channel's own loop, gated by pairing with the panel's code.
         try {
             s.start()
             server = s
         } catch (e: IOException) {
-            AuthLog.w("Cannot listen on ${OAuth.SIGNIN_PORT}: ${e.message}; retrying in 10 s")
+            AuthLog.w("Cannot listen on ${OAuth.MANAGE_PORT}: ${e.message}; retrying in 10 s")
             // Cancelled by stopServer: a stopped service mustn't get its web server back (CodeRabbit on #534).
             val retry = Runnable { bindRetry = null; startServer(context) }
             bindRetry = retry
@@ -250,9 +242,8 @@ object HaAuth {
     }
 
     /**
-     * Gets an access token (cached until 60 s before `expires_in`, or refreshed with
-     * `grant_type=refresh_token`); [force] skips the cache. [done] runs on the auth thread.
-     * An `invalid_grant` / `access_denied` reply (token revoked in HA) deletes the refresh token.
+     * Gets the access token: the stored long-lived token, as it is. [force] is kept for the frontend asking again;
+     * [done] runs on the auth thread.
      */
     fun accessToken(force: Boolean, done: (Access) -> Unit) {
         exec.execute {
@@ -264,8 +255,7 @@ object HaAuth {
             if (auth == null) { done(Access.Failed("not signed in", signedOut = true)); return@execute }
             // Before the cache: a cached token must not go out either.
             if (!auth.isFor(prefs.haBase)) { done(Access.Failed("Home Assistant moved", signedOut = false)); return@execute }
-            if (auth.longLived) { done(Access.Ok(auth.refreshToken, 3600L, epoch)); return@execute }
-        done(Access.Failed("not a long-lived token", signedOut = true))
+            done(Access.Ok(auth.refreshToken, 3600L, epoch))
         }
     }
 

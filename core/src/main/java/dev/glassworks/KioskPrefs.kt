@@ -22,7 +22,7 @@ private val T = Catalog("auth")
 /**
  * The panel's core settings (SharedPreferences, private to the app). The app decides where each pane's
  * settings live (PanePrefs in the S1 app). Secrets (the ESPHome API encryption key in `kiosk.xml`,
- * which Home Assistant provisions, and the HA refresh token in `auth.xml`, see [auth]) are sealed
+ * which Home Assistant provisions, and the HA long-lived token in `auth.xml`, see [auth]) are sealed
  * with the Keystore key ([SecretFiles]) and never logged.
  */
 class KioskPrefs(
@@ -293,7 +293,7 @@ class KioskPrefs(
         get() = sp.getString("dashboards", "") ?: ""
         set(v) = sp.edit().putString("dashboards", v).apply()
 
-    // ---- Home Assistant sign-in (QR + OAuth, see auth/HaAuth.kt). Never log these values.
+    // ---- Home Assistant sign-in (the long-lived token, see auth/HaAuth.kt). Never log these values.
 
     var auth: StoredAuth?
         get() {
