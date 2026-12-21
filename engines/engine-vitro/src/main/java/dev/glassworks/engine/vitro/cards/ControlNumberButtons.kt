@@ -46,7 +46,7 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
         addView(plus, LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.END))
     }
 
-    private fun stepButton(iconName: String, sign: Int) = CssCenterBox(ctx.context).apply {
+    private fun stepButton(iconName: String, sign: Int) = StepIconBox(ctx).apply {
         isClickable = true
         isFocusable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
