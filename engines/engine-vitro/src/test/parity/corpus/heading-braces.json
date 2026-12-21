@@ -1,0 +1,11 @@
+{
+ "title": "Heading: a state expression appears as written",
+ "card": {
+  "type": "heading",
+  "heading": "{{ states('sensor.x') }}"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

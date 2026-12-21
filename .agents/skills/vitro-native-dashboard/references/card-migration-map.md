@@ -378,7 +378,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.conditional.gap` | conditional elements aren't drawn |
 | `defs.entityBadge.cases.(unset).why` | without show_name HA hides the name; Vitro shows a set name |
 | `defs.section.keys.column_span.why` | Vitro clamps a section to 4 columns |
-| `defs.section.keys.title.why` | HA shows a heading's text as it is; Vitro would render it as a template |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
 | `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.bubbleLayout.why` | Vitro draws Bubble's normal and large layouts |
@@ -438,7 +437,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.entities.keys.color.why` | Vitro always colors an active row's icon by its state |
 | `cards.glance.keys.columns.why` | Vitro lays out 1 to 6 whole columns |
 | `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
-| `cards.heading.keys.heading.why` | HA shows a heading's text as it is; Vitro would render it as a template |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
 | `cards.statistics-graph.keys.period.why` | the month axis isn't drawn |
 | `cards.thermostat.keys.entity.why` | HA shows an error for another domain |

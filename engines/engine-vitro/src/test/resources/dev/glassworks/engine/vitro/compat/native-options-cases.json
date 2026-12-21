@@ -694,6 +694,8 @@
       "card": { "type": "markdown", "content": "Hi", "card_size": 2.5 } },
     { "what": "claims: an entity row's time_format", "route": "native",
       "card": { "type": "entities", "entities": [{ "entity": "sensor.boot", "time_format": "date" }, { "entity": "light.a", "secondary_info": "last-changed", "time_format": "total" }] } },
+    { "what": "Heading text includes literal template braces", "route": "native",
+      "card": { "type": "heading", "heading": "{{ states('sensor.x') }}" } },
     { "what": "claims: a weather forecast card without forecast_type (current conditions)", "route": "native",
       "card": { "type": "weather-forecast", "entity": "weather.home" } },
     { "what": "a light's favorite colors (TileCardFeatures draws defaults, not the light's registry favorites: slice 9)", "route": "frontend",
@@ -854,7 +856,7 @@
       "view": { "id": "home-view", "title": "Home", "cards": [{ "type": "tile", "entity": "light.a" }] } },
     { "what": "claims: a section's deprecated title, which HA moves into a heading card", "route": "native",
       "view": { "type": "sections", "sections": [{ "type": "grid", "title": "Kitchen", "cards": [{ "type": "tile", "entity": "light.a" }] }] } },
-    { "what": "claims: a section title with a template stays as HA shows it (the heading card's own check)", "route": "frontend",
+    { "what": "A section title with template braces becomes a literal heading", "route": "native",
       "view": { "type": "sections", "sections": [{ "type": "grid", "title": "{{ states('sensor.a') }}", "cards": [] }] } },
     { "what": "ha-reads: a section's own keys are still checked", "route": "frontend",
       "view": { "type": "sections", "sections": [{ "type": "grid", "id": "s", "cards": [{ "type": "tile", "entity": "light.a" }] }] } }

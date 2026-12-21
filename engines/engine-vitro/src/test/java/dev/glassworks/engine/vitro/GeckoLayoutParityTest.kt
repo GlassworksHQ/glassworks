@@ -33,7 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 import kotlin.math.abs
 
 /**
@@ -152,25 +151,17 @@ class GeckoLayoutParityTest {
     }
 
     @Test
-    fun headingChevronMovesWhenATemplateChangesWithoutGrowingTaller() {
-        lateinit var render: (String) -> Unit
-        val h = HeadingCardView(ctx(subscribe = { _, onText -> render = onText; {} }), card(
-            """{"type":"heading","heading":"{{ title }}","heading_style":"subtitle","tap_action":{"action":"more-info"}}"""))
-        activity.setContentView(h)
-        val label = all(h).filterIsInstance<TextView>().single()
-        val arrow = all(h).filterIsInstance<MdiIconView>().single()
-        fun show(title: String): Int {
-            render(title)
-            // Only the traversal requested by the card can move the arrow.
-            ShadowLooper.idleMainLooper()
-            assertEquals(title, label.text.toString())
-            return arrow.left - label.left
+    fun headingsAndSectionTitlesWithBracesStayLiteral() {
+        val title = "{{ states('sensor.x') }}"
+        val heading = card("""{"type":"heading","heading":"$title"}""")
+        val view = LovelaceParser.parseView(0, JSONObject("""{"type":"sections","sections":[
+            {"type":"grid","title":"$title","cards":[]}]}"""))
+        val sent = mutableListOf<String>()
+        for (config in listOf(heading, view.sections.single().cards.first())) {
+            val h = HeadingCardView(ctx(subscribe = { template, _ -> sent += template; {} }), config).measureAt(498f)
+            assertEquals(title, all(h).filterIsInstance<TextView>().single().text.toString())
         }
-        assertEquals(50, show("Loft"))
-        val height = label.height
-        assertEquals(84, show("Kitchen"))
-        assertEquals(height, label.height)
-        assertEquals(50, show("Hall"))
+        assertTrue(sent.toString(), sent.isEmpty())
     }
 
     @Test

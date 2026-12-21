@@ -345,28 +345,20 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // px is 22, where rounding each would give 23.
         val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
         val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
-        var title = ""
-        fun setTitle(t: String) {
-            if (t != title && headingAction.action != "none") {
-                val au = GeckoSnap.perPx(ctx.dp)
-                row.chevronAdvance = GeckoSnap.snap(GeckoTextCut.cachedAdvances(t, hView.paint, au).sum(), ctx.dp)
-                // A weighted TextView can reuse its width when setText keeps the same height.
-                // Clear its measurement cache too so the row gets the new intrinsic width.
-                hView.requestLayout()
-            }
-            title = t
+        // hui-heading-card inserts the heading as literal text, including braces in a section title.
+        if (heading.isNotEmpty() && headingAction.action != "none") {
+            val au = GeckoSnap.perPx(ctx.dp)
+            row.chevronAdvance = GeckoSnap.snap(GeckoTextCut.cachedAdvances(heading, hView.paint, au).sum(), ctx.dp)
+        }
+        fun applyTitleLineBox() {
             val titleBox = maxOf(rowHeight * ctx.dp, titleLine)
             val fm = hView.paint.fontMetrics
             val above = (titleBox - titleLine) / 2f + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, hView.textSize, titleLine)
-            val sb = android.text.SpannableStringBuilder(t)
-            sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, titleBox - above)), 0, sb.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            hView.text = sb
+            hView.text = android.text.SpannableStringBuilder(heading).apply {
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, titleBox - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
         }
-        if ("{{" in heading) {
-            bind { ctx.subscribeTemplate(heading) { rendered -> ctx.main.post { setTitle(rendered) } } }
-        } else {
-            setTitle(heading)
-        }
+        applyTitleLineBox()
         // `.content .heading { flex-shrink: 1; min-width: 0 }`: the title is what gives way, with an ellipsis.
         content.addView(hView, LayoutParams(0, WRAP_CONTENT, 1f))
         // HA's heading tap_action: `.content` (the icon, the heading and an ha-icon-next chevron after it) is one
@@ -399,7 +391,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 conditional.forEach { (i, v) -> v.visibility = if (badgeShown(i)) VISIBLE else GONE }
                 row.restackBadges()
                 val height = rowHeightFor(badgeConfigs.indices().filter { badgeShown(it) })
-                if (height != rowHeight) { applyRowHeight(height); setTitle(title) }
+                if (height != rowHeight) { applyRowHeight(height); applyTitleLineBox() }
             }
             checkBadges()
             refreshers += checkBadges
