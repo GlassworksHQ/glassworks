@@ -3377,23 +3377,6 @@
           "modules": "any"
         }
       },
-      "mushroomTemplate": {
-        "why": "a template reading user, config or area renders differently without Mushroom's variables",
-        "anyOf": [
-          {
-            "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%))[\\s\\S]*$"
-          },
-          {
-            "pattern": "^(?![\\s\\S]*\\b(user|config|area)\\b)[\\s\\S]*$"
-          }
-        ],
-        "note": "Mushroom renders templates with the variables config and user (plus entity, and area on the template card), strict; Vitro's render_template gets only `entity` (a {% set %} prefix), so a template that reads user, config or area renders differently"
-      },
-      "mushroomTemplateIcon": {
-        "why": "as mushroomTemplate; an icon `weather-<name>` (no mdi: prefix) outside Mushroom's 14 weather pictures is a bare name ha-state-icon draws nothing for, and Vitro a stand-in glyph",
-        "note": "An icon `weather-<condition>` for one of Mushroom's weatherSVGs (sunny, cloudy, ...) draws Mushroom's weather picture, natively too (TileCardView.buildMushroomTemplate)",
-        "pattern": "^(?!weather-(?!(?:clear-night|cloudy|fog|lightning|lightning-rainy|partlycloudy|pouring|rainy|hail|snowy|snowy-rainy|sunny|windy|windy-variant)$))(?:(?![\\s\\S]*(\\{\\{|\\{%))|(?![\\s\\S]*\\b(user|config|area)\\b))[\\s\\S]*$"
-      },
       "mushroomRgbColor": {
         "why": "Vitro reads Mushroom's color names and #hex only",
         "anyOf": [
@@ -3434,7 +3417,7 @@
         "anyOf": [
           "@mushroomRgbColor",
           {
-            "pattern": "^(?=[\\s\\S]*(\\{\\{|\\{%))(?![\\s\\S]*\\b(user|config|area)\\b)[\\s\\S]*$"
+            "pattern": "^[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"
           }
         ]
       },
@@ -3480,7 +3463,7 @@
         "anyOf": [
           "@mushroomCssColor",
           {
-            "pattern": "^(?=[\\s\\S]*(\\{\\{|\\{%))(?![\\s\\S]*\\b(user|config|area)\\b)[\\s\\S]*$"
+            "pattern": "^[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"
           }
         ]
       },
@@ -3527,8 +3510,8 @@
                   "*"
                 ]
               },
-              "content": "@mushroomTemplate",
-              "icon": "@mushroomTemplateIcon",
+              "content": "@configString",
+              "icon": "@configString",
               "icon_color": "@mushroomTemplateRgbColor",
               "card_mod": "@mushroomChipCardMod",
               "tap_action": "@action",
@@ -6522,8 +6505,8 @@
       },
       "custom:mushroom-title-card": {
         "keys": {
-          "title": "@mushroomTemplate",
-          "subtitle": "@mushroomTemplate",
+          "title": "@configString",
+          "subtitle": "@configString",
           "alignment": {
             "values": [
               "start",

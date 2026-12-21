@@ -62,7 +62,7 @@ const recorded = (msg) => RECORDED_TYPES.has(msg.type) || (msg.type === 'subscri
  * Subscriptions whose first answer is what the card draws: the capture waits for it. The logbook sends its history
  * in parts (`partial: true`), so it waits for the part that ends it.
  */
-const FIRST_EVENT = new Set(['todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
+const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
 
 /** The subscriptions in [calls] still waiting for the event a card draws, by type. */
 export const pendingFirstEvents = (calls) =>
@@ -70,13 +70,21 @@ export const pendingFirstEvents = (calls) =>
     !(c.events || []).some((ev) => c.request.type !== 'logbook/event_stream' || !(ev && ev.partial)))
     .map((c) => c.request.type);
 
+// Ordinary template results are keyed by text alone. Mushroom titles and template chips can read their
+// config and signed-in name, or depend on area being undefined. Keep the request only from the fake home.
+function mushroomRender(msg) {
+  const type = msg.variables?.config?.type;
+  return msg.type === 'render_template' && (type === 'template' || type === 'custom:mushroom-title-card') &&
+    /\b(user|config|area)\b/.test(msg.template);
+}
+
 /**
  * The page's recorder. `socket()` gives each WebSocket its own `sent(msg)` / `received(msg)` pair (message ids are
  * per connection, so an answer on one socket never matches a request made on another); `calls` lists what the page
  * asked for since the last `reset()`, from every socket, in order: `{ request, result?, error?, events }`, the request
  * without its id. `reset()` starts a new case: answers to an earlier case's ids are dropped from then on.
  */
-export function wsRecorder() {
+export function wsRecorder({ fake = false } = {}) {
   const sockets = new Set();
   let calls = [];
   return {
@@ -98,7 +106,7 @@ export function wsRecorder() {
             byId.set(msg.id, 'brands/access_token');
             return;
           }
-          if (!recorded(msg) || typeof msg.id !== 'number') return;
+          if (typeof msg.id !== 'number' || !(recorded(msg) || (fake && mushroomRender(msg)))) return;
           const { id, ...request } = msg;
           const call = { request, events: [] };
           byId.set(id, call);
@@ -132,7 +140,7 @@ const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period',
 
 /** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
 // A home's energy preferences and `energy/info` name its meters: as private as its repairs.
-const PRIVATE_TYPES = new Set(['repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info']);
+const PRIVATE_TYPES = new Set(['render_template', 'repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info']);
 const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 
 /**

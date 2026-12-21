@@ -110,7 +110,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         }
         if (isTemplate(line.text)) {
             show("")
-            bind { ctx.subscribeTemplate(line.text) { rendered -> ctx.main.post { show(rendered) } } }
+            bind { ctx.subscribeMushroomField(line.text, config.raw, ::show) }
         } else {
             show(line.text)
         }

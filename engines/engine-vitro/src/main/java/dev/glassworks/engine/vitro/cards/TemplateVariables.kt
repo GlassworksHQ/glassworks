@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
 /** True when [s] holds Jinja2 that has to go through HA's `render_template`. */
@@ -79,4 +81,61 @@ internal fun templateCardConfigVariable(raw: JSONObject): JSONObject {
         }
     }
     return c
+}
+
+/**
+ * Mushroom 5.3 title-card.ts and template-chip.ts send their config after setConfig's defaults. Only
+ * chips pass entity. Neither defines area, so HA's strict error path matters for that variable too.
+ */
+internal fun VitroCardContext.subscribeMushroomField(
+    template: String,
+    raw: JSONObject,
+    render: (String) -> Unit,
+): () -> Unit {
+    val chip = raw.opt("type") == "template"
+    val usesUser = USER_VARIABLE.containsMatchIn(template)
+    if (!usesUser && !CONFIG_VARIABLE.containsMatchIn(template) && !AREA_VARIABLE.containsMatchIn(template)) {
+        val entity = if (chip) raw.truthyText("entity") else null
+        return subscribeTemplate(withEntityVariable(template, entity)) { value -> main.post { render(value) } }
+    }
+    val config = JSONObject(raw.toString())
+    fun defaultAction(key: String, action: String) {
+        if (!config.has(key)) config.put(key, JSONObject().put("action", action))
+    }
+    if (chip) {
+        defaultAction("tap_action", "toggle")
+        defaultAction("hold_action", "more-info")
+    } else {
+        defaultAction("title_tap_action", "none")
+        defaultAction("subtitle_tap_action", "none")
+    }
+
+    // The signed-in name can arrive after the card. Ignore events queued before a change or detach.
+    var generation = 0
+    var name: String? = null
+    var cancel: (() -> Unit)? = null
+    fun subscribe() {
+        val current = haUser().opt("name") as? String
+        if (cancel != null && current == name) return
+        name = current
+        val version = ++generation
+        cancel?.invoke()
+        val vars = JSONObject().put("config", config).put("user", current ?: JSONObject.NULL)
+        if (chip) vars.put("entity", raw.opt("entity"))
+        val request = JSONObject().put("type", "render_template").put("template", template)
+            .put("variables", vars).put("strict", true)
+        fun deliver(value: String) {
+            main.post { if (generation == version) render(value) }
+        }
+        cancel = subscribeWs(request, { event ->
+            deliver(event.opt("result")?.takeUnless { it == JSONObject.NULL }?.toString().orEmpty())
+        }, { deliver(template) })
+    }
+    val unwatch = if (usesUser) watchToken { main.post { if (generation >= 0) subscribe() } } else null
+    subscribe()
+    return {
+        generation = -1
+        unwatch?.invoke()
+        cancel?.invoke()
+    }
 }
