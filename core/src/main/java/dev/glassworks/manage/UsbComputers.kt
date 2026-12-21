@@ -6,9 +6,7 @@ package dev.glassworks.manage
 
 /**
  * What the Security page's "Allow a new computer" card ([ManageUsbDebugging]) works with: the computer asking now,
- * the allowed list, Allow and Remove. Two kinds exist. [AdbComputers] answers Android's question itself, for a
- * panel whose adbd ignores `adb_keys` (the Mirror). A frame with a root side can keep `adb_keys` instead, as the
- * S1's frame agent does.
+ * the allowed list, Allow and Remove. Two kinds exist. [AdbComputers] answers Android's question itself.
  */
 interface UsbComputers {
     /** The computer asking now, unanswered, or null. */
@@ -35,6 +33,4 @@ interface UsbComputers {
     /** Why the list doesn't decide who gets in right now (the panel's adb lets every computer in), or null when it does. */
     fun notice(): String? = null
 
-    /** Optional Network ADB controller on frames whose root agent supports opt-in TCP ADB. */
-    val networkAdb: NetworkAdb? get() = null
 }

@@ -9,7 +9,6 @@ import dev.glassworks.web.PageShell.esc
 
 /**
  * ADB security controls on Manage → Security (#435):
- * - Opt-in Network ADB (ADB over TCP, port 5556) on rooted frames whose frame agent supports it ([NetworkAdb]).
  * - "Allow a new computer" & "Allowed computers", where the app can answer "Allow USB debugging?" itself
  *   ([AdbComputers]), or where a frame's root side keeps `adb_keys` ([AgentAdbComputers]): the computer asking now
  *   with its fingerprint and Allow, and the allowed list with Remove.
@@ -29,16 +28,13 @@ class ManageUsbDebugging(
     /**
      * The ADB cards, after the Security page's own.
      * [shown]: the `usb` mark of the last computer allow/remove ([Result]).
-     * [netShown]: the `net` mark of the last Network ADB change ([NetResult]).
      */
     fun cards(v: ManagePages.Viewer, shown: String?, netShown: String? = null): String {
-        val net = computers.networkAdb
-        val netCard = net?.let { networkCard(v, it, netShown) }.orEmpty()
         val result = Result.entries.firstOrNull { it.key == shown }
         val status = result?.let { status(it.ok, it.text) }.orEmpty()
         val notice = computers.notice()?.let { status(false, it) }.orEmpty()
         val asking = computers.asking()
-        val noneAsking = if (net != null) NONE_ASKING_ADB else NONE_ASKING
+        val noneAsking = NONE_ASKING
         val ask = when {
             asking == null -> HTML.fill("note", "text" to noneAsking)
             !v.homeAssistant -> HTML.fill("asking", "title" to manageText("manage.usb.asking"), "about_html" to about(asking, null), "fix" to NEEDS_HA)
@@ -60,65 +56,10 @@ class ManageUsbDebugging(
             val title = if (l.installer && l.key.name == KILN_KEY) "Kiln" else l.key.name ?: manageText("manage.usb.computer")
             HTML.fill("listed", "title" to title, "about_html" to about(l.key, added), "remove_html" to remove)
         }
-        val subtitle = if (net != null) manageText("manage.usb.debugNet") else manageText("manage.usb.debug")
-        return netCard +
-            HTML.fill("card", "title" to manageText("manage.usb.new"), "side_html" to HTML.fill("line", "text" to subtitle), "body_html" to notice + status + ask) +
+        val subtitle = manageText("manage.usb.debug")
+        return HTML.fill("card", "title" to manageText("manage.usb.new"), "side_html" to HTML.fill("line", "text" to subtitle), "body_html" to notice + status + ask) +
             HTML.fill("card", "title" to manageText("manage.usb.allowed"), "side_html" to HTML.fill("line", "text" to list.size.toString()), "body_html" to rows) +
             HTML.fill("style") + HTML.fill("script", "src" to ManagePages.SECURITY_SCRIPT)
-    }
-
-    private fun networkCard(v: ManagePages.Viewer, net: NetworkAdb, shown: String?): String {
-        val state = net.state()
-        val result = NetResult.entries.firstOrNull { it.key == shown }
-        val statusBanner = result?.let { status(it.ok, it.text) }.orEmpty()
-        val badge = when (state) {
-            is NetworkAdb.State.Active -> HTML.fill("chip", "dot" to "ok", "text" to manageText("manage.net.active"))
-            is NetworkAdb.State.Blocked -> HTML.fill("chip", "dot" to "bad", "text" to manageText("manage.net.blocked"))
-            NetworkAdb.State.Unsupported -> HTML.fill("line", "text" to manageText("manage.net.update"))
-            NetworkAdb.State.Off -> HTML.fill("line", "text" to manageText("manage.off"))
-        }
-        val body = when (state) {
-            NetworkAdb.State.Unsupported -> HTML.fill("note", "text" to NET_UNSUPPORTED)
-            is NetworkAdb.State.Blocked ->
-                status(false, manageText("manage.net.blockedReason", "reason" to state.reason)) + HTML.fill("note", "text" to NET_BLOCKED_NOTE)
-            NetworkAdb.State.Off -> if (!v.homeAssistant) {
-                HTML.fill("netoff", "title" to manageText("manage.off"), "detail" to NET_OFF_DETAIL, "fix" to NET_NEEDS_HA)
-            } else {
-                val options = NetworkAdb.Duration.entries.joinToString("") { d ->
-                    HTML.fill("netoption", "key" to d.key, "checked_html" to (if (d == NetworkAdb.Duration.MIN_30) " checked" else ""), "label" to durationLabel(d))
-                }
-                HTML.fill("netenable", "action" to NET_ENABLE, "csrf_html" to csrf(v), "title" to manageText("manage.net.enableTitle"),
-                    "detail" to NET_OFF_DETAIL, "group" to manageText("manage.net.durations"), "options_html" to options,
-                    "working" to manageText("manage.net.enabling"), "label" to manageText("manage.net.enable"))
-            }
-            is NetworkAdb.State.Active -> {
-                val ip = panelAddress()?.trim()?.takeIf { it.isNotEmpty() } ?: "<panel-ip>"
-                val target = "$ip:${state.port}"
-                val remaining = when {
-                    state.remainingSec == null -> manageText("manage.net.forever")
-                    state.expiresEpochMs != null ->
-                        manageText("manage.net.leftUntil", "left" to formatRemaining(state.remainingSec), "time" to time(state.expiresEpochMs))
-                    else -> manageText("manage.net.left", "left" to formatRemaining(state.remainingSec))
-                }
-                val action = if (v.homeAssistant) {
-                    HTML.fill("netdisable", "action" to NET_DISABLE, "csrf_html" to csrf(v),
-                        "working" to manageText("manage.net.disabling"), "label" to manageText("manage.net.disable"))
-                } else ""
-                val fix = if (!v.homeAssistant) HTML.fill("fix", "text" to NET_NEEDS_HA) else ""
-                HTML.fill("netactive", "title" to manageText("manage.net.activeOn", "target" to target), "target" to target,
-                    "remaining" to remaining, "fix_html" to fix, "action_html" to action)
-            }
-        }
-        return HTML.fill("card", "title" to manageText("manage.net.title"), "side_html" to badge, "body_html" to statusBanner + body)
-    }
-
-    /** A Network ADB lease's length as the page names it; [NetworkAdb.Duration.label] stays the Log's English. */
-    private fun durationLabel(d: NetworkAdb.Duration) = when (d) {
-        NetworkAdb.Duration.MIN_30 -> manageText("manage.net.for30m")
-        NetworkAdb.Duration.HR_1 -> manageText("manage.net.for1h")
-        NetworkAdb.Duration.HR_8 -> manageText("manage.net.for8h")
-        NetworkAdb.Duration.DAY_1 -> manageText("manage.net.for1d")
-        NetworkAdb.Duration.FOREVER -> manageText("manage.net.forUntil")
     }
 
     /** A status line: a green dot when [ok], else red. */
@@ -139,40 +80,9 @@ class ManageUsbDebugging(
 
     /**
      * A signed-in POST to [path], one of this card's, or null when it isn't. [who] made it; [homeAssistant]: it
-     * signed in with Home Assistant. Answers with the Security page and what happened ([Result] or [NetResult]).
+     * signed in with Home Assistant. Answers with the Security page and what happened ([Result]).
      */
     fun post(path: String, form: Map<String, String>, who: String, homeAssistant: Boolean): HttpResponse? {
-        if (path == NET_ENABLE || path == NET_DISABLE) {
-            val net = computers.networkAdb ?: return null
-            if (path == NET_ENABLE) {
-                val duration = NetworkAdb.Duration.fromKey(form["duration"])
-                    ?: return HttpResponse.text(400, manageText("manage.net.invalid"))
-                if (!homeAssistant) {
-                    event(refusedWithoutHa(who, "enable Network ADB (${duration.label})"))
-                    return netDone(NetResult.SIGN_IN)
-                }
-                return netDone(when (net.enable(duration, who)) {
-                    NetworkAdb.Outcome.ENABLED -> NetResult.ENABLED
-                    NetworkAdb.Outcome.DISABLED -> NetResult.DISABLED
-                    NetworkAdb.Outcome.INSECURE -> NetResult.INSECURE
-                    NetworkAdb.Outcome.UNSUPPORTED -> NetResult.UNSUPPORTED
-                    NetworkAdb.Outcome.FAILED -> NetResult.FAILED
-                    NetworkAdb.Outcome.NO_ANSWER -> NetResult.NO_ANSWER
-                })
-            }
-            if (!homeAssistant) {
-                event(refusedWithoutHa(who, "disable Network ADB"))
-                return netDone(NetResult.SIGN_IN)
-            }
-            return netDone(when (net.disable(who)) {
-                NetworkAdb.Outcome.DISABLED -> NetResult.DISABLED
-                NetworkAdb.Outcome.ENABLED -> NetResult.ENABLED
-                NetworkAdb.Outcome.INSECURE -> NetResult.INSECURE
-                NetworkAdb.Outcome.UNSUPPORTED -> NetResult.UNSUPPORTED
-                NetworkAdb.Outcome.FAILED -> NetResult.FAILED
-                NetworkAdb.Outcome.NO_ANSWER -> NetResult.NO_ANSWER
-            })
-        }
         if (path != ALLOW && path != REMOVE) return null
         val fingerprint = form["fingerprint"].orEmpty()
         if (!FINGERPRINT.matches(fingerprint)) return HttpResponse.text(400, manageText("manage.usb.invalid"))
@@ -204,20 +114,6 @@ class ManageUsbDebugging(
 
     private fun done(r: Result) = HttpResponse.seeOther("/security?usb=${r.key}")
 
-    private fun netDone(r: NetResult) = HttpResponse.seeOther("/security?net=${r.key}")
-
-    /** What the last Network ADB change did, as the page says it. */
-    enum class NetResult(val key: String, val ok: Boolean, private val message: () -> String) {
-        ENABLED("enabled", true, { manageText("manage.net.enabled") }),
-        DISABLED("disabled", true, { manageText("manage.net.disabled") }),
-        INSECURE("insecure", false, { manageText("manage.net.insecure") }),
-        UNSUPPORTED("unsupported", false, { manageText("manage.net.notSupported") }),
-        FAILED("failed", false, { manageText("manage.change.failed") }),
-        NO_ANSWER("noanswer", false, { manageText("manage.net.timeout") }),
-        SIGN_IN("signin", false, { NET_NEEDS_HA });
-
-        val text: String get() = message()
-    }
 
     /** What the last allow or remove did, as the page says it. */
     enum class Result(val key: String, val ok: Boolean, private val message: () -> String) {
@@ -248,16 +144,9 @@ class ManageUsbDebugging(
 
         const val ALLOW = "/security/usb/allow"
         const val REMOVE = "/security/usb/remove"
-        const val NET_ENABLE = "/security/adb/network/enable"
-        const val NET_DISABLE = "/security/adb/network/disable"
         private val FINGERPRINT = Regex("(?:[0-9A-F]{2}:){15}[0-9A-F]{2}")
         val NEEDS_HA: String get() = manageText("manage.usb.admin")
-        val NET_NEEDS_HA: String get() = manageText("manage.net.admin")
-        val NET_OFF_DETAIL: String get() = manageText("manage.net.offDetail", "port" to NetworkAdb.PORT.toString())
-        val NET_UNSUPPORTED: String get() = manageText("manage.net.unsupported")
-        val NET_BLOCKED_NOTE: String get() = manageText("manage.net.blockedNote")
         val NONE_ASKING: String get() = manageText("manage.usb.waiting")
-        val NONE_ASKING_ADB: String get() = manageText("manage.usb.waitingNet")
         val NONE_LISTED: String get() = manageText("manage.usb.empty")
         /** The list's note where it holds the installer's computer too ([UsbComputers.listsInstaller]): truly empty. */
         val NONE_ALLOWED: String get() = manageText("manage.usb.noComputers")
