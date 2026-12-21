@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -103,6 +104,24 @@ class GeckoLayoutParityTest {
     }
 
     // --- shortcut: ha-tile-container's `.vertical.fixed-info-height` ---
+
+    @Test
+    fun aVerticalShortcutSnapsItsIconFromTheExactTrack() {
+        val c = ctx().apply { cardLayout = "grid" }
+        // GeckoView b680 at hdpi. The 36 px glyph starts at 94.5 in the narrow cell,
+        // but at 355.35 in the nominal 498 CSS px cell whose track is only 497.8.
+        for (flag in listOf("\"true\"", "true")) {
+            val shortcut = ShortcutCardView(c, card("""{"type":"shortcut","vertical":$flag,"label":"Kitchen",
+                "description":"Lights and blinds","icon":"mdi:silverware-fork-knife"}"""))
+            val icon = all(shortcut).filterIsInstance<MdiIconView>().single()
+            for ((width, track, x) in listOf(Triple(150f, 150f, 95), Triple(324f, 324f, 225),
+                Triple(498f, 497.8f, 355), Triple(672f, 672f, 486))) {
+                shortcut.layoutParams = HaGridLayout.LayoutParams(span = 12).apply { exactWidthCss = track }
+                shortcut.measureAt(width, 120f)
+                assertEquals("vertical=$flag at $width", x, leftIn(icon, shortcut))
+            }
+        }
+    }
 
     @Test
     fun aVerticalShortcutInAGridCellCentersHasFixedInfoBlock() {
