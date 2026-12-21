@@ -62,7 +62,7 @@ def background(sub, color):
         pooled.append((shade, bucket[0]))
     if population * 2 <= len(sub):
         return bg
-    cap = 1 if len(pooled) == 2 else len(sub) // len(counts)
+    cap = (counts[winner][0] + 1) // 2 if len(pooled) == 2 else len(sub) // len(counts)
     votes = sum(min(count, cap) for _, count in pooled)
     return tuple(sum(shade[i] * min(count, cap) for shade, count in pooled) // votes for i in range(3))
 

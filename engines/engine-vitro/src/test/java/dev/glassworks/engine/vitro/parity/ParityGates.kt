@@ -223,10 +223,10 @@ object ParityGates {
             pooled.add(bucket)
         }
         if (population * 2 <= px.size) return bg
-        // Two shades share the vote equally. For gradients, cap each at the average bucket
-        // population. Common colors can trade areas without moving the estimate, while sparse
-        // antialiasing colors carry less weight than the artwork behind the label.
-        val cap = if (pooled.size == 2) 1 else px.size / counts.size
+        // Give two shades equal weight when their areas are within a factor of two.
+        // A sparse tint then gets at most twice its relative area instead of half the vote.
+        // Gradients still cap each shade at the average bucket population.
+        val cap = if (pooled.size == 2) (best[0] + 1) / 2 else px.size / counts.size
         val total = IntArray(4)
         for (bucket in pooled) {
             val votes = min(bucket[0], cap)
