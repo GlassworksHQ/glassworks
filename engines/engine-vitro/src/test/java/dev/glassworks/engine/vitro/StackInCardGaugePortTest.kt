@@ -336,6 +336,93 @@ class StackInCardGaugePortTest {
         assertEquals("divider line sits at top", 0, bar.top)
     }
 
+    @Test
+    fun verticalStackInCardVerticalWithFixedRowsKeepsHaCardAtContentHeight() {
+        // #3377 slice 2: in vertical-stack-in-card 1.1.4 (vertical-stack-in-card.js:158-166), vertical stacks omit
+        // `height: 100%` so `<ha-card>` stays at its content height while the sections cell holds the fixed rows.
+        val st = EntityStore().apply {
+            putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Light A")))
+            putLocal(EntityState("light.b", "off", mapOf("friendly_name" to "Light B")))
+        }
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:vertical-stack-in-card", "grid_options": {"columns": 12, "rows": 4}, "cards": [
+                            {"type": "tile", "entity": "light.a"},
+                            {"type": "tile", "entity": "light.b"}
+                        ]},
+                        {"type": "tile", "entity": "light.a", "grid_options": {"columns": 12, "rows": 1}},
+                        {"type": "custom:vertical-stack-in-card", "grid_options": {"columns": 12, "rows": 1}, "cards": [
+                            {"type": "tile", "entity": "light.a"},
+                            {"type": "tile", "entity": "light.b"}
+                        ]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(516)
+        val grid = vv.all().filterIsInstance<dev.glassworks.engine.vitro.ui.HaGridLayout>().last()
+        assertEquals(3, grid.childCount)
+        val tallSlot = grid.getChildAt(0)
+        val nextTile = grid.getChildAt(1)
+        val shortSlot = grid.getChildAt(2)
+        // 4 rows = 4 * (56 + 8) - 8 = 248 px at 1x; next tile sits 8 px below the 4-row slot.
+        assertEquals("4-row slot height", 248, tallSlot.height)
+        assertEquals("next tile starts below 4-row slot", 248 + 8, nextTile.top)
+        // The painted ha-card stays at its 2-tile content height (~110 px, 2 * 54 + 2 border), not stretched to 248.
+        val tallCard = tallSlot.all().filterIsInstance<VerticalStackInCardView>().single()
+        assertTrue("vertical ha-card stays content height (${tallCard.height} < 140)", tallCard.height in 100..140)
+        // 1-row slot is 56 px, while the 2-tile ha-card stays ~110 px and spills past its slot.
+        assertEquals("1-row slot height", 56, shortSlot.height)
+        val shortCard = shortSlot.all().filterIsInstance<VerticalStackInCardView>().single()
+        assertEquals("short slot ha-card keeps same content height", tallCard.height, shortCard.height)
+    }
+
+    @Test
+    fun verticalStackInCardHorizontalWithFixedRowsStretchesCardAndChildren() {
+        // #3377 slice 2: `horizontal: true` sets `height: 100%` on both `<ha-card>` and its flex row, so a fixed
+        // `grid_options.rows` (or legacy `layout_options.grid_rows`) stretches the card and every child (1 or more).
+        val st = EntityStore().apply {
+            putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Light A")))
+            putLocal(EntityState("light.b", "off", mapOf("friendly_name" to "Light B")))
+        }
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:vertical-stack-in-card", "horizontal": true, "grid_options": {"columns": 12, "rows": 3}, "cards": [
+                            {"type": "tile", "entity": "light.a", "grid_options": {"columns": 8}},
+                            {"type": "tile", "entity": "light.b", "grid_options": {"columns": 4}}
+                        ]},
+                        {"type": "custom:vertical-stack-in-card", "horizontal": true, "layout_options": {"grid_columns": 4, "grid_rows": 3}, "cards": [
+                            {"type": "tile", "entity": "light.a"}
+                        ]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(516)
+        val vsics = vv.all().filterIsInstance<VerticalStackInCardView>()
+        assertEquals(2, vsics.size)
+        // 3 rows = 3 * (56 + 8) - 8 = 184 px at 1x; inner height inside 1 px top+bottom borders is 182 px.
+        assertEquals("two-child horizontal card fills 3 rows", 184, vsics[0].height)
+        assertEquals("first child stretches to 3-row inner height", 182, vsics[0].children[0].height)
+        assertEquals("second child stretches to 3-row inner height", 182, vsics[0].children[1].height)
+        assertEquals("single-child horizontal card fills 3 rows (legacy grid_rows)", 184, vsics[1].height)
+        assertEquals("single child stretches to 3-row inner height", 182, vsics[1].children[0].height)
+    }
+
     private fun humidity() = EntityStore().apply {
         putLocal(
             EntityState(
