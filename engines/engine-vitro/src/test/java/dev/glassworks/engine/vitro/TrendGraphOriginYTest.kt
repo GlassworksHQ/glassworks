@@ -48,14 +48,14 @@ class TrendGraphOriginYTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp get() = activity.resources.displayMetrics.density
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(cardLayout: String? = null) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, haConfig = { JSONObject() },
         store = EntityStore().apply {
             putLocal(EntityState("sensor.lounge", "22.2", mapOf("friendly_name" to "Lounge", "unit_of_measurement" to "°C")))
         },
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-    )
+    ).apply { this.cardLayout = cardLayout }
 
     /** A block [exact] device px tall above the tile: its exact height puts the tile's top where it says. */
     private class Above(context: android.content.Context, var exact: Float) : View(context), ExactHeight {
@@ -111,10 +111,10 @@ class TrendGraphOriginYTest {
      * 8 px gaps (two of 56: 120 CSS px), in the slot the section builds for it ([HaGridLayout.LayoutParams.slot]); with
      * no [rows], at its content's height (`rows: auto`).
      */
-    private fun laid(aboveExact: Float, card: String = GRAPH, rows: Int = 2, rowHeight: Float = 56f): Laid {
+    private fun laid(aboveExact: Float, card: String = GRAPH, rows: Int = 2, rowHeight: Float = 56f, cardLayout: String? = null): Laid {
         // Its card_mod applied, as the section applies it to the card it builds.
         val config = LovelaceParser.parseCard(JSONObject(card))
-        val tile = TileCardView(ctx(), config).apply { applyCardMod(config) }
+        val tile = TileCardView(ctx(cardLayout), config).apply { applyCardMod(config) }
         val above = Above(activity, aboveExact)
         val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
             addView(above, HaGridLayout.LayoutParams(1))
@@ -183,6 +183,41 @@ class TrendGraphOriginYTest {
         whole.forEach { assertEquals("${it.text} at a whole top", 0f, it.translationY, 0.001f) }
         assertEquals("the name, a px up", -1f, fractional[0].translationY, 0.001f)
         assertEquals("the state, where it was", 0f, fractional[1].translationY, 0.001f)
+    }
+
+    @Test
+    fun aVerticalTilesNameAndStateFollowItsExactTop() {
+        // #3439: a vertical tile in a fractional cell snaps its name and state baselines from the card's exact top
+        // (`round_half_up(f + base) - round_half_up(base)`), leaving a whole top byte-identical.
+        // Measured on main's b726a/tile-vertical-in-stack (1.5x): GeckoView puts the primary line box at 83.5 px
+        // (text top 87.3, baseline 107.3) and secondary at 117.1 px (text top 116.9, baseline 133.9).
+        val card = """{"type": "tile", "entity": "sensor.lounge", "vertical": true}"""
+        fun texts(top: Float, rows: Int = 0, layout: String? = null) = all(laid(top, card, rows, cardLayout = layout).tile)
+            .filterIsInstance<android.widget.TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+        // Whole top stays byte-identical (0 shift) in both content-sized and fixed-row vertical tiles.
+        texts(5800f, rows = 0).forEach { assertEquals("${it.text} at whole top (stack/auto)", 0f, it.translationY, 0.001f) }
+        texts(5800f, rows = 2, layout = "grid").forEach { assertEquals("${it.text} at whole top (2-row slot)", 0f, it.translationY, 0.001f) }
+        // Content-sized vertical tile (rows: auto / stack):
+        //   name baseline 107.3: at +0.3 -> 107.6 rounds to 108 (+1 px); at -0.3 -> 107.0 stays 107 (0 px).
+        //   state baseline 133.9: at -0.45 -> 133.45 rounds to 133 (-1 px); at +0.3 -> 134.2 stays 134 (0 px).
+        // Without line ascent (using lineTop 83.5 / 117.1), +0.3 would leave name at 0 and -0.3 would shift name -1,
+        // and -0.45 would leave state at 0 while +0.4 would shift state +1.
+        val plus30 = texts(5800.3f, rows = 0)
+        assertEquals("vertical name at +0.3", 1f, plus30[0].translationY, 0.001f)
+        assertEquals("vertical state at +0.3", 0f, plus30[1].translationY, 0.001f)
+        val minus30 = texts(5799.7f, rows = 0)
+        assertEquals("vertical name at -0.3", 0f, minus30[0].translationY, 0.001f)
+        assertEquals("vertical state at -0.3", 0f, minus30[1].translationY, 0.001f)
+        val minus45 = texts(5799.55f, rows = 0)
+        assertEquals("vertical name at -0.45", 0f, minus45[0].translationY, 0.001f)
+        assertEquals("vertical state at -0.45", -1f, minus45[1].translationY, 0.001f)
+        val plus40 = texts(5800.4f, rows = 0)
+        assertEquals("vertical state at +0.4", 0f, plus40[1].translationY, 0.001f)
+        // Fixed 2-row sections vertical tile (`cardLayout = "grid"` -> fixedInfo = true):
+        // primary top 89.4 (baseline 113.2 -> +1 at +0.35), secondary top 133.2 (baseline 150.0 -> 0 at +0.35).
+        val fixedPlus = texts(5800.35f, rows = 2, layout = "grid")
+        assertEquals("2-row vertical name at +0.35", 1f, fixedPlus[0].translationY, 0.001f)
+        assertEquals("2-row vertical state at +0.35", 0f, fixedPlus[1].translationY, 0.001f)
     }
 
     // Grok's #3298 review: the offset from CSS lengths, not the laid px. Every case below has the tile at a whole 5800, .3
