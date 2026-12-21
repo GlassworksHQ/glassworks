@@ -48,9 +48,13 @@ class MarkdownInPlaceTest {
     private val SHEET = "ha-markdown-element h6 { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 } " +
         "ha-markdown-element h1 { font-size: 56px; font-weight: 300; line-height: 1; margin: 6px 0 4px }"
 
-    /** A templated Markdown card and a way to push its next rendered content. */
-    private fun card(source: String = "{{ now() }}", sent: (String) -> Unit = {}): Pair<MarkdownCardView, (String) -> Unit> {
-        var push: (String) -> Unit = {}
+    private class Templates {
+        var user = "Wall Panel"
+        val active = mutableMapOf<String, (String) -> Unit>()
+        var changed: (() -> Unit)? = null
+    }
+
+    private fun markdown(source: String, subscriptions: Templates, css: String = SHEET): MarkdownCardView {
         val ctx = VitroCardContext(
             context = activity,
             haBase = FakeHaServer.BASE,
@@ -62,13 +66,26 @@ class MarkdownInPlaceTest {
             navigate = {},
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
-            haUser = { JSONObject().put("name", "Wall Panel") },
-            subscribeTemplate = { template, cb -> sent(template); push = cb; {} },
+            haUser = { JSONObject().put("name", subscriptions.user) },
+            watchToken = { changed ->
+                subscriptions.changed = changed
+                ({ subscriptions.changed = null })
+            },
+            subscribeTemplate = { template, cb ->
+                subscriptions.active[template] = cb
+                ({ subscriptions.active.remove(template) })
+            },
         )
         val cfg = JSONObject().put("type", "markdown").put("content", source)
-            .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", SHEET)))
-        val view = MarkdownCardView(ctx, dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(cfg))
-        return view to { s -> push(s); ShadowLooper.idleMainLooper() }
+            .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", css)))
+        return MarkdownCardView(ctx, dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(cfg))
+    }
+
+    private fun card(source: String = "{{ now() }}", sent: (String) -> Unit = {}): Pair<MarkdownCardView, (String) -> Unit> {
+        val subscriptions = Templates()
+        val view = markdown(source, subscriptions)
+        subscriptions.active.keys.forEach(sent)
+        return view to { s -> subscriptions.active.values.single()(s); ShadowLooper.idleMainLooper() }
     }
 
     private fun ViewGroup.texts(): List<TextView> = (0 until childCount).flatMap { i ->
@@ -100,13 +117,62 @@ class MarkdownInPlaceTest {
 
     @Test
     fun commentsKeepTheUserAndConfigVariablesOfTheMarkdownCard() {
-        val source = "{# note #}{{ user }}: {{ config.type }}"
+        val source = "{# user and config #}Home"
         val sent = mutableListOf<String>()
         card(source) { sent += it }
         val template = sent.single()
         assertTrue(template.startsWith("{% set user = \"Wall Panel\" %}{% set config = "))
         assertTrue(template.contains("markdown"))
         assertTrue(template.endsWith(" | from_json %}$source"))
+    }
+
+    @Test
+    fun aPreviousUserCannotOverwriteTheCurrentMarkdown() {
+        val subscriptions = Templates()
+        val view = markdown("{# user #}Home", subscriptions)
+        val first = subscriptions.active.values.single()
+        subscriptions.user = "Kitchen"
+        subscriptions.changed!!.invoke()
+        ShadowLooper.idleMainLooper()
+        assertTrue(subscriptions.active.keys.single().startsWith("{% set user = \"Kitchen\" %}"))
+        subscriptions.active.values.single()("Current")
+        first("Previous")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Current", view.texts().single().text.toString())
+    }
+
+    @Test
+    fun detachEndsTheCommentSubscriptionAndDiscardsPostedContent() {
+        val subscriptions = Templates()
+        val view = markdown("{# note #}Home", subscriptions)
+        activity.setContentView(view)
+        val render = subscriptions.active.values.single()
+        render("Current")
+        ShadowLooper.idleMainLooper()
+        val label = view.texts().single()
+        render("# Stale")
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        assertTrue(subscriptions.active.isEmpty())
+        assertEquals(null, subscriptions.changed)
+        assertSame(label, view.texts().single())
+        assertEquals("Current", label.text.toString())
+        activity.setContentView(view)
+        subscriptions.active.values.single()("Renewed")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Renewed", view.texts().single().text.toString())
+    }
+
+    @Test
+    fun onlyMarkdownContentAddsJinjaCommentsToTemplateDetection() {
+        val subscriptions = Templates()
+        val css = "p { color: {{ theme }} }"
+        markdown("{# note #}Home", subscriptions, css)
+        assertEquals(setOf(css, "{# note #}Home"), subscriptions.active.keys)
+        val plain = Templates()
+        markdown("Home", plain, "/* {# note #} */")
+        assertTrue(plain.active.isEmpty())
+        assertTrue(!dev.glassworks.engine.vitro.cards.isTemplate("{# note #}"))
     }
 
     @Test

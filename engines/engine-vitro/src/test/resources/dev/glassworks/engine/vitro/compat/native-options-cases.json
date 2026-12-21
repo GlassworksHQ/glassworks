@@ -691,7 +691,7 @@
     { "what": "Markdown with only a Jinja comment between words", "route": "native",
       "card": { "type": "markdown", "content": "Light {# note #}on" } },
     { "what": "Markdown with a comment and both HA card variables", "route": "native",
-      "card": { "type": "markdown", "title": "Home", "content": "{# note #}\\n{{ user }} at {{ config.title }}" } },
+      "card": { "type": "markdown", "title": "Home", "content": "{# note #}\n{{ user }} at {{ config.title }}" } },
     { "what": "An empty Markdown source is still invalid", "route": "frontend",
       "card": { "type": "markdown", "content": "" } },
     { "what": "swipe-card: zero disables the reset timer", "route": "native",
