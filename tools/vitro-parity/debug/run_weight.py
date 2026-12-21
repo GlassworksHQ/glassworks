@@ -279,14 +279,13 @@ class Strokes:
         if other is None:
             return True
 
-        def counterpart(col, row):
-            # A shifted strip cannot borrow ink from a stem present in both crops.
-            inside = x <= col < x + width and y <= row < y + height
-            return other.contains(col, row) and (inside or not self.contains(col, row))
-
-        return any(all(counterpart(col + dx, row + dy)
-                       for row in range(y, y + height) for col in range(x, x + width))
-                   for dy in range(-2, 3) for dx in range(-2, 3))
+        # Even a shorter bar shares ink. Exclude nearby stems common to both crops.
+        for row in range(y - 2, y + height + 2):
+            for col in range(x - 2, x + width + 2):
+                inside = x <= col < x + width and y <= row < y + height
+                if other.contains(col, row) and (inside or not self.contains(col, row)):
+                    return True
+        return False
 
 
 def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):

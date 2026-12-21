@@ -325,16 +325,12 @@ object ParityGates {
         fun keep(x: Int, y: Int, width: Int, height: Int): Boolean {
             ambiguous = true
             val other = peer ?: return true
-            // One CSS pixel at 2x can shift a whole strip by two device pixels.
-            // Shared stems cannot stand in for a missing strip beside them.
-            fun counterpart(col: Int, row: Int): Boolean {
+            // A retry removes the entire strip. A shorter counterpart still shares
+            // some of that ink. Allow a one-CSS-pixel shift at 2x, excluding shared
+            // stems outside the strip so they cannot stand in for a missing bar.
+            for (row in y - 2 until y + height + 2) for (col in x - 2 until x + width + 2) {
                 val inside = col in x until x + width && row in y until y + height
-                return other.contains(col, row) && (inside || !contains(col, row))
-            }
-            for (dy in -2..2) for (dx in -2..2) {
-                if ((y until y + height).all { row ->
-                        (x until x + width).all { col -> counterpart(col + dx, row + dy) }
-                    }) return true
+                if (other.contains(col, row) && (inside || !contains(col, row))) return true
             }
             return false
         }
