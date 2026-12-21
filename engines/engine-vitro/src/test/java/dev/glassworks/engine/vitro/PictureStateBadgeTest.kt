@@ -33,11 +33,17 @@ import kotlin.math.ceil
 class PictureStateBadgeTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
+    private var now = NOW
+
+    @org.junit.After fun forget() {
+        dev.glassworks.engine.vitro.data.HaDisplay.reset()
+        VitroClock.reset()
+    }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun badges(elements: String): List<PictureStateBadge> {
-        val ctx = testContext(activity, store)
+        val ctx = testContext(activity, store, session = testSession(store, now = { now }))
         val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
@@ -89,5 +95,90 @@ class PictureStateBadgeTest {
         val badge = badges("""{"type": "state-badge", "entity": "sensor.gone"}""").single()
         val dp = activity.resources.displayMetrics.density
         assertEquals((24 * dp).toInt(), badge.measuredWidth)
+    }
+
+    @Test
+    fun theDefaultNameFollowsTheRegistrysLinksAndTalkBackReadsTheSame() {
+        // #3414 review: a sensor named "Temperature" on the Kitchen device, not linked to it (next_name_part unset):
+        // HA's formatEntityName draws "Temperature", not "Kitchen Temperature".
+        dev.glassworks.engine.vitro.data.HaDisplay.applyDevices(org.json.JSONArray("""[{"id": "d-kitchen", "name": "Kitchen"}]"""))
+        dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.kitchen", "di": "d-kitchen", "en": "Temperature"}]}"""))
+        store.putLocal(EntityState("sensor.kitchen", "21", mapOf("friendly_name" to "Kitchen Temperature", "unit_of_measurement" to "°C")))
+        val badge = badges("""{"type": "state-badge", "entity": "sensor.kitchen"}""").single()
+        assertEquals("Temperature", badge.shown[3])
+        assertEquals(true, badge.contentDescription.toString().startsWith("Temperature: "))
+    }
+
+    @Test
+    fun aUnitSplitsEvenANonNumericStateAndMoneyIsItsAmountAndSymbol() {
+        // #3414 review: HA's parts path runs whenever there's a unit; money is formatted as a currency.
+        store.putLocal(EntityState("sensor.plug", "standby", mapOf("friendly_name" to "Plug", "unit_of_measurement" to "W")))
+        store.putLocal(EntityState("sensor.cost", "12.5", mapOf("friendly_name" to "Cost", "unit_of_measurement" to "USD", "device_class" to "monetary")))
+        val (plug, cost) = badges("""{"type": "state-badge", "entity": "sensor.plug"}, {"type": "state-badge", "entity": "sensor.cost"}""")
+        assertEquals(listOf("standby", "W"), listOf(plug.shown[0], plug.shown[2]))
+        assertEquals(listOf("12.50", "$"), listOf(cost.shown[0], cost.shown[2]))
+    }
+
+    @Test
+    fun theMoonAZoneAndAPictureShowWhatHasDoes() {
+        dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.moon_phase", "pl": "moon"}]}"""))
+        store.putLocal(EntityState("sensor.moon_phase", "full_moon", mapOf("friendly_name" to "Moon")))
+        store.putLocal(EntityState("person.sam", "Work", mapOf("friendly_name" to "Sam")))
+        store.putLocal(EntityState("person.ana", "home", mapOf("friendly_name" to "Ana", "entity_picture" to "/api/image/ana.png")))
+        val (moon, sam, ana) = badges("""
+            {"type": "state-badge", "entity": "sensor.moon_phase"},
+            {"type": "state-badge", "entity": "person.sam"},
+            {"type": "state-badge", "entity": "person.ana"}""")
+        assertEquals("the moon is an icon, never a value", null, moon.shown[0])
+        assertNotNull(moon.shown[1])
+        assertEquals("a zone's name is its label", "WORK", sam.shown[2])
+        assertEquals("a picture: no icon and no value", listOf(null, null), ana.shown.take(2))
+    }
+
+    @Test
+    fun aTimersTimeLeftCountsDownAndStopsWhenTheCardGoes() {
+        VitroClock.freeze(now)
+        val finishes = java.time.Instant.ofEpochMilli(NOW + 30_000L).toString()
+        store.putLocal(EntityState("timer.tea", "active", mapOf("friendly_name" to "Tea", "remaining" to "0:00:30", "finishes_at" to finishes)))
+        val badge = badges("""{"type": "state-badge", "entity": "timer.tea"}""").single()
+        assertEquals("30", badge.shown[2])
+        now = NOW + 5_000L
+        VitroClock.freeze(now)
+        idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("25", badge.shown[2])
+        activity.setContentView(View(activity))
+        now = NOW + 10_000L
+        VitroClock.freeze(now)
+        idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("no tick once detached", "25", badge.shown[2])
+    }
+
+    @Test
+    fun aUnitBadgeReadsLeftToRightOnARightToLeftPage() {
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(previous.copy(language = "he"), notify = false)
+        try {
+            store.putLocal(EntityState("sensor.t", "21", mapOf("friendly_name" to "T", "unit_of_measurement" to "°C")))
+            store.putLocal(EntityState("person.sam", "home", mapOf("friendly_name" to "Sam")))
+            val (unit, person) = badges("""{"type": "state-badge", "entity": "sensor.t"}, {"type": "state-badge", "entity": "person.sam"}""")
+            assertEquals("has-unit_of_measurement: direction ltr", false, unit.rtl)
+            assertEquals("else the page's", true, person.rtl)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    fun aNewStateRedrawsTheBadge() {
+        store.putLocal(EntityState("sensor.t", "21", mapOf("friendly_name" to "T", "unit_of_measurement" to "°C")))
+        val badge = badges("""{"type": "state-badge", "entity": "sensor.t"}""").single()
+        store.putLocal(EntityState("sensor.t", "unavailable", mapOf("friendly_name" to "T", "unit_of_measurement" to "°C")))
+        idleMainLooper()
+        assertEquals(listOf("—", null, "UNAVAI"), badge.shown.take(3).let { listOf(it[0], it[1], it[2]?.uppercase()) })
+    }
+
+    private companion object {
+        /** 2026-11-12 10:08 UTC, on a whole minute. */
+        const val NOW = 1_794_391_680_000L
     }
 }
