@@ -176,7 +176,7 @@ internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: 
     if (fixedInfo) maxOf(primary.roundToInt(), ctx.px(32f)) else primary.roundToInt()
 
 /**
- * A tile's lines under its icon's shape, exact device px, for where the shape sits ([dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY]):
+ * A tile's lines under its icon's shape, exact device px, for where the shape sits ([ExactOrigin.alignTileY]):
  * 0 for a horizontal tile, whose row holds the shape alone; a vertical tile's primary and secondary lines ([tileLinePx]:
  * 22.4 and 14.4 CSS px at the default font, more with a theme's; card-mod's `font-size` doesn't reach them). With a fixed info height ([fixedInfo],
  * HA 2026.8's `.vertical.fixed-info-height`: a sections grid's vertical tile whose rows aren't "auto"), ha-tile-info's
@@ -195,7 +195,7 @@ internal fun TileCardView.tileLinesExactPx(ctx: VitroCardContext, vertical: Bool
 }
 
 /**
- * Snaps a tile's icon glyph and name/state baselines from the card's exact-top fraction ([dev.glassworks.engine.vitro.ui.ExactOrigin],
+ * Snaps a tile's icon glyph and name/state baselines from the card's exact-top fraction ([ExactOrigin.alignTileY],
  * #3277, #3298, #3439), for both horizontal and vertical layouts.
  */
 internal fun TileCardView.alignTileOriginY(
@@ -208,10 +208,9 @@ internal fun TileCardView.alignTileOriginY(
     state: android.widget.TextView,
 ) {
     val shift = containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f)
-    val linesExact = tileLinesExactPx(ctx, vertical, fixedInfo, title, state)
-    dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge, ctx, shift, linesExact)
-    dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileTextY(
-        this, title, state, shift, tileLinePx(ctx, null),
-        frame = if (vertical) iconFrame else null, fixedInfo = fixedInfo, linesExactPx = linesExact, dp = ctx.dp,
+    ExactOrigin.alignTileY(
+        this, iconFrame, iconBadge, title, state, ctx, shift,
+        vertical = vertical, fixedInfo = fixedInfo,
+        lines = tileLinePx(ctx, null), linesExactPx = tileLinesExactPx(ctx, vertical, fixedInfo, title, state),
     )
 }
