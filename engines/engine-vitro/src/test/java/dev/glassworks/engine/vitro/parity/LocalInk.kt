@@ -201,6 +201,47 @@ internal object LocalInk {
         }
     }
 
+    // A flat crossbar can look like a patch of paper. Trace the same cores and
+    // antialiased edges to exposed paper on both sides of the bar before weighing it.
+    private fun restoreCrossbars(
+        px: IntArray, w: Int, paper: Int, core: Int, result: DoubleArray, excluded: BooleanArray?,
+    ) {
+        var previous = -1
+        for (right in px.indices) {
+            if (result[right] < 1 - ParityGates.INK_CUT || distance(px[right], core) > FLAT) continue
+            val left = previous
+            previous = right
+            // A paper sample needs three pixels between the two antialiased edges.
+            if (left < 0 || left / w != right / w || right - left < 6) continue
+            if (excluded != null && (left..right).any { excluded[it] }) continue
+            val a = left + 1
+            val b = right - 1
+            val first = coverage(paper, core, px[a])
+            val last = coverage(paper, core, px[b])
+            val fringe = if (first <= last) px[a] else px[b]
+            val edge = minOf(first, last)
+            if (edge < ParityGates.INK_CUT || (a + 1 until b).all { distance(px[it], paper) <= FLAT }) continue
+            val stems = intArrayOf(left, a, b, right)
+            fun exposed(step: Int): Boolean {
+                var offset = step
+                while (left + offset in px.indices) {
+                    if (stems.any { distance(px[it], px[it + offset]) > FLAT }) break
+                    if ((a + 1 until b).all { distance(px[it + offset], paper) <= FLAT }) return true
+                    offset += step
+                }
+                return false
+            }
+            if (!exposed(-w) || !exposed(w)) continue
+            // A detached patch or a dip below the fringe is paper. In either case
+            // the unchanged edges still belong to their stems.
+            result[a] = first
+            result[b] = last
+            if ((a + 1 until b).all { coverage(paper, core, px[it]) >= edge || distance(px[it], fringe) <= FLAT }) {
+                for (i in a + 1 until b) result[i] = coverage(paper, core, px[i])
+            }
+        }
+    }
+
     /** Use the observed core, even if it is only one pixel wide. Check its direction against the dump. */
     fun profile(
         px: IntArray, w: Int, color: Int, excluded: BooleanArray?, withColumns: Boolean,
@@ -286,6 +327,7 @@ internal object LocalInk {
                     (maxOf(0, x - 1)..minOf(w - 1, x + 1)).any { result[row * w + it] >= 0.5 }
                 }) result[i] = 0.0
         }
+        if (ParityGates.InkDirection(paper, color).accepts(core)) restoreCrossbars(px, w, paper, core, result, excluded)
         var mass = 0.0
         val edges = DoubleArray(w)
         val columns = if (withColumns) DoubleArray(w) else null

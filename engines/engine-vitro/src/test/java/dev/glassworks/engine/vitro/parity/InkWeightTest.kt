@@ -532,13 +532,13 @@ class InkWeightTest {
         assertEquals(marked to plain, stems(bars, stemCrop(45)))
     }
 
-    private fun twoRowBar(shade: Int) = patch(6..12, 9..10, shade).apply {
+    private fun bar(shade: Int, height: Int = 2, x: IntRange = 6..12) = patch(x, 9 until 9 + height, shade).apply {
         for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + 20, row * 50 + 50)
     }
 
     @Test fun aMissingTwoRowBarStillFailsWeight() {
-        val plain = twoRowBar(28)
-        val marked = twoRowBar(130)
+        val plain = bar(28)
+        val marked = bar(130)
         val (a, b) = stems(plain, marked)
         assertEquals(14 * 102 / 227.0, b.mass - a.mass, 1e-9)
         assertTrue(1 - a.weight / b.weight > ParityGates.MAX_WEIGHT)
@@ -546,11 +546,9 @@ class InkWeightTest {
     }
 
     @Test fun aCrossbarThickEnoughToLookLikePaperAddsWeightBetweenTheStems() {
-        val plain = twoRowBar(28)
+        val plain = bar(28)
         for (height in 3..4) for (shade in listOf(130, 135, 142)) {
-            val marked = patch(6..12, 9 until 9 + height, shade).apply {
-                for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + 20, row * 50 + 50)
-            }
+            val marked = bar(shade, height)
             val (a, b) = stems(plain, marked)
             assertEquals(13, a.width)
             assertEquals(a.width, b.width)
@@ -561,11 +559,9 @@ class InkWeightTest {
         }
     }
 
-    @Test fun aPatchThatStopsShortOfTheStemsIsStillPaper() {
-        val plain = twoRowBar(28)
-        for (x in listOf(7..11, 6..11, 7..12)) {
-            val patch = plain.copyOf()
-            for (y in 9..11) patch.fill(0xff828282.toInt(), y * 50 + x.first, y * 50 + x.last + 1)
+    @Test fun aDetachedOrDimmerPatchBetweenTheStemsIsStillPaper() {
+        val plain = bar(28)
+        for (patch in listOf(bar(130, 3, 7..11), bar(130, 3, 6..11), bar(130, 3, 7..12), bar(96, 3))) {
             val (a, b) = stems(plain, patch)
             assertEquals(a.weight, b.weight, 1e-9)
             assertEquals(b to a, stems(patch, plain))
@@ -573,8 +569,8 @@ class InkWeightTest {
     }
 
     @Test fun aTwoRowBarCanBeBrighterThanTheAdjacentFringe() {
-        val faint = twoRowBar(130)
-        val bright = twoRowBar(131)
+        val faint = bar(130)
+        val bright = bar(131)
         val (a, b) = stems(faint, bright)
         assertEquals(14 / 227.0, b.mass - a.mass, 1e-9)
         assertTrue(b.weight / a.weight - 1 in 0.0..0.001)

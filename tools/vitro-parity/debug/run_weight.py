@@ -135,6 +135,46 @@ def gradient(paper, other, core):
     return amount
 
 
+def restore_crossbars(sub, w, paper, core, con, excluded):
+    """The same two stems on exposed paper tell us whether a flat patch joins their edges."""
+    for row in range(0, len(sub), w):
+        left = None
+        for right in range(row, row + w):
+            if con[right] < 1 - INK_CUT or dist(sub[right], core) > FLAT:
+                continue
+            start, left = left, right
+            # A paper sample needs three pixels between the two antialiased edges.
+            if start is None or right - start < 6:
+                continue
+            if excluded is not None and any(excluded[start:right+1]):
+                continue
+            a, b = start + 1, right - 1
+            first, last = coverage(paper, core, sub[a]), coverage(paper, core, sub[b])
+            fringe = sub[a] if first <= last else sub[b]
+            edge = min(first, last)
+            if edge < INK_CUT or all(dist(sub[k], paper) <= FLAT for k in range(a + 1, b)):
+                continue
+
+            def exposed(step):
+                offset = step
+                while 0 <= start + offset < len(sub):
+                    if any(dist(sub[i], sub[i + offset]) > FLAT for i in (start, a, b, right)):
+                        break
+                    if all(dist(sub[k + offset], paper) <= FLAT for k in range(a + 1, b)):
+                        return True
+                    offset += step
+                return False
+
+            if not (exposed(-w) and exposed(w)):
+                continue
+            # A detached patch or a dip below the fringe is paper. In either case
+            # the unchanged edges still belong to their stems.
+            con[a], con[b] = first, last
+            values = [coverage(paper, core, sub[k]) for k in range(a + 1, b)]
+            if all(v >= edge or dist(sub[i], fringe) <= FLAT for i, v in enumerate(values, a + 1)):
+                con[a + 1:b] = values
+
+
 def local_ink(sub, w, color, excluded=None):
     supported = (p for i, p in enumerate(sub) if (excluded is None or not excluded[i]) and
                  ((i >= w and dist(p, sub[i-w]) <= FLAT) or (i % w and dist(p, sub[i-1]) <= FLAT)))
@@ -201,6 +241,8 @@ def local_ink(sub, w, color, excluded=None):
             if not any(con[row*w+col] >= 0.5 for row in range(max(0, y-1), min(len(spans), y+2))
                        for col in range(max(0, x-1), min(w, x+2))):
                 con[i] = 0.
+    if aligned(paper, color, core):
+        restore_crossbars(sub, w, paper, core, con, excluded)
     return (con, bool(supported)) if max(con) >= 0.5 else None
 
 

@@ -285,9 +285,9 @@ class RunWeightTest(unittest.TestCase):
                 self.assertAlmostEqual(b[0] / a[0], b[-1] / a[-1])
                 self.assertLess(a[-1] / b[-1], .94)
                 self.assertEqual((b, a), reader["paired"](marked, plain, details=True))
-        for left, right in ((7, 11), (6, 11), (7, 12)):
-            with self.subTest(left=left, right=right):
-                patch = field(left, right, 3, 130)
+        for left, right, level in ((7, 11, 130), (6, 11, 130), (7, 12, 130), (6, 12, 96)):
+            with self.subTest(left=left, right=right, level=level):
+                patch = field(left, right, 3, level)
                 self.assertAlmostEqual(1, self.ratio(plain, patch))
                 self.assertAlmostEqual(1, self.ratio(patch, plain))
 
