@@ -47,37 +47,6 @@ import kotlin.math.roundToInt
 class DeviceParityReportTest {
     private val corpus = File(RepoFiles.root, "engines/engine-vitro/src/test/parity")
 
-    /** One side's text run, in screen px. */
-    private fun runs(dump: JSONObject, slot: Int, toPx: (JSONObject) -> IntArray?): List<ParityGates.Run> {
-        val out = ArrayList<ParityGates.Run>()
-        val a = dump.optJSONArray("texts") ?: return out
-        for (i in 0 until a.length()) {
-            val t = a.getJSONObject(i)
-            if (t.optInt("slot", -1) != slot) continue
-            out += ParityGates.Run(
-                visible = t.optString("visible"), text = t.optString("text"), lines = t.optInt("lines", 1),
-                box = t.optJSONObject("box")?.let(toPx), size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
-                color = textColor(t.optString("color")), weighBox = t.optJSONObject("weighBox")?.let(toPx),
-                inner = t.optString("inner").takeIf { t.has("inner") }, outer = t.optString("outer").takeIf { t.has("outer") },
-            )
-        }
-        return out
-    }
-
-    /**
-     * A dump's text color as ARGB: the web's CSS `rgb(r, g, b)` or `rgba(r, g, b, a)`, or Vitro's `#aarrggbb`. Null when
-     * there's none or it's fully transparent (text drawn some other way): the run is then weighed without it.
-     */
-    private fun textColor(s: String): Int? {
-        val c = s.trim()
-        if (c.startsWith("#") && c.length == 9) return c.substring(1).toLongOrNull(16)?.toInt()?.takeIf { (it ushr 24) != 0 }
-        val m = Regex("""^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+%?))?\s*\)$""").find(c) ?: return null
-        val (r, g, b) = m.groupValues.drop(1).take(3).map { it.toDouble().roundToInt().coerceIn(0, 255) }
-        val a = m.groupValues[4].takeIf { it.isNotEmpty() }?.let { if (it.endsWith("%")) it.dropLast(1).toDouble() / 100 else it.toDouble() } ?: 1.0
-        if (a <= 0.0) return null
-        return (0xff shl 24) or (r shl 16) or (g shl 8) or b
-    }
-
     private fun pixels(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
 
     private fun crop(px: IntArray, w: Int, h: Int, x: Int, y: Int, cw: Int, ch: Int): IntArray {
@@ -89,19 +58,6 @@ class DeviceParityReportTest {
     }
 
     private fun bitmap(px: IntArray, w: Int, h: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(px, 0, w, 0, 0, w, h) }
-
-    /** One side's named chrome regions, in screen px (#2122). */
-    private fun chromeRegions(dump: JSONObject, toPx: (JSONObject) -> IntArray?): List<ParityGates.ChromeRegion> {
-        val out = ArrayList<ParityGates.ChromeRegion>()
-        val a = dump.optJSONArray("regions") ?: return out
-        for (i in 0 until a.length()) {
-            val r = a.optJSONObject(i) ?: continue
-            val name = r.optString("name").ifBlank { continue }
-            val box = r.optJSONObject("box")?.let(toPx) ?: continue
-            out += ParityGates.ChromeRegion(name, box, r.optBoolean("color"))
-        }
-        return out
-    }
 
     /** A card's gates, in numbers. */
     data class Gates(
@@ -519,7 +475,10 @@ class DeviceParityReportTest {
                     val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
                     covered = maxOf(covered, outside.covered)
                     val masked = maskBoxes + outside.masks
-                    val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
+                    val webRegs = if (n == 0) DeviceTextRuns.chromeRegions(wd, ::webPx) else emptyList()
+                    val vitroRegs = if (n == 0) DeviceTextRuns.chromeRegions(vd, ::vitroPx) else emptyList()
+                    val webRuns = DeviceTextRuns.read(wd, wi, webRegs, ::webPx)
+                    val vitroRuns = DeviceTextRuns.read(vd, vi, vitroRegs, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
                     val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
@@ -569,8 +528,6 @@ class DeviceParityReportTest {
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
-                    val webRegs = if (n == 0) chromeRegions(wd, ::webPx) else emptyList()
-                    val vitroRegs = if (n == 0) chromeRegions(vd, ::vitroPx) else emptyList()
                     val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || ((dialog || toast) && n == 0)) {
                         ParityGates.compareChromeRegions(
                             webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density,

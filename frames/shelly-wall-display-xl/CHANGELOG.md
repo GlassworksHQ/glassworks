@@ -9,6 +9,15 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.2.0-beta.1] - 2026-12-21
+
+**Beta of Glassworks 1.2: official Photos and Intercom shards, draft translations, faster Vitro with RTL support, and custom wake words.**
+
+### Added
+- **Shards (beta) with official Photos and Intercom.** Install add-ons from the panel's Shards page or Manage, including the official Photos screensaver (`1.1.0`) and Intercom (`1.0.0`, beta).
+- **Draft translations and custom microWakeWord manifest URLs on Manage.**
+- **Faster Vitro with RTL layout support.** Ahead-of-time compilation, fewer layout passes, and right-to-left mirroring across dashboards and More Info. See the [repo changelog](../../CHANGELOG.md) for the full shared 1.2 beta notes.
+
 ### Changed
 - **The relay page follows the panel's language (draft German so far).** Home Assistant's entity names and the
   *Button N mode* options stay English, so automations keep working.

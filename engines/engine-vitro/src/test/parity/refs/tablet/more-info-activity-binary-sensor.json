@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "380a14535d76e342bd342c8df1fd3bd5a6a76aa452137d011e4ae53fe4f22e5a",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -155,6 +156,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "Today · November 12, 2026",
    "x": 24,
    "y": 323,
@@ -168,6 +175,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "Closed",
    "x": 60,
    "y": 353.69,
@@ -181,6 +194,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "9:30:00 AM",
    "x": 463.22,
    "y": 354.88,
@@ -194,6 +213,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "Open",
    "x": 60,
    "y": 393.69,
@@ -207,6 +232,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "9:28:00 AM",
    "x": 463.2,
    "y": 394.88,
@@ -220,6 +251,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "Closed",
    "x": 60,
    "y": 433.69,
@@ -233,6 +270,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "7:13:00 AM",
    "x": 463.22,
    "y": 434.88,
@@ -246,6 +289,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "Open",
    "x": 60,
    "y": 474.19,
@@ -259,6 +308,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "7:08:00 AM",
    "x": 463.2,
    "y": 475.38,
@@ -272,6 +327,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "Yesterday · November 11, 2026",
    "x": 24,
    "y": 521.39,
@@ -285,6 +346,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "Closed",
    "x": 60,
    "y": 552.08,
@@ -298,6 +365,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 304,
+    "w": 580,
+    "h": 250
+   },
    "text": "9:18:00 PM",
    "x": 463.47,
    "y": 553.27,

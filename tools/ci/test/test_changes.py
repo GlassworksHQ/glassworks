@@ -151,7 +151,7 @@ class PrTypes(unittest.TestCase):
             self.assertIn('vitro_parity', running(f), f)
         # The device comparison's own objects: the spill masks DeviceParityReportTest scores with (PR #799's review,
         # finding 6), its gates and its crops.
-        for name in ('DeviceParityReportTest', 'NeighbourSpill', 'ParityGates', 'ParityDiff'):
+        for name in ('DeviceParityReportTest', 'DeviceTextRuns', 'NeighbourSpill', 'ParityGates', 'ParityDiff'):
             f = f'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{name}.kt'
             self.assertIn('vitro_parity', running(f), f)
         # A test with a drawing change beside it still runs it.
@@ -171,10 +171,16 @@ class PrTypes(unittest.TestCase):
         self.assertNotIn('size_generic', running('frames/aqara-s1-plus/panes/wall-base/src/main/java/a/B.kt'))
 
     def test_the_capture_browser_check_runs_where_ci_runs_it(self):
-        # app-tests' engine-vitro-parity shard runs it (#1869); the rest of tools/vitro-parity/test runs in scripts.
+        # app-tests' engine-vitro-parity shard runs it (#1869).
         self.assertIn('capture-env.e2e.test.mjs', (ROOT / '.github/workflows/pr.yml').read_text())
         self.assertTrue({'app', 'app_vitro'} <= running('tools/vitro-parity/test/capture-env.e2e.test.mjs'))
         self.assertNotIn('app_vitro', running('tools/vitro-parity/test/test_report_issues.py'))
+
+    def test_a_text_reader_test_change_runs_the_chromium_step(self):
+        suite = 'tools/vitro-parity/test/texts.e2e.test.mjs'
+        pr = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
+        self.assertRegex(pr, rf"GW_VITRO_TEXTS_E2E: '1'\n\s+run: node --test {re.escape(suite)}\n")
+        self.assertTrue({'app', 'app_vitro'} <= running(suite))
 
     def test_the_devicepage_e2e_suites_run_where_ci_runs_them(self):
         # Every suite GW_VITRO_DEVICEPAGE_E2E gates runs in app-tests' engine-vitro-parity shard, which has Chromium

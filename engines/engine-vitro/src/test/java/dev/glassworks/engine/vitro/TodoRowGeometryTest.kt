@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -41,12 +42,13 @@ class TodoRowGeometryTest {
 
     private fun card(
         dark: Boolean, first: String = "Replace", scale: Float = 1f, version: String = "2026.12.0", features: Int = 4,
+        hideCreate: Boolean = true,
     ): TodoListCardView {
         val store = EntityStore()
         store.putLocal(EntityState("todo.chores", "3", mapOf("supported_features" to features)))
         val session = testSession(store = store, haConfig = { JSONObject().put("version", version) })
         val ctx = testContext(activity, theme = testTheme(dark).copy(fontScale = scale), session = session)
-        val config = LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores","hide_create":true}"""))
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores","hide_create":$hideCreate}"""))
         return TodoListCardView(ctx, config).apply {
             activity.setContentView(this)
             setItemsForTest(listOf(first, "Descale", "Test", "Clean the dryer filter", "Water", "Wipe").mapIndexed { i, title ->
@@ -184,6 +186,33 @@ class TodoRowGeometryTest {
         assertEquals(listOf(369, 407), (0..1).map {
             top(block) + block.baseline + block.layout.getLineBaseline(it) - block.layout.getLineBaseline(0)
         })
+    }
+
+    @Test fun novemberChoresKeepTheirFractionForTheNextSection() {
+        // Run 50730315896, b057: two such rows leave 0.4 px for the timer below.
+        val list = card(dark = false, version = "2026.11.0")
+        for (width in listOf(1008, 486, 747, 225)) {
+            relayout(list, width)
+            assertEquals(697, list.measuredHeight)
+            assertEquals(697.2, ExactHeight.of(list, list.measuredHeight), 0.01)
+        }
+    }
+
+    @Test fun theAddFieldAndWrappedRowsMoveTheExactBottom() {
+        val list = card(dark = false, features = 1, hideCreate = false)
+        list.setItemsForTest(listOf(TodoItem("1", "Replace the hallway bulb", false, description = "Today")))
+        relayout(list, 747)
+        // Two border pixels, 80 CSS px for the field, 8 above the list, an h2 and an 81.6 px item.
+        val wide = 2.0 + 1.5 * (80 + 8 + 45.0 + 38.0 / 60 + 81.6)
+        assertEquals(wide, ExactHeight.of(list, list.measuredHeight), 0.01)
+        relayout(list, 225)
+        val row = descendants(list).filterIsInstance<TodoItemRow>().single()
+        val extra = row.summary.lineCount - 1
+        assertTrue(extra > 0)
+        assertEquals(wide + extra * 33.6, ExactHeight.of(list, list.measuredHeight), 0.01)
+        list.setItemsForTest(emptyList())
+        relayout(list, 747)
+        assertTrue(ExactHeight.of(list, list.measuredHeight).isNaN())
     }
 
     @Test fun novemberKeepsTheLegacyBoxAndAndroidStrike() {

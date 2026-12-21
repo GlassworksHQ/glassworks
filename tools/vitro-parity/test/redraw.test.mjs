@@ -249,7 +249,7 @@ test("a loop whose island no slot names fails every card on the screen, and a wh
 test("device.mjs fails a width loop's cards and logs the count (#1840)", () => {
   const src = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
   assert.match(src, /const counts = mountChanges\(islandStates\);/);
-  assert.match(src, /const sections = batchSections\(batch\.cases\.map\(\(c\) => byId\.get\(c\)\)\);/);
+  assert.match(src, /const sections = batchSections\(batch\.cases\.map\(\(c\) => byId\.get\(c\)\), batch\.onlyWidth\);/);
   assert.match(src, /widthLoopFailures\(\{ batch, step, r, counts, sections \}\)/);
   assert.match(src, /redrawNote\(r\.batch, why, r, counts\)/);
 });

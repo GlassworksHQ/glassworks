@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Color
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.RowStateColor
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.HaRootVars
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.util.Locale
@@ -81,20 +83,20 @@ internal object HaStateColor {
     fun property(ctx: VitroCardContext, name: String): Int? {
         ThemeResolver.parseColor(ctx.theme.vars[name]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })?.let { return it }
         DEFAULTS[name]?.let { return named(ctx, it) }
-        if (name.endsWith("-color")) haNamed(ctx, name.removeSuffix("-color"))?.let { return it }
+        if (name.endsWith("-color")) haNamed(ctx.theme, name.removeSuffix("-color"))?.let { return it }
         return null
     }
 
     private fun named(ctx: VitroCardContext, color: String): Int? =
-        ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: haNamed(ctx, color)
+        ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: haNamed(ctx.theme, color)
 
     /**
      * A named color as HA's page declares `--<name>-color` for the mode ([HaRootVars]), else [NAMED]. One differs by
      * mode: `--disabled-color` is #bdbdbd in light and #464646 in dark (a template card's `color: disabled`, #1048).
      */
-    private fun haNamed(ctx: VitroCardContext, color: String): Int? {
+    private fun haNamed(theme: ResolvedTheme, color: String): Int? {
         if (color !in NAMED) return null
-        val root = HaRootVars.of(ctx.theme.dark)
+        val root = HaRootVars.of(theme.dark)
         return root["$color-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, root, 0)) } ?: NAMED[color]
     }
 
@@ -147,6 +149,28 @@ internal object HaStateColor {
         return null
     }
 
+    /**
+     * HA's computeCssColor maps an option like orange to --orange-color. Its value is CSS, so
+     * --red-color: orange is #ffa500 even though the orange option defaults to #ff9800.
+     * A missing resolved value for a declared key means a broken var() chain. Let HA draw it.
+     */
+    fun badgeColor(theme: ResolvedTheme, value: String): Int? {
+        val name = value.removePrefix("var(--").removeSuffix("-color)")
+        if (name !in NAMED && name !in BADGE_THEME_NAMES) return CssColors.parse(value)
+        val key = "$name-color"
+        theme.vars[key]?.let { return CssColors.parse(it) }
+        if (key in theme.themeDeclared) return null
+        return when (name) {
+            "primary" -> theme.primaryColor
+            "accent" -> theme.accentColor
+            "primary-text" -> theme.primaryTextColor
+            "secondary-text" -> theme.secondaryTextColor
+            else -> haNamed(theme, name)
+        }
+    }
+
+    private val BADGE_THEME_NAMES = setOf("primary", "accent", "primary-text", "secondary-text")
+
     /** state-badge.ts:96–106,216–218. Only state colors use the caller's brightness and domain rules. */
     inline fun badge(ctx: VitroCardContext, s: EntityState?, color: RowStateColor, stateTint: () -> Int): Int {
         val normal = ctx.theme.stateIconColor
@@ -155,7 +179,7 @@ internal object HaStateColor {
             RowStateColor.STATE -> stateTint()
             RowStateColor.UNSET -> if (s?.domain == "light") stateTint() else normal
             RowStateColor.NONE -> normal
-            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) cssColor(ctx, color.value) ?: normal else normal
+            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) badgeColor(ctx.theme, color.value) ?: normal else normal
         }
     }
 

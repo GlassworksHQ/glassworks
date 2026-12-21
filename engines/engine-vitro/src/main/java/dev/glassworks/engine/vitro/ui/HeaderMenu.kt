@@ -363,8 +363,9 @@ internal class HaDropdown(
         } else fill
     }
 
-    /** wa-dropdown's showMenu focuses its first item. Only that row is focusable in touch mode: the others must act on the first tap. */
+    /** Web Awesome shows the first item's focus ring on keyboard opens. A tap leaves the rows unfocused. */
     fun focusFirstRow() {
+        if (anchor.isInTouchMode) return
         (rows.getChildAt(0)?.takeIf { it.isEnabled } ?: this).apply {
             isFocusableInTouchMode = true
             requestFocus()

@@ -54,14 +54,6 @@
   "region": 0.08,
   "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
  },
- "mirror/d-sections-home": {
-  "pixel": 0.0162,
-  "bounds": 3.5,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.06,
-  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
- },
  "s1/r-wall-panel": {
   "pixel": 0.012,
   "bounds": 4.0,
