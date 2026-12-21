@@ -39,7 +39,7 @@ internal object ThemeDefaults {
         "info-color" to ("#039be5" to "#039be5"),
         // ha-label-badge's (a picture-elements state badge, #3331): the card's fill, the text at 80 %, error and info.
         "label-badge-background-color" to ("#ffffff" to "#1c1c1c"),
-        "label-badge-text-color" to ("rgba(33, 33, 33, 0.8)" to "rgba(225, 225, 225, 0.8)"),
+        "label-badge-text-color" to ("#212121cc" to "#e1e1e1cc"),
         "label-badge-red" to ("#db4437" to "#db4437"),
         "label-badge-blue" to ("#039be5" to "#039be5"),
         "red-color" to ("#f44336" to "#f44336"),
