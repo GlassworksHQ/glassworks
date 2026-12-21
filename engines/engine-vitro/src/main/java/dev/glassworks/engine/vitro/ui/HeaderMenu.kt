@@ -296,9 +296,12 @@ internal class HaDropdown(
         if (icon == null) item.addView(text) else {
             val glyph = MdiIconView(context).apply { setIcon(icon, if (primary) theme.primaryColor else iconColor) }
             val lp = LinearLayout.LayoutParams(px(24f), px(24f))
-            // The row lays out left to right, so a right-to-left page's icon goes after its label, at the right.
+            // The row lays out left to right, so a right-to-left page's icon goes after its label, at the right. The
+            // label comes first, so it takes the weight: it gets only the room left beside the icon and its gap, its
+            // text against them: a long one is cut on the side away from its icon, not the icon pushed out of the row.
             if (pageRtl(this)) {
-                item.addView(text)
+                text.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                item.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f))
                 item.addView(glyph, lp.apply { leftMargin = px(size * .75f) })
             } else {
                 item.addView(glyph, lp.apply { rightMargin = px(size * .75f) })

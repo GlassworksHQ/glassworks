@@ -53,6 +53,9 @@ internal fun TileCardView.buildClimateModeFeature(f: ClimateModeFeature, cfg: JS
 
     fun pick(mode: String) {
         val cur = ctx.store[entityId] ?: return
+        // A menu left open while the climate went unavailable, lost the feature or dropped the mode sends nothing: only
+        // what it offers now. An `unknown` climate still takes a pick, as HA's enabled menu does.
+        if (cur.state == "unavailable" || !shown(cur) || mode !in modes(cur)) return
         if (mode.isEmpty() || mode == value(cur)) return
         ctx.callOptimistic(
             cur.copy(attributes = cur.attributes + (f.attribute to mode)),
