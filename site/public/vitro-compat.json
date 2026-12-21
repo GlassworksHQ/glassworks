@@ -2950,7 +2950,17 @@
             "gap": "image elements aren't drawn"
           },
           "conditional": {
-            "gap": "conditional elements aren't drawn"
+            "keys": {
+              "type": "any",
+              "conditions": "@conditions",
+              "elements": {
+                "list": "@pictureElement"
+              }
+            },
+            "required": [
+              "conditions",
+              "elements"
+            ]
           }
         }
       },

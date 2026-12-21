@@ -55,7 +55,7 @@ Two cases need extra care.
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
-**Picture elements** — `icon`, `state-icon`, `state-label`
+**Picture elements** — `conditional`, `icon`, `state-icon`, `state-label`
 
 ## Views and conditions
 
@@ -374,7 +374,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.state-badge.gap` | HA draws a label badge with the name under it; Vitro draws the circle only |
 | `defs.pictureElement.cases.service-button.gap` | Vitro's pill and its 'Run' default aren't HA's ha-call-service-button |
 | `defs.pictureElement.cases.image.gap` | image elements aren't drawn |
-| `defs.pictureElement.cases.conditional.gap` | conditional elements aren't drawn |
 | `defs.entityBadge.cases.(unset).why` | without show_name HA hides the name; Vitro shows a set name |
 | `defs.section.keys.column_span.why` | Vitro clamps a section to 4 columns |
 | `defs.section.keys.title.why` | HA shows a heading's text as it is; Vitro would render it as a template |
