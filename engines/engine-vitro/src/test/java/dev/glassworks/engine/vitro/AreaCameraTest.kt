@@ -363,6 +363,28 @@ class AreaCameraTest {
         assertEquals(View.GONE, placeholder.visibility)
     }
 
+    private fun failAfterFirstFrame(path: String?, expectPlaceholder: Boolean) {
+        val header = liveHeader(path)
+        val placeholder = header.getChildAt(2)
+        val stream = streams.single()
+        stream.frame()
+        assertEquals(View.GONE, placeholder.visibility)
+        stream.fail()
+        main.idle()
+        assertEquals("before the next snapshot poll", expectPlaceholder, placeholder.isShown)
+        header.bind("camera.porch")
+        assertEquals("after rebind", expectPlaceholder, placeholder.isShown)
+    }
+
+    @Test fun losingLiveVideoWithoutAPosterImmediatelyShowsVideoOff() =
+        failAfterFirstFrame(null, true)
+
+    @Test fun losingLiveVideoAfterAPosterErrorImmediatelyShowsVideoOff() =
+        failAfterFirstFrame("/broken", true)
+
+    @Test fun losingLiveVideoFallsBackToAValidPoster() =
+        failAfterFirstFrame("/porch", false)
+
     @Test
     fun aLatePosterErrorCannotCoverTheRetriedMjpegStream() {
         val placeholder = liveHeader("/porch").getChildAt(2)

@@ -98,7 +98,7 @@ internal class LiveCameraFeed(
     /** Only a two-way More Info dialog opts in. Detach before closing the player so Stop runs on its worker. */
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
-    var onVisibleFrame: (() -> Unit)? = null
+    var onFrameVisibility: ((Boolean) -> Unit)? = null
     var onSnapshotError: (() -> Unit)? = null
     var onStreamStatus: ((CameraStatus) -> Unit)? = null
     private var unwatchConnection: (() -> Unit)? = null
@@ -848,7 +848,7 @@ internal class LiveCameraFeed(
     /** Keep the still's layout size while covered. A visible frame can precede the capabilities reply. */
     private fun updateStill() {
         val showing = running && active && onScreen
-        if (showing && onVisibleFrame != null && shownKind != null) onVisibleFrame?.invoke()
+        if (showing) onFrameVisibility?.invoke(shownKind != null)
         val view = still ?: return
         val covered = showing &&
             slots.values.any { it.drawing && it.hasFrame && it.frame.alpha > 0f && it.frame.coversFrame }

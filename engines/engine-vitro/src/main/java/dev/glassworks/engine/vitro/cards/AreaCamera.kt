@@ -63,8 +63,13 @@ internal class AreaCamera(
 
     private fun pictureReady() {
         hasPicture = true
-        snapshotFailed = false
         placeholder?.visibility = GONE
+    }
+
+    // A live frame hides a missing or failed poster without making that poster usable.
+    private fun showMissingPicture() {
+        val missing = snapshotFailed || !hasSource || (hasPicture && still.drawable == null)
+        placeholder?.visibility = if (missing) VISIBLE else GONE
     }
 
     fun bind(id: String?) {
@@ -80,8 +85,9 @@ internal class AreaCamera(
             feed = next?.let {
                 LiveCameraFeed(ctx, it, { ctx.store[it]?.entityPicture }, stream = live, host = host,
                     fitMode = "cover", cardType = "area", still = still) { bitmap ->
-                    pictureReady()
+                    snapshotFailed = false
                     still.setImageBitmap(bitmap)
+                    pictureReady()
                 }.also { camera ->
                     camera.onSnapshotError = {
                         if (camera.shownKind == null) {
@@ -89,15 +95,16 @@ internal class AreaCamera(
                             placeholder?.visibility = VISIBLE
                         }
                     }
-                    if (live) camera.onVisibleFrame = ::pictureReady
+                    if (live) camera.onFrameVisibility = { visible ->
+                        if (visible) pictureReady() else showMissingPicture()
+                    }
                 }
             }
         } else if (source && !hasSource) {
             feed?.pictureAvailable()
         }
         hasSource = source
-        val missing = (snapshotFailed || !source) && feed?.shownKind == null
-        placeholder?.visibility = if (unavailable || missing) VISIBLE else GONE
+        if (feed?.shownKind == null) showMissingPicture() else placeholder?.visibility = GONE
         val wasLive = hasLiveCamera
         visibility = if (id == null) GONE else VISIBLE
         if (wasLive != hasLiveCamera) ViewportCull.contentChanged(card)
