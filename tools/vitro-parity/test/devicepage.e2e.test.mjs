@@ -1689,3 +1689,51 @@ test('island artwork samples the displayed cover, including high-frequency detai
     }
   }
 });
+
+test("icons and switches: each slot's svg and switch boxes in device px, unrounded, with their slot, and none without one (#3277)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.4px"></div><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>.card{position:relative;display:block}</style><div class="container"><div class="card"><hui-card>
+        <x-card style="display:block;position:relative;height:56px;padding:8.2px 10px"><ha-tile-icon><ha-state-icon></ha-state-icon></ha-tile-icon>
+        <ha-svg-icon style="display:none"></ha-svg-icon><ha-svg-icon class="bare" style="display:block;position:absolute;top:0;left:60px;width:24px;height:24px"></ha-svg-icon>
+        <ha-switch class="bare" style="display:block;position:absolute;top:0;left:100px;width:40px;height:20px"></ha-switch><ha-switch style="display:block;position:absolute;top:40.3px;left:10px;width:40px"></ha-switch>
+        </x-card></hui-card></div></div>`;
+      // An icon without its svg and a switch without its track (not rendered yet) get empty shadow roots.
+      root.querySelectorAll('.bare').forEach((e) => e.attachShadow({ mode: 'open' }));
+      root.querySelector('ha-switch:not(.bare)').attachShadow({ mode: 'open' }).innerHTML =
+        '<label><span class="switch" style="display:flow-root;width:32px;height:18px;margin-left:4px"><span class="thumb" style="display:block;width:14px;height:14px;margin:2px"></span></span></label>';
+      const state = root.querySelector('ha-state-icon').attachShadow({ mode: 'open' });
+      state.innerHTML = '<ha-svg-icon style="display:inline-flex;width:24px;height:24px"></ha-svg-icon>';
+      state.querySelector('ha-svg-icon').attachShadow({ mode: 'open' }).innerHTML =
+        '<svg viewBox="0 0 24 24" width="100%" height="100%" style="display:block"><path d="M0 0h24v24H0z"></path></svg>';
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.slots.length, 1);
+    // The hidden icon isn't drawn, and the bare icon and switch have no inner box: none of them is listed, and no
+    // host box stands in for them.
+    assert.equal(r.icons.length, 1, JSON.stringify(r.icons));
+    const [icon] = r.icons;
+    assert.equal(icon.slot, 0);
+    assert.equal(icon.holder, 'ha-state-icon');
+    assert.equal(icon.w, 36);
+    assert.equal(icon.h, 36);
+    // 10.4 + 8.2 CSS px down, at 1.5: 27.9 device px, not rounded to a whole one.
+    assert.ok(Math.abs(icon.y - 27.9) < 0.05, `y ${icon.y}`);
+    assert.ok(Math.abs(icon.x - 15) < 0.05, `x ${icon.x}`);
+    // The switch: its track and thumb, the same way. 10.4 + 40.3 CSS px down: 76.05 device px.
+    assert.equal(r.switches.length, 1, JSON.stringify(r.switches));
+    const [toggle] = r.switches;
+    assert.equal(toggle.slot, 0);
+    assert.deepEqual([toggle.track.w, toggle.track.h, toggle.thumb.w, toggle.thumb.h], [48, 27, 21, 21]);
+    assert.ok(Math.abs(toggle.track.y - 76.05) < 0.05, `track y ${toggle.track.y}`);
+    assert.ok(Math.abs(toggle.thumb.y - toggle.track.y - 3) < 0.05, `thumb y ${toggle.thumb.y}`);
+    assert.ok(Math.abs(toggle.track.x - 21) < 0.05, `track x ${toggle.track.x}`);
+  } finally {
+    await browser.close();
+  }
+});
