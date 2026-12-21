@@ -461,7 +461,7 @@ class DeviceParityReportTest {
                     // The card answers for its own overflow past the margin, which no crop judges ([CardOverflow]).
                     val webReach = if (si == null) null else webReach(wi)
                     val vitroReach = if (si == null) null else vitroReach(vi)
-                    val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach.extents, vitroReach.extents, m)
+                    val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach, vitroReach, m)
                     // On a packed screen, ink that crosses the crop's outer edge too, on either side, where a packed
                     // neighbour's reach holds it and this card's doesn't: a neighbour's overflow with no text in the crop
                     // decided a card's shape (#3043). The card's own ink running out, and ink no card holds, stay in.
@@ -505,7 +505,7 @@ class DeviceParityReportTest {
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
-                        ParityGates.boxMask(textBoxes + masked, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
+                        TextEdgeMask.forInk(textBoxes + masked, TextEdgeMask.matched(pairs, wr, vr, m), a, c, cw, ch, sw, sh))
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
                     val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"

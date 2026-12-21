@@ -731,6 +731,28 @@ class SectionsViewChromeTest {
         return header.getChildAt(0) to header.getChildAt(1)
     }
 
+    @Test fun aHeaderCardTakesTheViewsRowsAndASectionCardTheGrids() {
+        // #3437 review: a sections grid sets `--row-height`/`--row-gap` from `--ha-section-grid-row-*`
+        // (hui-grid-section.ts:227-229), but the view header isn't in a grid section: it inherits the view's own,
+        // `--ha-view-sections-row-height` (56 px) and `--ha-view-sections-row-gap` (24 px) (hui-sections-view.ts:548-549).
+        // A theme of 64 px grid rows and 12 px gaps: a large Bubble separator (0.8 rows) is 56 * 0.8 + 24 * -0.2 = 40 in
+        // the header and 64 * 0.8 + 12 * -0.2 = 48.8 in a section.
+        val theme = ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "64px", "ha-section-grid-row-gap" to "12px"), hasLight = true, hasDark = true)
+        val separator = JSONObject().put("type", "custom:bubble-card").put("card_type", "separator").put("name", "Lights")
+        val view = JSONObject().put("theme", "Rows").put("header", JSONObject().put("card", separator))
+            .put("sections", JSONArray().put(section(JSONObject(separator.toString()))))
+        val vv = render(view) {
+            it.setThemes(ThemeCatalog(themes = mapOf("Rows" to theme)))
+            it.setUserTheme("Rows", false)
+        }
+        val dp = activity.resources.displayMetrics.density
+        val bubbles = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleCardView>()
+        val inHeader = bubbles.single { b -> generateSequence(b.parent) { it.parent }.any { it is ViewHeaderLayout } }
+        val inSection = bubbles.single { it !== inHeader }
+        assertEquals("the header's, from the view's rows", 40f * dp, inHeader.exactHeightPx, 1e-2f)
+        assertEquals("the section's, from the grid's", 48.8f * dp, inSection.exactHeightPx, 1e-2f)
+    }
+
     @Test fun aCenteredHeaderStacksItsCardOverTheBadgesInTheMiddle() {
         val vv = render(headerView(null))
         val (heading, badges) = vv.headingAndBadges()

@@ -35,10 +35,10 @@ internal object ImageBody {
     private val spooling = Semaphore(1)
 
     /**
-     * A load waiting for the spool ([whenSpoolFree]): [retry] when its turn comes, or [giveUp] at [deadline]
+     * A load waiting for the spool ([whenSpoolFree]): [retry] on its turn, or [giveUp] on cancellation or at its deadline
      * ([System.nanoTime]) if it hasn't by then.
      */
-    private class Waiter(val deadline: Long, val retry: () -> Unit, val giveUp: () -> Unit)
+    private class Waiter(val snapshot: SnapshotFetch?, val retry: () -> Unit, val giveUp: () -> Unit)
 
     /** The loads that found [spooling] taken ([SpoolBusy]), in order. Guarded by [spoolLock]. */
     private val spoolWaiters = java.util.ArrayDeque<Waiter>()
@@ -75,13 +75,26 @@ internal object ImageBody {
      * ([giveUp]) instead, its turn's retry not started yet included: a download dripping into the spool for minutes, or
      * loader threads all held by slow pictures, don't hold the pictures behind them for as long.
      */
-    fun whenSpoolFree(deadline: Long, giveUp: () -> Unit, retry: () -> Unit) {
-        val waiter = Waiter(deadline, retry, giveUp)
-        synchronized(spoolLock) { spoolWaiters.addLast(waiter) }
+    fun whenSpoolFree(deadline: Long, giveUp: () -> Unit, snapshot: SnapshotFetch? = null, retry: () -> Unit) {
+        val waiter = Waiter(snapshot, retry, giveUp)
+        val accepted = synchronized(spoolLock) {
+            snapshot?.cancelled != true && spoolWaiters.add(waiter)
+        }
+        if (!accepted) return giveUp()
         val left = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(0)
         // A waiter whose turn's retry hasn't started is still here: given up, its [begin] passes the turn on.
         deadlines.schedule({ if (synchronized(spoolLock) { spoolWaiters.remove(waiter) }) waiter.giveUp() }, left, java.util.concurrent.TimeUnit.MILLISECONDS)
         advance()
+    }
+
+    /** Like a deadline, cancellation takes the waiter out before it can start a retry. */
+    fun cancelSpoolWait(snapshot: SnapshotFetch) {
+        val waiter = synchronized(spoolLock) {
+            val pending = spoolWaiters.firstOrNull { it.snapshot === snapshot } ?: return
+            spoolWaiters.remove(pending)
+            pending
+        }
+        waiter.giveUp()
     }
 
     /** A waiter's retry ([whenSpoolFree]) is over: the next one may have its turn. */
