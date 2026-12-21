@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
@@ -197,18 +198,21 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val bounded = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
-        val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
         content.measure(unspecified, unspecified)
         val maxContent = content.measuredWidth
+        if (hasBadges) badges.measure(unspecified, unspecified)
+        // The sidebar asks how wide the heading wants to be (AT_MOST) before sharing the free space.
+        // Resolve that width before placing the badges at the far edge of the row (#3263).
+        val desired = paddingLeft + maxContent + paddingRight + if (hasBadges) gap + badges.measuredWidth else 0
+        val w = resolveSize(desired, widthMeasureSpec)
+        val inner = w - paddingLeft - paddingRight
         val contentW: Int
         if (!hasBadges) {
-            contentW = if (bounded) minOf(maxContent, inner.coerceAtLeast(0)) else maxContent
+            contentW = minOf(maxContent, inner.coerceAtLeast(0))
         } else {
-            badges.measure(unspecified, unspecified)
             val wanted = badges.measuredWidth
             val hypothetical = minOf(basis, maxContent)
-            val free = if (bounded) inner - hypothetical - gap - wanted else 0
+            val free = inner - hypothetical - gap - wanted
             contentW = if (free >= 0) minOf(maxContent, hypothetical + free) else hypothetical
             val badgesW = if (free >= 0) wanted else (inner - contentW - gap).coerceAtLeast(0)
             badges.measure(MeasureSpec.makeMeasureSpec(badgesW, MeasureSpec.EXACTLY), unspecified)
@@ -217,8 +221,6 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         }
         content.measure(MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY), unspecified)
         val h = maxOf(content.measuredHeight, if (hasBadges) badges.measuredHeight else 0) + paddingTop + paddingBottom
-        val w = if (bounded) MeasureSpec.getSize(widthMeasureSpec)
-        else contentW + (if (hasBadges) gap + badges.measuredWidth else 0) + paddingLeft + paddingRight
         setMeasuredDimension(w, maxOf(h, suggestedMinimumHeight))
     }
 
@@ -239,19 +241,16 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight {
     private val unsubs = ArrayList<() -> Unit>()
 
-    // What the card's exact height is made of: its row's CSS height, its minimum, the row once added, and whether a
-    // subtitle's line (drawn at whole px) is under it.
     private var rowCss = 0f
     private var minCss = 24f
     private var rowView: View? = null
-    private var subtitled = false
 
     /**
      * The card's exact height, device px: the taller of its row (25.6 CSS px with a title) and its minimum (24), 38.4 px
-     * at 1.5x where the view is 38 (#3005). NaN with a subtitle under the row.
+     * at 1.5x where the view is 38 (#3005).
      */
     override val exactHeightPx: Float
-        get() = if (subtitled) Float.NaN else maxOf(minCss, if (rowView?.parent === this) rowCss else 0f) * ctx.dp
+        get() = maxOf(minCss, if (rowView?.parent === this) rowCss else 0f) * ctx.dp
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
     private val binders = ArrayList<() -> (() -> Unit)>()
@@ -281,7 +280,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
         val heading = (if (config.raw.has("heading")) config.raw.text("heading") else config.raw.text("title")) ?: config.name(null).orEmpty()
-        val subtitle = config.raw.text("subtitle").orEmpty()
         val isSubtitle = config.raw.text("heading_style") == "subtitle"
         // hui-heading-card: `0 4px` around a row with 8 px gaps and an 18 px icon; the title is 16 px / 400 on a
         // 25.6 px line, the subtitle 14 px / 500 on a 16.8 px one, 20 px badges beside them. The card is at least 24 px
@@ -317,7 +315,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
         var rowHeight = 0f
         minCss = cardMinHeight
-        subtitled = subtitle.isNotEmpty()
         rowView = row
         fun applyRowHeight(height: Float) {
             rowHeight = height
@@ -344,28 +341,20 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // px is 22, where rounding each would give 23.
         val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
         val headingAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "none")
-        var title = ""
-        fun setTitle(t: String) {
-            if (t != title && headingAction.action != "none") {
-                val au = GeckoSnap.perPx(ctx.dp)
-                row.chevronAdvance = GeckoSnap.snap(GeckoTextCut.cachedAdvances(t, hView.paint, au).sum(), ctx.dp)
-                // A weighted TextView can reuse its width when setText keeps the same height.
-                // Clear its measurement cache too so the row gets the new intrinsic width.
-                hView.requestLayout()
-            }
-            title = t
+        // hui-heading-card inserts the heading as literal text, including braces in a section title.
+        if (heading.isNotEmpty() && headingAction.action != "none") {
+            val au = GeckoSnap.perPx(ctx.dp)
+            row.chevronAdvance = GeckoSnap.snap(GeckoTextCut.cachedAdvances(heading, hView.paint, au).sum(), ctx.dp)
+        }
+        fun applyTitleLineBox() {
             val titleBox = maxOf(rowHeight * ctx.dp, titleLine)
             val fm = hView.paint.fontMetrics
             val above = (titleBox - titleLine) / 2f + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, hView.textSize, titleLine)
-            val sb = android.text.SpannableStringBuilder(t)
-            sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, titleBox - above)), 0, sb.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            hView.text = sb
+            hView.text = android.text.SpannableStringBuilder(heading).apply {
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, titleBox - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
         }
-        if ("{{" in heading) {
-            bind { ctx.subscribeTemplate(heading) { rendered -> ctx.main.post { setTitle(rendered) } } }
-        } else {
-            setTitle(heading)
-        }
+        applyTitleLineBox()
         // `.content .heading { flex-shrink: 1; min-width: 0 }`: the title is what gives way, with an ellipsis.
         content.addView(hView, LayoutParams(0, WRAP_CONTENT, 1f))
         // HA's heading tap_action: `.content` (the icon, the heading and an ha-icon-next chevron after it) is one
@@ -398,7 +387,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 conditional.forEach { (i, v) -> v.visibility = if (badgeShown(i)) VISIBLE else GONE }
                 row.restackBadges()
                 val height = rowHeightFor(badgeConfigs.indices().filter { badgeShown(it) })
-                if (height != rowHeight) { applyRowHeight(height); setTitle(title) }
+                if (height != rowHeight) { applyRowHeight(height); applyTitleLineBox() }
             }
             checkBadges()
             refreshers += checkBadges
@@ -407,16 +396,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             ids.forEach { id -> bind { ctx.store.subscribe(id) { ctx.main.post { checkBadges() } } } }
         }
         if (heading.isNotEmpty() || content.childCount > 1 || row.hasBadges) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-
-        if (subtitle.isNotEmpty()) {
-            val subView = textView(ctx, 13f, ctx.theme.secondaryTextColor)
-            if ("{{" in subtitle) {
-                bind { ctx.subscribeTemplate(subtitle) { rendered -> ctx.main.post { subView.text = rendered } } }
-            } else {
-                subView.text = subtitle
-            }
-            addView(subView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
-        }
     }
 
     /**
@@ -430,8 +409,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val eid = cfg.optString("entity")
         val explicitIcon = cfg.text("icon")
         // `{...DEFAULT_CONFIG, ...config}`, then `config.show_icon ?`: missing is the default (shown), a null hides it.
-        val showIcon = if (cfg.isNull("show_icon")) !cfg.has("show_icon") else cfg.optBoolean("show_icon", true)
-        val showState = if (cfg.isNull("show_state")) !cfg.has("show_state") else cfg.optBoolean("show_state", true)
+        val showIcon = cfg.defaultOn("show_icon")
+        val showState = cfg.defaultOn("show_state")
         val colorSpec = cfg.text("color")
         val content = HaStateDisplay.contentOf(cfg.opt("state_content"))
         val configuredName = cfg.text("name")

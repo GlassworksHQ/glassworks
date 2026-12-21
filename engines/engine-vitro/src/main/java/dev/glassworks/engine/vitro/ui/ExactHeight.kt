@@ -91,6 +91,20 @@ interface ExactHeight {
         }
 
         /**
+         * [giveFractionsY], and [measure] again after each change, until none changes: a child that reads its fraction as it
+         * measures (a Markdown card) can come back another height, which moves every child under it, so their fractions are
+         * given again, as [HaGridLayout] does its cells' (#3235 review). A change only moves what's under it, so it
+         * settles within a pass a child.
+         */
+        inline fun settleFractionsY(group: ViewGroup, fy: Float = 0f, measure: () -> Unit) {
+            var passes = 0
+            while (giveFractionsY(group, fy)) {
+                measure()
+                if (++passes > group.childCount) break
+            }
+        }
+
+        /**
          * Gives a vertical stack's children ([stack]) their exact-top fractions ([ExactOrigin.CarrierY]), which a grid in
          * one rounds its own rows from, as [HaGridLayout] gives its cells theirs (#3009): the fraction of its exact top
          * as [stack] places it, its whole-px top plus the fractions of the [ExactHeight]s above it, while every child up
@@ -112,7 +126,7 @@ interface ExactHeight {
                 val p = c.layoutParams as? ExactOrigin.CarrierY
                 if (p != null && p.originFractionY != f) {
                     p.originFractionY = f
-                    ExactOrigin.relayout(c)
+                    ExactOrigin.relayoutY(c)
                     changed = true
                 }
                 if (exactRun) extra += exact - c.measuredHeight
@@ -173,4 +187,48 @@ interface ExactHeight {
             return past
         }
     }
+}
+
+/**
+ * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it measures, not only as it lays out: a Markdown card,
+ * whose lines snap from it (#3235), and a grid or a stack ([HandsOnOriginY]). A parent that gives a cell a new fraction
+ * after measuring it measures it again when one is in it ([readsFractionInMeasure]); others it leaves to their layout,
+ * as before.
+ */
+interface MeasuresFromOriginY
+
+/**
+ * A grid or a stack: it hands its fraction on to the cards in it as it measures, laying out again only those whose own
+ * fraction changes. A new fraction forces it alone ([ExactOrigin.relayoutY]), so its other cards keep their measure.
+ */
+interface HandsOnOriginY : MeasuresFromOriginY {
+    /**
+     * Set when it's measured again in the same pass only for a new fraction ([ExactOrigin.relayoutY]): what's in it was
+     * measured already in this pass, so it measures again only what reads the fraction. Its next measure clears it.
+     */
+    var fractionOnly: Boolean
+}
+
+/**
+ * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it lays out, not as it measures: a glance card's row,
+ * which snaps its names and icons from it (#2933), a tile, which snaps its icon's glyph (#3277) and draws its trend
+ * graph's path from it. A new fraction lays it out again ([ExactOrigin.relayoutY]). A parent that gives a fraction to a card it didn't measure in that pass (its
+ * measure cached, or skipped for a fraction-only change) lays the readers in it out again ([layOutFromOriginY], through
+ * [ExactOrigin.layOutReaders]): View.layout skips onLayout at the same bounds for a view not measured since forceLayout,
+ * and measuring it again only for that would measure it twice (the sections build's guardrail).
+ */
+interface LaysOutFromOriginY {
+    /** Lays this out again at the bounds it has, for its new fraction: its own onLayout, nothing measured. */
+    fun layOutFromOriginY()
+}
+
+/**
+ * Whether [view] or anything in it reads its fraction as it measures: a Markdown card beside another in a horizontal
+ * stack, in a grid card, or in a titled host (#3235 review). A grid or a stack in it answers for what's in it. Layout only.
+ */
+internal fun readsFractionInMeasure(view: View): Boolean {
+    if (view is MeasuresFromOriginY) return true
+    val g = view as? ViewGroup ?: return false
+    for (i in 0 until g.childCount) if (readsFractionInMeasure(g.getChildAt(i))) return true
+    return false
 }

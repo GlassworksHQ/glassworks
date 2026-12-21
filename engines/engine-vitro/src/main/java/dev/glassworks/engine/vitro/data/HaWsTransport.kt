@@ -5,7 +5,7 @@
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.auth.HaSocket
-import dev.glassworks.auth.HaWebSocket
+import dev.glassworks.auth.HaThreadClient
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DISCONNECTED
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.NO_ANSWER
@@ -190,7 +190,7 @@ internal class HaWsTransport(
         // The token Home Assistant last refused: never sent again, a forced refresh is asked for first.
         var rejected: String? = null
         while (!closed.get()) {
-            val wsUrl = HaWebSocket.url(haBase)
+            val wsUrl = HaThreadClient.websocketUrl(haBase)
             if (wsUrl == null) {
                 events.onDisconnected("Invalid Home Assistant URL: $haBase")
                 return

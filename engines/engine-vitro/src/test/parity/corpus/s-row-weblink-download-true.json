@@ -10,7 +10,6 @@
    "arm": "true"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "entities",
   "entities": [

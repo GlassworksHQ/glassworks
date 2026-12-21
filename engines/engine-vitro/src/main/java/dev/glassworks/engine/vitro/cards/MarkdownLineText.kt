@@ -11,9 +11,60 @@ import android.text.StaticLayout
 import android.text.TextUtils
 import android.graphics.Typeface
 import android.text.method.TransformationMethod
+import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
+import dev.glassworks.engine.vitro.ui.directionMark
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.ceil
+
+/**
+ * HA Markdown inherits the page direction even when a paragraph starts in another script.
+ * Android picks a fresh direction after each hard break. Set it before wrapping or cutting,
+ * so an Arabic name on an English dashboard still has its °C on the right (#3188).
+ */
+internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: List<CssLineBoxSpan.Run>, align: String) {
+    val rtl = pageRtl(this)
+    val endAligned = align == "end" || align == (if (rtl) "left" else "right")
+    gravity = when {
+        align == "center" -> Gravity.CENTER_HORIZONTAL
+        endAligned -> Gravity.END
+        else -> Gravity.START
+    }
+    textAlignment = when {
+        align == "center" -> View.TEXT_ALIGNMENT_CENTER
+        endAligned -> View.TEXT_ALIGNMENT_TEXT_END
+        else -> View.TEXT_ALIGNMENT_TEXT_START
+    }
+
+    var start = 0
+    while (start < text.length) {
+        val end = TextUtils.indexOf(text, '\n', start).let { if (it < 0) text.length else it }
+        val mark = if (end > start) directionMark(this, rtl, text, start, end) else null
+        if (mark != null) {
+            if (contentDescription == null) contentDescription = text.toString()
+            text.insert(start, mark.toString())
+            // Android moves the spans. CSS line boxes keep their own offsets, including those
+            // shared with images that may learn their natural size after layout.
+            for (run in runs) {
+                if (run.start >= start) run.start++
+                if (run.end > start) run.end++
+            }
+        }
+        start = end + if (mark == null) 1 else 2
+    }
+}
+
+/** Hang the outside marker in the list's inline-start padding, beyond its item's text box. */
+internal fun FrameLayout.addMarkdownMarker(marker: View, width: Int, height: Int, gap: Int = 0) {
+    val rtl = pageRtl(this)
+    val side = if (rtl) Gravity.RIGHT else Gravity.LEFT
+    addView(marker, FrameLayout.LayoutParams(width, height, side).apply {
+        if (rtl) rightMargin = -width - gap else leftMargin = -width - gap
+    })
+}
 
 /**
  * A Markdown block's inline text when the block doesn't wrap or stops after some lines, as GeckoView draws it:

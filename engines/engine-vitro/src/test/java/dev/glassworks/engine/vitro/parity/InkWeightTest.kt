@@ -1,0 +1,444 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import javax.imageio.ImageIO
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Four white stems with a known edge coverage. The interior panel leaves all crop edges clear. */
+internal fun stemCrop(edge: Int, panel: Boolean = false) = IntArray(50 * 20) { i ->
+    val x = i % 50
+    val y = i / 50
+    val shade = when {
+        panel && x in 10..11 && y in 4..15 -> 96
+        y !in 2..17 || x >= 40 -> 28
+        x % 10 == 4 -> 255
+        x % 10 == 3 || x % 10 == 5 -> (28 * (100 - edge) + 255 * edge + 50) / 100
+        else -> 28
+    }
+    0xff000000.toInt() or (shade * 0x10101)
+}
+
+/**
+ * Unscaled 20 × 18 crops of the faded ۱۱ in w672/rtl-fa-calendar-month, run 50637271204,
+ * shard 7. Strip origins (378, 494) and (1422, 494). The last faint edge falls in a new column only on the web.
+ */
+class InkWeightTest {
+    private fun profile(side: String): ParityGates.Profile {
+        val image = ImageIO.read(requireNotNull(javaClass.getResource("dim-$side.png")))
+        val px = image.getRGB(0, 0, 20, 18, null, 0, 20)
+        return requireNotNull(ParityGates.inkProfile(px, 20, 18, intArrayOf(0, 0, 20, 18), 0xffe1e1e1.toInt()))
+    }
+
+    @Test fun aFaintEdgeColumnDoesNotTurnTheSameTwoStrokesBold() {
+        val web = profile("web")
+        val vitro = profile("vitro")
+        assertEquals(10, web.width)
+        assertEquals(9, vitro.width)
+        assertEquals(1.0, vitro.mass / web.mass, 0.01)
+        assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("۱۱"))
+    }
+
+    @Test fun partialEdgesPreserveStrokeWeightButExtraInkInsideStillFails() {
+        fun bars(edge: Int, height: Int): ParityGates.Profile {
+            val px = IntArray(20 * 18) { i ->
+                val x = i % 20
+                val coverage = when {
+                    i / 20 !in 3 until 3 + height -> 0
+                    x == 5 || x == 14 -> edge
+                    x in 6..13 -> 255
+                    else -> 0
+                }
+                0xff000000.toInt() or (coverage * 0x010101)
+            }
+            return requireNotNull(ParityGates.inkProfile(px, 20, 18, intArrayOf(0, 0, 20, 18)))
+        }
+        val plain = bars(255, 6)
+        val faintEdges = bars(64, 6)
+        assertEquals(plain.weight, faintEdges.weight, 1e-9)
+        assertTrue(bars(64, 8).weight / plain.weight - 1 > DeviceParityReportTest.weightTolerance("۱۱"))
+    }
+
+    // Run 50760715270, b002, w150 paused media player. Both artist boxes start at (70, 6597).
+    private fun artwork(name: String, color: Int, thicken: Boolean = false): Pair<ParityGates.Profile, ParityGates.Profile> {
+        fun crop(side: String): Pair<ParityGates.Run, IntArray> {
+            val image = ImageIO.read(requireNotNull(javaClass.getResource("$name-$side.png")))
+            val w = image.width
+            val h = image.height
+            val px = image.getRGB(0, 0, w, h, null, 0, w)
+            if (thicken && side == "vitro") {
+                for (i in px.lastIndex downTo 1) if (i % w != 0 && px[i - 1] == color) px[i] = color
+            }
+            return ParityGates.Run(name, name, 1, intArrayOf(0, 0, w, h), 16.0, 400, color) to px
+        }
+        val (a, left) = crop("web")
+        val (b, right) = crop("vitro")
+        val (w, v) = requireNotNull(ParityGates.pairedProfiles(
+            ParityGates.TextPair(a, b, emptyList()), left, requireNotNull(a.box)[2], requireNotNull(a.box)[3],
+            right, requireNotNull(b.box)[2], requireNotNull(b.box)[3], 1f, listOf(a), listOf(b),
+        ))
+        return requireNotNull(w) to requireNotNull(v)
+    }
+
+    @Test fun artistOverTwoBackgroundShadesHasTheSameWeight() {
+        val (web, vitro) = artwork("artist", gold)
+        assertEquals(169, web.width)
+        assertEquals(web.width, vitro.width)
+        val tolerance = DeviceParityReportTest.weightTolerance("The Placeholder …")
+        assertTrue(artwork("artist", gold, thicken = true).second.weight / web.weight - 1 > tolerance)
+        assertEquals(1.0, vitro.weight / web.weight, tolerance)
+    }
+
+    // Run 50674935886, b670, slot 42. The artist starts at y=6835 on web and y=6837 in Vitro.
+    @Test fun aSmallVerticalShiftOverTheGradientDoesNotChangeTheArtistWeight() {
+        val (web, vitro) = artwork("artist-offset", gold)
+        assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("The Placeholder …"))
+    }
+
+    // Run 50674935886, b595 at (937, 6876), 17 × 127. The b595-3 retry puts it at (937, 1139).
+    @Test fun wrappedTitleOnTheSunAndSkyKeepsItsWeight() {
+        val (web, vitro) = artwork("title", 0xffffffff.toInt())
+        assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("E v e ni"))
+    }
+
+    // Same title in b595-2, retry slot 3, with the sun ahead of the second sky shade.
+    @Test fun theSecondRetryOfTheWrappedTitleKeepsItsWeight() {
+        val (web, vitro) = artwork("title-sun", 0xffffffff.toInt())
+        assertEquals(1.0, vitro.weight / web.weight, DeviceParityReportTest.weightTolerance("E v e ni"))
+    }
+
+    // b617, slot 3. The 74% label crosses the blue gradient at (1409, 904) and (1410, 904).
+    @Test fun gradientBehindThePercentSignDoesNotAddWeight() {
+        val (web, vitro) = artwork("gradient", 0xffe1e1e1.toInt())
+        assertTrue(web.local && vitro.local)
+        assertEquals(1.0, vitro.weight / web.weight, 0.01)
+    }
+
+    private val purple = 0xff3a2766.toInt()
+    private val violet = 0xff2d1e55.toInt()
+    private val gold = 0xfff6ca75.toInt()
+
+    @Test fun aThickerHorizontalStrokeShowsOnLightAndColoredFields() {
+        fun checkStroke(a: Int, b: Int, ink: Int) {
+            fun stroke(rows: Int) = IntArray(100) { if (it < 48) a else if (it < 100 - rows * 10) b else ink }
+            fun weight(rows: Int) = requireNotNull(
+                ParityGates.inkProfile(stroke(rows), 10, 10, intArrayOf(0, 0, 10, 10), ink)
+            ).weight
+            assertTrue(weight(2) / weight(1) - 1 > DeviceParityReportTest.weightTolerance("Artist"))
+        }
+        checkStroke(purple, violet, gold)
+        checkStroke(0xfffafafa.toInt(), 0xffe8e8e8.toInt(), 0xff212121.toInt())
+    }
+
+    // Four 16-pixel stems with antialiased sides. Only the background areas swap.
+    private fun checkShadeSwap(a: Int, b: Int, accent: Int, ink: Int, edge: Int) {
+        fun weight(first: Int, second: Int, heavier: Boolean): Double {
+            var backgroundPixel = 0
+            val pixels = IntArray(60 * 20) { i ->
+                val x = i % 60
+                if (i / 60 in 2..17 && x in 13..45 && x % 10 in 3..5) {
+                    if (x % 10 == 4 || (heavier && x % 10 == 5)) ink else edge
+                } else when (backgroundPixel++) {
+                    in 0..455 -> first
+                    in 456..791 -> accent
+                    else -> second
+                }
+            }
+            return requireNotNull(ParityGates.inkProfile(pixels, 60, 20, intArrayOf(0, 0, 60, 20), ink)).weight
+        }
+        val original = weight(a, b, false)
+        val same = weight(b, a, false) / original
+        val thicker = weight(b, a, true) / original
+        // A fixed RGB edge has different coverage against different paper.
+        // The side-panel fields below reblend the edge and check the same alpha within 1%.
+        assertEquals("same stems, thicker ratio $thicker", 1.0, same, 0.02)
+        assertTrue("thicker ratio $thicker", thicker - 1 > DeviceParityReportTest.weightTolerance("Artist"))
+    }
+
+    // Vary the paper independently of the strokes. Use the same 32-bit generator in test_run_weight.py.
+    @Test fun changingArtworkPreservesOnePixelStemsButExposesAnExtraColumn() {
+        var seed = 3326
+        fun pick(n: Int): Int {
+            seed = 1664525 * seed + 1013904223
+            return (seed ushr 8) % n
+        }
+        val palettes = listOf(
+            intArrayOf(0xfafafa, 0x212121, 0x4a90d9, 0xffd9d4, 0xe8e0e0, 0xd4e8ff, 0xd0d0d0),
+            intArrayOf(0x808080, 0x101010, 0x4a90d9, 0x707070, 0x909090, 0x929288, 0x696969),
+            intArrayOf(0x3a2766, 0xf6ca75, 0x104d10, 0x32225a, 0x4c3a72, 0x483573, 0x574878),
+            intArrayOf(0xfafafa, 0xc8c8c8, 0x4a90d9, 0xf0f0f0, 0xf5f5f5, 0xeeeeee, 0xfffaff),
+            intArrayOf(0x3a2766, 0x6a5a90, 0x104d10, 0x32225a, 0x382964, 0x44306a, 0x432e67),
+        )
+        repeat(2048) { trial ->
+            val colors = palettes[pick(palettes.size)]
+            val ink = colors[1]
+            val shades = List(1 + pick(4)) { colors[3 + pick(4)] }
+            val band = 10 + pick(8)
+            val rows = List(20) { y -> if (y >= band) colors[2] else shades[pick(shades.size)] }
+            val stem = 1 + pick(2)
+            val alpha = 25 + pick(39)
+            fun field(change: Boolean, extra: Int) = IntArray(1000) { i ->
+                val y = i / 50
+                val x = i % 50
+                val paper = if (change || y >= band) rows[y] else colors[0]
+                val offset = x % 10 - 3
+                val end = stem + extra
+                when {
+                    y !in 2..17 || x >= 40 || offset !in 0..end + 1 -> paper
+                    offset in 1..end -> ink
+                    else -> {
+                        val a = if (offset == 0) alpha else 89 - alpha
+                        fun blend(k: Int) = (((ink shr k and 255) * a + (paper shr k and 255) * (100 - a) + 50) / 100) shl k
+                        blend(16) or blend(8) or blend(0)
+                    }
+                } or 0xff000000.toInt()
+            }
+            val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, ink or 0xff000000.toInt())
+            val original = field(false, 0)
+            fun ratio(extra: Int): Double {
+                val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+                    ParityGates.TextPair(run, run, emptyList()), original, 50, 20, field(true, extra), 50, 20,
+                    1f, listOf(run), listOf(run),
+                ))
+                return requireNotNull(b).weight / requireNotNull(a).weight
+            }
+            // At low contrast the RGB rounding of two AA edges costs up to one level.
+            val contrast = (0..2).maxOf { kotlin.math.abs((colors[0] shr (it * 8) and 255) - (ink shr (it * 8) and 255)) }
+            assertEquals("field $trial", 1.0, ratio(0), maxOf(0.01, 1.0 / contrast))
+            assertTrue("heavier field $trial", ratio(1) - 1 >= ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    @Test fun plainPaperAndMissingEvidenceAreSymmetricEvenForTranslucentHairlines() {
+        var seed = 2203
+        fun pick(n: Int): Int {
+            seed = 1664525 * seed + 1013904223
+            return (seed ushr 8) % n
+        }
+        fun grey(level: Int) = 0xff000000.toInt() or (level * 0x10101)
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, grey(255))
+        fun compare(a: IntArray, b: IntArray) = requireNotNull(ParityGates.pairedProfiles(
+            ParityGates.TextPair(run, run, emptyList()), a, 50, 20, b, 50, 20, 1f, listOf(run), listOf(run),
+        )).let { requireNotNull(it.first) to requireNotNull(it.second) }
+        repeat(256) {
+            val bg = 10 + pick(120)
+            val core = bg + 40 + pick(70)
+            fun field(extra: Int, band: Boolean = false) = IntArray(1000) {
+                val paper = if (band && it / 50 >= 12) bg + 20 else bg
+                grey(if (it / 50 in 2..17 && it % 10 in 4..4 + extra) core else paper)
+            }
+            val plain = field(0)
+            val (thin, thick) = compare(plain, field(1))
+            assertTrue(!thin.local && !thick.local)
+            assertTrue(thick.weight / thin.weight - 1 >= ParityGates.MAX_WEIGHT)
+            val art = field(0, true)
+            val both = compare(plain, art)
+            assertTrue(both.first.local && both.second.local)
+            assertEquals(1.0, both.first.weight / both.second.weight, 0.01)
+            assertEquals(both.second to both.first, compare(art, plain))
+            val weak = IntArray(1000) { grey(bg + pick(4)) }
+            val neither = compare(art, weak)
+            assertTrue(neither.first.unjudged != null && neither.first == neither.second)
+            assertEquals(neither, compare(weak, art))
+        }
+    }
+
+    @Test fun oneExtraShadeOrFaintEdgeCannotHideAHeavierStroke() {
+        val paper = 0xfafafa
+        val ink = 0x212121
+        fun weight(tints: List<Int>, edge: Int, thicker: Boolean): Double {
+            var n = 0
+            val px = IntArray(1000) { i ->
+                val x = i % 50
+                (if (i / 50 in 2..17 && x < 40 && x % 10 in 3..5) {
+                    if (x % 10 == 4 || thicker && x % 10 == 5) ink else edge
+                } else if (n++ >= 506) 0x4a90d9 else tints.getOrNull(n - 1) ?: paper) or 0xff000000.toInt()
+            }
+            return requireNotNull(ParityGates.inkProfile(px, 50, 20, intArrayOf(0, 0, 50, 20), ink or 0xff000000.toInt())).weight
+        }
+        for (edge in listOf(0x888888, 0xeeeeee, 0xe8e8e8, 0xe0e0e0)) {
+            val base = weight(emptyList(), edge, false)
+            for (tints in listOf(List(96) { 0xffd9d4 } + 0xe8e8e8, List(80) { 0xe8e0e0 } + List(40) { 0xffd9d4 },
+                List(204) { 0xd0d0d0 }, List(156) { 0xd4e8ff })) {
+                // A fixed #888 edge covers 41% over #d0d0d0 versus 53% over #fafafa.
+                assertEquals(1.0, weight(tints, edge, false) / base, 0.025)
+                assertTrue(weight(tints, edge, true) / base - 1 >= ParityGates.MAX_WEIGHT)
+            }
+        }
+    }
+
+    @Test fun sidePanelsDoNotTurnHairlinesBoldOrHideAnExtraColumn() {
+        val ink = 0xff212121.toInt()
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, ink)
+        for (band in listOf(10, 15, 20, 26, 30, 35)) for (both in listOf(false, true)) {
+            fun field(swap: Boolean, extra: Int, red: Boolean = false) = IntArray(1000) { i ->
+                val x = i % 50
+                val bg = if ((x >= 50 - band) xor swap) 210 else 250
+                val n = if (i / 50 !in 2..17) bg else when {
+                    red && x in 7..8 -> return@IntArray 0xffc81e1e.toInt()
+                    !both && x >= 10 -> bg
+                    x % 10 in 4..4 + extra -> 33
+                    x % 10 == 3 || x % 10 == 5 + extra -> (bg + 33) / 2
+                    else -> bg
+                }
+                0xff000000.toInt() or (n * 0x10101)
+            }
+            fun ratio(extra: Int, red: Boolean = false): Double {
+                val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+                    ParityGates.TextPair(run, run, emptyList()), field(false, 0), 50, 20, field(true, extra, red), 50, 20,
+                    1f, listOf(run), listOf(run),
+                ))
+                return requireNotNull(b).weight / requireNotNull(a).weight
+            }
+            assertEquals("band $band across $both", 1.0, ratio(0), 0.01)
+            assertEquals("red neighbour, band $band", 1.0, ratio(0, true), 0.01)
+            if (both) assertTrue("thicker, band $band", ratio(1) - 1 >= ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    private fun checkPanel(width: Int, slope: Int) {
+        for (inset in 1..2) checkPanel(width, slope, inset)
+    }
+
+    private fun checkPanel(width: Int, slope: Int, inset: Int) {
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, -1)
+        fun field(left: Int, extra: Int) = IntArray(1000) { i ->
+            val x = i % 50
+            val y = i / 50
+            val panel = x in left until left + width
+            val shade = if (slope == 0) 96 else 20
+            val paper = when {
+                !panel -> 0x1c1c1c
+                slope == 0 -> shade * 0x10101
+                else -> (shade shl 16) or (80 shl 8) or (80 + slope * y)
+            }
+            val alpha = when {
+                y !in inset until 20 - inset || x >= 40 -> 0
+                x % 10 in 4..4 + extra -> 100
+                x % 10 == 3 || x % 10 == 5 + extra -> 45
+                else -> 0
+            }
+            fun blend(k: Int) = (((paper shr k and 255) * (100 - alpha) + 255 * alpha + 50) / 100) shl k
+            0xff000000.toInt() or blend(16) or blend(8) or blend(0)
+        }
+        fun compare(left: Int, extra: Int): Double {
+            val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+                ParityGates.TextPair(run, run, emptyList()), field(50 - width, 0), 50, 20, field(left, extra), 50, 20,
+                1f, listOf(run), listOf(run),
+            ))
+            checkNotNull(a)
+            checkNotNull(b)
+            val ratio = b.weight / a.weight
+            assertTrue("width $width, slope $slope, inset $inset, left $left, ratio $ratio", a.local && b.local)
+            return ratio
+        }
+        for (left in 0..5) {
+            assertEquals("width $width, slope $slope, inset $inset, left $left", 1.0, compare(left, 0), 0.01)
+            assertTrue(compare(left, 1) - 1 > ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    @Test fun aVerticalGradientBehindStemsDoesNotLightenThem() = checkPanel(8, 4)
+    @Test fun slowGradientBehindOneStroke() = checkPanel(3, 1)
+    @Test fun narrowPanelsBehindOneStroke() {
+        for (width in 1..2) for (slope in listOf(0, 1, 4)) checkPanel(width, slope)
+    }
+
+    @Test fun whiteStemsOnBlueHorizontalGradient() = checkHorizontalGradient(255)
+    @Test fun darkStemsOnGreyHorizontalGradient() = checkHorizontalGradient(33)
+
+    private fun checkHorizontalGradient(ink: Int) {
+        val color = 0xff000000.toInt() or (ink * 0x10101)
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, color)
+        fun field(reverse: Boolean, extra: Int) = IntArray(1000) { i ->
+            val x = i % 50
+            val ramp = 2 * if (reverse) 49 - x else x
+            val alpha = when {
+                i / 50 !in 2..17 || x >= 40 -> 0
+                x % 10 in 4..4 + extra -> 100
+                x % 10 == 3 || x % 10 == 5 + extra -> 45
+                else -> 0
+            }
+            fun blend(bg: Int) = (bg * (100 - alpha) + ink * alpha + 50) / 100
+            val rgb = if (ink == 255) (blend(20) shl 16) or (blend(80) shl 8) or blend(40 + ramp)
+                else blend(90 + ramp) * 0x10101
+            0xff000000.toInt() or rgb
+        }
+        fun ratio(extra: Int): Double {
+            val (left, right) = requireNotNull(ParityGates.pairedProfiles(
+                ParityGates.TextPair(run, run, emptyList()), field(false, 0), 50, 20, field(true, extra), 50, 20,
+                1f, listOf(run), listOf(run),
+            ))
+            assertEquals(33, requireNotNull(left).width)
+            assertEquals(33 + extra, requireNotNull(right).width)
+            assertTrue(left.localWeight != null && right.localWeight != null)
+            return right.weight / left.weight
+        }
+        assertEquals(1.0, ratio(0), 0.01)
+        assertTrue(ratio(1) - 1 > ParityGates.MAX_WEIGHT)
+    }
+
+    @Test fun aTwoPixelInteriorPanelCannotHideHeavierStems() {
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, -1)
+        fun compare(web: IntArray, vitro: IntArray, rows: Boolean = false) = requireNotNull(ParityGates.pairedProfiles(
+            ParityGates.TextPair(run, run, emptyList()), web, 50, 20, vitro, 50, 20,
+            1f, listOf(run), listOf(run), withColumns = rows,
+        ))
+        val plain = stemCrop(45)
+        val heavier = stemCrop(51)
+        val panel = stemCrop(45, panel = true)
+        val (a, b) = compare(plain, heavier)
+        assertTrue(requireNotNull(b).weight / requireNotNull(a).weight - 1 > ParityGates.MAX_WEIGHT)
+        for ((left, right) in listOf(panel to heavier, heavier to panel)) {
+            val (web, native) = compare(left, right)
+            assertTrue(requireNotNull(web).unjudged != null)
+            assertEquals(web, native)
+            val (w, v) = compare(left, right, rows = true)
+            assertEquals(33, requireNotNull(w).width)
+            assertEquals(33, requireNotNull(v).width)
+        }
+    }
+
+    @Test fun flatPaperWithoutInkRetainsItsZeroWidth() {
+        val empty = requireNotNull(ParityGates.inkProfile(IntArray(1000) { purple }, 50, 20, intArrayOf(0, 0, 50, 20), gold))
+        assertEquals(0, empty.width)
+        assertEquals(null, empty.unjudged)
+    }
+
+    @Test fun unrelatedCrossbarsDoNotMakeAFlatCropArtwork() {
+        val paper = 0xff1c1c1c.toInt()
+        val ink = 0xffe1e1e1.toInt()
+        val pixels = IntArray(50 * 20) { paper }
+        for (y in listOf(3, 5, 7, 9, 12)) for (x in 5..10) pixels[y * 50 + x] = 0xff7e7e7e.toInt()
+        assertTrue(!LocalInk.textured(pixels, 50, ink, paper))
+        for (y in 0..19) for (x in 20..22) pixels[y * 50 + x] = 0xff303030.toInt()
+        assertTrue(LocalInk.textured(pixels, 50, ink, paper))
+    }
+
+    @Test fun tightGoldCropCannotSilentlyDisappear() {
+        val pixels = IntArray(1000) { if (it % 50 < 38) gold else purple }
+        val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, gold)
+        val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+            ParityGates.TextPair(run, run, emptyList()), pixels, 50, 20, pixels, 50, 20, 1f, listOf(run), listOf(run),
+        ))
+        assertEquals(a, b)
+        assertEquals(38, requireNotNull(a).width)
+        assertEquals(20.0, requireNotNull(a.localWeight), 1e-9)
+    }
+
+    @Test fun skyShadesCanTradePlacesAroundASecondRankedSun() =
+        checkShadeSwap(0xff563446.toInt(), 0xff624056.toInt(), 0xffae9152.toInt(), 0xffffffff.toInt(), 0xffb0a0a8.toInt())
+
+    @Test fun lightShadesCanTradePlacesAroundABlueBand() =
+        checkShadeSwap(0xfffafafa.toInt(), 0xffe8e8e8.toInt(), 0xff4a90d9.toInt(), 0xff222222.toInt(), 0xff888888.toInt())
+
+    @Test fun threeShadesUnderTheArtistStillExposeOnePixelOfExtraInk() =
+        checkShadeSwap(purple, violet, 0xff332259.toInt(), gold, 0xff977669.toInt())
+
+    @Test fun greenShadesUnderWhiteStemsStillExposeOnePixelOfExtraInk() =
+        checkShadeSwap(0xff154824.toInt(), 0xff1b5030.toInt(), 0xff823941.toInt(), 0xffffffff.toInt(), 0xff91aa95.toInt())
+}

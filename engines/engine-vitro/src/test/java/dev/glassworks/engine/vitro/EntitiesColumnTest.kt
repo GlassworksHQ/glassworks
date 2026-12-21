@@ -26,6 +26,9 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -36,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -149,6 +153,47 @@ class EntitiesColumnTest {
         return (0 until col.childCount).map { col.getChildAt(it) }.filter { it.visibility != View.GONE }.map { it.top to it.height }
     }
 
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-hdpi")
+    fun conditionalRowsTrackWindowWidthWithoutAnEntityChange() {
+        put("light.kitchen", "on")
+        put("light.desk", "off")
+        val c = card("""{"type":"entities","entities":[
+            {"type":"conditional","conditions":[{"condition":"screen","media_query":"(min-width: 1024px)"}],
+             "row":{"entity":"light.kitchen"}},
+            "light.desk"]}""")
+        fun resize(qualifiers: String) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            c.dispatchConfigurationChanged(activity.resources.configuration)
+            layout(c, 324)
+        }
+        layout(c, 324)
+        val landscape = stack(c)
+        assertEquals(2, landscape.size)
+        resize("w800dp-h1280dp-port-hdpi")
+        assertEquals("the remaining row also loses its leading gap", listOf(landscape.first()), stack(c))
+        resize("w1280dp-h800dp-land-hdpi")
+        assertEquals("a hidden conditional must still receive the resize", landscape, stack(c))
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port-hdpi")
+    fun aDetachedRowRechecksANestedScreenConditionWhenItReturns() {
+        put("light.kitchen", "on")
+        val c = card("""{"type":"entities","entities":[
+            {"type":"conditional","conditions":[{"condition":"not","conditions":[
+                {"condition":"screen","media_query":"(max-width: 1023px)"}]}],
+             "row":{"entity":"light.kitchen"}}]}""")
+        activity.setContentView(c)
+        layout(c, 324)
+        assertTrue(stack(c).isEmpty())
+        activity.setContentView(View(activity))
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-hdpi")
+        activity.setContentView(c)
+        layout(c, 324)
+        assertEquals(1, stack(c).size)
+    }
+
     @Test fun aDividersOneAndAHalfPxPutTheRowsUnderItHalfAPxLowerAsGeckoSnapsThem() {
         // `entities`: the 64.8 px header (97.2 device px), three 40 px rows 8 px apart, the 1 px divider, two more rows.
         // Gecko's rows start 97.2, 169.2, 241.2, the divider 313.2 to 314.7 (drawn over 313 to 315), the last two rows
@@ -167,6 +212,59 @@ class EntitiesColumnTest {
         // The card ends where Gecko's 484.7 px does, snapped: the column's rows end at 458.7 (459) and its 16 px of padding
         // follow, 483 px between the card's two 1 px borders.
         assertEquals(483, column(c).height)
+    }
+
+    /** The card of [aDividersOneAndAHalfPxPutTheRowsUnderItHalfAPxLowerAsGeckoSnapsThem], with [extra] JSON fields. */
+    private fun kitchen(extra: String = ""): View {
+        put("sensor.fridge_temperature", "3.4", "unit_of_measurement" to "°C", "friendly_name" to "Fridge Temperature")
+        put("sensor.fridge_power", "49", "unit_of_measurement" to "W", "friendly_name" to "Fridge Power")
+        put("binary_sensor.fridge_door", "off", "device_class" to "door", "friendly_name" to "Fridge Door")
+        put("input_boolean.vacation_mode", "off", "friendly_name" to "Vacation mode")
+        put("light.bedroom_accent", "off", "friendly_name" to "Bedroom Accent")
+        return card("""{"type": "entities", "title": "Kitchen", "entities": ["sensor.fridge_temperature", "sensor.fridge_power",
+            "binary_sensor.fridge_door", {"type": "divider"}, "input_boolean.vacation_mode", {"entity": "light.bedroom_accent", "name": "Accent"}]$extra}""")
+    }
+
+    @Test fun theCardReportsItsExactHeightSoWhatsUnderItKeepsTheFraction() {
+        // #3305: that card is 484.7 px in GeckoView, its column's 482.7 between two 1 px borders. Reporting none, it gave
+        // the grid its whole 485, and every card under it lost the fraction (#3298's device run, a tile's glyph a px off).
+        val c = kitchen()
+        layout(c, 324)
+        assertEquals(484.7f, (c as? ExactHeight)?.exactHeightPx ?: Float.NaN, 1e-3f)
+        // In a grid, the block under it starts at 484.7: drawn at 485, with the -0.3 it rounds from.
+        val under = View(activity)
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(kitchen())
+            addView(under)
+        }
+        layout(grid, 324)
+        assertEquals(485, under.top)
+        assertEquals(-0.3f, ExactOrigin.ofY(under), 1e-3f)
+    }
+
+    @Test fun aCardStretchedToItsRowReportsItsOwnExactHeight() {
+        // Beside a taller card in a grid's row, the card is stretched to the row; it still reports its own 484.7, the
+        // height the grid stretches it from. Reporting the row's put the next pass's rows on it, and the grid measured
+        // the card again to stretch it back (the sections view's measure guardrail).
+        val c = kitchen()
+        val tall = object : View(activity) {
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(View.MeasureSpec.getSize(w),
+                if (View.MeasureSpec.getMode(h) == View.MeasureSpec.EXACTLY) View.MeasureSpec.getSize(h) else 700)
+        }
+        val grid = HaGridLayout(activity, 2, 0, 0, true).apply {
+            addView(c, HaGridLayout.LayoutParams(1))
+            addView(tall, HaGridLayout.LayoutParams(1))
+        }
+        layout(grid, 648)
+        assertEquals(700, c.height)
+        assertEquals(484.7f, (c as ExactHeight).exactHeightPx, 1e-3f)
+    }
+
+    @Test fun aCardWithAHeaderOrFooterReportsNoExactHeight() {
+        // A graph or a buttons row around the column: their heights aren't modelled, so the card reports none, as before.
+        val c = kitchen(""", "footer": {"type": "buttons", "entities": ["light.bedroom_accent"]}""")
+        layout(c, 324)
+        assertTrue((c as? ExactHeight)?.exactHeightPx?.isNaN() ?: true)
     }
 
     @Test fun twoLineRowsAre44Point8CssPxSoTheSeventhStartsWhereGeckoPutsIt() {

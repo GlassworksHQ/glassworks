@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.ui
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.SpecialRows
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /**
  * Where GeckoView draws what's inside a card that starts between device pixels (#2843). Measured on Firefox 159.0.1,
@@ -125,6 +128,33 @@ internal object ExactOrigin {
     }
 
     /**
+     * [relayout] for a new vertical fraction, only on what reads it and the views between: a card that reads it as it
+     * measures ([MeasuresFromOriginY]) or lays out ([LaysOutFromOriginY]), and down to the grids and stacks in [v]
+     * ([HandsOnOriginY]), each of which measures again and lays out only the cards whose own fraction it changes. A card
+     * that doesn't read it keeps its measure, stretched in its row too (#3235 review). Whether anything in [v] reads it.
+     */
+    fun relayoutY(v: View): Boolean {
+        if (v is HandsOnOriginY) {
+            v.forceLayout()
+            v.fractionOnly = true
+            return true
+        }
+        var reads = v is MeasuresFromOriginY || v is LaysOutFromOriginY
+        if (v is ViewGroup) for (i in 0 until v.childCount) if (relayoutY(v.getChildAt(i))) reads = true
+        if (reads) v.forceLayout()
+        return reads
+    }
+
+    /**
+     * Lays the [LaysOutFromOriginY] readers in [v] out again at their bounds ([LaysOutFromOriginY.layOutFromOriginY]),
+     * for a parent that gave [v] a new fraction without measuring it in that pass. Layout only, nothing measured.
+     */
+    fun layOutReaders(v: View) {
+        if (v is LaysOutFromOriginY) return v.layOutFromOriginY()
+        if (v is ViewGroup) for (i in 0 until v.childCount) layOutReaders(v.getChildAt(i))
+    }
+
+    /**
      * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
      * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
      * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between
@@ -164,6 +194,123 @@ internal object ExactOrigin {
         val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
         val delta = snap(f, offset) - roundHalfUp(offset)
         if (delta != 0) content.layout(content.left + delta, content.top, content.right + delta, content.bottom)
+    }
+
+    /**
+     * hui-tile-card's icon glyph, from the card's exact-top fraction (#3277). GeckoView lays the 24 px svg out at the
+     * 36 px shape's exact top plus its inset in the shape ([tileSvgInsetAu]) and snaps it from the card's exact top: a
+     * tile at 86.4 draws its glyph at round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110
+     * (`sections-sidebar-tabs`' Back door). The shape's exact top is where the row centres it, unrounded: `ha-tile-container`
+     * [containerShiftPx] from where the view puts it (its -1 px margin past the snapped border), then the row's room, split evenly round the shape,
+     * and round a vertical tile's gap and its lines' exact [linesExactPx] too (0 for a horizontal row, the shape alone;
+     * a fixed info block's too, [dev.glassworks.engine.vitro.cards.tileLinesExactPx]). A tile
+     * in a 56 px row has it at a whole 10 CSS px; one with features under it, or a vertical one, at a fraction.
+     * Moves only the [glyph], to snap(f, exact) less the shape's whole top: a pass that lays nothing out again leaves
+     * it. Layout only; the inset is worked out once per theme and density ([tileSvgInsetAu]).
+     */
+    fun alignTileIconY(card: View, frame: View?, glyph: View, ctx: VitroCardContext, containerShiftPx: Float, linesExactPx: Float) {
+        val row = frame?.parent as? ViewGroup ?: return
+        val wrap = glyph.parent as? View ?: return
+        var rowTop = 0
+        var v: View = row
+        while (v !== card) {
+            rowTop += v.top
+            v = v.parent as? View ?: return
+        }
+        // The row is as tall as the view lays it out: a cell's rows, or its content at its own height (a stack), which
+        // GeckoView's -1 px container margins take half a px off at 1.5x (the shape at 14.5 there, 15 in a 56 px row).
+        val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
+        val content = frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
+        val shape = containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
+        val exact = shape + tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(ctx.dp)
+        val at = snap(ofY(card), exact) - (rowTop + frame.top + wrap.top)
+        if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
+    }
+
+    /**
+     * A horizontal tile's name and state, from the card's exact-top fraction (#3298's device run, w498: GeckoView drew
+     * "Lounge Temperature" a px higher in a tile at 5799.7 than at a whole 5800, its state where it was). GeckoView
+     * snaps each line's baseline to the device grid from the card's exact top. The info column centres the two line
+     * boxes ([lines]: the primary's and the secondary's, exact device px) in the row's room, as the icon's shape is
+     * centred ([alignTileIconY]), and a baseline is its line box's top plus GeckoView's ascent on that line
+     * ([dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove]). Each line moves by how far its baseline's whole px
+     * moves from the one a whole top gives it, which is where the view draws it. Layout only.
+     */
+    fun alignTileTextY(card: View, title: android.widget.TextView, state: android.widget.TextView, containerShiftPx: Float, lines: Pair<Float, Float>) {
+        val column = title.parent as? View ?: return
+        val row = column.parent as? ViewGroup ?: return
+        var rowTop = 0
+        var v: View = row
+        while (v !== card) {
+            rowTop += v.top
+            v = v.parent as? View ?: return
+        }
+        val showsState = state.visibility != View.GONE
+        val (primary, secondary) = lines
+        val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
+        val top = containerShiftPx + rowTop + row.paddingTop + (room - primary - (if (showsState) secondary else 0f)) / 2.0
+        val f = ofY(card)
+        fun shift(view: android.widget.TextView, lineTop: Double, line: Float): Float {
+            val fm = view.paint.fontMetrics
+            val base = lineTop + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
+            return (snap(f, base) - snap(0f, base)).toFloat()
+        }
+        title.translationY = if (title.visibility == View.GONE) 0f else shift(title, top, primary)
+        state.translationY = if (showsState) shift(state, top + primary, secondary) else 0f
+    }
+
+    private var insetTheme: ResolvedTheme? = null
+    private var insetDp = 0f
+    private var insetModPx: Float? = null
+
+    /** A length, `px` (or none), `rem`, `em` or `%`. */
+    private val CSS_LENGTH = Regex("""^\s*(\d*\.?\d+)\s*(px|rem|em|%)?\s*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * card-mod's `ha-card { font-size }` [css] as ha-icon inherits it, CSS px: a length as written, and `rem`, `em` and
+     * `%` of 14 px. HA's `html { font-size: 14px }` is the root size (frontend 20261125.6), never the theme's
+     * `--ha-font-size-m`, and nothing from it down to ha-card sets a size of its own (hui-root sizes only its toolbar),
+     * so ha-card's parent is 14 px too. Null for none, or one this doesn't read (`larger`, `calc(...)`).
+     */
+    internal fun strutPx(css: String?): Float? {
+        val m = CSS_LENGTH.matchEntire(css ?: return null) ?: return null
+        val v = m.groupValues[1].toFloatOrNull()?.takeIf { it > 0f } ?: return null
+        return when (m.groupValues[2].lowercase()) {
+            "rem", "em" -> v * 14f
+            "%" -> v * 14f / 100f
+            else -> v
+        }
+    }
+    private var insetAu = 0
+
+    /**
+     * How far hui-tile-card's 24 px svg sits under its 36 px shape's top, app units ([SpecialRows.iconInsetAu]).
+     * ha-state-icon is a flex item of the shape (`.container ::slotted([slot=icon]) { display: flex }`), so its ha-icon is
+     * a block whose one line holds the svg (`ha-svg-icon`: `inline-flex`, `vertical-align: middle`) beside the strut of
+     * the page's font: `--ha-font-size-m` in `--ha-font-weight-normal` on `--ha-line-height-normal` (14 px Roboto, 400, on 1.6). The
+     * strut reaches above the middle-aligned svg (10 app units for Roboto at 1.5x), so the line is that much taller than
+     * 24 px with the svg at its foot, and the shape centres the line: (2160 - 1450) / 2 + 10 = 365 app units, 9.125
+     * device px, 6 CSS px and 1/12, at 1.5x (#3285's device run read 24.125 under the card's top on nine screens), and
+     * 367 (12.233) at 2x, all in integer app units as Gecko halves them. The strut is ha-icon's inherited size: HA's
+     * root 14 px, which a theme's `--ha-font-size-m` doesn't change, or card-mod's `ha-card { font-size }` ([modPx], CSS
+     * px, [strutPx]): ha-card, ha-state-icon and ha-icon set none, so ha-icon inherits it (#3303), while ha-tile-info's
+     * lines keep their own sizes. Worked out once per theme,
+     * density and card-mod size (a new one allocates its paint); the same ones after that allocate nothing.
+     */
+    fun tileSvgInsetAu(ctx: VitroCardContext, modPx: Float? = null): Int {
+        if (ctx.theme === insetTheme && ctx.dp == insetDp && modPx == insetModPx) return insetAu
+        val sp = modPx ?: 14f
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            val weight = ctx.theme.vars["ha-font-weight-normal"]?.trim()?.toIntOrNull()?.takeIf { it in 1..1000 } ?: 400
+            typeface = VitroFonts.typeface(ctx.context, weight, sp, fontFamily = VitroFonts.familyFor(ctx.theme))
+            textSize = sp * ctx.dp
+        }
+        val line = ctx.theme.vars["ha-line-height-normal"]?.trim()?.toFloatOrNull()?.takeIf { it > 0f } ?: 1.6f
+        insetAu = SpecialRows.iconInsetAu(paint, ctx.dp, 36f, Math.round(line * paint.textSize * GeckoSnap.perPx(ctx.dp)))
+        insetTheme = ctx.theme
+        insetDp = ctx.dp
+        insetModPx = modPx
+        return insetAu
     }
 
     /**

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.Gravity
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
+import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
 import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
 import dev.glassworks.engine.vitro.cards.SelectFlow
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
@@ -31,6 +33,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,7 +64,7 @@ class MoreInfoRtlMirrorTest {
         HaText.reset()
     }
 
-    private fun ctx(lang: String, touch: Boolean = false): VitroCardContext {
+    private fun ctx(lang: String, touch: Boolean = false, user: JSONObject = JSONObject()): VitroCardContext {
         HaLocale.set(previousLocale.copy(language = lang), notify = false)
         return VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -69,7 +72,7 @@ class MoreInfoRtlMirrorTest {
             resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            touch = touch,
+            touch = touch, haUser = { user },
         )
     }
 
@@ -120,6 +123,54 @@ class MoreInfoRtlMirrorTest {
         ),
     )
 
+    @Test fun selectRowsMirrorTheBadgeAndArrowButKeepTheOptionLeftAligned() {
+        for (domain in listOf("select", "input_select")) {
+            for (lang in listOf("en", "he")) {
+                val rtl = lang == "he"
+                val c = ctx(lang)
+                val options = listOf("2. Cotton", "ערב")
+                val row = MoreInfoStateCard(c, "$domain.program")
+                for (option in options) {
+                    row.bind(EntityState("$domain.program", option, mapOf("options" to options)))
+                    layout(row, 640, c.px(48f))
+                    val line = row.getChildAt(0) as ViewGroup
+                    val badge = line.getChildAt(0)
+                    val menu = line.getChildAt(1) as ViewGroup
+                    val value = menu.getChildAt(0) as TextView
+                    val arrow = menu.getChildAt(1)
+                    assertEquals("badge at inline start", if (rtl) line.width else badge.width, badge.right)
+                    assertEquals("menu at inline end", if (rtl) 0 else line.width - menu.width, menu.left)
+                    assertEquals(c.px(8f), if (rtl) badge.left - menu.right else menu.left - badge.right)
+                    assertEquals("arrow at inline end", c.px(10f), if (rtl) arrow.left else menu.width - arrow.right)
+                    assertEquals(c.px(10f), if (rtl) value.left - arrow.right else arrow.left - value.right)
+                    assertEquals(option, value.text.toString())
+                    assertEquals(if (rtl) Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT, value.layout.getParagraphDirection(0))
+                    assertEquals("physical text-align: left", 0f, value.layout.getLineLeft(0), 1f)
+                }
+            }
+        }
+    }
+
+    @Test fun selectBadgeKeepsItsIconInsetFromTheInlineStart() {
+        // At 1.5× the 580 CSS px dialog leaves 798 px for the row. GeckoView puts the spare
+        // pixel of the 55 px badge after the 36 px icon, on the left in Hebrew (b564 and b565).
+        for (domain in listOf("select", "input_select")) {
+            for (lang in listOf("en", "he")) {
+                val c = ctx(lang)
+                val row = MoreInfoStateCard(c, "$domain.program")
+                row.bind(EntityState("$domain.program", "Cotton", mapOf("options" to listOf("Cotton"))))
+                for ((width, inset) in listOf(496 to 8, 798 to 9, 496 to 8)) {
+                    layout(row, width, c.px(48f))
+                    val line = row.getChildAt(0) as ViewGroup
+                    val badge = line.getChildAt(0) as ViewGroup
+                    val icon = badge.getChildAt(0)
+                    val left = leftIn(icon, line)
+                    assertEquals("$domain $lang at $width", inset, if (lang == "he") width - left - icon.width else left)
+                }
+            }
+        }
+    }
+
     @Test fun headerMirrorsCloseAndHistoryInRtlWithoutSupportsRtl() {
         val rtl = MoreInfoSheetHeader(ctx("he"), wideHeader = true, isShowingHistory = { false }, onClose = {}, onHistory = {})
         assertEquals(View.LAYOUT_DIRECTION_LTR, rtl.bar.layoutDirection)
@@ -135,6 +186,57 @@ class MoreInfoRtlMirrorTest {
             "English header must place close button to the left of history (close=${ltr.closeButton.left}, history=${ltr.historyButton.left})",
             ltr.closeButton.left < ltr.historyButton.left,
         )
+    }
+
+    @Test fun adminBreadcrumbFitsOnTheLeftAndFollowsPageDirectionWithoutChangingWidth() {
+        val header = MoreInfoSheetHeader(ctx("en", user = JSONObject().put("is_admin", true)), true, { false }, {}, {})
+        val state = EntityState("light.desk", "on", mapOf("friendly_name" to "Kitchen"))
+        header.setTitle(state.entityId, state, "Desk")
+        val crumb = all(header.bar).filterIsInstance<TextView>().single { it.text.toString() == "Kitchen" }
+        fun checkButton(edge: Int) {
+            layout(header.bar, 870, 102)
+            val lp = crumb.layoutParams as FrameLayout.LayoutParams
+            assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, lp.width)
+            assertEquals(edge, lp.gravity)
+            val column = crumb.parent as FrameLayout
+            assertTrue(crumb.width < column.width)
+            assertEquals(if (edge == Gravity.LEFT) 0 else column.width - crumb.width, crumb.left)
+        }
+        checkButton(Gravity.LEFT)
+        HaLocale.set(previousLocale.copy(language = "he"), notify = false)
+        header.applyBreadcrumbStyle()
+        checkButton(Gravity.RIGHT)
+        HaLocale.set(previousLocale.copy(language = "en"), notify = false)
+        header.applyBreadcrumbStyle()
+        checkButton(Gravity.LEFT)
+    }
+
+    @Test fun hebrewHeaderKeepsNumberedNamesInPageOrderWhenTheUserArrives() {
+        val user = JSONObject()
+        val header = MoreInfoSheetHeader(ctx("he", user = user), true, { false }, {}, {})
+        val state = EntityState("light.desk", "on", mapOf("friendly_name" to "2. Kitchen"))
+        header.setTitle(state.entityId, state, "1. Desk")
+        layout(header.bar, 870, 102)
+        val labels = all(header.bar).filterIsInstance<TextView>()
+        val crumb = labels.single { it.text.toString() == "2. Kitchen" }
+        val title = labels.single { it.text.toString() == "1. Desk" }
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, title.layout.getParagraphDirection(0))
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, crumb.layout.getParagraphDirection(0))
+        assertEquals(title.width.toFloat(), title.layout.getLineRight(0), 1f)
+        assertEquals(0f, crumb.layout.getLineLeft(0), 1f)
+
+        user.put("is_admin", true)
+        header.applyBreadcrumbStyle()
+        layout(header.bar, 870, 102)
+        assertEquals("admin button starts at the right", title.right, crumb.right)
+        assertTrue("admin breadcrumb fits its content", crumb.width < title.width)
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, crumb.layout.getParagraphDirection(0))
+
+        user.put("is_admin", false)
+        header.applyBreadcrumbStyle()
+        layout(header.bar, 870, 102)
+        assertEquals(title.width, crumb.width)
+        assertEquals(0f, crumb.layout.getLineLeft(0), 1f)
     }
 
     @Test fun climateSteppersPutPlusLeftOfMinusInRtlAndKeepDescriptionsMatched() {

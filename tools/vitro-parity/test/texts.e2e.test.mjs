@@ -1,7 +1,7 @@
 // The capture's text reader (lib/texts.mjs, slotTexts), in headless Chromium on a made-up page: two tiles side by
 // side, 188 px wide and 8 px apart, as the tablet's sections home lays them out. A text HA cuts measures its whole
 // range, past the card that cuts it, and must count only in the slot it shows in. Needs Chromium, so it runs only with
-// GW_VITRO_TEXTS_E2E=1 (CI's Node step skips it).
+// GW_VITRO_TEXTS_E2E=1 (CI's engine-vitro-parity shard runs it after installing Chromium).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { slotTexts } from '../lib/texts.mjs';
@@ -522,4 +522,88 @@ test('texts: the cut is in UTF-16 units of the collapsed text, as the host reads
   const [[t]] = await texts(clamp(2, text, 11), PAGE);
   assert.equal(t.text, text);
   assert.deepEqual([t.breaks[0], t.shown, t.cut], [text.indexOf('gam'), 2, text.indexOf('delta') + 3]);
+});
+
+test('texts: only the scrolling label records the scrollport alongside a sticky action and a sibling', { skip }, async () => {
+  const [runs] = await texts(`<div style="position:absolute;left:206px;top:4px;width:120px;height:30px;overflow:auto">
+    <div style="height:100px">Thanks</div>
+    <div style="position:sticky;bottom:0">Action</div>
+  </div><div style="position:absolute;left:206px;top:36px">Thanks</div>`, [B]);
+  assert.deepEqual(runs.map((t) => t.text), ['Thanks', 'Action', 'Thanks']);
+  assert.deepEqual(runs[0].scroll, { x: 10, y: 4, w: 120, h: 30 });
+  assert.equal(runs[1].scroll, undefined);
+  assert.equal(runs[2].scroll, undefined);
+});
+
+test('texts: input spaces move the measured characters without changing the matched words (#1863)', { skip }, async () => {
+  const value = '   ab    cd  ';
+  const html = ['left', 'center', 'right'].map((align, i) => box(i * 40, 'text', align, value)).join('');
+  const { runs, ink } = await inked(html, { x: 0, y: 0, w: 500, h: 200 }, [[0, 24], [40, 64], [80, 104]]);
+  assert.deepEqual(runs.map(t => t.text), ['ab cd', 'ab cd', 'ab cd']);
+  for (const [i, t] of runs.entries()) {
+    const [l, r] = ink[i];
+    assert.ok(Math.abs(t.x - l) <= 2 && Math.abs(t.x + t.w - r) <= 2, `recorded ${t.x}–${t.x + t.w}, drawn ${l}–${r}`);
+  }
+});
+
+test('texts: an input behind a sticky action keeps the scrollport through a shadow host', { skip }, async () => {
+  const [runs] = await texts(`<div style="width:120px;height:42px;overflow:auto">
+    <div style="height:90px;padding-top:26px"><ha-field><template shadowrootmode="open">
+      <input type="number" value="42" style="width:70px;font:14px sans-serif">
+    </template></ha-field></div>
+    <div style="position:sticky;bottom:0"><input value="Apply"></div>
+  </div>`, [A]);
+  assert.deepEqual(runs.map((r) => r.text), ['42', 'Apply']);
+  assert.deepEqual(runs[0].scroll, { x: 0, y: 0, w: 120, h: 42 });
+  assert.equal(runs[1].scroll, undefined);
+});
+
+test('texts: a scaled dialog transforms the scrollport and its border inset together', { skip }, async () => {
+  const [runs] = await texts(`<div style="position:absolute;left:206px;top:4px;transform:scale(1.5,0.75);transform-origin:0 0">
+    <div style="width:100px;height:40px;overflow:auto;border:4px solid"><div style="height:90px">Notes</div></div>
+  </div>`, [B]);
+  assert.deepEqual(runs[0].scroll, { x: 16, y: 7, w: 150, h: 30 });
+});
+
+for (const [name, outer, inner] of [
+  ['zero rotation', '', 'rotate:0deg'],
+  ['a planar translation', '', 'translate:calc(50% - 54px)'],
+  ['perspective on an ancestor', 'perspective:1000px', ''],
+  ['opposite rotations', 'rotate:90deg', 'transform:rotate(-90deg)'],
+]) {
+  test(`texts: an aligned scrollport keeps its bounds with ${name}`, { skip }, async () => {
+    const [runs] = await texts(`<div style="transform-origin:0 0;${outer}">
+      <div style="width:100px;height:32px;overflow:auto;border:4px solid;transform-origin:0 0;${inner}">
+        <div style="height:90px">Thanks</div>
+      </div>
+    </div>`, [A]);
+    assert.deepEqual(runs[0].scroll, { x: 4, y: 4, w: 100, h: 32 });
+  });
+}
+
+test('texts: perspective with a tilted scroller cannot supply a rectangular scrollport', { skip }, async () => {
+  const [runs] = await texts(`<div style="perspective:1000px">
+    <div style="width:100px;height:32px;overflow:auto;rotate:x 15deg"><div style="height:90px">Thanks</div></div>
+  </div>`, [A]);
+  assert.equal(runs[0].scroll, undefined);
+});
+
+test('texts: no scrollport for a rotated box and no spurious scale on a fractional width', { skip }, async () => {
+  const [runs] = await texts(`<div style="width:110.25px;height:24px;overflow:auto"><div style="height:90px">Plain</div></div>
+    <div style="width:150px;height:28px;overflow:auto">
+      <div style="transform:rotate(2deg);transform-origin:0 0;height:90px"><div style="width:100px;height:24px;overflow:auto">
+        <div style="height:90px">Rotated</div>
+      </div></div>
+    </div>`, [A]);
+  assert.deepEqual(runs.map((r) => r.text), ['Plain', 'Rotated']);
+  assert.deepEqual(runs[0].scroll, { x: 0, y: 0, w: 110, h: 24 });
+  assert.equal(runs[1].scroll, undefined);
+});
+
+test('texts: the scaled bottom border does not expose an offscreen line', { skip }, async () => {
+  const [runs] = await texts(`<div style="width:100px;height:20px;overflow:auto;border-bottom:10px solid;scale:1 2;transform-origin:0 0">
+    <div style="height:20px">Notes</div><div style="height:60px">Hidden</div>
+  </div>`, [A]);
+  assert.deepEqual(runs.map((r) => r.text), ['Notes']);
+  assert.deepEqual(runs[0].scroll, { x: 0, y: 0, w: 100, h: 40 });
 });

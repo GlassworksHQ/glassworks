@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Rect
-import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -15,7 +14,9 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.roundToInt
 
@@ -27,28 +28,29 @@ import kotlin.math.roundToInt
  * Markdown); the `"ha-markdown$"` sheet styles the rendered elements. Templates in the content and in either sheet
  * re-render the card when they change. `text_only: true` drops the card surface and pads `2px 4px`, like HA.
  */
-class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
+class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, MeasuresFromOriginY {
     private val column: LinearLayout
     private var hostInsetsPx = 0f
 
-    /** Keep a single paragraph's exact lines, padding and margins into the next card (#2912). */
+    /**
+     * The card's exact height, into the next card (#2912): one block's (a paragraph or a heading: a line, or a box of
+     * one line), as its root column stacks it ([MdColumn], #2647), and the card's paddings. None with a header, a
+     * failure, a slot that stretched the card past its content, or more than one block: a masonry column then lays its
+     * earlier cards out again for each chunk of a sliced build (MasonrySlicesTest), so a card of several blocks hands
+     * on whole px, as on main (#3244).
+     */
     override val exactHeightPx: Float
         get() {
             if (hasHeader || body.childCount != 1 || failure != null || getChildAt(0) !== column) return Float.NaN
-            // A stretched slot owns its height. The paragraph's fraction no longer applies.
+            // A stretched slot owns its height. The content's fraction no longer applies.
             if (column.measuredHeight + paddingTop + paddingBottom != measuredHeight) return Float.NaN
-            // Nested blocks can collapse margins across their parents or impose a height of their own.
-            val block = body.getChildAt(0)
-            val paragraph = block as? MdBox
-            if (paragraph != null && (paragraph.childCount != 1 || paragraph.cssHeight != null)) return Float.NaN
-            val lineBox = (paragraph?.getChildAt(0) ?: block) as? TextView ?: return Float.NaN
-            val text = lineBox.text as? Spanned ?: return Float.NaN
-            val span = text.getSpans(0, text.length, CssLineBoxSpan::class.java).singleOrNull()
-            val lines = span?.exactHeight ?: return Float.NaN
-            val drawn = lineBox.measuredHeight - lineBox.compoundPaddingTop - lineBox.compoundPaddingBottom
-            if (lines <= 0f || drawn != lines.roundToInt()) return Float.NaN
-            return paddingTop + paddingBottom + hostInsetsPx + (paragraph?.verticalInsetsPx ?: 0f) +
-                lineBox.compoundPaddingTop + lineBox.compoundPaddingBottom + lines
+            val root = body.getChildAt(0) as? MdColumn ?: return Float.NaN
+            val block = root.getChildAt(0)?.takeIf { root.childCount == 1 } ?: return Float.NaN
+            // One block: its line, or a box of one line without a height of its own (a box can impose one, or nest blocks).
+            if (block !is TextView && (block !is MdBox || block.childCount != 1 || block.cssHeight != null || block.getChildAt(0) !is TextView)) return Float.NaN
+            val content = root.stack.exactHeight
+            if (content.isNaN()) return Float.NaN
+            return paddingTop + paddingBottom + hostInsetsPx + content
         }
 
     /** The `ha-markdown-element` box the rendered content fills, rebuilt on each update. */
@@ -110,7 +112,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             }
         }
         val rawContent = config.raw.optString("content", "")
-        if (isTemplate(rawContent)) {
+        if (isMarkdownTemplate(rawContent)) {
             // HA's card renders with the variables `config` and `user`, the signed-in user's name (`hui-markdown-card.ts`
             // _subscribeRenderTemplate), and subscribes again when `hass.user` changes: HA's own view header greets
             // "Welcome {{ user }}", and a name changed in HA greets the new one ([VitroCardContext.watchToken] tells
@@ -119,17 +121,33 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 var user: String? = null
                 var unsubscribe: (() -> Unit)? = null
                 var ended = false
+                var generation = 0
                 fun subscribe() {
                     val name = ctx.haUser().optString("name", "").ifEmpty { null }
                     if (ended || (unsubscribe != null && name == user)) return
+                    val current = ++generation
                     user = name
                     unsubscribe?.invoke()
                     val template = withTemplateCardVariables(rawContent, null, null, name, config.raw)
-                    unsubscribe = ctx.subscribeTemplate(template) { rendered -> ctx.main.post { if (rendered != content) { content = rendered; rerender() } } }
+                    unsubscribe = ctx.subscribeTemplate(template) { rendered ->
+                        ctx.main.post {
+                            // An old user or a detached card can still have a result in the main queue.
+                            if (generation == current && unsubscribe != null && rendered != content) {
+                                content = rendered
+                                rerender()
+                            }
+                        }
+                    }
                 }
                 subscribe()
                 val unwatch = ctx.watchToken { ctx.main.post { subscribe() } }
-                ({ ended = true; unwatch(); unsubscribe?.invoke(); unsubscribe = null })
+                ({
+                    ended = true
+                    generation++
+                    unwatch()
+                    unsubscribe?.invoke()
+                    unsubscribe = null
+                })
             }
         } else {
             content = rawContent
@@ -137,7 +155,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
     }
 
-    private fun isTemplate(s: String) = "{{" in s || "{%" in s
+    private fun isMarkdownTemplate(s: String) = isTemplate(s) || "{#" in s
 
     private fun android.view.ViewGroup.unclip() {
         clipChildren = false
@@ -211,7 +229,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         val cardHost = MdNode("hui-markdown-card", mapOf(CssSelector.HOST_ATTR to ""))
         val haCard = cardHost.add(MdNode("ha-card", if (classes.isEmpty()) emptyMap() else mapOf("class" to classes)))
         val haMarkdown = haCard.add(MdNode("ha-markdown"))
-        MdCascade.apply(cardHost, renderer.defaultRootStyle(), listOf(CARD_HOST to 1, cardSheet to 2, CARD_STYLES to 3), ctx.theme.vars)
+        MdCascade.apply(cardHost, renderer.defaultRootStyle(), listOf(CARD_HOST to 1, cardSheet to 2, CARD_STYLES to 3), ctx.theme.vars, pageRtl(this))
         // A card rule the surface's own reading can't place (`ha-card:has(ha-markdown) { background }`, which needs
         // the card's content): the cascade's background for ha-card fills the card.
         cascadeFill = if (!textOnly && cardCss?.contains(":has(") == true) haCard.style?.background else null
@@ -267,7 +285,7 @@ internal object MarkdownCardSpec : CardSpec(
     type = "markdown",
     build = { MarkdownCardView(ctx, card) },
     masonry = MasonrySize.Static {
-        if (raw.has("card_size")) (raw.opt("card_size") as? Number)?.toInt() ?: 0 // a null size adds 0, as in HA's masonry
+        if (raw.has("card_size")) (raw.opt("card_size") as? Number) ?: 0 // a null size adds 0, as in HA's masonry
             else Math.round(raw.optString("content", "").split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
     },
     fullHeight = true,

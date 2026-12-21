@@ -249,6 +249,10 @@ class ParityGatesTest {
         image[5 * w + 3] = grey(48)
         val original = measure()
         for (y in 12..24) image[y * w + 12] = grey(225)
+        for (y in 12..24) image[y * w + 13] = grey(48)
+        assertEquals(original, measure())
+        // w498 rtl-he-calendar-month: the taller link box admits a faint grid line.
+        for (x in 0 until w) image[x] = grey(48)
         assertEquals(original, measure())
     }
 
@@ -283,6 +287,7 @@ class ParityGatesTest {
         val original = crossingInk(7, stem, mask = false)
         assertEquals(original, crossingInk(7, stem))
         assertEquals(crossingInk(10, stem, mask = false), crossingInk(10, stem))
+        assertEquals(crossingInk(11, stem, mask = false), crossingInk(11, stem))
     }
 
     @Test
@@ -579,6 +584,38 @@ class ParityGatesTest {
 
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
         ParityGates.Run(visible, text, lines, null, 14.0, 400)
+
+    /**
+     * A bidi control in one engine's text isn't drawn: HA's Hebrew number format puts an LRM before a negative number
+     * ("\u200e-19.4 °C" in GeckoView's legend), and a page-direction mark can lead Vitro's. The device report pairs the
+     * runs without them, as the host's does (#3220), and an extra Vitro run's character offsets stay its shown text's.
+     */
+    @Test
+    fun aDirectionMarkIsntPartOfWhatsPaired() {
+        val pair = ParityGates.matchTexts(listOf(run("\u200e-19.4 °C")), listOf(run("-19.4 °C"))).single()
+        assertTrue(pair.problems.toString(), pair.vitro != null && pair.problems.isEmpty())
+        val marked = ParityGates.matchTexts(listOf(run("Freezer")), listOf(run("\u200fFreezer"))).single()
+        assertTrue(marked.problems.toString(), marked.vitro != null && marked.problems.isEmpty())
+        // An Arabic letter mark, an embedding and an isolate too; a Hebrew name's letters are kept, and still compared.
+        for (web in listOf("\u061CFreezer", "\u202BFreezer\u202C", "\u2067Freezer\u2069")) {
+            val p = ParityGates.matchTexts(listOf(run(web)), listOf(run("Freezer"))).single()
+            assertTrue("$web: ${p.problems}", p.vitro != null && p.problems.isEmpty())
+        }
+        val hebrew = ParityGates.matchTexts(listOf(run("\u2067מקרר\u2069")), listOf(run("מקרר"))).single()
+        assertTrue(hebrew.problems.toString(), hebrew.vitro != null && hebrew.problems.isEmpty())
+        val other = ParityGates.matchTexts(listOf(run("מקרר")), listOf(run("מקר")))
+        assertTrue("a missing Hebrew letter is a difference: $other", other.any { it.problems.isNotEmpty() })
+    }
+
+    @Test
+    fun aPairThatDiffersOnlyByADirectionMarkIsJudgedForWeightAndWidth() {
+        // The device report weighs and measures only pairs with the same text: one with a direction mark on one side is
+        // one, so a too-wide Hebrew legend value can still fail the width gate (#3222 review).
+        val marked = ParityGates.matchTexts(listOf(run("\u200e-19.4 °C")), listOf(run("-19.4 °C"))).single()
+        assertTrue(ParityGates.samePairedText(marked))
+        val cut = ParityGates.matchTexts(listOf(run("10:20 AM…", "10:20 AM UTC")), listOf(run("10:20 A…", "10:20 AM UTC"))).single()
+        assertTrue("a cut isn't the same text", !ParityGates.samePairedText(cut))
+    }
 
     @Test
     fun visibleTextMustMatchExactly() {

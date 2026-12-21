@@ -15,6 +15,8 @@
 //   - One card per section: a case's four sections, three cases' at a time, fill whole rows of the six columns
 //     ([sectionOrder]), and a section never stretches to its neighbours (HA's grid aligns sections to the top). A case
 //     of another theme, color scheme, profile or user goes to another batch.
+//   - A Bubble horizontal button stack fixes its bar to the viewport. Each width gets a separate screen
+//     ([onlyWidth]) so that even a second copy of the same card cannot cover it.
 //   - One fixture per batch: the cases' fixtures merged. A case joins a batch only when everything it shares with the
 //     batch is identical (an entity in the same state, a device with the same name); otherwise the next batch.
 //   - A screen holds at most [MAX_ISLANDS] island pages: Vitro draws each in its own GeckoView page, and hands a view
@@ -293,6 +295,7 @@ export function batchKey(c) {
     // A single page visits one warm-up view before entering this batch.
     ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
+    ...(fx.components ? { components: fx.components } : {}),
     // The fake serves one HA release at a time (#2882, lib/fakerelease.mjs): a case of another has screens of its own.
     ...(c.ha ? { ha: c.ha } : {}),
     // All the cards on a screen run the same frontend modules.
@@ -375,9 +378,9 @@ export function customCards(c) {
  * island`, or `islands` for a native card holding one), once per width it's drawn at. Native ports of community cards
  * (Mushroom, Bubble Card) cost nothing extra.
  */
-export function islandCards(c) {
+export function islandCards(c, onlyWidth) {
   if (!inIslands(c)) return 0;
-  return Math.max(1, customCards(c)) * (c.view_config ? 1 : widthsOf(c).length);
+  return Math.max(1, customCards(c)) * (c.view_config || onlyWidth ? 1 : widthsOf(c).length);
 }
 
 /**
@@ -422,9 +425,10 @@ export const MAX_ISLAND_AREA = 450_000;
  * width: an estimate, as the screen's height is); 0 for a native case. A whole view is a screen of its own whatever
  * its size, so its islands are counted at the canvas's width.
  */
-export function islandArea(c, cardHeight) {
+export function islandArea(c, cardHeight, onlyWidth) {
   if (!inIslands(c) || !(cardHeight > 0)) return 0;
   if (c.view_config) return CANVAS.width * cardHeight;
+  if (onlyWidth) return onlyWidth.css * cardHeight;
   return widthsOf(c).reduce((a, w) => a + w.css * cardHeight, 0);
 }
 
@@ -457,6 +461,14 @@ export function aliasTransitions(cases) {
 
 /** The entity ids a transition case's change touches (`transition.states`: a new state, or null for one removed). */
 export const changedEntities = (c) => new Set(Object.keys(c.transition?.states || {}));
+
+// Bubble fixes this bar to the viewport, even inside another card. Its buttons and background gradient
+// can cover unrelated cards on HA's page, while Vitro clips the island to its own bounds (#3314).
+function hasFixedOverlay(config) {
+  if (!config || typeof config !== 'object') return false;
+  if (config.type === 'custom:bubble-card' && config.card_type === 'horizontal-buttons-stack') return true;
+  return Object.values(config).some(hasFixedOverlay);
+}
 
 /**
  * The batches: [{id, key, cases: [id], fixture, view, height, transition?, live_clock?}], in a stable order (`live_clock`:
@@ -501,6 +513,15 @@ export function planBatches(cases, {
       const vps = caseViewports(c);
       for (const vp of (vps.length ? vps : ['wide'])) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
+      }
+      continue;
+    }
+    // These widths would otherwise be sections of the same viewport. A fixed bar would
+    // cover its own siblings. A view or dialog has a single comparison of its own.
+    if (!c.view_config && !c.more_info && !c.dialog && hasFixedOverlay(c.card)) {
+      for (const onlyWidth of widthsOf(c)) {
+        out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, onlyWidth,
+          transition: c.transition ? { ...c.transition.states } : null });
       }
       continue;
     }
@@ -564,7 +585,9 @@ export function planBatches(cases, {
       views: (Array.isArray(first.chrome.views) && first.chrome.views.length ? first.chrome.views : [first.view_config])
         .map((v, idx) => ({ ...v, path: idx === 0 ? id : (v.path || `${id}-${idx}`) })),
     } : null;
-    return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}),
+    return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx,
+      view: batchView(id, b.cases, b.onlyWidth), ...(b.onlyWidth ? { onlyWidth: b.onlyWidth } : {}),
+      height: b.height, ...(b.transition ? { transition: b.transition } : {}),
       ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp, canvas: VIEWPORTS[vp] } : {}),
       ...(chromeDashboard ? { chrome_dashboard: chromeDashboard } : {}), ...screenExtras(first) };
   });
@@ -623,7 +646,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     id: batch.id,
     cases: batch.cases,
     ...oracleStamp(batch.fixture?.oracle_patch, batch.oraclePatchSha256),
-    sections: batchSections(cases),
+    sections: batchSections(cases, batch.onlyWidth),
     view: batch.view,
     canvas: batch.canvas || CANVAS,
     ...(batch.viewport ? { viewport: batch.viewport } : {}),
@@ -762,11 +785,14 @@ function fillColumns(pool, room) {
  *     Three cases at every width fill five whole rows.
  * [{case, width, span}]; DeviceParityReportTest pairs each side's slots by their index here, wherever a section lands.
  */
-export function sectionOrder(cases) {
-  return sectionPlan(cases).order;
+export function sectionOrder(cases, onlyWidth) {
+  return sectionPlan(cases, onlyWidth).order;
 }
 
-function sectionPlan(cases) {
+function sectionPlan(cases, onlyWidth) {
+  if (onlyWidth) {
+    return { columns: ROW_COLUMNS, order: [{ case: cases[0].id, width: onlyWidth.css, span: onlyWidth.span }] };
+  }
   const overhang = cases.length === 1 ? needsClearSides(cases[0]) : [];
   if (overhang.length) {
     // With six columns, 3 | 4+2 | 1 keeps the narrowest section alone. If the second
@@ -813,11 +839,11 @@ export function culprits(reason, cases) {
  * The batch's view: a whole view case as written; otherwise one Sections view on the grid theme ([gridTheme] over the
  * cases' own theme) with a row per case, a section per width, its card filling the section ([sizedCard]).
  */
-export function batchView(id, cases) {
+export function batchView(id, cases, onlyWidth) {
   if (cases.length === 1 && cases[0].panel) return { title: id, path: id, cards: [] };
   if (cases.length === 1 && cases[0].view_config) return { ...cases[0].view_config, title: id, path: id };
   const c0 = cases[0];
-  const { columns, order } = sectionPlan(cases);
+  const { columns, order } = sectionPlan(cases, onlyWidth);
   return {
     title: id,
     path: id,
@@ -829,12 +855,13 @@ export function batchView(id, cases) {
 }
 
 /**
+ * Pass the screen’s [onlyWidth] for a fixed overlay, just as [batchView] does.
  * What each section of [batch]'s view holds, in order: [{case, width}] (width in CSS px, null for a whole view's).
  * DeviceParityReportTest pairs each side's slots by it.
  */
-export function batchSections(cases) {
+export function batchSections(cases, onlyWidth) {
   if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast)) return null;
-  return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
+  return sectionOrder(cases, onlyWidth).map(({ case: id, width }) => ({ case: id, width }));
 }
 
 /** Splits [cases] in two halves for a retry (a crash or a timeout): the culprit ends up alone. */

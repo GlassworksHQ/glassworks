@@ -33,6 +33,9 @@ internal object EntitiesHeaderFooter {
 
         fun setPaused(paused: Boolean) = graphs.forEach { it.setPaused(paused) }
 
+        /** Neither a header nor a footer: the card is its column ([around]). */
+        val none: Boolean get() = header == null && footer == null
+
         /**
          * [col], the card's title and `#states`, with the header above it and the footer below, and the height the
          * card gives it: `ha-card` is a column whose `#states` takes the height left (`flex: 1`), so a card stretched

@@ -47,37 +47,6 @@ import kotlin.math.roundToInt
 class DeviceParityReportTest {
     private val corpus = File(RepoFiles.root, "engines/engine-vitro/src/test/parity")
 
-    /** One side's text run, in screen px. */
-    private fun runs(dump: JSONObject, slot: Int, toPx: (JSONObject) -> IntArray?): List<ParityGates.Run> {
-        val out = ArrayList<ParityGates.Run>()
-        val a = dump.optJSONArray("texts") ?: return out
-        for (i in 0 until a.length()) {
-            val t = a.getJSONObject(i)
-            if (t.optInt("slot", -1) != slot) continue
-            out += ParityGates.Run(
-                visible = t.optString("visible"), text = t.optString("text"), lines = t.optInt("lines", 1),
-                box = t.optJSONObject("box")?.let(toPx), size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
-                color = textColor(t.optString("color")), weighBox = t.optJSONObject("weighBox")?.let(toPx),
-                inner = t.optString("inner").takeIf { t.has("inner") }, outer = t.optString("outer").takeIf { t.has("outer") },
-            )
-        }
-        return out
-    }
-
-    /**
-     * A dump's text color as ARGB: the web's CSS `rgb(r, g, b)` or `rgba(r, g, b, a)`, or Vitro's `#aarrggbb`. Null when
-     * there's none or it's fully transparent (text drawn some other way): the run is then weighed without it.
-     */
-    private fun textColor(s: String): Int? {
-        val c = s.trim()
-        if (c.startsWith("#") && c.length == 9) return c.substring(1).toLongOrNull(16)?.toInt()?.takeIf { (it ushr 24) != 0 }
-        val m = Regex("""^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+%?))?\s*\)$""").find(c) ?: return null
-        val (r, g, b) = m.groupValues.drop(1).take(3).map { it.toDouble().roundToInt().coerceIn(0, 255) }
-        val a = m.groupValues[4].takeIf { it.isNotEmpty() }?.let { if (it.endsWith("%")) it.dropLast(1).toDouble() / 100 else it.toDouble() } ?: 1.0
-        if (a <= 0.0) return null
-        return (0xff shl 24) or (r shl 16) or (g shl 8) or b
-    }
-
     private fun pixels(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
 
     private fun crop(px: IntArray, w: Int, h: Int, x: Int, y: Int, cw: Int, ch: Int): IntArray {
@@ -89,19 +58,6 @@ class DeviceParityReportTest {
     }
 
     private fun bitmap(px: IntArray, w: Int, h: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(px, 0, w, 0, 0, w, h) }
-
-    /** One side's named chrome regions, in screen px (#2122). */
-    private fun chromeRegions(dump: JSONObject, toPx: (JSONObject) -> IntArray?): List<ParityGates.ChromeRegion> {
-        val out = ArrayList<ParityGates.ChromeRegion>()
-        val a = dump.optJSONArray("regions") ?: return out
-        for (i in 0 until a.length()) {
-            val r = a.optJSONObject(i) ?: continue
-            val name = r.optString("name").ifBlank { continue }
-            val box = r.optJSONObject("box")?.let(toPx) ?: continue
-            out += ParityGates.ChromeRegion(name, box, r.optBoolean("color"))
-        }
-        return out
-    }
 
     /** A card's gates, in numbers. */
     data class Gates(
@@ -505,7 +461,7 @@ class DeviceParityReportTest {
                     // The card answers for its own overflow past the margin, which no crop judges ([CardOverflow]).
                     val webReach = if (si == null) null else webReach(wi)
                     val vitroReach = if (si == null) null else vitroReach(vi)
-                    val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach.extents, vitroReach.extents, m)
+                    val overflow = if (webReach == null || vitroReach == null) null else CardOverflow.worst(webReach, vitroReach, m)
                     // On a packed screen, ink that crosses the crop's outer edge too, on either side, where a packed
                     // neighbour's reach holds it and this card's doesn't: a neighbour's overflow with no text in the crop
                     // decided a card's shape (#3043). The card's own ink running out, and ink no card holds, stay in.
@@ -519,7 +475,10 @@ class DeviceParityReportTest {
                     val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
                     covered = maxOf(covered, outside.covered)
                     val masked = maskBoxes + outside.masks
-                    val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
+                    val webRegs = if (n == 0) DeviceTextRuns.chromeRegions(wd, ::webPx) else emptyList()
+                    val vitroRegs = if (n == 0) DeviceTextRuns.chromeRegions(vd, ::vitroPx) else emptyList()
+                    val webRuns = DeviceTextRuns.read(wd, wi, webRegs, ::webPx)
+                    val vitroRuns = DeviceTextRuns.read(vd, vi, vitroRegs, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
                     val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
@@ -529,7 +488,7 @@ class DeviceParityReportTest {
                     // A text cut where the text gate allows it ([ParityGates.cutWithinSlack]): its characters past
                     // the shorter cut differ by design, so the region color leaves both its boxes out, as the ink and the
                     // shape leave every text box out. Device px in the crop.
-                    val slackCuts = pairs.filter { p -> p.problems.isEmpty() && p.vitro != null && p.web.visible.trim() != p.vitro.visible.trim() &&
+                    val slackCuts = pairs.filter { p -> p.problems.isEmpty() && p.vitro != null && !ParityGates.samePairedText(p) &&
                         (p.web.visible.trimEnd().endsWith('…') || p.vitro.visible.trimEnd().endsWith('…')) }
                         .flatMap { p -> listOfNotNull(
                             p.web.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) },
@@ -546,7 +505,7 @@ class DeviceParityReportTest {
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
-                        ParityGates.boxMask(textBoxes + masked, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
+                        TextEdgeMask.forInk(textBoxes + masked, TextEdgeMask.matched(pairs, wr, vr, m), a, c, cw, ch, sw, sh))
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
                     val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
@@ -558,7 +517,11 @@ class DeviceParityReportTest {
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
                             !outside.under(webBox(p.web)) && !outside.under(p.vitro?.let(::vitroBox))
                     }
-                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns)
+                    val counts = WeightCounts()
+                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns, counts)
+                    val unjudged = counts.unjudged
+                    if (counts.flat > 0) notes += "Flat background for ${counts.flat} paired runs"
+                    if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
                     val leftOut = pairs.filter { it !in weighed }
                     // A case that gates its texts' rows (`text_rows`): a run drawn off the web's rows is a text problem.
                     val rows = if (caseTextRows(id)) {
@@ -569,8 +532,6 @@ class DeviceParityReportTest {
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
-                    val webRegs = if (n == 0) chromeRegions(wd, ::webPx) else emptyList()
-                    val vitroRegs = if (n == 0) chromeRegions(vd, ::vitroPx) else emptyList()
                     val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || ((dialog || toast) && n == 0)) {
                         ParityGates.compareChromeRegions(
                             webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density,
@@ -578,7 +539,8 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty(),
+                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT,
+                        unmeasured = weightUnmeasured(leftOut.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
                         chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second)
@@ -735,17 +697,24 @@ class DeviceParityReportTest {
     /** Cards HA's masonry views left away from where their settled sizes put them, in the web dump (lib/devicepage.mjs). */
     private fun masonryOff(dump: JSONObject): Int = dump.optJSONArray("masonry")?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("differs") ?: 0 } } ?: 0
 
+    private class WeightCounts {
+        var flat = 0
+        val unjudged = mutableListOf<String>()
+    }
+
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
     private fun profiles(
         pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float,
-        webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>,
+        webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>, counts: WeightCounts,
     ): List<Pair<String, Pair<Double, Double>>> =
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
-            if (p.problems.isNotEmpty() || p.web.visible.trim() != v.visible.trim()) return@mapNotNull null
+            if (p.problems.isNotEmpty() || !ParityGates.samePairedText(p)) return@mapNotNull null
             val (pw, pv) = ParityGates.pairedProfiles(p, a, aw, ah, b, bw, bh, density, webRuns, vitroRuns)
                 ?: return@mapNotNull null
             if (pw == null || pv == null) return@mapNotNull null
+            if (!pw.local) counts.flat++
+            if (pw.unjudged != null) counts.unjudged += "${p.web.visible} (${pw.unjudged})"
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
             if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
             // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).
@@ -1106,6 +1075,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        // A neighbouring spill masks a check. A low-contrast run leaves its measured siblings usable.
+        internal fun weightUnmeasured(leftOut: Int, measured: Int, unjudged: Int): Boolean =
+            leftOut > 0 || (measured == 0 && unjudged > 0)
+
         private val PLAN_FILE = Regex("""plan-(\d+)-of-(\d+)\.json""")
 
         /**

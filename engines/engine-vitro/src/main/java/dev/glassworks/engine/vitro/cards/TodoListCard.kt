@@ -46,10 +46,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** Native HA `todo-list` card (`hui-todo-list-card`): live items, checkboxes, completed section and add row. */
-class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     /**
      * HA 2026.12's rows (`ha-list-item-option`, an `ha-row-item`): 12 px above and below, a 1.6 line height, the text
      * 24 px after the checkbox, and no 8 px padding around the list; before, `ha-check-list-item` rows of 40 px (21 px
@@ -60,11 +61,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items"), null)
     private val activeBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val completedDivider = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
+    private val completedMenu = HaDropdownPopup()
     private val completedHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.checked_items")) { anchor ->
-        android.widget.PopupMenu(ctx.context, anchor).apply {
-            menu.add(HaText.ui("ui.panel.lovelace.cards.todo-list.clear_items")).setOnMenuItemClickListener { clearCompleted(); true }
-            show()
-        }
+        val label = HaText.ui("ui.panel.lovelace.cards.todo-list.clear_items")
+        completedMenu.dangerAction(anchor, ctx.theme, "delete-sweep", label, ::clearCompleted)
     }
     private val completedBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val input = EditText(ctx.context)
@@ -178,7 +178,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
     private fun headerCss(h: LinearLayout): Float {
-        val title = if (h is TodoHeaderRow) 14f * ctx.theme.fontScale * (1.66f + 1.6f * h.lines) else 44.2f
+        // Gecko rounds each .83em margin to a CSS app unit before adding it to the line box.
+        val em = if (h is TodoHeaderRow) 14f * ctx.theme.fontScale else 14f
+        val margin = (0.83f * em * 60f).roundToInt() / 60f
+        val title = 2f * margin + if (h is TodoHeaderRow) em * 1.6f * h.lines else 21f
         return if (h.getChildAt(1).visibility == VISIBLE) maxOf(48f, title) else title
     }
 
@@ -400,6 +403,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     /** The rows [renderItems] put in each box, CSS px each ([rowHeightCss]), for [snapList]. */
     private var activeRowsCss = FloatArray(0)
     private var doneRowsCss = FloatArray(0)
+    private var listBottomPx = Float.NaN
+    override val exactHeightPx: Float
+        get() = paddingTop + listBottomPx + (if (modern) 0f else 8f * ctx.dp) + paddingBottom
 
     /**
      * GeckoView lays the list out at fractional offsets and snaps each box's edges to device px, so a box is
@@ -431,11 +437,15 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             return true
         }
         header(activeHeader)
+        listBottomPx = Float.NaN
         if (!rows(activeBox, activeRowsCss)) {
             roundedCompletedSection()
             return
         }
-        if (completedDivider.visibility != VISIBLE) return
+        if (completedDivider.visibility != VISIBLE) {
+            listBottomPx = y
+            return
+        }
         val lp = completedDivider.layoutParams as LinearLayout.LayoutParams
         val above = Math.round(y)
         y += 10f * d
@@ -449,7 +459,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             completedDivider.layoutParams = lp
         }
         header(completedHeader)
-        rows(completedBox, doneRowsCss)
+        if (rows(completedBox, doneRowsCss)) listBottomPx = y
     }
 
     /** The divider's and the completed header's own rounded sizes, as [snapList] leaves them when its walk ends early. */

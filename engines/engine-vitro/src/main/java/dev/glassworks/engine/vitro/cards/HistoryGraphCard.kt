@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -123,7 +124,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             var charts = 0
             for (i in lines.indices) charts += lines[i].host.chart.measuredHeight
             // The title's exact line too: 0.2 px past the view's at 1.5x (#2475).
-            return exactHistoryHeightPx(measuredHeight, charts, lines.size, exact, drawnBorderAcrossPx, ctx.dp) + (titleRow?.exactExtraPx ?: 0f)
+            return exactHistoryHeightPx(measuredHeight - contentShiftPx, charts, lines.size, exact, drawnBorderAcrossPx, ctx.dp) +
+                (titleRow?.exactExtraPx ?: 0f)
         }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -134,8 +136,52 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         }
     }
 
+    // A title that crosses a pixel boundary moves the entire chart stack. Remove that whole-pixel
+    // shift from the measured height when adding the title's exact remainder above.
+    private var contentShiftPx = 0
+
+    /** The header has its current line count by the time LinearLayout measures the content under it. */
+    private inner class HistoryColumn : LinearLayout(ctx.context), MeasuresFromOriginY {
+        init { orientation = VERTICAL }
+
+        override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+            if (child !== titleRow && !fixedHeight) {
+                contentShiftPx = snapChartHeights()
+                (child.layoutParams as LinearLayout.LayoutParams).topMargin = contentShiftPx
+            }
+            super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+        }
+    }
+
+    /**
+     * At 497.8 CSS px each line chart is 348.35 device px high. The timeline, legends and gaps add
+     * whole pixels at 1.5x, preserving the fraction from the card's top, title and earlier charts.
+     * A title line adds 43.2 px, so the first chart ends at .55 and rounds up instead of down.
+     */
+    private fun snapChartHeights(): Int {
+        val lines = shown?.lines ?: return 0
+        if (lines.isEmpty()) return 0
+        val width = ExactOrigin.exactWidthOf(this)
+        val height = width?.let { historyChartPx(it, drawnBorderAcrossPx, ctx.dp).toDouble() }
+        val start = ExactOrigin.ofY(this).toDouble() + (titleRow?.exactExtraPx ?: 0f)
+        val shift = if (height == null) 0 else ExactOrigin.roundHalfUp(start)
+        for (i in lines.indices) {
+            val chart = lines[i].host.chart
+            val px = if (height == null) -1 else {
+                val top = start + i * height
+                ExactOrigin.roundHalfUp(top + height) - ExactOrigin.roundHalfUp(top)
+            }
+            if (chart.snappedHeightPx == px) continue
+            chart.snappedHeightPx = px
+            // The content can get the same specs when only a track fraction or the card's top changed.
+            var v: View? = chart
+            while (v != null && v !is HistoryColumn) { v.forceLayout(); v = v.parent as? View }
+        }
+        return shift
+    }
+
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        val col = HistoryColumn()
         config.title?.let {
             col.addView(cardHeader(ctx, it) {
                 // The header's link: the history panel for these entities from the window's start (local hours).
@@ -488,9 +534,11 @@ private const val ECHARTS_AREA_OPACITY = 0.7f
  * 429 px is 428.35, HA's 285.567 (#3007).
  */
 internal fun exactHistoryHeightPx(measured: Int, charts: Int, count: Int, exactWidthPx: Float, borderPx: Int, dp: Float): Float {
-    val chart = defaultHistoryChartHeight((exactWidthPx - borderPx) / dp.toDouble() - 32.0) * dp
-    return measured - charts + count * chart
+    return measured - charts + count * historyChartPx(exactWidthPx, borderPx, dp)
 }
+
+private fun historyChartPx(width: Float, border: Int, dp: Float) =
+    defaultHistoryChartHeight((width - border) / dp.toDouble() - 32.0) * dp
 
 /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
 internal fun defaultHistoryChartHeight(widthCss: Double): Float = min(max(widthCss.toFloat() / 2f, 200f), 350f)

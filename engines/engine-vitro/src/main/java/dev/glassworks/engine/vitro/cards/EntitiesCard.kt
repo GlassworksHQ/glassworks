@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.text
@@ -24,9 +23,9 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
 import dev.glassworks.engine.vitro.ui.TimestampText
@@ -53,7 +52,32 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
  * `state_filter` or `conditions` hide the rows that don't pass; null for an entities card of its own, which HA never
  * filters (its own `state_filter` or `conditions` are keys HA doesn't read).
  */
-class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx) {
+class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null) : CardSurface(ctx), ExactHeight {
+    /** The card's title and rows ([build]), stacked at their unrounded heights. */
+    private var column: FractionalColumn? = null
+
+    /**
+     * The card's exact height (#3305): its column's exact stack ([FractionalColumn.exactHeight]: the header's 64.8 px, a
+     * divider's 1, a two-line row's 44.8, the rest at their own heights) and the card's whole borders around it. A card
+     * reporting none left every card under it in a section at a whole px, its fraction lost (#3298's device run). NaN
+     * with a header or a footer (a graph, buttons), whose heights this doesn't model. Stretched to a grid's row, it
+     * reports the same: its own height, which the grid stretches it from, not the row's.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val col = column ?: return Float.NaN
+            if (headerFooter?.none != true) return Float.NaN
+            // The paddings and margins from the card down to its column: the card's own height round the column.
+            var insets = 0
+            var v: View = col
+            while (v !== this) {
+                val parent = v.parent as? ViewGroup ?: return Float.NaN
+                val m = v.layoutParams as? ViewGroup.MarginLayoutParams
+                insets += parent.paddingTop + parent.paddingBottom + (m?.topMargin ?: 0) + (m?.bottomMargin ?: 0)
+                v = parent
+            }
+            return insets + col.exactHeight
+        }
     /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
     private val timedRows = ArrayList<() -> Unit>()
     private var headerFooter: EntitiesHeaderFooter.Parts? = null
@@ -107,7 +131,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // icon row's 40.17 put everything under them a fraction of a device px lower, which Gecko snaps where it falls.
         val col = FractionalColumn(ctx.context).apply {
             setPadding(0, 0, 0, ctx.px(16f))
-        }
+        }.also { column = it }
         // A graph's redraw waits with the card ([onPausedChanged]).
         val parts = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }.also { headerFooter = it }
         val title = config.title
@@ -607,29 +631,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             // conditional leaves its outer one's holder shown at zero height, taking the gap, as HA's wrapper div does
             // (the card hides `row.parentElement`, the outer row): parity case entities-nested-conditional.
             // In the card's column it is as tall as its row, unrounded when that is ([FractionalColumn]).
-            val holder = object : FrameLayout(ctx.context), FractionalHeight {
-                override fun fractionalHeight(): Float {
-                    val inner = built as? FractionalHeight
-                    return if (inner != null && built.visibility != GONE) inner.fractionalHeight() else measuredHeight.toFloat()
-                }
-
-                override fun placeAt(exactTop: Float, top: Int) {
-                    if (built.visibility != GONE) (built as? FractionalHeight)?.placeAt(exactTop, top + built.top)
-                }
-            }.apply { addView(built, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
-            val widthDp = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt()
-            val update = {
-                val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-                val shown = rowCfg.conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId, ctx.scope.viewColumns) }
-                val want = if (shown) VISIBLE else GONE
-                if (holder.visibility != want) {
-                    holder.visibility = want
-                    fixGaps()
-                }
-            }
+            val holder = ConditionalRowHolder(ctx, built, rowCfg.conditions, ::fixGaps)
             val refs = LinkedHashSet<String>()
             rowCfg.conditions.forEach { it.referencedEntities(refs) }
-            refs.forEach { id -> observe(id) { update() } }
+            refs.forEach { id -> observe(id) { holder.update() } }
             if (rowCfg.conditions.any { it.dependsOnTime() || it.dependsOnUser() }) {
                 // One timer for the card's timed rows, while it's attached ([timedTick]).
                 if (timedRows.isEmpty()) {
@@ -638,9 +643,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         ({ ctx.main.removeCallbacks(timedTick) })
                     }
                 }
-                timedRows += update
+                timedRows += holder::update
             }
-            update()
+            holder.update()
             return holder
         }
 

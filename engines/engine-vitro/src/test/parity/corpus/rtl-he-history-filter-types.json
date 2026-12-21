@@ -1,0 +1,80 @@
+{
+ "title": "History on a Hebrew page, Type with Sensor expanded and Temperature checked (#3027)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "dark": true,
+ "route": "native",
+ "panel": "/history",
+ "panel_action": "filter_types",
+ "recorder": {
+  "historySourceFilters": {
+   "types": [
+    "sensor/temperature"
+   ]
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.office_temperature": {
+    "state": "21.3",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Office Temperature"
+    }
+   },
+   "sensor.office_humidity": {
+    "state": "47",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Office Humidity"
+    }
+   },
+   "sensor.phone_battery": {
+    "state": "88",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Phone Battery"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.office_temperature",
+    "pl": "group",
+    "en": "Office Temperature",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.office_humidity",
+    "pl": "group",
+    "en": "Office Humidity",
+    "dp": 0
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "demo",
+    "en": "Phone Battery",
+    "dp": 0
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ },
+ "text_rows": true
+}

@@ -19,7 +19,8 @@ import { enterCase } from './harness.mjs';
  * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
  * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
  * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
- * pixel, and `alignedCards` counts the cards that sit offset for it.
+ * pixel, except a cell whose own card Vitro places from the cell's exact top (`FROM_EXACT_TOP`: a tile), and
+ * `alignedCards` counts the cards that sit offset for it.
  *
  * With `moreInfo` (a More Info screen, once its cards have drawn: [moreInfoDialog] found `dialog`, the surface of HA's
  * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
@@ -278,6 +279,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   // captured empty and collapsed while light DOM held "Run", `hasUpdated`/`isUpdatePending` stayed settled). Counted in
   // `updating` too so DeviceParityRun's existing `webFlagsPending` gate waits for it without Kotlin changes.
   const defaultSlot = (root) => (root ? [...root.querySelectorAll('slot')].find((s) => !s.getAttribute?.('name')) || null : null);
+  const px = (v) => parseFloat(v) || 0;
+  // Intersect the visible area with this ancestor's padding box on each axis it clips.
+  const clipOverflow = (clip, e, es) => {
+    if ((es.overflowX === 'visible' && es.overflowY === 'visible') || es.display === 'inline' || es.display === 'contents') return null;
+    const er = e.getBoundingClientRect();
+    const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
+    if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
+    if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
+    return c;
+  };
   const isHiddenInTree = (el) => {
     for (let n = el; n; n = ((typeof ShadowRoot !== 'undefined' && n instanceof ShadowRoot) || n.nodeType === 11) ? n.host : n.parentNode) {
       if (n.nodeType !== 1) continue;
@@ -297,7 +308,20 @@ export async function pageProbe(opts, topLevelViewCards) {
       const ns = getComputedStyle(n);
       return ns.display !== 'none' && ns.visibility !== 'hidden';
     });
-    if (!defaultLight.length) return false;
+    if (!defaultLight.length) {
+      // HA maps perform-action to hui-call-service-row, a HuiButtonRow. Without action_name it renders
+      // ui.card.service.run. If that translation arrives late, setting the row's plain hass property
+      // doesn't schedule a Lit render. The light DOM stays empty even after localization settles (#3268).
+      const row = e.getRootNode?.().host;
+      if ((row?.localName !== 'hui-call-service-row' && row?.localName !== 'hui-button-row')
+        || !row._config || row._config.action_name || [...e.childNodes].some((n) => n.nodeType === 1)) return false;
+      if (!opts?.freeze && !row.isUpdatePending && !e.__gwRunLabelRefresh && row.hass?.localize?.('ui.card.service.run')) {
+        e.__gwRunLabelRefresh = true;
+        row.requestUpdate();
+      }
+      return true;
+    }
+    if (e.__gwRunLabelRefresh) delete e.__gwRunLabelRefresh;
     if (e.hasUpdated === false) return true;
     const rect = typeof e.getBoundingClientRect === 'function' ? e.getBoundingClientRect() : null;
     if (rect && (rect.width <= 0 || rect.height <= 0)) return true;
@@ -402,6 +426,24 @@ export async function pageProbe(opts, topLevelViewCards) {
     return { heading, inner };
   };
   let alignedCards = 0;
+  // Card types whose content Vitro places from its cell's exact top, as GeckoView does on a panel: their cells stay
+  // where HA's grid puts them, so the run compares them with GeckoView unaligned, which is stricter. Aligning the
+  // other cells is the stopgap for cards that don't do that yet (#2913). With every cell left unaligned, #3267's run
+  // had 10 reds: the nine tile icons #3277 fixes and the Desk plug's entities row, which adds `entities` here once it
+  // places its rows from that top.
+  const FROM_EXACT_TOP = new Set(['hui-tile-card']);
+  // Whether [el]'s own card is a FROM_EXACT_TOP card: the cell itself (a masonry view's card), else the card in its
+  // hui-card, as its slot's `type` reads it. Only that card: a tile inside a stack or a stack-in-card is aligned with
+  // the cell, as the container's own title and rows don't follow the exact top yet (#2913), and they'd differ from
+  // GeckoView by a px wherever the screen's packing puts the cell at a fraction (#3298's w150
+  // vertical-stack-in-card-nested: Vitro's pane as on main, GeckoView's a px lower at 0.4). Widen this back to tiles at
+  // any depth once container text follows the exact top.
+  const fromExactTop = (el) => {
+    if (FROM_EXACT_TOP.has(el.localName)) return true;
+    const card = el.localName === 'hui-card' ? el : el.querySelector('hui-card');
+    const own = card ? [...card.children].find((c) => c.localName !== 'style') : el.firstElementChild;
+    return !!own && FROM_EXACT_TOP.has(own.localName);
+  };
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
     const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
@@ -413,8 +455,18 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const el of cells) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
-      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       const was = moved.get(el);
+      if (fromExactTop(el)) {
+        // A cell an earlier probe aligned whose card is now a tile goes back to its exact top: only what that probe wrote.
+        if (was) {
+          el.style.left = '';
+          el.style.top = '';
+          if (was.pos) el.style.position = '';
+          moved.delete(el);
+        }
+        continue;
+      }
+      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;
       const r = el.getBoundingClientRect();
       // CSS px to the nearest whole device pixel. Under 0.02 device px is whole already: Gecko's smallest step is
@@ -423,7 +475,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       const dx = by(r.x); const dy = by(r.y);
       const at = { x: ((was && was.x) || 0) + dx, y: ((was && was.y) || 0) + dy };
       if (dx || dy) {
-        moved.set(el, at);
+        // `pos`: this probe made the cell `position: relative`, so it can give that back.
+        moved.set(el, { ...at, pos: (was && was.pos) || s.position === 'static' });
         if (s.position === 'static') el.style.position = 'relative';
         el.style.left = at.x ? `${at.x}px` : '';
         el.style.top = at.y ? `${at.y}px` : '';
@@ -512,6 +565,20 @@ export async function pageProbe(opts, topLevelViewCards) {
         cameraWait = 'controls still visible';
       }
     }
+    // A fresh More Info tab can present the stream before the dashboard snapshots under its scrim
+    // arrive (#3255). HA 20261125.5's hui-image renders the progress container even before intersection,
+    // when there's no spinner yet. Both a loaded snapshot and a final camera placeholder remove it.
+    if (cameraDialog && !cameraWait && all.some((e) => {
+      if (e.localName !== 'hui-image' || !e.cameraImage || e.cameraView === 'live'
+        || inHost(e, owner) || !e.shadowRoot?.querySelector('.progress-container') || isHiddenInTree(e)) return false;
+      const b = e.getBoundingClientRect();
+      const clip = { l: Math.max(0, b.left), r: Math.min(innerWidth, b.right), t: Math.max(0, b.top), b: Math.min(innerHeight, b.bottom) };
+      // A lazy image outside its scrollport can keep the progress container indefinitely.
+      for (let n = e.assignedSlot || upComposed(e); n; n = n.assignedSlot || upComposed(n)) {
+        if (n.nodeType === 1) clipOverflow(clip, n, getComputedStyle(n));
+      }
+      return clip.l < clip.r && clip.t < clip.b && (clip.l < r.left || clip.t < r.top || clip.r > r.right || clip.b > r.bottom);
+    })) cameraWait = 'waiting for a dashboard camera snapshot';
     if (media) {
       // Any box, one with no area too: a decoded image laid out at no size (HA's player shows it only once it counts
       // it loaded) draws nothing of the frame, which the run must see (METIS, 10893a3 at narrow and compact).
@@ -640,7 +707,6 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
 
   const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
-  const px = (v) => parseFloat(v) || 0;
   // A CSS color as {r, g, b, a}, or null for one that isn't rgb()/rgba() (Gecko and Blink give computed colors so).
   const rgba = (c) => {
     const m = /^rgba?\(([^)]*)\)$/.exec(String(c).trim());
@@ -942,11 +1008,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
       // have no `:host { display }`), whose state and button run on past the card's padding: GeckoView draws "Unavailable"
       // and "Activate" whole there, where a clip at that edge would read "Unavaila" and "Activa".
-      if ((es.overflowX !== 'visible' || es.overflowY !== 'visible') && es.display !== 'inline' && es.display !== 'contents') {
-        const er = e.getBoundingClientRect();
-        const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
-        if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
-        if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
+      const c = clipOverflow(clip, e, es);
+      if (c) {
         const lines = !/(flex|grid)$/.test(es.display) && (!/-webkit-(inline-)?box$/.test(es.display) || lc > 0);
         if (own && lines && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
           // A box that can scroll sideways cuts only past one device pixel (TextOverflow.cpp's scroll snapping
@@ -1124,15 +1187,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       let out = '';
       let bx = null;
       let lastLine = -1;
-      let lines = 0;
+      // Like VitroDump.Lines, count lines with visible text. A space before a
+      // wrapped word can have its own rect on the preceding line (#3420).
+      const drawnLines = new Set(cutLines);
       const lastKeptOnLine = new Map();
       chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
       chars.forEach((c, i) => {
         if (keep[i] === true) {
           if (c.line !== lastLine && lastLine >= 0) out += ' ';
-          if (c.line !== lastLine) { lines++; lastLine = c.line; }
+          lastLine = c.line;
           out += c.drawn;
           if (!/\s/.test(c.ch)) {
+            drawnLines.add(c.line);
             const r = c.r;
             bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
           }
@@ -1165,7 +1231,10 @@ export async function pageProbe(opts, topLevelViewCards) {
           out += ' ';
         }
       });
-      if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+      if (ellipsized && !out.includes('…')) {
+        out = out.replace(/\s+$/, '') + '…';
+        if (cutLine >= 0) drawnLines.add(cutLine);
+      }
       // The characters read with the clip's left and right edges moved out by `d` CSS px (in, when negative), as
       // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
       // Vitro's dump). Only on a line no ellipsis or clamp cuts, where the clip alone decides. Each line apart, a "\n"
@@ -1191,7 +1260,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       };
       const edge = EDGE / (window.devicePixelRatio || 1);
       const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
-      return { out, ellipsized, lines, bx, peek, edgeChars };
+      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -1596,9 +1665,39 @@ export async function pageProbe(opts, topLevelViewCards) {
   } else if (viewHeaderRect) {
     addReg('view-header', viewHeaderRect, true);
   }
+  // Each slot's icons as the page draws them (#3277): every shown `ha-svg-icon`'s `svg` box in device px (its CSS box
+  // times the canvas's density, unrounded), the slot that holds it, and the icon element around it. A tile's icon
+  // can land a device px off Vitro's where the card's top is fractional, and only the page knows where its icon is.
+  const iconDpr = window.devicePixelRatio || 1;
+  const devBox = (r) => ({ x: r.x * iconDpr, y: r.y * iconDpr, w: r.width * iconDpr, h: r.height * iconDpr });
+  const icons = slots.length ? all.filter((e) => e.localName === 'ha-svg-icon' && e.isConnected && visible(e)).map((e) => {
+    // Only the drawn svg's box counts: an icon without one (no path yet) is left out, not stood in for by its host.
+    const svg = e.shadowRoot && e.shadowRoot.querySelector('svg');
+    if (!svg) return null;
+    const r = svg.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const owner = ownerSlot(e);
+    let holder = null;
+    for (let h = up(e); h && h.nodeType === 1 && !holder; h = up(h)) {
+      if (['ha-state-icon', 'ha-icon', 'ha-tile-icon', 'ha-icon-button'].includes(h.localName)) holder = h.localName;
+    }
+    return { slot: owner >= 0 ? owner : slotOf(r), holder, ...devBox(r) };
+  }).filter((i) => i && i.slot >= 0) : [];
+  // Each slot's switches the same way (#3277): an `ha-switch`'s track (`.switch`) and thumb (`.thumb`) in device px.
+  // The Desk plug's toggle sits a device px off Vitro's where its row's top is fractional, as a tile's icon does.
+  const switches = slots.length ? all.filter((e) => e.localName === 'ha-switch' && e.isConnected && visible(e)).map((e) => {
+    // The same for a switch: one without its `.switch` track is left out.
+    const track = e.shadowRoot && e.shadowRoot.querySelector('.switch');
+    if (!track) return null;
+    const thumb = track.querySelector('.thumb');
+    const r = track.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const owner = ownerSlot(e);
+    return { slot: owner >= 0 ? owner : slotOf(r), track: devBox(r), ...(thumb ? { thumb: devBox(thumb.getBoundingClientRect()) } : {}) };
+  }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
@@ -2489,6 +2588,7 @@ export function chromeState(opts) {
   let dropdownEl = null;
   let menuEl = null;
   let menuOpen = false;
+  let overflowTap;
   if (opts.chrome.action === 'overflow') {
     const trigger = hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
@@ -2497,15 +2597,15 @@ export function chromeState(opts) {
       menuOpen = true;
     } else {
       pending++;
-      if (!window.__gwChromeOverflowOpened && dropdownEl && pending === 1) {
-        if (typeof dropdownEl.showMenu === 'function') dropdownEl.showMenu();
-        else if (trigger && typeof trigger.click === 'function') trigger.click();
-        window.__gwChromeOverflowOpened = true;
+      // Android taps the trigger once. Scripted showMenu() or click() leaves the first item :focus-visible.
+      if (pending === 1 && dropdownEl && !dropdownEl.open && shown(trigger)) {
+        const r = trigger.getBoundingClientRect();
+        overflowTap = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
     }
   }
 
-  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, sidebarEl, sidebarVisible };
+  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, overflowTap, sidebarEl, sidebarVisible };
 }
 
 /**
@@ -2996,6 +3096,13 @@ export function probeSource(topLevelViewCards) {
       // in the same frame.
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
       if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
+    }
+    // The picker uses GeckoView's media preference independently of HA's theme (#3289).
+    if (opts?.referenceBatch) {
+      r.prefersColorScheme = {
+        dark: window.matchMedia('(prefers-color-scheme: dark)').matches,
+        light: window.matchMedia('(prefers-color-scheme: light)').matches,
+      };
     }
     r.configHold = window.__gwConfigHold || null;
     r.masonryPending = m.pending;

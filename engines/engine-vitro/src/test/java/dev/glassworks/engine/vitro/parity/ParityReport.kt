@@ -20,6 +20,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+internal const val POSITION_LIMIT = 8.0
+
 enum class ParityStatus(val label: String) {
     REGRESSION("regression"), ERROR("error"), NO_REFERENCE("no reference"), OPEN("open bug"), DRIFT("known drift"), MATCH("match"), COLLECTED("collected"),
 }
@@ -39,6 +41,10 @@ data class TextCheck(
     val nativeInputDx: Double? = null,
     /** HA and Vitro break this text into lines differently: where (#2589, [ParityCompare.wrapDiff]), or null. */
     val wrap: String? = null,
+    val slot: Int = 0,
+    val haMid: Double? = null,
+    /** Offset of the aligned edge or inline gap when font advances explain part of [dx]. */
+    val anchorDx: Double? = null,
 ) {
     val found get() = sizeVitro != null || described || elided
 }
@@ -69,6 +75,17 @@ data class ParityMeasure(
 
     val fontDelta: Double get() = texts.mapNotNull { t -> t.sizeVitro?.let { abs(it - t.sizeHa) } }.maxOrNull() ?: 0.0
     val positionDelta: Double get() = texts.maxOfOrNull { max(abs(it.dx ?: 0.0), abs(it.dy ?: 0.0)) } ?: 0.0
+    internal val reflow by lazy { reflowedRows() }
+    private fun displacement(run: TextCheck) = max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(run.dy ?: 0.0))
+    private val worstPosition by lazy { texts.filterNot { it in reflow }.maxByOrNull(::displacement) }
+    val placementDelta: Double get() = worstPosition?.let(::displacement) ?: 0.0
+
+    fun positionFailure(): String? {
+        val worst = worstPosition ?: return null
+        val delta = displacement(worst)
+        return if (delta > POSITION_LIMIT) "text position Δ${num2(delta)} px > ${num(POSITION_LIMIT)} for “${worst.text.take(40)}”" else null
+    }
+
     val missingTexts: List<String> get() = texts.filter { !it.found }.map { it.text }
 
     /** Texts HA and Vitro break into lines differently ([TextCheck.wrap]): always a failure, never a known drift. */
@@ -79,6 +96,7 @@ data class ParityMeasure(
 
     fun over(t: Threshold): List<String> = buildList {
         if (bounds > t.bounds) add("bounds Δ${num(bounds)} px > ${num(t.bounds)}")
+        positionFailure()?.let { add(it) }
         if (fontDelta > t.font) add("font Δ${num(fontDelta)} px > ${num(t.font)}")
         if (missingTexts.size > t.missingText) add("${missingTexts.size} HA text(s) not found in Vitro's views")
         if (extraTexts.size > t.extraText) add("${extraTexts.size} Vitro text(s) HA doesn't show: ${extraTexts.take(3).joinToString { "“${it.take(40)}”" }}")
@@ -106,13 +124,13 @@ data class ParityResult(
 }
 
 /**
- * The results that fail the run. A render error or a missing reference always does; a regression does unless
- * [acceptDrift] (a baseline update or a collect run, which record drift rather than judge it).
+ * Errors and missing references always fail. [acceptDrift] lets collection and baseline updates
+ * record drift. Wrap and placement regressions still fail because the baseline cannot store them.
  */
 fun fatalResults(results: List<ParityResult>, acceptDrift: Boolean): List<ParityResult> = results.filter {
     it.status == ParityStatus.ERROR || it.status == ParityStatus.NO_REFERENCE ||
-        // A baseline update accepts drift it can record; a wrap (#2589) it can't, so it still fails the run.
-        (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty()))
+        (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty() ||
+            it.measure?.positionFailure() != null))
 }
 
 internal fun pct(v: Double) = String.format(Locale.ROOT, "%.1f%%", v * 100)
@@ -161,96 +179,19 @@ object ParityCompare {
      * one whose first lines are laid out above the slot shows by a later line, as the capture keeps a run any of whose
      * range shows (#3001).
      */
-    fun shownOccurrence(render: VitroRender, vt: VitroText, needle: String, from: Int, slot: CssRect?, exact: Boolean = false): Int {
+    fun shownOccurrence(render: VitroRender, vt: VitroText, needle: String, from: Int, slot: CssRect?, exact: Boolean = false, clipTo: View? = null): Int {
         var at = from
         while (true) {
             val idx = indexOfFolded(vt.normalized, needle, at, whole = standalone(needle))
             if (idx < 0) return idx
             // [exact]: only where the run has the text in HA's own case.
             val sameCase = !exact || vt.normalized.regionMatches(idx, needle, 0, needle.length, ignoreCase = false)
-            if (sameCase && (slot == null || shows(render, vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot, null))) return idx
+            if (sameCase && (slot == null || shows(render, vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot, clipTo))) return idx
             at = idx + 1
         }
     }
 
-    /**
-     * Assign all copies of an exact whole label together, independently in each slot. A floating date can
-     * precede its inline copy in the view tree, and a clamped paragraph can precede an identical uncut one.
-     * Keep the ordinary occurrence search for partial, unique and unequal-count matches.
-     */
-    private fun repeatedCopies(
-        render: VitroRender, haSlots: List<CssRect>, texts: List<RefText>, needles: List<String>,
-        runs: Map<Int, List<VitroText>>,
-    ): Map<Int, VitroText> = buildMap {
-        for ((key, indices) in texts.indices.groupBy { texts[it].slot to needles[it] }) {
-            val (slot, needle) = key
-            if (indices.size < 2 || needle.isEmpty()) continue
-            val rect = render.slots.getOrNull(slot) ?: continue
-            val copies = runs[slot].orEmpty().filter { it.normalized == needle && shownOccurrence(render, it, needle, 0, rect) == 0 }
-            if (copies.size != indices.size) continue
-            val positions = copies.map { render.rangeMetrics(it, it.offsets.first(), it.offsets.last()) }
-            val costs = indices.map { index ->
-                val text = texts[index]
-                val clipped = haCuts(text, haSlots.getOrNull(slot))
-                DoubleArray(copies.size) { j ->
-                    val (x, center) = positions[j]
-                    val dx = if (clipped) 0.0 else abs(x - rect.x - text.box.x)
-                    dx + abs(center - rect.y - text.box.y - text.box.h / 2)
-                }
-            }
-            minimumAssignment(costs).forEachIndexed { i, j -> put(indices[i], copies[j]) }
-        }
-    }
-
-    /** Hungarian algorithm for a square cost matrix. Returns the column assigned to each row in O(n³) time. */
-    private fun minimumAssignment(cost: List<DoubleArray>): IntArray {
-        val n = cost.size
-        // Column zero starts each augmenting path at the new row. A zero row marks an unassigned column.
-        val rowAt = IntArray(n + 1)
-        val previous = IntArray(n + 1)
-        val rowPrice = DoubleArray(n + 1)
-        val colPrice = DoubleArray(n + 1)
-        for (row in 1..n) {
-            rowAt[0] = row
-            var col = 0
-            val reached = BooleanArray(n + 1)
-            val slack = DoubleArray(n + 1) { Double.POSITIVE_INFINITY }
-            do {
-                reached[col] = true
-                val i = rowAt[col]
-                var next = 0
-                for (j in 1..n) if (!reached[j]) {
-                    val reduced = cost[i - 1][j - 1] - rowPrice[i] - colPrice[j]
-                    if (reduced < slack[j]) {
-                        slack[j] = reduced
-                        previous[j] = col
-                    }
-                    if (slack[j] < slack[next]) next = j
-                }
-                check(next != 0) { "No finite text assignment for row $row" }
-                val step = slack[next]
-                for (j in 0..n) {
-                    if (reached[j]) {
-                        rowPrice[rowAt[j]] += step
-                        colPrice[j] -= step
-                    } else slack[j] -= step
-                }
-                col = next
-            } while (rowAt[col] != 0)
-            do {
-                val prior = previous[col]
-                rowAt[col] = rowAt[prior]
-                col = prior
-            } while (col != 0)
-        }
-        return IntArray(n).also { result ->
-            for (j in 1..n) result[rowAt[j] - 1] = j - 1
-        }
-    }
-
-    private val emptyPixelDiff: PixelDiff by lazy {
-        PixelDiff(0.0, 0.0, 0.0, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
-    }
+    private val emptyPixelDiff by lazy { PixelDiff(0.0, 0.0, 0.0, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)) }
 
     /** Structural comparison only (bounds, slots, texts): skips decoding ref.png and computing the pixel diff bitmap. */
     fun measureStructure(case: ParityCase, ref: ParityReference, render: VitroRender): ParityMeasure {
@@ -274,7 +215,6 @@ object ParityCompare {
         val texts = ArrayList<TextCheck>()
         val vitroTexts = (0 until render.slots.size).associateWith { render.texts(it) }
         val describedTexts = (0 until render.slots.size).associateWith { render.describedTexts(it) }
-        val used = HashMap<VitroText, Int>()
         // Which characters of each Vitro run an HA text claimed: what's left over is text HA doesn't show.
         val claimed = HashMap<VitroText, BooleanArray>()
         fun claim(vt: VitroText, idx: Int, len: Int) {
@@ -287,48 +227,25 @@ object ParityCompare {
         val needles = references.map { r ->
             r.text.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
         }
-        val copies = repeatedCopies(render, haSlots, references, needles, vitroTexts)
+        val matches = matchTexts(render, haSlots, references, needles, vitroTexts)
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).
             if (needle.isEmpty()) continue
             val candidates = vitroTexts[t.slot].orEmpty()
             val haCut = haCuts(t, ref.slots.getOrNull(t.slot))
-            // The first visible match; an elided one only when no visible one exists (the view holds the whole text
-            // even when its layout cuts it, and a cut HA doesn't make is a missing text).
-            var hit: Pair<VitroText, Int>? = null
-            var elidedHit: Pair<VitroText, Int>? = null
-            val slotV = render.slots.getOrNull(t.slot)
-            val copy = copies[i]?.takeUnless { it in used }
-            val search = if (copy == null) candidates else listOf(copy)
-            // The text as HA wrote it before a case-folded match: HA's "Entities" chip is Vitro's "Entities" chip, not
-            // the lowercase word in a sentence an earlier view holds ("Select areas, devices, entities or labels…").
-            // Within each pass the views keep their order (a tile's state "Heat" before its dropdown's "Heat").
-            for (exact in listOf(true, false)) {
-                for (vt in search) {
-                    val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, slotV, exact)
-                    if (idx < 0) continue
-                    // A clamp HA makes too (its lines that show recorded, #2987) is a match, judged by those lines.
-                    val cut = ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1) && !haCut && t.shown == null
-                    if (!cut) { hit = vt to idx; break }
-                    if (elidedHit == null) elidedHit = vt to idx
-                }
-                if (hit != null) break
-            }
-            if (hit == null && elidedHit != null) {
-                used[elidedHit.first] = elidedHit.second + needle.length
-                claim(elidedHit.first, elidedHit.second, needle.length)
-                texts += TextCheck(t.text, t.size, null, null, null, elided = true)
-                continue
-            }
+            val hit = matches[i]
             if (hit == null) {
                 val drawn = describedTexts[t.slot].orEmpty().any { indexOfFolded(it, needle, whole = standalone(needle)) >= 0 }
                 texts += TextCheck(t.text, t.size, null, null, null, described = drawn)
                 continue
             }
-            val (vt, idx) = hit
-            used[vt] = idx + needle.length
+            val (vt, idx, elided) = hit
             claim(vt, idx, needle.length)
+            if (elided) {
+                texts += TextCheck(t.text, t.size, null, null, null, elided = true)
+                continue
+            }
             val start = vt.offsets[idx]
             val (x, center, size) = render.rangeMetrics(vt, start, vt.offsets[idx + needle.length - 1])
             val slotAt = render.slots[t.slot]
@@ -361,8 +278,11 @@ object ParityCompare {
             val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, vt.offsets[idx + needle.length - 1] + 1)) {
                 t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
             } else t.box.y + t.box.h / 2
+            val anchor = if (fieldDx == null && rawDx != null) {
+                render.anchorOffset(i, references, matches, needles, rawDx)
+            } else null
             texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
-                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap)
+                nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap, slot = t.slot, haMid = haMid, anchorDx = anchor)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
@@ -636,10 +556,17 @@ class ParityBaseline(private val file: File) {
     }
 
     companion object {
+        /** A fatal result in any selected corpus prevents all baseline writes. */
+        internal fun writeStaged(staged: List<Pair<ParityBaseline, List<ParityResult>>>) {
+            if (staged.any { (_, results) -> fatalResults(results, acceptDrift = true).isNotEmpty() }) return
+            staged.forEach { (baseline, results) -> baseline.write(results) }
+        }
+
         /** Why [m] is worse than the measures recorded in [b] (a baseline.json or open.json entry), with the slack. */
         fun worseThan(b: JSONObject, m: ParityMeasure, t: Threshold = Threshold()): List<String> = buildList {
             val known = boundsOf(b)
             if (m.bounds > known + BOUNDS_SLACK) add("bounds Δ${num(m.bounds)} > baseline ${num(known)}")
+            m.positionFailure()?.let { add(it) }
             if (m.fontDelta > b.optDouble("font", 0.0) + FONT_SLACK) add("font Δ${num(m.fontDelta)} > baseline ${num(b.optDouble("font"))}")
             if (m.missingTexts.size > b.optInt("missingText", 0)) add("${m.missingTexts.size} texts missing > baseline ${b.optInt("missingText")}")
             if (m.extraTexts.size > b.optInt("extraText", 0)) add("${m.extraTexts.size} extra Vitro texts > baseline ${b.optInt("extraText")}")
@@ -719,6 +646,14 @@ class ParityOpen(private val file: File) {
 
 /** index.html, report.md and report.json under [dir], with one side-by-side image per case in img/. */
 object ParityReportWriter {
+    private const val REFLOWED = "not judged (row reflowed)"
+
+    private val ParityResult.reportNotes: List<String> get() {
+        val moved = measure?.reflow.orEmpty()
+        if (moved.isEmpty()) return notes
+        return notes + moved.joinToString(prefix = "Text position $REFLOWED for ") { "“${it.text.take(40)}”" }
+    }
+
     fun write(dir: File, results: List<ParityResult>, haVersion: String) {
         dir.mkdirs()
         val sorted = results.sortedWith(compareBy<ParityResult> { it.status.ordinal }.thenByDescending { it.measure?.pixel?.tolerant ?: 2.0 }.thenBy { it.key })
@@ -733,18 +668,21 @@ object ParityReportWriter {
             put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("meanLuma", m.pixel.meanLuma)
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
+            put("placementDelta", m.placementDelta)
             put("extraTexts", JSONArray(m.extraTexts))
             put("texts", JSONArray(m.texts.map { t ->
                 JSONObject().apply {
                     put("text", t.text); put("sizeHa", t.sizeHa); put("sizeVitro", t.sizeVitro ?: JSONObject.NULL)
                     put("dx", t.dx ?: JSONObject.NULL); put("dy", t.dy ?: JSONObject.NULL)
+                    if (t in m.reflow) put("position", REFLOWED)
+                    t.anchorDx?.let { put("anchorDx", it) }
                     t.nativeInputDx?.let { put("nativeInputDx", it) }
                     if (t.described) put("described", true)
                     t.wrap?.let { put("wrap", it) }
                 }
             }))
         }
-        put("reasons", JSONArray(r.reasons)); put("notes", JSONArray(r.notes)); r.image?.let { put("image", it) }
+        put("reasons", JSONArray(r.reasons)); put("notes", JSONArray(r.reportNotes)); r.image?.let { put("image", it) }
     }
 
     private fun rectJson(r: CssRect) = JSONArray(listOf(r.x, r.y, r.w, r.h).map { Math.round(it * 10) / 10.0 })
@@ -754,14 +692,14 @@ object ParityReportWriter {
     private fun markdown(results: List<ParityResult>, haVersion: String) = buildString {
         appendLine("# Vitro parity report")
         appendLine()
-        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
+        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, text position, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
         appendLine()
         appendLine("| Status | Frame | Case | Pixels | Region Δ | Bounds Δ | Font Δ | Texts | Why |")
         appendLine("|---|---|---|---:|---:|---:|---:|---:|---|")
         for (r in results) {
             val m = r.measure
             val texts = m?.let { "${it.texts.count { t -> t.found }}/${it.texts.size}" } ?: ""
-            val why = (r.reasons + r.notes).joinToString("; ").replace("|", "\\|")
+            val why = (r.reasons + r.reportNotes).joinToString("; ").replace("|", "\\|")
             appendLine("| ${r.status.label} | ${r.frame.id} | ${r.case.id} | ${m?.let { pct(it.pixel.tolerant) } ?: ""} | ${m?.let { num2(it.pixel.region) } ?: ""} | ${m?.let { num(it.bounds) } ?: ""} | ${m?.let { num(it.fontDelta) } ?: ""} | $texts | $why |")
         }
     }
@@ -787,7 +725,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             append("<div class=\"r\"><div class=\"h\"><span class=\"s ${r.status.label.replace(' ', '-')}\">${esc(r.status.label)}</span><b>${esc(r.frame.id)} / ${esc(r.case.id)}</b><span class=\"m\">${esc(r.case.title)}</span>")
             if (m != null) append("<span>pixels ${pct(m.pixel.tolerant)} (strict ${pct(m.pixel.strict)})</span><span>region Δ${num2(m.pixel.region)}</span><span>bounds Δ${num(m.bounds)} px</span><span>font Δ${num(m.fontDelta)} px</span><span>texts ${m.texts.count { it.found }}/${m.texts.size}</span>")
             append("</div>")
-            val lines = r.reasons + r.notes + (m?.missingTexts?.take(8)?.map { "not in Vitro's views: “$it”" } ?: emptyList()) +
+            val lines = r.reasons + r.reportNotes + (m?.missingTexts?.take(8)?.map { "not in Vitro's views: “$it”" } ?: emptyList()) +
                 (m?.extraTexts?.take(8)?.map { "extra in Vitro: “$it”" } ?: emptyList()) +
                 (m?.texts?.filter { it.sizeVitro != null && abs(it.sizeVitro - it.sizeHa) > 0.5 }?.take(8)?.map { "“${it.text.take(40)}”: HA ${num(it.sizeHa)} px, Vitro ${num(it.sizeVitro!!)} px" } ?: emptyList())
             if (lines.isNotEmpty()) append("<ul>").append(lines.joinToString("") { "<li>${esc(it)}</li>" }).append("</ul>")

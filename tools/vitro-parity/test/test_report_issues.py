@@ -357,6 +357,18 @@ class DedupeTest(unittest.TestCase):
         self.assertTrue(R.worse_than(fs[0], R.open_record(e)))
         self.assertFalse(R.worse_than(fs[0], R.open_record(dict(e, extraText=2))))
 
+    def test_host_position_uses_the_judged_offset_even_with_a_larger_raw_delta(self):
+        r = dict(host("tile-a"), positionDelta=45)
+        self.assertNotIn("position", R.host_checks(r, {})[0])  # older, diagnostic-only report
+        self.assertNotIn("position", R.host_checks(dict(r, placementDelta=8), {})[0])
+        r["placementDelta"] = 28
+        self.assertEqual(28, R.host_checks(r, {"position": 44})[0]["position"])
+        fx = Fixture(self.tmp.name)
+        _, md = fx.run(fx.host_report([r]))
+        self.assertIn("| file | `host · native · tile · position · clear` | 1 |", md)
+        self.assertIn("text position Δ28.0 px > 8", md)
+        self.assertEqual("8 px", R.threshold("host", "position"))
+
     def test_a_host_wrap_only_regression_is_a_finding_of_its_own(self):
         # #2589: a text HA and Vitro break into lines differently fails the host run on its own, and no threshold,
         # baseline or open.json entry takes it in: the reporter files it as its own check.
@@ -1214,6 +1226,49 @@ class SplitTest(unittest.TestCase):
                 '"s1/s-mushroom-fan-z": {\n  "owner": "#799",\n  "issue": "#9001"'))
 
 
+class WorkflowTest(unittest.TestCase):
+    """pr.yml files issues only on main and the nightly, from one job that alone may write them."""
+
+    def jobs(self):
+        yml = read(os.path.join(REPO, ".github", "workflows", "pr.yml"))
+        parts = re.split(r"^  ([a-z0-9-]+):\n", yml.split("\njobs:\n", 1)[1], flags=re.M)
+        return dict(zip(parts[1::2], parts[2::2]))
+
+    def test_apply_runs_in_one_job_never_on_a_pull_request(self):
+        jobs = self.jobs()
+        job = jobs["vitro-parity-issues"]
+        self.assertIn("((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/exp/vitro')) "
+                      "|| github.event_name == 'schedule')", job)
+        yml = read(os.path.join(REPO, ".github", "workflows", "pr.yml"))
+        self.assertIn("  push:\n    branches: [main, exp/vitro]\n", yml)
+        self.assertNotIn("pull_request", job)
+        self.assertIn("report_issues.py \"$REPORTS\" --apply", job)
+        # The strips go to the images-only branch with the app's token alone; the job's own token stays read-only.
+        self.assertIn("--strips-branch parity-strips --run-id \"$GITHUB_RUN_ID\"", job)
+        self.assertIn("STRIPS_TOKEN: ${{ steps.app-token.outputs.token }}\n", job)
+        self.assertIn("    permissions:\n      contents: read\n      issues: write\n", job)
+        self.assertNotIn("git push", job)
+        self.assertRegex(job, r"needs: \[changes, app, vitro-parity-generated, vitro-parity\]")
+        self.assertIn("    concurrency:\n      group: vitro-parity-issues\n      cancel-in-progress: false\n", job)
+        # Host issues close from open.json's history: the checkout has to hold it.
+        self.assertIn("          persist-credentials: false\n          fetch-depth: 0\n", job)
+        for name, body in jobs.items():
+            if name != "vitro-parity-issues":
+                self.assertNotIn("--apply", body, name)
+                self.assertNotIn("\n      issues: write\n", body, name)
+
+    def test_pull_requests_get_a_dry_run_in_the_summary(self):
+        jobs = self.jobs()
+        for name, out in (("app-tests-vitro", "vitro-parity"), ("vitro-parity-generated", "vitro-parity"), ("vitro-parity", "vitro-parity-device")):
+            body = jobs[name]
+            when = body.split("Vitro parity issues (dry run)", 1)[1].split("run:", 1)[0]
+            self.assertIn("github.event_name == 'pull_request'", when, name)
+            if name == "app-tests-vitro":
+                # Only app-tests-vitro's parity shard runs the harness and writes its report.
+                self.assertIn("matrix.shard == 'engine-vitro-parity'", when, name)
+            self.assertIn(f'report_issues.py engines/engine-vitro/build/reports/{out} >> "$GITHUB_STEP_SUMMARY"', body, name)
+
+
 class KotlinConstantsTest(unittest.TestCase):
     """The thresholds the reporter judges by are the harness's own."""
 
@@ -1227,8 +1282,9 @@ class KotlinConstantsTest(unittest.TestCase):
         model = self.src("ParityModel.kt")
         m = re.search(r"data class Threshold\(val bounds: Double = ([\d.]+), val font: Double = ([\d.]+), val missingText: Int = (\d+), val extraText: Int = (\d+)\)", model)
         self.assertEqual([float(x) for x in m.groups()], [R.HOST_THRESHOLD[k] for k in ("bounds", "font", "texts", "text-extra")])
-        self.assertEqual(sorted(R.HOST_THRESHOLD), ["bounds", "font", "text-extra", "texts"])  # structure only
+        self.assertEqual(sorted(R.HOST_THRESHOLD), ["bounds", "font", "position", "text-extra", "texts"])  # structure only
         report = self.src("ParityReport.kt")
+        self.assertEqual(float(re.search(r"const val POSITION_LIMIT = ([\d.]+)", report).group(1)), R.HOST_THRESHOLD["position"])
         for name, check in (("BOUNDS_SLACK", "bounds"), ("FONT_SLACK", "font")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", report).group(1)), R.SLACK[check], name)
 

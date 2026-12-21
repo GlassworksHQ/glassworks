@@ -1,0 +1,428 @@
+{
+ "case": "rtl-he-more-info-timer",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bb1ffd32962f5d7d133f34f3cfc4bce9d9db62c266b0c443826992fa71b54d6a",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pasta",
+   "x": 852.7,
+   "y": 22,
+   "w": 51.3,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2:30 (מושהה)",
+   "x": 375.44,
+   "y": 92,
+   "w": 209.11,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני 7 דקות",
+   "x": 439.84,
+   "y": 142.19,
+   "w": 80.31,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0",
+   "x": 416.57,
+   "y": 214.78,
+   "w": 7.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh*",
+   "x": 400.5,
+   "y": 200.78,
+   "w": 15.33,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 444.8,
+   "y": 208.28,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10",
+   "x": 470.64,
+   "y": 214.78,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm*",
+   "x": 464.5,
+   "y": 200.78,
+   "w": 21.84,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 508.8,
+   "y": 208.28,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "00",
+   "x": 528.64,
+   "y": 214.78,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ss*",
+   "x": 528.5,
+   "y": 200.78,
+   "w": 14.63,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "הגדרה",
+   "x": 562.59,
+   "y": 276.78,
+   "w": 38.22,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "התחלה",
+   "x": 484.81,
+   "y": 276.78,
+   "w": 43.78,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ביטול",
+   "x": 418.88,
+   "y": 276.78,
+   "w": 31.94,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "סיום",
+   "x": 359.2,
+   "y": 276.78,
+   "w": 25.67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45 שניות",
+   "x": 566.13,
+   "y": 335.28,
+   "w": 51.75,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1:00",
+   "x": 466.2,
+   "y": 334.78,
+   "w": 27.59,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5:00",
+   "x": 354.2,
+   "y": 334.78,
+   "w": 27.59,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "15:00",
+   "x": 518.23,
+   "y": 386.78,
+   "w": 35.55,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1:00:00",
+   "x": 400.39,
+   "y": 386.78,
+   "w": 47.22,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "timer.pasta": {
+   "s": "paused",
+   "a": {
+    "restore": false,
+    "editable": true,
+    "duration": "0:10:00",
+    "remaining": "0:02:30",
+    "friendly_name": "Pasta"
+   },
+   "lc": 1794499230,
+   "lu": 1794499230
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "timer.pasta",
+    "pl": "timer",
+    "en": "Pasta"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "timer"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.timer.entity_component._.state.active": "פעיל",
+    "component.timer.entity_component._.state.idle": "מצב סרק",
+    "component.timer.entity_component._.state.paused": "מושהה",
+    "component.timer.entity_component._.state_attributes.duration.name": "משך זמן",
+    "component.timer.entity_component._.state_attributes.editable.name": "מנוהל באמצעות ממשק משתמש",
+    "component.timer.entity_component._.state_attributes.editable.state.false": "לא",
+    "component.timer.entity_component._.state_attributes.editable.state.true": "כן",
+    "component.timer.entity_component._.state_attributes.finishes_at.name": "מסיים ב-",
+    "component.timer.entity_component._.state_attributes.last_transition.name": "המעבר האחרון",
+    "component.timer.entity_component._.state_attributes.last_transition.state.cancelled": "בוטל",
+    "component.timer.entity_component._.state_attributes.last_transition.state.finished": "הסתיים",
+    "component.timer.entity_component._.state_attributes.last_transition.state.paused": "הושהה",
+    "component.timer.entity_component._.state_attributes.last_transition.state.restarted": "הופעל מחדש",
+    "component.timer.entity_component._.state_attributes.last_transition.state.started": "התחיל",
+    "component.timer.entity_component._.state_attributes.remaining.name": "נותר",
+    "component.timer.entity_component._.state_attributes.restore.name": "שיחזור"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "timer.pasta"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "timer.pasta",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-timer-pasta",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300,
+       900,
+       3600
+      ]
+     }
+    },
+    "original_name": "Pasta",
+    "platform": "timer",
+    "translation_key": null,
+    "unique_id": "timer.pasta",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

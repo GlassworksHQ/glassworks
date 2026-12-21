@@ -479,7 +479,17 @@ class ChartScene {
     class Stroke(val path: Path, val color: Int, val width: Float, val clip: RectF?)
     class Fill(val path: Path, val color: Int, val clip: RectF?)
     class Rect(val rect: RectF, val color: Int)
-    class Text(val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean, val size: Float = 12f, val maxWidth: Float = 0f)
+    /**
+     * A label. [rtl]: drawn in a right-to-left paragraph, as ECharts' canvas draws in a right-to-left page, so a unit's
+     * neutral sign sits on the right: `°C` reads `C°` in Hebrew (#3222).
+     */
+    class Text(
+        val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
+        val size: Float = 12f, val maxWidth: Float = 0f, val rtl: Boolean = false,
+    ) {
+        /** What's drawn: [text], led by a right-to-left mark when [rtl], which sets the paragraph's direction. */
+        val drawn: String get() = if (rtl) "\u200F$text" else text
+    }
 
     val strokes = ArrayList<Stroke>()
     val fills = ArrayList<Fill>()
@@ -542,7 +552,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
         val size: Float, val maxWidth: Float, val sx: Float, val sy: Float,
     ) {
-        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.text, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, sx, sy)
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, sx, sy)
     }
 
     /** How many labels [rasterize] drew (tests). */
@@ -640,8 +650,11 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         }
     }
 
+    /** A stack of history charts snaps consecutive edges together. ECharts still sees the CSS height. */
+    internal var snappedHeightPx = -1
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(hCss * density))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), if (snappedHeightPx >= 0) snappedHeightPx else Math.round(hCss * density))
     }
 
     /**
@@ -782,7 +795,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
-        var text = t.text
+        var text = t.drawn
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
         if (text.isEmpty()) return null
         val by = baselineY(t.cy, t.size, density)
@@ -859,7 +872,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
-        var text = t.text
+        var text = t.drawn
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
         canvas.drawText(text, t.x, baselineY(t.cy, t.size, density), textPaint)
     }

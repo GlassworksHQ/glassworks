@@ -1,0 +1,252 @@
+{
+ "case": "rtl-he-more-info-header",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3536f901d3319dcc1f43267d68f988b2e32277dc74dc7fc5281f94cf3260c273",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2. Kitchen",
+   "x": 56,
+   "y": 18,
+   "w": 62.84,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1. Desk",
+   "x": 837.48,
+   "y": 34,
+   "w": 66.52,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "כבוי",
+   "x": 450.42,
+   "y": 92,
+   "w": 59.14,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני 25 דקות",
+   "x": 435.25,
+   "y": 142.19,
+   "w": 89.5,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "light.living_room": {
+   "s": "off",
+   "a": {
+    "friendly_name": "2. Kitchen 1. Desk",
+    "supported_features": 0,
+    "supported_color_modes": [
+     "color_temp",
+     "xy"
+    ],
+    "min_color_temp_kelvin": 2000,
+    "max_color_temp_kelvin": 6535
+   },
+   "lc": 1794498180,
+   "lu": 1794498180
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "hue",
+    "di": "device-1",
+    "en": "1. Desk",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "2. Kitchen"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "light"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.light.entity_component._.state.off": "כבוי",
+    "component.light.entity_component._.state.on": "מופעל",
+    "component.light.entity_component._.state_attributes.brightness.name": "בהירות",
+    "component.light.entity_component._.state_attributes.color_mode.name": "מצב צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "טמפרטורת צבע (קלווין)",
+    "component.light.entity_component._.state_attributes.effect.name": "אפקט",
+    "component.light.entity_component._.state_attributes.effect.state.off": "כבוי",
+    "component.light.entity_component._.state_attributes.effect_list.name": "אפקטים זמינים",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "טמפרטורת צבע מקסימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "טמפרטורת צבע מינימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "מצבי צבע זמינים",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "light.living_room"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-living-room-light",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "light.living_room",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-light-living_room",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "1. Desk",
+    "platform": "hue",
+    "translation_key": null,
+    "unique_id": "light.living_room",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

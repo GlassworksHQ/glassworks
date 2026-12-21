@@ -56,7 +56,14 @@ import java.util.concurrent.TimeUnit
  * `adb exec-out screencap -p > shot.png` in the last 20 s of the hold, and keep them outside the repo.
  *
  * The default build (`./gradlew :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=<abi>`) gives Vitro the current
- * GeckoView.
+ * GeckoView, for Android 8 and up. For the legacy engine (GeckoView 144, Android 6–7, the lululemon Mirror's), change
+ * two things locally and don't commit them:
+ * 1. In engines/engine-vitro/build.gradle.kts, swap `androidTestImplementation(project(":engine-gecko"))` for
+ *    `:engine-gecko-legacy`.
+ * 2. Build with a copy of tools/legacy/api23-emulator.gradle whose `desugared` list is `[':engine-vitro']`, and with
+ *    `-PlegacyAbi=<abi>`. Without desugaring, the island bridge fails on Android 6 (`java.util.Base64` is API 26).
+ * On the API 23 emulator `adb reverse` didn't work, so reach the fake at `http://10.0.2.2:<port>`. With `vitro`, the
+ * legacy lockdown is told the island server's origin, as the legacy app does (GenericApp.geckoSettings).
  */
 class IslandFitProbe {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -262,7 +263,7 @@ internal class GlanceGrid(
     private val showIcon: Boolean,
     private val showState: Boolean,
     private val start: () -> Float,
-) : LinearLayout(ctx.context) {
+) : LinearLayout(ctx.context), LaysOutFromOriginY {
     /** One item: its layout params in its row, and the views it shows. A [warned] item lays itself out. */
     class Cell(val lp: LinearLayout.LayoutParams, val name: GlanceLine?, val icon: View?, val state: GlanceLine?) {
         var warned = false
@@ -289,6 +290,8 @@ internal class GlanceGrid(
         place()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
+
+    override fun layOutFromOriginY() = onLayout(false, left, top, right, bottom)
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)

@@ -13,10 +13,13 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -36,12 +39,22 @@ import org.robolectric.shadows.ShadowLooper
 class MarkdownInPlaceTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
+    private val originalLocale = HaLocale.current
+
+    @After fun restoreLocale() {
+        HaLocale.set(originalLocale, notify = false)
+    }
+
     private val SHEET = "ha-markdown-element h6 { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 } " +
         "ha-markdown-element h1 { font-size: 56px; font-weight: 300; line-height: 1; margin: 6px 0 4px }"
 
-    /** A templated Markdown card and a way to push its next rendered content. */
-    private fun card(): Pair<MarkdownCardView, (String) -> Unit> {
-        var push: (String) -> Unit = {}
+    private class Templates {
+        var user = "Wall Panel"
+        val active = mutableMapOf<String, (String) -> Unit>()
+        var changed: (() -> Unit)? = null
+    }
+
+    private fun markdown(source: String, subscriptions: Templates, css: String = SHEET): MarkdownCardView {
         val ctx = VitroCardContext(
             context = activity,
             haBase = FakeHaServer.BASE,
@@ -53,12 +66,26 @@ class MarkdownInPlaceTest {
             navigate = {},
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
-            subscribeTemplate = { _, cb -> push = cb; {} },
+            haUser = { JSONObject().put("name", subscriptions.user) },
+            watchToken = { changed ->
+                subscriptions.changed = changed
+                ({ subscriptions.changed = null })
+            },
+            subscribeTemplate = { template, cb ->
+                subscriptions.active[template] = cb
+                ({ subscriptions.active.remove(template) })
+            },
         )
-        val cfg = JSONObject().put("type", "markdown").put("content", "{{ now() }}")
-            .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", SHEET)))
-        val view = MarkdownCardView(ctx, dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(cfg))
-        return view to { s -> push(s); ShadowLooper.idleMainLooper() }
+        val cfg = JSONObject().put("type", "markdown").put("content", source)
+            .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", css)))
+        return MarkdownCardView(ctx, dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(cfg))
+    }
+
+    private fun card(source: String = "{{ now() }}", sent: (String) -> Unit = {}): Pair<MarkdownCardView, (String) -> Unit> {
+        val subscriptions = Templates()
+        val view = markdown(source, subscriptions)
+        subscriptions.active.keys.forEach(sent)
+        return view to { s -> subscriptions.active.values.single()(s); ShadowLooper.idleMainLooper() }
     }
 
     private fun ViewGroup.texts(): List<TextView> = (0 until childCount).flatMap { i ->
@@ -75,6 +102,77 @@ class MarkdownInPlaceTest {
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
         return IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+    }
+
+    @Test
+    fun aJinjaCommentAloneSubscribesAndOnlyTheRenderedTextIsShown() {
+        val source = "Light {# note #}on"
+        val sent = mutableListOf<String>()
+        val (view, push) = card(source) { sent += it }
+        assertEquals(listOf(source), sent)
+        assertTrue(view.texts().none { "note" in it.text })
+        push("Light on")
+        assertEquals("Light on", view.texts().single().text.toString())
+    }
+
+    @Test
+    fun commentsKeepTheUserAndConfigVariablesOfTheMarkdownCard() {
+        val source = "{# user and config #}Home"
+        val sent = mutableListOf<String>()
+        card(source) { sent += it }
+        val template = sent.single()
+        assertTrue(template.startsWith("{% set user = \"Wall Panel\" %}{% set config = "))
+        assertTrue(template.contains("markdown"))
+        assertTrue(template.endsWith(" | from_json %}$source"))
+    }
+
+    @Test
+    fun aPreviousUserCannotOverwriteTheCurrentMarkdown() {
+        val subscriptions = Templates()
+        val view = markdown("{# user #}Home", subscriptions)
+        val first = subscriptions.active.values.single()
+        subscriptions.user = "Kitchen"
+        subscriptions.changed!!.invoke()
+        ShadowLooper.idleMainLooper()
+        assertTrue(subscriptions.active.keys.single().startsWith("{% set user = \"Kitchen\" %}"))
+        subscriptions.active.values.single()("Current")
+        first("Previous")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Current", view.texts().single().text.toString())
+    }
+
+    @Test
+    fun detachEndsTheCommentSubscriptionAndDiscardsPostedContent() {
+        val subscriptions = Templates()
+        val view = markdown("{# note #}Home", subscriptions)
+        activity.setContentView(view)
+        val render = subscriptions.active.values.single()
+        render("Current")
+        ShadowLooper.idleMainLooper()
+        val label = view.texts().single()
+        render("# Stale")
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        assertTrue(subscriptions.active.isEmpty())
+        assertEquals(null, subscriptions.changed)
+        assertSame(label, view.texts().single())
+        assertEquals("Current", label.text.toString())
+        activity.setContentView(view)
+        subscriptions.active.values.single()("Renewed")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Renewed", view.texts().single().text.toString())
+    }
+
+    @Test
+    fun onlyMarkdownContentAddsJinjaCommentsToTemplateDetection() {
+        val subscriptions = Templates()
+        val css = "p { color: {{ theme }} }"
+        markdown("{# note #}Home", subscriptions, css)
+        assertEquals(setOf(css, "{# note #}Home"), subscriptions.active.keys)
+        val plain = Templates()
+        markdown("Home", plain, "/* {# note #} */")
+        assertTrue(plain.active.isEmpty())
+        assertTrue(!dev.glassworks.engine.vitro.cards.isTemplate("{# note #}"))
     }
 
     @Test
@@ -105,6 +203,22 @@ class MarkdownInPlaceTest {
         val (fresh, first) = card()
         first("Kitchen ceiling light is `off`.")
         assertTrue(draw(fresh).contentEquals(draw(updated)))
+    }
+
+    @Test
+    fun updatedTextDoesNotKeepAnOldDirectionMarkOrSpokenLabel() {
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        val (updated, push) = card()
+        push("מטבח")
+        val original = updated.texts().single()
+        assertEquals("מטבח", original.contentDescription)
+        push("סלון")
+        assertSame(original, updated.texts().single())
+        assertEquals("סלון", original.contentDescription)
+        push("Kitchen")
+        assertSame(original, updated.texts().single())
+        assertEquals("Kitchen", original.text.toString())
+        org.junit.Assert.assertNull(original.contentDescription)
     }
 
     @Test

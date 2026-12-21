@@ -7629,6 +7629,39 @@
    "grid": {}
   },
   {
+   "case": "markdown-masonry-fraction",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "content": "Entry lights",
+    "card_size": 2.5
+   },
+   "size": 2.5,
+   "grid": {}
+  },
+  {
+   "case": "markdown-masonry-fraction",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "content": "Hall lights",
+    "card_size": 2.5
+   },
+   "size": 2.5,
+   "grid": {}
+  },
+  {
+   "case": "markdown-masonry-fraction",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "content": "Garden lights",
+    "card_size": 24
+   },
+   "size": 24,
+   "grid": {}
+  },
+  {
    "case": "markdown-table",
    "tag": "hui-markdown-card",
    "config": {

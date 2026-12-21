@@ -53,11 +53,15 @@ class BubbleCardTest {
     private val calls = ArrayList<Call>()
     private val actions = ArrayList<String>()
 
-    private fun context(store: EntityStore, haBase: String = FakeHaServer.BASE) = VitroCardContext(
+    private fun context(
+        store: EntityStore,
+        haBase: String = FakeHaServer.BASE,
+        theme: dev.glassworks.engine.vitro.theme.ResolvedTheme = ThemeResolver.resolve(ThemeCatalog(), true),
+    ) = VitroCardContext(
         context = activity,
         haBase = haBase,
         store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        theme = theme,
         resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, target -> calls += Call("$domain.$service", data ?: JSONObject(), target) },
@@ -75,6 +79,113 @@ class BubbleCardTest {
     private fun store(vararg states: EntityState) = EntityStore().apply { states.forEach(::putLocal) }
 
     private fun bubble(st: EntityStore, json: String) = BubbleCardView(context(st), card(json)).also { ShadowLooper.idleMainLooper() }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun inASectionsGridABubbleCardsExactHeightReachesTheCardUnderIt() {
+        // #3321 review, 1.5x in a sections view (large by default): a separator of its 0.8 rows is 56 * 0.8 + 8 * -0.2 =
+        // 43.2 CSS px, 64.8 device px; a button of 1.3 rows 75.2, 112.8. In a sections grid the block under each starts
+        // at that exact height, drawn at 65 and 113 with the -0.2 it rounds from.
+        val st = store(entity("light.lamp", "on"))
+        val ctx = context(st).apply { viewType = "sections" }
+        fun View.exact() = (this as? dev.glassworks.engine.vitro.ui.ExactHeight)?.exactHeightPx ?: Float.NaN
+        fun under(json: String): Triple<Float, Int, Float> {
+            val bubble = BubbleCardView(ctx, card(json)).also { ShadowLooper.idleMainLooper() }
+            val below = View(activity)
+            val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 1, 0, 0, true).apply {
+                addView(bubble, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1))
+                addView(below, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1))
+            }
+            grid.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            return Triple(bubble.exact(), below.top, dev.glassworks.engine.vitro.ui.ExactOrigin.ofY(below))
+        }
+        val (separator, separatorBelow, separatorF) = under("""{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights"}""")
+        assertEquals(64.8f, separator, 1e-3f)
+        assertEquals(65, separatorBelow)
+        assertEquals(-0.2f, separatorF, 1e-3f)
+        val (button, buttonBelow, buttonF) = under("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "rows": 1.3}""")
+        assertEquals(112.8f, button, 1e-3f)
+        assertEquals(113, buttonBelow)
+        assertEquals(-0.2f, buttonF, 1e-3f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun inASectionsGridTheThemesRowHeightAndGapSizeALargeCard() {
+        // #3325: Bubble Card 3.4.3's large card is `calc(var(--row-height,56px) * var(--row-size,1) + var(--row-gap,8px) *
+        // (var(--row-size,1) - 1))` (src/components/base-card/styles.css:306), its corners half of --row-height (:307),
+        // and a separator's `var(--row-height,44px) * var(--row-size,0.8)` with the same gap (src/cards/separator/styles.css:46).
+        // A sections grid sets both from the theme (hui-grid-section.ts:227-229, frontend 20261125.5). At 64 and 12:
+        // a button of 1.3 rows is 64 * 1.3 + 12 * 0.3 = 86.8 CSS px, 130.2 device px; a separator of 0.8 rows
+        // 64 * 0.8 + 12 * -0.2 = 48.8, 73.2; the corners 32. A masonry view's cards keep Bubble Card's own fallbacks.
+        val st = store(entity("light.lamp", "on"))
+        val rows = ThemeResolver.resolve(ThemeCatalog(), true).let { t ->
+            t.copy(vars = t.vars + mapOf("ha-section-grid-row-height" to "64px", "ha-section-grid-row-gap" to "12px"))
+        }
+        fun View.exact() = (this as? dev.glassworks.engine.vitro.ui.ExactHeight)?.exactHeightPx ?: Float.NaN
+        fun laid(view: String, json: String): BubbleCardView {
+            val ctx = context(st, theme = rows).apply { viewType = view }
+            return BubbleCardView(ctx, card(json)).also {
+                ShadowLooper.idleMainLooper()
+                it.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                it.layout(0, 0, it.measuredWidth, it.measuredHeight)
+            }
+        }
+        val button = """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "large", "rows": 1.3}"""
+        val separator = """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "card_layout": "large"}"""
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(86.8f * dp, laid("sections", button).exact(), 1e-2f)
+        assertEquals(48.8f * dp, laid("sections", separator).exact(), 1e-2f)
+        val corners = (laid("sections", button).getChildAt(0).background as android.graphics.drawable.GradientDrawable).cornerRadius
+        assertEquals(32f * dp, corners, 1e-2f)
+        // Masonry: no grid sets them, so Bubble Card's fallbacks: 56 * 1.3 + 8 * 0.3 = 75.2, and 44 * 0.8 + 8 * -0.2 = 33.6.
+        assertEquals(75.2f * dp, laid("masonry", button).exact(), 1e-2f)
+        assertEquals(33.6f * dp, laid("masonry", separator).exact(), 1e-2f)
+        // A panel view isn't a grid either: the fallbacks.
+        assertEquals(75.2f * dp, laid("panel", button).exact(), 1e-2f)
+        // A whole number of rows has no gap of its own to add: 2 rows are 64 * 2 + 12 = 140.
+        assertEquals(140f * dp, laid("sections", button.replace("1.3", "2")).exact(), 1e-2f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aThemeThatSetsOnlyTheRowHeightKeepsTheGridsGap() {
+        // #3437 review: `--ha-section-grid-row-height: 64px` alone: the gap is the grid's 8 px, 64 * 1.3 + 8 * 0.3 = 85.6.
+        val st = store(entity("light.lamp", "on"))
+        val rows = ThemeResolver.resolve(ThemeCatalog(), true).let { t -> t.copy(vars = t.vars + ("ha-section-grid-row-height" to "64px")) }
+        val ctx = context(st, theme = rows).apply { viewType = "sections" }
+        val b = BubbleCardView(ctx, card("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "large", "rows": 1.3}"""))
+        ShadowLooper.idleMainLooper()
+        b.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+        assertEquals(85.6f * activity.resources.displayMetrics.density, b.exactHeightPx, 1e-2f)
+    }
+
+    @Test
+    fun aBubbleCardReportsItsBlocksExactHeight() {
+        // #3308: a large card of 1.3 rows is 56 * 1.3 + 8 * 0.3 = 75.2 px, drawn 75 tall. Reporting none, it left every
+        // card under it in a section at a whole px (#3298's device run, batch b706b).
+        val st = store(entity("light.lamp", "on"))
+        // Through the interface: on main the card isn't an ExactHeight, and reads NaN.
+        fun View.exact() = (this as? dev.glassworks.engine.vitro.ui.ExactHeight)?.exactHeightPx ?: Float.NaN
+        fun laid(json: String) = bubble(st, json).apply {
+            measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        val large = laid("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "large", "rows": 1.3}""")
+        assertEquals(large.measuredHeight + 0.2f, large.exact(), 1e-3f)
+        // The usual 50 px button and a 40 px separator are whole: what they measure.
+        val normal = laid("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "normal"}""")
+        assertEquals(normal.measuredHeight.toFloat(), normal.exact(), 1e-3f)
+        val separator = laid("""{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "card_layout": "normal"}""")
+        assertEquals(separator.measuredHeight.toFloat(), separator.exact(), 1e-3f)
+        // Stretched to a taller row, it reports its own height, which the row stretches it from.
+        val own = large.exact()
+        large.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        assertEquals(200, large.measuredHeight)
+        assertEquals(own, large.exact(), 1e-3f)
+    }
 
     private fun View.texts(): List<String> {
         val out = ArrayList<String>()

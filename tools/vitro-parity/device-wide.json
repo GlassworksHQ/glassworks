@@ -1,0 +1,13 @@
+{
+ "about": "The device parity run's comparison and gate: JVM test sources the vitro-parity job runs on its shards (the report, the known list's rules, the text runs and gates it scores with, the spill it masks and the overflow it measures). Device-wide: a change to one runs the device job (tools/ci/changes.py) and draws the whole corpus (tools/vitro-parity/affected.py), though both skip the rest of engines/*/src/test. Add a reader here, not in either script.",
+ "readers": [
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceTextRuns.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/NeighbourSpill.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/CardOverflow.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityGates.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityDiff.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/TextEdgeMask.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/IslandFrames.kt"
+ ]
+}

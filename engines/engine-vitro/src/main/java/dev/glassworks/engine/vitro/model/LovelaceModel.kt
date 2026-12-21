@@ -152,6 +152,34 @@ data class ViewConfig(
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
 
+    /** Glance icon colors by inherited theme. Only the config is fixed. The theme can change at runtime. */
+    internal val glanceColors: Map<String?, Set<String>> by lazy {
+        val colors = mutableMapOf<String?, MutableSet<String>>()
+        fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
+            val theme = card.theme ?: inherited
+            if (card.type == "glance" && card.raw.optBoolean("show_icon", true)) {
+                val default = EntityRowConfig.explicitStateColor(card.raw)
+                fun record(override: RowStateColor?) {
+                    val color = (override ?: default) as? RowStateColor.Custom ?: return
+                    colors.getOrPut(theme) { mutableSetOf() }.add(color.value)
+                }
+                // A later match can add an icon without rebuilding the view. Include every possible row template.
+                if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
+                    parent.entities().forEach { record(it.stateColor) }
+                    val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
+                    if (rules != null) for (i in 0 until rules.length()) {
+                        record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
+                    }
+                } else {
+                    card.entities().forEach { record(it.stateColor) }
+                }
+            }
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, theme, card) }
+        }
+        CardRouter.viewRoots(this).forEach { walk(it.card, theme) }
+        colors
+    }
+
     /**
      * [CardRouter.referencedEntities] and [CardRouter.followsAllEntities], each worked out once: a view's config never
      * changes (a new config is a new ViewConfig), and opening a view asks for both several times (its first build's
@@ -497,23 +525,17 @@ sealed class VisibilityCondition {
         }
     }
 
-    /** True when this condition (or one nested in it) depends on the clock, so the view must re-check it. */
-    fun dependsOnTime(): Boolean = when (this) {
-        is Time -> true
-        is And -> conditions.any { it.dependsOnTime() }
-        is Or -> conditions.any { it.dependsOnTime() }
-        is Not -> conditions.any { it.dependsOnTime() }
-        else -> false
+    /** A listener must also follow rules nested inside a group, even if a sibling currently decides the result. */
+    private fun anyLeaf(matches: (VisibilityCondition) -> Boolean): Boolean = when (this) {
+        is And -> conditions.any { it.anyLeaf(matches) }
+        is Or -> conditions.any { it.anyLeaf(matches) }
+        is Not -> conditions.any { it.anyLeaf(matches) }
+        else -> matches(this)
     }
 
-    /** True when this condition (or one nested in it) depends on who is signed in. */
-    fun dependsOnUser(): Boolean = when (this) {
-        is User -> true
-        is And -> conditions.any { it.dependsOnUser() }
-        is Or -> conditions.any { it.dependsOnUser() }
-        is Not -> conditions.any { it.dependsOnUser() }
-        else -> false
-    }
+    fun dependsOnTime(): Boolean = anyLeaf { it is Time }
+    fun dependsOnUser(): Boolean = anyLeaf { it is User }
+    fun dependsOnScreen(): Boolean = anyLeaf { it is Screen }
 
     fun referencedEntities(out: MutableSet<String>) {
         when (this) {

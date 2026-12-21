@@ -21,7 +21,6 @@ import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
-import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.logbookUserBadge
 import dev.glassworks.engine.vitro.data.EntityState
@@ -33,10 +32,12 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.ui.Inter
 import java.util.Locale
 import java.util.concurrent.Executor
@@ -121,7 +122,7 @@ internal class RecorderFilterView(
     }
 
     private fun addSearch() {
-        val field = LinearLayout(context).apply {
+        val field = MirrorLinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(9f), 0, ctx.px(9f), 0)
             background = GradientDrawable().apply {
@@ -156,6 +157,8 @@ internal class RecorderFilterView(
             background = null
             setPadding(0, 0, 0, 0)
             isSingleLine = true
+            // Align the hint and typed value without adding direction marks to the query.
+            if (rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             // Center the input line and its placeholder without Android's outer font padding.
             includeFontPadding = false
             textSize = 14f
@@ -237,7 +240,11 @@ internal class RecorderFilterView(
                 .put("language", language).put("category", category)
             add(translations("title"))
             if (type) {
-                add(translations("entity_component"))
+                // HA loads English at startup. Its subsequent language load explicitly requests
+                // component names outside config flows, while the title request stays unchanged.
+                add(translations("entity_component").apply {
+                    if (language != "en") put("config_flow", false)
+                })
                 if (resolvedClasses == null) add(JSONObject().put("type", "get_states"))
             } else add(JSONObject().put("type", "manifest/list"))
         }
@@ -348,7 +355,7 @@ internal class RecorderFilterView(
         val dc = if (restored.kind == Kind.TYPE) key.substringAfter('/', "") else ""
         val checked = domain in selected || key in selected
         val mixed = restored.kind == Kind.TYPE && dc.isEmpty() && !checked && selected.any { it.startsWith("$domain/") }
-        val row = if (dc.isEmpty()) LinearLayout(context) else TreeRow(ctx, item.last)
+        val row = if (dc.isEmpty()) MirrorLinearLayout(context) else TreeRow(ctx, item.last)
         row.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -377,7 +384,7 @@ internal class RecorderFilterView(
             })
         }
         row.addView(leading, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
-        row.addView(cssText(ctx, 14f, theme.primaryTextColor).apply {
+        row.addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
             text = item.label
             maxLines = 1
             lineBox(ctx, this, 14f, 1.6f)

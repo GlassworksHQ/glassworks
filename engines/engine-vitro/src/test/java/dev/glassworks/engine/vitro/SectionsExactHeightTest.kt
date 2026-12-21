@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -36,6 +37,13 @@ class SectionsExactHeightTest {
 
     /** The view's headings' tops, device px from the first one's, for one [view] config. */
     private fun headingTops(view: String, store: EntityStore = EntityStore()): List<Int> = cardTops(view, store) { it is HeadingCardView }
+
+    /** The height of [view]'s card that reports no exact height ([UNREPORTED]), device px, as laid out. */
+    private fun unreportedHeight(view: String): Int = laidOut(view, lights) { vitro ->
+        val card = ParityViews.all(vitro).first { it is dev.glassworks.engine.vitro.cards.EntitiesCardView }
+        assertTrue("it reports none", (card as dev.glassworks.engine.vitro.ui.ExactHeight).exactHeightPx.isNaN())
+        card.height
+    }
 
     /** The tops of the view's cards [pick] chooses, device px from the first one's. */
     private fun cardTops(view: String, store: EntityStore, w: Int = 720, pick: (android.view.View) -> Boolean): List<Int> = laidOut(view, store, w) { vitro ->
@@ -78,7 +86,7 @@ class SectionsExactHeightTest {
 
     @Test fun aMediaPlayerAboveAHeadingIsItsExactHeightTall() {
         // home-media-players-floors' players (#3007 after table): HA's paused Radio is 160.067 CSS px tall, 240.1 device
-        // px, its off TV 57.5, 86.25. Vitro's views are 241 and 87 (the name row whole, the title block whole). The
+        // px, its off TV 57.5, 86.25. Vitro used to round those views up to 241 and 87 (#2203). The
         // heading in the next section, 24 CSS px (36 px) down, starts at 276.1 and 122.25 from the player's top: 276
         // and 122 (241 and 87 gave 277 and 123).
         val store = EntityStore().apply {
@@ -97,12 +105,12 @@ class SectionsExactHeightTest {
     }
 
     @Test fun aSectionThatReportsNoExactHeightEndsTheExactSections() {
-        // Three heading sections (0, 74.4, 148.8: 0, 74, 149), then an entities card's section, which reports no exact
-        // height: from it down the sections are main's whole px (222, then 222 + its height + 36 for the heading under
-        // it), not 223.2 and the rest (#3007).
-        val entities = """{"type":"grid","cards":[{"type":"entities","entities":["light.hall"]}]}"""
+        // Three heading sections (0, 74.4, 148.8: 0, 74, 149), then the section of a card that reports no exact height
+        // (an entities card with a footer, #3305): from it down the sections are main's whole px (222, then 222 + its
+        // height + 36 for the heading under it), not 223.2 and the rest (#3007).
+        val entities = """{"type":"grid","cards":[$UNREPORTED]}"""
         val view = """{"type":"sections","max_columns":1,"sections":[${heading("A")},${heading("B")},${heading("C")},$entities,${heading("D")}]}"""
-        assertEquals(listOf(0, 74, 149, 222 + ENTITIES_PX + 36), headingTops(view, lights))
+        assertEquals(listOf(0, 74, 149, 222 + unreportedHeight(view) + 36), headingTops(view, lights))
     }
 
     @Test fun aSectionOfFixedRowTilesKeepsTheSectionsExact() {
@@ -113,13 +121,45 @@ class SectionsExactHeightTest {
         assertEquals(listOf(0, 74, 149, 343), headingTops(view, lights))
     }
 
+    @Test fun aFractionOfARowsFixedSlotKeepsTheSectionsExact() {
+        // #3324: a Bubble Card with `grid_options: {rows: 1.3}` is a fixed slot of 75.2 CSS px, 112.8 device px. Its
+        // section starts at 74.4, and the heading under it at 74.4 + 112.8 + 36 = 223.2: 223, where the slot's px,
+        // truncated to 112, put it at 222.
+        val bubble = """{"type":"grid","cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.hall","grid_options":{"rows":1.3}}]}"""
+        assertEquals(listOf(0, 223), headingTops(sections(heading("A"), bubble, heading("B")), lights))
+    }
+
+    @Test fun anIslandsFractionOfARowAnswerKeepsItsExactHeight() {
+        // #3408 review: an island's card answers getGridOptions, and Bubble Card's answers are fractions of a row (a
+        // separator's 0.8, a horizontal buttons stack's 1.3): 43.2 and 75.2 CSS px, 64.8 and 112.8 device px. The slot
+        // keeps that exact height, not only its truncated px, and the same answer again keeps the slot as it is.
+        val view = sections("""{"type":"grid","cards":[{"type":"custom:acme-card"}]}""", heading("B"))
+        laidOut(view, lights) { vitro ->
+            val island = ParityViews.all(vitro).filterIsInstance<dev.glassworks.engine.vitro.cards.WebIslandCardView>().single()
+            fun slot(): dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams {
+                var v: android.view.View = island
+                while (v.parent !is dev.glassworks.engine.vitro.ui.HaGridLayout) v = v.parent as android.view.View
+                return v.layoutParams as dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams
+            }
+            island.onGridOptions!!(JSONObject().put("rows", 0.8))
+            assertEquals(64, slot().fixedHeight)
+            assertEquals(64.8f, slot().fixedExact, 1e-3f)
+            island.onGridOptions!!(JSONObject().put("rows", 1.3))
+            assertEquals(112, slot().fixedHeight)
+            assertEquals(112.8f, slot().fixedExact, 1e-3f)
+            val same = slot()
+            island.onGridOptions!!(JSONObject().put("rows", 1.3))
+            assertTrue("the same answer keeps the slot", same === slot())
+        }
+    }
+
     @Test fun aSectionWithOneRowThatReportsNothingReportsNothing() {
-        // A tile's fixed row over an entities card's row, which reports no exact height: the section reports none either,
-        // so from it down the sections are main's whole px. It starts at 222, its rows 84 + 12 + the entities card, and
-        // the heading under it 36 px lower, not at 223.2 and the rest.
-        val mixed = """{"type":"grid","cards":[{"type":"tile","entity":"light.hall"},{"type":"entities","entities":["light.hall"]}]}"""
+        // A tile's fixed row over the row of a card that reports no exact height: the section reports none either, so
+        // from it down the sections are main's whole px. It starts at 222, its rows 84 + 12 + that card, and the heading
+        // under it 36 px lower, not at 223.2 and the rest.
+        val mixed = """{"type":"grid","cards":[{"type":"tile","entity":"light.hall"},$UNREPORTED]}"""
         val view = sections(heading("A"), heading("B"), heading("C"), mixed, heading("D"))
-        assertEquals(listOf(0, 74, 149, 222 + 84 + 12 + ENTITIES_PX + 36), headingTops(view, lights))
+        assertEquals(listOf(0, 74, 149, 222 + 84 + 12 + unreportedHeight(view) + 36), headingTops(view, lights))
     }
 
     private val lights get() = EntityStore().apply {
@@ -231,11 +271,11 @@ class SectionsExactHeightTest {
     }
 
     @Test fun aStackWithACardThatReportsNothingReportsNothing() {
-        // Two stacks of a heading over an entities card, which reports no exact height: neither stack reports one, so the
-        // sections are main's whole px. Each is 38 + 12 + the entities card, then 36 px to the next section.
-        val entities = """{"type":"entities","entities":["light.hall"]}"""
-        val each = 38 + 12 + ENTITIES_IN_STACK_PX + 36
-        val tops = headingTops(sections(stack(headingCard("A"), entities), stack(headingCard("B"), entities), heading("C")), lights)
+        // Two stacks of a heading over a card that reports no exact height: neither stack reports one, so the sections
+        // are main's whole px. Each is 38 + 12 + that card, then 36 px to the next section.
+        val view = sections(stack(headingCard("A"), UNREPORTED), stack(headingCard("B"), UNREPORTED), heading("C"))
+        val each = 38 + 12 + unreportedHeight(view) + 36
+        val tops = headingTops(view, lights)
         assertEquals(listOf(0, each, 2 * each), tops)
     }
 
@@ -249,10 +289,11 @@ class SectionsExactHeightTest {
     }
 
     private companion object {
-        /** A tile at its own height in a stack, and an entities card of one row, device px: main's whole px. */
+        /** A tile at its own height in a stack, device px: main's whole px. */
         const val TILE_PX = 83
-        const val ENTITIES_PX = 110
-        const val ENTITIES_IN_STACK_PX = 110
+
+        /** A card that reports no exact height: an entities card with a footer, whose height isn't modelled (#3305). */
+        const val UNREPORTED = """{"type":"entities","entities":["light.hall"],"footer":{"type":"buttons","entities":["light.hall"]}}"""
 
         /** A card's border at the bottom, device px. */
         const val BORDER_PX = 1

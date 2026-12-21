@@ -201,6 +201,8 @@ data class ParityCase(
      * compared is the dialog's surface (HA's `<dialog>`, Vitro's sheet), and its texts are the dialog's own.
      */
     val moreInfo: String? = null,
+    /** A home with an explicit list of loaded integrations, as returned by get_config. */
+    val components: JSONArray? = null,
     /**
      * `more_info_clean_areas` (#1907): the vacuum's dialog opens its clean-areas view ("Cleaning · By area"), and the
      * areas listed (area ids) are picked in that order; an empty list opens it with none picked.
@@ -344,6 +346,7 @@ data class ParityCase(
                         "$id: a hand-off has no sheet of Vitro's to work (`more_info_light_color`, `more_info_clean_areas`, `more_info_tab`, `more_info_camera_talk`)"
                     }
                 },
+                components = o.optJSONObject("fixture")?.optJSONArray("components"),
                 cameraCanTalk = o.optJSONObject("fixture")?.optJSONObject("camera_capabilities")?.let { caps ->
                     caps.keys().asSequence().any { caps.optJSONObject(it)?.optBoolean("two_way_audio") == true }
                 } == true,
@@ -488,6 +491,8 @@ data class RefText(
      * [ParityReference.TEXT_REV_ONE_LINE_CUT] (one line), where it isn't known.
      */
     val cut: Int? = null,
+    /** Nearest vertical scrollport in slot coordinates, when the capture saw the text scroll with it. */
+    val scroll: CssRect? = null,
 )
 
 /** What capture.mjs recorded for one case on one frame. */
@@ -550,7 +555,8 @@ class ParityReference(val png: File, val json: JSONObject) {
                     it.optJSONArray("breaks")?.let { b -> (0 until b.length()).map(b::getInt) },
                     it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 },
                     it.optInt("shown").takeIf { n -> n > 0 },
-                    if (it.has("cut")) it.getInt("cut") else null)
+                    if (it.has("cut")) it.getInt("cut") else null,
+                    it.optJSONObject("scroll")?.let { box -> CssRect.finite(box, "text $i scrollport") })
             }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
         }.orEmpty()
     }

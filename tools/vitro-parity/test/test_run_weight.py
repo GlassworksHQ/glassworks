@@ -1,0 +1,258 @@
+"""The standalone debug readers should reproduce the ink gate without rounding columns early."""
+
+import runpy
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+reader = runpy.run_path(str(Path(__file__).resolve().parents[1] / "debug" / "run_weight.py"))
+
+
+class RunWeightTest(unittest.TestCase):
+    @staticmethod
+    def crop(pixels, ink):
+        image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: pixels[xy[1] * 50 + xy[0]])
+        return image, (0, 0, 50, 20), ink
+
+    @staticmethod
+    def ratio(a, b):
+        left, right = reader["paired"](a, b)
+        return right["weight"] / left["weight"]
+
+    def test_side_panels_and_adjacent_red_patch(self):
+        ink = (33,) * 3
+        for band in (10, 15, 20, 26, 30, 35):
+            for both in (False, True):
+                def field(swap, extra, red=False):
+                    def pixel(xy):
+                        x, y = xy
+                        paper = 210 if (x >= 50-band) != swap else 250
+                        if 2 <= y <= 17:
+                            if red and x in (7, 8):
+                                return 200, 30, 30
+                            if both or x < 10:
+                                if 4 <= x % 10 <= 4+extra:
+                                    return ink
+                                if x % 10 in (3, 5+extra):
+                                    return ((paper+33)//2,)*3
+                        return (paper,)*3
+                    return SimpleNamespace(width=50, height=20, getpixel=pixel), (0, 0, 50, 20), ink
+
+                def ratio(extra, red=False):
+                    a, b = reader["paired"](field(False, 0), field(True, extra, red))
+                    return b["weight"] / a["weight"]
+
+                self.assertAlmostEqual(ratio(0), 1, delta=.01, msg=band)
+                self.assertAlmostEqual(ratio(0, True), 1, delta=.01, msg=band)
+                if both:
+                    self.assertGreaterEqual(ratio(1), 1.06, band)
+
+    def test_vertical_gradients_and_narrow_panels(self):
+        for inset in (1, 2):
+            self.check_panel(inset)
+
+    def check_panel(self, inset):
+        def field(left, width, slope, extra):
+            def pixel(xy):
+                x, y = xy
+                bg = (28,)*3
+                if left <= x < left + width:
+                    bg = (20, 80, 80 + slope*y) if slope else (96,)*3
+                if y < inset or y >= 20-inset or x >= 40:
+                    return bg
+                if 4 <= x % 10 <= 4+extra:
+                    return (255,)*3
+                if x % 10 in (3, 5+extra):
+                    return tuple((c*55 + 255*45 + 50)//100 for c in bg)
+                return bg
+            return SimpleNamespace(width=50, height=20, getpixel=pixel), (0, 0, 50, 20), (255,)*3
+
+        for width, slope in [(8, 4), (3, 1)] + [(w, s) for w in (1, 2) for s in (0, 1, 4)]:
+            with self.subTest(width=width, slope=slope, inset=inset):
+                base = field(50-width, width, slope, 0)
+                for left in range(6):
+                    a, b = reader["paired"](base, field(left, width, slope, 0))
+                    self.assertEqual((a["paper"], b["paper"]), ("local", "local"))
+                    self.assertAlmostEqual(b["weight"]/a["weight"], 1, delta=.01)
+                    self.assertGreater(self.ratio(base, field(left, width, slope, 1)), 1.06)
+
+    def test_horizontal_gradients_under_white_and_dark_stems(self):
+        def field(ink, reverse, extra):
+            def pixel(x, y):
+                ramp = 2 * (49 - x if reverse else x)
+                bg = (20, 80, 40 + ramp) if ink == 255 else (90 + ramp,) * 3
+                if y < 2 or y > 17 or x >= 40:
+                    return bg
+                if 4 <= x % 10 <= 4 + extra:
+                    return (ink,) * 3
+                if x % 10 in (3, 5 + extra):
+                    return tuple((c * 55 + ink * 45 + 50) // 100 for c in bg)
+                return bg
+            return self.crop([pixel(x, y) for y in range(20) for x in range(50)], (ink,) * 3)
+
+        for ink in (255, 33):
+            with self.subTest(ink=ink):
+                base = field(ink, False, 0)
+                for extra in (0, 1):
+                    pair = reader["paired"](base, field(ink, True, extra))
+                    self.assertIsNotNone(pair)
+                    a, b = pair
+                    self.assertEqual((a["paper"], b["paper"]), ("local", "local"))
+                    self.assertEqual((a["width"], b["width"]), (33, 33 + extra))
+                    if extra:
+                        self.assertGreater(b["weight"] / a["weight"], 1.06)
+                    else:
+                        self.assertAlmostEqual(b["weight"] / a["weight"], 1, delta=.01)
+
+    def test_interior_panel_cannot_hide_heavier_stems(self):
+        def field(edge, panel=False):
+            def shade(x, y):
+                if panel and 10 <= x <= 11 and 4 <= y <= 15:
+                    return 96
+                if y < 2 or y > 17 or x >= 40:
+                    return 28
+                if x % 10 == 4:
+                    return 255
+                if x % 10 in (3, 5):
+                    return (28 * (100 - edge) + 255 * edge + 50) // 100
+                return 28
+            return self.crop([(shade(x, y),) * 3 for y in range(20) for x in range(50)], (255,) * 3)
+
+        heavier = field(51)
+        self.assertGreater(self.ratio(field(45), heavier), 1.06)
+        panel = field(45, panel=True)
+        self.assertIsNone(reader["profile"](*panel))
+        self.assertIsNone(reader["paired"](panel, heavier))
+        self.assertIsNone(reader["paired"](heavier, panel))
+
+    def test_separate_crossbars_and_a_narrow_panel(self):
+        pixels = [(28,)*3] * 1000
+        for y in (3, 5, 7, 9, 12):
+            pixels[y*50+5:y*50+11] = [(126,)*3] * 6
+        self.assertFalse(reader["textured"](pixels, 50, (225,)*3))
+        for y in range(20):
+            pixels[y*50+20:y*50+23] = [(48,)*3] * 3
+        self.assertTrue(reader["textured"](pixels, 50, (225,)*3))
+
+    def test_gradient_through_a_stroke(self):
+        pale, blue, ink = (242, 244, 249), (22, 187, 242), (225,)*3
+        amount = reader["gradient"](pale, blue, ink)
+        for x in range(11):
+            for alpha in (0, .35, .75, 1):
+                pixel = tuple(round(alpha*c + (1-alpha)*(a+(b-a)*x/10)) for a, b, c in zip(pale, blue, ink))
+                self.assertAlmostEqual(alpha, amount(pixel), delta=.03)
+        self.assertIsNone(amount((200, 30, 30)))
+        self.assertIsNone(reader["gradient"]((250,)*3, (210,)*3, (33,)*3))
+
+    def test_empty_and_ink_dominated_crops(self):
+        gold = (246, 202, 117)
+        image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: gold if xy[0] < 38 else (58, 39, 102))
+        crop = image, (0, 0, 50, 20), gold
+        result = reader["paired"](crop, crop)
+        self.assertEqual((result[0]["paper"], result[0]["width"], result[0]["weight"]), ("local", 38, 20.0))
+        self.assertIsNone(reader["profile"](image, (50, 0, 1, 1), gold))
+
+    def test_stems_over_random_artwork(self):
+        # Same fields, including thin stems and separately blended edges, as InkWeightTest.
+        seed = 3326
+
+        def pick(n):
+            nonlocal seed
+            seed = (1664525 * seed + 1013904223) & 0xffffffff
+            return (seed >> 8) % n
+
+        palettes = [[tuple(bytes.fromhex(c)) for c in row.split()] for row in (
+            "fafafa 212121 4a90d9 ffd9d4 e8e0e0 d4e8ff d0d0d0",
+            "808080 101010 4a90d9 707070 909090 929288 696969",
+            "3a2766 f6ca75 104d10 32225a 4c3a72 483573 574878",
+            "fafafa c8c8c8 4a90d9 f0f0f0 f5f5f5 eeeeee fffaff",
+            "3a2766 6a5a90 104d10 32225a 382964 44306a 432e67",
+        )]
+        for trial in range(2048):
+            colors = palettes[pick(len(palettes))]
+            ink = colors[1]
+            shades = [colors[3 + pick(4)] for _ in range(1 + pick(4))]
+            band = 10 + pick(8)
+            rows = [colors[2] if y >= band else shades[pick(len(shades))] for y in range(20)]
+            stem, alpha = 1 + pick(2), 25 + pick(39)
+
+            def field(change, extra):
+                pixels = []
+                for y in range(20):
+                    paper = rows[y] if change or y >= band else colors[0]
+                    row = [paper] * 50
+                    if 2 <= y <= 17:
+                        def blend(a):
+                            return tuple((c*a + b*(100-a) + 50)//100 for c, b in zip(ink, paper))
+                        stroke = [blend(alpha)] + [ink] * (stem + extra) + [blend(89 - alpha)]
+                        for x in range(3, 40, 10):
+                            row[x:x+len(stroke)] = stroke
+                    pixels.extend(row)
+                return self.crop(pixels, ink)
+
+            base = field(False, 0)
+            contrast = max(abs(c-b) for c, b in zip(ink, colors[0]))
+            self.assertAlmostEqual(self.ratio(base, field(True, 0)), 1, delta=max(.01, 1/contrast), msg=trial)
+            self.assertGreaterEqual(self.ratio(base, field(True, 1)), 1.06, trial)
+
+    def test_extra_shade_or_distinct_edges_do_not_hide_a_heavier_stroke(self):
+        paper, ink = (250,) * 3, (33,) * 3
+
+        def weight(tints, edge, thicker):
+            field = iter(tints + [paper] * (506 - len(tints)) + [(74, 144, 217)] * 302)
+            stroke = (edge, ink, ink if thicker else edge)
+            return self.crop([stroke[x % 10 - 3] if 2 <= y <= 17 and x < 40 and 3 <= x % 10 <= 5
+                                else next(field) for y in range(20) for x in range(50)], ink)
+
+        for shade in (136, 238, 232, 224):
+            edge = (shade,) * 3
+            base = weight([], edge, False)
+            for tints in ([(255, 217, 212)]*96 + [(232,)*3], [(232, 224, 224)]*80 + [(255, 217, 212)]*40,
+                          [(208,)*3]*204, [(212, 232, 255)]*156):
+                self.assertAlmostEqual(self.ratio(base, weight(tints, edge, False)), 1, delta=.025)
+                self.assertGreaterEqual(self.ratio(base, weight(tints, edge, True)), 1.06)
+
+
+    def test_plain_fallback_and_translucent_hairlines_are_symmetric(self):
+        seed = 2203
+
+        def pick(n):
+            nonlocal seed
+            seed = (1664525 * seed + 1013904223) & 0xffffffff
+            return (seed >> 8) % n
+
+        def crop(values):
+            image = SimpleNamespace(width=50, height=20, getpixel=lambda xy: (values[xy[1]*50+xy[0]],)*3)
+            return image, (0, 0, 50, 20), (255,)*3
+
+        paired = reader["paired"]
+        for _ in range(256):
+            bg = 10 + pick(120)
+            core = bg + 40 + pick(70)
+
+            def field(extra, band=False):
+                return crop([core if 2 <= y <= 17 and 4 <= x % 10 <= 4+extra
+                             else bg + (20 if band and y >= 12 else 0)
+                             for y in range(20) for x in range(50)])
+
+            plain, art = field(0), field(0, True)
+            thin, thick = paired(plain, field(1))
+            self.assertGreaterEqual(thick["weight"] / thin["weight"], 1.06)
+            a, b = paired(plain, art)
+            self.assertEqual((b, a), paired(art, plain))
+            self.assertAlmostEqual(a["weight"] / b["weight"], 1., delta=.01)
+            weak = crop([bg + pick(4) for _ in range(1000)])
+            self.assertIsNone(paired(weak, art))
+            self.assertIsNone(paired(art, weak))
+
+
+    def test_fractional_edges_have_the_same_weight_in_both_debug_views(self):
+        row = [0, 64, 255, 255, 128, 0]
+        image = SimpleNamespace(width=6, height=3, getpixel=lambda xy: (row[xy[0]] if xy[1] == 1 else 0,) * 3)
+        args = (image, (0, 0, 6, 3), (255, 255, 255))
+        summary = reader["profile"](*args)
+        mass, first, last, _, weight = reader["profile"](*args, details=True)
+        self.assertEqual((first, last, summary["width"]), (1, 4, 4))
+        self.assertAlmostEqual(mass, 2 + 192 / 255)
+        self.assertAlmostEqual(weight, 1.0)
+        self.assertEqual(summary["weight"], weight)

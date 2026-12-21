@@ -25,7 +25,7 @@ import android.widget.TextView
  * from them at every measure. Stretched to a height (a sections cell as tall as its row), it holds the same cards, so it
  * reports the same exact height: a parent compares it with the stack's own height ([ExactHeight.of]).
  */
-internal open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight {
+internal open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight, HandsOnOriginY {
     /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]). */
     class CardParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
         override var originFractionY = 0f
@@ -51,15 +51,32 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     final override var mainHeightPx: Int = -1
         private set
 
+    override var fractionOnly = false
+
+    /** The cards a fraction-only pass gave a new fraction without measuring them: [onLayout] lays their readers out again. */
+    private val layOutAgainY = ArrayList<View>()
+
+    // Measured again only for a new fraction: a card that doesn't read it keeps the measure it had in this pass. One that
+    // reads it only as it lays out ([LaysOutFromOriginY], forced by [ExactOrigin.relayoutY]) is laid out again once placed,
+    // not measured again: View.layout skips onLayout at the same bounds for a view not measured since forceLayout.
+    override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+        if (fractionOnly && !readsFractionInMeasure(child)) {
+            if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
+            return
+        }
+        super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // A new fraction measures its card again, so its height follows it in this pass.
-        if (ExactHeight.giveFractionsY(this, ExactOrigin.ofY(this))) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        ExactHeight.settleFractionsY(this, ExactOrigin.ofY(this)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec) }
         val content = contentPx()
         val extra = ExactHeight.fractions(this)
         exactHeightPx = if (extra.isNaN()) Float.NaN else (content + extra).toFloat()
         mainHeightPx = -1
         // Stretched, it's the height it's given, as on main.
+        fractionOnly = false
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         val whole = measuredHeight
         val grow = ExactHeight.grownBy(this, ExactOrigin.ofY(this))
@@ -90,6 +107,8 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         ExactHeight.stack(this, ExactOrigin.ofY(this))
+        for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
+        layOutAgainY.clear()
     }
 }
 

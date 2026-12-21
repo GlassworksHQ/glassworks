@@ -43,6 +43,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -378,12 +379,16 @@ class VitroView(
         return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType))
     }
 
-    /**
-     * Visibility re-checks for `time` and `user` conditions, run just after each minute boundary.
-     * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
-     */
+    private val screenChecks = LinkedHashSet<Runnable>()
+    internal fun addScreenCheck(check: Runnable) { screenChecks += check }
+    internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        screenChecks.toList().forEach { it.run() }
+    }
+
+    /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
-    /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val periodicTick = object : Runnable {
         override fun run() {
             runPeriodicChecks(catchUp = false)
@@ -1065,7 +1070,7 @@ class VitroView(
         // keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
         if (view.type == "panel" && view.cards.isNotEmpty()) {
             val card = view.cards.first()
-            val built = buildCard(card, ctx, fillViewport = true)
+            val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
             val wrapped = wrapVisibility(card, built, ctx)
             // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
             // card's conditions the card inside it, so returning to the view can't undo a hidden card.
@@ -1227,7 +1232,7 @@ class VitroView(
             val configured = badge.name(s)?.ifEmpty { null }
             val name = configured ?: s?.displayName ?: badge.entity.orEmpty()
             val showName = raw.optBoolean("show_name", configured != null)
-            val showState = raw.optBoolean("show_state", true)
+            val showState = raw.defaultOn("show_state")
             val state = s?.formattedState() ?: "…"
             return when {
                 showName && showState -> "$name · $state"
@@ -1244,7 +1249,7 @@ class VitroView(
             val raw = badge.raw
             val configured = badge.name(s)?.ifEmpty { null }
             val showName = raw.optBoolean("show_name", configured != null)
-            val showState = raw.optBoolean("show_state", true)
+            val showState = raw.defaultOn("show_state")
             val name = if (showName) configured ?: s?.displayName ?: badge.entity.orEmpty() else null
             // `show_state: false` hides the state even when no name shows (an icon-only badge).
             val state = if (showState) s?.formattedState() ?: "…" else null

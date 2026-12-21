@@ -233,6 +233,12 @@ internal fun VitroView.buildViewHeader(view: ViewConfig, ctx: VitroCardContext, 
         val align = if (h.layout == "center") "center" else "start"
         val cardCtx = VitroCardContext(ctx.session, ctx.scope.withTheme(ctx.theme.copy(vars = ctx.theme.vars + ("card-text-align" to align))))
         val vars = ctx.theme.vars
+        // The header isn't in a grid section: its card inherits the view's `--row-height` and `--row-gap`
+        // (hui-sections-view.ts:548-549), not a grid's (#3437 review).
+        cardCtx.scope.cardVars = cardCtx.scope.cardVars + mapOf(
+            "row-height" to (vars["ha-view-sections-row-height"] ?: "56px"),
+            "row-gap" to (vars["ha-view-sections-row-gap"] ?: "24px"),
+        )
         // `--ha-font-size-xl` is 20 px in HA's theme: the heading at least 28 px.
         val xl = ThemeResolver.parseDimensionDp(vars["ha-font-size-xl"], 20f)
         val condensed = vars["ha-line-height-condensed"]?.trim()?.toFloatOrNull() ?: 1.2f
@@ -389,7 +395,7 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
     // its sections' exact heights, which [onLayout] moves them by (#3007 review).
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (ExactHeight.giveFractionsY(this)) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        ExactHeight.settleFractionsY(this) { super.onMeasure(widthMeasureSpec, heightMeasureSpec) }
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         val grow = ExactHeight.grownBy(this)
         if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)

@@ -19,7 +19,6 @@ import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
@@ -31,6 +30,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -283,12 +283,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         buildBody()
         afterBuildForTests?.invoke()
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
-        // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
+        // breadcrumb's alignment and weight update then, rather than waiting for the entity's next state.
         unwatchUser?.invoke()
         unwatchUser = ctx.watchToken {
             ctx.main.post {
                 if (!dismissed) guarded("update") {
-                    header.applyBreadcrumbWeight()
+                    header.applyBreadcrumbStyle()
                     breadcrumbWeight = header.breadcrumbWeight
                 }
             }
@@ -542,6 +542,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun release() {
         header.setCamera(null)
+        HaSelectMenuBox.closeOptionsUnder(this)
         leaveCamera = null
         clockTick.cancel()
         words.release()
@@ -1193,36 +1194,23 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
         if (stateRow) {
             // state-info: a 40 px badge with its 24 px icon and the name over the time.
-            val row = LinearLayout(ctx.context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
             val badge = FrameLayout(ctx.context)
             val icon = MdiIconView(ctx.context)
             badge.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-            row.addView(badge, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
-            val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
+            fun label(color: Int) = cssText(ctx, 14f, color).apply {
+                if (this is GeckoCutText) pageParagraph = true
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
             }
-            val time = cssText(ctx, 14f, theme.secondaryTextColor).apply {
-                maxLines = 1
-                // `.time-ago { text-overflow: ellipsis }`, as the name.
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
-            }
+            val name = label(theme.primaryTextColor)
+            val time = label(theme.secondaryTextColor)
             val number = id.substringBefore('.') in NUMBER_DOMAINS
-            val value = cssText(ctx, 14f, theme.primaryTextColor).apply {
-                maxLines = 1
-                gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            }
             var control: EntityRowControls.Control? = null
             var stateCard: MoreInfoStateCard? = null
             if (number) {
                 // state-card-number / state-card-input_number: state-info, then the slider and its state (or the box)
                 // in the `.flex` that takes the rest of the row.
-                row.removeView(badge)
                 val labels = NumberStateLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
                 val card = StateCardRow(ctx.context, badge, labels, ctx.dp)
                 val c = EntityRowControls.stateCardNumber(ctx, id, { HaDisplay.nameParts(id, ctx.store[id]?.friendlyName ?: id).let { it.entity ?: it.device ?: id } },
@@ -1258,7 +1246,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then. state-info's
                 // is `capitalize`d (state-info.ts): "Yesterday", where a tile's reads "yesterday".
                 time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
-                value.text = s?.let { MoreInfoStateHeader.stateCardDisplay(it, ctx.now()) } ?: HaText.ui("state.default.unknown")
             }
         }
         // computeShowHistoryComponent: no history section when HA runs without its `history` integration.

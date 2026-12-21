@@ -24,7 +24,6 @@ import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
-import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
@@ -52,6 +51,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** CSS color and opacity helpers shared by the Markdown engine and other cards. */
 object MarkdownInline {
@@ -296,8 +296,12 @@ class MdImageView(
     private val cssHeight: Float?,
     private val radiusPx: Float,
     private val dp: Float,
-) : View(context) {
+) : View(context), MdExactHeight {
     init { tag = MarkdownRenderer.IMAGE_TAG }
+
+    /** Its height at the last measure, unrounded: the CSS height, or the width over the picture's ratio. */
+    override var exactHeightPx = 0f
+        private set
 
     private fun ratio(): Float? = picture.svg?.let { s ->
         if (s.intrinsicWidth != null && s.intrinsicHeight != null && s.intrinsicHeight > 0f) s.intrinsicWidth / s.intrinsicHeight else s.ratio
@@ -316,6 +320,7 @@ class MdImageView(
             ?: (300 * dp).roundToInt()
         if (mode != MeasureSpec.UNSPECIFIED) w = minOf(w, avail)
         val h = hPx ?: if (r != null && r > 0f) (w / r).roundToInt() else (150 * dp).roundToInt()
+        exactHeightPx = cssHeight?.let { it * dp } ?: if (r != null && r > 0f) w / r else h.toFloat()
         setMeasuredDimension(w, h)
     }
 
@@ -331,267 +336,11 @@ class MdSpacerSpan(private val widthPx: Int) : ReplacementSpan() {
 }
 
 /**
- * CSS line boxes for a TextView: each line is as tall as the tallest inline box on it, every text run
- * contributing its own `line-height` split evenly above and below its glyphs (half-leading), plus the block's
- * strut. Android's own line spacing can't express that, so this span sets each line's ascent and descent.
- */
-class CssLineBoxSpan(
-    private val runs: List<Run>,
-    private val strut: Run,
-    private val cumulative: Boolean = false,
-    /**
-     * With [cumulative]: how far each line's baseline sits under its exact top ([geckoAbove]), so the baseline lands on
-     * the device px nearest that exact place, as GeckoView snaps it, and not the rounded top plus the rounded split. NaN
-     * keeps the rounded split.
-     */
-    private val baselineAbove: Float = Float.NaN,
-) : LineHeightSpan {
-    /** One inline box: chars [start, end), extending [above] px over the baseline and [below] px under it. */
-    /** One inline box on a line. [above] and [topAligned] change once for an image that learns its natural size. */
-    class Run(val start: Int, val end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
-
-    // With [cumulative]: the lines laid out so far in this pass, and where they end, in whole px and unrounded (a layout
-    // pass is the lines in order from the first, whose start is never past the last pass's last line's).
-    private var lastStart = -1
-    private var laidOut = 0f
-    private var laidOutPx = 0
-
-    /**
-     * With [cumulative]: the unrounded height of the lines the last layout pass made, in px (three 22.4 CSS px lines at
-     * 1.5x are 100.8, which the view rounds to 101); null without [cumulative], whose lines are whole px each.
-     */
-    val exactHeight: Float? get() = if (cumulative) laidOut else null
-
-    /**
-     * An inline box on the first line only, beside the text's: a list item's outside marker, which GeckoView lays out
-     * on its item's first line (`nsLineLayout::AddMarkerFrame`), in its own font ([MdListSymbol.markerRun]).
-     */
-    var firstLine: Run? = null
-
-    /**
-     * This span for a copy of the text whose [removed] characters from [from] gave way to one (an ellipsis,
-     * [MdLineText]): the runs after them move back, the runs before keep their place (and stay the same runs).
-     */
-    fun cut(from: Int, removed: Int): CssLineBoxSpan {
-        // A box in the cut part still makes its line as tall as it does in Gecko, which only hides it: it sits on the
-        // ellipsis.
-        fun start(i: Int) = if (i <= from) i else if (i < from + removed) from else i - removed + 1
-        fun end(i: Int) = if (i <= from) i else if (i <= from + removed) from + 1 else i - removed + 1
-        val moved = runs.map { r -> if (r.end <= from) r else Run(start(r.start), end(r.end), r.above, r.below, r.topAligned) }
-        return CssLineBoxSpan(moved, strut, cumulative, baselineAbove).also { it.firstLine = firstLine }
-    }
-
-    override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
-        var above = strut.above
-        var below = strut.below
-        firstLine?.takeIf { start == 0 }?.let {
-            above = max(above, it.above)
-            below = max(below, it.below)
-        }
-        var topAligned = 0f
-        for (r in runs) {
-            if (r.end <= start || r.start >= end) continue
-            if (r.topAligned > 0f) { topAligned = max(topAligned, r.topAligned); continue }
-            above = max(above, r.above)
-            below = max(below, r.below)
-        }
-        if (topAligned > above + below) below = topAligned - above
-        // Round the line's total once, so lines don't each gain a pixel.
-        val top = above.roundToInt()
-        fm.ascent = -top
-        if (cumulative) {
-            // Gecko stacks line boxes unrounded (22.4 CSS px is 33.6 device px at 1.5x) and snaps each line to a device px
-            // where it falls, so a block of three lines is 101 px and not 3 x 34: each line takes what rounding the
-            // running total to a px adds.
-            if (start <= lastStart) { laidOut = 0f; laidOutPx = 0 }
-            lastStart = start
-            // A second 22.4 px line's top is 33.6 device px down: its baseline at 33.6 + 23.8 = 57.4 is 57, one px over
-            // the rounded top (34) plus the rounded split (24).
-            val ascent = if (baselineAbove.isNaN()) top else (laidOut + baselineAbove).roundToInt() - laidOutPx
-            laidOut += above + below
-            val end2 = laidOut.roundToInt()
-            val height = (end2 - laidOutPx).coerceAtLeast(1)
-            laidOutPx = end2
-            fm.ascent = -ascent
-            fm.descent = height - ascent
-            fm.top = fm.ascent
-            fm.bottom = fm.descent
-            return
-        }
-        fm.descent = (above + below).roundToInt() - top
-        fm.top = fm.ascent
-        fm.bottom = fm.descent
-    }
-
-    companion object {
-        /**
-         * How far a line box of [lineHeight] device px reaches above its baseline, as Blink lays text out: the font's
-         * [ascent] and [descent] (device px) rounded to whole CSS px, and the half-leading (the line height less both)
-         * floored to one. HA's clock (`line-height: 0.8` on 64 px Roboto) puts its baseline 12 px under the line's
-         * top less the rounded 59 px ascent, not the 11.9 an exact split gives.
-         */
-        fun above(ascent: Float, descent: Float, lineHeight: Float, dp: Float): Float {
-            val a = (ascent / dp).roundToInt()
-            val d = (descent / dp).roundToInt()
-            return (kotlin.math.floor((lineHeight / dp - a - d) / 2f) + a) * dp
-        }
-
-        /**
-         * `line-height: normal` as GeckoView, the panels' web engine, lays it out (gfxFT2FontBase::InitMetrics and
-         * nsLayoutUtils' normal line height): the font's ascent and descent as FreeType gives them, rounded out to whole
-         * device px (or its OS/2 typo ones, rounded, when the font sets USE_TYPO_METRICS), and a line as tall as the
-         * OS/2 typo ascent + descent + gap, or those two when they're taller, rounded to a device px. The leading is
-         * split evenly around them. HA's headings (`h1`…`h6 { line-height: initial }`) are the case that shows it.
-         *
-         * Android's Roboto (2.138) has a 1.32 em typo line (2146 + 555 units of 2048), well over its 1.17 em hhea
-         * ascent + descent, which is what Blink takes: a 28 px h1 is 37 CSS px in GeckoView, not Blink's 33. Inter,
-         * which Vitro bundles, has typo = hhea and USE_TYPO_METRICS. A web font is taken at its own tables
-         * ([registerWebFace]), any other face at its own hhea, as typo.
-         * [ascent] and [descent] are the face's (Android's are its hhea), [sizePx] its size, all in device px.
-         * Returns the line's height and how far it reaches above the baseline, in device px.
-         */
-        fun normalLine(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): FloatArray {
-            val face = typeface?.let { byTypeface[it] } ?: geckoFace(ascent, descent, sizePx)
-            // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
-            // 64th of a pixel over a whole one is that whole one).
-            fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
-            val a: Int
-            val d: Int
-            val typo: Float
-            if (face == null) {
-                a = out(ascent)
-                d = out(descent)
-                typo = ascent + descent
-            } else {
-                a = if (face.useTypo) (face.typoAscent * sizePx).roundToInt() else out(ascent)
-                d = if (face.useTypo) (face.typoDescent * sizePx).roundToInt() else out(descent)
-                typo = face.typoLine * sizePx
-            }
-            val line = kotlin.math.floor(max(typo, (a + d).toFloat()) + 0.5f)
-            return floatArrayOf(line, a + (line - a - d) / 2f)
-        }
-
-        /**
-         * How far a line box of [lineHeight] device px reaches above its baseline in GeckoView: the face's ascent and
-         * descent as FreeType rounds them out (see [normalLine]), the leading split evenly around them, unrounded. The
-         * baseline lands on the device px nearest the line's top plus this. For HA's 16 px title on its 25.6 px line at
-         * 1.5x: 23 + (38.4 - 29) / 2 = 27.7, so 28 px down, where Blink's whole-CSS-px split ([above]) gives 27.
-         */
-        fun geckoAbove(ascent: Float, descent: Float, sizePx: Float, lineHeight: Float): Float {
-            val (a, d) = geckoAscentDescent(ascent, descent, sizePx)
-            return a + (lineHeight - a - d) / 2f
-        }
-
-        /**
-         * The font's ascent and descent as GeckoView lays a line out with them, whole device px: FreeType's, rounded
-         * out, or the OS/2 typo ones rounded, for a face that sets USE_TYPO_METRICS ([geckoAbove], [normalLine]).
-         */
-        fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float): IntArray {
-            val face = geckoFace(ascent, descent, sizePx)
-            fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
-            val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
-            val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
-            return intArrayOf(a, d)
-        }
-
-        /**
-         * A face's metrics in em (units over unitsPerEm), as GeckoView reads them from its tables. [hheaDescent] NaN: a
-         * built-in face, told apart by its ascent alone.
-         */
-        private class GeckoFace(
-            val hheaAscent: Float, val typoAscent: Float, val typoDescent: Float, val typoLine: Float, val useTypo: Boolean,
-            val hheaDescent: Float = Float.NaN,
-        )
-
-        /**
-         * The face drawing text whose ascent and descent (device px, as Android's paint reads them) are [ascent] and
-         * [descent] at [sizePx]: a built-in one, else a web font [WebFonts][dev.glassworks.engine.vitro.fonts.WebFonts]
-         * loaded ([registerWebFace]); null for any other, which is taken at its hhea, rounded out.
-         */
-        private fun geckoFace(ascent: Float, descent: Float, sizePx: Float): GeckoFace? {
-            if (sizePx <= 0f) return null
-            val up = ascent / sizePx
-            val down = descent / sizePx
-            GECKO_FACES.firstOrNull { kotlin.math.abs(up - it.hheaAscent) < 0.003f }?.let { return it }
-            // Android may read a USE_TYPO_METRICS face's typo ascent where GeckoView does: either one is the face.
-            return webFaces.firstOrNull {
-                (kotlin.math.abs(up - it.hheaAscent) < 0.003f && kotlin.math.abs(down - it.hheaDescent) < 0.003f) ||
-                    (kotlin.math.abs(up - it.typoAscent) < 0.003f && kotlin.math.abs(down - it.typoDescent) < 0.003f)
-            }
-        }
-
-        /** The web fonts' faces, as [registerWebFace] got them; a face is listed once. */
-        private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
-
-        // Two versions can have identical ascenders and descenders but different line gaps.
-        // Weak keys also release discarded candidates and styles after a dashboard reset.
-        private val byTypeface = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Typeface, GeckoFace>())
-
-        // Retire only this version and its derived styles. Another file can have equal metrics.
-        internal fun forgetWebFace(typeface: Typeface) = synchronized(byTypeface) {
-            val old = byTypeface.remove(typeface) ?: return@synchronized
-            byTypeface.entries.removeAll { it.value === old }
-        }
-
-        internal fun hasWebFace(typeface: Typeface) = byTypeface.containsKey(typeface)
-
-        internal fun inheritWebFace(base: Typeface, variant: Typeface) {
-            byTypeface[base]?.let { byTypeface[variant] = it }
-        }
-
-        /**
-         * A web font's metrics, in its font units over [unitsPerEm] ([dev.glassworks.engine.vitro.fonts.Sfnt.metrics]):
-         * from now on its text is laid out with them as GeckoView lays it out. A USE_TYPO_METRICS face's ascent and
-         * descent are its OS/2 typo ones, rounded to a device px, where another face's are FreeType's hhea ones rounded
-         * out: Comic Neue's 14 px at 1.5x is 19 + 5 px in GeckoView, not 19 + 6 (device parity run `font-markdown`,
-         * whose heading then stood 2 px taller in Vitro).
-         */
-        fun registerWebFace(unitsPerEm: Int, hheaAscent: Int, hheaDescent: Int, typoAscent: Int, typoDescent: Int, typoLineGap: Int, useTypo: Boolean, typeface: Typeface? = null) {
-            if (unitsPerEm <= 0) return
-            val em = unitsPerEm.toFloat()
-            val face = GeckoFace(
-                hheaAscent / em, typoAscent / em, -typoDescent / em, (typoAscent - typoDescent + typoLineGap) / em, useTypo,
-                hheaDescent = -hheaDescent / em,
-            )
-            if (typeface != null) byTypeface[typeface] = face
-            synchronized(webFaces) {
-                if (webFaces.none { it.hheaAscent == face.hheaAscent && it.hheaDescent == face.hheaDescent && it.typoAscent == face.typoAscent &&
-                        it.typoDescent == face.typoDescent && it.typoLine == face.typoLine && it.useTypo == face.useTypo }) webFaces += face
-            }
-        }
-
-        private val GECKO_FACES = listOf(
-            // Android 10's /system/fonts/Roboto-*.ttf (2.138): hhea 1900/-500/0, typo 2146/-555/0, no USE_TYPO_METRICS.
-            GeckoFace(1900f / 2048f, 2146f / 2048f, 555f / 2048f, 2701f / 2048f, useTypo = false),
-            // core's inter.ttf: hhea and typo 1984/-494/0, USE_TYPO_METRICS.
-            GeckoFace(1984f / 2048f, 1984f / 2048f, 494f / 2048f, 2478f / 2048f, useTypo = true),
-        )
-
-        /**
-         * (#1300's narrower cousin of the four-argument [geckoAbove] above: FreeType's rounding without the face's typo
-         * metrics, which the button cards were measured with. TODO: fold the two into one.)
-         *
-         * [above] as GeckoView lays text out: `nsFontMetrics::MaxAscent` and `MaxDescent` round the font's [ascent] and
-         * [descent] up to whole device px, and `nsLineLayout` splits the rest of the [lineHeight] evenly, unrounded (a
-         * half px is kept). GeckoView then draws the text with its baseline snapped to the nearest device px, which
-         * [chooseHeight]'s rounding of the line's top gives. 13 px Roboto on an 18 px line at density 1.5 (19.5 px):
-         * 19 up, 5 down, 1.5 px over each, its baseline 20.5 px under the line's top, where Blink's split puts it at 19.5.
-         */
-        fun geckoAbove(ascent: Float, descent: Float, lineHeight: Float): Float {
-            val a = kotlin.math.ceil(ascent)
-            val d = kotlin.math.ceil(descent)
-            return (lineHeight - a - d) / 2f + a
-        }
-    }
-}
-
-/**
  * A CSS block box: a vertical [LinearLayout] that honors `width` / `height` / `max-width` (content-box, so
  * padding adds to them) and draws its background, radius and borders.
  */
-class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
-    /** A single paragraph's vertical padding, borders and collapsed margins before pixel rounding. */
-    internal var verticalInsetsPx = 0f
+class MdBox(context: Context, private val dp: Float) : LinearLayout(context), MdStacked {
+    override val stack = MdStack()
     var cssWidth: CssLen? = null
     var cssHeight: CssLen? = null
     var cssMaxWidth: CssLen? = null
@@ -616,6 +365,7 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        stack.place(this)
         if (clipsOverflow) {
             val want = android.graphics.Rect(0, 0, r - l, b - t)
             if (clipBounds != want) clipBounds = want
@@ -641,6 +391,8 @@ class MdBox(context: Context, private val dp: Float) : LinearLayout(context) {
         w?.let { ws = MeasureSpec.makeMeasureSpec(if (mode == MeasureSpec.UNSPECIFIED) it else minOf(it, avail), MeasureSpec.EXACTLY) }
         cssHeight?.takeIf { !it.relative }?.let { hs = MeasureSpec.makeMeasureSpec((it.value * dp).roundToInt() + paddingTop + paddingBottom, MeasureSpec.EXACTLY) }
         super.onMeasure(ws, hs)
+        val exact = stack.measured(this, hs)
+        if (MeasureSpec.getMode(hs) != MeasureSpec.EXACTLY) setMeasuredDimension(measuredWidth, resolveSize(exact, hs))
     }
 }
 
@@ -696,13 +448,17 @@ class MdTableView(
     private val style: MdStyle,
     private val rows: List<List<Cell>>,
     private val dp: Float,
-) : ViewGroup(context) {
+) : ViewGroup(context), MdExactHeight {
+    /** Its height at the last measure, unrounded: the rows and the spacing between them. */
+    override var exactHeightPx = 0f
+        private set
+
     /** One cell: its block box, its style and how many columns it spans. */
     class Cell(val view: MdBox, val style: MdStyle, val colspan: Int)
 
     private val ncol = rows.maxOfOrNull { r -> r.sumOf { it.colspan } } ?: 0
     private var colX = IntArray(0)
-    private var colEnd = IntArray(0)
+    private var rightEdge = 0
     private var rowY = IntArray(0)
     private var rowH = IntArray(0)
     private val borderPaint = Paint().apply {
@@ -755,26 +511,44 @@ class MdTableView(
         val v = cell.view
         val pad = padding(cell)
         val padH = pad[0] + pad[2]
-        val texts = ArrayList<TextView>()
-        collectTexts(v, texts)
-        val onlyText = v.childCount > 0 && (0 until v.childCount).all { v.getChildAt(it) is TextView }
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         v.measure(unspecified, unspecified)
-        val max = if (onlyText) {
-            texts.maxOfOrNull { tv -> android.text.Layout.getDesiredWidth(tv.text, tv.paint) + tv.compoundPaddingLeft + tv.compoundPaddingRight } ?: 0f
-        } else {
-            (v.measuredWidth - v.paddingLeft - v.paddingRight).toFloat()
+        val measured = (v.measuredWidth - v.paddingLeft - v.paddingRight).toFloat()
+        var max = if (v.childCount == 0) measured else 0f
+        for (i in 0 until v.childCount) {
+            val child = v.getChildAt(i)
+            if (child.visibility == GONE) continue
+            if (child !is TextView) {
+                max = measured
+                break
+            }
+            if (child.text.isNotEmpty()) {
+                val width = android.text.Layout.getDesiredWidth(child.text, child.paint)
+                max = maxOf(max, width + child.compoundPaddingLeft + child.compoundPaddingRight)
+            }
         }
-        val min = if (cell.style.noWrap) max else minOf(max, texts.maxOfOrNull { widestWord(it) } ?: 0f)
+        val min = if (cell.style.noWrap) max else minOf(max, widestChild(v))
         return floatArrayOf(padH + min, padH + max)
     }
 
-    private fun collectTexts(v: View, out: MutableList<TextView>) {
-        if (v is TextView) {
-            if (v.text.isNotEmpty()) out += v
-            return
+    /**
+     * [intrinsic] adds the cell's own padding. Inside it each block needs room for its padding beside its
+     * widest word, including a list's indent. The hanging bullet or number already sits in that indent (#3300).
+     */
+    private fun widestChild(group: ViewGroup): Float {
+        var widest = 0f
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child.visibility == GONE) continue
+            val width = when (child) {
+                is TextView -> widestWord(child)
+                is MdListFrame -> if (child.content.visibility == GONE) 0f else widestChild(child.content)
+                is ViewGroup -> widestChild(child) + child.paddingLeft + child.paddingRight
+                else -> 0f
+            }
+            widest = max(widest, width)
         }
-        if (v is ViewGroup) for (i in 0 until v.childCount) collectTexts(v.getChildAt(i), out)
+        return widest
     }
 
     /** [tv]'s widest run between two line-break opportunities, unrounded, with its spans (a bold `th`), trailing spaces out. */
@@ -818,25 +592,24 @@ class MdTableView(
     }
 
     /**
-     * The height of [cell]'s content as GeckoView stacks it, unrounded: a text's lines at their exact line boxes
-     * ([CssLineBoxSpan.exactHeight]); anything else at its measured height.
+     * The height of [cell]'s content as GeckoView stacks it, unrounded, summed as the cell's own stack sums it
+     * ([MdStack.measured], #3292): each block's exact margins ([MdBlockParams]) and exact height ([MdStack.exactOf]: a
+     * text's line boxes as laid out, a cut copy's too, a list's or a nested box's stack, a table's, an image's or a
+     * rule's), so a list beside a text cell doesn't make the row a px taller with its whole-px margins.
      */
     private fun contentHeight(cell: Cell): Float {
         val v = cell.view
         if (v.childCount == 0) return (v.measuredHeight - v.paddingTop - v.paddingBottom).toFloat()
-        var h = 0f
+        var h = 0.0
         for (i in 0 until v.childCount) {
             val c = v.getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as? MarginLayoutParams
-            h += (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
-            val exact = (c as? TextView)?.let { tv ->
-                (tv.text as? Spanned)?.getSpans(0, tv.text.length, CssLineBoxSpan::class.java)?.singleOrNull()?.exactHeight
-                    ?.takeIf { it > 0f }?.let { it + tv.compoundPaddingTop + tv.compoundPaddingBottom }
-            }
-            h += exact ?: c.measuredHeight.toFloat()
+            h += (lp as? MdBlockParams)?.exactTop ?: (lp?.topMargin ?: 0).toFloat()
+            h += MdStack.exactOf(c)
+            h += (lp as? MdBlockParams)?.exactBottom ?: (lp?.bottomMargin ?: 0).toFloat()
         }
-        return h
+        return h.toFloat()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -906,12 +679,13 @@ class MdTableView(
         if (fromMins) tableW = max(tableW, widths.sum() + spacing)
         val xs = FloatArray(ncol)
         colX = IntArray(ncol)
-        colEnd = IntArray(ncol)
+        val rtl = pageRtl(this)
+        val rightColumn = if (rtl) 0 else ncol - 1
         var x = sH
         for (c in 0 until ncol) {
-            xs[c] = x
-            colX[c] = x.roundToInt()
-            colEnd[c] = (x + widths[c]).roundToInt()
+            xs[c] = if (rtl) tableW - x - widths[c] else x
+            colX[c] = xs[c].roundToInt()
+            if (c == rightColumn) rightEdge = (xs[c] + widths[c]).roundToInt()
             x += widths[c] + sH
         }
 
@@ -924,8 +698,9 @@ class MdTableView(
             for (cell in r) {
                 if (c < ncol) {
                     val last = (c + cell.colspan - 1).coerceAtMost(ncol - 1)
-                    val left = xs[c]
-                    val right = xs[last] + widths[last]
+                    val left = xs[if (rtl) last else c]
+                    val end = if (rtl) c else last
+                    val right = xs[end] + widths[end]
                     val pad = padding(cell)
                     val boxLeft = left.roundToInt()
                     val contentLeft = (left + pad[0]).roundToInt()
@@ -939,6 +714,8 @@ class MdTableView(
 
         // Row heights: the tallest cell, unrounded; a table `height` spreads what's left over the rows.
         val rowExact = FloatArray(rows.size)
+        // Each cell's padded content, unrounded: what its row's room is measured against (`vertical-align`).
+        val filled = HashMap<View, Float>()
         rows.forEachIndexed { ri, r ->
             var h = 0f
             for (cell in r) {
@@ -946,7 +723,9 @@ class MdTableView(
                 val pad = padding(cell)
                 setCellPadding(cell.view, box[4], pad[1].roundToInt(), box[5], pad[3].roundToInt())
                 cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), unspecified)
-                h = max(h, pad[1] + contentHeight(cell) + pad[3])
+                val own = pad[1] + contentHeight(cell) + pad[3]
+                filled[cell.view] = own
+                h = max(h, own)
                 cell.style.height?.takeIf { !it.relative }?.let { h = max(h, it.value * dp + pad[1] + pad[3]) }
             }
             rowExact[ri] = h
@@ -973,13 +752,17 @@ class MdTableView(
                 val pad = padding(cell)
                 // The padding above and below as the content's exact edges snap; `vertical-align` places it between.
                 setCellPadding(cell.view, box[4], (y + pad[1]).roundToInt() - rowY[ri], box[5], bottom.roundToInt() - (bottom - pad[3]).roundToInt())
+                // The room the row leaves the cell, by the same exact heights the row took its height from: none in its
+                // tallest cell, which keeps its line where it was.
+                (cell.view as? MdStacked)?.stack?.let { it.shift = (rowExact[ri] - (filled[cell.view] ?: rowExact[ri])).coerceAtLeast(0f) * it.verticalShare }
                 box[1] = rowY[ri]
                 box[3] = rowH[ri]
                 cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowH[ri], MeasureSpec.EXACTLY))
             }
             y = bottom + sV
         }
-        setMeasuredDimension(kotlin.math.ceil(tableW - 0.01f).toInt(), max(y, totalExact).roundToInt())
+        exactHeightPx = max(y, totalExact)
+        setMeasuredDimension(kotlin.math.ceil(tableW - 0.01f).toInt(), exactHeightPx.roundToInt())
     }
 
     private fun setCellPadding(v: View, l: Int, t: Int, r: Int, b: Int) {
@@ -1070,7 +853,7 @@ class MdTableView(
         val h = height.toFloat()
         val bw = collapseWidth.toFloat()
         for (c in 0 until ncol) canvas.drawRect(colX[c] - bw, 0f, colX[c].toFloat(), h, borderPaint)
-        if (ncol > 0) canvas.drawRect(colEnd[ncol - 1].toFloat(), 0f, w, h, borderPaint)
+        if (ncol > 0) canvas.drawRect(rightEdge.toFloat(), 0f, w, h, borderPaint)
         for (ri in rowY.indices) canvas.drawRect(0f, rowY[ri] - bw, w, rowY[ri].toFloat(), borderPaint)
         if (rowY.isNotEmpty()) canvas.drawRect(0f, (rowY.last() + rowH.last()).toFloat(), w, h, borderPaint)
     }
@@ -1105,9 +888,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      */
     fun render(markdown: String, into: LinearLayout, parentStyle: MdStyle = defaultRootStyle(), sheet: MdSheet = MdSheet.EMPTY, breaks: Boolean = true) {
         val root = MdHtml.fromMarkdown(markdown, breaks)
-        MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars)
+        val rtl = pageRtl(into)
+        MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars, rtl)
         val prev = last
-        if (prev != null && prev.into === into && prev.sheet === sheet && into.childCount > 0 &&
+        if (prev != null && prev.into === into && prev.rtl == rtl && prev.sheet === sheet && into.childCount > 0 &&
             MdTreeCompare.sameStyle(prev.parentStyle, parentStyle) && updateInPlace(prev, root)
         ) {
             prev.root = root
@@ -1123,18 +907,19 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val runs = ArrayList<RunRecord>()
         recording = runs
         try {
-            fill(into, root)
+            // The blocks stacked as GeckoView does ([MdStack]), from the card's own exact top.
+            into.addView(MdColumn(ctx.context).also { fill(it, root) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         } finally {
             recording = null
         }
-        last = Rendered(into, sheet, parentStyle, root, runs)
+        last = Rendered(into, sheet, parentStyle, root, runs, rtl)
     }
 
     /** One inline run as built: its nodes and block (as child-index paths from the root) and the view it made. */
     private class RunRecord(val paths: List<IntArray>, val blockPath: IntArray, val view: View?)
 
     /** The last full render: what [updateInPlace] compares the next one with. */
-    private class Rendered(val into: LinearLayout, val sheet: MdSheet, var parentStyle: MdStyle, var root: MdNode, val runs: List<RunRecord>)
+    private class Rendered(val into: LinearLayout, val sheet: MdSheet, var parentStyle: MdStyle, var root: MdNode, val runs: List<RunRecord>, val rtl: Boolean)
 
     private var last: Rendered? = null
     private var recording: MutableList<RunRecord>? = null
@@ -1147,7 +932,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      */
     private fun updateInPlace(prev: Rendered, root: MdNode): Boolean {
         if (!MdTreeCompare.sameExceptText(prev.root, root)) return false
-        val updates = ArrayList<Pair<TextView, CharSequence>>()
+        val updates = ArrayList<Pair<TextView, TextView>>()
         for (rec in prev.runs) {
             val oldNodes = rec.paths.map { MdTreeCompare.nodeAt(prev.root, it) ?: return false }
             val newNodes = rec.paths.map { MdTreeCompare.nodeAt(root, it) ?: return false }
@@ -1160,9 +945,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             // A list item's marker box ([listItem]) stays on the new text's first line.
             fun span(t: CharSequence) = (t as? Spanned)?.getSpans(0, t.length, CssLineBoxSpan::class.java)?.firstOrNull()
             span(old.text)?.firstLine?.let { marker -> span(fresh.text)?.firstLine = marker }
-            updates += old to fresh.text
+            updates += old to fresh
         }
-        for ((view, text) in updates) view.text = text
+        for ((view, fresh) in updates) {
+            view.contentDescription = fresh.contentDescription
+            view.text = fresh.text
+        }
         return true
     }
 
@@ -1199,20 +987,21 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         }
         val parentAlign = node.style!!.textAlign
         for (b in built) {
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            val lp = MdBlockParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { exactTop = b.top * dp; exactBottom = b.bottom * dp }
             lp.topMargin = (b.top * dp).roundToInt()
             lp.bottomMargin = (b.bottom * dp).roundToInt()
-            if (b.view is MdBox) b.view.verticalInsetsPx += (b.top + b.bottom) * dp
             lp.leftMargin = (b.left.takeIf { !it.isNaN() } ?: 0f).let { (it * dp).roundToInt() }
             lp.rightMargin = (b.right.takeIf { !it.isNaN() } ?: 0f).let { (it * dp).roundToInt() }
             if (b.shrinks) {
                 lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
                 lp.gravity = when {
                     b.left.isNaN() && b.right.isNaN() -> Gravity.CENTER_HORIZONTAL
-                    b.left.isNaN() -> Gravity.END
+                    b.left.isNaN() -> Gravity.RIGHT
+                    b.right.isNaN() -> Gravity.LEFT
                     parentAlign == "center" -> Gravity.CENTER_HORIZONTAL
-                    parentAlign == "right" || parentAlign == "end" -> Gravity.END
-                    else -> Gravity.START
+                    parentAlign == "left" -> Gravity.LEFT
+                    parentAlign == "right" -> Gravity.RIGHT
+                    else -> if (pageRtl(box) != (parentAlign == "end")) Gravity.RIGHT else Gravity.LEFT
                 }
             }
             box.addView(b.view, lp)
@@ -1248,13 +1037,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 Built(it, m[0], m[2], m[3], m[1], shrinks = !full)
             }
             node.tag == "hr" -> {
-                val h = (s.borderWidth[0] + s.borderWidth[2] + (s.height?.value ?: 0f))
-                val px = (h * dp).roundToInt().coerceAtLeast(if (h > 0f) 1 else 0)
-                // A plain View would take all the height an AT_MOST spec offers; a rule is exactly its borders.
-                val v = object : View(ctx.context) {
-                    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-                        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), px)
-                }.apply {
+                // Its borders as GeckoView lays them out, whole device px each ([CardSurface.borderPx]), and its height.
+                val h = CardSurface.borderPx(s.borderWidth[0], dp) + CardSurface.borderPx(s.borderWidth[2], dp) + (s.height?.value ?: 0f) * dp
+                val v = MdRuleView(ctx.context, h).apply {
                     setBackgroundColor(s.borderColor[0])
                     tag = RULE_TAG
                     alpha = s.opacity
@@ -1272,13 +1057,11 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 // A first child's top margin escapes a box with no padding or border above it (and the same below).
                 if (s.padding[0] == 0f && s.borderWidth[0] == 0f && box.childCount > 0) {
                     val lp = box.getChildAt(0).layoutParams as LinearLayout.LayoutParams
-                    top = collapse(top, lp.topMargin / dp)
-                    lp.topMargin = 0
+                    top = collapse(top, lp.takeTopMargin() / dp)
                 }
                 if (s.padding[2] == 0f && s.borderWidth[2] == 0f && s.height == null && box.childCount > 0) {
                     val lp = box.getChildAt(box.childCount - 1).layoutParams as LinearLayout.LayoutParams
-                    bottom = collapse(bottom, lp.bottomMargin / dp)
-                    lp.bottomMargin = 0
+                    bottom = collapse(bottom, lp.takeBottomMargin() / dp)
                 }
                 val shrink = s.width != null && !s.width!!.relative && (m[3].isNaN() || m[1].isNaN())
                 Built(box, top, bottom, m[3], m[1], shrinks = shrink)
@@ -1299,7 +1082,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             ((s.padding[1] + border[1]) * dp).roundToInt(),
             ((s.padding[2] + border[2]) * dp).roundToInt(),
         )
-        box.verticalInsetsPx = (s.padding[0] + border[0] + s.padding[2] + border[2]) * dp
+        box.stack.padTop = (s.padding[0] + border[0]) * dp
+        box.stack.padBottom = (s.padding[2] + border[2]) * dp
         box.cssWidth = s.width
         box.cssHeight = s.height
         box.cssMaxWidth = s.maxWidth
@@ -1325,25 +1109,23 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val parent = node.parent
         val ordered = parent?.tag == "ol"
         val marker = if (s.listStyleNone || !ordered) null else "${parent!!.children.filter { it.tag == "li" }.indexOf(node) + 1}."
-        val frame = FrameLayout(ctx.context).apply { clipChildren = false; clipToPadding = false }
-        frame.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        val frame = MdListFrame(content)
         if (!s.listStyleNone && !ordered) {
             // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
             val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp)
-            frame.addView(symbol, FrameLayout.LayoutParams(symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = -symbol.boxWidth })
+            frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT)
             // The marker's inline box sits on the item's first line, which it can make taller.
             firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
         }
         if (marker != null) {
             val tv = textView(s, selfClips = false, cuts = false)
             val text = SpannableStringBuilder(marker)
+            tv.markdownParagraphs(text, emptyList(), "end")
+            text.setSpan(CssLineBoxSpan(emptyList(), lineBox(s, 0, 0), cumulative = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             tv.text = text
-            tv.gravity = Gravity.END
             val w = (s.fontSize * 2.5f * dp).roundToInt()
-            frame.addView(tv, FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = -w - (s.fontSize * 0.4f * dp).roundToInt()
-            })
+            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, (s.fontSize * 0.4f * dp).roundToInt())
         }
         box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -1376,9 +1158,16 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 styleBox(box, cs, ownBorders = !s.borderCollapse)
                 box.cssWidth = null
                 box.cssHeight = null
-                box.gravity = when (cs.verticalAlign) {
-                    "top", "text-top", "baseline" -> Gravity.TOP
-                    "bottom", "text-bottom" -> Gravity.BOTTOM
+                // `vertical-align` as the share of the room its row leaves the cell that goes over its blocks: the cell's
+                // exact stack ([MdStack.place]) moves them by it, and the gravity follows it (getGravity is API 24).
+                box.stack.verticalShare = when (cs.verticalAlign) {
+                    "top", "text-top", "baseline" -> 0f
+                    "bottom", "text-bottom" -> 1f
+                    else -> 0.5f
+                }
+                box.gravity = when (box.stack.verticalShare) {
+                    0f -> Gravity.TOP
+                    1f -> Gravity.BOTTOM
                     else -> Gravity.CENTER_VERTICAL
                 }
                 fill(box, td)
@@ -1475,23 +1264,14 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
+        tv.markdownParagraphs(sb, runs, block.textAlign)
         val strut = lineBox(block, 0, 0)
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
         // at 150 px was 2.4 CSS px taller than HA's card).
-        sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true, snapsBaselines = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         state.backgrounds.attach(sb)
         tv.text = sb
-        tv.gravity = when (block.textAlign) {
-            "center" -> Gravity.CENTER_HORIZONTAL
-            "right", "end" -> Gravity.END
-            else -> Gravity.START
-        }
-        tv.textAlignment = when (block.textAlign) {
-            "center" -> View.TEXT_ALIGNMENT_CENTER
-            "right", "end" -> View.TEXT_ALIGNMENT_VIEW_END
-            else -> View.TEXT_ALIGNMENT_VIEW_START
-        }
         images.forEach { span ->
             if (!span.picture.ready) load(span.src, span.picture, tv) {
                 if (span.natural && span.applyNaturalSize(dp, tv.width - tv.paddingLeft - tv.paddingRight)) {
@@ -1699,7 +1479,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val (ascent, descent, _) = fontMetrics(s, tf)
         val normal = if (s.lineHeight < 0f) CssLineBoxSpan.normalLine(ascent, descent, s.fontSize * dp, tf) else null
         val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
-        val above = normal?.get(1) ?: CssLineBoxSpan.above(ascent, descent, lh, dp)
+        // GeckoView's split, unrounded: its ascent and descent in whole device px, the leading halved (#2648).
+        val above = normal?.get(1) ?: CssLineBoxSpan.geckoAbove(ascent, descent, s.fontSize * dp, lh, tf)
         return CssLineBoxSpan.Run(start, end, above, lh - above)
     }
 
@@ -1804,107 +1585,6 @@ class CssLineText(context: Context) : GeckoCutText(context) {
 object MdFonts {
     fun typeface(context: Context, weight: Int, italic: Boolean, fontFamily: String?, sizePx: Float): Typeface =
         VitroFonts.typeface(context, weight.coerceIn(100, 900), sizePx, italic, fontFamily)
-}
-
-/**
- * A `disc` / `circle` / `square` list marker as GeckoView, the panels' web engine, paints it. Gecko's `::marker` for
- * these styles is the text "• " (U+2022, U+25E6 or U+25AA, then a space; CounterStyleManager.cpp), set in
- * `-moz-bullet-font`, a font of its own html.css declares (layout/style/res/html.css, the `@font-face` at its top):
- * 1024 units an em, whose disc is a circle 343 units across over x 115–458 and y 133–476 above the baseline, the ring
- * two contours (105–473 × 134–502 outside, 128–449 × 158–479 inside), the square 123–450 × 142–469, each glyph 574
- * units wide and the space 410. The outside marker ends where the item's content starts, on its first line's
- * baseline, at the item's font size. Measured on the device run (API 29, 14 px Roboto at 1.5x): a disc 7.1 px
- * across, its center 6.24 px over the baseline and 14.3 px before the text (Roboto's "•" is far smaller).
- */
-class MdListSymbol(
-    context: Context,
-    private val content: View,
-    /** 0 disc, 1 circle, 2 square. */
-    private val kind: Int,
-    private val color: Int,
-    /** The item's font size in device px: the marker's, as `::marker` inherits it. */
-    private val textSizePx: Float,
-) : View(context) {
-    /** The marker's advance, "• " in `-moz-bullet-font`, in device px. */
-    private val advance = (GLYPH_ADVANCE + SPACE_ADVANCE) * textSizePx / UNITS_PER_EM
-
-    /** The marker box's width in device px: it hangs this far before the content. */
-    val boxWidth: Int = kotlin.math.ceil(advance).toInt()
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path().apply { fillType = Path.FillType.EVEN_ODD }
-    private val oval = RectF()
-
-    init {
-        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> invalidate() }
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        // The content and this view share the list item's frame; the marker's glyph starts `advance` before it.
-        val baseline = (baselineIn(content) ?: return) + content.top - top
-        val origin = width - advance
-        val unit = textSizePx / UNITS_PER_EM
-        fun box(l: Float, b: Float, r: Float, t: Float) = oval.set(origin + l * unit, baseline - t * unit, origin + r * unit, baseline - b * unit)
-        paint.color = color
-        paint.style = Paint.Style.FILL
-        when (kind) {
-            0 -> { box(115f, 133f, 458f, 476f); canvas.drawOval(oval, paint) }
-            1 -> {
-                path.rewind()
-                box(105f, 134f, 473f, 502f); path.addOval(oval, Path.Direction.CW)
-                box(128f, 158f, 449f, 479f); path.addOval(oval, Path.Direction.CW)
-                canvas.drawPath(path, paint)
-            }
-            else -> { box(123f, 142f, 450f, 469f); canvas.drawRect(oval, paint) }
-        }
-    }
-
-    /** The first text line's baseline in [v]'s own coordinates. */
-    private fun baselineIn(v: View): Float? {
-        if (v.visibility == GONE) return null
-        if (v is TextView) return if (v.text.isNotEmpty() && v.layout != null) v.baseline.toFloat() else null
-        if (v is android.view.ViewGroup) {
-            for (i in 0 until v.childCount) {
-                val c = v.getChildAt(i)
-                baselineIn(c)?.let { return it + c.top + c.translationY }
-            }
-        }
-        return null
-    }
-
-    companion object {
-        /** `-moz-bullet-font`'s units per em, its marker glyphs' advance and its space's. */
-        private const val UNITS_PER_EM = 1024f
-        private const val GLYPH_ADVANCE = 574f
-        private const val SPACE_ADVANCE = 410f
-
-        /**
-         * `-moz-bullet-font`'s vertical metrics (GeckoView 159's html.css, read 2026-12-03): hhea ascent 819 and descent
-         * 41, OS/2 typo 819 / 41 with a 100 line gap, no USE_TYPO_METRICS. Roboto reaches far lower (500 of 2048) and a
-         * little higher, so on a 22.4 px line the marker's box rises over the text's.
-         */
-        private const val ASCENT = 819f
-        private const val DESCENT = 41f
-        private const val TYPO_LINE = 960f
-
-        /**
-         * The marker's inline box on its item's first line, in device px. GeckoView lays an outside marker out on that
-         * line (`nsLineLayout::AddMarkerFrame`) as an inline box of `-moz-bullet-font` at the item's font size
-         * ([textSizePx]) and line height ([lineHeightPx], or `normal` when null: the font's own typo line): its
-         * ascent and descent rounded out to whole device px as FreeType gives them, the leading split evenly around
-         * them. For HA's 14 px text on its 22.4 px line at 1.5x that's 17 + 1 px of glyph in 33.6, reaching 24.8 px
-         * over the baseline where Roboto's 20 + 6 reach 23.8: every item's first line is 34.6 px, not 33.6, and its
-         * text a px lower (x-census-markdown-titled-sections-full-width on the device, #1437).
-         */
-        fun markerRun(textSizePx: Float, lineHeightPx: Float?): CssLineBoxSpan.Run {
-            fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f)
-            val a = out(ASCENT * textSizePx / UNITS_PER_EM)
-            val d = out(DESCENT * textSizePx / UNITS_PER_EM)
-            val line = lineHeightPx ?: kotlin.math.floor(max(TYPO_LINE * textSizePx / UNITS_PER_EM, a + d) + 0.5f)
-            val above = a + (line - a - d) / 2f
-            return CssLineBoxSpan.Run(0, 0, above, line - above)
-        }
-    }
 }
 
 /**

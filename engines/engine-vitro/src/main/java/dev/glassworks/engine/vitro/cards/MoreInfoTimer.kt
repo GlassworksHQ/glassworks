@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
@@ -32,6 +33,8 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -251,14 +254,17 @@ internal class MoreInfoTimerView(
         gravity = Gravity.CENTER
         minWidth = ctx.px(72f)
         setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
-        background = GradientDrawable().apply {
-            cornerRadius = 18f * ctx.dp
+        // ha-control-button's positioned ::before fill paints over the text, below the ripple.
+        val radius = 18f * ctx.dp
+        val fill = GradientDrawable().apply {
+            cornerRadius = radius
             setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
         }
+        // LayerDrawable reads changingConfigurations immediately, before a lazy HaRipple has a drawable.
+        foreground = LayerDrawable(arrayOf(fill, HaRipple(radius, ctx.theme.dark).ripple()))
         contentDescription = HaText.ui("ui.dialogs.more_info_control.timer.preset.set", "value" to label)
         isClickable = true
         isFocusable = true
-        applyHaRipple(this, 18f * ctx.dp, ctx.theme.dark)
         setOnGuardedClick { start(null, raw = seconds) }
         setOnGuardedLongClick {
             // An admin's hold is HA's edit mode; anyone else's is a tap, as HA's action handler without a hold.
@@ -427,13 +433,14 @@ internal class TimerFlowRow(private val ctx: VitroCardContext, gapCss: Float, ro
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = pageRtl(this)
         var y = 0
         for (row in rows(r - l)) {
             val rowW = row.sumOf { outerW(it) } + gap * (row.size - 1)
             var x = (r - l - rowW) / 2
             val rowH = row.maxOf { it.measuredHeight }
             for (v in row) {
-                val left = x + slotPad(v)
+                val left = inlineLeft(rtl, width, x + slotPad(v), v.measuredWidth)
                 v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
                 x += outerW(v) + gap
             }

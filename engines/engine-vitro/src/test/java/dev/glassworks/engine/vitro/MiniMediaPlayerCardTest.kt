@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -34,7 +36,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowPopupMenu
 
 /**
  * Native mini-media-player's controls, each checked against the service mini-media-player 1.16.12 calls for it
@@ -172,6 +173,107 @@ class MiniMediaPlayerCardTest {
     }
 
     @Test
+    fun fineVolumeButtonsAndArrowKeysPreserveTheStep() {
+        for (step in listOf(0.001, 1e-9)) {
+            val player = store(entity("playing", *playing))
+            val buttons = card(player, """, "volume_stateless": true, "volume_step": $step""")
+            for ((direction, sign) in listOf("up" to 1, "down" to -1)) {
+                val call = buttons.click("Volume $direction")
+                assertEquals("media_player.volume_set", call.service)
+                assertEquals(0.31 + sign * step / 100, call.data.getDouble("volume_level"), 1e-14)
+            }
+            val slider = card(player, """, "volume_step": $step""").all().filterIsInstance<MmpSlider>().single()
+            val right = KeyEvent.KEYCODE_DPAD_RIGHT
+            assertTrue(slider.onKeyDown(right, KeyEvent(KeyEvent.ACTION_DOWN, right)))
+            assertTrue(slider.onKeyUp(right, KeyEvent(KeyEvent.ACTION_UP, right)))
+            assertEquals(0.31 + step / 100, calls.last().data.getDouble("volume_level"), 1e-14)
+        }
+    }
+
+    private fun volumeSlider(step: Double, options: String = ""): MmpSlider {
+        val v = card(store(entity("playing", *playing)), """, "volume_step": $step$options""")
+        return laidOut(v, 500f).all().filterIsInstance<MmpSlider>().single()
+    }
+
+    private fun MmpSlider.press(key: Int) {
+        assertTrue(onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key)))
+        assertTrue(onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key)))
+    }
+
+    @Test fun volumeKeysSnapFromTheMinimumAndReadTheLivePercentage() {
+        val slider = volumeSlider(0.00009)
+        slider.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(0.3100005, calls.last().data.getDouble("volume_level"), 1e-14)
+        assertEquals("31.00005%", slider.createAccessibilityNodeInfo().stateDescription.toString())
+        slider.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(0.3099996, calls.last().data.getDouble("volume_level"), 1e-14)
+        val limited = volumeSlider(0.001, """, "min_volume": 30.999, "max_volume": 31.001""")
+        limited.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(0.30999, calls.last().data.getDouble("volume_level"), 1e-14)
+        assertFalse(limited.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+    }
+
+    @Test fun talkBackScrollMovesOneVolumeStepEvenWhenTheRangeIndexStaysPut() {
+        for ((step, text) in listOf(0.001 to "31.001%", 1e-9 to "31.000000001%")) {
+            for (sign in listOf(1, -1)) {
+                val slider = volumeSlider(step)
+                val action = if (sign > 0) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                val before = calls.size
+                assertTrue(slider.performAccessibilityAction(action, null))
+                assertEquals(before + 1, calls.size)
+                assertEquals(0.31 + sign * step / 100, calls.last().data.getDouble("volume_level"), 1e-14)
+                if (sign > 0) assertEquals(text, slider.createAccessibilityNodeInfo().stateDescription.toString())
+            }
+        }
+    }
+
+    @Test fun draggingSnapsToAnInteriorFineStep() {
+        for ((step, expected) in listOf(0.001 to 0.32123, 0.00009 to 0.3212343)) {
+            val slider = volumeSlider(step)
+            val inset = 8f * activity.resources.displayMetrics.density
+            val x = inset + (slider.width - 2 * inset) * 0.3212342f
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0, 5, action, if (action == MotionEvent.ACTION_DOWN) inset else x, slider.height / 2f, 0)
+                try { assertTrue(slider.onTouchEvent(event)) } finally { event.recycle() }
+            }
+            assertEquals(expected, calls.last().data.getDouble("volume_level"), 1e-14)
+        }
+    }
+
+    @Test fun touchingTheEndOfTheTrackKeepsAnOffGridMaximum() {
+        val slider = volumeSlider(0.00009)
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(0, 5, action, slider.width - 1f, slider.height / 2f, 0)
+            try { assertTrue(slider.onTouchEvent(event)) } finally { event.recycle() }
+        }
+        assertEquals(1.0, calls.single().data.getDouble("volume_level"), 0.0)
+        assertEquals("100%", slider.createAccessibilityNodeInfo().stateDescription.toString())
+    }
+
+    @Test fun talkBackSetsAnOffGridMaximumExactly() {
+        val slider = volumeSlider(0.00009)
+        val args = android.os.Bundle().apply {
+            putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, slider.createAccessibilityNodeInfo().rangeInfo.max)
+        }
+        assertTrue(slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, args))
+        assertEquals(1.0, calls.single().data.getDouble("volume_level"), 0.0)
+        assertEquals(100.0, slider.value, 0.0)
+    }
+
+    @Test fun theNextStepStartsAtThePreciseVolumeReportedByHa() {
+        val player = store(entity("playing", *playing))
+        val v = card(player, """, "volume_step": 0.001""")
+        val slider = v.all().filterIsInstance<MmpSlider>().single()
+        slider.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val reported = calls.single().data.getDouble("volume_level")
+        assertEquals(0.31001, reported, 1e-14)
+        player.putLocal(entity("playing", *playing, "volume_level" to reported))
+        ShadowLooper.idleMainLooper()
+        slider.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(0.31002, calls.last().data.getDouble("volume_level"), 1e-14)
+    }
+
+    @Test
     fun statelessVolumeStepsUpAndDown() {
         // model.ts:317-336: `volume_up` / `volume_down`, or with `volume_step` a `volume_set` that far, kept in 0..1.
         val v = card(store(entity("playing", *playing)), """, "volume_stateless": true""")
@@ -225,17 +327,17 @@ class MiniMediaPlayerCardTest {
     @Test
     fun theSourceMenuSelectsAnotherSource() {
         val v = card(store(entity("playing", *playing, "source_list" to listOf("Radio", "Turntable"), "source" to "Radio")))
+        activity.setContentView(v)
         val button = v.find("Source: Radio")
         assertNotNull(button)
         button!!.performClick()
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        assertNotNull(menu)
-        val listener = org.robolectric.Shadows.shadowOf(menu).onMenuItemClickListener
+        val menu = activity.shownDropdown()
         // dropdown.js onChange: the selected source sends nothing; another one `select_source` (model.ts:276-278).
         val before = calls.size
-        listener.onMenuItemClick(menu.menu.getItem(0))
+        menu.dropdownRows()[0].performClick()
         assertEquals(before, calls.size)
-        listener.onMenuItemClick(menu.menu.getItem(1))
+        button.performClick()
+        activity.shownDropdown().dropdownRows()[1].performClick()
         assertEquals("media_player.select_source", calls.last().service)
         assertEquals("Turntable", calls.last().data.getString("source"))
     }
@@ -245,10 +347,11 @@ class MiniMediaPlayerCardTest {
         // A `source_list` entry that's null (#1666): dropdown.js draws an item with no label (its label span only when
         // `item.name` is set), never the text "null"; picking it sends sourceMenu.ts's `id`, null, to select_source.
         val v = card(store(entity("playing", *playing, "source_list" to listOf("Radio", null), "source" to "Radio")))
+        activity.setContentView(v)
         v.find("Source: Radio")!!.performClick()
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        assertEquals(listOf("Radio", ""), (0 until menu.menu.size()).map { menu.menu.getItem(it).title.toString() })
-        org.robolectric.Shadows.shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(1))
+        val menu = activity.shownDropdown()
+        assertEquals(listOf("Radio", ""), menu.dropdownRows().map { it.contentDescription.toString() })
+        menu.dropdownRows()[1].performClick()
         assertEquals("media_player.select_source", calls.last().service)
         assertTrue("source is null: ${calls.last().data}", calls.last().data.has("source") && calls.last().data.isNull("source"))
     }
@@ -895,10 +998,10 @@ class MiniMediaPlayerCardTest {
         activity.setContentView(v)
         ShadowLooper.idleMainLooper()
         v.find("Source: Radio")!!.performClick()
-        val menu = ShadowPopupMenu.getLatestPopupMenu()
-        assertTrue(org.robolectric.Shadows.shadowOf(menu).isShowing)
+        val menu = activity.shownDropdown()
+        assertTrue(menu.isShowing)
         activity.setContentView(View(activity))
-        assertFalse(org.robolectric.Shadows.shadowOf(menu).isShowing)
+        assertFalse(menu.isShowing)
     }
 
     @Test

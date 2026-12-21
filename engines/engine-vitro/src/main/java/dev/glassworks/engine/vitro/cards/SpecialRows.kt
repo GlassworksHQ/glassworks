@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -244,9 +245,16 @@ internal object SpecialRows {
      * state-badge.ts centers ha-state-icon's line inside 40 CSS px. Its inline SVG sits a little below the
      * line's top (ha-svg-icon.ts, vertical-align: middle). Keep both steps in app units until the row places it.
      */
-    internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int {
-        val parts = haIconParts(paint, dp)
-        return (GeckoSnap.au(40f * dp, dp) - lineAuOf(parts)) / 2 + offsetAuOf(parts)
+    internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int = iconInsetAu(paint, dp, 40f)
+
+    /**
+     * How far the svg of an `ha-icon` centred in a box [boxCss] CSS px tall sits under the box's top, app units: the
+     * box centres the icon's line ([haIconLineAu]), the svg sits where the line's strut puts it ([offsetAuOf]), both
+     * halved and summed in integer app units as Gecko lays them out. [line] is the strut's line height, app units.
+     */
+    internal fun iconInsetAu(paint: android.graphics.Paint, dp: Float, boxCss: Float, line: Int = GeckoSnap.lineAu(paint, dp)): Int {
+        val parts = haIconParts(paint, dp, line)
+        return (GeckoSnap.au(boxCss * dp, dp) - lineAuOf(parts)) / 2 + offsetAuOf(parts)
     }
 
     /** Device pixel offset of the inline SVG when its parent specifies a CSS line height. */
@@ -389,8 +397,8 @@ internal object SpecialRows {
 
     /**
      * `hui-weblink-row`: a link (its `name`, else the URL, in `--primary-color` and underlined, as a link's text is)
-     * after its icon (`mdi:link` by default). A tap opens it as HA's `url` action does: a dashboard path in place, an
-     * address elsewhere.
+     * after its icon (`mdi:link` by default). The panel handles even `new_tab` via its usual URL policy.
+     * Downloads use the camera snapshot notice because saved files would outlive an HA logout.
      */
     private fun weblinkRow(ctx: VitroCardContext, row: EntityRowConfig): View {
         val layout = rowLayout(ctx).apply {
@@ -409,7 +417,11 @@ internal object SpecialRows {
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         val url = row.raw?.optString("url", "").orEmpty()
-        layout.setGuardedClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
+        val download = row.raw?.opt("download") == true
+        layout.setGuardedClickListener {
+            if (download) ctx.showToast(HaToast.unsupported())
+            else ctx.performAction(ActionConfig("url", urlPath = url), null)
+        }
         // An empty name (`name: ""`) draws no text; the link is still named, by its address.
         VitroAccess.role(layout, A11yRole.BUTTON, label = row.name?.ifEmpty { null } ?: url)
         return layout

@@ -68,6 +68,8 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
 
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
     private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply {
+        // The page's paragraph in a right-to-left language, as HA's chip label takes it (#3027).
+        (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -79,7 +81,8 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
      */
     private val chip: View = android.widget.FrameLayout(ctx.context).apply {
         setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
-        val pill = LinearLayout(ctx.context).apply {
+        // A flex row: its chevron on the left in a right-to-left page (#3027).
+        val pill = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(Math.round(8f * ctx.dp), 0, Math.round(8f * ctx.dp), 0)
@@ -115,7 +118,8 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         shrinks.clear()
         val multiple = items.size > 1
         for (it in items) {
-            val li = LinearLayout(ctx.context).apply {
+            // `li` is a flex row: its toggle on the right of the name in a right-to-left page (#3027).
+            val li = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 // Touch: `li { padding: 0 }` and the toggle's own 11 px before the icon.
@@ -127,6 +131,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                     marginEnd = Math.round(4f * ctx.dp)
                 })
             val label = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
+                (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 text = it.name
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -134,7 +139,13 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 setGuardedClickListener { _ -> onLabel?.invoke(it.id) }
             }
             lineBox(ctx, label, 12f, 1.2f)
-            val value = it.value?.takeIf { v -> v.isNotEmpty() }?.let { v -> cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply { text = v; maxLines = 1 } }
+            val value = it.value?.takeIf { v -> v.isNotEmpty() }?.let { v ->
+                cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+                    (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
+                    text = v
+                    maxLines = 1
+                }
+            }
             // `li { max-width }` (300 px with a value, else 220, with more than one entry) holds the whole entry: its
             // 2 px sides, the 18 px toggle and 4 px (on touch, no sides and an 11 + 18 + 4 px toggle), and the value
             // (`flex-shrink: 0`), so the name shrinks to what they leave.
@@ -160,8 +171,10 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         requestLayout()
     }
 
-    /** The chip's label (`expand_legend` / `collapse_legend`) and chevron for the current state and [fit]. */
-    private fun chipText(fitNow: Int): String = if (expanded) "Less" else "More (${entries.size - fitNow})"
+    /** The chip's label (`expand_legend` / `collapse_legend`, in the user's language, #3027) for the state and [fit]. */
+    private fun chipText(fitNow: Int): String =
+        if (expanded) dev.glassworks.engine.vitro.data.HaText.ui("ui.components.history_charts.collapse_legend")
+        else "${dev.glassworks.engine.vitro.data.HaText.ui("ui.components.history_charts.expand_legend")} (${entries.size - fitNow})"
 
     private fun updateChip() {
         val text = chipText(fit)
@@ -255,11 +268,14 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         }
         var y = topPad.toFloat()
         val w = r - l
+        // The `ul` wraps from the inline start: from the right in a right-to-left page (#3027). The rows are placed by hand,
+        // which Android's own direction doesn't flip, so a page laid out right to left by Android reads so too (#3222 review).
+        val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
         for (row in rows(w)) {
             val total = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
             val rowH = row.maxOf { it.measuredHeight }
             var x = (w - total) / 2f
-            for (c in row) {
+            for (c in if (rtl) row.asReversed() else row) {
                 val top = Math.round(y + (rowH - c.measuredHeight) / 2f)
                 c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
                 x += c.measuredWidth + gap

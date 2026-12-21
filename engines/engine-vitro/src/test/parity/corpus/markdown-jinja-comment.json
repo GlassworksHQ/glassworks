@@ -1,0 +1,11 @@
+{
+ "title": "Markdown: Jinja comment between words without an expression",
+ "card": {
+  "type": "markdown",
+  "content": "Light {# private note #}on"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

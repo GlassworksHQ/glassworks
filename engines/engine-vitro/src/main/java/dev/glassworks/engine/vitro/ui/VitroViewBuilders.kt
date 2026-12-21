@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeIconColor
@@ -255,7 +256,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         }
         isClickable = true
     }
-    val showIcon = badge.raw.optBoolean("show_icon", true)
+    val showIcon = badge.raw.defaultOn("show_icon")
     val sensorColor = if (eid.startsWith("sensor.")) HaStateColor.cssColor(ctx, badge.raw.text("color")) else null
     val icon = MdiIconView(context)
     if (showIcon) pill.addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(8f) })
@@ -494,7 +495,7 @@ internal fun VitroView.buildSection(
     fun heightCss(rowSize: Double?) = rowSize?.let { r -> (r * (rowHeight + rowGap) - rowGap).toFloat().coerceAtLeast(0f) }
     /** [size]'s slot: `grid-row: span var(--row-size, 1)`, a card with a fixed number of rows spans them. */
     fun slotParams(size: HaGridSize) =
-        HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize)?.let { px(it) }, size.rows ?: 1, full = size.columns == null)
+        HaGridLayout.LayoutParams.slot(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize), dp, size.rows ?: 1, full = size.columns == null)
 
     /** Build the card at [k] with the layout params and listeners its slot needs. */
     fun slotCard(k: Int): View {
@@ -540,14 +541,16 @@ internal fun VitroView.buildSection(
                     val nextSpan = next.columns?.coerceAtMost(columns) ?: columns
                     val nextCss = heightCss(next.rowSize)
                     val now = cardView.layoutParams as? HaGridLayout.LayoutParams
-                    val nextFixed = nextCss?.let { px(it) }
-                    if (now == null || now.span != nextSpan || now.fixedHeight != nextFixed || now.rowSpan != (next.rows ?: 1) || now.full != (next.columns == null)) {
-                        cardView.layoutParams = HaGridLayout.LayoutParams(nextSpan, nextFixed, next.rows ?: 1, next.columns == null)
+                    val nextLp = HaGridLayout.LayoutParams.slot(nextSpan, nextCss, dp, next.rows ?: 1, next.columns == null)
+                    // Bubble Card's answers are fractions of a row (a separator's 0.8, a stack's 1.3): its exact height counts too.
+                    val sameExact = now != null && (now.fixedExact == nextLp.fixedExact || (now.fixedExact.isNaN() && nextLp.fixedExact.isNaN()))
+                    if (now == null || now.span != nextSpan || now.fixedHeight != nextLp.fixedHeight || !sameExact || now.rowSpan != nextLp.rowSpan || now.full != nextLp.full) {
+                        cardView.layoutParams = nextLp
                     }
                     island.setGridSlot(dev.glassworks.engine.vitro.cards.IslandGrid(nextCss, next.rowSize, next.columns))
                 }
             }
-        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, lp.span, size.columns == null, size.rows) { r -> px(r * (rowHeight + rowGap) - rowGap) }
+        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, lp.span, size.columns == null, size.rows) { r -> r * (rowHeight + rowGap) - rowGap }
         return cardView
     }
 
@@ -610,16 +613,16 @@ internal fun VitroView.buildSection(
 /**
  * A Mushroom card with `collapsible_controls` in a sections grid: its slot takes the rows `getGridOptions` gives
  * for each state of its entity (the controls' row only while it's active, [HaGridSize.mushroomGrid]), as HA's grid
- * sizes it again on every state. [rows] is the slot's rows as built; [height] gives the px a number of rows spans.
+ * sizes it again on every state. [rows] is the slot's rows as built; [cssHeight] gives the CSS px a number of rows spans.
  */
-internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: Int, full: Boolean, rows: Int?, height: (Int) -> Int) {
+internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: Int, full: Boolean, rows: Int?, cssHeight: (Int) -> Float) {
     val eid = card.entity ?: return
     var current = rows
     fun update() {
         val next = HaGridSize.of(card, store[eid]).rows
         if (next == current) return
         current = next
-        slot.layoutParams = HaGridLayout.LayoutParams(span, next?.let(height), next ?: 1, full)
+        slot.layoutParams = HaGridLayout.LayoutParams.slot(span, next?.let(cssHeight), dp, next ?: 1, full)
     }
     // The card's own state read, off its own guard: one it can't take shows the card's error card ([runGuarded]).
     fun subscribe() = store.subscribe(eid) { _ -> post { slot.runGuarded("update") { update() } } }

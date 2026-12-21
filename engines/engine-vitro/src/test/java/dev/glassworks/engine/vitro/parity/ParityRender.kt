@@ -231,8 +231,9 @@ class VitroRender(
             }.getOrNull()
         } ?: Triple(x0, center - size / 2, center + size / 2)
         val (x1, top, bottom) = box
-        var l = minOf(x0, x1)
-        var r = maxOf(x0, x1)
+        val edges = horizontalBounds(vt, start, end)
+        var l = edges?.first ?: minOf(x0, x1)
+        var r = edges?.second ?: maxOf(x0, x1)
         var t = top
         var b = bottom
         // Where a scaled or rotated view draws it (#3172).
@@ -322,15 +323,7 @@ class VitroRender(
         // A line clamp can leave the original text in the view but a shorter string in its layout.
         val end = minOf(last + 1, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
         if (end <= start) return first
-        val bounds = FloatArray(4 * (end - start))
-        layout.fillCharacterBounds(start, end, bounds, 0)
-        var left = Float.POSITIVE_INFINITY
-        for (i in start until end) {
-            val at = (i - start) * 4
-            if (bounds[at + 2] > bounds[at]) left = minOf(left, bounds[at])
-        }
-        val (vx, _) = ParityViews.contentOrigin(root, vt.view)
-        val x = if (left.isFinite()) (vx + vt.originX + left) / density.toDouble() else first.first
+        val x = horizontalBounds(vt, start, end)?.first ?: first.first
         val lastLine = layout.getLineForOffset(end - 1)
         val center = if (layout.getLineForOffset(start) == lastLine) first.second
             else (first.second + textMetrics(vt, layout.getLineStart(lastLine)).second) / 2
@@ -859,6 +852,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // frontend draws (HaRelease), so a reference from an older HA still compares like for like. An island's card
         // reads it on every render too (Mushroom 5.3 draws nothing without it).
         val haConfig = JSONObject((shared?.haConfig ?: JSONObject()).toString()).apply {
+            case.components?.let { put("components", it) }
             (ref?.json?.optString("haVersion")?.takeIf { it.isNotBlank() && it != "?" } ?: shared?.haVersion?.takeIf { it != "?" })
                 ?.let { put("version", it) }
         }

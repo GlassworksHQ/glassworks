@@ -283,7 +283,8 @@
             "name": "text",
             "url": "text",
             "icon": "@icon",
-            "new_tab": {"values": [false], "why": "Vitro opens a dashboard path in place"}
+            "new_tab": "@bool",
+            "download": "@bool"
           }
         },
         "buttons": {"keys": {"type": "any", "entities": {"list": "@buttonsRowEntry"}}},
@@ -334,6 +335,14 @@
       ],
       "why": "HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon"
     },
+    "glanceColor": {
+      "anyOf": [
+        "@cssColor",
+        {"values": ["state", "none", "", "light-grey", "dark-grey", "primary-text", "secondary-text"]},
+        {"pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"}
+      ],
+      "why": "Glance supports HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
+    },
     "glanceEntity": {
       "anyOf": [
         "@glanceEntityId",
@@ -345,7 +354,7 @@
             "show_state": {"values": [true], "why": "Vitro reads the card's show_state, not an entity's"},
             "show_last_changed": {"values": [false], "why": "Vitro always shows the state"},
             "state_color": {"values": [true]},
-            "color": {"values": ["state"]},
+            "color": "@glanceColor",
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
@@ -430,7 +439,7 @@
         "cover-open-close": {"keys": {"type": "any"}},
         "fan-speed": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "trend-graph": {
-          "keys": {"type": "any", "hours_to_show": {"range": [0, null], "exclusive": ["min"]}, "detail": "@bool"},
+          "keys": {"type": "any", "hours_to_show": {"range": [0, null], "exclusive": ["min"]}, "detail": {"values": [true, false, "true"]}},
           "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"
         },
         "select-options": {
@@ -448,6 +457,10 @@
             "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}}
           }
         },
+        "climate-fan-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "fan_modes": {"list": "text"}}},
+        "climate-preset-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "preset_modes": {"list": "text"}}},
+        "climate-swing-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "swing_modes": {"list": "text"}}},
+        "climate-swing-horizontal-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "swing_horizontal_modes": {"list": "text"}}},
         "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "cover-position": {"keys": {"type": "any"}},
         "light-color": {"keys": {"type": "any", "controls": {"values": ["hue", "saturation", "hue_saturation"]}}},
@@ -576,8 +589,8 @@
             "entity": "@badgeEntity",
             "name": "@name",
             "icon": "@icon",
-            "show_state": "@bool",
-            "show_icon": "@bool",
+            "show_state": "@displayFlag",
+            "show_icon": "@displayFlag",
             "color": {"anyOf": [{"values": ["none", "state"]}, "@cssColor"]},
             "state_content": {"list": "@stateContent"},
             "tap_action": "@action",
@@ -652,6 +665,10 @@
       },
       "required": ["item_tap_action"],
       "note": "HA's default (no item_tap_action, or edit) opens the item's edit dialog (hui-todo-list-card.ts:901-906), which Vitro doesn't draw: only `item_tap_action: toggle` is claimed, so a list without it falls back"
+    },
+    "displayFlag": {
+      "values": [true, false, "true", "", 0],
+      "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
     },
     "bool": {
       "values": [true, false],
@@ -932,7 +949,14 @@
         "state-badge": {"gap": "HA draws a label badge with the name under it; Vitro draws the circle only"},
         "service-button": {"gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button"},
         "image": {"gap": "image elements aren't drawn"},
-        "conditional": {"gap": "conditional elements aren't drawn"}
+        "conditional": {
+          "keys": {
+            "type": "any",
+            "conditions": {"list": "@condition", "array": true, "why": "HA's conditional element throws on conditions that aren't a list"},
+            "elements": {"list": "@pictureElement", "array": true, "why": "HA's conditional element throws on elements that aren't a list"}
+          },
+          "required": ["conditions", "elements"]
+        }
       }
     },
     "entityBadge": {
@@ -946,8 +970,8 @@
             "entity": "@viewBadgeEntity",
             "name": "@name",
             "icon": "any",
-            "show_state": "@bool",
-            "show_icon": "@bool",
+            "show_state": "@displayFlag",
+            "show_icon": "@displayFlag",
             "show_entity_picture": {"values": [false]},
             "state_content": {"list": {"values": ["state"]}},
             "display_type": {"values": ["standard"]},
@@ -964,8 +988,8 @@
             "entity": "@viewBadgeEntity",
             "name": "@name",
             "icon": "any",
-            "show_state": "@bool",
-            "show_icon": "@bool",
+            "show_state": "@displayFlag",
+            "show_icon": "@displayFlag",
             "show_entity_picture": {"values": [false]},
             "state_content": {"list": {"values": ["state"]}},
             "display_type": {"values": ["standard"]},
@@ -981,8 +1005,8 @@
             "type": "any",
             "entity": "@viewBadgeEntity",
             "icon": "any",
-            "show_state": "@bool",
-            "show_icon": "@bool",
+            "show_state": "@displayFlag",
+            "show_icon": "@displayFlag",
             "show_entity_picture": {"values": [false]},
             "state_content": {"list": {"values": ["state"]}},
             "display_type": {"values": ["standard"]},
@@ -1010,11 +1034,7 @@
         "type": {"values": ["grid"]},
         "cards": "any",
         "column_span": {"values": [1, 2, 3, 4], "why": "Vitro clamps a section to 4 columns"},
-        "title": {
-          "pattern": "^(?![\\s\\S]*\\{\\{)",
-          "why": "HA shows a heading's text as it is; Vitro would render it as a template",
-          "note": "HA's normalizeSectionConfig (data/lovelace/config/normalize.ts) moves it into a heading card (`heading: title`) ahead of the section's cards, and so does LovelaceParser: this is that heading's own check, so every checker routes it without building the card"
-        },
+        "title": "text",
         "visibility": "@visibility"
       }
     },
@@ -1684,7 +1704,7 @@
         "show_icon": {"values": [true, false]},
         "columns": {"values": [1, 2, 3, 4, 5, 6], "why": "Vitro lays out 1 to 6 whole columns"},
         "state_color": {"values": [true]},
-        "color": {"values": ["state"]}
+        "color": "@glanceColor"
       }
     },
     "button": "@buttonCard",
@@ -1700,10 +1720,7 @@
     },
     "heading": {
       "keys": {
-        "heading": {
-          "pattern": "^(?![\\s\\S]*\\{\\{)",
-          "why": "HA shows a heading's text as it is; Vitro would render it as a template"
-        },
+        "heading": "text",
         "heading_style": {"values": ["title", "subtitle"]},
         "icon": "@icon",
         "tap_action": "@entitylessAction",
@@ -1847,10 +1864,7 @@
               "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
             },
             "show_current": {"values": [true, false]},
-            "forecast_slots": {
-              "range": [1, null],
-              "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
-            },
+            "forecast_slots": {"range": [null, null]},
             "secondary_info_attribute": "text",
             "round_temperature": {"values": [true, false]},
             "tap_action": "@action",
@@ -1908,14 +1922,11 @@
     },
     "markdown": {
       "keys": {
-        "content": {
-          "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
-          "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)"
-        },
+        "content": {"pattern": "^[\\s\\S]+$"},
         "title": "text",
         "text_only": {"values": [true, false]},
         "show_empty": {"values": [true]},
-        "card_size": {"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it"},
+        "card_size": {"range": [null, null], "numberOnly": true},
         "entity_id": "any",
         "entity_ids": "any",
         "tap_action": "@noAction",
@@ -1986,8 +1997,8 @@
         "state_filter": "any",
         "aspect_ratio": "@aspectRatio",
         "fit_mode": {"values": ["cover"], "why": "stills are always cropped to cover"},
-        "show_name": "@bool",
-        "show_state": "@bool",
+        "show_name": "@displayFlag",
+        "show_state": "@displayFlag",
         "show_entity_picture": {"values": [false]},
         "tap_action": "@action",
         "hold_action": "@action",
@@ -2006,7 +2017,7 @@
         "aspect_ratio": "@aspectRatio",
         "fit_mode": {"values": ["cover"], "why": "stills are always cropped to cover"},
         "show_state": {"values": [false], "why": "Vitro draws no state under the icons"},
-        "force_dialog": "@bool",
+        "force_dialog": "@displayFlag",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -2019,8 +2030,8 @@
         "name": "text",
         "color": "@cssColor",
         "navigation_path": {"pattern": "^/", "why": "a path that isn't absolute resolves against the current page in HA"},
-        "display_type": {"values": ["picture", "compact"], "why": "the camera picture isn't refreshed every 10 s as hui-image does"},
-        "show_camera": {"values": [false]},
+        "display_type": {"values": ["picture", "compact", "camera"]},
+        "show_camera": "@bool",
         "camera_view": "any",
         "aspect_ratio": "@aspectRatio",
         "sensor_classes": {"list": "text"},
@@ -2028,17 +2039,17 @@
         "exclude_entities": {"list": "text"},
         "features": {"list": {"gap": "area card features aren't drawn yet"}},
         "features_position": {"values": ["bottom", "inline"]},
-        "vertical": "@bool",
+        "vertical": "@displayFlag",
         "tap_action": "@action",
         "image_tap_action": "@action"
       }
     },
     "plant-status": {"keys": {"entity": "any", "name": "@name"}},
-    "toggle-group": {"keys": {"title": "text", "entities": {"list": {"entity": ["*"]}}, "color": "@cssColor", "vertical": "@bool"}},
+    "toggle-group": {"keys": {"title": "text", "entities": {"list": {"entity": ["*"]}}, "color": "@cssColor", "vertical": "@displayFlag"}},
     "updates": {
       "keys": {
-        "hide_empty": "@bool",
-        "vertical": "@bool",
+        "hide_empty": "@displayFlag",
+        "vertical": "@displayFlag",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -2046,8 +2057,8 @@
     },
     "repairs": {
       "keys": {
-        "hide_empty": "@bool",
-        "vertical": "@bool",
+        "hide_empty": "@displayFlag",
+        "vertical": "@displayFlag",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -2055,8 +2066,8 @@
     },
     "discovered-devices": {
       "keys": {
-        "hide_empty": "@bool",
-        "vertical": "@bool",
+        "hide_empty": "@displayFlag",
+        "vertical": "@displayFlag",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -2068,7 +2079,7 @@
         "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color"},
         "title": "text",
         "content": "text",
-        "content_only": "@bool",
+        "content_only": "@displayFlag",
         "buttons": {"list": {"keys": {
           "text": "text",
           "appearance": {"values": ["accent", "filled", "plain"], "why": "Vitro draws HA's accent (the default), filled and plain buttons"},
@@ -2083,7 +2094,7 @@
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},
         "alert_entities": {"list": {"keys": {"entity": "any", "severity": {"values": ["alert", "warning"]}}}},
-        "vertical": "@bool",
+        "vertical": "@displayFlag",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -2095,7 +2106,7 @@
         "description": "text",
         "icon": "any",
         "color": "@cssColor",
-        "vertical": "@bool",
+        "vertical": "@displayFlag",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -2109,8 +2120,8 @@
         "alert_color": {"anyOf": [{"values": ["state", "none"]}, "@cssColor"]},
         "clear_color": {"anyOf": [{"values": ["state", "none"]}, "@cssColor"]},
         "pulse": "@bool",
-        "hide_state": "@bool",
-        "vertical": "@bool",
+        "hide_state": "@displayFlag",
+        "vertical": "@displayFlag",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"
@@ -2127,7 +2138,7 @@
         "allow": "text",
         "disable_sandbox": "@bool",
         "allow_open_top_navigation": "@bool",
-        "hide_background": "@bool"
+        "hide_background": "@displayFlag"
       }
     },
     "section": "any",
@@ -2624,7 +2635,7 @@
         "info": {"values": ["default", "short"]},
         "group": {"values": [true, false]},
         "volume_stateless": {"values": [true, false]},
-        "volume_step": {"anyOf": [{"values": [0]}, {"range": [0.01, 100]}], "why": "a step under 0.01 % is finer than the native slider takes"},
+        "volume_step": {"anyOf": [{"values": [0]}, {"range": [1e-12, 100]}]},
         "max_volume": {"range": [1, 100]},
         "min_volume": {"range": [0, 100]},
         "replace_mute": {"values": ["play", "play_pause", "stop", "play_stop", "next"]},
@@ -2757,10 +2768,7 @@
         "cards": "any",
         "parameters": "any",
         "start_card": {"range": [1, null]},
-        "reset_after": {
-          "range": [0.1, null],
-          "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once"
-        }
+        "reset_after": {"range": [null, null]}
       }
     },
     "custom:weather-card": {
@@ -2789,7 +2797,7 @@
           "custom:vertical-layout", "custom:grid-layout"
         ]
       },
-      "panel": "@bool",
+      "panel": "@displayFlag",
       "background": {
         "pattern": "^(?![\\s\\S]*[uU][rR][lL]\\()",
         "why": "the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image)"
@@ -2798,7 +2806,7 @@
       "sections": {"list": "@section"},
       "badges": {"list": "@badge"},
       "max_columns": {"values": [1, 2, 3, 4, 5, 6], "why": "Vitro clamps to 1-6 whole columns"},
-      "subview": "@bool",
+      "subview": "@displayFlag",
       "back_path": "text",
       "visible": {"anyOf": ["any"], "why": "only the tab bar reads it; the view is drawn the same"},
       "show_icon_and_title": {"anyOf": ["any"], "why": "only the tab bar reads it; the view is drawn the same"},

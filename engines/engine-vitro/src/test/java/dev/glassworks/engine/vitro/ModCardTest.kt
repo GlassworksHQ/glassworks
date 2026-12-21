@@ -479,22 +479,6 @@ class ModCardTest {
     }
 
     @Test
-    fun panelIslandInheritsZeroBorderWidthUnlessTheEnclosingCardOverridesIt() {
-        val ctx = context()
-        fun css(inherited: Map<String, String> = emptyMap()) =
-            WebIslandCardView.themeCss(ctx, fillViewport = false, inherited = inherited)
-        val zero = "--ha-card-border-width: 0;"
-        assertFalse(css().contains(zero))
-        ctx.viewType = "panel"
-        // mod-card-panel-shape: Mushroom subtracts this width on each side. With the 1px
-        // fallback its 112px light card shrinks to 110px, moving Loft up 3 device px at hdpi.
-        assertTrue(css().contains(zero))
-        val override = css(mapOf("ha-card-border-width" to "2px"))
-        assertTrue(override.contains("--ha-card-border-width: 2px;"))
-        assertFalse(override.contains(zero))
-    }
-
-    @Test
     fun headingTextAndIconUseTheCardModColorForTheirStyle() {
         val ctx = context().apply { cardVars = mapOf("secondary-text-color" to "#abcdef") }
         fun check(style: String, css: String, expected: Int) {

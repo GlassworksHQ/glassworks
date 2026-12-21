@@ -339,6 +339,7 @@ internal class AdjustableAccess(
         if (!pending || event.keyCode != pendingKey) return false
         pending = false
         // Within the limits as they are now: HA may have narrowed them while the key was held.
+        // A fine volume slider commits its live percentage. Its range index alone loses sub-index steps.
         if (event.isCanceled) restore() else commit(value().coerceIn(min(), max()))
         return true
     }

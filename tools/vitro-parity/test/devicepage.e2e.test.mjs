@@ -7,6 +7,30 @@ import { topLevelViewCards } from '../lib/slots.mjs';
 
 const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
 
+test('the device dump records both color-scheme queries separately from the HA theme (#3289)', { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent('<home-assistant></home-assistant>');
+  const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+  for (const dark of [true, false]) {
+    await page.emulateMedia({ colorScheme: dark ? 'light' : 'dark' });
+    await page.evaluate((darkMode) => {
+      document.querySelector('home-assistant').hass = { themes: { darkMode } };
+    }, dark);
+    const dump = await probe({ referenceBatch: 'b001', freeze: true });
+    assert.equal(dump.dark, dark);
+    assert.deepEqual(dump.prefersColorScheme, { dark: !dark, light: dark });
+  }
+  // A user agent that doesn't recognize the feature matches neither query.
+  await page.evaluate(() => {
+    const match = window.matchMedia.bind(window);
+    window.matchMedia = (query) => match(query.includes('prefers-color-scheme') ? 'not all' : query);
+  });
+  assert.deepEqual((await probe({ referenceBatch: 'b001' })).prefersColorScheme, { dark: false, light: false });
+});
+
 test('HA lock capture reports the unlocking glyph around each freeze (#1309)', { skip: !run }, async (t) => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
@@ -97,6 +121,18 @@ test('visible text: ellipsis, clamp and clip as the browser draws them', { skip:
     // No room for one letter before the "…": GeckoView draws the letters clipped at the padding box, no ellipsis.
     assert.ok(!narrow.visible.includes('…') && narrow.visible.startsWith('R'), narrow.visible);
     assert.equal(narrow.ellipsized, false);
+
+    // Like the collapsed space after "five" in GeckoView's narrow markdown-title-overflow.
+    // pre-wrap keeps a rect for that space in Chromium too. Only the word adds a line to this run.
+    await page.setContent(`<style>p{margin:0;width:14ch;font:14px/22px monospace;white-space:pre-wrap}</style>
+      <masonry-layout><hui-card><div><p>Updated <strong>five</strong> minutes.</p>
+      <p>Two words on two lines.</p></div></hui-card></masonry-layout>`);
+    const { texts } = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const word = texts.find((t) => t.visible === 'minutes.');
+    const bold = texts.find((t) => t.visible === 'five');
+    assert.ok(word.box.y > bold.box.y);
+    assert.equal(word.lines, 1);
+    assert.equal(texts.at(-1).lines, 2);
   } finally {
     await browser.close();
   }
@@ -1687,5 +1723,219 @@ test('island artwork samples the displayed cover, including high-frequency detai
       const expected = mode === 'cover' ? 64 : mode === 'material' ? 128 * (x - r.x) / r.width : 128;
       assert.ok(Math.abs((rgb & 255) - expected) < 8, mode + ' includes the overlay');
     }
+  }
+});
+
+test("icons and switches: each slot's svg and switch boxes in device px, unrounded, with their slot, and none without one (#3277)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.4px"></div><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>.card{position:relative;display:block}</style><div class="container"><div class="card"><hui-card>
+        <x-card style="display:block;position:relative;height:56px;padding:8.2px 10px"><ha-tile-icon><ha-state-icon></ha-state-icon></ha-tile-icon>
+        <ha-svg-icon style="display:none"></ha-svg-icon><ha-svg-icon class="bare" style="display:block;position:absolute;top:0;left:60px;width:24px;height:24px"></ha-svg-icon>
+        <ha-switch class="bare" style="display:block;position:absolute;top:0;left:100px;width:40px;height:20px"></ha-switch><ha-switch style="display:block;position:absolute;top:40.3px;left:10px;width:40px"></ha-switch>
+        </x-card></hui-card></div></div>`;
+      // An icon without its svg and a switch without its track (not rendered yet) get empty shadow roots.
+      root.querySelectorAll('.bare').forEach((e) => e.attachShadow({ mode: 'open' }));
+      root.querySelector('ha-switch:not(.bare)').attachShadow({ mode: 'open' }).innerHTML =
+        '<label><span class="switch" style="display:flow-root;width:32px;height:18px;margin-left:4px"><span class="thumb" style="display:block;width:14px;height:14px;margin:2px"></span></span></label>';
+      const state = root.querySelector('ha-state-icon').attachShadow({ mode: 'open' });
+      state.innerHTML = '<ha-svg-icon style="display:inline-flex;width:24px;height:24px"></ha-svg-icon>';
+      state.querySelector('ha-svg-icon').attachShadow({ mode: 'open' }).innerHTML =
+        '<svg viewBox="0 0 24 24" width="100%" height="100%" style="display:block"><path d="M0 0h24v24H0z"></path></svg>';
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.slots.length, 1);
+    // The hidden icon isn't drawn, and the bare icon and switch have no inner box: none of them is listed, and no
+    // host box stands in for them.
+    assert.equal(r.icons.length, 1, JSON.stringify(r.icons));
+    const [icon] = r.icons;
+    assert.equal(icon.slot, 0);
+    assert.equal(icon.holder, 'ha-state-icon');
+    assert.equal(icon.w, 36);
+    assert.equal(icon.h, 36);
+    // 10.4 + 8.2 CSS px down, at 1.5: 27.9 device px, not rounded to a whole one.
+    assert.ok(Math.abs(icon.y - 27.9) < 0.05, `y ${icon.y}`);
+    assert.ok(Math.abs(icon.x - 15) < 0.05, `x ${icon.x}`);
+    // The switch: its track and thumb, the same way. 10.4 + 40.3 CSS px down: 76.05 device px.
+    assert.equal(r.switches.length, 1, JSON.stringify(r.switches));
+    const [toggle] = r.switches;
+    assert.equal(toggle.slot, 0);
+    assert.deepEqual([toggle.track.w, toggle.track.h, toggle.thumb.w, toggle.thumb.h], [48, 27, 21, 21]);
+    assert.ok(Math.abs(toggle.track.y - 76.05) < 0.05, `track y ${toggle.track.y}`);
+    assert.ok(Math.abs(toggle.thumb.y - toggle.track.y - 3) < 0.05, `thumb y ${toggle.thumb.y}`);
+    assert.ok(Math.abs(toggle.track.x - 21) < 0.05, `track x ${toggle.track.x}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('align: a tile cell keeps its exact top, every other cell moves to a whole device pixel, beside either sidebar (#3277, #2913)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    // #3277's screens at both sidebar widths: HA's narrow sidebar (56 px) and its expanded one (256 px), each a
+    // fraction past a whole device px so the cells start between pixels across as well as down.
+    for (const sidebar of [56, 256]) {
+      const page = await browser.newPage({ viewport: { width: 400 + sidebar, height: 400 }, deviceScaleFactor: 1.5 });
+      await page.setContent('<style>body{margin:0}.row{display:flex}.side{flex:none}.main{flex:1}</style>' +
+        '<div class="row"><div class="side"></div><div class="main"><div style="height:10.3px"></div><hui-grid-section></hui-grid-section></div></div>');
+      await page.evaluate((w) => {
+        document.querySelector('.side').style.width = `${w + 0.3}px`;
+        const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+        const css = document.createElement('style');
+        css.textContent = '.card{position:relative;display:block}';
+        const container = document.createElement('div');
+        container.className = 'container';
+        for (const [name, height] of [['hui-tile-card', 56], ['x-card', 40]]) {
+          const cell = document.createElement('div');
+          cell.className = 'card';
+          const card = document.createElement('hui-card');
+          const inner = document.createElement(name);
+          inner.style.cssText = `display:block;height:${height}px`;
+          card.append(inner);
+          cell.append(card);
+          container.append(cell);
+        }
+        root.append(css, container);
+      }, sidebar);
+      const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+      const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+      const r = await probe({ align: true });
+      assert.equal(r.slots.length, 2);
+      const [tile, other] = r.slots;
+      assert.equal(tile.type, 'hui-tile-card');
+      // 10.3 CSS px down, 15.45 device px, and (sidebar + 0.3) across: Vitro places a tile from that exact origin, so it
+      // stays there both ways.
+      assert.ok(frac(tile.y) > 0.4, `sidebar ${sidebar}: the tile keeps its fraction down: ${tile.y * 1.5}`);
+      assert.ok(frac(tile.x) > 0.4, `sidebar ${sidebar}: the tile keeps its fraction across: ${tile.x * 1.5}`);
+      // 66.3 CSS px down, 99.45 device px: moved to a whole one both ways, as before.
+      assert.ok(frac(other.y) < 0.02, `sidebar ${sidebar}: the other card is aligned down: ${other.y * 1.5}`);
+      assert.ok(frac(other.x) < 0.02, `sidebar ${sidebar}: the other card is aligned across: ${other.x * 1.5}`);
+      assert.equal(r.alignedCards, 1);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('align: a bare tile keeps its exact top; a stack, stack-in-card, grid or conditional holding tiles is aligned, as one without (#3277, #3298)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 600 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      // A stack's cards sit in its shadow root, each in its hui-card, as HA renders them. Built node by node.
+      const el = (name, style, ...kids) => {
+        const e = document.createElement(name);
+        if (style) e.style.cssText = style;
+        e.append(...kids);
+        return e;
+      };
+      const tileCard = () => el('hui-card', '', el('hui-tile-card', 'display:block;height:56px'));
+      const heading = () => el('hui-card', '', el('hui-heading-card', 'display:block;height:40px'));
+      const stack = (...cards) => holder('hui-vertical-stack-card', ...cards);
+      // A container card that draws its cards in its shadow root: a stack, horizontal or vertical, or a grid.
+      const holder = (name, ...cards) => {
+        const s = el(name, 'display:block');
+        const inner = el('div', '', ...cards);
+        inner.id = 'root';
+        s.attachShadow({ mode: 'open' }).append(inner);
+        return s;
+      };
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      const css = document.createElement('style');
+      css.textContent = '.card{position:relative;display:block}';
+      const container = el('div', '');
+      container.className = 'container';
+      root.append(css, container);
+      // stack-in-card draws its cards in a vertical stack of its own.
+      const stackInCard = (...cards) => el('vertical-stack-in-card', 'display:block', stack(...cards));
+      // A conditional card holds its card in its light tree: the cell's first hui-card is the conditional's own, so its
+      // own card is read as the conditional, not the tile inside it.
+      const conditional = (card) => el('hui-conditional-card', 'display:block', card);
+      const cells = [el('hui-card', '', el('hui-tile-card', 'display:block;height:56px')), el('hui-card', '', stackInCard(tileCard(), tileCard())),
+        el('hui-card', '', stack(tileCard(), heading())), el('hui-card', '', stack(heading())),
+        el('hui-card', '', holder('hui-horizontal-stack-card', tileCard())), el('hui-card', '', holder('hui-grid-card', tileCard())),
+        el('hui-card', '', conditional(tileCard()))];
+      for (const card of cells) {
+        const cell = el('div', '', card);
+        cell.className = 'card';
+        container.append(cell);
+      }
+    });
+    const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+    const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+    const r = await probe({ align: true });
+    assert.equal(r.slots.length, 7);
+    const [bare, inCard, mixed, plain, row, grid, cond] = r.slots;
+    assert.deepEqual(r.slots.map((s) => s.type), ['hui-tile-card', 'vertical-stack-in-card', 'hui-vertical-stack-card', 'hui-vertical-stack-card',
+      'hui-horizontal-stack-card', 'hui-grid-card', 'hui-conditional-card']);
+    // 10.3 CSS px down, 15.45 device px: a tile that is the cell's own card, placed from that exact top, stays there.
+    assert.ok(frac(bare.y) > 0.4, `the bare tile keeps its fraction: ${bare.y * 1.5}`);
+    // The containers move to a whole px, tiles inside or not: their own title and rows don't follow the exact top yet
+    // (#2913), so #3298's w150 vertical-stack-in-card-nested went red at a 0.4 fraction its screen's packing gave it.
+    for (const [name, s] of [['the stack-in-card of tiles', inCard], ['the stack of a tile and a heading', mixed], ['the stack without a tile', plain],
+      ['the horizontal stack of a tile', row], ['the grid of a tile', grid], ['the conditional tile', cond]]) {
+      assert.ok(frac(s.y) < 0.02, `${name} is aligned: ${s.y * 1.5}`);
+    }
+    assert.equal(r.alignedCards, 6);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('align: a cell aligned on an earlier probe that now holds a tile gets its exact top back (#3298)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      const css = document.createElement('style');
+      css.textContent = '.card{display:block}';
+      const container = document.createElement('div');
+      container.className = 'container';
+      const cell = document.createElement('div');
+      cell.className = 'card';
+      const card = document.createElement('hui-card');
+      const other = document.createElement('x-card');
+      other.style.cssText = 'display:block;height:40px';
+      card.append(other);
+      cell.append(card);
+      container.append(cell);
+      root.append(css, container);
+    });
+    const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+    const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+    const cellStyle = () => page.evaluate(() => {
+      const c = document.querySelector('hui-grid-section').shadowRoot.querySelector('.card');
+      return { top: c.style.top, left: c.style.left, position: c.style.position };
+    });
+    const first = await probe({ align: true });
+    assert.equal(first.alignedCards, 1);
+    assert.ok(frac(first.slots[0].y) < 0.02, `aligned first: ${first.slots[0].y * 1.5}`);
+    assert.equal((await cellStyle()).position, 'relative');
+    // The same cell now holds a tile (HA swaps a card's element in place, as a conditional card does).
+    await page.evaluate(() => {
+      const card = document.querySelector('hui-grid-section').shadowRoot.querySelector('hui-card');
+      const tile = document.createElement('hui-tile-card');
+      tile.style.cssText = 'display:block;height:56px';
+      card.replaceChildren(tile);
+    });
+    const again = await probe({ align: true });
+    assert.equal(again.alignedCards, 0);
+    // Back at 10.3 CSS px, 15.45 device px, with nothing the first probe wrote left on it.
+    assert.ok(frac(again.slots[0].y) > 0.4, `the tile cell keeps its fraction: ${again.slots[0].y * 1.5}`);
+    assert.deepEqual(await cellStyle(), { top: '', left: '', position: '' });
+  } finally {
+    await browser.close();
   }
 });

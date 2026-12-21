@@ -391,6 +391,7 @@ class DeviceParityRun {
             val actionDialog = batch.optString("dialog").takeIf { batch.has("dialog") && !batch.isNull("dialog") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
+            val overflow = if (chromeAction == "overflow") HeaderOverflowTap(instrumentation::sendPointerSync) else null
             var chromeOpen = engine == "web" && chrome != null
             var toastOpen = false
             // What the island wait found (Vitro only): how many islands drew, and which pages draw nothing (IslandMiss).
@@ -524,7 +525,10 @@ class DeviceParityRun {
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
-                    if (chromeOpen && d.optInt("chromePending") > 0) continue
+                    if (chromeOpen && d.optInt("chromePending") > 0) {
+                        if (engine == "web") overflow?.web(d)
+                        continue
+                    }
                     if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) return true
                     // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                     // for the driver to find the card that does it, rather than after the whole budget.
@@ -543,13 +547,17 @@ class DeviceParityRun {
                 while (SystemClock.elapsedRealtime() < bootDeadline) {
                     val hasSession = onMain {
                         host.loaded && VitroDump.vitroView(page.view)?.session != null &&
-                            dev.glassworks.engine.vitro.data.HaText.ui("ui.panel.history.sources").isNotEmpty()
+                            FrontendStringsGate.panelReady(lang)
                     }
                     if (hasSession) break
                     SystemClock.sleep(200)
                 }
                 val panelNow = if (frozenAt > 0) frozenAt else System.currentTimeMillis()
                 val opened = onMain {
+                    if (!FrontendStringsGate.panelReady(lang)) {
+                        Log.w(TAG, "$id: panel strings not ready for the profile language")
+                        return@onMain false
+                    }
                     val vv = VitroDump.vitroView(page.view) ?: return@onMain false
                     val widthCss = activity.root.width / density
                     val baseQ = HistoryQuery.of(panel, panelNow)
@@ -592,13 +600,17 @@ class DeviceParityRun {
                     if (shown) break
                     SystemClock.sleep(100)
                 }
-                if (chromeAction == "overflow") {
-                    val tapped = onMain {
-                        val vv = VitroDump.vitroView(page.view) ?: return@onMain false
+                if (overflow != null) {
+                    val center = onMain {
+                        val vv = VitroDump.vitroView(page.view) ?: return@onMain null
                         val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.panel.lovelace.editor.menu.open")
-                        VitroDump.all(vv.header).firstOrNull { it.contentDescription?.toString() == label }?.performClick() ?: false
+                        val button = VitroDump.all(vv.header).firstOrNull { it.isShown && it.contentDescription?.toString() == label }
+                            ?: return@onMain null
+                        val at = IntArray(2).also { button.getLocationOnScreen(it) }
+                        (at[0] + button.width / 2f) to (at[1] + button.height / 2f)
                     }
-                    if (!tapped) Log.w(TAG, "$id vitro: could not tap header overflow menu")
+                    if (center != null) overflow.tap(center.first, center.second)
+                    else Log.w(TAG, "$id vitro: could not tap header overflow menu")
                 } else if (chromeAction == "drawer") {
                     onMain {
                         val vv = VitroDump.vitroView(page.view) ?: return@onMain

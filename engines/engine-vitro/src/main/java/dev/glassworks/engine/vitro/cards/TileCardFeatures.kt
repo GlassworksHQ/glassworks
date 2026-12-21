@@ -50,6 +50,7 @@ import kotlin.math.roundToInt
 private val TileCardView.ctx: VitroCardContext get() = cardContext
 
 internal const val FEATURE_HEIGHT_CSS = 42f
+internal const val FEATURE_GAP_CSS = 12f // `hui-card-features`' gap, and its padding under the last
 private const val FEATURE_SIDE_PAD_CSS = 12f
 private const val COVER_BUTTON_GAP_CSS = 12f
 
@@ -106,7 +107,7 @@ internal fun TileCardView.buildFeatures(
     fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(FEATURE_HEIGHT_CSS)).apply {
         leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
-        bottomMargin = ctx.px(12f)
+        bottomMargin = ctx.px(FEATURE_GAP_CSS)
     }
 
     val built = ArrayList<View>()
@@ -330,6 +331,7 @@ private fun TileCardView.buildFeatureView(
         "lock-commands" -> buildLockCommandsFeature(entityId)
         "select-options" -> buildSelectOptionsFeature(cfg, entityId)
         "climate-hvac-modes" -> buildClimateHvacModesFeature(cfg, entityId)
+        in CLIMATE_MODE_FEATURES -> buildClimateModeFeature(CLIMATE_MODE_FEATURES.getValue(type), cfg, entityId)
         "target-temperature" -> buildTargetTemperatureFeature(cfg, entityId)
         "numeric-input" -> buildNumericInputFeature(cfg, entityId)
         "fan-speed" -> buildFanSpeedFeature(cfg, entityId)

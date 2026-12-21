@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -125,7 +126,7 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         // whole-px place rather than drawing its rows away from its texts' row boxes.
         shiftY = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
         // The grid's columns run from inline-start: mirrored under RTL.
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         // All three text columns share the same font. Snap their baseline once from the
         // fractional row center, before subtracting TextView's already rounded baseline.
         val baseline = labels.firstOrNull()?.let {
@@ -157,7 +158,7 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         // runs under today's dot in HA.
         // `.bar-track:dir(rtl) { transform: scaleX(-1) }`: the bars drawn mirrored, the low end on the right.
         val saved = canvas.save()
-        if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
+        if (pageRtl(this)) canvas.scale(-1f, 1f, width / 2f, 0f)
         drawBars(canvas)
         canvas.restoreToCount(saved)
     }

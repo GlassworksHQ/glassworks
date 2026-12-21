@@ -13,7 +13,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.KeyEvent
 import android.view.View
 import android.widget.PopupWindow
-import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -21,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.TableIntlSource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -74,8 +74,10 @@ class MoreInfoCameraMenuTest {
         return requireNotNull(views.singleOrNull { it.isShown && it.contentDescription == name }) { "missing $name" }
     }
 
-    private fun menu(sheet: MoreInfoSheet): PopupWindow {
-        sheet.headerChromeView.control("Menu").performClick()
+    private fun menu(sheet: MoreInfoSheet, tap: Boolean = true): PopupWindow {
+        val trigger = sheet.headerChromeView.control("Menu")
+        trigger.setDropdownTouchMode(tap)
+        trigger.performClick()
         idleMainLooper()
         return shadowOf(activity.application).latestPopupWindow.also { assertTrue(it.isShowing) }
     }
@@ -178,13 +180,31 @@ class MoreInfoCameraMenuTest {
         popup.dismiss()
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTappedSnapshotMenuKeepsTheTriggerTintWithoutHighlightingDownload() {
+        dev.glassworks.engine.vitro.ui.MdiIcons.init(activity)
+        val sheet = open(false, "streaming")
+        val trigger = sheet.headerChromeView.control("Menu")
+        val popup = menu(sheet, tap = true)
+        val item = popup.contentView.control("Download snapshot")
+        assertTrue(trigger.isSelected)
+        assertFalse(item.isFocused)
+        assertEquals(null, item.background)
+        assertTrue(item.performClick())
+        idleMainLooper()
+        assertFalse(popup.isShowing)
+        assertFalse(trigger.isSelected)
+        assertEquals(listOf("Not supported on Glassworks"), messages)
+    }
+
     @Test @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun openingSelectsTheTriggerAndOutlinesTheFocusedActionUntilEscape() {
         val sheet = open(false, "streaming")
         val anchor = sheet.headerChromeView.control("Menu")
         val previous = anchor.background
-        val popup = menu(sheet)
+        val popup = menu(sheet, tap = false)
         val item = popup.contentView.control("Download snapshot")
         assertTrue(anchor.isSelected)
         assertTrue(item.isFocused)
@@ -208,7 +228,7 @@ class MoreInfoCameraMenuTest {
         for (dark in listOf(false, true)) {
             val sheet = open(false, "streaming", dark)
             val anchor = sheet.headerChromeView.control("Menu")
-            val popup = menu(sheet)
+            val popup = menu(sheet, tap = false)
             val item = popup.contentView.control("Download snapshot")
             val rows = item.parent as View
             val trigger = Bitmap.createBitmap(anchor.width, anchor.height, Bitmap.Config.ARGB_8888)
@@ -266,10 +286,10 @@ class MoreInfoCameraMenuTest {
         for (tag in TableIntlSource.languages) {
             val text = catalog.getString(tag)
             assertTrue(tag, text.contains("Glassworks"))
-            assertEquals(tag, text, CameraSnapshotMenu.unsupported(tag))
+            assertEquals(tag, text, HaToast.unsupported(tag).message)
         }
-        assertEquals("Non pris en charge sur Glassworks", CameraSnapshotMenu.unsupported("fr-CA"))
-        assertEquals("Not supported on Glassworks", CameraSnapshotMenu.unsupported("und"))
+        assertEquals("Non pris en charge sur Glassworks", HaToast.unsupported("fr-CA").message)
+        assertEquals("Not supported on Glassworks", HaToast.unsupported("und").message)
     }
 
     @Test @Config(qualifiers = "w1200dp-h800dp")

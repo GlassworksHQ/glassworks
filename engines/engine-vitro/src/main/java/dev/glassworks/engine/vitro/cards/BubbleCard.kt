@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -30,6 +31,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
@@ -63,7 +65,39 @@ import dev.glassworks.engine.vitro.model.text
  * `tools/text-scrolling.js` (the marquee). Bubble's modules (global restyles) are ruled out before a card gets here
  * ([dev.glassworks.engine.vitro.data.BubbleModules]).
  */
-class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+    /** The card's one block (a separator's row, a button's `.bubble-container`) and its CSS height ([addBlock]). */
+    private var block: View? = null
+    private var blockCss = Float.NaN
+
+    /**
+     * The card's exact height (#3308): its block's CSS height (50 px, a separator's 40, a large card's rows: 1.3 rows
+     * are 56 * 1.3 + 8 * 0.3 = 75.2 px) and the whole px around it. A card reporting none left every card under it in a
+     * section at a whole px, its fraction lost (#3298's device run, batch b706b). NaN while the block isn't the height
+     * it was given. Stretched to a grid's row, it reports its own height, which the grid stretches it from.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val b = block ?: return Float.NaN
+            if (b.measuredHeight != (blockCss * ctx.dp).roundToInt()) return Float.NaN
+            // The paddings and margins from the card down to its block: the card's own height round the block.
+            var insets = 0
+            var v: View = b
+            while (v !== this) {
+                val parent = v.parent as? ViewGroup ?: return Float.NaN
+                val m = v.layoutParams as? ViewGroup.MarginLayoutParams
+                insets += parent.paddingTop + parent.paddingBottom + (m?.topMargin ?: 0) + (m?.bottomMargin ?: 0)
+                v = parent
+            }
+            return insets + blockCss * ctx.dp
+        }
+
+    /** Adds [v], the card's block, [css] px tall. */
+    private fun addBlock(v: View, css: Float) {
+        block = v
+        blockCss = css
+        addView(v, LayoutParams(MATCH_PARENT, (css * ctx.dp).roundToInt()))
+    }
     override val contentInsideBorder: Boolean get() = false
     private val raw = config.raw
     private val palette = BubbleColors(ctx)
@@ -75,8 +109,17 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         else -> ctx.viewType != null && ctx.viewType != "masonry"
     }
 
-    /** `--row-height`: a sections view's grid sets it (56 px); elsewhere each stylesheet's own fallback applies. */
-    private val rowHeightVar: Float? = if (ctx.viewType == "sections") 56f else null
+    /**
+     * `--row-height` and `--row-gap` in a sections view: what's in force for the card ([VitroCardContext.cardVars]: the
+     * view header's, the view's own `--ha-view-sections-row-height` and `-row-gap`, hui-sections-view.ts:548-549), else
+     * the grid section's, from the theme's `--ha-section-grid-row-height` and `-row-gap` (hui-grid-section.ts:227-229,
+     * frontend 20261125.5: 56 and 8 px by default). Elsewhere each of Bubble Card's stylesheets keeps its own fallback
+     * (#3325).
+     */
+    private fun rowVar(name: String, grid: String, default: Float): Float =
+        ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
+    private val rowHeightVar: Float? = if (ctx.viewType == "sections") rowVar("row-height", "ha-section-grid-row-height", 56f) else null
+    private val rowGap: Float = if (ctx.viewType == "sections") rowVar("row-gap", "ha-section-grid-row-gap", 8f) else 8f
 
     /**
      * `applyRowSize`: the card's `rows` or `grid_options.rows` as `--row-size` (a number; `auto` leaves it). The compat
@@ -125,7 +168,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         // var(--row-gap,8px) * (var(--row-size,0.8) - 1))`.
         val height = if (large) {
             val size = rowSize(0.8f, BUBBLE_MIN_ROWS_SEPARATOR)
-            (rowHeightVar ?: 44f) * size + 8f * (size - 1f)
+            (rowHeightVar ?: 44f) * size + rowGap * (size - 1f)
         } else {
             40f
         }
@@ -168,7 +211,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             alpha = 0.6f
         }
         row.addView(line, LinearLayout.LayoutParams(0, dpx(6f), 1f))
-        addView(row, LayoutParams(MATCH_PARENT, (height * ctx.dp).roundToInt()))
+        addBlock(row, height)
     }
 
     // ---- button (components/base-card, cards/button)
@@ -177,10 +220,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val eid = config.entity
         // `.bubble-container`: 50 px; `.large`: `calc(var(--row-height,56px) * var(--row-size,1) + var(--row-gap,8px) *
         // (var(--row-size,1) - 1))`. Its corners: `--bubble-button-border-radius`, `--bubble-border-radius`, else half of
-        // `--row-height` (56 px unless a grid sets it).
+        // `--row-height` ([rowHeightVar] in a sections view, else 56 px).
         val height = if (large) {
             val size = rowSize(1f, BUBBLE_MIN_ROWS)
-            (rowHeightVar ?: 56f) * size + 8f * (size - 1f)
+            (rowHeightVar ?: 56f) * size + rowGap * (size - 1f)
         } else {
             50f
         }
@@ -244,7 +287,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             marginEnd = dpx(16f)
         })
         container.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(container, LayoutParams(MATCH_PARENT, (height * ctx.dp).roundToInt()))
+        addBlock(container, height)
 
         // Actions (`createStructure`): the icon runs the card's own tap/hold, the background `button_action`, each
         // with the button type's defaults.

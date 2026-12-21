@@ -479,9 +479,9 @@ object MdCascade {
         h4 { margin: 1.33em 0; font-weight: bold }
         h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold }
         h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
-        ul, ol { margin: 1em 0; padding-left: 40px }
+        ul, ol { margin: 1em 0; padding-inline-start: 40px }
         ul ul, ol ul, ul ol, ol ol { margin: 0 }
-        dd { margin-left: 40px }
+        dd { margin-inline-start: 40px }
         blockquote { margin: 1em 40px }
         pre { white-space: pre; font-family: monospace; margin: 1em 0 }
         code, kbd, tt, samp { font-family: monospace }
@@ -553,21 +553,21 @@ object MdCascade {
      * `ha-markdown` host: the card's font, color, alignment and custom properties). [cardSheet] is the card's
      * `ha-markdown$` sheet; [themeVars] backs `var()`.
      */
-    fun apply(root: MdNode, parent: MdStyle, cardSheet: MdSheet, themeVars: Map<String, String>) =
-        apply(root, parent, listOf(UA to 0, cardSheet to 2, HA to 3), themeVars)
+    fun apply(root: MdNode, parent: MdStyle, cardSheet: MdSheet, themeVars: Map<String, String>, rtl: Boolean = false) =
+        apply(root, parent, listOf(UA to 0, cardSheet to 2, HA to 3), themeVars, rtl)
 
     /**
      * The cascade over any small tree: [sheets] with their origin (0 browser, 1 host defaults, 2 or more author).
      * Author sheets are equal in origin; on a specificity tie the later sheet in [sheets] wins, so HA's adopted
      * sheets go after card-mod's.
      */
-    fun apply(root: MdNode, parent: MdStyle, sheets: List<Pair<MdSheet, Int>>, themeVars: Map<String, String>) {
-        val ctx = Ctx(themeVars, sheets)
+    fun apply(root: MdNode, parent: MdStyle, sheets: List<Pair<MdSheet, Int>>, themeVars: Map<String, String>, rtl: Boolean = false) {
+        val ctx = Ctx(themeVars, sheets, rtl)
         root.style = computeOne(root, parent, ctx, isRoot = true)
         walk(root, ctx)
     }
 
-    private class Ctx(val themeVars: Map<String, String>, val sheets: List<Pair<MdSheet, Int>>)
+    private class Ctx(val themeVars: Map<String, String>, val sheets: List<Pair<MdSheet, Int>>, val rtl: Boolean)
 
     private fun walk(node: MdNode, ctx: Ctx) {
         val ps = node.style!!
@@ -640,7 +640,7 @@ object MdCascade {
             if (d.name.startsWith("--")) continue
             // A failed substitution makes the declaration `unset`, for each longhand of a shorthand too.
             val v = resolveVars(d.value, s.custom, ctx.themeVars) ?: "unset"
-            expand(d.name, v).forEach { (n, value) ->
+            expand(d.name, v, ctx.rtl).forEach { (n, value) ->
                 if (d.origin == 0) browser[n] = value
                 specified[n] = if (d.origin > 0 && value.trim().equals("revert", ignoreCase = true)) browser[n] ?: "unset" else value
             }
@@ -897,7 +897,9 @@ object MdCascade {
     }
 
     /** Longhands for one declaration (`margin: 4px 0` → four `margin-*`). Unknown names pass through. */
-    fun expand(name: String, value: String): List<Pair<String, String>> {
+    fun expand(name: String, value: String, rtl: Boolean = false): List<Pair<String, String>> {
+        val start = if (rtl) "right" else "left"
+        val end = if (rtl) "left" else "right"
         fun tokens() = CssSelector.splitTopLevel(value.trim(), ' ').filter { it.isNotBlank() }
         fun box(prefix: String, suffix: String = ""): List<Pair<String, String>> {
             val t = tokens()
@@ -937,17 +939,17 @@ object MdCascade {
             "margin" -> box("margin")
             "padding" -> box("padding")
             "margin-block" -> pair("margin", "top", "bottom")
-            "margin-inline" -> pair("margin", "left", "right")
+            "margin-inline" -> pair("margin", start, end)
             "padding-block" -> pair("padding", "top", "bottom")
-            "padding-inline" -> pair("padding", "left", "right")
+            "padding-inline" -> pair("padding", start, end)
             "margin-block-start" -> listOf("margin-top" to value)
             "margin-block-end" -> listOf("margin-bottom" to value)
-            "margin-inline-start" -> listOf("margin-left" to value)
-            "margin-inline-end" -> listOf("margin-right" to value)
+            "margin-inline-start" -> listOf("margin-$start" to value)
+            "margin-inline-end" -> listOf("margin-$end" to value)
             "padding-block-start" -> listOf("padding-top" to value)
             "padding-block-end" -> listOf("padding-bottom" to value)
-            "padding-inline-start" -> listOf("padding-left" to value)
-            "padding-inline-end" -> listOf("padding-right" to value)
+            "padding-inline-start" -> listOf("padding-$start" to value)
+            "padding-inline-end" -> listOf("padding-$end" to value)
             "border" -> border(SIDES)
             "border-top", "border-right", "border-bottom", "border-left" -> border(listOf(name.substringAfter('-')))
             "border-width" -> box("border", "-width")

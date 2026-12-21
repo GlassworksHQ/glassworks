@@ -50,6 +50,11 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (vertical) snapVerticalIcon()
+    }
+
     private fun defaultLabel(): String = when (defaults.kind) {
         "area" -> HaDisplay.areaName(defaults.label) ?: defaults.label
         "device" -> HaDisplay.deviceName(defaults.label) ?: defaults.label
