@@ -111,8 +111,9 @@ class VitroDumpTest {
     @Test
     @Config(sdk = [29, 34], qualifiers = "hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun arabicFallbackKeepsTheEnglishPrefixInTheSameRun() {
+    fun arabicFallbackStaysInOneRunInEitherOrder() {
         assertEquals(listOf("Kitchen يومي" to "#ffe1e1e1"), markdownRuns("Kitchen يومي"))
+        assertEquals(listOf("يومي Kitchen" to "#ffe1e1e1"), markdownRuns("يومي Kitchen"))
     }
 
     @Test
@@ -137,6 +138,28 @@ class VitroDumpTest {
             assertTrue(runs.first().paint.isElegantTextHeight)
             assertFalse(runs.last().paint.isElegantTextHeight)
         }
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun italicWordKeepsItsOwnInkMeasurement() {
+        val runs = markdownDump("The lights dim at **sunset** and the blinds close at *ten*.")
+        assertEquals(
+            listOf("The lights dim at", "sunset", "and the blinds close at", "ten", "."),
+            runs.map { it.getString("visible") },
+        )
+        assertMetrics(runs[3], 14, 400)
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun letterSpacingAloneSeparatesTheRun() {
+        val css = "ha-markdown-element em { font-style:normal; letter-spacing:2px; }"
+        val runs = markdownDump("Wait *ten* minutes", css)
+        assertEquals(listOf("Wait", "ten", "minutes"), runs.map { it.getString("visible") })
+        runs.forEach { assertMetrics(it, 14, 400) }
     }
 
     @Test
