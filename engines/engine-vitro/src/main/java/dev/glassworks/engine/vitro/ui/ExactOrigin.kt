@@ -228,15 +228,26 @@ internal object ExactOrigin {
     }
 
     /**
-     * A horizontal tile's name and state, from the card's exact-top fraction (#3298's device run, w498: GeckoView drew
-     * "Lounge Temperature" a px higher in a tile at 5799.7 than at a whole 5800, its state where it was). GeckoView
-     * snaps each line's baseline to the device grid from the card's exact top. The info column centres the two line
-     * boxes ([lines]: the primary's and the secondary's, exact device px) in the row's room, as the icon's shape is
-     * centred ([alignTileIconY]), and a baseline is its line box's top plus GeckoView's ascent on that line
-     * ([dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove]). Each line moves by how far its baseline's whole px
-     * moves from the one a whole top gives it, which is where the view draws it. Layout only.
+     * A tile's name and state (horizontal or vertical), from the card's exact-top fraction (#3298, #3439). GeckoView
+     * snaps each line's baseline to the device grid from the card's exact top. For a horizontal tile ([frame] null),
+     * the info column centres the two line boxes ([lines]: primary and secondary, exact device px) in the row's room;
+     * for a vertical tile ([frame] non-null), the info block sits under the 36 px icon shape and its gap (2 px with
+     * [fixedInfo], else 10 px), centred in the row's room only when the row is stretched past its natural content
+     * height. A baseline is its line box's top plus GeckoView's ascent on that line
+     * ([dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove]). Each line moves by how far its baseline's whole
+     * px moves from the one a whole top gives it, so a whole top stays byte-identical. Layout only.
      */
-    fun alignTileTextY(card: View, title: android.widget.TextView, state: android.widget.TextView, containerShiftPx: Float, lines: Pair<Float, Float>) {
+    fun alignTileTextY(
+        card: View,
+        title: android.widget.TextView,
+        state: android.widget.TextView,
+        containerShiftPx: Float,
+        lines: Pair<Float, Float>,
+        frame: View? = null,
+        fixedInfo: Boolean = false,
+        linesExactPx: Float = 0f,
+        dp: Float = card.resources.displayMetrics.density,
+    ) {
         val column = title.parent as? View ?: return
         val row = column.parent as? ViewGroup ?: return
         var rowTop = 0
@@ -245,18 +256,43 @@ internal object ExactOrigin {
             rowTop += v.top
             v = v.parent as? View ?: return
         }
-        val showsState = state.visibility != View.GONE
         val (primary, secondary) = lines
+        val showsTitle = title.visibility == View.VISIBLE
+        val showsState = state.visibility == View.VISIBLE
         val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
-        val top = containerShiftPx + rowTop + row.paddingTop + (room - primary - (if (showsState) secondary else 0f)) / 2.0
+        val primaryTop: Double
+        val secondaryTop: Double
+        if (frame == null) {
+            val hasState = state.visibility != View.GONE
+            primaryTop = containerShiftPx + rowTop + row.paddingTop + (room - primary - (if (hasState) secondary else 0f)) / 2.0
+            secondaryTop = primaryTop + primary
+        } else {
+            val gapPx = (frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+            val natural = row.paddingTop + row.paddingBottom + frame.height + gapPx + column.height
+            val frameExact = 36.0 * dp
+            val gapExact = (if (fixedInfo) 2.0 else 10.0) * dp
+            val content = frameExact + gapExact + linesExactPx.toDouble()
+            val extra = if (row.height > natural) (room - content) / 2.0 else 0.0
+            val infoTop = containerShiftPx + rowTop + row.paddingTop + extra + frameExact + gapExact
+            if (fixedInfo) {
+                val box = maxOf(32.0 * dp, if (showsTitle) primary.toDouble() else 0.0)
+                val inner = box + 2.0 * dp + if (showsState) secondary.toDouble() else 0.0
+                val innerOffset = (maxOf(48.0 * dp, inner) - inner) / 2.0
+                primaryTop = infoTop + innerOffset + (box - primary) / 2.0
+                secondaryTop = infoTop + innerOffset + box + 2.0 * dp
+            } else {
+                primaryTop = infoTop
+                secondaryTop = infoTop + if (title.visibility != View.GONE) primary.toDouble() else 0.0
+            }
+        }
         val f = ofY(card)
         fun shift(view: android.widget.TextView, lineTop: Double, line: Float): Float {
             val fm = view.paint.fontMetrics
             val base = lineTop + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
             return (snap(f, base) - snap(0f, base)).toFloat()
         }
-        title.translationY = if (title.visibility == View.GONE) 0f else shift(title, top, primary)
-        state.translationY = if (showsState) shift(state, top + primary, secondary) else 0f
+        title.translationY = if (showsTitle) shift(title, primaryTop, primary) else 0f
+        state.translationY = if (showsState) shift(state, secondaryTop, secondary) else 0f
     }
 
     private var insetTheme: ResolvedTheme? = null

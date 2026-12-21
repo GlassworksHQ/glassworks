@@ -92,3 +92,25 @@ internal fun TileCardView.tileLinesExactPx(ctx: VitroCardContext, vertical: Bool
     val box = if (title.visibility == View.VISIBLE) maxOf(32f * dp, primary) else 32f * dp
     return maxOf(48f * dp, box + 2f * dp + if (state.visibility == View.VISIBLE) secondary else 0f)
 }
+
+/**
+ * Snaps a tile's icon glyph and name/state baselines from the card's exact-top fraction ([dev.glassworks.engine.vitro.ui.ExactOrigin],
+ * #3277, #3298, #3439), for both horizontal and vertical layouts.
+ */
+internal fun TileCardView.alignTileOriginY(
+    ctx: VitroCardContext,
+    iconFrame: View?,
+    iconBadge: View,
+    vertical: Boolean,
+    fixedInfo: Boolean,
+    title: android.widget.TextView,
+    state: android.widget.TextView,
+) {
+    val shift = containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f)
+    val linesExact = tileLinesExactPx(ctx, vertical, fixedInfo, title, state)
+    dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge, ctx, shift, linesExact)
+    dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileTextY(
+        this, title, state, shift, tileLinePx(ctx, null),
+        frame = if (vertical) iconFrame else null, fixedInfo = fixedInfo, linesExactPx = linesExact, dp = ctx.dp,
+    )
+}

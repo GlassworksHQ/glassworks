@@ -238,7 +238,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * exactly. A vertical card in a grid row, whose padding card-mod sets, drew its icon and info a px low (device
      * parity run: `mushroom-template-vertical-grid`, w498 ink 15.4 %), and its centered neighbor didn't.
      */
-    override fun layOutFromOriginY() { if (isTile && mushroom == null) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge, ctx, containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f), tileLinesExactPx(ctx, verticalInfo, fixedInfoTitle, titleView, stateView)); if (isTile && mushroom == null && !verticalInfo) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileTextY(this, titleView, stateView, containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f), tileLinePx(ctx, null)); readTrendGraphOrigins() }
+    override fun layOutFromOriginY() { if (isTile && mushroom == null) alignTileOriginY(ctx, iconFrame, iconBadge, verticalInfo, fixedInfoTitle, titleView, stateView); readTrendGraphOrigins() }
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         if (!verticalInfo) tileContainer?.let {
