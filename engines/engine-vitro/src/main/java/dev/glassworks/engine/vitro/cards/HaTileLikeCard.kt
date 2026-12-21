@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -115,6 +116,17 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             }
         }
         return changed
+    }
+
+    protected fun snapVerticalIcon() {
+        // ha-tile-container centers the icon before snapping. LinearLayout floors a half pixel,
+        // but rounding the track first also loses the fraction in a 497.8 CSS px section.
+        val dp = ctx.dp
+        val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
+            ?.takeIf { kotlin.math.abs(it - width) < 1f } ?: width.toFloat()
+        val inner = row.width - row.paddingLeft - row.paddingRight + (track - width)
+        val x = row.paddingLeft + GeckoSnap.centeredTop(0, GeckoSnap.au(inner, dp), iconFrame.width, dp)
+        iconFrame.offsetLeftAndRight(x - iconFrame.left)
     }
 
     /** Colors the icon [color]; [disc] draws its 20% shape behind it, as an `interactive` `ha-tile-icon` does. */

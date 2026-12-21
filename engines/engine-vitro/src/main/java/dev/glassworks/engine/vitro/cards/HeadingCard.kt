@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
@@ -408,8 +409,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val eid = cfg.optString("entity")
         val explicitIcon = cfg.text("icon")
         // `{...DEFAULT_CONFIG, ...config}`, then `config.show_icon ?`: missing is the default (shown), a null hides it.
-        val showIcon = if (cfg.isNull("show_icon")) !cfg.has("show_icon") else cfg.optBoolean("show_icon", true)
-        val showState = if (cfg.isNull("show_state")) !cfg.has("show_state") else cfg.optBoolean("show_state", true)
+        val showIcon = cfg.defaultOn("show_icon")
+        val showState = cfg.defaultOn("show_state")
         val colorSpec = cfg.text("color")
         val content = HaStateDisplay.contentOf(cfg.opt("state_content"))
         val configuredName = cfg.text("name")
