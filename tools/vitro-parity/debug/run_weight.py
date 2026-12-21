@@ -2,7 +2,7 @@
 """A text run's weight as the device run's weight gate reads it, in any box you give (MIT).
 
 A port of `ParityGates.inkProfile` (engine-vitro's test sources): the run's ink inside a box (contrast against the box's
-most common color, as a share of the run's peak, past 15% of it), divided by the ink's width in columns. With the
+dominant background, as a share of the run's peak, past 15% of it), divided by the width with fractional edges. With the
 text color, only pixels between the background and that color count. Give the same run's box on each side and it
 prints each side's profile and Vitro's weight against the web's, the number the report shows. Used to find that the
 clock's seconds were weighed in an 18 px box in Vitro and a 14 px one on the web (vitro-device-parity.md, "The whole
@@ -16,27 +16,65 @@ Touches: nothing but its inputs. Read-only, no device, no network. Needs Pillow.
 import math
 import sys
 
-from PIL import Image
+INK_CUT, INK_DIRECTION, INK_OVER, NO_INK = 0.15, 0.85, 1.5, 0.03
 
 
 def luma(p):
     return p[0] * 0.299 + p[1] * 0.587 + p[2] * 0.114
 
 
-def background(sub):
+def distance(a, b):
+    """ParityGates.distance, including chroma so equal luma alone cannot join unrelated hues."""
+    dr, dg, db = (x - y for x, y in zip(a, b))
+    y = dr * 0.29889531 + dg * 0.58662247 + db * 0.11448223
+    i = dr * 0.59597799 - dg * 0.27417610 - db * 0.32180189
+    q = dr * 0.21147017 - dg * 0.52261711 + db * 0.31114694
+    return math.sqrt((0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q) / 35215.0)
+
+
+def background(sub, color):
+    def mean(c):
+        return tuple(v // c[0] for v in c[1:])
+
     counts = {}
     for p in sub:
         k = ((p[0] >> 4) << 8) | ((p[1] >> 4) << 4) | (p[2] >> 4)
         c = counts.setdefault(k, [0, 0, 0, 0])
         c[0] += 1; c[1] += p[0]; c[2] += p[1]; c[3] += p[2]
-    b = max(counts.values(), key=lambda c: c[0])
-    return (b[1] // b[0], b[2] // b[0], b[3] // b[0])
+    winner = max(counts, key=lambda k: (counts[k][0], -k))
+    pooled = counts[winner].copy()
+    bg = mean(pooled)
+    if pooled[0] * 2 > len(sub):
+        return bg
+    runner_up = max(c[0] for k, c in counts.items() if k != winner)
+    includes_runner_up = False
+    base, fg = luma(bg), luma(color)
+    contrast = distance(bg, color)
+    for key, bucket in counts.items():
+        if key == winner:
+            continue
+        shade = mean(bucket)
+        y = luma(shade)
+        if abs(base - y) >= INK_CUT * min(abs(fg - base), abs(fg - y)):
+            continue
+        if distance(bg, shade) >= INK_CUT * min(contrast, distance(shade, color)):
+            continue
+        if bucket[0] == runner_up:
+            includes_runner_up = True
+        for i, n in enumerate(bucket):
+            pooled[i] += n
+    return mean(pooled) if includes_runner_up and pooled[0] * 2 > len(sub) else bg
 
 
-def profile(im, box, color):
+def profile(im, box, color, details=False):
     x, y, w, h = box
+    right, bottom = min(im.width, x + w), min(im.height, y + h)
+    x, y = max(0, x), max(0, y)
+    w, h = right - x, bottom - y
+    if w <= 0 or h <= 0:
+        raise ValueError(f"Box outside screenshot: {box}")
     sub = [im.getpixel((xx, yy)) for yy in range(y, y + h) for xx in range(x, x + w)]
-    bgc = background(sub)
+    bgc = background(sub, color)
     bg = luma(bgc)
     con = [abs(luma(p) - bg) / 255 for p in sub]
     tc = abs(luma(color) - bg) / 255
@@ -45,22 +83,34 @@ def profile(im, box, color):
     for i, p in enumerate(sub):
         v = [p[j] - bgc[j] for j in range(3)]
         vn = math.sqrt(sum(t * t for t in v))
-        if vn == 0 or sum(v[j] * d[j] for j in range(3)) / (vn * dn) < 0.85 or con[i] > tc * 1.5:
+        if dn == 0 or vn == 0 or sum(v[j] * d[j] for j in range(3)) / (vn * dn) < INK_DIRECTION or con[i] > tc * INK_OVER:
             con[i] = 0
     peak = min(tc, max(con))
-    mass, xs = 0.0, []
-    for k, c in enumerate(con):
-        c = min(1, c / peak) if peak else 0
-        if c < 0.15:
-            continue
-        mass += c
-        xs.append(k % w)
-    width = (max(xs) - min(xs) + 1) if xs else 0
-    return {'peak': round(peak, 3), 'mass': round(mass, 2), 'width': width, 'weight': mass / width if width else 0.0}
+    columns = [0.0] * w
+    edges = [0.0] * w
+    if peak >= NO_INK:
+        for k, contrast in enumerate(con):
+            c = min(1, contrast / peak)
+            if c >= INK_CUT:
+                columns[k % w] += c
+                edges[k % w] = max(edges[k % w], c)
+    inked = [x for x, amount in enumerate(columns) if amount]
+    first, last = (inked[0], inked[-1]) if inked else (0, -1)
+    width = last - first + 1
+    weight_width = width if width < 2 else width - 2 + edges[first] + edges[last]
+    mass = sum(columns)
+    weight = mass / weight_width if weight_width else 0.0
+    if details:
+        return mass, first, last, columns, weight
+    return {'peak': round(peak, 3), 'mass': round(mass, 2), 'width': width, 'weight': weight}
 
 
 def main(b, web_box, vitro_box, color='225,225,225'):
-    box = lambda s: [int(v) for v in s.split(',')]
+    from PIL import Image
+
+    def box(s):
+        return [int(v) for v in s.split(',')]
+
     col = tuple(int(v) for v in color.split(','))
     a = profile(Image.open(b + '/web.png').convert('RGB'), box(web_box), col)
     v = profile(Image.open(b + '/vitro.png').convert('RGB'), box(vitro_box), col)

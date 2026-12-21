@@ -191,7 +191,7 @@ object ParityGates {
 
     /**
      * Estimate the background from the most common color bucket (4 bits per channel).
-     * With a known [textColor], two similar shades may share the background.
+     * With a known [textColor], similar shades in the artwork may share the background.
      */
     fun background(px: IntArray, textColor: Int? = null): Int {
         if (px.isEmpty()) return 0
@@ -202,18 +202,30 @@ object ParityGates {
             c[0]++; c[1] += r(p); c[2] += g(p); c[3] += b(p)
         }
         fun mean(c: IntArray) = (0xff shl 24) or ((c[1] / c[0]) shl 16) or ((c[2] / c[0]) shl 8) or (c[3] / c[0])
-        val best = counts.values.maxByOrNull { it[0] }!!
+        if (textColor == null) return mean(counts.values.maxByOrNull { it[0] }!!)
+        // If two buckets tie, use the lower RGB key regardless of pixel or hash order.
+        val best = counts.maxWith(compareBy({ it.value[0] }, { -it.key })).value
         val bg = mean(best)
-        // Two shades of the artwork under a label can trade places as the most common bucket.
-        // If only together they form a majority, pool them when neither is ink against the other.
-        if (textColor == null || best[0] * 2 > px.size) return bg
-        val next = counts.values.filterNot { it === best }.maxByOrNull { it[0] } ?: return bg
-        if ((best[0] + next[0]) * 2 <= px.size) return bg
-        val a = luma(bg)
-        val b = luma(mean(next))
+        if (best[0] * 2 > px.size) return bg
+        // Pool shades around the winner, never around a running average that can drift across hues.
+        // The two most common shades can trade places. If the runner-up is a different
+        // region of the artwork, leave the dominant background alone. Consider all ties.
+        val runnerUp = counts.values.maxOf { if (it === best) 0 else it[0] }
+        var includesRunnerUp = false
+        val pooled = best.copyOf()
+        val base = luma(bg)
         val fg = luma(textColor)
-        if (abs(a - b) >= INK_CUT * min(abs(fg - a), abs(fg - b))) return bg
-        return mean(IntArray(4) { best[it] + next[it] })
+        val contrast = distance(bg, textColor)
+        for (bucket in counts.values) {
+            if (bucket === best) continue
+            val shade = mean(bucket)
+            val y = luma(shade)
+            if (abs(base - y) >= INK_CUT * min(abs(fg - base), abs(fg - y))) continue
+            if (distance(bg, shade) >= INK_CUT * min(contrast, distance(shade, textColor))) continue
+            if (bucket[0] == runnerUp) includesRunnerUp = true
+            for (i in pooled.indices) pooled[i] += bucket[i]
+        }
+        return if (includesRunnerUp && pooled[0] * 2 > px.size) mean(pooled) else bg
     }
 
     /** Which pixels of [px] are ink: visibly off its background (pixelmatch's threshold, [ParityDiff.MAX_DELTA]). */

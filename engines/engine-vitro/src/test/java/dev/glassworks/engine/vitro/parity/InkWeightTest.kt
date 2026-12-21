@@ -78,4 +78,64 @@ class InkWeightTest {
         val px = intArrayOf(bg, bg, bg, bg, fg, fg, fg, 0xff999999.toInt(), 0xff666666.toInt())
         assertEquals(bg, ParityGates.background(px, fg))
     }
+
+    private val purple = 0xff3a2766.toInt()
+    private val violet = 0xff2d1e55.toInt()
+    private val gold = 0xfff6ca75.toInt()
+
+    @Test fun equalLumaDoesNotMakeGreenPartOfThePurpleBackground() {
+        val green = 0xff104d10.toInt()
+        val field = IntArray(100) { if (it < 45) purple else if (it < 85) green else gold }
+        assertEquals(purple, ParityGates.background(field, gold))
+    }
+
+    @Test fun tiedBucketsDoNotDependOnTheOrderOfThePixels() {
+        val green = 0xff104d10.toInt()
+        val field = IntArray(100) { if (it < 40) purple else if (it < 70) green else violet }
+        assertEquals(0xff34235e.toInt(), ParityGates.background(field, gold))
+        assertEquals(0xff34235e.toInt(), ParityGates.background(field.reversedArray(), gold))
+        val tied = intArrayOf(green, purple, green, purple, gold)
+        assertEquals(green, ParityGates.background(tied, gold))
+        assertEquals(green, ParityGates.background(tied.reversedArray(), gold))
+    }
+
+    @Test fun textSpanningDistinctRegionsOfArtworkKeepsItsDominantBackground() {
+        // b595-2, full-cover mini player. The sun outranks every other shade of sky.
+        val sky = 0xff563446.toInt()
+        val field = IntArray(100) {
+            when (it) {
+                in 0..39 -> sky
+                in 40..69 -> 0xffae9152.toInt()
+                in 70..89 -> 0xff482e4d.toInt()
+                else -> 0xffffffff.toInt()
+            }
+        }
+        assertEquals(sky, ParityGates.background(field, 0xffffffff.toInt()))
+    }
+
+    @Test fun allThreeShadesContributeWhenTheDominantShadeChanges() {
+        fun field(first: Int, second: Int) = IntArray(100) {
+            when (it) {
+                in 0..39 -> first
+                in 40..69 -> second
+                in 70..89 -> 0xff332259.toInt()
+                else -> gold
+            }
+        }
+        assertEquals(0xff34225d.toInt(), ParityGates.background(field(purple, violet), gold))
+        assertEquals(0xff32215b.toInt(), ParityGates.background(field(violet, purple), gold))
+    }
+
+    @Test fun poolingOnLightAndColoredFieldsStillDetectsAThickerStroke() {
+        fun checkStroke(a: Int, b: Int, ink: Int, expected: Int) {
+            fun stroke(rows: Int) = IntArray(100) { if (it < 48) a else if (it < 100 - rows * 10) b else ink }
+            fun weight(rows: Int) = requireNotNull(
+                ParityGates.inkProfile(stroke(rows), 10, 10, intArrayOf(0, 0, 10, 10), ink)
+            ).weight
+            assertEquals(expected, ParityGates.background(stroke(1), ink))
+            assertTrue(weight(2) / weight(1) - 1 > DeviceParityReportTest.weightTolerance("Artist"))
+        }
+        checkStroke(purple, violet, gold, 0xff33225e.toInt())
+        checkStroke(0xfffafafa.toInt(), 0xffe8e8e8.toInt(), 0xff212121.toInt(), 0xfff1f1f1.toInt())
+    }
 }
