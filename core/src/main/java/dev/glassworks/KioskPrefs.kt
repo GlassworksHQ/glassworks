@@ -275,19 +275,6 @@ class KioskPrefs(
         get() = sp.getBoolean("setup_ha_skipped", false)
         set(v) = sp.edit().putBoolean("setup_ha_skipped", v).apply()
 
-    /** Setup's Silent updates step was answered: Continue or Not now, or the panel was set up before the step (#422). */
-    var silentUpdatesAnswered: Boolean
-        get() = sp.getBoolean("setup_silent_updates_answered", false)
-        set(v) = sp.edit().putBoolean("setup_silent_updates_answered", v).apply()
-
-    /**
-     * Which releases the app updates to (#605): Stable, the default, or Beta, which also takes pre-releases. The update
-     * check reads it every time; the Device page's *Update channel* row and the Manage page set it.
-     */
-    var updateChannel: dev.glassworks.update.UpdateChannel
-        get() = dev.glassworks.update.UpdateChannel.of(sp.getString(KEY_UPDATE_CHANNEL, null))
-        set(v) { sp.edit().putString(KEY_UPDATE_CHANNEL, v.id).apply() }
-
     /** Lovelace dashboards the "Dashboard" select was last built from (`[{url_path,title}]`). */
     var dashboardsJson: String
         get() = sp.getString("dashboards", "") ?: ""
@@ -576,7 +563,6 @@ class KioskPrefs(
         private const val KEY_VITRO_OFF_NOTICE = "vitro_off_notice"
         private const val KEY_VITRO_START = "vitro_start"
         private const val KEY_VITRO_STARTS = "vitro_starts"
-        const val KEY_UPDATE_CHANNEL = "update_channel"
         const val KEY_SCREEN_ROTATION = "screen_rotation"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_WIFI_SEEN = "wifi_seen"
