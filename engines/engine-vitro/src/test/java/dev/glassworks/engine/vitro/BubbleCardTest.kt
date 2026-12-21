@@ -76,6 +76,31 @@ class BubbleCardTest {
 
     private fun bubble(st: EntityStore, json: String) = BubbleCardView(context(st), card(json)).also { ShadowLooper.idleMainLooper() }
 
+    @Test
+    fun aBubbleCardReportsItsBlocksExactHeight() {
+        // #3308: a large card of 1.3 rows is 56 * 1.3 + 8 * 0.3 = 75.2 px, drawn 75 tall. Reporting none, it left every
+        // card under it in a section at a whole px (#3298's device run, batch b706b).
+        val st = store(entity("light.lamp", "on"))
+        // Through the interface: on main the card isn't an ExactHeight, and reads NaN.
+        fun View.exact() = (this as? dev.glassworks.engine.vitro.ui.ExactHeight)?.exactHeightPx ?: Float.NaN
+        fun laid(json: String) = bubble(st, json).apply {
+            measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            layout(0, 0, measuredWidth, measuredHeight)
+        }
+        val large = laid("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "large", "rows": 1.3}""")
+        assertEquals(large.measuredHeight + 0.2f, large.exact(), 1e-3f)
+        // The usual 50 px button and a 40 px separator are whole: what they measure.
+        val normal = laid("""{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lamp", "card_layout": "normal"}""")
+        assertEquals(normal.measuredHeight.toFloat(), normal.exact(), 1e-3f)
+        val separator = laid("""{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "card_layout": "normal"}""")
+        assertEquals(separator.measuredHeight.toFloat(), separator.exact(), 1e-3f)
+        // Stretched to a taller row, it reports its own height, which the row stretches it from.
+        val own = large.exact()
+        large.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        assertEquals(200, large.measuredHeight)
+        assertEquals(own, large.exact(), 1e-3f)
+    }
+
     private fun View.texts(): List<String> {
         val out = ArrayList<String>()
         fun walk(v: View) {
