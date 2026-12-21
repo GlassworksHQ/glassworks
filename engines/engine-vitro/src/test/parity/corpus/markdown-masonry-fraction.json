@@ -1,0 +1,13 @@
+{
+ "title": "Masonry starts a new column after two Markdown cards of size 2.5",
+ "frames": ["s1", "tablet"],
+ "view_config": {
+  "type": "masonry",
+  "cards": [
+   { "type": "markdown", "content": "Entry lights", "card_size": 2.5 },
+   { "type": "markdown", "content": "Hall lights", "card_size": 2.5 },
+   { "type": "markdown", "content": "Garden lights", "card_size": 24 }
+  ]
+ },
+ "fixture": { "states": {} }
+}

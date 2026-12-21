@@ -1,0 +1,44 @@
+{
+ "title": "Area: an unavailable live camera shows the camera placeholder",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "area",
+  "area": "den",
+  "display_type": "camera",
+  "camera_view": "live"
+ },
+ "fixture": {
+  "states": {
+   "camera.porch": {
+    "state": "unavailable",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Porch camera",
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "camera.porch",
+    "pl": "demo",
+    "en": "Porch camera",
+    "ai": "den"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "icon": "mdi:flower"
+   }
+  ],
+  "floors": []
+ },
+ "expect": {
+  "camera.porch": "unavailable"
+ }
+}

@@ -171,6 +171,21 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
+    def test_markdown_and_trend_graph_ranges_match_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = json.loads(path.read_text(encoding="utf-8"))["cards"]
+        markdown = [c for c in cases if c["card"].get("type") == "markdown"]
+        trends = [c for c in cases if c["card"].get("type") == "tile" and any(
+            isinstance(f, dict) and f.get("type") == "trend-graph" for f in c["card"].get("features", []))]
+        self.assertTrue(any(c["card"].get("card_size") == "2.5" for c in markdown))
+        self.assertTrue(trends)
+        for case in markdown + trends:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
+                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]

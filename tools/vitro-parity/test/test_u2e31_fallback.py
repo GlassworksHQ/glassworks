@@ -7,6 +7,7 @@ import http.client
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import call, patch
 
@@ -103,12 +104,12 @@ class FetchTest(unittest.TestCase):
         with self.assertRaisesRegex(F.DownloadError, 'HTTP 404'):
             F.fetch('https://h/missing', connect=FakeNet({}).connect)
 
-    @patch('time.sleep')
-    def test_gitiles_recovers_after_two_unavailable_responses(self, sleep):
+    @patch.object(F, 'time', spec=time)
+    def test_gitiles_recovers_after_two_unavailable_responses(self, clock):
         for script in ('Hebrew', 'Thai'):
             with self.subTest(script=script), tempfile.TemporaryDirectory() as out:
                 os.mkdir(os.path.join(out, 'fonts'))
-                sleep.reset_mock()
+                clock.sleep.reset_mock()
                 url = F.NOTO_URL.format(script=script, style='Bold')
                 data = script.encode()
                 net = FakeNet({url: [FakeResponse(503), FakeResponse(503),
@@ -117,10 +118,10 @@ class FetchTest(unittest.TestCase):
                     F.install_noto(script, 'Bold', out, get=lambda target: F.fetch(target, connect=net.connect))
                     F.install_noto(script, 'Bold', out, get=self.fail)
                 self.assertEqual(len(net.requests), 3)
-                self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+                self.assertEqual(clock.sleep.call_args_list, [call(2), call(4)])
 
-    @patch('time.sleep')
-    def test_timeout_and_reset_share_the_retry_budget_with_server_errors(self, sleep):
+    @patch.object(F, 'time', spec=time)
+    def test_timeout_and_reset_share_the_retry_budget_with_server_errors(self, clock):
         url = 'https://h/font'
         net = FakeNet({
             url: [TimeoutError(), FakeResponse(302, '/asset')],
@@ -129,32 +130,32 @@ class FetchTest(unittest.TestCase):
         with self.assertRaisesRegex(F.DownloadError, 'HTTP 503'):
             F.fetch(url, connect=net.connect)
         self.assertEqual(len(net.requests), 5)
-        self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
+        self.assertEqual(clock.sleep.call_args_list, [call(2), call(4), call(8)])
 
-    @patch('time.sleep')
-    def test_connection_errors_retry_on_a_fresh_connection(self, sleep):
+    @patch.object(F, 'time', spec=time)
+    def test_connection_errors_retry_on_a_fresh_connection(self, clock):
         url = 'https://h/font'
         net = FakeNet({url: [ConnectionRefusedError(), BrokenPipeError(),
                              FakeResponse(200, body=ConnectionAbortedError()), FakeResponse(200, body=b'complete')]})
         self.assertEqual(F.fetch(url, connect=net.connect), b'complete')
         self.assertEqual(len(net.requests), 4)
-        self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
+        self.assertEqual(clock.sleep.call_args_list, [call(2), call(4), call(8)])
 
-    @patch('time.sleep')
-    def test_a_truncated_body_is_discarded_before_retrying(self, sleep):
+    @patch.object(F, 'time', spec=time)
+    def test_a_truncated_body_is_discarded_before_retrying(self, clock):
         url = 'https://h/font'
         truncated = FakeResponse(200, body=http.client.IncompleteRead(b'partial'))
         net = FakeNet({url: [FakeResponse(503), truncated, FakeResponse(200, body=b'complete')]})
         self.assertEqual(F.fetch(url, connect=net.connect), b'complete')
-        self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+        self.assertEqual(clock.sleep.call_args_list, [call(2), call(4)])
 
-    @patch('time.sleep')
-    def test_a_missing_font_fails_at_once(self, sleep):
+    @patch.object(F, 'time', spec=time)
+    def test_a_missing_font_fails_at_once(self, clock):
         net = FakeNet({})
         with self.assertRaisesRegex(F.DownloadError, 'HTTP 404'):
             F.fetch('https://h/missing', connect=net.connect)
         self.assertEqual(len(net.requests), 1)
-        sleep.assert_not_called()
+        clock.sleep.assert_not_called()
 
     def test_the_pinned_url_is_https(self):
         self.assertTrue(F.ROBOTO_URL.startswith('https://'))

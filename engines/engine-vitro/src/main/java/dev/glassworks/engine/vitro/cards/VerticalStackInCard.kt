@@ -74,7 +74,7 @@ class VerticalStackInCardView(
             }
             column.addView(ExactTextBlock(ctx.context, header, 20f + 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        val content = (if (horizontal) LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL } else ExactStackColumn(ctx.context)).apply {
+        val content = (if (horizontal) ExactRow(ctx.context) else ExactStackColumn(ctx.context)).apply {
             clipChildren = false
             clipToPadding = false
         }
@@ -93,6 +93,49 @@ class VerticalStackInCardView(
 
     // card-mod padding on the outer ha-card adds to the content's, as in the browser.
     override fun clearDefaultInnerPadding() = Unit
+
+    /**
+     * The cards of `horizontal: true` side by side (`#root { display: flex }`), the row as tall as its tallest card and
+     * each card stretched to it (`align-items: stretch`). Its exact height is the tallest card's own ([ExactHeight.of],
+     * #3305), read at each card's own height before the stretch: a 38.4 px heading beside an 84 px tile reports 38.4,
+     * not the 84 it's stretched to. NaN when a card reports none. The stretch measures only the cards shorter than the
+     * row again, as LinearLayout's uniform height would.
+     */
+    private class ExactRow(context: android.content.Context) : LinearLayout(context), ExactHeight {
+        init { orientation = HORIZONTAL }
+
+        override var exactHeightPx = Float.NaN
+            private set
+
+        /** The cards the row stretches to its height (MATCH_PARENT), kept for the measure. */
+        private val stretched = ArrayList<View>()
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            stretched.clear()
+            for (i in 0 until childCount) {
+                val lp = getChildAt(i).layoutParams
+                if (lp.height == MATCH_PARENT) { stretched += getChildAt(i); lp.height = WRAP_CONTENT }
+            }
+            // Each card at its own height: the row as tall as the tallest.
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            var tallest = Double.NaN
+            var exact = true
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                if (c.visibility == GONE) continue
+                val e = ExactHeight.of(c, c.measuredHeight)
+                if (e.isNaN()) exact = false else if (tallest.isNaN() || e > tallest) tallest = e
+            }
+            exactHeightPx = if (!exact || tallest.isNaN()) Float.NaN else (tallest + paddingTop + paddingBottom).toFloat()
+            val inner = measuredHeight - paddingTop - paddingBottom
+            for (c in stretched) {
+                c.layoutParams.height = MATCH_PARENT
+                if (c.visibility != GONE && c.measuredHeight != inner) {
+                    c.measure(MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY))
+                }
+            }
+        }
+    }
 
     private companion object {
         /**
