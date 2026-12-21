@@ -123,6 +123,22 @@ class ParityPositionTest {
     }
 
     @Test
+    fun aDialsDescriptionExcusesEachOfItsTextsOnce() {
+        slot.addView(View(slot.context).apply { contentDescription = "Cooling, 22.0 °C, 24.5 °C" }, FrameLayout.LayoutParams(240, 200))
+        label("22.0 °C", 280)
+        val view = slot.getChildAt(1) as TextView
+        val unit = view.paint.measureText("22.0 ").toInt()
+        val dial = arrayOf(ha("22", 100).put("size", 44), ha(".0", 110, 60).put("size", 18.48), ha("°C", 90, 60).put("size", 14.52), ha("24.5 °C", 140))
+        val second = arrayOf(ha("22.0", 300), ha("°C", 300, unit))
+        assertEquals(emptyList<String>(), measure(*dial, *second).over(Threshold()))
+        // HA has two "22.0 °C" labels under the dial and Vitro only the second: the dial's own texts used its words up.
+        assertTrue(measure(*dial, ha("22.0", 240), ha("°C", 240, unit), *second).over(Threshold()).isNotEmpty())
+        // The only label missing: nothing left in the description for it either.
+        slot.removeView(view)
+        assertTrue(measure(*dial, *second).over(Threshold()).isNotEmpty())
+    }
+
+    @Test
     fun aSuffixInheritsAdvanceChangesAcrossTheEntireContiguousPrefix() {
         label("Kitchen room °C", 0)
         val view = slot.getChildAt(0) as TextView

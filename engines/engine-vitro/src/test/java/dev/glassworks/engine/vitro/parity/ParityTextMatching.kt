@@ -121,10 +121,36 @@ private fun VitroRender.near(text: RefText, hit: TextMatch, length: Int): Boolea
 }
 
 /**
+ * What each slot draws on a canvas, by its description, as words HA's texts use up: one "22.0 °C" on a thermostat's dial
+ * stands for one "22", one ".0" and one "°C" of HA's, never for a second label that reads the same.
+ */
+internal class CanvasTexts(private val described: Map<Int, List<String>>) {
+    private val used = HashMap<Pair<Int, Int>, BooleanArray>()
+
+    /** Uses up the first copy of [needle] left in [slot]'s descriptions; false when none is. */
+    fun take(slot: Int, needle: String): Boolean {
+        described[slot].orEmpty().forEachIndexed { i, text ->
+            val spent = used.getOrPut(slot to i) { BooleanArray(text.length) }
+            var at = indexOfFolded(text, needle, whole = standalone(needle))
+            while (at >= 0) {
+                val range = at until at + needle.length
+                if (range.none { spent[it] }) {
+                    range.forEach { spent[it] = true }
+                    return true
+                }
+                at = indexOfFolded(text, needle, at + 1, whole = standalone(needle))
+            }
+        }
+        return false
+    }
+}
+
+/**
  * Pair runs before judging their metrics. Each slot has its own search cursors. [described] is what each slot draws on a
  * canvas: a thermostat's dial says "22", ".0" and "°C", and so does the target's "22.0 °C" under it, the one run a view
  * holds. HA's dial texts, which come first, are left to the canvas where that run is nowhere near them and another HA
- * text it is near holds the same words (#3338). With no such text the run stays theirs, and fails for its place.
+ * text it is near holds the same words (#3338), once for each copy the canvas has ([CanvasTexts]). With no such text the
+ * run stays theirs, and fails for its place.
  */
 internal fun matchTexts(
     render: VitroRender, haSlots: List<CssRect>, texts: List<RefText>, needles: List<String>,
@@ -134,15 +160,15 @@ internal fun matchTexts(
     val nonblank = texts.indices.filter { needles[it].isNotEmpty() }
     for ((slot, indices) in nonblank.groupBy { texts[it].slot }) {
         val candidates = runs[slot] ?: continue
-        fun ofCanvas(i: Int, hit: TextMatch): Boolean {
+        fun elsewhere(i: Int, hit: TextMatch): Boolean {
             val needle = needles[i]
-            if (described[slot].orEmpty().none { indexOfFolded(it, needle, whole = standalone(needle)) >= 0 }) return false
             return !render.near(texts[i], hit, needle.length) && indices.any { j ->
                 j != i && indexOfFolded(needles[j], needle) >= 0 && render.near(texts[j], hit, needle.length)
             }
         }
         fun assign(split: Set<Int> = emptySet()): Map<Int, TextMatch> = buildMap {
             val used = HashMap<VitroText, Int>()
+            val canvas = CanvasTexts(described)
             for (i in indices) {
                 val copy = copies[i]?.takeUnless { it in used }
                 val search = when {
@@ -151,8 +177,10 @@ internal fun matchTexts(
                     else -> candidates
                 }
                 val clamp = haCuts(texts[i], haSlots.getOrNull(slot)) || texts[i].shown != null
-                val match = firstMatch(render, texts[i], search, used, needles[i], clamp) ?: continue
-                if (ofCanvas(i, match)) continue
+                val match = firstMatch(render, texts[i], search, used, needles[i], clamp)
+                // A text only the canvas can hold uses its copy up too, so a later label can't borrow it.
+                if ((match == null || elsewhere(i, match)) && canvas.take(slot, needles[i])) continue
+                if (match == null) continue
                 used[match.run] = match.start + needles[i].length
                 put(i, match)
             }
