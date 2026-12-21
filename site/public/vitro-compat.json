@@ -4791,6 +4791,15 @@
           "padding": "@cssBox"
         }
       },
+      "columnCount": {
+        "range": [
+          1,
+          2147483647
+        ],
+        "integer": true,
+        "numberOnly": true,
+        "why": "the column count must be a positive whole number"
+      },
       "layoutCardColumns": {
         "keys": {
           "width": {
@@ -5071,17 +5080,7 @@
               false
             ]
           },
-          "columns": {
-            "values": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6
-            ],
-            "why": "Vitro lays out 1 to 6 whole columns"
-          },
+          "columns": "@columnCount",
           "state_color": {
             "values": [
               true
@@ -6242,21 +6241,12 @@
           "title": "any",
           "square": "any",
           "columns": {
-            "values": [
+            "why": "the grid's repeat count must be a positive integer",
+            "range": [
               1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              "1",
-              "2",
-              "3",
-              "4",
-              "5",
-              "6"
+              2147483647
             ],
-            "why": "Vitro clamps the grid to 1-6 whole columns"
+            "integer": true
           }
         }
       },
@@ -8482,17 +8472,7 @@
         "badges": {
           "list": "@badge"
         },
-        "max_columns": {
-          "values": [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6
-          ],
-          "why": "Vitro clamps to 1-6 whole columns"
-        },
+        "max_columns": "@columnCount",
         "subview": "@displayFlag",
         "back_path": "text",
         "visible": {

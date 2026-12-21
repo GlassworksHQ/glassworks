@@ -380,6 +380,8 @@ class _Walk:
                 n = None  # a number too large for a double, as Kotlin and JavaScript read it: not finite
             exclusive = spec.get("exclusive", [])
             if (n is None or not math.isfinite(n)
+                    or (spec.get("integer") and (not n.is_integer()
+                        or (isinstance(value, str) and not re.fullmatch(r"[+-]?[0-9]+", value))))
                     or (lo is not None and (n <= lo if "min" in exclusive else n < lo))
                     or (hi is not None and (n >= hi if "max" in exclusive else n > hi))):
                 # Never the value itself: a number that isn't one may be any text of the dashboard's.

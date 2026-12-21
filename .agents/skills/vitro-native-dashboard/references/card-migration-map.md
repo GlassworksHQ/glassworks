@@ -65,7 +65,7 @@ Two cases need extra care.
 
 **View types** — `custom:grid-layout`, `custom:horizontal-layout`, `custom:masonry-layout`, `custom:vertical-layout`, `masonry`, `panel`, `sections`, `sidebar`
 
-**`max_columns`** — `1`, `2`, `3`, `4`, `5`, `6`
+`max_columns` (whole numbers from 1 to 2,147,483,647)
 
 **Section `column_span`** — `1`, `2`, `3`, `4`
 
@@ -267,8 +267,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true`, `state_filter`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
-- `glance` — `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6`, `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true`, `title`
-- `grid` — `cards`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | "1" | "2" | "3" | "4" | "5" | "6"`, `square`, `title`
+- `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true`, `title`
+- `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
 - `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
@@ -432,6 +432,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssBox.why` | paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does |
 | `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
 | `defs.layoutCardGrid.keys.grid-gap.why` | one px value; Vitro uses the first number for both row and column gap |
+| `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | 0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1 |
 | `defs.layoutCardColumns.keys.min_height.why` | 0 is falsy in layout-card (default 5); Vitro uses 0 |
 | `cards.tile.keys.entity.why` | HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain |
@@ -439,7 +440,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.entities.keys.show_header_toggle.why` | Vitro shows the header toggle only under a title |
 | `cards.entities.keys.state_color.why` | Vitro always colors an active row's icon |
 | `cards.entities.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `cards.glance.keys.columns.why` | Vitro lays out 1 to 6 whole columns |
 | `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
 | `cards.statistics-graph.keys.period.why` | the month axis isn't drawn |
@@ -467,7 +467,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.empty-state.keys.buttons.list.keys.variant.why` | Vitro draws HA's brand buttons |
 | `cards.empty-state.keys.buttons.list.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
-| `cards.grid.keys.columns.why` | Vitro clamps the grid to 1-6 whole columns |
+| `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |
 | `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |
 | `cards.custom:mushroom-vacuum-card.keys.commands.why` | same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure |
 | `cards.custom:bubble-card.why` | a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does |
@@ -495,7 +495,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view) |
 | `view.keys.background.why` | the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image) |
-| `view.keys.max_columns.why` | Vitro clamps to 1-6 whole columns |
 | `view.keys.visible.why` | only the tab bar reads it; the view is drawn the same |
 | `view.keys.show_icon_and_title.why` | only the tab bar reads it; the view is drawn the same |
 | `view.keys.footer.gap` | the view footer isn't drawn |

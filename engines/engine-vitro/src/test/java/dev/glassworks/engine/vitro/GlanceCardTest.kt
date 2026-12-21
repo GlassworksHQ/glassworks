@@ -83,6 +83,16 @@ class GlanceCardTest {
         return card
     }
 
+    @Test fun eightColumnsStartANewRowAtTheNinthEntity() {
+        val entities = List(9) { """"switch.patio"""" }.joinToString(",", "[", "]")
+        val cells = icons(glance(""", "columns": 8""", entities, cssWidth = 480)).map { it.parent as View }
+        assertEquals(9, cells.size)
+        assertTrue(cells[7].left > cells[6].left)
+        assertTrue(cells[7].parent === cells[0].parent)
+        assertTrue(cells[8].parent !== cells[0].parent)
+        assertEquals(cells[0].left, cells[8].left)
+    }
+
     /** The card's height inside its border (the glance card sets no padding of its own). */
     private fun GlanceCardView.content(): Int = measuredHeight - paddingTop - paddingBottom
 

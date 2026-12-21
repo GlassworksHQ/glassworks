@@ -131,7 +131,7 @@ class LovelaceModelTest {
         assertEquals("sections", view("""{"sections": [{"type": "grid", "cards": []}]}""").type)
         assertEquals("masonry", view("""{"cards": []}""").type)
         assertEquals("sidebar", view("""{"type": "sidebar", "cards": []}""").type) // explicit type wins
-        assertEquals(6, view("""{"max_columns": 99}""").maxColumns) // clamped
+        assertEquals(99, view("""{"max_columns": 99}""").maxColumns)
         assertEquals(1, view("""{"max_columns": 0}""").maxColumns)
     }
 
@@ -185,7 +185,7 @@ class LovelaceModelTest {
         assertEquals(listOf("tile"), cond.childCards.map { it.type })
 
         val grid = card("""{"type": "grid", "columns": 9, "cards": [{"type": "tile"}]}""")
-        assertEquals(6, grid.gridColumns()) // clamped
+        assertEquals(9, grid.gridColumns())
         assertEquals(3, card("""{"type": "grid"}""").gridColumns()) // default
         assertEquals(1, card("""{"type": "grid", "columns": 0}""").gridColumns())
 

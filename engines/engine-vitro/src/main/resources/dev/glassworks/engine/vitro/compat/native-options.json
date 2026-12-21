@@ -1628,6 +1628,7 @@
         "padding": "@cssBox"
       }
     },
+    "columnCount": {"range": [1, 2147483647], "integer": true, "numberOnly": true, "why": "the column count must be a positive whole number"},
     "layoutCardColumns": {
       "keys": {
         "width": {"range": [1, null]},
@@ -1702,7 +1703,7 @@
         "show_name": {"values": [true, false]},
         "show_state": {"values": [true, false]},
         "show_icon": {"values": [true, false]},
-        "columns": {"values": [1, 2, 3, 4, 5, 6], "why": "Vitro lays out 1 to 6 whole columns"},
+        "columns": "@columnCount",
         "state_color": {"values": [true]},
         "color": "@glanceColor"
       }
@@ -2149,10 +2150,7 @@
         "cards": "any",
         "title": "any",
         "square": "any",
-        "columns": {
-          "values": [1, 2, 3, 4, 5, 6, "1", "2", "3", "4", "5", "6"],
-          "why": "Vitro clamps the grid to 1-6 whole columns"
-        }
+        "columns": {"range": [1, 2147483647], "integer": true, "why": "the grid's repeat count must be a positive integer"}
       }
     },
     "conditional": {"keys": {"conditions": {"list": "@condition"}, "card": "any"}},
@@ -2805,7 +2803,7 @@
       "cards": "any",
       "sections": {"list": "@section"},
       "badges": {"list": "@badge"},
-      "max_columns": {"values": [1, 2, 3, 4, 5, 6], "why": "Vitro clamps to 1-6 whole columns"},
+      "max_columns": "@columnCount",
       "subview": "@displayFlag",
       "back_path": "text",
       "visible": {"anyOf": ["any"], "why": "only the tab bar reads it; the view is drawn the same"},
