@@ -28,6 +28,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
 
 /**
  * Native HA `button` card (`hui-button-card`, frontend 20261125.1), at its CSS: `ha-card` a flex column, centered,
@@ -39,7 +40,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * GeckoView lays that column out in fractions of a device px and rounds only where it draws. [Column] does the same,
  * so a 120 px card 324 px wide gets HA's 111.3 px icon at 14 px, not the 112 px a whole-px padding gives.
  */
-class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutInDefiniteHeight {
     private val icon = MdiIconView(ctx.context)
 
     // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
@@ -247,56 +248,76 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         private var glyphTop = 0f
         private var glyphSize = 0f
 
+        /** The svg's box where `max-height` cuts it and it's still taller than wide, else 0 tall. */
+        private var svgTop = 0f
+        private var svgHeight = 0f
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val fixed = contentHeight >= 0
-            // A content box can't be less than nothing: padding past the height leaves it 0.
-            val content = if (fixed) (contentHeight - 2 * pad).coerceAtLeast(0f) else 0f
-            var total = 0f
-            if (showIcon) {
-                val iconWidth = 0.4f * width
-                // `max-height: 80%` of a fixed content box; masonry's height isn't fixed, so it doesn't apply there.
-                val max = if (fixed) 0.8f * content else Float.MAX_VALUE
-                val ih = iconHeight
-                // The svg box is `--mdc-icon-size: 100%` of `ha-state-icon`. With `icon_height`, that height is set and
-                // the svg fills it; without, the svg is as tall as it is wide and the line it sits on is the height.
-                val box: Float
-                val svg: Float
-                when {
-                    ih != null -> { box = minOf(ih, max); svg = box }
-                    iconEmpty -> { box = 0f; svg = 0f }
-                    else -> { box = minOf(iconLine(iconWidth)[1], max); svg = minOf(iconWidth, box) }
-                }
-                // The glyph is the svg's 24 px view box, fit in the svg box and centered in it.
-                glyphSize = if (iconEmpty) 0f else minOf(iconWidth, svg)
-                glyphTop = iconLine(svg)[0] + (svg - glyphSize) / 2f
-                total += box
-            }
             val exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
             // An empty span (`name: ""`) is a flex item with no line box: 0 px tall.
             fun TextView.measureSpan() = measure(
                 MeasureSpec.makeMeasureSpec(spanWidth(this, width), MeasureSpec.EXACTLY),
                 if (text.isEmpty()) MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
             )
+            // `ha-state-icon + span { margin-top: 8px }`: the name, an empty one too, under a shown icon.
+            val nameGap = if (showName && showIcon) 8f * ctx.dp else 0f
+            var nameH = 0f
+            var stateH = 0f
             if (showName) {
                 label.measureSpan()
-                // `ha-state-icon + span { margin-top: 8px }`: the name, an empty one too, under a shown icon.
-                if (showIcon) total += 8f * ctx.dp
-                labelTop = total
-                total += spanHeight(label, labelLine)
+                nameH = spanHeight(label, labelLine)
             }
             if (showState) {
                 state.measureSpan()
+                stateH = spanHeight(state, stateLine)
+            }
+            val iconWidth = 0.4f * width
+            val ih = iconHeight
+            // The icon's own height: `icon_height`, else the line its svg sits on.
+            val ownIcon = if (!showIcon) 0f else ih ?: if (iconEmpty) 0f else iconLine(iconWidth)[1]
+            // A grid card's row as tall as this card alone is its unrounded height in HA, 32.2 px where the view has 32.
+            val own = 2 * pad + ownIcon + nameGap + nameH + stateH
+            val height = if (own.roundToInt() == contentHeight && inGridCard()) own else contentHeight.toFloat()
+            // A content box can't be less than nothing: padding past the height leaves it 0.
+            val content = if (fixed) (height - 2 * pad).coerceAtLeast(0f) else 0f
+            var total = 0f
+            if (showIcon) {
+                // `max-height: 80%` of a fixed content box; masonry's height isn't fixed, so it doesn't apply there.
+                val box = if (iconEmpty && ih == null) 0f else minOf(ownIcon, if (fixed) 0.8f * content else Float.MAX_VALUE)
+                // The svg box is `--mdc-icon-size: 100%` of `ha-state-icon`. With `icon_height`, that height is set and
+                // the svg fills it; without, the svg is as tall as it is wide and the line it sits on is the height.
+                val svg = if (ih != null) box else minOf(iconWidth, box)
+                // The glyph is the svg's 24 px view box, fit in the svg box and centered in it.
+                glyphSize = if (iconEmpty) 0f else minOf(iconWidth, svg)
+                glyphTop = iconLine(svg)[0] + (svg - glyphSize) / 2f
+                // Cut by that max, the svg is `height: 100%` of the box: a narrow icon's is taller than it's wide, its glyph
+                // in the middle. The face's own x-height, 12.68 px at 1.5x, as whole px (13) land it on another device px.
+                svgHeight = if (ih == null && box < ownIcon && box > iconWidth) box else 0f
+                svgTop = if (svgHeight > 0f) iconLine(svgHeight, GeckoMiddleIcon.xHeight(label.paint))[0] else 0f
+                total += box
+            }
+            if (showName) {
+                total += nameGap
+                labelTop = total
+                total += nameH
+            }
+            if (showState) {
                 stateTop = total
-                total += spanHeight(state, stateLine)
+                total += stateH
             }
             val start = if (fixed) pad + (content - total) / 2f else pad
             glyphTop += start
+            svgTop += start
             labelTop += start
             stateTop += start
             if (showIcon) icon.measure(exactWidth, MeasureSpec.makeMeasureSpec(glyphSize.roundToInt(), MeasureSpec.EXACTLY))
             setMeasuredDimension(width, if (fixed) contentHeight else (2 * pad + total).roundToInt())
         }
+
+        /** The card fills a cell of a grid card ([GridCardLayout]), whose rows are as tall as their tallest card. */
+        private fun inGridCard(): Boolean = dev.glassworks.engine.vitro.ui.GridCardLayout.exactWidth(this@ButtonCardView) != null
 
         /**
          * `ha-svg-icon`, an inline-flex box [size] tall with `vertical-align: middle`, on a line of the card's font
@@ -305,13 +326,12 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
          * line's top the box starts (0 for an icon taller than the strut, about 5 px for a 12 px one) and the line's
          * height.
          */
-        private fun iconLine(size: Float): FloatArray {
+        private fun iconLine(size: Float, xHeight: Float? = null): FloatArray {
             val p = label.paint
             val fm = p.fontMetrics
             val line = NAME_LINE * NAME_PX * ctx.dp * ctx.theme.fontScale
             val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, label.textSize, line)
-            val x = android.graphics.Rect().also { p.getTextBounds("x", 0, 1, it) }
-            val boxTop = -x.height() / 2f - size / 2f
+            val boxTop = -(xHeight ?: android.graphics.Rect().also { p.getTextBounds("x", 0, 1, it) }.height().toFloat()) / 2f - size / 2f
             val top = minOf(-above, boxTop)
             val bottom = maxOf(line - above, boxTop + size)
             return floatArrayOf(boxTop - top, bottom - top)
@@ -337,6 +357,10 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val top = glyphTop.roundToInt()
                 icon.layout(0, top, width, top + icon.measuredHeight)
                 icon.translationX = glyphShift(width, icon.measuredHeight)
+                // GeckoView snaps the svg's box to whole px at both edges and centers the glyph in it, at a half px when
+                // what's left over is odd (#3465).
+                icon.translationY = if (svgHeight == 0f) 0f
+                    else (svgTop.roundToInt() + (svgTop + svgHeight).roundToInt()) / 2f - (top + icon.measuredHeight / 2f)
             }
             if (showName) place(label, labelTop, labelLine, width)
             if (showState) place(state, stateTop, stateLine, width)

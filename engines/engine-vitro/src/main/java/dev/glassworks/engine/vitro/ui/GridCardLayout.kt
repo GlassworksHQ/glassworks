@@ -12,6 +12,14 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
+ * A card that lays out differently at a height it's given than at the same height of its own: HA's button, whose icon has
+ * `max-height: 80%`, which only a definite height resolves. A stretched grid item's height is definite in CSS, the one that
+ * made its row that tall too, so [GridCardLayout] measures such a card at its cell's height whatever it measured before
+ * (#3465).
+ */
+internal interface LaysOutInDefiniteHeight
+
+/**
  * The `#root` of HA's grid card (`hui-grid-card`): `grid-template-columns: repeat([columns], minmax(0, 1fr))` with
  * `grid-gap: [gap]`, the cards placed in order and each stretched to its cell. A GONE card takes no cell, as a
  * `[hidden]` one doesn't in HA, so the cards after it move up.
@@ -90,7 +98,8 @@ class GridCardLayout(
             val c = i % n
             val w = colRight[c] - colLeft[c]
             val h = heights[i / n]
-            if (v.measuredWidth != w || v.measuredHeight != h) {
+            // A card already at its cell's size is done, unless it lays out differently at a height that's given.
+            if (v.measuredWidth != w || v.measuredHeight != h || holdsDefiniteHeight(v)) {
                 v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             }
         }
@@ -119,6 +128,17 @@ class GridCardLayout(
     }
 
     companion object {
+        /**
+         * Whether [v] is a [LaysOutInDefiniteHeight] card, or a wrapper, grid or stack that shows one. It stops at each
+         * card: what a card holds is its own.
+         */
+        private fun holdsDefiniteHeight(v: View): Boolean {
+            if (v is LaysOutInDefiniteHeight) return true
+            if (v is CardSurface || v !is ViewGroup) return false
+            for (i in 0 until v.childCount) v.getChildAt(i).let { if (it.visibility != GONE && holdsDefiniteHeight(it)) return true }
+            return false
+        }
+
         /**
          * The width a grid card's track gives [card] to a fraction of a px, as the browser lays it out (a 150 px grid
          * card of two columns: 106.5 device px at 1.5, where the cells are 107 and 106), while [card] is measured in
