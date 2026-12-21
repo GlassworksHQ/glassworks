@@ -334,6 +334,14 @@
       ],
       "why": "HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon"
     },
+    "glanceColor": {
+      "anyOf": [
+        "@cssColor",
+        {"values": ["state", "none", "", "light-grey", "dark-grey", "primary-text", "secondary-text"]},
+        {"pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"}
+      ],
+      "why": "Glance supports HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
+    },
     "glanceEntity": {
       "anyOf": [
         "@glanceEntityId",
@@ -345,7 +353,7 @@
             "show_state": {"values": [true], "why": "Vitro reads the card's show_state, not an entity's"},
             "show_last_changed": {"values": [false], "why": "Vitro always shows the state"},
             "state_color": {"values": [true]},
-            "color": {"values": ["state"]},
+            "color": "@glanceColor",
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
@@ -1684,7 +1692,7 @@
         "show_icon": {"values": [true, false]},
         "columns": {"values": [1, 2, 3, 4, 5, 6], "why": "Vitro lays out 1 to 6 whole columns"},
         "state_color": {"values": [true]},
-        "color": {"values": ["state"]}
+        "color": "@glanceColor"
       }
     },
     "button": "@buttonCard",

@@ -1,6 +1,18 @@
 {
   "about": "The strict compat rule's cases, read by NativeOptionsTest (the engine) and vitroCompat.test.ts (the site's checker), so both route each config the same way and word its first reason the same. route: native (drawn by Vitro), island (a custom card the island draws, every script a Lovelace resource) or frontend (its view opens in HA's frontend). reason: the first reason, when the route isn't native.",
   "cards": [
+    { "what": "Glance with a theme color and a CSS override", "route": "native",
+      "card": { "type": "glance", "color": "red", "entities": ["light.a", { "entity": "switch.b", "color": "#12ab34" }] } },
+    { "what": "Glance with a CSS color and an empty override", "route": "native",
+      "card": { "type": "glance", "color": "rgb(12, 34, 56)", "entities": [{ "entity": "light.a", "color": "" }] } },
+    { "what": "Glance with an empty default and an explicit palette variable", "route": "native",
+      "card": { "type": "glance", "color": "", "entities": [{ "entity": "switch.a", "color": "var(--primary-color)" }] } },
+    { "what": "Glance with a palette variable and a named override", "route": "native",
+      "card": { "type": "glance", "color": "var(--accent-color)", "entities": [{ "entity": "switch.a", "color": "dark-grey" }] } },
+    { "what": "Glance with a color function Vitro cannot draw", "route": "frontend",
+      "card": { "type": "glance", "color": "color-mix(in srgb, red, blue)", "entities": ["light.a"] } },
+    { "what": "Glance with an unsupported variable on one entity", "route": "frontend",
+      "card": { "type": "glance", "color": "red", "entities": [{ "entity": "switch.a", "color": "var(--custom-color)" }] } },
     { "what": "a Webpage without a URL shows a native error", "route": "native", "card": { "type": "iframe" } },
     { "what": "a Webpage with a null URL shows a native error", "route": "native", "card": { "type": "iframe", "url": null } },
     { "what": "HA draws the error for an explicit empty Webpage URL", "route": "frontend", "card": { "type": "iframe", "url": "" } },

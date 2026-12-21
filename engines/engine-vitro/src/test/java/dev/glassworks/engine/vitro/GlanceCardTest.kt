@@ -482,11 +482,16 @@ class GlanceCardTest {
 
     @Test
     fun aGlanceColorOnlyTintsActiveIconsOnTheCardOrEntity() {
-        val normal = context().theme.stateIconColor
-        val unavailable = context().theme.disabledTextColor
+        val theme = context().theme
+        val normal = theme.stateIconColor
+        val unavailable = theme.disabledTextColor
         val red = 0xFFF44336.toInt()
         val custom = 0xFF12AB34.toInt()
-        for ((color, expected) in listOf("red" to red, "#12ab34" to custom)) {
+        for ((color, expected) in listOf(
+            "red" to red, "#12ab34" to custom, "rgb(18, 171, 52)" to custom,
+            "var(--red-color)" to red, "var(--accent-color)" to theme.accentColor,
+            "primary-text" to theme.primaryTextColor, "var(--secondary-text-color)" to theme.secondaryTextColor,
+        )) {
             for (state in listOf("on", "off", "unavailable")) {
                 val ctx = context()
                 ctx.store.putLocal(EntityState("light.kitchen", state, emptyMap()))
@@ -503,6 +508,23 @@ class GlanceCardTest {
                 assertEquals("$color on entity, $state", listOf(tint, if (state == "unavailable") unavailable else normal),
                     icons(override).map { it.tintColor })
             }
+        }
+    }
+
+    @Test
+    fun glanceKeepsTheCardColorUnlessTheEntityOverridesItAtEveryDeviceWidth() {
+        val ctx = context()
+        val red = 0xFFF44336.toInt()
+        for (width in listOf(150, 324, 498, 672)) {
+            fun check(color: String, expected: List<Int>, override: String? = null) {
+                val switch = JSONObject().put("entity", "switch.patio").put("color", override)
+                val view = glance(""", "color":"$color"""", """["light.kitchen",$switch]""", width, ctx)
+                assertEquals("$width px, $color with $override", expected, icons(view).map { it.tintColor })
+            }
+            check("red", listOf(red, red))
+            check("", listOf(0xFFFFC107.toInt(), ctx.theme.stateIconColor))
+            check("#12ab34", listOf(0xFF12AB34.toInt(), 0xFF842DD3.toInt()), "rgb(132, 45, 211)")
+            check("var(--primary-color)", listOf(ctx.theme.primaryColor, red), "var(--red-color)")
         }
     }
 

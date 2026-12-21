@@ -147,6 +147,18 @@ internal object HaStateColor {
         return null
     }
 
+    /** Glance accepts the palette names in compute-color.ts and their explicit CSS variable forms. */
+    private fun badgeColor(ctx: VitroCardContext, value: String): Int? {
+        val name = if (value.startsWith("var(--") && value.endsWith("-color)")) {
+            value.removePrefix("var(--").removeSuffix("-color)")
+        } else value
+        return when (name) {
+            "primary-text" -> ctx.theme.primaryTextColor
+            "secondary-text" -> ctx.theme.secondaryTextColor
+            else -> cssColor(ctx, name)
+        }
+    }
+
     /** state-badge.ts:96–106,216–218. Only state colors use the caller's brightness and domain rules. */
     inline fun badge(ctx: VitroCardContext, s: EntityState?, color: RowStateColor, stateTint: () -> Int): Int {
         val normal = ctx.theme.stateIconColor
@@ -155,7 +167,7 @@ internal object HaStateColor {
             RowStateColor.STATE -> stateTint()
             RowStateColor.UNSET -> if (s?.domain == "light") stateTint() else normal
             RowStateColor.NONE -> normal
-            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) cssColor(ctx, color.value) ?: normal else normal
+            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) badgeColor(ctx, color.value) ?: normal else normal
         }
     }
 
