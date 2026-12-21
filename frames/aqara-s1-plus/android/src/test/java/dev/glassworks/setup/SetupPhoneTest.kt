@@ -193,6 +193,21 @@ class SetupPhoneTest {
         assertTrue("QR code is completely visible without scrolling: ${rect(qr)}", whole(qr) && rect(s).contains(rect(qr)))
     }
 
+    @Test
+    @Config(qualifiers = "w480dp-h408dp-land-hdpi")
+    fun periodicRefreshKeepsStepStripScrollAndViews() {
+        val m = steps[3].first
+        val s = screen(m, 720, 720)
+        val rail = views(s).filterIsInstance<GroupedRail>().single()
+        val strip = rail.parent as android.widget.HorizontalScrollView
+        val firstRow = rail.getChildAt(0)
+        strip.scrollTo(0, 0)
+        s.render(m)
+        Mockup.idle()
+        assertEquals("periodic refresh does not yank strip scroll back", 0, strip.scrollX)
+        assertTrue("periodic refresh reuses unchanged rail rows", rail.getChildAt(0) === firstRow)
+    }
+
     /** The S1's own size is no phone: its steps in a column, its heading at full size, no scroll around the card's text. */
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")

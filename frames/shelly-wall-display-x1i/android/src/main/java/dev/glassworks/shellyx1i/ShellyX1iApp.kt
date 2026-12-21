@@ -9,6 +9,7 @@ import android.os.Build
 import android.util.Log
 import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
+import dev.glassworks.KioskPrefs
 import dev.glassworks.VitroSentinel
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
@@ -32,6 +33,8 @@ class ShellyX1iApp : Application(), GlassworksApp {
     override val glassworks: GlassworksRuntime by lazy {
         val frame = frame(this, Build.DEVICE)
         Log.i(TAG, "Frame: ${frame.board} (${frame.hardware.manufacturer} ${frame.hardware.model})")
+        // 1 GB RAM on Android 11: default to Vitro on fresh X1i installs; users and VitroSentinel can still switch back.
+        if (frame is ShellyX1iFrame) KioskPrefs(this).defaultVitroEnabled()
         runtime(frame, build, vitro = VitroSentinel.vitroAtStart(this))
     }
 

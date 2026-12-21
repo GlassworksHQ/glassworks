@@ -5,6 +5,7 @@
 package dev.glassworks.shellyx1i.frame
 
 import android.app.Application
+import dev.glassworks.KioskPrefs
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.frame.Capability
 import dev.glassworks.pane.PaneContext
@@ -85,5 +86,17 @@ class ShellyX1iFrameTest {
         val pane = frame.panes(ctx, java.util.concurrent.Executors.newSingleThreadScheduledExecutor()).single() as RelayPane
         val ids = pane.entities().map { it.objectId }
         assertEquals(listOf(RelayPane.RELAY_1, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK), ids)
+    }
+
+    @Test fun defaultVitroEnabledRespectsExplicitChoice() {
+        val prefs = KioskPrefs(app)
+        assertFalse(prefs.vitroEnabled)
+
+        prefs.defaultVitroEnabled()
+        assertTrue(prefs.vitroEnabled)
+
+        prefs.vitroEnabled = false
+        prefs.defaultVitroEnabled()
+        assertFalse(prefs.vitroEnabled)
     }
 }

@@ -161,6 +161,11 @@ class KioskPrefs(
             e.commit()
         }
 
+    /** Seeds Vitro on once for a fresh install on a low-RAM frame, without overriding an explicit choice or sentinel disable. */
+    fun defaultVitroEnabled() {
+        if (!sp.contains(KEY_VITRO_ENABLED)) sp.edit().putBoolean(KEY_VITRO_ENABLED, true).commit()
+    }
+
     /** Crashes in a row soon after a start with Vitro on ([VitroSentinel]); 0 once a start stays up. */
     var vitroCrashStrikes: Int
         get() = sp.getInt(KEY_VITRO_STRIKES, 0)

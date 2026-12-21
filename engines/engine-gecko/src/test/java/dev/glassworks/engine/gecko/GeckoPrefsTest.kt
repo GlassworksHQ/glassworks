@@ -38,4 +38,16 @@ class GeckoPrefsTest {
         val keys = p.keys.toList()
         assertEquals(true, keys.indexOf("gfx.canvas.accelerated") > keys.indexOf("network.proxy.type"))
     }
+
+    @Test
+    fun lowRamLimitsProcessesAndDisablesGpuProcess() {
+        val p = geckoPrefs(settings, null, emptyMap(), lowRam = true)
+        assertEquals(1, p["dom.ipc.processCount"])
+        assertEquals(false, p["dom.ipc.processPrelaunch.enabled"])
+        assertEquals(false, p["fission.autostart"])
+        assertEquals(false, p["layers.gpu-process.enabled"])
+        val normal = geckoPrefs(settings, null, emptyMap(), lowRam = false)
+        assertFalse(normal.containsKey("dom.ipc.processCount"))
+        assertFalse(normal.containsKey("layers.gpu-process.enabled"))
+    }
 }
