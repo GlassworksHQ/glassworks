@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
+import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
+import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -35,6 +37,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +49,7 @@ import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -59,13 +63,17 @@ class AreaCameraTest {
     private val streams = mutableListOf<LiveCameraFeedTest.FakeStream>()
     private var pendingCapabilities = false
     private val releaseLatePicture = CountDownLatch(1)
+    private val releaseNextPicture = CountDownLatch(1)
+    private val workers = Executors.newFixedThreadPool(2)
     private val server = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
+        executor = workers
         val png = android.util.Base64.decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", 0,
         )
         createContext("/") { ex ->
             requests += ex.requestURI.path
             if (ex.requestURI.path.startsWith("/late")) releaseLatePicture.await(10, TimeUnit.SECONDS)
+            if (ex.requestURI.path == "/next-held") releaseNextPicture.await(10, TimeUnit.SECONDS)
             ex.sendResponseHeaders(if (ex.requestURI.path.endsWith("broken")) 404 else 200, png.size.toLong())
             ex.responseBody.use { it.write(png) }
         }
@@ -77,7 +85,9 @@ class AreaCameraTest {
     fun close() {
         activity.setContentView(View(activity))
         releaseLatePicture.countDown()
+        releaseNextPicture.countDown()
         server.stop(0)
+        workers.shutdownNow()
         HaDisplay.reset()
     }
 
@@ -90,11 +100,22 @@ class AreaCameraTest {
         HaDisplay.applyAreas(JSONArray("""[{"area_id":"garden","name":"Garden","icon":"mdi:flower"}]"""))
         HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"camera.porch","ai":"garden"}]}"""))
         camera(state, path)
+        val ctx = cameraContext()
+        ctx.cardLayout = layout
+        val card = AreaCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"garden",$options}""")))
+        activity.setContentView(card, FrameLayout.LayoutParams(300, 250))
+        showWindow(activity.window.decorView)
+        main.idle()
+        settle()
+        return card
+    }
+
+    private fun cameraContext(): VitroCardContext {
         val factory = object : CameraStreamFactory {
             override fun create(entityId: String, kind: CameraStreamKind) =
                 LiveCameraFeedTest.FakeStream(kind, activity).also { streams += it }
         }
-        val ctx = VitroCardContext(
+        return VitroCardContext(
             context = activity, haBase = "http://localhost:${server.address.port}", store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
@@ -105,13 +126,6 @@ class AreaCameraTest {
             },
             cameraPlayers = CameraPlayers(mapOf(CameraStreamKind.MJPEG to factory)),
         )
-        ctx.cardLayout = layout
-        val card = AreaCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"garden",$options}""")))
-        activity.setContentView(card, FrameLayout.LayoutParams(300, 250))
-        showWindow(activity.window.decorView)
-        main.idle()
-        settle()
-        return card
     }
 
     private fun settle() {
@@ -195,6 +209,96 @@ class AreaCameraTest {
             cameraView(root.getChildAt(index))?.let { return it }
         }
         return null
+    }
+
+    private fun stalledArea(): AreaCamera {
+        val header = requireNotNull(cameraView(show(""""display_type":"camera"""", path = null)))
+        camera("idle", "/late")
+        awaitCondition("first snapshot in flight") { "/late" in requests }
+        return header
+    }
+
+    private fun expireSnapshot() {
+        camera("idle", "/next-held")
+        main.idleFor(Duration.ofSeconds(10))
+        assertEquals("the next refresh starts while the original GET is pending", pending + 2,
+            VitroCardContext.pendingImageLoads.get())
+        awaitCondition("second GET reaches the camera") { "/next-held" in requests }
+    }
+
+    @Test
+    fun aStalledSnapshotShowsAnErrorAndItsLateBytesCannotReplaceTheFreshFrame() {
+        val header = stalledArea()
+        val still = header.getChildAt(0) as ImageView
+        expireSnapshot()
+        assertTrue(header.getChildAt(2).isShown)
+        releaseNextPicture.countDown()
+        awaitCondition("replacement displayed", tick = { main.idle() }) { still.drawable != null }
+        assertEquals(View.GONE, header.getChildAt(2).visibility)
+        val fresh = (still.drawable as BitmapDrawable).bitmap
+        releaseLatePicture.countDown()
+        settle()
+        assertSame(fresh, (still.drawable as BitmapDrawable).bitmap)
+    }
+
+    @Test
+    fun anExpiredCallbackCannotClearThePendingReplacement() {
+        val header = stalledArea()
+        expireSnapshot()
+        releaseLatePicture.countDown()
+        awaitCondition("expired GET delivered", tick = { main.idle() }) {
+            VitroCardContext.pendingImageLoads.get() == pending + 1
+        }
+        assertNull((header.getChildAt(0) as ImageView).drawable)
+        camera("idle", null)
+        camera("idle", "/duplicate")
+        assertEquals("pictureAvailable must coalesce", pending + 1, VitroCardContext.pendingImageLoads.get())
+        releaseNextPicture.countDown()
+        settle()
+        assertEquals(listOf("/late", "/next-held"), requests.toList())
+        assertEquals(View.GONE, header.getChildAt(2).visibility)
+    }
+
+    @Test
+    fun hidingInvalidatesThePendingStillAndResumingRequestsTheCurrentOne() {
+        val header = stalledArea()
+        hideWindow(activity.window.decorView)
+        camera("idle", "/back")
+        main.idleFor(Duration.ofSeconds(20))
+        assertEquals(listOf("/late"), requests.toList())
+        showWindow(activity.window.decorView)
+        assertEquals(pending + 2, VitroCardContext.pendingImageLoads.get())
+        releaseLatePicture.countDown()
+        settle()
+        assertEquals(listOf("/late", "/back"), requests.toList())
+        assertNotNull((header.getChildAt(0) as ImageView).drawable)
+    }
+
+    @Test
+    fun aDetachedCameraIgnoresItsPendingStill() {
+        val header = stalledArea()
+        activity.setContentView(View(activity))
+        releaseLatePicture.countDown()
+        advance(20_000)
+        assertNull((header.getChildAt(0) as ImageView).drawable)
+        assertEquals(listOf("/late"), requests.toList())
+    }
+
+    @Test
+    fun aPictureCardAlsoClearsTheTimeoutPlaceholderWhenTheReplacementArrives() {
+        camera("idle", "/late")
+        val card = PictureCardView(cameraContext(), LovelaceParser.parseCard(JSONObject(
+            """{"type":"picture-glance","camera_image":"camera.porch","entities":[]}""")))
+        activity.setContentView(card)
+        showWindow(activity.window.decorView)
+        main.idle()
+        awaitCondition("picture snapshot in flight") { "/late" in requests }
+        expireSnapshot()
+        assertTrue(card.placeholderShownForTests)
+        releaseNextPicture.countDown()
+        awaitCondition("replacement displayed", tick = { main.idle() }) { !card.placeholderShownForTests }
+        releaseLatePicture.countDown()
+        settle()
     }
 
     @Test
