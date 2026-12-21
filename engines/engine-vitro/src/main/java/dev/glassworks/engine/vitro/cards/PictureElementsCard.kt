@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -120,7 +121,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (el.title == null && eid != null && view !is TextView) {
             observe(eid) { s -> view.contentDescription = s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid }
         }
-        // The element's own `opacity` (#3335).
+        // The element's own `opacity` (#3335). `toFloatOrNull` takes the spaces around it, as CSS does (" 0.25 ").
         styleOf(el)?.text("opacity")?.toFloatOrNull()?.let { view.alpha = it.coerceIn(0f, 1f) }
         floorplan.addView(view, FloorplanLayout.Params(el.xFrac, el.yFrac, xPx = el.xPx * ctx.dp, yPx = el.yPx * ctx.dp))
     }
@@ -164,22 +165,21 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             clipChildren = false
             addView(icon, LayoutParams(side, side, Gravity.CENTER))
         }
-        // `state_color: false`: state-badge's color is "none", so the icon keeps the badge's `--state-icon-color`.
-        val stateColor = el.raw.opt("state_color") != false
+        // `state_color: false`: state-badge's color is "none", so the icon keeps the badge's `--state-icon-color`. Either
+        // way an unavailable one is `--state-unavailable-color`: state-badge stamps `data-state` on its icon, which
+        // iconColorCSS colors whatever `state_color` says (state-badge.ts:96-106, 216-218).
+        val stateColor = if (el.raw.opt("state_color") != false) RowStateColor.STATE else RowStateColor.NONE
         halo.layoutParams = LayoutParams(ctx.px(40f), ctx.px(40f))
         // hui-state-icon-element: more-info on a tap, whatever the domain (it never toggles by default).
         bindActions(halo, el, "more-info")
         val eid = el.entity
         if (eid != null) {
             observe(eid) { s ->
-                // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: the 24 px
-                // `mdi:alert-outline` in `--warning-color`, where the state badge was, with no action.
+                // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: an
+                // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state
+                // badge was, with no action.
                 val missing = warnsMissing(eid, s)
-                val color = when {
-                    missing -> haWarningColor(ctx)
-                    stateColor -> tintFor(s)
-                    else -> ctx.theme.stateIconColor
-                }
+                val color = if (missing) haWarningColor(ctx) else HaStateColor.badge(ctx, s, stateColor) { tintFor(s) }
                 icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), color)
             }
         } else {
@@ -260,8 +260,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val icon = MdiIconView(ctx.context)
         // `ha-icon`: `--mdc-icon-size` (24 px), in the element's `color` when it has one (#3335).
         val side = iconPx(el, 24f)
-        icon.layoutParams = LayoutParams(side, side)
-        bindActions(icon, el, "more-info")
+        val box = iconLine(icon, side)
+        bindActions(box, el, "more-info")
         val color = styleColor(el)
         val eid = el.entity
         if (eid != null) {
@@ -269,7 +269,29 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         } else {
             icon.setIcon(el.icon ?: "mdi:home", color ?: ctx.theme.primaryTextColor)
         }
-        return icon
+        return box
+    }
+
+    /**
+     * hui-icon-element's box around its [icon] of [side] px. Placed absolutely, the host is a block holding one line:
+     * its `ha-icon` is `display: inline-flex`, as big as its glyph, and sits on the baseline (a box with no text has its
+     * bottom for a baseline). That line is the card's 14 px strut on HA's 1.6 line, so the host reaches the strut's
+     * descent and half-leading under the icon, and the strut's top above it when the icon is shorter. translate(-50%,
+     * -50%) centres that box, not the icon: a 40 px icon sits about 3.3 CSS px above its `top`. The box is also what a
+     * tap hits, as HA's hit test takes the host's rect.
+     */
+    private fun iconLine(icon: View, side: Int): View {
+        val probe = extLabel(ctx, 14f, 0)
+        val fm = probe.paint.fontMetrics
+        val size = probe.textSize
+        val line = size * 1.6f
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, line, probe.typeface)
+        val top = maxOf(side.toFloat(), above)
+        return FrameLayout(ctx.context).apply {
+            clipChildren = false
+            addView(icon, LayoutParams(side, side).apply { topMargin = (top - side).roundToInt() })
+            layoutParams = LayoutParams(side, (top + line - above).roundToInt())
+        }
     }
 
     private fun serviceButton(el: PictureElement): View {
@@ -409,7 +431,10 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
             if (p?.fill == true) {
                 c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             } else {
-                measureChild(c, MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+                // An element is as big as its own content, past the card's edges if it must be: HA's are absolutely
+                // placed, so a `white-space: nowrap` state label keeps its whole line and is centred on its position.
+                val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                measureChild(c, free, free)
             }
         }
         setMeasuredDimension(w, h)

@@ -369,7 +369,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
 | `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only |
 | `defs.cssPx.why` | Vitro reads a length in px only |
-| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or comma rgb()/hsl() only |
+| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma or slash alpha, only |
 | `defs.elementStyle.keys.width.gap` | Vitro doesn't size an element yet |
 | `defs.elementStyle.keys.height.gap` | Vitro doesn't size an element yet |
 | `defs.elementStyle.keys.transform.gap` | Vitro doesn't transform an element |
