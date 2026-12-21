@@ -117,9 +117,9 @@ Panes are optional features that a panel can enable or turn off at any time:
 - **Radio:** Exposes the Aqara S1 Plus Zigbee/Thread radio as a Zigbee coordinator, Thread border router, or network repeater ([guide](frames/aqara-s1-plus/docs/radio-guide.md)).
 - **Wall base:** Direct local control of the Aqara S1 Plus mains relay base ([entities](docs/esphome.md)).
 - **Bluetooth proxy:** Forwards nearby BLE sensors to Home Assistant, with optional active GATT connections ([details](docs/esphome.md)).
-- **Camera:** Lighting-invariant on-device motion presence, Home Assistant snapshots, and an opt-in ONVIF/RTSP stream on panels with a camera ([entities](docs/esphome.md#camera-entities)).
+- **Camera:** Lighting-invariant on-device motion presence, Home Assistant snapshots, and an opt-in ONVIF/RTSP stream on panels with a camera ([entities](docs/esphome.md)).
 - **Time zone:** Preserves the panel's time zone across reboots as an ESPHome entity.
-- **Diagnostics:** Reports CPU, temperature, thermal status, memory, storage, Wi-Fi signal, battery, and uptime to Home Assistant ([details](docs/esphome.md#diagnostics)).
+- **Diagnostics:** Reports CPU, temperature, thermal status, memory, storage, Wi-Fi signal, battery, and uptime to Home Assistant ([details](docs/esphome.md)).
 
 Several features also include ready-made Home Assistant [blueprints](docs/blueprints.md) that you can import directly through Home Assistant's built-in blueprint dialog.
 
