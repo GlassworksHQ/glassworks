@@ -78,4 +78,42 @@ class OverflowSeedTest {
         val (_, other) = CardOverflow.measurePair(screen(bare), screen(stroke(79, 3)))
         assertEquals(1.0, other.extents[2], 0.0)
     }
+
+    @Test fun aBarAsWideAsTheMissingSwitchCannotStandInForItsOutline() {
+        for (y in listOf(102, 103, 105, 106)) {
+            val bar = vitro.clone()
+            for (row in 77..105) bar.fill(0xff1c1c1c.toInt(), row * w + 246, row * w + 272)
+            bar.fill(0xffd7d7d7.toInt(), y * w + 247, y * w + 265)
+            assertTrue("row $y", delta(web, bar) > ParityGates.MAX_OVERFLOW_PX)
+            assertTrue("reversed row $y", delta(bar, web) > ParityGates.MAX_OVERFLOW_PX)
+        }
+    }
+
+    @Test fun aCounterpartCanTouchTheEdgeOnItsOwnRow() {
+        val a = stroke(80, 2)
+        val b = stroke(79, 3)
+        b[80 * w + right] = b[0]
+        b[79 * w + right] = -1
+        assertEquals(1.0, delta(a, b), 0.0)
+        assertEquals(1.0, delta(b, a), 0.0)
+    }
+
+    @Test fun aDifferentColorDoesNotMatchTheAdjacentStroke() {
+        val red = stroke(79, 3)
+        red.fill(0xffff0000.toInt(), 79 * w + right + 3, 79 * w + right + 21)
+        assertEquals(8.0, delta(stroke(80, 2), red), 0.0)
+    }
+
+    @Test fun aPushedOrClippedSwitchStillFails() {
+        val clipped = vitro.clone()
+        val pushed = vitro.clone()
+        for (y in 77..104) {
+            val start = y * w + right
+            clipped.fill(vitro[start + 1], start + 16, start + 21)
+            vitro.copyInto(pushed, start + 6, start + 3, start + 21)
+            pushed.fill(vitro[start + 1], start + 3, start + 6)
+        }
+        assertTrue(delta(web, clipped) > ParityGates.MAX_OVERFLOW_PX)
+        assertTrue(delta(web, pushed) > ParityGates.MAX_OVERFLOW_PX)
+    }
 }
