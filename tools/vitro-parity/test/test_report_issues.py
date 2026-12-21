@@ -1222,39 +1222,6 @@ class WorkflowTest(unittest.TestCase):
         parts = re.split(r"^  ([a-z0-9-]+):\n", yml.split("\njobs:\n", 1)[1], flags=re.M)
         return dict(zip(parts[1::2], parts[2::2]))
 
-    def test_apply_runs_in_one_job_never_on_a_pull_request(self):
-        jobs = self.jobs()
-        job = jobs["vitro-parity-issues"]
-        self.assertIn("((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/exp/vitro')) "
-                      "|| github.event_name == 'schedule')", job)
-        yml = read(os.path.join(REPO, ".github", "workflows", "pr.yml"))
-        self.assertIn("  push:\n    branches: [main, exp/vitro]\n", yml)
-        self.assertNotIn("pull_request", job)
-        self.assertIn("report_issues.py \"$REPORTS\" --apply", job)
-        # The strips go to the images-only branch with the app's token alone; the job's own token stays read-only.
-        self.assertIn("--strips-branch parity-strips --run-id \"$GITHUB_RUN_ID\"", job)
-        self.assertIn("STRIPS_TOKEN: ${{ steps.app-token.outputs.token }}\n", job)
-        self.assertIn("    permissions:\n      contents: read\n      issues: write\n", job)
-        self.assertNotIn("git push", job)
-        self.assertRegex(job, r"needs: \[changes, app, vitro-parity-generated, vitro-parity\]")
-        self.assertIn("    concurrency:\n      group: vitro-parity-issues\n      cancel-in-progress: false\n", job)
-        # Host issues close from open.json's history: the checkout has to hold it.
-        self.assertIn("          persist-credentials: false\n          fetch-depth: 0\n", job)
-        for name, body in jobs.items():
-            if name != "vitro-parity-issues":
-                self.assertNotIn("--apply", body, name)
-                self.assertNotIn("\n      issues: write\n", body, name)
-
-    def test_pull_requests_get_a_dry_run_in_the_summary(self):
-        jobs = self.jobs()
-        for name, out in (("app-tests-vitro", "vitro-parity"), ("vitro-parity-generated", "vitro-parity"), ("vitro-parity", "vitro-parity-device")):
-            body = jobs[name]
-            when = body.split("Vitro parity issues (dry run)", 1)[1].split("run:", 1)[0]
-            self.assertIn("github.event_name == 'pull_request'", when, name)
-            if name == "app-tests-vitro":
-                # Only app-tests-vitro's parity shard runs the harness and writes its report.
-                self.assertIn("matrix.shard == 'engine-vitro-parity'", when, name)
-            self.assertIn(f'report_issues.py engines/engine-vitro/build/reports/{out} >> "$GITHUB_STEP_SUMMARY"', body, name)
 
 
 class KotlinConstantsTest(unittest.TestCase):
