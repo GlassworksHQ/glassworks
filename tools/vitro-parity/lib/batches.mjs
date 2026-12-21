@@ -459,6 +459,14 @@ export function aliasTransitions(cases) {
 /** The entity ids a transition case's change touches (`transition.states`: a new state, or null for one removed). */
 export const changedEntities = (c) => new Set(Object.keys(c.transition?.states || {}));
 
+// Bubble fixes this bar to the viewport, even inside another card. Its buttons and background gradient
+// can cover unrelated cards on HA's page, while Vitro clips the island to its own bounds (#3314).
+function hasFixedOverlay(config) {
+  if (!config || typeof config !== 'object') return false;
+  if (config.type === 'custom:bubble-card' && config.card_type === 'horizontal-buttons-stack') return true;
+  return Object.values(config).some(hasFixedOverlay);
+}
+
 /**
  * The batches: [{id, key, cases: [id], fixture, view, height, transition?, live_clock?}], in a stable order (`live_clock`:
  * this screen's clocks run, where every other screen's stand at the fake's instant, [holdsClock]). A transition batch's
@@ -508,7 +516,7 @@ export function planBatches(cases, {
     // A fixed grid slot can be shorter than the chart and its header. Keep its two widths side by side
     // on their own screen so the chart cannot paint through a transparent island in the next row (#2704).
     const spillsDown = inIslands(c) && c.card?.type === 'custom:apexcharts-card' && c.card.grid_options?.rows > 0;
-    if (c.view_config || c.more_info || c.dialog || spillsDown || needsClearSides(c).length) {
+    if (c.view_config || c.more_info || c.dialog || spillsDown || hasFixedOverlay(c.card) || needsClearSides(c).length) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });

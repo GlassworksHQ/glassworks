@@ -275,6 +275,17 @@ test('a wide layout-card column has a row to itself at every width where it over
   }
 });
 
+test('a Bubble fixed button stack cannot shade a person picture on the same screen (#3314)', () => {
+  const person = corpusCase('picture-image-entity-person');
+  const stack = corpusCase('s-bubble-card_type-horizontal-buttons-stack');
+  assert.equal(planPair([person, stack]).length, 2);
+
+  const nested = { ...stack, id: 'nested', card: { type: 'vertical-stack', cards: [stack.card] } };
+  assert.equal(planPair([nested, person]).length, 2, 'a fixed bar inside a stack still reaches the viewport');
+  stack.card.card_type = 'button';
+  assert.equal(planPair([person, stack]).length, 1, 'an ordinary Bubble button can share the screen');
+});
+
 test('a fixed-row ApexCharts island cannot paint down through a transparent Mushroom title (#2704)', () => {
   const chart = corpusCase('x-census-apexcharts-card-day-power-annotated');
   const title = corpusCase('x-census-mushroom-title-cardmod');
