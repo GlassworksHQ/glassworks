@@ -342,7 +342,6 @@ class VitroRawConfigReadRatchetTest {
             "cards/StatisticsGraphCard.kt" to 4,
             "cards/SwipeCard.kt" to 2,
             "cards/TemplateVariables.kt" to 3,
-            "cards/ThermostatCard.kt" to 1,
             "cards/TileCard.kt" to 3,
             "cards/TileCardFeatures.kt" to 3,
             "cards/TileCardModeFeatures.kt" to 5,
