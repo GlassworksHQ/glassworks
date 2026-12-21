@@ -43,6 +43,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -1227,7 +1228,7 @@ class VitroView(
             val configured = badge.name(s)?.ifEmpty { null }
             val name = configured ?: s?.displayName ?: badge.entity.orEmpty()
             val showName = raw.optBoolean("show_name", configured != null)
-            val showState = raw.optBoolean("show_state", true)
+            val showState = raw.defaultOn("show_state")
             val state = s?.formattedState() ?: "…"
             return when {
                 showName && showState -> "$name · $state"
@@ -1244,7 +1245,7 @@ class VitroView(
             val raw = badge.raw
             val configured = badge.name(s)?.ifEmpty { null }
             val showName = raw.optBoolean("show_name", configured != null)
-            val showState = raw.optBoolean("show_state", true)
+            val showState = raw.defaultOn("show_state")
             val name = if (showName) configured ?: s?.displayName ?: badge.entity.orEmpty() else null
             // `show_state: false` hides the state even when no name shows (an icon-only badge).
             val state = if (showState) s?.formattedState() ?: "…" else null

@@ -214,8 +214,8 @@ views:
 ## Options by card
 The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type`, `view_layout`, `visibility`. A bare key can have other constraints. Run the auditor to check nested options and combinations. A value in quotes is a string.
 - `alarm-panel` — `entity`, `name`, `states`
-- `alert` — `alert_color`, `clear_color`, `double_tap_action`, `entity`, `hide_state: true | false`, `hold_action`, `icon`, `name`, `pulse: true | false`, `tap_action`, `vertical: true | false`
-- `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: false`, `tap_action`, `vertical: true | false`
+- `alert` — `alert_color`, `clear_color`, `double_tap_action`, `entity`, `hide_state: true | false | true | "" | 0`, `hold_action`, `icon`, `name`, `pulse: true | false`, `tap_action`, `vertical: true | false | true | "" | 0`
+- `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: false`, `tap_action`, `vertical: true | false | true | "" | 0`
 - `button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth`, `show_add_event: false`, `title`
 - `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
@@ -256,8 +256,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:vertical-stack-in-card` when `horizontal: true` — `cards`, `grid_options`, `layout_options`, `title` (falls back)
 - `custom:weather-card` — `current`, `details`, `entity`, `forecast`, `hide_precipitation`, `hourly_forecast`, `icons`, `name`, `number_of_forecasts`
 - `date` — `date_format`, `date_size: small | medium | large`, `no_background: true | false`, `time_zone`, `title`
-- `discovered-devices` — `double_tap_action`, `hide_empty: true | false`, `hold_action`, `tap_action`, `vertical: true | false`
-- `empty-state` — `buttons`, `content`, `content_only: true | false`, `icon`, `icon_color`, `title`
+- `discovered-devices` — `double_tap_action`, `hide_empty: true | false | true | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | true | "" | 0`
+- `empty-state` — `buttons`, `content`, `content_only: true | false | true | "" | 0`, `icon`, `icon_color`, `title`
 - `entities` — `color: state`, `entities`, `footer`, `header`, `show_header_toggle: false`, `state_color: true`, `title`
 - `entity` — `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
@@ -267,31 +267,31 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `grid` — `cards`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | "1" | "2" | "3" | "4" | "5" | "6"`, `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
-- `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false`
+- `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | true | "" | 0`
 - `horizontal-stack` — `cards`, `title`
 - `humidifier` — `entity`, `features`, `name`, `show_current_as_primary: false`
-- `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false`, `title`, `url`
+- `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false | true | "" | 0`, `title`, `url`
 - `light` — `double_tap_action`, `entity`, `hold_action`, `icon`, `name`, `tap_action`
 - `logbook` — `entities`, `hours_to_show`, `name_detail: auto`, `state_filter`, `target`, `title`
 - `markdown` — `card_size: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20`, `content`, `double_tap_action`, `entity_id`, `entity_ids`, `hold_action`, `show_empty: true`, `tap_action`, `text_only: true | false`, `title`
 - `media-control` — `entity`, `name`
 - `picture` — `alt_text`, `double_tap_action`, `hold_action`, `image`, `image_entity`, `tap_action`
 - `picture-elements` — `aspect_ratio`, `elements`, `image`
-- `picture-entity` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entity`, `fit_mode: cover`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false`, `show_state: true | false`, `state_filter`, `tap_action`
-- `picture-glance` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover`, `force_dialog: true | false`, `hold_action`, `image`, `show_state: false`, `state_filter`, `tap_action`, `title`
+- `picture-entity` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entity`, `fit_mode: cover`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | true | "" | 0`, `show_state: true | false | true | "" | 0`, `state_filter`, `tap_action`
+- `picture-glance` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover`, `force_dialog: true | false | true | "" | 0`, `hold_action`, `image`, `show_state: false`, `state_filter`, `tap_action`, `title`
 - `plant-status` — `entity`, `name`
-- `repairs` — `double_tap_action`, `hide_empty: true | false`, `hold_action`, `tap_action`, `vertical: true | false`
+- `repairs` — `double_tap_action`, `hide_empty: true | false | true | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | true | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
 - `shopping-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
-- `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false`
+- `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false | true | "" | 0`
 - `starting` — no additional keys
 - `statistic` — `energy_date_selection: false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
 - `statistics-graph` — `chart_type: line`, `days_to_show`, `energy_date_selection: false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | auto`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format: relative | total | date | time | datetime`, `vertical: true | false`
 - `todo-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
-- `toggle-group` — `color`, `entities`, `title`, `vertical: true | false`
-- `updates` — `double_tap_action`, `hide_empty: true | false`, `hold_action`, `tap_action`, `vertical: true | false`
+- `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | true | "" | 0`
+- `updates` — `double_tap_action`, `hide_empty: true | false | true | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | true | "" | 0`
 - `vertical-stack` — `cards`, `title`
 - `weather-forecast` when `show_forecast: false` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current`, `tap_action`
 - `weather-forecast` when `show_forecast: true` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type: daily | hourly | twice_daily | legacy | ""`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current: true | false`, `tap_action`

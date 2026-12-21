@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -203,8 +204,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // Before the picture's own observers, so they see whether the camera is there.
         // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
         if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable", s?.entityPicture) } }
-        val showName = config.raw.optBoolean("show_name", true)
-        val showState = config.raw.optBoolean("show_state", true)
+        val showName = config.raw.defaultOn("show_name")
+        val showState = config.raw.defaultOn("show_state")
         val glanceEntities = if (config.type == "picture-glance") config.entities().filter { it.isEntity } else emptyList()
         if (config.type == "picture-entity" && (showName || showState)) {
             // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state

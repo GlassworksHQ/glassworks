@@ -1,0 +1,21 @@
+{
+ "title": "Shortcut with a nonempty string stacks the icon above its label",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "shortcut",
+  "label": "Kitchen",
+  "description": "Lights and blinds",
+  "icon": "mdi:silverware-fork-knife",
+  "tap_action": {
+   "action": "navigate",
+   "navigation_path": "/vitro-harness/kitchen"
+  },
+  "vertical": "true"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeIconColor
@@ -255,7 +256,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         }
         isClickable = true
     }
-    val showIcon = badge.raw.optBoolean("show_icon", true)
+    val showIcon = badge.raw.defaultOn("show_icon")
     val sensorColor = if (eid.startsWith("sensor.")) HaStateColor.cssColor(ctx, badge.raw.text("color")) else null
     val icon = MdiIconView(context)
     if (showIcon) pill.addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(8f) })

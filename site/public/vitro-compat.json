@@ -2064,7 +2064,13 @@
                   "min"
                 ]
               },
-              "detail": "@bool"
+              "detail": {
+                "values": [
+                  true,
+                  false,
+                  "true"
+                ]
+              }
             },
             "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"
           },
@@ -2472,8 +2478,8 @@
               "entity": "@badgeEntity",
               "name": "@name",
               "icon": "@icon",
-              "show_state": "@bool",
-              "show_icon": "@bool",
+              "show_state": "@displayFlag",
+              "show_icon": "@displayFlag",
               "color": {
                 "anyOf": [
                   {
@@ -2981,8 +2987,8 @@
               "entity": "@viewBadgeEntity",
               "name": "@name",
               "icon": "any",
-              "show_state": "@bool",
-              "show_icon": "@bool",
+              "show_state": "@displayFlag",
+              "show_icon": "@displayFlag",
               "show_entity_picture": {
                 "values": [
                   false
@@ -3017,8 +3023,8 @@
               "entity": "@viewBadgeEntity",
               "name": "@name",
               "icon": "any",
-              "show_state": "@bool",
-              "show_icon": "@bool",
+              "show_state": "@displayFlag",
+              "show_icon": "@displayFlag",
               "show_entity_picture": {
                 "values": [
                   false
@@ -3048,8 +3054,8 @@
               "type": "any",
               "entity": "@viewBadgeEntity",
               "icon": "any",
-              "show_state": "@bool",
-              "show_icon": "@bool",
+              "show_state": "@displayFlag",
+              "show_icon": "@displayFlag",
               "show_entity_picture": {
                 "values": [
                   false
@@ -4827,6 +4833,16 @@
             }
           }
         }
+      },
+      "displayFlag": {
+        "values": [
+          true,
+          false,
+          "true",
+          "",
+          0
+        ],
+        "note": "Stock display flags with JavaScript truthiness. Leave ambiguous nonempty strings such as quoted false or zero to the frontend."
       }
     },
     "common": {
@@ -5853,8 +5869,8 @@
             ],
             "why": "stills are always cropped to cover"
           },
-          "show_name": "@bool",
-          "show_state": "@bool",
+          "show_name": "@displayFlag",
+          "show_state": "@displayFlag",
           "show_entity_picture": {
             "values": [
               false
@@ -5902,7 +5918,7 @@
             ],
             "why": "Vitro draws no state under the icons"
           },
-          "force_dialog": "@bool",
+          "force_dialog": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -5960,7 +5976,7 @@
               "inline"
             ]
           },
-          "vertical": "@bool",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "image_tap_action": "@action"
         }
@@ -5982,13 +5998,13 @@
             }
           },
           "color": "@cssColor",
-          "vertical": "@bool"
+          "vertical": "@displayFlag"
         }
       },
       "updates": {
         "keys": {
-          "hide_empty": "@bool",
-          "vertical": "@bool",
+          "hide_empty": "@displayFlag",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -5996,8 +6012,8 @@
       },
       "repairs": {
         "keys": {
-          "hide_empty": "@bool",
-          "vertical": "@bool",
+          "hide_empty": "@displayFlag",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6005,8 +6021,8 @@
       },
       "discovered-devices": {
         "keys": {
-          "hide_empty": "@bool",
-          "vertical": "@bool",
+          "hide_empty": "@displayFlag",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6038,7 +6054,7 @@
           },
           "title": "text",
           "content": "text",
-          "content_only": "@bool",
+          "content_only": "@displayFlag",
           "buttons": {
             "list": {
               "keys": {
@@ -6104,7 +6120,7 @@
               }
             }
           },
-          "vertical": "@bool",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6116,7 +6132,7 @@
           "description": "text",
           "icon": "any",
           "color": "@cssColor",
-          "vertical": "@bool",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6150,8 +6166,8 @@
             ]
           },
           "pulse": "@bool",
-          "hide_state": "@bool",
-          "vertical": "@bool",
+          "hide_state": "@displayFlag",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6168,7 +6184,7 @@
           "allow": "text",
           "disable_sandbox": "@bool",
           "allow_open_top_navigation": "@bool",
-          "hide_background": "@bool"
+          "hide_background": "@displayFlag"
         }
       },
       "section": "any",
@@ -8420,7 +8436,7 @@
             "custom:grid-layout"
           ]
         },
-        "panel": "@bool",
+        "panel": "@displayFlag",
         "background": {
           "pattern": "^(?![\\s\\S]*[uU][rR][lL]\\()",
           "why": "the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image)"
@@ -8443,7 +8459,7 @@
           ],
           "why": "Vitro clamps to 1-6 whole columns"
         },
-        "subview": "@bool",
+        "subview": "@displayFlag",
         "back_path": "text",
         "visible": {
           "anyOf": [
