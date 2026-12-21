@@ -132,6 +132,73 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aCardThatReadsItsFractionAsItMeasuresGetsItBeforeItsFirstMeasure() {
+        // #3319 (with #3309's history graphs): a card that reads its exact-top fraction as it measures, under a 10.4 px
+        // block. The rows above it are measured and exact when its turn comes, so it gets its 0.4 first and is measured
+        // once; it was measured at 0, then again when the grid gave it 0.4 (the sections view's measure guardrail).
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val reader = object : View(activity.get()), MeasuresFromOriginY {
+                override fun onMeasure(w: Int, h: Int) {
+                    seen += ExactOrigin.ofY(this)
+                    setMeasuredDimension(MeasureSpec.getSize(w), 20)
+                }
+            }
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(Block(activity.get(), 10, 10.4f))
+                addView(reader)
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(1, seen.size)
+            assertEquals(0.4f, seen[0], 1e-3f)
+            assertEquals(0.4f, ExactOrigin.ofY(reader), 1e-3f)
+        }
+    }
+
+    /** A card that reads its exact-top fraction as it measures, recording each fraction it measured at in [seen]. */
+    private fun reader(activity: Activity, seen: MutableList<Float>) = object : View(activity), MeasuresFromOriginY {
+        override fun onMeasure(w: Int, h: Int) {
+            seen += ExactOrigin.ofY(this)
+            setMeasuredDimension(MeasureSpec.getSize(w), 20)
+        }
+    }
+
+    @Test fun aReaderUnderACardThatReportsNoneKeepsTheTwoPassPath() {
+        // #3319 review: a card above that reports no exact height ends the exact rows, so nothing is preset. The rows
+        // under it are main's whole px and the reader's fraction 0, as the pass that gives fractions decides.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            val g = HaGridLayout(activity.get(), 1, 0, 0, stretch = true).apply {
+                addView(Plain(activity.get(), 10))
+                addView(r)
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(0f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals("its last measure at the fraction it ends with", ExactOrigin.ofY(r), seen.last(), 1e-3f)
+        }
+    }
+
+    @Test fun aReaderBesideACardSpanningIntoItsRowKeepsTheTwoPassPath() {
+        // #3319 review: a card spanning rows 0 and 1 in the other column, so row 0's exact height isn't known from the
+        // rows above alone: nothing is preset. The reader is measured at 0, then at the 0.4 the grid gives it.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = true).apply {
+                addView(Block(activity.get(), 10, 10.4f), HaGridLayout.LayoutParams(1))
+                addView(Block(activity.get(), 40, 40f), HaGridLayout.LayoutParams(1, rowSpan = 2))
+                addView(r, HaGridLayout.LayoutParams(1))
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(0.4f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals(listOf(0f, 0.4f), seen.map { Math.round(it * 10) / 10f })
+        }
+    }
+
     @Test fun aTieRoundsDownThePage() {
         // 10.5 px blocks: their tops at 10.5 (a tie: 11) and 21, the grid 31.5 (a tie: 32).
         grid(0, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->

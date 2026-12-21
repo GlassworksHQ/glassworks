@@ -245,6 +245,26 @@ internal class HaGridLayout(
 
     private fun rowSpan(child: View): Int = ((child.layoutParams as? LayoutParams)?.rowSpan ?: 1).coerceAtLeast(1)
 
+    /**
+     * Gives the cell [k], at [row], that reads its exact-top fraction as it measures (a history graph's charts, #3309)
+     * the fraction before its first measure, when every cell in the rows above it is measured ([items], in [cells]'s
+     * order) and reports an exact height, none spans into its row: its exact top is theirs then, as the pass that gives
+     * the cells their fractions works it out ([giveFractions]), which then finds it unchanged and doesn't measure the
+     * card a second time for it (#3319). Otherwise it keeps the one it had, as before. Measure only.
+     */
+    private fun presetFractionY(lp: LayoutParams, k: Int, row: Int, cells: List<Pair<Int, Int>>, items: List<HaCssGrid.Item>) {
+        if (row == 0) return
+        for (j in k until cells.size) if (cells[j].first < row) return
+        for (j in items.indices) {
+            val it = items[j]
+            if (it.row < row && (it.row + it.span > row || j in unreported)) return
+        }
+        val exact = HaCssGrid.rowsExact(row, items.filter { it.row < row }, rowGap)
+        var top = 0.0
+        for (r in 0 until row) top += exact[r] + rowGap
+        lp.originFractionY = ExactOrigin.fraction(ExactOrigin.ofY(this) + paddingTop + top)
+    }
+
     /** Whether the cell [i]'s [exact] height, more than its whole px, is its one exact row's own height ([rowExactHeight]). */
     private fun ownsRow(i: Int, exact: Double): Boolean {
         val r = rowOf[i]
@@ -313,6 +333,7 @@ internal class HaGridLayout(
                 // without a height took it from the measure cache, and its layout measured it again for real.
                 lp.naturalHeight
             } else {
+                if (lp != null && readsFractionInMeasure(child)) presetFractionY(lp, k, row, cells, items)
                 guard(child, "measure") { child.measure(ws, hs) }
                 if (fixed == null && lp != null) {
                     lp.naturalWidthSpec = ws
