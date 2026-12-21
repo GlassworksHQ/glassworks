@@ -11,14 +11,17 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.MdSizeSpan
+import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.WebFonts
@@ -41,9 +44,17 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroDumpTest {
-    private fun markdownRuns(content: String) = markdownDump(content).map { it.getString("visible") to it.getString("color") }
+    private fun markdownRuns(content: String) = markdownDump(content).map {
+        assertMetrics(it, 14, 400)
+        it.getString("visible") to it.getString("color")
+    }
 
-    private fun markdownDump(content: String, css: String? = null): List<JSONObject> =
+    private fun assertMetrics(run: JSONObject, size: Int, weight: Int) {
+        assertEquals(run.toString(), size.toDouble(), run.getDouble("size"), 0.01)
+        assertEquals(run.toString(), weight, run.getInt("weight"))
+    }
+
+    private fun markdownDump(content: String, css: String? = null, width: Int = 600): List<JSONObject> =
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val view = VitroView(activity.get(), EntityStore(), Color.BLACK)
             view.useTestSession(accessToken = { FakeHaServer.TOKEN })
@@ -58,8 +69,8 @@ class VitroDumpTest {
             }
             view.setDashboard(LovelaceParser.parseDashboard(config), null)
             ShadowLooper.idleMainLooper()
-            view.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
-            view.layout(0, 0, 600, 480)
+            view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            view.layout(0, 0, width, 480)
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
             val at = IntArray(2).also { view.getLocationOnScreen(it) }
@@ -92,8 +103,55 @@ class VitroDumpTest {
     fun inlineLinkKeepsTheSurroundingTextInItsOwnColor() {
         assertEquals(
             listOf("Go to" to "#ffe1e1e1", "Open settings" to "#ff009ac7", "now" to "#ffe1e1e1"),
-            markdownRuns("Go **to** [Open settings](/config) now"),
+            markdownRuns("Go to [Open settings](/config) now"),
         )
+    }
+
+    private fun clockSheet(extra: String = "") =
+        "ha-markdown-element p{margin:0;font-size:18px;font-weight:500;color:#8a95a8;$extra}" +
+            " ha-markdown-element strong{font-size:28px;font-weight:700;color:#ffffff;}"
+
+    private fun checkClock(cut: String = "", tail: String = "", width: Int = 150, expected: String = "10:08") {
+        val clock = markdownDump("**10:08**$tail", clockSheet(cut), width).first()
+        assertEquals(clock.toString(), expected, clock.getString("visible"))
+        assertMetrics(clock, 28, 700)
+        assertEquals(50, clock.getJSONObject("box").getInt("h"))
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wholeClockKeepsItsMetrics() = checkClock()
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun clampedClockKeepsItsMetrics() {
+        val clamp = "display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;"
+        checkClock(clamp, " Thursday 12 November · 21°", 175, "10:08…")
+        checkClock(clamp, " · Thursday 12 November · 21°")
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun nowrapClockKeepsItsMetrics() {
+        val nowrap = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+        checkClock(nowrap, " · Thursday 12 November · 21°", 140, "10:0…")
+        checkClock(nowrap, " · Thursday 12 November · 21°")
+    }
+
+    @Test
+    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun equalColorsDoNotMergeAcrossSizeOrWeightChanges() {
+        val runs = markdownDump("At **10:08** [settings](/config)", clockSheet("color:#ffffff;"))
+        assertEquals(listOf("At", "10:08", "settings"), runs.map { it.getString("visible") })
+        assertMetrics(runs[0], 18, 500)
+        assertMetrics(runs[1], 28, 700)
+        val bold = markdownDump("Go **to** [settings](/config)")
+        assertEquals(listOf("Go", "to", "settings"), bold.map { it.getString("visible") })
+        assertMetrics(bold[1], 14, 700)
     }
 
     @Test
@@ -103,8 +161,7 @@ class VitroDumpTest {
         // mod-card-panel-shape has a 28 px clock inside an 18 px paragraph.
         val runs = markdownDump(
             "**10:08** · Thursday 12 November · 21°",
-            "ha-markdown-element p{margin:0;font-size:18px;font-weight:500;color:#8a95a8;}" +
-                " ha-markdown-element strong{font-size:28px;font-weight:700;color:#ffffff;}",
+            clockSheet(),
         )
         val clock = runs.first()
         assertEquals("10:08", clock.getString("visible"))
@@ -125,6 +182,7 @@ class VitroDumpTest {
             "ha-markdown-element p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 }",
         )
         val link = runs.single()
+        assertMetrics(link, 14, 400)
         assertTrue(link.getString("visible").endsWith("…"))
         assertEquals("#ff009ac7", link.getString("color"))
     }
@@ -139,6 +197,7 @@ class VitroDumpTest {
                 "-webkit-line-clamp: 1; overflow: hidden; margin: 0 }",
         )
         val link = runs.single()
+        assertMetrics(link, 14, 400)
         assertTrue(link.getString("visible").endsWith("…"))
         assertEquals("#ff009ac7", link.getString("color"))
     }
@@ -162,14 +221,20 @@ class VitroDumpTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun overlappingForegroundsFollowAndroidDrawOrder() {
         val label = SpannableString("Link after")
         val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        label.setSpan(MdTypefaceSpan(Typeface.DEFAULT_BOLD), 0, 4, flags)
         label.setSpan(MdSizeSpan(21f), 0, label.length, flags)
         label.setSpan(ForegroundColorSpan(Color.BLUE), 0, 4, flags)
         // Android applies the higher priority first, even when it was added last.
         label.setSpan(ForegroundColorSpan(Color.GRAY), 0, label.length, flags or (1 shl Spanned.SPAN_PRIORITY_SHIFT))
-        assertEquals(listOf(RunColor(0, 4, Color.BLUE), RunColor(4, 10, Color.GRAY)), RunColor.ranges(label, Color.BLACK))
+        val ranges = RunColor.ranges(label, Color.BLACK)
+        assertEquals(listOf(RunColor(0, 4, Color.BLUE), RunColor(4, 10, Color.GRAY)), ranges)
+        val paint = ranges.first().paint(label, TextPaint())
+        assertEquals(21f, paint.textSize, 0f)
+        assertTrue(paint.typeface.isBold)
     }
 
     @Test
