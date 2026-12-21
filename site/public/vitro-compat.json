@@ -3147,11 +3147,7 @@
             ],
             "why": "Vitro clamps a section to 4 columns"
           },
-          "title": {
-            "pattern": "^(?![\\s\\S]*\\{\\{)",
-            "why": "HA shows a heading's text as it is; Vitro would render it as a template",
-            "note": "HA's normalizeSectionConfig (data/lovelace/config/normalize.ts) moves it into a heading card (`heading: title`) ahead of the section's cards, and so does LovelaceParser: this is that heading's own check, so every checker routes it without building the card"
-          },
+          "title": "text",
           "visibility": "@visibility"
         }
       },
@@ -5046,10 +5042,7 @@
       },
       "heading": {
         "keys": {
-          "heading": {
-            "pattern": "^(?![\\s\\S]*\\{\\{)",
-            "why": "HA shows a heading's text as it is; Vitro would render it as a template"
-          },
+          "heading": "text",
           "heading_style": {
             "values": [
               "title",
