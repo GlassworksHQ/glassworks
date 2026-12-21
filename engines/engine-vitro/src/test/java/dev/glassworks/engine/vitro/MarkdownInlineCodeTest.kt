@@ -15,6 +15,8 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -130,7 +132,26 @@ class MarkdownInlineCodeTest {
     }
 
     @Test fun wrappedRtlCodeStartsOnTheRightAndEndsOnTheLeft() {
-        val view = render(150, "<code>שלום עולם שלום עולם שלום</code>")
+        val content = "<code>שלום עולם שלום עולם שלום</code>"
+        val original = HaLocale.current
+        val view = try {
+            HaLocale.set(FrontendLocale(language = "en"), notify = false)
+            val english = render(150, content)
+            val lines = english.layout
+            assertEquals(android.text.Layout.DIR_LEFT_TO_RIGHT, lines.getParagraphDirection(0))
+            assertTrue(lines.lineCount >= 2)
+            val image = draw(english)
+            val start = image.boundsOf(codeColor, 0, lines.getLineBottom(0))
+            val end = image.boundsOf(codeColor, lines.getLineTop(lines.lineCount - 1), image.height)
+            assertTrue(image.getPixel(start.left, start.top) != codeColor)
+            assertEquals(codeColor, image.getPixel(start.right - 1, start.top))
+            assertEquals(codeColor, image.getPixel(end.left, end.top))
+            assertTrue(image.getPixel(end.right - 1, end.top) != codeColor)
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            render(150, content)
+        } finally {
+            HaLocale.set(original, notify = false)
+        }
         val layout = view.layout
         assertEquals(android.text.Layout.DIR_RIGHT_TO_LEFT, layout.getParagraphDirection(0))
         assertTrue(layout.lineCount >= 2)

@@ -47,7 +47,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowPopupMenu
 
 /**
  * The state rows of HA's default More Info view that Vitro's sheet draws ([MoreInfoStateCard], frontend 20261125.1):
@@ -112,6 +111,66 @@ class MoreInfoStateRowsTest {
 
     private fun MoreInfoSheet.row(): MoreInfoStateCard = all(this).filterIsInstance<MoreInfoStateCard>().single()
 
+    private fun withHebrewPage(check: () -> Unit) {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            check()
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    private fun MoreInfoStateCard.show(state: EntityState): ViewGroup {
+        bind(state)
+        measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        layout(0, 0, measuredWidth, measuredHeight)
+        return getChildAt(0) as ViewGroup
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stateInfoFollowsTheHebrewPageButValuesWithUnitsStayLtr() = withHebrewPage {
+        val state = EntityState("sensor.cycle", "idle", mapOf("friendly_name" to "2. Kitchen"), now / 1000.0 - 10800)
+        val row = MoreInfoStateCard(context(store(state)), state.entityId)
+        val line = row.show(state)
+        val badge = line.getChildAt(0)
+        val labels = line.getChildAt(1) as ViewGroup
+        val name = labels.getChildAt(0) as TextView
+        val time = labels.getChildAt(1) as TextView
+        val value = line.getChildAt(2) as TextView
+        assertEquals("badge at inline start", line.width, badge.right)
+        assertEquals("state at inline end", 0, value.left)
+        assertTrue(labels.left > value.right && labels.right < badge.left)
+        for (label in listOf(name, time, value)) {
+            assertEquals(label.text.toString(), Layout.DIR_RIGHT_TO_LEFT, label.layout.getParagraphDirection(0))
+        }
+        for (label in listOf(name, time)) {
+            assertEquals("aligned to the right", label.width.toFloat(), label.layout.getLineRight(0), 1f)
+        }
+        for (unit in listOf("°C", "מטר")) {
+            row.show(state.copy(state = "21", attributes = state.attributes + ("unit_of_measurement" to unit)))
+            assertEquals(unit, Layout.DIR_LEFT_TO_RIGHT, value.layout.getParagraphDirection(0))
+        }
+        row.show(state)
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, value.layout.getParagraphDirection(0))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewEventLinesAlignAtTheLeftEdge() = withHebrewPage {
+        val state = EntityState("event.doorbell", "2026-11-12T15:43:00+00:00",
+            mapOf("event_type" to "pressed", "event_types" to listOf("pressed"), "friendly_name" to "פעמון"))
+        val row = MoreInfoStateCard(context(store(state)), state.entityId)
+        val column = row.show(state).getChildAt(2) as ViewGroup
+        assertEquals(0, column.left)
+        val type = column.getChildAt(1) as TextView
+        assertTrue(type.width < column.width)
+        assertEquals(0, type.left)
+        assertEquals(Layout.DIR_RIGHT_TO_LEFT, type.layout.getParagraphDirection(0))
+    }
+
     private fun dryer(state: String = "Cotton") =
         EntityState(DRYER, state, mapOf("options" to listOf("Cotton", "Synthetics", "Wool"), "friendly_name" to "Dryer Program"))
 
@@ -132,21 +191,28 @@ class MoreInfoStateRowsTest {
         assertFalse(shown.toString(), "Wool" in shown)
     }
 
+    /** The option list a select menu opened ([MoreInfoSelectOptionsTest]): its rows, by label. */
+    private fun optionRows(): List<View> {
+        val popup = shadowOf(activity.application).latestPopupWindow
+        assertTrue("the option list is open", popup.isShowing)
+        return all(popup.contentView).filter { it is android.widget.LinearLayout && it.contentDescription != null }
+    }
+
     @Test
     fun pickingAnotherOptionSelectsIt() {
         val sheet = open(store(dryer()), DRYER)
         val menu = all(sheet.row()).single { it.contentDescription?.toString() == "Program, Cotton" || it.contentDescription?.toString() == "Dryer Program, Cotton" }
         menu.performClick()
-        val popup = ShadowPopupMenu.getLatestPopupMenu()
-        val items = (0 until popup.menu.size()).map { popup.menu.getItem(it) }
-        assertEquals(listOf("Cotton", "Synthetics", "Wool"), items.map { it.title.toString() })
-        assertTrue("the selected option is checked", items[0].isChecked)
-        shadowOf(popup).onMenuItemClickListener.onMenuItemClick(items[2])
+        idle()
+        val items = optionRows()
+        assertEquals(listOf("Cotton", "Synthetics", "Wool"), items.map { it.contentDescription.toString() })
+        assertTrue("the selected option is highlighted", items[0].isSelected)
+        items[2].performClick()
         assertEquals(Triple("select", "select_option", "Wool"), services.single().let { Triple(it.first, it.second, it.third?.getString("option")) })
         // The selected one again sends nothing (`_selectedOptionChanged`).
         menu.performClick()
-        val again = ShadowPopupMenu.getLatestPopupMenu()
-        shadowOf(again).onMenuItemClickListener.onMenuItemClick(again.menu.getItem(0))
+        idle()
+        optionRows()[0].performClick()
         assertEquals(1, services.size)
     }
 
@@ -155,8 +221,8 @@ class MoreInfoStateRowsTest {
         val mode = EntityState("input_select.house_mode", "Day", mapOf("options" to listOf("Day", "Night")))
         val sheet = open(store(mode), mode.entityId)
         all(sheet.row()).single { it.contentDescription?.toString()?.endsWith(", Day") == true }.performClick()
-        val popup = ShadowPopupMenu.getLatestPopupMenu()
-        shadowOf(popup).onMenuItemClickListener.onMenuItemClick(popup.menu.getItem(1))
+        idle()
+        optionRows()[1].performClick()
         assertEquals("input_select" to "select_option", services.single().first to services.single().second)
     }
 

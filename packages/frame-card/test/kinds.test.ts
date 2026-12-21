@@ -29,6 +29,7 @@ describe('kindProblems', () => {
       'aqara-s1-plus': 'full', 'generic-android': 'device', 'google-pixel-tablet': 'tested', 'lululemon-mirror': 'device',
       'lululemon-mirror-1.1': 'full',
       'samsung-galaxy-tab-a-10-1-2016': 'tested',
+      'shelly-wall-display-x1i': 'full',
       'shelly-wall-display-xl': 'full',
       'sonoff-nspanel-pro-120': 'full',
     });

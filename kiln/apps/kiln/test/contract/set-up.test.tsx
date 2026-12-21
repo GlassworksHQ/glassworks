@@ -14,6 +14,8 @@ import { SETUP_SOCKET, type PaneCard } from '@glassworks/setup-channel';
 import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
+import { X1I_APP } from '@glassworks/shelly-wall-display-x1i-installer';
+import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
 import { XL_APP } from '@glassworks/shelly-wall-display-xl-installer';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { MIRROR11_APP } from '@glassworks/lululemon-mirror-1.1-installer';
@@ -39,6 +41,7 @@ const PACKAGES: Record<string, string> = {
   [mirrorFrame.id]: mirrorFrame.app.package,
   [mirror11Frame.id]: MIRROR11_APP.package,
   [android.id]: android.apps[0]!.package,
+  [x1iFrame.id]: X1I_APP.package,
   [xlFrame.id]: XL_APP.package,
   [nsPanel.id]: nsPanel.appId.package,
 };

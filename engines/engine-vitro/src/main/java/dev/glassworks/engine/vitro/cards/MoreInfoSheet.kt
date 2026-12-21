@@ -543,6 +543,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun release() {
         header.setCamera(null)
+        HaSelectMenuBox.closeOptionsUnder(this)
         leaveCamera = null
         clockTick.cancel()
         words.release()

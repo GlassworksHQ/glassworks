@@ -274,7 +274,13 @@ object VitroDump {
                     sb.append('…')
                     ellipsized = true
                     val x = ox + layout.getPrimaryHorizontal(o)
-                    lineLeft = min(lineLeft, x); lineRight = max(lineRight, x + d.paint.measureText("…"))
+                    val ew = d.paint.measureText("…")
+                    // In an RTL paragraph Android draws the ellipsis to the left of the truncation caret.
+                    if (layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT) {
+                        lineLeft = min(lineLeft, x - ew); lineRight = max(lineRight, x)
+                    } else {
+                        lineLeft = min(lineLeft, x); lineRight = max(lineRight, x + ew)
+                    }
                     o += max(1, ec)
                     continue
                 }
@@ -742,7 +748,7 @@ object VitroDump {
      * Emits visible text runs (dropping texts covered by a sibling/ancestor or hidden beneath an open overlay) and
      * canvas-described accessibility labels under [root] into [texts] and [described] for [slotIndex].
      */
-    private fun appendTextsAndDescribed(
+    internal fun appendTextsAndDescribed(
         root: View,
         slotIndex: Int,
         density: Float,
