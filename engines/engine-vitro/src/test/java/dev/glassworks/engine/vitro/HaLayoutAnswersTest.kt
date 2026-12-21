@@ -9,9 +9,11 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.HaMasonry
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -64,6 +66,18 @@ class HaLayoutAnswersTest {
         val ref = listOf("s1", "tablet", "mirror").map { File(corpus, "refs/$it/$case.json") }.firstOrNull { it.isFile }
         ref?.let { JSONObject(it.readText()).optJSONObject("states") }?.let { store.applyCompressedEvent(JSONObject().put("a", it)) }
         return store
+    }
+
+    @Test fun fractionalMarkdownSizesFillAColumnBeforeTheNextCard() {
+        fun cards(vararg sizes: Double) = sizes.map { size ->
+            LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"Card","card_size":$size}"""))
+        }
+        val positive = cards(2.5, 2.5, 24.0)
+        assertEquals(listOf(0, 0, 1), HaMasonry.place(positive, 1280).first.toList())
+        assertEquals(listOf(2.5, 2.5, 24.0), positive.map { HaCardSize.of(it) })
+        // -1.5 + 6 leaves the first column below five. Truncating to -1 fills it too soon.
+        val negative = cards(-1.5, 6.0, 1.0, 1.0)
+        assertEquals(listOf(0, 0, 0, 1), HaMasonry.place(negative, 1280).first.toList())
     }
 
     @Test fun everyCardAnswersAsHaDoes() {

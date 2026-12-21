@@ -8,6 +8,16 @@ hybrid-signed frame bundle ([docs/releasing.md](../../docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
+**1 GiB zram swap and multi-locale Glassworks boot-screen strings.**
+
+### Changed
+- **Resize `/dev/block/zram0` to 1024 MiB (`lz4`) at boot.** Doubles the stock 484 MiB swap ceiling so Android 11's `lmkd` does not kill the foreground kiosk process when GeckoView loads on 1 GB RAM.
+
+### Fixed
+- **Glassworks boot-screen strings now apply in non-English system locales.** Replicates `android_start_title` and `android_upgrading_title` across all 87 AOSP locale qualifiers so the overlay beats Shelly's locale-qualified vendor RRO.
+
 ## [0.1.0] - 2026-12-20
 
 **First signed frame bundle for the Shelly Wall Display X1i.**

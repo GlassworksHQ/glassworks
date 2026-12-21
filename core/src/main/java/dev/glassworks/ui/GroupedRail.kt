@@ -24,7 +24,7 @@ class GroupedRail(context: Context) : LinearLayout(context) {
     enum class Mark { DONE, CURRENT, PENDING, NONE }
 
     /** One row. [group]: the group it sits under, or null. [enabled]: it can be tapped. */
-    class Row(
+    data class Row(
         val id: String, val title: String, val group: String? = null, val mark: Mark = Mark.NONE,
         val enabled: Boolean = true,
     )
@@ -55,8 +55,23 @@ class GroupedRail(context: Context) : LinearLayout(context) {
     var current: View? = null
         private set
 
+    private var boundKey: BoundKey? = null
+
+    private data class BoundKey(
+        val rows: List<Row>,
+        val groups: Map<String, String>,
+        val selected: String?,
+        val horizontal: Boolean,
+        val rowDp: Float,
+        val childDp: Float,
+        val gapDp: Float,
+    )
+
     /** Draws [rows] with [selected] picked; [groups] names each group (id to title). */
     fun bind(rows: List<Row>, groups: Map<String, String>, selected: String?) {
+        val key = BoundKey(rows, groups, selected, horizontal, rowDp, childDp, gapDp)
+        if (key == boundKey && childCount > 0) return
+        boundKey = key
         removeAllViews()
         current = null
         this.rows = rows
