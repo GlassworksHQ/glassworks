@@ -731,6 +731,7 @@ class MdTableView(
                 val pad = padding(cell)
                 // The padding above and below as the content's exact edges snap; `vertical-align` places it between.
                 setCellPadding(cell.view, box[4], (y + pad[1]).roundToInt() - rowY[ri], box[5], bottom.roundToInt() - (bottom - pad[3]).roundToInt())
+                (cell.view as? MdStacked)?.stack?.room = rowExact[ri] - pad[1] - pad[3]
                 box[1] = rowY[ri]
                 box[3] = rowH[ri]
                 cell.view.measure(MeasureSpec.makeMeasureSpec(box[2], MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rowH[ri], MeasureSpec.EXACTLY))
