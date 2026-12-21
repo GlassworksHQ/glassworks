@@ -122,6 +122,32 @@ class InkWeightTest {
     private val violet = 0xff2d1e55.toInt()
     private val gold = 0xfff6ca75.toInt()
 
+    @Test fun theSamePixelsOverAGradientWeighTheSame() {
+        // Run 50898182920, b630b, w150 (#3458): "E v e ni" over artwork, the text boxes a row apart over the same pixels,
+        // none more than two levels off. One paper sample sat at the reader's own cut and counted on one side only.
+        val ink = 0xff9b9b9b.toInt()
+        fun pixels(side: String) = ImageIO.read(requireNotNull(javaClass.getResource("dusk-$side.png"))).let { it.getRGB(0, 0, 17, it.height, null, 0, 17) }
+        val web = pixels("web")
+        val vitro = pixels("vitro")
+        val rows = web.size / 17
+        fun run(top: Int) = ParityGates.Run("E v e ni", "E v e ni", 1, intArrayOf(0, top, 17, rows - 1), 12.0, 400, ink)
+        fun ratio(left: IntArray, leftTop: Int, right: IntArray, rightTop: Int): Double {
+            val a = run(leftTop)
+            val b = run(rightTop)
+            val (w, v) = requireNotNull(ParityGates.pairedProfiles(ParityGates.TextPair(a, b, emptyList()), left, 17, rows, right, 17, rows, 1.5f, listOf(a), listOf(b)))
+            return requireNotNull(v).weight / requireNotNull(w).weight
+        }
+        assertEquals(1.0, ratio(web, 0, vitro, 1), 0.0)
+        assertEquals(1.0, ratio(vitro, 1, web, 0), 0.0)
+        // A stroke a pixel wider on the same gradient is still heavier.
+        fun away(p: Int) = listOf(16, 8, 0).sumOf { k -> ((p shr k and 255) - (ink shr k and 255)).let { it * it } }
+        val heavier = IntArray(vitro.size) { i -> if (i % 17 == 0 || away(vitro[i]) <= away(vitro[i - 1])) vitro[i] else vitro[i - 1] }
+        assertTrue(ratio(web, 0, heavier, 1) - 1 > DeviceParityReportTest.weightTolerance("E v e ni"))
+        // Nor does one pixel a shade off let the rest pass as the same picture: both are read as they are.
+        val off = vitro.copyOf().also { it[2 * 17 + 2] += 0x030303 }
+        assertTrue(kotlin.math.abs(ratio(web, 0, off, 1) - 1) > DeviceParityReportTest.weightTolerance("E v e ni"))
+    }
+
     @Test fun aThickerHorizontalStrokeShowsOnLightAndColoredFields() {
         fun checkStroke(a: Int, b: Int, ink: Int) {
             fun stroke(rows: Int) = IntArray(100) { if (it < 48) a else if (it < 100 - rows * 10) b else ink }

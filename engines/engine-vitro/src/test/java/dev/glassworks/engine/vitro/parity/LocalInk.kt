@@ -21,6 +21,9 @@ internal object LocalInk {
     private fun sq(x: Int) = x * x
     private fun distance(a: Int, c: Int) = sq(r(a) - r(c)) + sq(g(a) - g(c)) + sq(b(a) - b(c))
 
+    /** Whether two pixels are one color to this reader. */
+    fun same(a: Int, c: Int) = distance(a, c) <= FLAT
+
     private fun spans(px: IntArray, w: Int, y: Int, color: Int): List<IntRange> {
         val line = mutableListOf<IntRange>()
         var i = y * w

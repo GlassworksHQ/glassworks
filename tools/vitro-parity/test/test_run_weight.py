@@ -2,6 +2,7 @@
 
 import runpy
 import unittest
+import zlib
 from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +20,40 @@ class RunWeightTest(unittest.TestCase):
     def ratio(a, b):
         left, right = reader["paired"](a, b)
         return right["weight"] / left["weight"]
+
+    @staticmethod
+    def rows(name):
+        """An unfiltered 8-bit RGB PNG of the Kotlin test's, without Pillow, as rows of pixels."""
+        data = (Path(__file__).resolve().parents[3] / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/parity" / name).read_bytes()
+        width = int.from_bytes(data[16:20], "big")
+        at, packed = 8, b""
+        while at < len(data):
+            size = int.from_bytes(data[at:at+4], "big")
+            if data[at+4:at+8] == b"IDAT":
+                packed += data[at+8:at+8+size]
+            at += size + 12
+        raw, step = zlib.decompress(packed), 1 + 3 * width
+        return [[tuple(raw[y+1+3*x:y+4+3*x]) for x in range(width)] for y in range(0, len(raw), step)]
+
+    def test_the_same_pixels_over_a_gradient_weigh_the_same(self):
+        # Run 50898182920, b630b, w150 (#3458): "E v e ni" over artwork, the text boxes a row apart over the same pixels,
+        # none more than two levels off. One paper sample sat at the reader's own cut and counted on one side only.
+        web, vitro, ink = self.rows("dusk-web.png"), self.rows("dusk-vitro.png"), (155, 155, 155)
+        height = len(web) - 1
+
+        def side(rows, top):
+            return SimpleNamespace(width=17, height=len(rows), getpixel=lambda xy: rows[xy[1]][xy[0]]), (0, top, 17, height), ink
+
+        self.assertEqual(self.ratio(side(web, 0), side(vitro, 1)), 1.)
+        self.assertEqual(self.ratio(side(vitro, 1), side(web, 0)), 1.)
+        # A stroke a pixel wider on the same gradient is still heavier.
+        nearest = lambda *pixels: min(pixels, key=lambda p: reader["dist"](p, ink))
+        heavier = [[nearest(row[x], row[max(0, x-1)]) for x in range(17)] for row in vitro]
+        self.assertGreater(self.ratio(side(web, 0), side(heavier, 1)), 1.06)
+        # Nor does one pixel a shade off let the rest pass as the same picture: both are read as they are.
+        off = [list(row) for row in vitro]
+        off[2][2] = tuple(v + 3 for v in off[2][2])
+        self.assertGreater(abs(self.ratio(side(web, 0), side(off, 1)) - 1), .06)
 
     def test_side_panels_and_adjacent_red_patch(self):
         ink = (33,) * 3
