@@ -33,6 +33,40 @@ it('verifies the APK before granting admin, resumes without reinstalling, and re
   expect(p.calls.join('\n')).not.toMatch(/set-device-owner|disable-user|reboot|vendor_storage|setprop/);
 });
 
+it('Undo restores Zigbee NCP firmware before handing HOME back to eWeLink when Thread or Router was active', async () => {
+  const p = new SimPanel();
+  await install(p);
+  p.props['persist.glassworks.radio_mode'] = 'thread';
+  p.props['sys.glassworks.radio.status'] = 'ok thread: REST :8081 (leader)';
+  const res = await unprovision(p, () => {}, sleep, 5_000, 10);
+  expect(res.app).toBe('removed');
+  expect(p.props['persist.glassworks.radio_mode']).toBe('off');
+  expect(p.props['sys.glassworks.radio.status']).toBe('ok off');
+  const offIdx = p.calls.indexOf('setprop persist.glassworks.radio_mode off');
+  const homeIdx = p.calls.indexOf(`cmd package set-home-activity '${STOCK_HOME}'`);
+  expect(offIdx).toBeGreaterThanOrEqual(0);
+  expect(homeIdx).toBeGreaterThan(offIdx);
+});
+
+it('Undo aborts before handing HOME back or uninstalling if Zigbee NCP rollback fails or agent is stopped', async () => {
+  const p = new SimPanel();
+  await install(p);
+  p.props['persist.glassworks.radio_mode'] = 'zigbee_router';
+  p.props['sys.glassworks.radio.status'] = 'ok zigbee_router: not joined';
+  p.radioRestorePolls = 1;
+  p.radioRestoreError = 'error off: recovery failed';
+  await expect(unprovision(p, () => {}, sleep, 5_000, 10)).rejects.toThrow('Radio firmware did not return to stock');
+  expect(p.installed).toBe(true);
+  expect(p.home).toBe(app.home);
+
+  const q = new SimPanel();
+  await install(q);
+  q.props['persist.glassworks.radio_mode'] = 'thread';
+  q.props['init.svc.glassworks_agent'] = 'stopped';
+  await expect(unprovision(q, () => {}, sleep, 5_000, 10)).rejects.toThrow('frame agent is not running');
+  expect(q.installed).toBe(true);
+});
+
 it('grants location and turns Location on for the Bluetooth proxy and hotspot, and Undo turns off only what it turned on', async () => {
   const p = new SimPanel();
   await install(p);

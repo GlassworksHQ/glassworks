@@ -55,7 +55,7 @@ const IN_BIN = new Set(['glassworks_serial_bridge']);
 export function bundlePathsFor(bootPath: string, frame: string): string[] {
   if (!bootPath.startsWith(SBIN)) return [];
   const name = bootPath.slice(SBIN.length);
-  if (frame === 'sonoff-nspanel-pro-120') {
+  if (frame === 'sonoff-nspanel-pro-120' || frame === 'sonoff-nspanel-pro-gen2') {
     if (['radio-tool', 'otbr-agent', 'ot-ctl'].includes(name)) return [`bin/${name}`];
     if (name.endsWith('.gbl')) return [`radio/${name}`];
   }

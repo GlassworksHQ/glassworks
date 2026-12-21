@@ -53,9 +53,17 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
 
     override var fractionOnly = false
 
-    // Measured again only for a new fraction: a card that doesn't read it keeps the measure it had in this pass.
+    /** The cards a fraction-only pass gave a new fraction without measuring them: [onLayout] lays their readers out again. */
+    private val layOutAgainY = ArrayList<View>()
+
+    // Measured again only for a new fraction: a card that doesn't read it keeps the measure it had in this pass. One that
+    // reads it only as it lays out ([LaysOutFromOriginY], forced by [ExactOrigin.relayoutY]) is laid out again once placed,
+    // not measured again: View.layout skips onLayout at the same bounds for a view not measured since forceLayout.
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
-        if (fractionOnly && !readsFractionInMeasure(child)) return
+        if (fractionOnly && !readsFractionInMeasure(child)) {
+            if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
+            return
+        }
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
     }
 
@@ -99,6 +107,8 @@ internal open class ExactStackColumn(context: Context) : LinearLayout(context), 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         ExactHeight.stack(this, ExactOrigin.ofY(this))
+        for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
+        layOutAgainY.clear()
     }
 }
 

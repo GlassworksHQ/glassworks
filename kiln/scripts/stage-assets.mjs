@@ -112,10 +112,13 @@ const assets = [
   { name: 'ns-firstboot-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh'), license: 'MIT', source: SRC },
   { name: 'ns-bootanimation', file: repo('branding/sonoff-nspanel-pro-120/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
   { name: 'ns-splash', file: repo('branding/sonoff-nspanel-pro-120/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
-  // SONOFF NSPanel Pro (Gen 2): frame config, init services, agent, 480x480 boot animation, and RSCE splash (shares xl-verify, Android 11 xl-rro-* overlays, ns-radio-sh, and ns-serial-bridge)
+  // SONOFF NSPanel Pro (Gen 2): frame config, init services, agent, MG24 radio GBLs, 480x480 boot animation, and RSCE splash (shares xl-verify, Android 11 xl-rro-* overlays, ns-radio-sh, ns-modes-sh, ns-radio-tool, ns-otbr-agent, ns-ot-ctl, and ns-serial-bridge)
   { name: 'gen2-rc', file: repo('frames/sonoff-nspanel-pro-gen2/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
   { name: 'gen2-frame-sh', file: repo('frames/sonoff-nspanel-pro-gen2/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
   { name: 'gen2-agent-sh', file: repo('frames/sonoff-nspanel-pro-gen2/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'gen2-ncp', file: repo('frames/sonoff-nspanel-pro-gen2/tools/radio/out/ncp.gbl'), license: 'LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause', source: SRC },
+  { name: 'gen2-rcp', file: repo('frames/sonoff-nspanel-pro-gen2/tools/radio/out/rcp.gbl'), license: 'LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause', source: SRC },
+  { name: 'gen2-router', file: repo('frames/sonoff-nspanel-pro-gen2/tools/radio/out/router.gbl'), license: 'LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause', source: SRC },
   { name: 'gen2-bootanimation', file: repo('branding/sonoff-nspanel-pro-gen2/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-gen2` },
   { name: 'gen2-splash', file: repo('branding/sonoff-nspanel-pro-gen2/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-gen2` },
   // lululemon Studio Mirror 1.1: frame config, init services, agent, hybrid verifier, and 1080x1920 boot animation

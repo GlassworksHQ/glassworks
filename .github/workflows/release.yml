@@ -274,6 +274,7 @@ jobs:
           fi
           frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64 --out "$RUNNER_TEMP/nspanel-bridge"
           case " $FRAMES " in *" sonoff-nspanel-pro-120 "*) python3 frames/sonoff-nspanel-pro-120/tools/radio/pins.py --fetch "$RUNNER_TEMP/nspanel-radio" ;; esac
+          case " $FRAMES " in *" sonoff-nspanel-pro-gen2 "*) python3 frames/sonoff-nspanel-pro-gen2/tools/radio/pins.py --fetch "$RUNNER_TEMP/nspanel-gen2-radio" ;; esac
 
       - name: The bundle key
         env:
@@ -334,7 +335,7 @@ jobs:
             [ -n "$keyring" ] && pq=(PQ_KEY="$RUNNER_TEMP/bundle-pq.pem" KEYRING="$keyring")
             extra=()
             [ "$id" = sonoff-nspanel-pro-120 ] && extra=(RADIO_DIR="$RUNNER_TEMP/nspanel-radio" BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
-            [ "$id" = sonoff-nspanel-pro-gen2 ] && extra=(BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
+            [ "$id" = sonoff-nspanel-pro-gen2 ] && extra=(RADIO_DIR="$RUNNER_TEMP/nspanel-gen2-radio" BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
             env SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" "${pq[@]}" "${extra[@]}" \
               "$script" "$VERSION" "$RUNNER_TEMP/radio-bundle.pem" "$out" \
               "$RUNNER_TEMP/radio-in" "$RUNNER_TEMP/sisdk" "$pub"

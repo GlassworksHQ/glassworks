@@ -140,7 +140,39 @@ P2=$(python3 -c "import os,stat; print(oct(stat.S_IMODE(os.stat('$RELAYS/relay2'
 assert_eq "$P1" "0o660" "relay1 chmod 0660"
 assert_eq "$P2" "0o660" "relay2 chmod 0660"
 
-# 4b. Verify graceful fallback to CONTRACT=1 when radio lib is absent (run from an isolated dir
+# 4b. Verify CONTRACT=3 announced when modes lib and bundled ncp.gbl are present (with MG24 GBL validator)
+: > "$T/props.log"
+MODES_BOOT="$T/modes_boot"; mkdir -p "$MODES_BOOT"
+cp "$ROOT/glassworks_agent.sh" "$MODES_BOOT/glassworks_agent.sh"
+printf 'gbl' > "$MODES_BOOT/ncp.gbl"
+cat > "$T/modes_stub.sh" <<EOF
+zr_in_app() { return 0; }
+zr_ncp_source() { [ -f "\$BOOT/ncp.gbl" ]; }
+EOF
+cat > "$T/agent_stub_c3.sh" <<EOF
+say() { :; }
+setp() { echo "setp \$1=\$2" >> "$T/props.log"; }
+gw_prepare_dir() { :; }
+gw_announce_agent() { echo "CONTRACT=\$CONTRACT HAS_RADIO=\$HAS_RADIO VALIDATE=\$GWR_VALIDATE NCP_PIN=\${#GWR_NCP_SHA}" >> "$T/props.log"; }
+tz_check() { :; }
+ov_apply() { :; }
+adb_harden() { :; }
+adb_restore() { :; }
+adb_request() { :; }
+adb_dialog_close() { :; }
+adb_list() { :; }
+adb_focus() { echo "mCurrentFocus=Window{123 u0 dev.glassworks.nspanel_pro_gen2/dev.glassworks.MainActivity}"; }
+bt_publish() { :; }
+loops_stop() { :; }
+adb_sleep() { :; }
+EOF
+PATH="$BIN:$PATH" GW_BOOT="$MODES_BOOT" GW_AGENT_LIB="$T/agent_stub_c3.sh" \
+  GW_RADIO_LIB="$T/radio_stub.sh" GW_MODES_LIB="$T/modes_stub.sh" \
+  GWA_APP_DATA="$APPDATA" GW_RELAY_DIR="$RELAYS" GWA_VA_OTA="$OTA" GWA_ONCE=1 \
+  "$SH" "$MODES_BOOT/glassworks_agent.sh"
+check "CONTRACT=3 announced with modes lib and ncp.gbl" grep -q '^CONTRACT=3 HAS_RADIO=1 VALIDATE=validate-gbl-mg24 NCP_PIN=64$' "$T/props.log"
+
+# 4c. Verify graceful fallback to CONTRACT=1 when radio lib is absent (run from an isolated dir
 # so ${0%/*}/glassworks_radio.sh is also absent even when GW_TEST_SCRIPTS points to a full overlay)
 : > "$T/props.log"
 EMPTY_BOOT="$T/empty_boot"; mkdir -p "$EMPTY_BOOT"

@@ -115,6 +115,9 @@ internal class HaGridLayout(
         internal var naturalWidthSpec = 0
         internal var naturalHeight = -1
 
+        /** A new fraction its cached measure didn't lay out: [onLayout] lays its readers out again ([ExactOrigin.layOutReaders]). */
+        internal var layOutAgainY = false
+
         /**
          * The height the cell is laid out at when it isn't its measured one (-1: it is): a card whose row is only the
          * rounding of its own exact height taller than its whole px (#3305).
@@ -436,7 +439,10 @@ internal class HaGridLayout(
                 if (lp.originFractionY != f) {
                     lp.originFractionY = f
                     val child = getChildAt(i)
-                    ExactOrigin.relayoutY(child)
+                    val reads = ExactOrigin.relayoutY(child)
+                    // One that reads it only as it lays out (a tile's glyph, a glance's row), laid out before, is laid out
+                    // again once placed ([LaysOutFromOriginY]): no second measure, and nothing more on a first build.
+                    if (reads && child.isLaidOut && !readsFractionInMeasure(child)) lp.layOutAgainY = true
                     // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now.
                     if (readsFractionInMeasure(child)) {
                         val ws = if (lp.naturalWidthSpec != 0) lp.naturalWidthSpec else MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
@@ -539,7 +545,14 @@ internal class HaGridLayout(
             val x = contentLeft + ExactOrigin.place(this, child, cellStart(colOf[i], spanOf[i]))
             val y = if (exactRows && rowOf[i] < exactPrefix) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
             val h = (child.layoutParams as? LayoutParams)?.laidHeight?.takeIf { it >= 0 } ?: child.measuredHeight
-            guard(child, "layout") { child.layout(x, y, x + child.measuredWidth, y + h) }
+            guard(child, "layout") {
+                child.layout(x, y, x + child.measuredWidth, y + h)
+                val lp = child.layoutParams as? LayoutParams
+                if (lp?.layOutAgainY == true) {
+                    lp.layOutAgainY = false
+                    ExactOrigin.layOutReaders(child)
+                }
+            }
         }
     }
 

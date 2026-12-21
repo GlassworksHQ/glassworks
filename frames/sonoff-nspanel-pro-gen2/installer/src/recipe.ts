@@ -11,7 +11,10 @@ import { provision, type ProvisionOptions } from './provision';
 
 export type AssetName =
   | 'magisk' | 'gen2-rc' | 'gen2-frame-sh' | 'loader-sh' | 'agent-lib-sh'
-  | 'gen2-agent-sh' | 'ns-radio-sh' | 'ns-serial-bridge' | 'update-sh' | 'firstboot-sh'
+  | 'gen2-agent-sh' | 'ns-radio-sh' | 'ns-serial-bridge'
+  | 'ns-modes-sh' | 'ns-radio-tool' | 'ns-otbr-agent' | 'ns-ot-ctl'
+  | 'gen2-ncp' | 'gen2-rcp' | 'gen2-router'
+  | 'update-sh' | 'firstboot-sh'
   | 'xl-verify' | 'bundle-keys'
   | 'gen2-bootanimation' | 'gen2-splash'
   | 'xl-rro-hotspot-name' | 'xl-rro-boot-strings' | 'gen2-apk';
@@ -50,7 +53,12 @@ export function gen2Recipe(o: Gen2RecipeOptions = {}): Recipe<AssetName, SetUpOp
         return `chip ${f.chip}; GPT read (${f.gpt.partitions.length} partitions), layout OK; ${layout.loader.part}: Copy A ${a}, Copy B stock`;
       },
       loader: [],
-      installAssets: ['magisk', 'gen2-rc', 'gen2-frame-sh', 'loader-sh', 'agent-lib-sh', 'gen2-agent-sh', 'ns-radio-sh', 'ns-serial-bridge', 'update-sh', 'firstboot-sh', 'xl-verify', 'bundle-keys'],
+      installAssets: [
+        'magisk', 'gen2-rc', 'gen2-frame-sh', 'loader-sh', 'agent-lib-sh', 'gen2-agent-sh',
+        'ns-radio-sh', 'ns-serial-bridge', 'ns-modes-sh', 'ns-radio-tool', 'ns-otbr-agent', 'ns-ot-ctl',
+        'gen2-ncp', 'gen2-rcp', 'gen2-router',
+        'update-sh', 'firstboot-sh', 'xl-verify', 'bundle-keys',
+      ],
       optionalInstallAssets: GEN2_RROS.map((n) => `xl-rro-${n}` as const),
       brandingAssets: ['gen2-bootanimation', 'gen2-splash'],
       async checkpoint(dev) {
@@ -96,10 +104,16 @@ export function gen2Recipe(o: Gen2RecipeOptions = {}): Recipe<AssetName, SetUpOp
         asset('gen2-agent-sh'), asset('ns-radio-sh'), asset('ns-serial-bridge'), asset('update-sh'), asset('firstboot-sh'),
         asset('xl-verify'), asset('bundle-keys'),
       ]);
+      const [modesSh, radioTool, otbrAgent, otCtl, ncp, rcp, router] = await Promise.all([
+        asset('ns-modes-sh'), asset('ns-radio-tool'), asset('ns-otbr-agent'), asset('ns-ot-ctl'),
+        asset('gen2-ncp'), asset('gen2-rcp'), asset('gen2-router'),
+      ]);
       const rros: Partial<Record<(typeof GEN2_RROS)[number], Uint8Array>> = {};
       for (const name of GEN2_RROS) if (await has(`xl-rro-${name}`)) rros[name] = await asset(`xl-rro-${name}`);
       const overlay = gen2Overlay({
-        rc, frameSh, loaderSh, agentLibSh, agentSh, radioSh, serialBridge, updateSh, firstbootSh, verify, bundleKeys, rros,
+        rc, frameSh, loaderSh, agentLibSh, agentSh, radioSh, serialBridge,
+        modesSh, radioTool, otbrAgent, otCtl, ncp, rcp, router,
+        updateSh, firstbootSh, verify, bundleKeys, rros,
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
         bootAnimation: branding && (await has('gen2-bootanimation')) ? await asset('gen2-bootanimation') : undefined,

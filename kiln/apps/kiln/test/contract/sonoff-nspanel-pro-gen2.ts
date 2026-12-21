@@ -5,7 +5,7 @@ import type { PanelShell } from '@glassworks/adb';
 import { Assets, REFRACT, RockUsbInstaller, RockUsbLoader, releaseFileUrl, toHex, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { Opcode, RockUsbDevice, type RockUsbTransport } from '@glassworks/rockusb';
 import { HOME, SIM_LAYOUT, gen2Recipe, temporaryLoader } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
-import { ARM64_SERIAL_BRIDGE, FakeGen2Android, fakeGen2, type FakeGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer/fakes';
+import { ARM64_OTBR_AGENT, ARM64_OT_CTL, ARM64_RADIO_TOOL, ARM64_SERIAL_BRIDGE, FakeGen2Android, fakeGen2, type FakeGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer/fakes';
 import { kilnFrame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 import { kilnSim } from '@glassworks/sonoff-nspanel-pro-gen2-installer/sim';
 import { frameAssets } from '../../src/wizard/assets';
@@ -27,6 +27,13 @@ const BLOBS: Record<string, Uint8Array> = {
   'gen2-agent-sh': enc.encode('#!/system/bin/sh\n'),
   'ns-radio-sh': enc.encode('# radio helper\n'),
   'ns-serial-bridge': ARM64_SERIAL_BRIDGE,
+  'ns-modes-sh': enc.encode('# radio modes helper\n'),
+  'ns-radio-tool': ARM64_RADIO_TOOL,
+  'ns-otbr-agent': ARM64_OTBR_AGENT,
+  'ns-ot-ctl': ARM64_OT_CTL,
+  'gen2-ncp': enc.encode('ncp.gbl'),
+  'gen2-rcp': enc.encode('rcp.gbl'),
+  'gen2-router': enc.encode('router.gbl'),
   'update-sh': enc.encode('#!/system/bin/sh\n'),
   'firstboot-sh': enc.encode('#!/system/bin/sh\n'),
   'xl-verify': enc.encode('verify --hybrid'),

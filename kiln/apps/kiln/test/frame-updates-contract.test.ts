@@ -212,7 +212,7 @@ async function probeWizardRecipe(
           if (lock && /(?:glassworks|s1kiosk)_verify/.test(lock.url)) {
             return /aarch64|arm64/i.test(lock.url) ? STUB_HYBRID_VERIFY_ARM64 : STUB_HYBRID_VERIFY_ARM;
           }
-          if (lock?.url.includes('/blobs/nspanel-radio/')) return elfStub(EM_AARCH64, `stub:${name}`);
+          if (lock?.url.includes('/blobs/nspanel-radio/') || lock?.url.includes('/blobs/nspanel-gen2-radio/')) return elfStub(EM_AARCH64, `stub:${name}`);
           if (lock && /\.apk$/i.test(lock.url)) return STUB_RRO_APK;
           return elfStub(lock && /aarch64|arm64/i.test(lock.url) ? EM_AARCH64 : EM_ARM, `stub:${name}`);
         },
@@ -424,6 +424,26 @@ describe('cross-layer frame-update contract', () => {
         const role = basename(file, '.gbl').toUpperCase();
         expect(modes).toContain(`ZR_${role}_SHA=${asset.sha256}`);
       }
+    }
+  });
+
+  it('pins exactly the NSPanel Pro (Gen 2) MG24 radio builds used by its frame bundle and agent', () => {
+    const root = join(FRAMES_DIR, 'sonoff-nspanel-pro-gen2/tools/root');
+    const path = join(root, 'frame-bundle.sh');
+    const signed = bundleEntries(path, readFileSync(path, 'utf8'), REPO).map(e => e.dest);
+    const agent = readFileSync(join(root, 'glassworks_agent.sh'), 'utf8');
+    const radio = [...locked.values()].filter(a => a.url.includes('/blobs/nspanel-gen2-radio/'));
+    expect(radio.map(a => basename(a.url)).sort()).toEqual(['ncp.gbl', 'rcp.gbl', 'router.gbl']);
+    expect(signed).toContain('services/modes.sh');
+    for (const host of ['bin/radio-tool', 'bin/otbr-agent', 'bin/ot-ctl']) {
+      expect(signed).toContain(host);
+    }
+    for (const asset of radio) {
+      const file = basename(asset.url);
+      expect(asset.name).toBe(`gen2-${basename(file, '.gbl')}`);
+      expect(signed).toContain(`radio/${file}`);
+      const role = basename(file, '.gbl').toUpperCase();
+      expect(agent).toContain(`GEN2_${role}_SHA=${asset.sha256}`);
     }
   });
 

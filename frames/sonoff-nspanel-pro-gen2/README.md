@@ -1,7 +1,7 @@
 <h1 align="center">SONOFF NSPanel Pro (Gen 2)</h1>
 
 <p align="center">
-  <b>A 4-inch 480×480 square SONOFF wall panel with 2 GB RAM, dual mains relays, and an on-board Zigbee radio on Android 11</b><br>
+  <b>A 4-inch 480×480 square SONOFF wall panel with 2 GB RAM, dual mains relays, and an on-board EFR32MG24 Zigbee & Thread radio on Android 11</b><br>
   Installs from your browser with Kiln over its internal USB-C port.
 </p>
 
@@ -58,12 +58,14 @@ What works today on real hardware (tested on stock SONOFF `4.7.0` / `ns_relay_4.
   `com.eWeLinkControlPanel` every second, and lets `com.eWeLinkControlPanel` turn off USB ADB at startup. Glassworks
   stops `watchdog_script` at boot, keeps `com.eWeLinkControlPanel` stopped while Glassworks is HOME (leaving it
   installed for Undo), closes TCP ADB, and enforces `ro.adb.secure=1` with Kiln's baked key.
-- **Dual mains relays and on-board EFR32MG24 Zigbee coordinator (`CONTRACT=2`).** Both built-in relays
+- **Dual mains relays and full EFR32MG24 Zigbee & Thread radio (`CONTRACT=3`).** Both built-in relays
   (`/sys/class/st_relay/relay1` and `relay2`) are exposed as Home Assistant `Switch` entities. The on-board Silicon
-  Labs EFR32MG24 (`MG24 A410...`, QFN48, EZSP `nodeMicro=0x18`, `nodePhy=0x0f`, Gecko Bootloader `v2.05.02`,
-  EmberZNet `8.0.2.0 build 397`) on `/dev/ttyS5` runs in Zigbee coordinator mode over TCP port 6638 behind a per-IP
-  firewall (for ZHA or Zigbee2MQTT) or Off. Zigbee router and Thread modes are not yet enabled because SONOFF does not
-  ship an MG24 stock NCP `.gbl` rollback file on the panel (see [hardware.md](research/hardware.md)).
+  Labs **EFR32MG24A420F1536IM48** (+20 dBm PA, 1536 KiB flash, 256 KiB RAM, QFN48, Gecko Bootloader `v2.05.02`,
+  `38.4 MHz` HFXO, `PC1`/`PC2` UART on `/dev/ttyS5`) supports all five single-protocol roles: **Off**, **Zigbee
+  coordinator over TCP** (port 6638 behind a per-IP firewall, for ZHA or Zigbee2MQTT), **Zigbee router** (repeater),
+  **Thread border router** (`otbr-agent` REST `:8081`), and **Thread router**. Switching back to Off or running Kiln
+  Undo automatically restores reproducible EmberZNet `8.0.2.0` / EZSP v14 Zigbee NCP firmware so stock eWeLink keeps
+  working cleanly (see [hardware.md](research/hardware.md)).
 - **Glassworks app, hardware interfaces, and branding.** The Gen 2 app (`dev.glassworks.nspanel_pro_gen2`, in
   [`android/`](android)), STK3A5x proximity wake and ambient light auto-brightness, AIC8800 Wi-Fi 6 and BLE proxy,
   RK809 speaker/microphone, upright 480×480 Rockchip RSCE boot splash, and 480×480 boot animation all run on real
@@ -78,7 +80,7 @@ What works today on real hardware (tested on stock SONOFF `4.7.0` / `ns_relay_4.
 | SONOFF software | Tested on stock `4.7.0` (`ro.product.version=ns_relay_4.7.0`, Jul 2026) |
 | Dimensions | 86 × 86 mm; 39.5 mm deep with the 2-relay rear box |
 | Display | 3.95-inch capacitive touchscreen, 480 × 480 @ 160 dpi (480 × 480 dp, square, upright) |
-| Radio | Wi-Fi 6 dual-band and Bluetooth 5.0 LE (AIC8800), plus on-board Silicon Labs EFR32MG24 (`nodeMicro=0x18`, QFN48) on `/dev/ttyS5` (`gpio100` reset, `gpio62` boot) |
+| Radio | Wi-Fi 6 dual-band and Bluetooth 5.0 LE (AIC8800), plus on-board Silicon Labs EFR32MG24A420F1536IM48 (+20 dBm, QFN48) on `/dev/ttyS5` (`PC1`/`PC2`, `38.4 MHz` HFXO, `gpio100` reset, `gpio62` -> `PC0` boot) |
 | Sensors | Sensortek STK3A5x proximity (`wakeUp`) and ambient light sensor, plus accelerometer |
 | Audio | Built-in speaker and microphone (RK809) |
 | Extras | Two built-in mains relays (`/sys/class/st_relay/relay1` and `relay2`, active-high `1`/`0`) |

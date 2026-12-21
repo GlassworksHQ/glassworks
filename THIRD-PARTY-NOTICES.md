@@ -588,6 +588,13 @@ The [radio build](frames/sonoff-nspanel-pro-120/tools/radio/build.sh) produces t
 - The [OpenThread build](frames/sonoff-nspanel-pro-120/tools/radio/build-otbr.sh) uses the same ot-br-posix, OpenThread, Mbed TLS, cJSON and cpp-httplib revisions and notices as the S1 table above ([BSD-3-Clause](LICENSES/BSD-3-Clause.txt), Apache-2.0 and [MIT](LICENSES/MIT.txt)). No CPC components are linked.
 - `rcp.gbl` and `router.gbl` are application builds for Silicon Labs EFR32MG21. [Nabu Casa silabs-firmware-builder](https://github.com/NabuCasa/silabs-firmware-builder/tree/dc4bdba54a8ed1bdcb255e0e19dd7577a12317c7) is Apache-2.0. The projects use Silicon Labs Simplicity SDK 2026.6.1, including OpenThread (BSD-3-Clause), Silicon Labs platform code ([Zlib](LICENSES/Zlib.txt)), RAIL and EmberZNet ([Silicon Labs MSLA notice](LICENSES/LicenseRef-Silabs-MSLA.txt)). See the [firmware notices](LICENSES/NSPanel-radio.txt). No SONOFF application or bootloader is included.
 
+### NSPanel Pro (Gen 2) radio application images
+
+The [Gen 2 radio build](frames/sonoff-nspanel-pro-gen2/tools/radio/build.sh) produces `ncp.gbl`, `rcp.gbl`, and `router.gbl` for the on-board Silicon Labs EFR32MG24A420F1536IM48 radio (reusing the arm64 `radio-tool`, `otbr-agent`, and `ot-ctl` host binaries above).
+
+- `rcp.gbl` and `router.gbl` are built with [Nabu Casa silabs-firmware-builder](https://github.com/NabuCasa/silabs-firmware-builder/tree/dc4bdba54a8ed1bdcb255e0e19dd7577a12317c7) (Apache-2.0) and Silicon Labs Simplicity SDK 2026.6.1, including OpenThread (BSD-3-Clause), Silicon Labs platform code ([Zlib](LICENSES/Zlib.txt)), RAIL, and EmberZNet ([Silicon Labs MSLA notice](LICENSES/LicenseRef-Silabs-MSLA.txt)).
+- `ncp.gbl` (EmberZNet 8.0.2.0 / EZSP v14 Zigbee NCP rollback and coordinator image) is built with Silicon Labs Simplicity SDK 2024.6.2 (Zlib platform code, RAIL, and EmberZNet under [Silicon Labs MSLA notice](LICENSES/LicenseRef-Silabs-MSLA.txt)). See the [firmware notices](LICENSES/NSPanel-radio.txt). No SONOFF application or bootloader is included.
+
 ### Magisk v31.1
 
 - Licence: GPL-3.0-only. Copyright John Wu (topjohnwu) and contributors.
