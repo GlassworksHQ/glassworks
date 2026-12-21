@@ -286,6 +286,44 @@ class CardDropdownTest {
         return views.single { it.isClickable && it.contentDescription?.toString()?.endsWith(" menu") == true }
     }
 
+    @Test fun completedMenuStaysVisibleWhenItsTriggerMovesOffScreen() {
+        val trigger = todoTrigger()
+        val popup = open(trigger, "todo")
+        val surface = checkOffscreenTrigger(trigger, popup)
+        assertEquals(surface.getChildAt(0).height, surface.height)
+        assertTrue(popup.dropdownRows().single().performClick())
+        assertEquals(listOf("remove_completed_items"), services)
+    }
+
+    @Test fun aLongMenuStillScrollsWhenItsTriggerMovesOffScreen() {
+        val trigger = View(activity)
+        attach(FrameLayout(activity).apply { addView(trigger, FrameLayout.LayoutParams(120, 48)) })
+        val menu = HaDropdownPopup()
+        menu.options(trigger, ctx.theme, (1..40).map { it to "Option $it" }, 1) {}
+        idleMainLooper()
+        val surface = checkOffscreenTrigger(trigger, activity.shownDropdown())
+        assertTrue(surface.canScrollVertically(1))
+        menu.dismiss()
+    }
+
+    private fun checkOffscreenTrigger(trigger: View, popup: PopupWindow): ScrollView {
+        val layer = popup.contentView as HaDropdown
+        val surface = layer.surface
+        fun moveTo(top: Int) {
+            trigger.translationY += layer.screenTop() + top - trigger.screenTop()
+            // Drive the listener used when a dashboard update moves a still-attached trigger.
+            trigger.viewTreeObserver.dispatchOnGlobalLayout()
+            idleMainLooper()
+            assertTrue(popup.isShowing)
+            assertTrue(surface.height in 1..layer.height)
+        }
+        moveTo(layer.height + 100)
+        assertEquals(layer.height, surface.bottom)
+        moveTo(-trigger.height - 100)
+        assertEquals(0, surface.top)
+        return surface
+    }
+
     @Test fun clearCompletedUsesTheQuietDangerColorForTextAndIcon() {
         for (dark in listOf(false, true)) {
             val window = open(todoTrigger(dark), "todo")

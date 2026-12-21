@@ -171,7 +171,8 @@ internal class HaDropdown(
         // The full-window layer's origin is final only at layout. Size the scrollable menu to the remaining space.
         fun atMost(size: Int) = MeasureSpec.makeMeasureSpec(size.coerceAtLeast(0), MeasureSpec.AT_MOST)
         val rtl = pageRtl(this)
-        val below = height - menuTop - inset
+        // A live update can move the trigger past either edge. Off-screen space cannot fit more rows.
+        val below = height - menuTop.coerceAtLeast(0) - inset
         var up = false
         fun measure(room: Int, least: Int, tall: Int) {
             surface.measure(atMost(room), atMost(tall))
@@ -194,7 +195,7 @@ internal class HaDropdown(
             // wa-popup's `flip` with `flip-fallback-strategy="best-fit"`: a menu that doesn't fit below the trigger opens
             // above it when there's more room there; then `auto-size="vertical"` fits it to that side, 10 px from the edge.
             measure(room, least, height - 2 * inset)
-            val above = menuTop - anchor.height - inset
+            val above = (menuTop - anchor.height).coerceAtMost(height) - inset
             up = surface.measuredHeight > below && above > below
             measure(room, least, if (up) above else below)
             val left = when {
@@ -210,10 +211,9 @@ internal class HaDropdown(
         }
         val y = when {
             up -> menuTop - anchor.height - surface.measuredHeight
-            // A fixed card or the last card may have no more page to scroll. Keep every item reachable.
-            sourceUnit != null -> (menuTop + px(2f)).coerceIn(0, height - surface.measuredHeight)
+            sourceUnit != null -> menuTop + px(2f)
             else -> menuTop
-        }
+        }.coerceIn(0, height - surface.measuredHeight)
         surface.layout(x, y, x + surface.measuredWidth, y + surface.measuredHeight)
         val shift = labelInset()
         for (label in labels) label.translationX = if (rtl) -shift else shift
