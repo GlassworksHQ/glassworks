@@ -282,13 +282,21 @@ class PictureStateBadgeTest {
         val badge = badges("""{"type": "state-badge", "entity": "sensor.ink"}""").single()
         val layout = requireNotNull(badge.nameLayout)
         val paint = layout.paint
-        assertEquals("name paint uses CSS linear + subpixel flags", CSS_TEXT_FLAGS, paint.flags and CSS_TEXT_FLAGS)
-        assertEquals("name paint disables hinting", Paint.HINTING_OFF, paint.hinting)
-        val unhinted = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        for (p in badge.textPaints) {
+            assertEquals("badge paint uses CSS linear + subpixel flags", CSS_TEXT_FLAGS, p.flags and CSS_TEXT_FLAGS)
+            assertEquals("badge paint disables hinting", Paint.HINTING_OFF, p.hinting)
+        }
+        val unhinted = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 12.6f * 1.5f
             cssTypeface = VitroFonts.typeface(activity, Inter.REGULAR, 12.6f)
+            isElegantTextHeight = false
         }
-        assertEquals("Black ink width matches unhinted Roboto", unhinted.measureText("Black ink"), layout.getLineWidth(2), 0.5f)
+        val expected = android.text.StaticLayout.Builder.obtain("Black ink", 0, 9, unhinted, 200).build().getLineWidth(0)
+        assertEquals("Black ink width matches unhinted Roboto", expected, layout.getLineWidth(2), 0.1f)
+        assertEquals("name paint keeps primary metrics for StaticLayout", false, paint.isElegantTextHeight)
+        // Line spacing uses fontMetricsInt (matching StaticLayout's own integer ascent/descent), so each line matches
+        // GeckoView's normalLine (25 px at 1.5x, not 26 px) and a 3-line name doesn't grow 2 px into neighbours.
+        assertEquals("line step matches GeckoView normalLine at 1.5x", 25, layout.getLineBaseline(1) - layout.getLineBaseline(0))
     }
 
     private companion object {

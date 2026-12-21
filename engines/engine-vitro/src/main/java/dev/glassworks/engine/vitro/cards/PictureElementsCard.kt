@@ -420,10 +420,8 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 c.layout(0, 0, w, h)
                 continue
             }
-            val cx = (p.xFrac * w).roundToInt()
-            val cy = (p.yFrac * h).roundToInt()
-            val l = cx - c.measuredWidth / 2
-            val t = cy - c.measuredHeight / 2
+            val l = (p.xFrac * w - c.measuredWidth / 2f).roundToInt()
+            val t = (p.yFrac * h - c.measuredHeight / 2f).roundToInt()
             c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
         }
     }

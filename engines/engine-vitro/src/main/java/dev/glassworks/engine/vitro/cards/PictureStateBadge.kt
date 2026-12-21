@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.text.Layout
+import android.text.SpannableString
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
@@ -26,7 +27,10 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.applyElegantRuns
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.haWarningColor
+import dev.glassworks.engine.vitro.ui.needsElegantFace
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -73,11 +77,19 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private var titleLayout: StaticLayout? = null
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.WHITE }
+    private val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT)
+    }
+    private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = Color.WHITE
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, LABEL_FONT)
+    }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TITLE_FONT * dp
-        typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT)
+        isElegantTextHeight = false
         color = ctx.theme.primaryTextColor
     }
     private val clip = Path()
@@ -104,6 +116,9 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
 
     /** The name's layout as drawn, for tests: where each character lands. */
     internal val nameLayout: Layout? get() = title()
+
+    /** Every paint this badge draws text with, for tests. */
+    internal val textPaints: List<TextPaint> get() = listOf(titlePaint, valuePaint, labelPaint)
 
     /**
      * What the badge draws as text, where [onDraw] draws it, for the parity dump: the name's lines, cut where CSS cuts
@@ -246,14 +261,16 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val s = state ?: return null
         if (missing) return null
         titleLayout?.let { return it }
-        val w = (TITLE_WIDTH * dp).toInt()
-        val text = cssLines(title(s).takeIf { it.isNotEmpty() } ?: return null, w.toFloat())
+        val cssWidth = TITLE_WIDTH * dp
+        val w = kotlin.math.ceil(cssWidth).toInt()
+        val text = cssLines(title(s).takeIf { it.isNotEmpty() } ?: return null, cssWidth)
         // Shaped and ordered as one paragraph in the badge's direction (mixed scripts keep their order, #3414 review),
         // each line the normal line box's height: the font's own height plus the rest as spacing.
         titlePaint.textAlign = Paint.Align.LEFT
-        val m = titlePaint.fontMetrics
+        val m = titlePaint.fontMetricsInt
         val extra = titleLine()[0] - (m.descent - m.ascent)
-        return StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, w)
+        val shaped: CharSequence = if (text.needsElegantFace()) SpannableString(text).apply { applyElegantRuns() } else text
+        return StaticLayout.Builder.obtain(shaped, 0, shaped.length, titlePaint, w)
             .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).setLineSpacing(extra, 1f)
             .setTextDirection(if (rtl) android.text.TextDirectionHeuristics.RTL else android.text.TextDirectionHeuristics.LTR)
             .build().also { titleLayout = it }
@@ -266,6 +283,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
      * with newlines, so the layout breaks them nowhere else.
      */
     private fun cssLines(text: String, width: Float): String {
+        val paint = if (text.needsElegantFace()) TextPaint(titlePaint).apply { isElegantTextHeight = true } else titlePaint
         val breaks = java.text.BreakIterator.getLineInstance(Locale.forLanguageTag(HaLocale.current.language))
         breaks.setText(text)
         val lines = ArrayList<String>()
@@ -275,7 +293,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         while (end != java.text.BreakIterator.DONE) {
             val piece = text.substring(start, end)
             val next = line + piece
-            if (line.isEmpty() || titlePaint.measureText(next.trimEnd()) <= width) {
+            if (line.isEmpty() || paint.measureText(next.trimEnd()) <= width) {
                 line = next
             } else {
                 lines += line.trimEnd()
@@ -286,7 +304,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         }
         if (line.isNotEmpty()) lines += line.trimEnd()
         return lines.joinToString("\n") { l ->
-            if (titlePaint.measureText(l) <= width) l else TextUtils.ellipsize(l, titlePaint, width, TextUtils.TruncateAt.END).toString()
+            if (paint.measureText(l) <= width) l else TextUtils.ellipsize(l, paint, width, TextUtils.TruncateAt.END).toString()
         }
     }
 
@@ -335,7 +353,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         value?.let { v ->
             val size = if (v.length > 4) BIG_VALUE_FONT else VALUE_FONT
             valuePaint.textSize = size * dp
-            valuePaint.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+            valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
             valuePaint.color = text
             canvas.drawText(directed(TextUtils.ellipsize(v, valuePaint, inner, TextUtils.TruncateAt.END).toString()), cx, baseline, valuePaint)
         }
@@ -361,7 +379,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val side = OUTER * (if (big) 0.12f else 0.16f)
         val bottom = OUTER * (if (big) 0.07f else 0.08f)
         labelPaint.textSize = size * dp
-        labelPaint.typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, size)
+        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, size)
         val words = if (upper) raw.uppercase(Locale.ROOT) else raw
         val shown = TextUtils.ellipsize(words, labelPaint, (OUTER - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
         val w = min(labelPaint.measureText(shown) + 2 * side * dp, OUTER * dp)
