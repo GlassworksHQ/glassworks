@@ -171,7 +171,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
-    def test_markdown_and_trend_graph_ranges_match_engine_shared_cases(self):
+    def test_routes_match_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(path.read_text(encoding="utf-8"))["cards"]
         markdown = [c for c in cases if c["card"].get("type") == "markdown"]
@@ -179,12 +179,42 @@ class AuditVitroDashboardTest(unittest.TestCase):
             isinstance(f, dict) and f.get("type") == "trend-graph" for f in c["card"].get("features", []))]
         self.assertTrue(any(c["card"].get("card_size") == "2.5" for c in markdown))
         self.assertTrue(trends)
-        for case in markdown + trends:
+        self.assertTrue(any(c["card"].get("type") == "custom:clock-weather-card" for c in cases))
+        self.assertTrue(any(c["card"].get("type") == "custom:mod-card" for c in cases))
+        for case in cases:
             with self.subTest(what=case["what"]):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+                if case["route"] == "island":
+                    self.assertIn("[GECKOVIEW]", out)
+
+    def test_gradient_key_uses_ecmascript_whitespace_and_digits(self):
+        self.assertTrue(auditor._gradient_key("\ufeff \u2007-2.5e2\u2029\ufeff"))
+        for key in ("\ufeff \t", "\x1c10", "10\u0085", "١٠", "0x" + "f" * 300):
+            with self.subTest(key=key):
+                self.assertFalse(auditor._gradient_key(key))
+
+    def test_mod_card_checks_declarations_outside_keyframes(self):
+        frames = '@-webkit-keyframes pulse { from { border-image: none } 50%, to { opacity: 1 } }'
+        for css, frontend in (
+            (frames + ' ha-card { animation: none !important }', False),
+            (frames + ' ha-card { animation-name: pulse }', True),
+            (frames + ' @media screen { ha-card { opacity: 1 } }', True),
+            ('border-image: none; ha-card { color: red }', False),
+            ('ha-card { --label: "}; border-image: none"; /* animation: pulse */ color: red }', False),
+            ('ha-card { background: url(data:image/png;base64,AAA); BORDER-IMAGE: var(--frame) }', True),
+            ('ha-card { --border-image: none; border: none }', False),
+            ('ha-card { animation: {{ states("sensor.effect") }} }', True),
+        ):
+            with self.subTest(css=css):
+                card = {"type": "custom:mod-card", "card_mod": {"style": {".": css}},
+                        "card": {"type": "markdown", "content": "Hi"}}
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, int(frontend), out)
+                self.assertEqual("[HA FRONTEND]" in out, frontend, out)
 
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
