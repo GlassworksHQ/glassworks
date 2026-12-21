@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardColumn
+import dev.glassworks.engine.vitro.ui.ImagePool
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -65,7 +66,7 @@ class AreaCameraTest {
     private var pendingCapabilities = false
     private val releaseLatePicture = CountDownLatch(1)
     private val releaseNextPicture = CountDownLatch(1)
-    private val workers = Executors.newFixedThreadPool(2)
+    private val workers = Executors.newFixedThreadPool(ImagePool.THREADS + 1)
     private val server = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
         executor = workers
         val png = android.util.Base64.decode(
@@ -73,6 +74,18 @@ class AreaCameraTest {
         )
         createContext("/") { ex ->
             requests += ex.requestURI.path
+            if (ex.requestURI.path == "/drip") {
+                // Keep each read under the socket timeout while the body outlives the refresh interval.
+                ex.sendResponseHeaders(200, 0)
+                ex.responseBody.use { body ->
+                    repeat(200) {
+                        body.write(0)
+                        body.flush()
+                        if (releaseLatePicture.await(50, TimeUnit.MILLISECONDS)) return@createContext
+                    }
+                }
+                return@createContext
+            }
             if (ex.requestURI.path.startsWith("/late")) releaseLatePicture.await(10, TimeUnit.SECONDS)
             if (ex.requestURI.path == "/next-held") releaseNextPicture.await(10, TimeUnit.SECONDS)
             ex.sendResponseHeaders(if (ex.requestURI.path.endsWith("broken")) 404 else 200, png.size.toLong())
@@ -220,6 +233,45 @@ class AreaCameraTest {
         return header
     }
 
+    @Test
+    fun expiredDrippingResponsesFreeAllImageWorkersForTheNextRefresh() {
+        val ctx = cameraContext()
+        var url = "/drip"
+        var delivered = 0
+        val feeds = List(ImagePool.THREADS) { index ->
+            LiveCameraFeed(ctx, "camera.test$index", { url }, stream = false) { delivered++ }
+        }
+        try {
+            feeds.forEach { it.start() }
+            awaitCondition("all image workers occupied") { requests.count { it == "/drip" } == feeds.size }
+            url = "/fresh"
+            main.idleFor(Duration.ofMillis(LiveCameraFeed.SNAPSHOT_MS))
+            awaitCondition("all replacements delivered before releasing the old bodies", timeoutMs = 5_000, tick = { main.idle() }) {
+                delivered == feeds.size && VitroCardContext.pendingImageLoads.get() == pending
+            }
+            assertEquals(feeds.size, requests.count { it == "/fresh" })
+        } finally {
+            feeds.forEach { it.stop() }
+            releaseLatePicture.countDown()
+        }
+    }
+
+    @Test
+    fun aChangedPictureOnTheSameCameraCannotShowThePreviousUrl() {
+        val header = stalledArea()
+        val still = header.getChildAt(0) as ImageView
+        camera("idle", "/next-held")
+        releaseLatePicture.countDown()
+        awaitCondition("first response handled", tick = { main.idle() }) {
+            still.drawable != null || "/next-held" in requests
+        }
+        assertNull(still.drawable)
+        releaseNextPicture.countDown()
+        settle()
+        assertNotNull(still.drawable)
+        assertEquals(listOf("/late", "/next-held"), requests.toList())
+    }
+
     private fun snapshotJustBeforePoll(): AreaCamera {
         val header = requireNotNull(cameraView(show(""""display_type":"camera"""", path = null)))
         hideWindow(activity.window.decorView)
@@ -291,7 +343,7 @@ class AreaCameraTest {
         }
         assertNull((header.getChildAt(0) as ImageView).drawable)
         camera("idle", null)
-        camera("idle", "/duplicate")
+        camera("idle", "/next-held")
         assertEquals("pictureAvailable must coalesce", pending + 1, VitroCardContext.pendingImageLoads.get())
         releaseNextPicture.countDown()
         settle()
@@ -358,8 +410,11 @@ class AreaCameraTest {
         assertTrue(card.placeholderShownForTests)
         releaseNextPicture.countDown()
         awaitCondition("replacement displayed", tick = { main.idle() }) { !card.placeholderShownForTests }
+        val still = card.getChildAt(0) as ImageView
+        val fresh = (still.drawable as BitmapDrawable).bitmap
         releaseLatePicture.countDown()
         settle()
+        assertSame(fresh, (still.drawable as BitmapDrawable).bitmap)
     }
 
     @Test
