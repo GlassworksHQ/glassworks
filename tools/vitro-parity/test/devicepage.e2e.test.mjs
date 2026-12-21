@@ -1762,29 +1762,51 @@ test("icons and switches: each slot's svg and switch boxes in device px, unround
   }
 });
 
-test('align: a tile cell keeps its exact top, every other cell moves to a whole device pixel (#3277, #2913)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+test('align: a tile cell keeps its exact top, every other cell moves to a whole device pixel, beside either sidebar (#3277, #2913)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1.5 });
-    await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section>');
-    await page.evaluate(() => {
-      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
-      root.innerHTML = `<style>.card{position:relative;display:block}</style><div class="container">
-        <div class="card"><hui-card><hui-tile-card style="display:block;height:56px"></hui-tile-card></hui-card></div>
-        <div class="card"><hui-card><x-card style="display:block;height:40px"></x-card></hui-card></div></div>`;
-    });
-    const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
-    const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
-    const r = await probe({ align: true });
-    assert.equal(r.slots.length, 2);
-    const [tile, other] = r.slots;
-    assert.equal(tile.type, 'hui-tile-card');
-    // 10.3 CSS px down: 15.45 device px. Vitro snaps a tile's glyph from that exact top, so it stays there.
-    assert.ok(frac(tile.y) > 0.4, `the tile keeps its fraction: ${tile.y * 1.5}`);
-    // 66.3 CSS px down, 99.45 device px: moved to a whole one, as before.
-    assert.ok(frac(other.y) < 0.02, `the other card is aligned: ${other.y * 1.5}`);
-    assert.equal(r.alignedCards, 1);
+    // #3277's screens at both sidebar widths: HA's narrow sidebar (56 px) and its expanded one (256 px), each a
+    // fraction past a whole device px so the cells start between pixels across as well as down.
+    for (const sidebar of [56, 256]) {
+      const page = await browser.newPage({ viewport: { width: 400 + sidebar, height: 400 }, deviceScaleFactor: 1.5 });
+      await page.setContent('<style>body{margin:0}.row{display:flex}.side{flex:none}.main{flex:1}</style>' +
+        '<div class="row"><div class="side"></div><div class="main"><div style="height:10.3px"></div><hui-grid-section></hui-grid-section></div></div>');
+      await page.evaluate((w) => {
+        document.querySelector('.side').style.width = `${w + 0.3}px`;
+        const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+        const css = document.createElement('style');
+        css.textContent = '.card{position:relative;display:block}';
+        const container = document.createElement('div');
+        container.className = 'container';
+        for (const [name, height] of [['hui-tile-card', 56], ['x-card', 40]]) {
+          const cell = document.createElement('div');
+          cell.className = 'card';
+          const card = document.createElement('hui-card');
+          const inner = document.createElement(name);
+          inner.style.cssText = `display:block;height:${height}px`;
+          card.append(inner);
+          cell.append(card);
+          container.append(cell);
+        }
+        root.append(css, container);
+      }, sidebar);
+      const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+      const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+      const r = await probe({ align: true });
+      assert.equal(r.slots.length, 2);
+      const [tile, other] = r.slots;
+      assert.equal(tile.type, 'hui-tile-card');
+      // 10.3 CSS px down, 15.45 device px, and (sidebar + 0.3) across: Vitro places a tile from that exact origin, so it
+      // stays there both ways.
+      assert.ok(frac(tile.y) > 0.4, `sidebar ${sidebar}: the tile keeps its fraction down: ${tile.y * 1.5}`);
+      assert.ok(frac(tile.x) > 0.4, `sidebar ${sidebar}: the tile keeps its fraction across: ${tile.x * 1.5}`);
+      // 66.3 CSS px down, 99.45 device px: moved to a whole one both ways, as before.
+      assert.ok(frac(other.y) < 0.02, `sidebar ${sidebar}: the other card is aligned down: ${other.y * 1.5}`);
+      assert.ok(frac(other.x) < 0.02, `sidebar ${sidebar}: the other card is aligned across: ${other.x * 1.5}`);
+      assert.equal(r.alignedCards, 1);
+      await page.close();
+    }
   } finally {
     await browser.close();
   }

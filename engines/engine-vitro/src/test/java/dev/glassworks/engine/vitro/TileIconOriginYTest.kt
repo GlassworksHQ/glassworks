@@ -68,6 +68,9 @@ class TileIconOriginYTest {
 
     private fun rhu(x: Double) = floor(x + 0.5).toInt()
 
+    /** The tile's bounds in its grid: the card's border box, which a fraction must not move or resize. */
+    private fun bounds(l: Laid) = listOf(l.tile.left, l.tile.top, l.tile.right, l.tile.bottom)
+
     private class Laid(val root: ViewGroup, val above: Above, val tile: TileCardView)
 
     private fun tile(vertical: Boolean = false) = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(
@@ -120,10 +123,12 @@ class TileIconOriginYTest {
         assertEquals(rhu(86.4 + 24.125), glyph4)
         assertEquals("the shape stays", shape, shape4)
         assertEquals("the name stays", name, name4)
+        assertEquals("the card's bounds stay", bounds(whole), bounds(fractional))
         // Laid out again, nothing accumulates.
         fractional.tile.requestLayout()
         pass(fractional.root)
         assertEquals(glyph4, where(fractional).first)
+        assertEquals(bounds(whole), bounds(fractional))
     }
 
     @Test
@@ -132,11 +137,13 @@ class TileIconOriginYTest {
         // lays out from its fraction ([dev.glassworks.engine.vitro.ui.LaysOutFromOriginY]) is laid out again for it.
         val l = laid(86f)
         val before = where(l).first
+        val box = bounds(l)
         l.above.exact = 86.4f
         l.above.requestLayout()
         pass(l.root)
         assertEquals(86, l.tile.top)
         assertEquals(before + 1, where(l).first)
+        assertEquals("the card's bounds stay", box, bounds(l))
         l.above.exact = 86f
         l.above.requestLayout()
         pass(l.root)
@@ -166,6 +173,7 @@ class TileIconOriginYTest {
         assertEquals("86.25 + 32.233 rounds down", 118, glyph25)
         assertEquals(shape, shape25)
         assertEquals(name, name25)
+        assertEquals("the card's bounds stay", bounds(laid(86f)), bounds(laid(86.25f)))
         assertEquals("86.4 + 32.233 rounds up", rhu(86.4 + 20 + 367 / 30.0), where(laid(86.4f)).first)
     }
 
