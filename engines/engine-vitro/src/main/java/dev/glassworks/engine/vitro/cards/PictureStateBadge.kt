@@ -19,6 +19,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaDuration
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
@@ -100,6 +101,9 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     internal val nameLines: List<String>
         get() = title()?.let { t -> (0 until t.lineCount).map { t.text.subSequence(t.getLineStart(it), t.getLineEnd(it)).toString().trim() } }.orEmpty()
 
+    /** The name's layout as drawn, for tests: where each character lands. */
+    internal val nameLayout: Layout? get() = title()
+
     /** Shows [s] (null: not known yet), or HA's warning while the entity is [gone]. */
     fun bind(s: EntityState?, gone: Boolean) {
         removeCallbacks(tick)
@@ -171,31 +175,39 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     }
 
     /**
-     * A monetary state's amount and currency symbol as `Intl.NumberFormat`'s parts give them (`style: currency`, at
-     * least 2 decimals, the display precision when it has one): "12.50" and "$" for 12.5 USD. Null when the state isn't
-     * a number or the unit isn't a currency code, where HA falls back to the plain number and unit.
+     * A monetary state's amount and currency symbol as HA's `formatNumberToParts` gives them (`style: currency`, at least
+     * 2 decimals, the display precision when it has one), in the user's number format (`numberFormatToLocale`): "12.50"
+     * and "$" for 12.5 USD, "12,50" and "$" with `decimal_comma`. The value is every part but the currency, trimmed
+     * (`valueFromParts`). A state that isn't a number is one literal part: the state, no unit ("n/a"). Null when the
+     * unit isn't a currency code, where HA's Intl throws and it falls back to the plain number and unit.
      */
-    private fun money(s: EntityState): Pair<String, String?>? = runCatching {
-        val amount = s.state.trim().toBigDecimal()
-        val format = java.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag(HaLocale.current.language))
-        format.currency = java.util.Currency.getInstance(s.unit)
-        val precision = HaDisplay.displayPrecision(s.entityId)
-        format.minimumFractionDigits = precision ?: 2
-        format.maximumFractionDigits = precision ?: maxOf(2, format.maximumFractionDigits)
-        val parts = format.formatToCharacterIterator(amount)
-        val number = StringBuilder()
-        val symbol = StringBuilder()
-        var c = parts.first()
-        while (c != java.text.CharacterIterator.DONE) {
-            val fields = parts.attributes.keys
-            when {
-                java.text.NumberFormat.Field.CURRENCY in fields -> symbol.append(c)
-                fields.any { it in NUMBER_FIELDS } -> number.append(c)
+    private fun money(s: EntityState): Pair<String, String?>? {
+        val locale = HaLocale.current
+        val number = HaFormat.jsNumber(s.state) ?: return s.state to null
+        return runCatching {
+            // `none`: en-US without grouping.
+            val none = locale.numberFormat == "none"
+            val tag = if (none) "en-US" else HaFormat.numberLocale(locale) ?: HaFormat.systemTag()
+            val format = java.text.NumberFormat.getCurrencyInstance(Locale.forLanguageTag(tag))
+            format.currency = java.util.Currency.getInstance(s.unit)
+            if (none) format.isGroupingUsed = false
+            // Intl rounds half away from zero.
+            format.roundingMode = java.math.RoundingMode.HALF_UP
+            val precision = HaDisplay.displayPrecision(s.entityId)
+            format.minimumFractionDigits = precision ?: 2
+            format.maximumFractionDigits = precision ?: maxOf(2, format.maximumFractionDigits)
+            val amount: Any = HaFormat.jsTrim(s.state).toBigDecimalOrNull() ?: number
+            val parts = format.formatToCharacterIterator(amount)
+            val value = StringBuilder()
+            val symbol = StringBuilder()
+            var c = parts.first()
+            while (c != java.text.CharacterIterator.DONE) {
+                if (java.text.NumberFormat.Field.CURRENCY in parts.attributes.keys) symbol.append(c) else value.append(c)
+                c = parts.next()
             }
-            c = parts.next()
-        }
-        number.toString() to symbol.toString()
-    }.getOrNull()
+            HaFormat.jsTrim(value.toString()) to symbol.toString()
+        }.getOrNull()
+    }
 
     /**
      * The name under the badge: `name` (`null`: none), else `hass.formatEntityName(stateObj)`: the registry's name links
@@ -366,12 +378,6 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private companion object {
         /** HA's own state badges show an icon for these domains, never a value. */
         val ICON_DOMAINS = setOf("alarm_control_panel", "binary_sensor", "device_tracker", "person", "scene", "sun", "timer")
-
-        /** `Intl` number parts HA keeps as the value (integer, group, decimal, fraction, signs). */
-        val NUMBER_FIELDS = setOf(
-            java.text.NumberFormat.Field.INTEGER, java.text.NumberFormat.Field.GROUPING_SEPARATOR, java.text.NumberFormat.Field.DECIMAL_SEPARATOR,
-            java.text.NumberFormat.Field.FRACTION, java.text.NumberFormat.Field.SIGN,
-        )
 
         // CSS px at the card's 14 px font.
         const val INNER = 52.5f
