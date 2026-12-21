@@ -61,6 +61,8 @@ class PictureServiceButtonTest {
         assertNotNull(reason("""{"type": "service-button", "title": "Party"}"""))
         assertNotNull(reason("""{"type": "service-button", "action": "scene"}"""))
         assertNotNull(reason("""{"type": "service-button", "action": "scene."}"""))
+        // createHuiElement turns `action-button` into `service-button`.
+        assertNull(reason("""{"type": "action-button", "title": "Party", "action": "scene.turn_on"}"""))
     }
 
     @Test
@@ -96,6 +98,7 @@ class PictureServiceButtonTest {
         idleMainLooper()
         assertEquals(View.VISIBLE, result.visibility)
         assertEquals("mdi:check-bold", result.icon)
+        assertEquals(fill("ha-color-fill-success-loud-resting"), fillOf(button))
         assertEquals(Color.WHITE, result.tintColor)
         assertEquals(View.GONE, spinner.visibility)
         assertEquals(View.INVISIBLE, label.visibility)
@@ -111,5 +114,40 @@ class PictureServiceButtonTest {
         idleMainLooper()
         assertEquals("mdi:alert-octagram", result.icon)
         assertEquals(View.VISIBLE, result.visibility)
+        assertEquals(fill("ha-color-fill-danger-loud-resting"), fillOf(button))
     }
+
+    @Test
+    fun dataComesBeforeServiceDataForTheCallAndItsTarget() {
+        // HA sends `data ?? service_data` but reads the target from `service_data ?? data`: with both, they disagree.
+        // Vitro keeps to `data` for both.
+        val card = card("""{"type": "service-button", "title": "Off", "action": "light.turn_off",
+            "data": {"entity_id": "light.a"}, "service_data": {"entity_id": "light.b"}}""")
+        all(card).filterIsInstance<HaButton>().single().performClick()
+        idleMainLooper()
+        assertEquals(listOf("""light.turn_off {"entity_id":"light.a"} {"entity_id":"light.a"}"""), calls)
+    }
+
+    @Test
+    fun aSecondResultLastsItsWholeTwoSeconds() {
+        val card = card("""{"type": "service-button", "title": "Off", "action": "light.turn_off"}""")
+        val button = all(card).filterIsInstance<HaButton>().single()
+        val result = all(card).filterIsInstance<MdiIconView>().single { it.parent !== button }
+        button.performClick()
+        idleMainLooper()
+        pending.last()(true)
+        idleMainLooper(1, TimeUnit.SECONDS)
+        button.performClick()
+        idleMainLooper()
+        pending.last()(false)
+        idleMainLooper(1500, TimeUnit.MILLISECONDS)
+        assertEquals("the first result's timer no longer cuts the second short", View.VISIBLE, result.visibility)
+        assertEquals("mdi:alert-octagram", result.icon)
+        idleMainLooper(600, TimeUnit.MILLISECONDS)
+        assertEquals(View.GONE, result.visibility)
+    }
+
+    private fun fill(name: String) = testTheme().color(name)
+
+    private fun fillOf(button: View) = (button.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
 }
