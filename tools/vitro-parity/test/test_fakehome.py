@@ -352,6 +352,13 @@ class Home(unittest.TestCase):
         bad = call({"type": "render_template", "template": "{{ 1 / 0 }}", "report_errors": True})
         self.assertFalse(bad[0]["success"])
 
+    def test_accepted_strict_template_can_have_no_first_event(self):
+        req = {"type": "render_template", "template": "Hi {{ area }}", "strict": True}
+        ack, = call(req)
+        self.assertTrue(ack["success"])
+        self.assertEqual(call(dict(req, strict=False))[1]["event"]["result"], "Hi ")
+        self.assertEqual(call(dict(req, variables={"area": "Hall"}))[1]["event"]["result"], "Hi Hall")
+
     def test_ha_core_texts_and_icons(self):
         tr = H.translations("entity_component", ["humidifier", "alarm_control_panel"])
         self.assertEqual(tr["component.humidifier.entity_component._.state.on"], "On")

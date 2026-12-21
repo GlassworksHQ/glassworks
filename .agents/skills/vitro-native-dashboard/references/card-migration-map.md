@@ -389,8 +389,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSeparatorGridOptions.keys.rows.why` | a row size Vitro doesn't lay out |
 | `defs.bubbleButton.keys.entity.why` | Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way |
 | `defs.bubbleButton.keys.attribute.why` | Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way |
-| `defs.mushroomTemplate.why` | a template reading user, config or area renders differently without Mushroom's variables |
-| `defs.mushroomTemplateIcon.why` | as mushroomTemplate; an icon `weather-<name>` (no mdi: prefix) outside Mushroom's 14 weather pictures is a bare name ha-state-icon draws nothing for, and Vitro a stand-in glyph |
 | `defs.mushroomRgbColor.why` | Vitro reads Mushroom's color names and #hex only |
 | `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name or any CSS color |
 | `defs.mushroomChipInner.why` | a chip type Vitro doesn't draw as Mushroom does (a chip without `type` is an error in Mushroom) |
