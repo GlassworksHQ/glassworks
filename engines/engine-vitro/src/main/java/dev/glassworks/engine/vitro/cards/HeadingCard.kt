@@ -240,19 +240,16 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight {
     private val unsubs = ArrayList<() -> Unit>()
 
-    // What the card's exact height is made of: its row's CSS height, its minimum, the row once added, and whether a
-    // subtitle's line (drawn at whole px) is under it.
     private var rowCss = 0f
     private var minCss = 24f
     private var rowView: View? = null
-    private var subtitled = false
 
     /**
      * The card's exact height, device px: the taller of its row (25.6 CSS px with a title) and its minimum (24), 38.4 px
-     * at 1.5x where the view is 38 (#3005). NaN with a subtitle under the row.
+     * at 1.5x where the view is 38 (#3005).
      */
     override val exactHeightPx: Float
-        get() = if (subtitled) Float.NaN else maxOf(minCss, if (rowView?.parent === this) rowCss else 0f) * ctx.dp
+        get() = maxOf(minCss, if (rowView?.parent === this) rowCss else 0f) * ctx.dp
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
     private val binders = ArrayList<() -> (() -> Unit)>()
@@ -282,7 +279,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
         val heading = (if (config.raw.has("heading")) config.raw.text("heading") else config.raw.text("title")) ?: config.name(null).orEmpty()
-        val subtitle = config.raw.text("subtitle").orEmpty()
         val isSubtitle = config.raw.text("heading_style") == "subtitle"
         // hui-heading-card: `0 4px` around a row with 8 px gaps and an 18 px icon; the title is 16 px / 400 on a
         // 25.6 px line, the subtitle 14 px / 500 on a 16.8 px one, 20 px badges beside them. The card is at least 24 px
@@ -318,7 +314,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
         var rowHeight = 0f
         minCss = cardMinHeight
-        subtitled = subtitle.isNotEmpty()
         rowView = row
         fun applyRowHeight(height: Float) {
             rowHeight = height
@@ -400,16 +395,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             ids.forEach { id -> bind { ctx.store.subscribe(id) { ctx.main.post { checkBadges() } } } }
         }
         if (heading.isNotEmpty() || content.childCount > 1 || row.hasBadges) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-
-        if (subtitle.isNotEmpty()) {
-            val subView = textView(ctx, 13f, ctx.theme.secondaryTextColor)
-            if ("{{" in subtitle) {
-                bind { ctx.subscribeTemplate(subtitle) { rendered -> ctx.main.post { subView.text = rendered } } }
-            } else {
-                subView.text = subtitle
-            }
-            addView(subView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
-        }
     }
 
     /**
