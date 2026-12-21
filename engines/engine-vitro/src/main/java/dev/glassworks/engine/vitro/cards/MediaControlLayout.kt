@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
  * one device px (0.667 CSS px at 1.5x) around a 24.167 px row (1450 app units), on the device run (#3007).
  */
 private const val NAME_ROW_GECKO_CSS = 1450f / 60f
+internal const val PLAYER_PADDING_CSS = 16f
 
 /** `.media-info` in GeckoView, app units (1/60 CSS px): the marquee's 20.16 px line (1210), 4 px, the 22.4 px line (1344). */
 private fun mediaTitleHeightCss(artist: Boolean): Float {
@@ -27,8 +28,31 @@ private fun mediaTitleHeightCss(artist: Boolean): Float {
 
 /** A single name line is 36.25 device px at 1.5x. Longer names can still wrap past this minimum. */
 internal class MediaNameRow(context: Context, dp: Float) : LinearLayout(context), MeasuresFromOriginY {
-    val exactLinePx = NAME_ROW_GECKO_CSS.toDouble() * dp
-    val lineHeightPx get() = ExactOrigin.snap(ExactOrigin.ofY(this), exactLinePx)
+    private val inset = PLAYER_PADDING_CSS.toDouble() * dp
+    private val nameEnd = inset + NAME_ROW_GECKO_CSS * dp
+    private val titleStart = nameEnd + inset
+    var lineHeightPx = 0
+        private set
+    var insetRemainderPx = 0f
+        private set
+
+    /** Both the player's top padding and the padding before the title are 16 CSS px.
+     * At 216 dpi each is 21.6 px. Place them as margins before the player measures its children. */
+    fun snapInsets(hasLower: Boolean) {
+        val fy = ExactOrigin.ofY(this)
+        val margins = layoutParams as LayoutParams
+        margins.topMargin = ExactOrigin.snap(fy, inset)
+        val bottom = ExactOrigin.snap(fy, nameEnd)
+        lineHeightPx = bottom - margins.topMargin
+        margins.bottomMargin = if (hasLower) ExactOrigin.snap(fy, titleStart) - bottom else 0
+        val exact = if (hasLower) inset * 2 else inset
+        insetRemainderPx = (exact - margins.topMargin - margins.bottomMargin).toFloat()
+    }
+
+    fun titleOffsetPx(offset: Float): Int {
+        val fy = ExactOrigin.ofY(this)
+        return ExactOrigin.snap(fy, titleStart + offset) - ExactOrigin.snap(fy, titleStart)
+    }
 
     override fun getSuggestedMinimumHeight(): Int = maxOf(super.getSuggestedMinimumHeight(), lineHeightPx)
 }
@@ -43,14 +67,22 @@ internal class MediaInfoColumn(
 ) : LinearLayout(name.context), MeasuresFromOriginY {
     init {
         orientation = VERTICAL
+        // GeckoView lets the artist's full line box overhang the snapped block by a device pixel.
+        clipChildren = false
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (name.measuredHeight != name.lineHeightPx || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
-        val end = name.exactLinePx + mediaTitleHeightCss(description.visibility == VISIBLE) * dp
-        val height = ExactOrigin.snap(ExactOrigin.ofY(this), end) - name.measuredHeight
+        val height = name.titleOffsetPx(mediaTitleHeightCss(description.visibility == VISIBLE) * dp)
         setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (description.visibility != VISIBLE || name.measuredHeight != name.lineHeightPx) return
+        val artistTop = name.titleOffsetPx(mediaTitleHeightCss(artist = false) * dp)
+        description.offsetTopAndBottom(artistTop - description.top)
     }
 }
 

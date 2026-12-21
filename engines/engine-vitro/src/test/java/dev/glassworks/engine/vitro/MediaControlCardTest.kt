@@ -301,6 +301,88 @@ class MediaControlCardTest {
     }
 
     @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun artistCanOverhangTheFourthPlayersSnappedTitleBlock() {
+        checkTitleInk(0.3f, 69)
+    }
+
+    @Test
+    @Config(qualifiers = "xxhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun artistCanOverhangTheSnappedTitleBlockAtTripleDensity() {
+        checkTitleInk(0f, 139)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun artistStartsAtTheSnappedEndOfTheMarqueeAndItsGap() {
+        val c = playerAt(0.1f)
+        val artist = all(c).filterIsInstance<TextView>().single { it.text.toString() == "The Placeholder Trio" }
+        // The two 36.25 px runs end at +72.6. Rounding them individually starts the artist a pixel early.
+        assertEquals(1 + 48 + 73, topInCard(c, artist))
+        assertEquals(263, topInCard(c, progressOf(c)))
+    }
+
+    @Test
+    @Config(qualifiers = "216dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun bothPaddingFractionsCountWhenPlacingTheTitleAndControls() {
+        val c = playerAt(0f)
+        val labels = all(c).filterIsInstance<TextView>()
+        val name = labels.single { it.text.toString() == "Den Speaker" }.parent as View
+        val title = labels.single { it.text.toString() == "Evening Tide" }
+        val player = name.parent as View
+        // At 1.35x the two 16 px insets each take 21.6 px, the name 32.625 and the title block 62.865.
+        assertEquals(22, name.top)
+        assertEquals(54, name.bottom)
+        assertEquals(76, topInCard(player, title))
+        val info = title.parent as ViewGroup
+        assertEquals(139, topInCard(player, (info.parent as ViewGroup).getChildAt(1)))
+    }
+
+    private fun playerAt(fraction: Float): MediaControlCardView {
+        val c = playingSpeaker()
+        c.layoutParams = ExactStackColumn.CardParams(ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        )).apply { originFractionY = fraction }
+        measureAt(c, 430)
+        return c
+    }
+
+    private fun checkTitleInk(fraction: Float, blockHeight: Int) {
+        val c = playerAt(fraction)
+        val labels = all(c).filterIsInstance<TextView>()
+        val title = labels.single { it.text.toString() == "Evening Tide" }
+        val artist = labels.single { it.text.toString() == "The Placeholder Trio" }
+        val info = artist.parent as ViewGroup
+        val column = info.parent as ViewGroup
+        assertEquals(blockHeight, info.height)
+        assertEquals(info.height + 1, artist.bottom)
+        assertEquals(info.bottom, column.getChildAt(1).top)
+        // Color the last device row too, so clipping is observable even for a font with short descenders.
+        artist.setBackgroundColor(Color.MAGENTA)
+        val expected = Bitmap.createBitmap(info.width, artist.bottom, Bitmap.Config.ARGB_8888)
+        val actual = Bitmap.createBitmap(info.width, artist.bottom, Bitmap.Config.ARGB_8888)
+        try {
+            val ink = Canvas(expected)
+            title.draw(ink)
+            ink.translate(0f, artist.top.toFloat())
+            artist.draw(ink)
+            val canvas = Canvas(actual)
+            canvas.translate(-info.left.toFloat(), -info.top.toFloat())
+            column.draw(canvas)
+            assertEquals(Color.MAGENTA, actual.getPixel(0, artist.bottom - 1))
+            assertTrue("title and artist draw in full", expected.sameAs(actual))
+            assertFalse("the snapped block must allow the artist to overhang", info.clipChildren)
+        } finally {
+            expected.recycle()
+            actual.recycle()
+        }
+    }
+
+    @Test
     fun theProgressBarSeeksOnAPlayerThatCan() {
         val c = card(player("paused", 8321599, mapOf("media_title" to "Song", "media_duration" to 120, "media_position" to 10)))
         c.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

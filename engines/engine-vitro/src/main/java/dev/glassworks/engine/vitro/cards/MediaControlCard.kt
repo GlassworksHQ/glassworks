@@ -93,7 +93,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     override val exactHeightPx: Float
         get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.lineHeightPx,
             lower.visibility == VISIBLE && titleControls.visibility == VISIBLE && mediaInfo.visibility == VISIBLE, mediaInfo.measuredHeight, ctx.dp,
-            descriptionView.visibility == VISIBLE)
+            descriptionView.visibility == VISIBLE) + nameRow.insetRemainderPx
 
     private var last: EntityState? = null
     private var narrow = false
@@ -142,7 +142,6 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         val descriptionPx = ((MARQUEE_CSS + 4f + DESCRIPTION_LINE_CSS) * ctx.dp).roundToInt() - titlePx - titleGapPx
         mediaInfo.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, titlePx).apply { bottomMargin = titleGapPx })
         mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, descriptionPx))
-        titleControls.setPadding(0, ctx.px(16f), 0, 0)
         titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
         // `.controls > .start { flex-grow: 1 }`: a flex item can't shrink under its buttons (`min-width: auto`), so in
         // a row too narrow for them and the end buttons (a 150 px idle player: 44 + 56 + 44 in 130 px) the end buttons
@@ -193,6 +192,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 render(last)
             }
         }
+        nameRow.snapInsets(lower.visibility == VISIBLE)
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -318,8 +318,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         setTicking(showProgress && state == "playing" && isAttachedToWindow && isShown && !paused)
 
         // `.player { padding: 16px }`, no bottom padding when there are controls but no progress bar.
-        val p = ctx.px(16f)
-        player.setPadding(p - ctx.px(CONTROLS_REACH_CSS), p, p, if (!showProgress && showControls && showLower) 0 else p)
+        // The two top insets are the name row's margins, snapped together in measureCard.
+        val p = ctx.px(PLAYER_PADDING_CSS)
+        player.setPadding(p - ctx.px(CONTROLS_REACH_CSS), 0, p, if (!showProgress && showControls && showLower) 0 else p)
         contentDescription = listOfNotNull(nameView.text?.toString(), title, description.ifEmpty { null }).joinToString(", ")
     }
 
