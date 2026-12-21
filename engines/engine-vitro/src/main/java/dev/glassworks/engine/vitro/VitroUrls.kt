@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import android.net.Uri
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -104,6 +105,18 @@ internal fun navigationPath(raw: String, pageUrl: String?): String? {
 }
 
 private val NAV_SCHEME = Regex("""^[A-Za-z][A-Za-z0-9+.-]*:""")
+
+/** Card URLs outside HTTP(S) stay paths on HA, including other schemes such as `/javascript:…`. */
+internal fun cardActionUrl(origin: String?, path: String): String? =
+    if (path.startsWith("http://") || path.startsWith("https://")) path else FrontendUrls.pathOn(origin, path)
+
+/**
+ * A fragment on the native view just updates its location. Unlike HA's pushState, Vitro skips the Back
+ * entry because Back would show the very same view again. Keep the query in the comparison, since
+ * changing it needs a page load. Views handed to HA still use the frontend's own hash listeners.
+ */
+internal fun sameDocumentFragment(current: String?, target: String): Boolean =
+    '#' in target && current?.substringBefore('#') == target.substringBefore('#')
 
 /** [a] and [b] are the same page (scheme, host, port and path), whatever their queries. */
 internal fun samePage(a: String, b: String): Boolean {

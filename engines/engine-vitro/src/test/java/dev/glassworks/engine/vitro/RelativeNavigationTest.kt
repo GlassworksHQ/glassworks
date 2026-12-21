@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.model.ActionConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +34,15 @@ class RelativeNavigationTest {
         assertEquals("/dashboard-wall/living?old=1#popup", navigationPath("#popup", page))
         assertEquals("/path%2Fpart?q=%26#pop%20up", navigationPath("#pop up", "https://homeassistant.local/path%2Fpart?q=%26#before"))
         assertEquals("/lovelace/0#popup", navigationPath("#popup", "/lovelace/0#before"))
+    }
+
+    @Test fun onlyAFragmentOnTheExactDocumentCanSkipALoad() {
+        val page = "https://homeassistant.local/lovelace/0?q=1"
+        assertTrue(sameDocumentFragment("$page#old", "$page#new"))
+        assertFalse(sameDocumentFragment("$page#old", page))
+        assertFalse(sameDocumentFragment(page, "https://homeassistant.local/lovelace/0?q=2#new"))
+        assertFalse(sameDocumentFragment(page, "https://homeassistant.local/lovelace/1?q=1#new"))
+        assertFalse(sameDocumentFragment(page, "https://example.test/lovelace/0?q=1#new"))
     }
 
     @Test fun aHashTapReachesNavigationWithoutAMissingPathToast() {

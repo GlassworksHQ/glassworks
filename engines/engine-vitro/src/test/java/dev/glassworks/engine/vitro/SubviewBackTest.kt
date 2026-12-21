@@ -331,6 +331,7 @@ class SubviewBackTest {
         tap("#popup", replace = true)
         assertEquals(at("other") + "#popup", p.host.locations.last())
         assertEquals(p.host.locations.last(), session.pageUrl())
+        assertEquals(session.pageUrl(), p.host.ports.first().url)
         assertTrue(p.host.pageStarts.isEmpty())
         assertFalse(p.page.canGoBack)
         tap("?at=2")
