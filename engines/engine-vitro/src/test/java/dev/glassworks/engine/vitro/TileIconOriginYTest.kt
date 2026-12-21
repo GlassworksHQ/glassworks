@@ -123,6 +123,24 @@ class TileIconOriginYTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
+    fun atTwoXTheShapeStaysWholeAndTheGlyphSnapsFromTheCardsFraction() {
+        // 2x: the shape's top is 10 CSS px under the card's at any density (the card's border snaps to whole device px,
+        // B CSS px, `.container`'s -1 px margin starts it at B - 1, and `.content`, 58 - 2B tall, centres the 36 px shape
+        // at 11 - B in it): 20 device px, whole, as 15 at 1.5x. The svg sits 6 CSS px and half the strut's reach under it,
+        // 0.51 device px laid out as 15 app units, half of them 7.5: 12.25 device px. No GeckoView reading at 2x yet.
+        val face = all(laid(86f).tile).filterIsInstance<TextView>().first { it.text.toString() == "Back door" }.typeface
+        assertEquals(12.25, dev.glassworks.engine.vitro.ui.ExactOrigin.tileSvgOffset(face, 2f), 1e-9)
+        val (glyph, shape, name) = where(laid(86f))
+        val (glyph4, shape4, name4) = where(laid(86.4f))
+        assertEquals("the shape at the card's whole 20 px", 86 + 20, shape)
+        assertEquals(shape, shape4)
+        assertEquals(name, name4)
+        assertEquals("round_half_up(86 + 32.25)", 86 + 32, glyph)
+        assertEquals(rhu(86.4 + 32.25), glyph4)
+    }
+
+    @Test
     fun aTopThatOnlyGetsANewFractionMovesTheGlyph() {
         // The heading above grows by 0.4 px: the tile's whole top stays at 86, its fraction changes, and only a card that
         // lays out from its fraction ([dev.glassworks.engine.vitro.ui.LaysOutFromOriginY]) is laid out again for it.
