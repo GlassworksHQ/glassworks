@@ -130,9 +130,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     /**
      * The element's `--mdc-icon-size` in device px ([fallbackCss] CSS px without one): `ha-icon`'s and the state
-     * badge's icon size (#3335).
+     * badge's icon size (#3335). Rounded, and a positive size is at least a px: GeckoView snaps the svg's box to device
+     * px, so `.5px` paints a 1 px glyph at 1.5x, not none.
      */
-    private fun iconPx(el: PictureElement, fallbackCss: Float): Int = ctx.px(cssPx(styleOf(el)?.text("--mdc-icon-size")) ?: fallbackCss)
+    private fun iconPx(el: PictureElement, fallbackCss: Float): Int {
+        val css = cssPx(styleOf(el)?.text("--mdc-icon-size")) ?: fallbackCss
+        return if (css > 0f) maxOf(1, (css * ctx.dp).roundToInt()) else 0
+    }
 
     /** The element's CSS `color`, which its text and `ha-icon` inherit (#3335); null without one. */
     private fun styleColor(el: PictureElement): Int? = styleOf(el)?.text("color")?.let { ThemeResolver.parseColor(it.trim()) }
