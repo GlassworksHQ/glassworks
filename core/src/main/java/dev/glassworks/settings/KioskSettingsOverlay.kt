@@ -588,7 +588,6 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         is SettingsItem.Text -> {
             val edit: () -> Unit = { if (i.enabled()) sheet.text(i) { build() } }
             val r = valueRow(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled(), address = i.kind == SettingsItem.TextKind.ADDRESS, onClick = edit)
-            if (i.kind == SettingsItem.TextKind.COLOR) colourDot(r) { shownOf(i) }
             follow(r) { shownOf(i) }
         }
         is SettingsItem.Switch -> toggleRow(i)
@@ -609,21 +608,6 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** The row's value follows a change made elsewhere: Home Assistant (the wake word select) or the Manage page (#242). */
-    /** A color row's value with the color itself before it, following it as [follow] follows the text. */
-    private fun colourDot(r: LinearLayout, now: () -> String) {
-        val value = r.findViewWithTag<TextView>(VALUE) ?: return
-        var shown: Int? = null
-        fun bind() {
-            val c = Themes.colour(now())
-            if (c == shown && value.compoundDrawablesRelative[0] != null) return
-            shown = c
-            val dot = c?.let { GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(it); setStroke(px(1f), BD); setBounds(0, 0, px(14f), px(14f)) } }
-            value.setCompoundDrawablesRelative(dot, null, null, null)
-            value.compoundDrawablePadding = px(8f)
-        }
-        bind()
-        live += { bind() }
-    }
 
     private fun follow(r: LinearLayout, now: () -> String): LinearLayout = r.also {
         (r.findViewWithTag<TextView>(VALUE))?.let { value ->
@@ -1179,9 +1163,6 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             view.bringToFront()
         }
 
-        /** The color sheet's content while it is open ([text] for a [SettingsItem.TextKind.COLOR]). */
-        private var colour: ColourField? = null
-
         private fun busy(on: Boolean) { saveButton.isEnabled = !on; saveButton.alpha = if (on) 0.5f else 1f }
 
         /** Runs [run]; closes the sheet and calls [after] once it applied, or says why not. */
@@ -1207,21 +1188,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 SettingsItem.TextKind.ADDRESS -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 SettingsItem.TextKind.NUMBER -> InputType.TYPE_CLASS_NUMBER
                 SettingsItem.TextKind.DECIMAL -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                SettingsItem.TextKind.COLOR -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             // Checked as the Manage page checks it (#242): one path for a typed value.
             onSave = { commit(i.restartsApp, after) { done -> SettingsChange.change(i, field.text?.toString().orEmpty(), done) } }
-            colour?.release(); colour = null
             field.setText(i.value())
-            if (i.kind == SettingsItem.TextKind.COLOR) {
-                // Swatches to tap, and the field for an exact color; no keyboard until the field is tapped.
-                open(i.title, "", null, settingsText("settings.edit.save"), typing = true) // the field for an exact color takes the keyboard
-                val c = ColourField(context, runCatching { i.suggestions() }.getOrDefault(emptyList()), field).also { colour = it }
-                body.addView(c, LayoutParams(-1, -2)); body.visibility = View.VISIBLE
-                field.hint = i.hint
-                field.setSelection(field.text.length)
-                return
-            }
             open(i.title, i.hint, field, settingsText("settings.edit.save"), typing = true)
             field.hint = i.hint
             field.setSelection(field.text.length)
@@ -1364,7 +1334,6 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             if (view.visibility != View.VISIBLE) return
             onSave = null
             clearPassword()
-            colour?.release(); colour = null
             hideKeyboard()
             view.visibility = View.GONE
         }

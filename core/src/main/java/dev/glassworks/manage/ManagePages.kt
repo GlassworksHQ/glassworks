@@ -236,7 +236,7 @@ ${foot(viewer)}"""
             is SettingsItem.Text -> if (SettingsChange.canChange(item)) {
                 val shown = safe { SettingsChange.shown(item) }
                 // A color shows itself next to its value.
-                edit(item.title, shown, if (item.kind == SettingsItem.TextKind.COLOR) Themes.colour(shown) else null)
+                edit(item.title, shown)
             }
                 else row(item.title, safe { SettingsChange.shown(item) }, dim = true)
             is SettingsItem.Switch -> """<div class="row" id="${anchor(key)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${see(item.detail, item.see)}</span>" else ""}</div>${toggle(v, section, key, item, item.title)}</div>"""
@@ -392,13 +392,7 @@ ${foot(viewer)}"""
             is Dialog.Confirm -> sheet(d.ask.title, d.ask.detail,
                 """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">""", d.ask.action, null)
             is Dialog.Edit -> when (item) {
-                // A color: the browser's color picker, offering the same swatches as the panel's sheet.
-                is SettingsItem.Text -> if (item.kind == SettingsItem.TextKind.COLOR) {
-                    val now = Themes.colour(d.typed ?: safe { item.value() })?.let(Themes::hex) ?: Themes.hex(Themes.GLASSWORKS.dark.a)
-                    val list = runCatching { item.suggestions() }.getOrDefault(emptyList()).mapNotNull { Themes.colour(it)?.let(Themes::hex) }
-                    sheet(item.title, "", """<div class="cpk"><input type="color" name="value" value="$now" list="cpk-s" autofocus aria-label="${esc(item.title)}">""" +
-                        """<datalist id="cpk-s">${list.joinToString("") { """<option value="$it"></option>""" }}</datalist></div>""", manageText("manage.edit.save"), d.problem)
-                } else {
+                is SettingsItem.Text -> {
                     val mode = when (item.kind) { SettingsItem.TextKind.NUMBER -> "numeric"; SettingsItem.TextKind.DECIMAL -> "decimal"; SettingsItem.TextKind.ADDRESS -> "url"; else -> "text" }
                     sheet(item.title, item.hint, """<input class="fld" name="value" value="${esc(d.typed ?: safe { item.value() })}" placeholder="${esc(item.hint)}" inputmode="$mode" autocomplete="off" spellcheck="false" autofocus aria-label="${esc(item.title)}">""",
                         manageText("manage.edit.save"), d.problem)

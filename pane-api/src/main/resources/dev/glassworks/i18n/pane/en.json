@@ -3,7 +3,6 @@
   "pane.change.too_long": "That's too long.",
   "pane.change.bad_characters": "That has characters a setting can't take.",
   "pane.change.digits": "Use digits only.",
-  "pane.change.color": "Use a color like #38bdf8.",
   "pane.change.decimal": "Use a number, like 1.5.",
   "pane.change.not_on_off": "That isn't on or off.",
   "pane.change.not_number": "That isn't a number.",
