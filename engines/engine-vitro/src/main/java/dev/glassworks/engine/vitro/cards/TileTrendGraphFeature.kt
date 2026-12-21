@@ -16,7 +16,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
-import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -342,13 +341,10 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         if (at <= 0) return Double.NaN
         var rows = 1
         for (i in at + 1 until col.childCount) if (col.getChildAt(i).visibility != GONE) rows++
-        // NaN for a slot of the card's own height (`rows: auto`).
-        val height = (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedExact ?: return Double.NaN
+        val height = if (card is TileCardView) card.tileExactCardHeightPx() else Double.NaN
         if (height.isNaN()) return Double.NaN
         val surface = card as? CardSurface
         val mod = surface?.activeCardMod
-        // A card card_mod pins or sizes itself: `height` (`auto` too, its content's height, not the slot's), `min-height`.
-        if (mod != null && (mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null)) return Double.NaN
         val border = surface?.drawnBorderBottomPx ?: 0
         val modBorder = mod?.borderWidthDp
         val borderCss = when {
