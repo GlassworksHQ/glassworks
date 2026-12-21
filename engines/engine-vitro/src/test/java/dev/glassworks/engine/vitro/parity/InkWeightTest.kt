@@ -415,7 +415,7 @@ class InkWeightTest {
     @Test fun aPanelAtTheCropEdgeCannotHideHeavierStems() {
         checkPaper(patch(10..11, 0..11))
         checkPaper(patch(10..11, 8..19))
-        for (x in listOf(0, 49)) {
+        for (x in listOf(0, 47, 48, 49)) {
             val (a, b) = stems(patch(x..x, 4..15), stemCrop(45))
             assertEquals(a, b)
         }
@@ -451,6 +451,48 @@ class InkWeightTest {
         val (full, missing) = stems(letters(false), letters(true))
         assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
         assertEquals(4 * (110 - 28) / 227.0, full.mass - missing.mass, 1e-9)
+    }
+
+    @Test fun wideAndSingleRowChipsCannotHideHeavierStems() {
+        checkPaper(patch(10..12, 4..5))
+        checkPaper(patch(9..12, 4..5))
+        checkPaper(patch(10..11, 10..10))
+        // The last column lands on the fringe itself.
+        val (a, b) = stems(patch(10..13, 4..5), stemCrop(51))
+        assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+    }
+
+    @Test fun anIsolatedHairlineStillContributesItsMass() {
+        for (level in listOf(96, 130, 141)) {
+            val (plain, extra) = stems(stemCrop(45), patch(10..10, 4..15, level))
+            assertEquals(plain.mass + 12 * (level - 28) / 227.0, extra.mass, 1e-9)
+            assertTrue(extra.weight > plain.weight)
+        }
+        // With only two stems the same lost hairline exceeds the weight limit.
+        fun twoStems(crop: IntArray) = crop.apply {
+            for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + 20, row * 50 + 50)
+        }
+        val (full, missing) = stems(twoStems(patch(10..10, 4..15, 130)), twoStems(stemCrop(45)))
+        assertTrue(1 - missing.weight / full.weight > ParityGates.MAX_WEIGHT)
+    }
+
+    @Test fun aStemHeightPanelCannotHideHeavierStems() {
+        checkPaper(patch(6..7, 2..17))
+        checkPaper(patch(11..12, 2..17))
+    }
+
+    @Test fun aUniformGrayFringeAtTheCropBoundaryStillCounts() {
+        val pixels = IntArray(51 * 20) { i ->
+            when {
+                i / 51 !in 2..17 -> 0xff1c1c1c.toInt()
+                i % 51 in listOf(2, 34, 50) -> -1
+                i % 51 in 48..49 -> 0xff828282.toInt()
+                else -> 0xff1c1c1c.toInt()
+            }
+        }
+        val result = requireNotNull(ParityGates.inkProfile(pixels, 51, 20, intArrayOf(0, 0, 49, 20), -1))
+        assertEquals(47, result.width)
+        assertEquals(32 + 16 * 102 / 227.0, result.mass, 1e-9)
     }
 
     @Test fun aChipOnlyTwoRowsHighCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5))

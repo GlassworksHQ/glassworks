@@ -105,13 +105,13 @@ class RunWeightTest(unittest.TestCase):
                         self.assertAlmostEqual(b["weight"] / a["weight"], 1, delta=.01)
 
     def test_interior_panel_cannot_hide_heavier_stems(self):
-        def field(edge, x0=0, y0=0, width=0, height=12, level=96, joined=False):
+        def field(edge, x0=0, y0=0, width=0, height=12, level=96, joined=False, limit=40):
             def shade(x, y):
                 if joined and x == x0 - 1 and y == y0 - 1:
                     return 255
                 if x0 <= x < x0 + width and y0 <= y < y0 + height:
                     return level
-                if y < 2 or y > 17 or x >= 40:
+                if y < 2 or y > 17 or x >= limit:
                     return 28
                 if x % 10 == 4:
                     return 255
@@ -124,13 +124,18 @@ class RunWeightTest(unittest.TestCase):
         ratio = self.ratio(plain, heavier)
         self.assertGreater(ratio, 1.06)
         for rect in [(10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2),
-                     (10, 4, 2, 2), (6, 0, 2, 2), (11, 18, 2, 2), (0, 4, 1), (49, 4, 1)]:
+                     (10, 4, 3, 2), (9, 4, 4, 2), (10, 10, 2, 1), (6, 2, 2, 16), (11, 2, 2, 16),
+                     (10, 4, 2, 2), (6, 0, 2, 2), (11, 18, 2, 2), (0, 4, 1), (47, 4, 1), (48, 4, 1), (49, 4, 1)]:
             with self.subTest(rect=rect):
                 panel = field(45, *rect)
                 self.assertAlmostEqual(ratio, self.ratio(panel, heavier))
                 self.assertAlmostEqual(1 / ratio, self.ratio(heavier, panel))
                 self.assertLess(self.ratio(panel, field(38)), 0.94)
                 self.assertLess(self.ratio(panel, field(45, 13, 2, 3, 16, 28)), 0.94)
+        self.assertGreater(self.ratio(field(45, 10, 4, 4, 2), heavier), 1.06)
+        for level in (96, 130, 141):
+            self.assertGreater(self.ratio(plain, field(45, 10, 4, 1, 12, level)), 1)
+        self.assertLess(self.ratio(field(45, 10, 4, 1, 12, 130, limit=20), field(45, limit=20)), 0.94)
         for x in (6, 11):
             self.assertGreater(self.ratio(plain, field(45, x, 2, 2, 16)), 1.06)
         self.assertGreater(self.ratio(plain, field(45, 7, 4, 2, joined=True)), 1.06)
@@ -173,6 +178,20 @@ class RunWeightTest(unittest.TestCase):
             return self.crop(pixels, (255,) * 3)
 
         self.assertLess(self.ratio(letters(False), letters(True)), .94)
+
+    def test_uniform_gray_fringe_at_the_crop_boundary(self):
+        def pixel(pos):
+            x, y = pos
+            if not 2 <= y <= 17:
+                return (28,) * 3
+            if x in (2, 34, 50):
+                return (255,) * 3
+            return ((130 if x in (48, 49) else 28),) * 3
+
+        image = SimpleNamespace(width=51, height=20, getpixel=pixel)
+        profile = reader["profile"](image, (0, 0, 49, 20), (255,) * 3)
+        self.assertEqual(47, profile["width"])
+        self.assertAlmostEqual(32 + 16 * 102 / 227, profile["mass"], places=2)
 
     def test_separate_crossbars_and_a_narrow_panel(self):
         pixels = [(28,)*3] * 1000

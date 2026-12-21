@@ -260,7 +260,7 @@ def summarize(con, w, peak):
     return mass, first, last, columns, weight
 
 
-def remove_panels(sub, w, bg, con, peak, excluded, outside):
+def remove_panels(sub, w, bg, con, peak, excluded, outside, keep_stroke):
     """Remove flat strips too narrow for paper_spans, preserving split stems and AA beside a core."""
     def paper(i):
         return dist(sub[i], bg) <= FLAT
@@ -270,9 +270,8 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside):
 
     core = peak * (1 - INK_CUT)
 
-    # An adjacent AA edge must continue past the patch. A strip as long as
-    # the stem itself can be a genuine change in weight.
     def clear_side(start, end, step):
+        nonlocal follows_stem
         x = start % w
         rows = range(start, end, w)
         if not 0 <= x + step < w:
@@ -289,45 +288,61 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside):
 
         def ramp(i):
             return (0 <= x + 2 * step < w and 0 <= i < len(sub) and ink(i + step) and ink(i + 2 * step)
-                    and con[start] < con[i + step] < core <= con[i + 2 * step])
+                    and con[start] <= con[i + step] < core <= con[i + 2 * step])
 
         if all(paper(i + step) for i in rows):
             def clear(i, dy):
                 return not 0 <= i < len(sub) or paper(i + step) or (ramp(i) and ramp(i + dy))
 
             return clear(start - w, -w) and clear(end, w)
-        return (ramp(start - w) or ramp(end)) and all(paper(i + step) or ramp(i) for i in rows)
+        if ramp(start - w) or ramp(end):
+            return all(paper(i + step) or ramp(i) for i in rows)
+        follows_stem = True
+        return all(ramp(i) for i in rows)
 
-    for first in range(len(sub) - w):
+    for first in range(len(sub)):
         if not ink(first) or con[first] >= peak / 2 or first >= w and not paper(first - w):
             continue
         shade = sub[first]
-        if first % w and dist(sub[first-1], shade) <= FLAT:
+        x = first % w
+
+        def same(i):
+            return ink(i) and dist(sub[i], shade) <= FLAT and (i < w or paper(i - w))
+
+        if x and same(first - 1):
             continue
-        width = 2 if first % w + 1 < w and dist(sub[first+1], shade) <= FLAT else 1
-        if width == 2 and first >= w and not paper(first - w + 1):
-            continue
+        width = 1
+        while x + width < w and same(first + width):
+            width += 1
         end = first
         while end < len(sub):
             row = range(end, end + width)
             if not all(ink(i) and dist(sub[i], shade) <= FLAT for i in row):
                 break
-            if sum(con[i] for i in row) >= core:
+            if width == 2 and sum(con[i] for i in row) >= core:
                 break
             end += w
-        if end - first < 2*w or end < len(sub) and not all(paper(i) for i in range(end, end + width)):
+        if end == first or end < len(sub) and not all(paper(i) for i in range(end, end + width)):
             continue
         # Keep a detached dot or accent aligned with its stem.
         if any(ink(i) for x in range(first, first + width)
                for i in range(x % w, len(sub), w) if not first <= i < end):
             continue
+        follows_stem = False
         if not clear_side(first, end, -1) or not clear_side(first + width - 1, end + width - 1, 1):
             continue
+        hairline = width == 1 and end - first > w
+        if hairline or follows_stem:
+            def core_in(columns):
+                return any(ink(i) and con[i] >= core and i % w in columns for i in range(len(sub)))
+
+            if core_in(range(x)) and core_in(range(x + width, w)) and keep_stroke():
+                continue
         for k in range(first, end, w):
             con[k:k+width] = [0.] * width
 
 
-def measure(data, local, details, excluded=None):
+def measure(data, local, details, excluded=None, keep_stroke=lambda: True):
     sub, w, color, outside = data
     bgc = background(sub)
     bg = luma(bgc)
@@ -338,7 +353,7 @@ def measure(data, local, details, excluded=None):
             con[i] = 0
     peak = min(tc, max(con))
     if not local and peak >= NO_INK:
-        remove_panels(sub, w, bgc, con, peak, excluded, outside)
+        remove_panels(sub, w, bgc, con, peak, excluded, outside, keep_stroke)
     mass, first, last, columns, weight = summarize(con, w, peak)
     if local:
         result = local_ink(sub, w, color, excluded)
@@ -369,10 +384,27 @@ def paired(a, b, details=False, excluded=(None, None)):
     if not left or not right:
         return None
     local = textured(*left[:3]) or textured(*right[:3])
-    web, vitro = measure(left, local, details, excluded[0]), measure(right, local, details, excluded[1])
-    if web is None or vitro is None:
-        return None
-    return web, vitro
+    ambiguous = False
+
+    def keep():
+        nonlocal ambiguous
+        ambiguous = True
+        return True
+
+    def read(stroke):
+        web = measure(left, local, details, excluded[0], stroke)
+        vitro = measure(right, local, details, excluded[1], stroke)
+        return None if web is None or vitro is None else (web, vitro)
+
+    def difference(pair):
+        x, y = (item[-1] if details else item["weight"] for item in pair)
+        return abs(x - y) / min(x, y) if min(x, y) > 0 else 0
+
+    original = read(keep)
+    if not ambiguous or original is None:
+        return original
+    clean = read(lambda: False)
+    return clean if clean and difference(clean) > difference(original) else original
 
 
 def main(b, web_box, vitro_box, color='225,225,225'):

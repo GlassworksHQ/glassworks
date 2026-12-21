@@ -335,6 +335,7 @@ object ParityGates {
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
         otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null, forceLocal: Boolean = false,
+        keepStroke: () -> Boolean = { true },
     ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
@@ -377,7 +378,7 @@ object ParityGates {
             measuredPeak = ink.filter(on, otherBoxes, peak, crossings)
         }
         if (!local && !withColumns && color != null) {
-            LocalInk.removePanels(sub, boxW, bgColor, on, contrast, measuredPeak) { x, y ->
+            LocalInk.removePanels(sub, boxW, bgColor, on, contrast, measuredPeak, keepStroke) { x, y ->
                 if (x0 + x in 0 until w) px[(y0 + y) * w + x0 + x] else null
             }
         }
@@ -442,9 +443,27 @@ object ParityGates {
         val vitroNeighbours = neighbourBoxes(v, vitroRuns)
         val webCrossings = mutableListOf<Crossing>()
         val vitroCrossings = mutableListOf<Crossing>()
-        fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean) =
-            inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local) to
-                inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local)
+        fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean): Pair<Profile?, Profile?> {
+            var ambiguous = false
+            fun read(keep: Boolean): Pair<Profile?, Profile?> {
+                val stroke = { ambiguous = true; keep }
+                return inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local, stroke) to
+                    inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local, stroke)
+            }
+            val original = read(true)
+            if (!ambiguous || original.first?.local == true || original.second?.local == true) return original
+            // An isolated hairline and a flat fill can have identical pixels. Test both
+            // interpretations symmetrically, keeping whichever exposes more disagreement.
+            webCrossings.clear()
+            vitroCrossings.clear()
+            val clean = read(false)
+            fun difference(pair: Pair<Profile?, Profile?>): Double {
+                val x = pair.first?.weight ?: return 0.0
+                val y = pair.second?.weight ?: return 0.0
+                return if (min(x, y) > 0) abs(x - y) / min(x, y) else 0.0
+            }
+            return if (difference(clean) > difference(original)) clean else original
+        }
         var profiles = measure(webNeighbours, vitroNeighbours, false)
         val local = profiles.first?.local == true || profiles.second?.local == true
         if (profiles.first?.local != profiles.second?.local && local) {
