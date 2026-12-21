@@ -210,20 +210,12 @@ only for an engine listed here. `engineProblems()` checks the list, and Kiln's `
 
 ### `release`
 
-What the Release button ships ([docs/releasing.md](../docs/releasing.md)). `tools/release/plan.py` reads
-it, and the plan comes out of it alone: adding a frame needs data here, not a new workflow.
+What the frame's app ships ([docs/releasing.md](../docs/releasing.md)): the names panels read.
 
 | Field | What |
 |---|---|
-| `app` | The app lines its devices run, by name. Several frames can name one line; it is built once |
-| `lines` | Only in the frame whose app module builds the line: `{ "<line>": { title, tag, changelog, build, assets, … } }`. `tag` and `assets` use `{version}` and `{abi}`, and are the names panels and Kiln read, so they never change. `build` is `s1-kiosk` (the S1 app, with its radio bundle) or `gradle` (`task`, `apk`, `package`, `minSdk`, `writeSettings`). `abis: "every-frame"` builds every frame's ABIs; else the frame's own. `latest: true` on the one line whose stable release is `releases/latest` (the S1 app's) |
-| `frame` | Its own frame release, tagged `frames/<id>/v<version>`: `bundle` is `notice` (notes only, no files) or `signed` (a bundle signed with the frame bundle key: `script`, `pubkey`, `assets`), with `title`, `changelog` and an optional `note` for the run's summary. `versionFile`, when the frame's installer writes the frame version into the device: the file that declares it as `{ id: '<frame id>', version: '<version>' }` (the Mirror's `MIRROR_FRAME`). A frame release at another version fails the plan. `keyring`, for a bundle signed both ways: the Ed25519 + SLH-DSA keyring it is checked against. `needsApp`: the oldest app version, on each line in `app`, that installs the bundle. The plan fails the frame release until such an app is released, or due in the same run |
-
-Each frame's `release` is in its `frame.json`; `tools/release/plan.py --version <version> --dry-run` prints what each one would ship.
-
-A signed bundle gets the S1's radio inputs (the Silicon Labs runtime, otbr-agent and ot-ctl, the hotspot name
-overlay) and is built as `<script> <version> <key> <out> <radio dir> <sisdk dir> <pubkey>`. A second frame with a
-signed bundle of other inputs needs them added to the workflow's `sign-bundle` job.
+| `app` | The app lines its devices run, by name. Several frames can name one line |
+| `lines` | Only in the frame whose app module builds the line: `{ "<line>": { title, tag, changelog, build, assets, … } }`. `tag` and `assets` use `{version}` and `{abi}`, and are the names panels read, so they never change. `build` is `gradle` (`task`, `apk`, `package`, `minSdk`, `writeSettings`) |
 
 ### The render
 
@@ -299,7 +291,6 @@ checks the ones marked with a test. The rest need a person or a real panel.
 | `BOOT_FRAME_VERSION` equals the newest frame release (below it only with `BUNDLE_ONLY` files); bump it in the change that cuts the section | same |
 | The boot image ships the verifier and keyring from its first release, so the first boot image already installs frame updates | same |
 | `tools/root/test/run.sh` exists (the S1's is `tools/radio/test/run.sh`), is a step of `pr.yml`'s `root` job, and runs from Kiln's assembled overlay | `tools/ci/test/test_changes.py` |
-| The frame id and its app line pass every check on the release path | `tools/release/test/test_frame_ids.py` |
 | The first release of its app line and of its frame gets a dry run before the real one ([releasing.md](../docs/releasing.md)) | a person |
 | Setup asks the agent for what needs root (time zone), and the Device page has update channel, silent updates, frame version and frame update | a person |
 | Install, first boot, a reboot, a frame update and Undo, on every stock firmware seen, recorded in `research/` ([hard rule 4](../AGENTS.md)) | a real panel |
