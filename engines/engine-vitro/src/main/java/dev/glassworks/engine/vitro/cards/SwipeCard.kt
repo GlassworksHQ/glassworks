@@ -56,12 +56,12 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         true -> 3000L
         else -> null
     }
-    // swipe-card v5 tests truthiness before multiplying by 1000. Only numeric zero disables reset.
+    // A zero delay disables reset, including a number entered as text.
     private val resetAfterMs = when (val seconds = config.raw.opt("reset_after")) {
-        is Number -> seconds.toDouble().takeUnless { it == 0.0 }
+        is Number -> seconds.toDouble()
         is String -> seconds.trim().toDoubleOrNull()
         else -> null
-    }?.let { (it * 1000).toLong().coerceAtLeast(0) }
+    }?.takeUnless { it == 0.0 }?.let { (it * 1000).toLong().coerceAtLeast(0) }
 
     private var index = 0
     /** Drag offset in px while a finger moves the pager. */
@@ -138,10 +138,14 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     // Swiper starts the delay on touchEnd, even when a slide handled the touch.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val handled = super.dispatchTouchEvent(ev)
-        if (ev.actionMasked == MotionEvent.ACTION_UP && isAttachedToWindow) {
-            resetAfterMs?.let { postDelayed(reset, it) }
-        }
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) scheduleReset()
         return handled
+    }
+
+    private fun scheduleReset() {
+        val delay = resetAfterMs ?: return
+        removeCallbacks(reset)
+        if (isAttachedToWindow && index != clampIndex(initial)) postDelayed(reset, delay)
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -193,7 +197,10 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         val next = clampIndex(target)
         anim?.cancel()
         val from = animated + (index - next) * step().let { if (loop && abs(index - next) > slides.size / 2) 0f else it }
-        index = next
+        if (index != next) {
+            index = next
+            scheduleReset()
+        }
         if (!animate || !isAttachedToWindow) {
             animated = 0f
             place()
