@@ -1842,3 +1842,52 @@ test('align: a cell holding a tile at any depth keeps its exact top, mixed or no
     await browser.close();
   }
 });
+
+test('align: a cell aligned on an earlier probe that now holds a tile gets its exact top back (#3298)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      const css = document.createElement('style');
+      css.textContent = '.card{display:block}';
+      const container = document.createElement('div');
+      container.className = 'container';
+      const cell = document.createElement('div');
+      cell.className = 'card';
+      const card = document.createElement('hui-card');
+      const other = document.createElement('x-card');
+      other.style.cssText = 'display:block;height:40px';
+      card.append(other);
+      cell.append(card);
+      container.append(cell);
+      root.append(css, container);
+    });
+    const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+    const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+    const cellStyle = () => page.evaluate(() => {
+      const c = document.querySelector('hui-grid-section').shadowRoot.querySelector('.card');
+      return { top: c.style.top, left: c.style.left, position: c.style.position };
+    });
+    const first = await probe({ align: true });
+    assert.equal(first.alignedCards, 1);
+    assert.ok(frac(first.slots[0].y) < 0.02, `aligned first: ${first.slots[0].y * 1.5}`);
+    assert.equal((await cellStyle()).position, 'relative');
+    // The same cell now holds a tile (HA swaps a card's element in place, as a conditional card does).
+    await page.evaluate(() => {
+      const card = document.querySelector('hui-grid-section').shadowRoot.querySelector('hui-card');
+      const tile = document.createElement('hui-tile-card');
+      tile.style.cssText = 'display:block;height:56px';
+      card.replaceChildren(tile);
+    });
+    const again = await probe({ align: true });
+    assert.equal(again.alignedCards, 0);
+    // Back at 10.3 CSS px, 15.45 device px, with nothing the first probe wrote left on it.
+    assert.ok(frac(again.slots[0].y) > 0.4, `the tile cell keeps its fraction: ${again.slots[0].y * 1.5}`);
+    assert.deepEqual(await cellStyle(), { top: '', left: '', position: '' });
+  } finally {
+    await browser.close();
+  }
+});

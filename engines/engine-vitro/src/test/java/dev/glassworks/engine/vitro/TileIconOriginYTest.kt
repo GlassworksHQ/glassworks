@@ -45,10 +45,10 @@ class TileIconOriginYTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp get() = activity.resources.displayMetrics.density
 
-    private fun ctx(haConfig: JSONObject = JSONObject()) = VitroCardContext(
+    private fun ctx(haConfig: JSONObject = JSONObject(), fontScale: Float = 1f) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, haConfig = { haConfig },
         store = EntityStore().apply { putLocal(EntityState("lock.back_door", "locked", mapOf("friendly_name" to "Back door"))) },
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
@@ -182,15 +182,19 @@ class TileIconOriginYTest {
         }
     }
 
-    /** HA 2026.8+'s default vertical tile in a sections grid (`.vertical.fixed-info-height`), in two 56 px rows. */
-    private fun fixedInfo(top: Float, hideState: Boolean = false): Laid {
-        val c = ctx(JSONObject().put("version", "2026.12.0")).apply { cardLayout = "grid" }
-        val t = TileCardView(c, LovelaceParser.parseCard(JSONObject(
-            """{"type": "tile", "entity": "lock.back_door", "vertical": true, "hide_state": $hideState, "grid_options": {"rows": 2}}""")))
+    /**
+     * HA 2026.8+'s default vertical tile in a sections grid (`.vertical.fixed-info-height`), in [rows] 56 px rows: [extra]
+     * JSON fields on its config (card_mod, features), in a theme whose `--ha-font-size-m` is [fontScale] times 14 px.
+     */
+    private fun fixedInfo(top: Float, hideState: Boolean = false, extra: String = "", fontScale: Float = 1f, rows: Int = 2): Laid {
+        val c = ctx(JSONObject().put("version", "2026.12.0"), fontScale).apply { cardLayout = "grid" }
+        val cfg = LovelaceParser.parseCard(JSONObject(
+            """{"type": "tile", "entity": "lock.back_door", "vertical": true, "hide_state": $hideState, "grid_options": {"rows": $rows}$extra}"""))
+        val t = TileCardView(c, cfg).apply { applyCardMod(cfg) }
         val above = Above(activity, top)
         val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
             addView(above, HaGridLayout.LayoutParams(1))
-            addView(t, HaGridLayout.LayoutParams(1, fixedHeight = Math.round(120 * dp), rowSpan = 2))
+            addView(t, HaGridLayout.LayoutParams(1, fixedHeight = Math.round((56 * rows + 8 * (rows - 1)) * dp), rowSpan = rows))
         }
         pass(grid)
         return Laid(grid, above, t)
@@ -226,6 +230,77 @@ class TileIconOriginYTest {
         }
         assertEquals(131, where(fixedInfo(85.6f)).first)
         assertEquals(132, where(fixedInfo(86f)).first)
+    }
+
+    /** The glyph's top inside its 36 px shape, which it must stay in. */
+    private fun inShape(l: Laid): Boolean {
+        val glyph = field(l.tile, "iconBadge")
+        val frame = field(l.tile, "iconFrame")
+        return topIn(glyph, frame) in 0..(frame.height - glyph.height)
+    }
+
+    @Test
+    fun aFixedInfoBlockGrowsWithCardModsFontSize() {
+        // card-mod's `ha-card { font-size: 20px }`: the primary's line is 20 * 1.6 = 32 px (its 32 px box), the
+        // secondary's 15 * 1.2 = 18, so the block is 32 + 2 + 18 = 52 px, past its 48 px minimum, and the shape sits at
+        // 10 + (100 - 36 - 2 - 52) / 2 = 15 CSS px, 22.5 device px. A 48.4 px block would leave it at 25.2.
+        val mod = """, "card_mod": {"style": "ha-card { font-size: 20px }"}"""
+        val svg = (180 - (36 + 2 + 52) * 1.5) / 2 + 9.125
+        for (top in listOf(86f, 86.4f, 85.6f)) {
+            val l = fixedInfo(top, extra = mod)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+            assertEquals("in its shape at $top", true, inShape(l))
+        }
+        assertEquals(118, where(fixedInfo(86f, extra = mod)).first)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
+    fun aFixedInfoBlockGrowsWithCardModsFontSizeAtTwoX() {
+        val mod = """, "card_mod": {"style": "ha-card { font-size: 20px }"}"""
+        val svg = (240 - (36 + 2 + 52) * 2) / 2 + 367 / 30.0
+        for (top in listOf(86f, 86.25f, 85.6f)) {
+            val l = fixedInfo(top, extra = mod)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+            assertEquals("in its shape at $top", true, inShape(l))
+        }
+    }
+
+    @Test
+    fun aFixedInfoBlockGrowsWithTheThemesFontSize() {
+        // `--ha-font-size-m: 21px` (1.5 times 14): lines of 21 * 1.6 = 33.6 and 18 * 1.2 = 21.6 px, a 33.6 + 2 + 21.6 =
+        // 57.2 px block, the shape at 10 + (100 - 38 - 57.2) / 2 = 12.4 CSS px. The strut is 21 px too: its own inset.
+        val inset = ExactOrigin.tileSvgInsetAu(ctx(fontScale = 1.5f)) / 40.0
+        val svg = (180 - (36 + 2 + 57.2) * 1.5) / 2 + inset
+        for (top in listOf(86f, 86.4f, 85.6f)) {
+            val l = fixedInfo(top, fontScale = 1.5f)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+            assertEquals("in its shape at $top", true, inShape(l))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
+    fun aFixedInfoBlockGrowsWithTheThemesFontSizeAtTwoX() {
+        val inset = ExactOrigin.tileSvgInsetAu(ctx(fontScale = 1.5f)) / 30.0
+        val svg = (240 - (36 + 2 + 57.2) * 2) / 2 + inset
+        for (top in listOf(86f, 86.25f, 85.6f)) {
+            val l = fixedInfo(top, fontScale = 1.5f)
+            assertEquals("the glyph at $top", rhu(top + svg), where(l).first)
+            assertEquals("in its shape at $top", true, inShape(l))
+        }
+    }
+
+    @Test
+    fun aFixedInfoTileInThreeRowsWithAFeature() {
+        // Three rows (184 CSS px) with a 42 px feature under 12 px of padding: the content is the 130 px left, and the
+        // shape sits at 10 + (110 - 86.4) / 2 = 21.8 CSS px, 32.7 device px; its svg at 41.825.
+        val feature = """, "features": [{"type": "lock-commands"}]"""
+        for (top in listOf(86f, 86.4f, 85.6f)) {
+            val l = fixedInfo(top, extra = feature, rows = 3)
+            assertEquals("the glyph at $top", rhu(top + 41.825), where(l).first)
+            assertEquals("in its shape at $top", true, inShape(l))
+        }
     }
 
     @Test

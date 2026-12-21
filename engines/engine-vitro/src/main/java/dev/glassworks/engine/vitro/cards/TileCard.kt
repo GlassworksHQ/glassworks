@@ -195,7 +195,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal var inlineFeatures: View? = null
 
     /** The tile's exact height at its own height ([tileExactHeightPx], #2475). */
-    override val exactHeightPx: Float get() = tileExactHeightPx(tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
+    override val exactHeightPx: Float get() = tileExactHeightPx(ctx, tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
 
     private var minContentPx = -1
 
@@ -238,7 +238,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * exactly. A vertical card in a grid row, whose padding card-mod sets, drew its icon and info a px low (device
      * parity run: `mushroom-template-vertical-grid`, w498 ink 15.4 %), and its centered neighbor didn't.
      */
-    override fun layOutFromOriginY() { if (isTile && mushroom == null) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge, ctx, containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f), tileLinesExactPx(verticalInfo, fixedInfoTitle, titleView, stateView)) }
+    override fun layOutFromOriginY() { if (isTile && mushroom == null) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge, ctx, containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f), tileLinesExactPx(ctx, verticalInfo, fixedInfoTitle, titleView, stateView)) }
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         if (!verticalInfo) tileContainer?.let {
@@ -458,14 +458,10 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             titleView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
             stateView.textSize = sub
             stateView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
-            // The line boxes grow with the text (line-height 1.6 and 1.2).
-            titleView.layoutParams?.let {
-                // A fixed info height keeps its 32 px primary box (`min-height`) unless the line outgrows it.
-                val line = (scaled * 1.6f * ctx.dp).roundToInt()
-                it.height = if (fixedInfoTitle) maxOf(line, ctx.px(32f)) else line
-                titleView.layoutParams = it
-            }
-            stateView.layoutParams?.let { it.height = (sub * 1.2f * ctx.dp).roundToInt(); stateView.layoutParams = it }
+            // The line boxes grow with the text; a fixed info height keeps its 32 px primary box (`min-height`).
+            val (primary, secondary) = tileLinePx(ctx, sp)
+            titleView.layoutParams?.let { it.height = tilePrimaryBoxPx(ctx, primary, fixedInfoTitle); titleView.layoutParams = it }
+            stateView.layoutParams?.let { it.height = secondary.roundToInt(); stateView.layoutParams = it }
         }
     }
 
@@ -538,13 +534,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 minimumHeight = ctx.px(48f)
             }
             addView(titleView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                if (fixedInfo) ctx.px(32f) else (22.4f * ctx.dp).roundToInt()))
+                tilePrimaryBoxPx(ctx, tileLinePx(ctx, null).first, fixedInfo)))
             // With hide_state, hui-tile-card still renders an empty `<span slot="secondary">` (lit's `nothing` is
             // truthy): in a fixed info height it keeps its 2 px gap at 0 px, so the 32 px primary sits 7 px down the
             // 48 px block, not 8.
             val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                if (emptySecondary) 0 else (14.4f * ctx.dp).roundToInt()).apply {
+                if (emptySecondary) 0 else tileLinePx(ctx, null).second.roundToInt()).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
             })
         }

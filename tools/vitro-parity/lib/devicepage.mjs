@@ -450,9 +450,18 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const el of cells) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
-      if (fromExactTop(el)) continue;
-      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       const was = moved.get(el);
+      if (fromExactTop(el)) {
+        // A cell an earlier probe aligned that holds a tile now goes back to its exact top: only what that probe wrote.
+        if (was) {
+          el.style.left = '';
+          el.style.top = '';
+          if (was.pos) el.style.position = '';
+          moved.delete(el);
+        }
+        continue;
+      }
+      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;
       const r = el.getBoundingClientRect();
       // CSS px to the nearest whole device pixel. Under 0.02 device px is whole already: Gecko's smallest step is
@@ -461,7 +470,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       const dx = by(r.x); const dy = by(r.y);
       const at = { x: ((was && was.x) || 0) + dx, y: ((was && was.y) || 0) + dy };
       if (dx || dy) {
-        moved.set(el, at);
+        // `pos`: this probe made the cell `position: relative`, so it can give that back.
+        moved.set(el, { ...at, pos: (was && was.pos) || s.position === 'static' });
         if (s.position === 'static') el.style.position = 'relative';
         el.style.left = at.x ? `${at.x}px` : '';
         el.style.top = at.y ? `${at.y}px` : '';
