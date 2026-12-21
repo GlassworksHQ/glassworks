@@ -251,8 +251,12 @@ internal object ExactOrigin {
             val stretched = column == null || frame == null || row.height > natural ||
                 (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight?.let { it > 0 } == true ||
                 (card as? CardSurface)?.activeCardMod?.let { dev.glassworks.engine.vitro.cards.tileModHeightCss(it) != null } == true
-            val extra = if (stretched) (room - (frameExact + gapExact + linesExactPx.toDouble())) / 2.0 else 0.0
-            contentTop + extra
+            if (stretched) {
+                contentTop + (room - (frameExact + gapExact + linesExactPx.toDouble())) / 2.0
+            } else {
+                val padTopExact = if (row.paddingTop == ctx.px(10f)) 10.0 * dp else row.paddingTop.toDouble()
+                containerShiftPx + rowTop + padTopExact
+            }
         }
 
         if (frame != null) {

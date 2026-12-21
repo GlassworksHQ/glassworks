@@ -466,4 +466,50 @@ class TileIconOriginYTest {
         assertEquals(86, t.top)
         assertEquals(rhu(85.6 + 23.625), where(l).first)
     }
+
+    /**
+     * Content-sized vertical tile at a whole top (86 px) in both a stack and a `rows: auto` grid cell: verifies the
+     * glyph sits at GeckoView's CSS position `round_half_up(over + 10 * dp + inset)` (matching main at 1, 1.5, 2,
+     * 2.625 and 3x, and fixing main's 1 px truncation error from `ctx.px(10f)` at 1.75, 2.25 and 2.75x), and that
+     * title/state `translationY` stays 0 at a whole top across all eight densities.
+     */
+    private fun assertContentSizedVerticalWholeTop(expectedOffset: Int) {
+        val stackTile = tile(vertical = true)
+        val stackAbove = Above(activity, 86f)
+        val stack = ExactStackColumn(activity).apply {
+            addView(stackAbove, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(stackTile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        pass(stack)
+        val stackGlyph = where(Laid(stack, stackAbove, stackTile)).first - stackTile.top
+
+        val gridTile = tile(vertical = true)
+        val gridAbove = Above(activity, 86f)
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(gridAbove, HaGridLayout.LayoutParams(1))
+            addView(gridTile, HaGridLayout.LayoutParams(1))
+        }
+        pass(grid)
+        val gridGlyph = where(Laid(grid, gridAbove, gridTile)).first - gridTile.top
+
+        val insetPx = ExactOrigin.tileSvgInsetAu(ctx()).toDouble() / dev.glassworks.engine.vitro.cards.GeckoSnap.perPx(dp)
+        val over = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, dp) - dp.toDouble()
+        val cssGlyph = rhu(over + 10.0 * dp + insetPx)
+        assertEquals("dp=$dp stack glyph matches CSS (inset=$insetPx)", cssGlyph, stackGlyph)
+        assertEquals("dp=$dp grid glyph matches stack", stackGlyph, gridGlyph)
+        assertEquals("dp=$dp whole-top glyph offset", expectedOffset, stackGlyph)
+        for (t in listOf(stackTile, gridTile)) {
+            assertEquals("dp=$dp title translationY at whole top", 0f, field(t, "titleView").translationY, 0f)
+            assertEquals("dp=$dp state translationY at whole top", 0f, field(t, "stateView").translationY, 0f)
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi") fun contentSizedVerticalWholeTopAt1x() = assertContentSizedVerticalWholeTop(16)
+    @Test fun contentSizedVerticalWholeTopAt15x() = assertContentSizedVerticalWholeTop(24)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-280dpi") fun contentSizedVerticalWholeTopAt175x() = assertContentSizedVerticalWholeTop(28)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-xhdpi") fun contentSizedVerticalWholeTopAt2x() = assertContentSizedVerticalWholeTop(32)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-360dpi") fun contentSizedVerticalWholeTopAt225x() = assertContentSizedVerticalWholeTop(36)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-420dpi") fun contentSizedVerticalWholeTopAt2625x() = assertContentSizedVerticalWholeTop(42)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-440dpi") fun contentSizedVerticalWholeTopAt275x() = assertContentSizedVerticalWholeTop(44)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-xxhdpi") fun contentSizedVerticalWholeTopAt3x() = assertContentSizedVerticalWholeTop(48)
 }
