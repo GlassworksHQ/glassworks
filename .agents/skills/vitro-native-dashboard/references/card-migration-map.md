@@ -263,7 +263,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true`, `state_filter`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
-- `glance` — `color: state`, `columns: 1 | 2 | 3 | 4 | 5 | 6`, `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true`, `title`
+- `glance` — `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6`, `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true`, `title`
 - `grid` — `cards`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | "1" | "2" | "3" | "4" | "5" | "6"`, `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
@@ -333,6 +333,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.glanceEntityId.why` | HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon |
+| `defs.glanceColor.why` | Glance supports HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
 | `defs.glanceEntity.anyOf[1].keys.show_state.why` | Vitro reads the card's show_state, not an entity's |
 | `defs.glanceEntity.anyOf[1].keys.show_last_changed.why` | Vitro always shows the state |
 | `defs.stateTextEntity.why` | HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value |

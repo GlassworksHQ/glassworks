@@ -1809,6 +1809,26 @@
         "why": "HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon",
         "issue": 3346
       },
+      "glanceColor": {
+        "anyOf": [
+          "@cssColor",
+          {
+            "values": [
+              "state",
+              "none",
+              "",
+              "light-grey",
+              "dark-grey",
+              "primary-text",
+              "secondary-text"
+            ]
+          },
+          {
+            "pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"
+          }
+        ],
+        "why": "Glance supports HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
+      },
       "glanceEntity": {
         "anyOf": [
           "@glanceEntityId",
@@ -1836,11 +1856,7 @@
                   true
                 ]
               },
-              "color": {
-                "values": [
-                  "state"
-                ]
-              },
+              "color": "@glanceColor",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
@@ -5125,11 +5141,7 @@
               true
             ]
           },
-          "color": {
-            "values": [
-              "state"
-            ]
-          }
+          "color": "@glanceColor"
         }
       },
       "button": "@buttonCard",

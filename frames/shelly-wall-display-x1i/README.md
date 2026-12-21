@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-x1i">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-frame-shelly-wall-display-x1i-on-dark.svg">
+      <img alt="Shelly Wall Display X1i, a Glassworks frame" src="https://www.glassworks.dev/brand/banner-frame-shelly-wall-display-x1i-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
 <h1 align="center">Shelly Wall Display X1i</h1>
 
 <p align="center">

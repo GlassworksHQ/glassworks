@@ -9,6 +9,7 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -20,6 +21,10 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("vitro")
 
 /**
  * Why [view] went to HA's frontend this session after its islands kept failing ([IslandCoordinator.gaveUpViews]), or
@@ -51,6 +56,7 @@ internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecis
 internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
+        ?: glanceThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
@@ -61,6 +67,20 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
             IslandBudget.reason(v.islands, islandBudget)?.let { WebFallback.Decision(it) }
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
+
+/** Check theme-dependent options here, outside the view's cached config verdict. */
+private fun VitroView.glanceThemeDecision(view: ViewConfig): WebFallback.Decision? {
+    if (themeCatalog.themes.isEmpty()) return null
+    for ((override, colors) in view.glanceColors) {
+        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
+        if (name == "default" || name !in themeCatalog.themes) continue
+        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        if (colors.any { HaStateColor.badgeColor(theme, it) == null }) {
+            return WebFallback.Decision(T("vitro.fallback.glanceColor"), "glance")
+        }
+    }
+    return null
+}
 
 /** An island's [card] threw on something its page doesn't have ([IslandCoordinator.cardFailedInIsland]). */
 internal fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource> = resourcesList) =
