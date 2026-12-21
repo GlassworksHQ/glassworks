@@ -1,0 +1,293 @@
+{
+ "case": "rtl-he-more-info-select",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "365d9d18fd573afc65cfdbc0bc0f6a9fee88391115064efbd2999596d49c20e3",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Dryer Program",
+   "x": 774.22,
+   "y": 22,
+   "w": 129.78,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2. Cotton",
+   "x": 64,
+   "y": 108,
+   "w": 59.11,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "היסטוריה",
+   "x": 858.59,
+   "y": 160,
+   "w": 77.41,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "הצג עוד",
+   "x": 24,
+   "y": 163.8,
+   "w": 45.44,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פעילות",
+   "x": 877.34,
+   "y": 276,
+   "w": 58.66,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "הצג עוד",
+   "x": 24,
+   "y": 279.8,
+   "w": 45.44,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לא נמצאה פעילות.",
+   "x": 426.02,
+   "y": 331,
+   "w": 107.95,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "select.dryer_program": {
+   "s": "2. Cotton",
+   "a": {
+    "options": [
+     "2. Cotton",
+     "Synthetics",
+     "Wool",
+     "Quick"
+    ],
+    "friendly_name": "Dryer Program"
+   },
+   "lc": 1794494280,
+   "lu": 1794494280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "select.dryer_program",
+    "pl": "mqtt",
+    "en": "Dryer Program"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "select"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "select": {
+     "_": {
+      "default": "mdi:format-list-bulleted"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.select.entity_component._.state_attributes.options.name": "אפשרויות"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "select.dryer_program"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "select.dryer_program",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-select-dryer_program",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Dryer Program",
+    "platform": "mqtt",
+    "translation_key": null,
+    "unique_id": "select.dryer_program",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "select.dryer_program"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "select.dryer_program": [
+       {
+        "s": "2. Cotton",
+        "lu": 1794494280
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "select.dryer_program"
+    ]
+   },
+   "events": [
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

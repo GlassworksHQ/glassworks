@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
+import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
 import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
 import dev.glassworks.engine.vitro.cards.SelectFlow
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
@@ -121,6 +122,54 @@ class MoreInfoRtlMirrorTest {
             "supported_features" to (1 or 8 or 16),
         ),
     )
+
+    @Test fun selectRowsMirrorTheBadgeAndArrowButKeepTheOptionLeftAligned() {
+        for (domain in listOf("select", "input_select")) {
+            for (lang in listOf("en", "he")) {
+                val rtl = lang == "he"
+                val c = ctx(lang)
+                val options = listOf("2. Cotton", "ערב")
+                val row = MoreInfoStateCard(c, "$domain.program")
+                for (option in options) {
+                    row.bind(EntityState("$domain.program", option, mapOf("options" to options)))
+                    layout(row, 640, c.px(48f))
+                    val line = row.getChildAt(0) as ViewGroup
+                    val badge = line.getChildAt(0)
+                    val menu = line.getChildAt(1) as ViewGroup
+                    val value = menu.getChildAt(0) as TextView
+                    val arrow = menu.getChildAt(1)
+                    assertEquals("badge at inline start", if (rtl) line.width else badge.width, badge.right)
+                    assertEquals("menu at inline end", if (rtl) 0 else line.width - menu.width, menu.left)
+                    assertEquals(c.px(8f), if (rtl) badge.left - menu.right else menu.left - badge.right)
+                    assertEquals("arrow at inline end", c.px(10f), if (rtl) arrow.left else menu.width - arrow.right)
+                    assertEquals(c.px(10f), if (rtl) value.left - arrow.right else arrow.left - value.right)
+                    assertEquals(option, value.text.toString())
+                    assertEquals(if (rtl) Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT, value.layout.getParagraphDirection(0))
+                    assertEquals("physical text-align: left", 0f, value.layout.getLineLeft(0), 1f)
+                }
+            }
+        }
+    }
+
+    @Test fun selectBadgeKeepsItsIconInsetFromTheInlineStart() {
+        // At 1.5× the 580 CSS px dialog leaves 798 px for the row. GeckoView puts the spare
+        // pixel of the 55 px badge after the 36 px icon, on the left in Hebrew (b564 and b565).
+        for (domain in listOf("select", "input_select")) {
+            for (lang in listOf("en", "he")) {
+                val c = ctx(lang)
+                val row = MoreInfoStateCard(c, "$domain.program")
+                row.bind(EntityState("$domain.program", "Cotton", mapOf("options" to listOf("Cotton"))))
+                for ((width, inset) in listOf(496 to 8, 798 to 9, 496 to 8)) {
+                    layout(row, width, c.px(48f))
+                    val line = row.getChildAt(0) as ViewGroup
+                    val badge = line.getChildAt(0) as ViewGroup
+                    val icon = badge.getChildAt(0)
+                    val left = leftIn(icon, line)
+                    assertEquals("$domain $lang at $width", inset, if (lang == "he") width - left - icon.width else left)
+                }
+            }
+        }
+    }
 
     @Test fun headerMirrorsCloseAndHistoryInRtlWithoutSupportsRtl() {
         val rtl = MoreInfoSheetHeader(ctx("he"), wideHeader = true, isShowingHistory = { false }, onClose = {}, onHistory = {})

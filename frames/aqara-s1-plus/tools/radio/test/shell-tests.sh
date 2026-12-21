@@ -922,7 +922,11 @@ timeout 120 env GWA_ONCE=25 GWA_SLEEP=0 GW_BOOT="$TB" GW_BUNDLE="$CUR" /system/b
 check "a backup failing for 25 passes isn't counted: no 'giving up', the agent goes on" test $? != 124 -a -z "$(grep 'giving up' "$T/log")"
 check "...still waiting, with the reason" has "$(prop sys.glassworks.radio.status)" "error zigbee_router: no complete backup of the zigbeed NVM (/data full?): router waits"
 : > "$T/setprop.log"; LOOPS=60 helper GWA_SLEEP=0.2 & AG=$!
-sleep 4; rm -f "$T/cp-nvm"; wait $AG
+# The space comes back only once the first attempt has failed for it ('router waits'), so the same process has to
+# retry. A fixed `sleep 4` raced a slow host: under QEMU the agent hadn't tried yet, so its first attempt found the
+# space back and nothing was retried (#3293's run 50709880352). 60 s at most, or until the agent ends.
+i=0; until grep -q 'router waits' "$T/setprop.log" || ! kill -0 $AG 2>/dev/null || [ $i -ge 600 ]; do sleep 0.1; i=$((i + 1)); done
+rm -f "$T/cp-nvm"; wait $AG
 check "space again in the same process: the backup is retried" grep -q 'router waits' "$T/setprop.log"
 check "...then the bridge starts" test "$(grep -c 'TCP-LISTEN:6639' "$T/bridge.log")" = 1
 check "...status ok" has "$(prop sys.glassworks.radio.status)" "ok zigbee_router"
@@ -2093,7 +2097,14 @@ check "disabled in Magisk: said so" test "$st" = "off: the module is disabled in
 rm -f "$AM/disable"; st=$(aa GWA_AA_LIVE="$AA/adbd" GWA_MAGISK_BB="$AA/magisk/none")
 check "Magisk loads no modules here: said so" has "$st" "off: Magisk loads no modules here"
 echo stopped > "$T/props/init.svc.adbd"
-aa GWA_AA_LIVE="$AA/adbd.fixed" >/dev/null; sleep 5
+aa GWA_AA_LIVE="$AA/adbd.fixed" >/dev/null
+# The watch removes the module, remembers it and says so in the background, a few seconds on: until it has, not a fixed
+# `sleep 5`, which a slow (emulated) host can outrun. 60 s at most.
+aa_failed() {
+  test ! -e "$AM" -a -e /data/s1kiosk/radio/adbd-auth-failed || return 1
+  case "$(prop sys.glassworks.adb.auth)" in *"error: the patched adbd didn't run"*) return 0 ;; esac; return 1
+}
+until_ aa_failed
 check "the patched adbd mounted but not running: the module goes" test ! -e "$AM"
 check "...remembered, root 0600" test "$(stat -c %a:%u /data/s1kiosk/radio/adbd-auth-failed)" = 600:0
 check "...and said" has "$(prop sys.glassworks.adb.auth)" "error: the patched adbd didn't run"

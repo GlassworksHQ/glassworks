@@ -1,0 +1,45 @@
+{
+ "title": "More Info on a Hebrew page with a number slider and a Celsius value (#3272)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "number.room_target",
+ "expect": {
+  "number.room_target": "21.5"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "number.room_target": {
+    "state": "21.5",
+    "last_changed": -7200,
+    "attributes": {
+     "min": 5,
+     "max": 30,
+     "step": 0.5,
+     "mode": "slider",
+     "unit_of_measurement": "°C",
+     "friendly_name": "Room Target"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "number.room_target",
+    "pl": "esphome",
+    "en": "Room Target"
+   }
+  ]
+ }
+}

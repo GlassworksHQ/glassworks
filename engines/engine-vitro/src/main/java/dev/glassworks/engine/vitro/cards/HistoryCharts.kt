@@ -513,7 +513,8 @@ object HaTimelineChart {
                 val label = seg.label.replace("\n", " ")
                 if (ChartView.measure(label) < r.width() - 8f) {
                     val fg = if (HaGraphColors.luminosity(color) > 0.5) Color.BLACK else Color.WHITE
-                    s.text(ChartScene.Text(label, r.left + 4f, cy, Paint.Align.LEFT, fg, false))
+                    // HA's canvas inherits the page direction even though the label stays anchored on the left.
+                    s.text(ChartScene.Text(label, r.left + 4f, cy, Paint.Align.LEFT, fg, false, rtl = rtl))
                 }
             }
             val name = names[row.entityId] ?: row.name

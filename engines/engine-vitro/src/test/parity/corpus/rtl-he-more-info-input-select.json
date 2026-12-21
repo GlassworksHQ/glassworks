@@ -1,0 +1,48 @@
+{
+ "title": "More Info on a Hebrew page with a Hebrew input_select option (#3271)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "input_select.house_mode",
+ "expect": {
+  "input_select.house_mode": "ערב"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "input_select.house_mode": {
+    "state": "ערב",
+    "last_changed": -7200,
+    "attributes": {
+     "options": [
+      "Day",
+      "ערב",
+      "Night",
+      "Away"
+     ],
+     "editable": true,
+     "icon": "mdi:home",
+     "friendly_name": "House mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_select.house_mode",
+    "pl": "input_select",
+    "en": "House mode"
+   }
+  ]
+ }
+}

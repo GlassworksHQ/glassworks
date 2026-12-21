@@ -10,7 +10,9 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSwitchView
@@ -248,6 +250,78 @@ class MoreInfoStateRowsTest {
     }
 
     // ---- number, input_number ----
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1080dp-h900dp-hdpi")
+    fun numberRowsFollowThePageAndKeepTheEditableDigitsInOrder() {
+        val previous = HaLocale.current
+        try {
+            for (language in listOf("he", "en")) {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                for (domain in listOf("number", "input_number")) {
+                    for (mode in listOf("slider", "box")) checkNumberRow(domain, mode, language == "he")
+                }
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    private fun checkNumberRow(domain: String, mode: String, rtl: Boolean) {
+        val state = EntityState("$domain.target", "21.5", mapOf(
+            "friendly_name" to "Room", "mode" to mode, "min" to 5, "max" to 30, "step" to 0.5, "unit_of_measurement" to "°C",
+        ), lastChanged = now / 1000.0 - 7200)
+        val row = all(open(store(state), state.entityId)).filterIsInstance<StateCardRow>().single()
+        val badge = row.getChildAt(0)
+        val labels = row.getChildAt(1)
+        val control = row.getChildAt(2)
+        val direction = if (rtl) Layout.DIR_RIGHT_TO_LEFT else Layout.DIR_LEFT_TO_RIGHT
+        assertEquals("badge at inline start", if (rtl) row.width else badge.width, badge.right)
+        assertEquals("control at inline end", if (rtl) 0 else row.width - control.width, control.left)
+        assertEquals(Math.round(8 * activity.resources.displayMetrics.density), if (rtl) badge.left - labels.right else labels.left - badge.right)
+        for (line in all(labels).filterIsInstance<TextView>()) {
+            assertEquals(direction, line.layout.getParagraphDirection(0))
+            if (rtl) assertEquals(line.width.toFloat(), line.layout.getLineRight(0), 1f)
+            else assertEquals(0f, line.layout.getLineLeft(0), 1f)
+        }
+        val shown = all(control).filterIsInstance<TextView>().filter { it.isShown }
+        if (mode == "slider") {
+            assertEquals("21.5\u00a0°C", shown.single().text.toString())
+            assertEquals(direction, shown.single().layout.getParagraphDirection(0))
+        } else {
+            val digits = shown.single { it.text.toString() == "21.5" }
+            val unit = shown.single { it.text.toString() == "°C" }
+            assertEquals(Layout.DIR_LEFT_TO_RIGHT, digits.layout.getParagraphDirection(0))
+            assertEquals(direction, unit.layout.getParagraphDirection(0))
+            assertEquals(View.LAYOUT_DIRECTION_LTR, digits.layoutDirection)
+            val gap = if (rtl) digits.left + digits.layout.getLineLeft(0) - digits.scrollX - unit.right
+                else unit.left - (digits.left + digits.layout.getLineRight(0) - digits.scrollX)
+            assertEquals("digits next to their unit", 0f, gap, 1f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewEntitiesNumberBoxStillPlacesItsUnitAfterTheDigits() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            val state = EntityState("input_number.target", "21.5", mapOf(
+                "mode" to "box", "min" to 5, "max" to 30, "step" to 0.5, "unit_of_measurement" to "°C",
+            ))
+            val card = EntitiesCardView(context(store(state)), LovelaceParser.parseCard(
+                JSONObject("""{"type":"entities","entities":["input_number.target"]}"""),
+            ))
+            activity.setContentView(card)
+            idle()
+            val input = all(card).filterIsInstance<EditText>().single()
+            val unit = all(card).filterIsInstance<TextView>().single { it.text.toString() == "°C" }
+            assertEquals(unit.left.toFloat(), input.left + input.layout.getLineRight(0) - input.scrollX, 1f)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)

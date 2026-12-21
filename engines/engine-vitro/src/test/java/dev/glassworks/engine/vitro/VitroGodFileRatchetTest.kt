@@ -254,7 +254,7 @@ class VitroGodFileRatchetTest {
          */
         val CEILINGS: Map<String, Int> = mapOf(
             "cards/MoreInfoSheet.kt" to 1515,
-            "cards/MarkdownRenderer.kt" to 2040,
+            "cards/MarkdownRenderer.kt" to 1739,
             "VitroEngine.kt" to 1886,
             "cards/ThermostatDial.kt" to 1781,
             "theme/ThemeResolver.kt" to 1745,
