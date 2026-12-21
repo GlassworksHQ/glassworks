@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -69,15 +70,7 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
         }
     }
 
-    /**
-     * `.value` is a flex row of the number and its `.unit`, two boxes laid out in the page's direction: "%45" and
-     * "C° 21.0" in a right-to-left page. A mark between them there, or the bidi algorithm keeps a % with its number.
-     */
-    private fun showValue() {
-        val n = number.orEmpty()
-        val unit = if (narrow) "" else unitPart
-        value.setTextIfChanged(if (n.isNotEmpty() && unit.isNotEmpty() && pageRtl(this)) "$n$RIGHT_TO_LEFT_MARK$unit" else n + unit)
-    }
+    private fun showValue() = value.setTextIfChanged(numberAndUnit(this, number.orEmpty(), if (narrow) "" else unitPart))
 
     /** Shows [v], written as [text], in [unit], named [name]; − stops at [min] and + at [max]. */
     fun bind(name: String, v: Double?, text: String?, unit: String, min: Double?, max: Double?, disabled: Boolean) {
@@ -95,8 +88,14 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
             (button.getChildAt(0) as? MdiIconView)?.tintColor = fg
         }
     }
-
-    private companion object {
-        const val RIGHT_TO_LEFT_MARK = '\u200F'
-    }
 }
+
+private const val RIGHT_TO_LEFT_MARK = '\u200F'
+
+/**
+ * What `ha-control-number-buttons` shows for [number] and its [unit] (with the blank before it) in [view]. `.value` is a
+ * flex row of the two, laid out in the page's direction: "%45" and "C° 21.0" in a right-to-left page. A mark goes between
+ * them there, or the bidi algorithm keeps a % with its number (#3464).
+ */
+internal fun numberAndUnit(view: View, number: String, unit: String): String =
+    if (number.isNotEmpty() && unit.isNotEmpty() && pageRtl(view)) "$number$RIGHT_TO_LEFT_MARK$unit" else number + unit

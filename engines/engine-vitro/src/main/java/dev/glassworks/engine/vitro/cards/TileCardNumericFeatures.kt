@@ -314,6 +314,13 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
     }
 
     // `style: buttons`
+    val value = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+        gravity = Gravity.CENTER
+        fontFeatureSettings = "tnum"
+        maxLines = 1
+        // The page's paragraph: the unit on the left in a right-to-left page.
+        transformationMethod = PageParagraph
+    }
     fun format(v: Double, st: EntityState?): String {
         val dp = HaDisplay.displayPrecision(entityId)
         val n = when {
@@ -321,15 +328,7 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
             stepOf(st) % 1.0 == 0.0 && v % 1.0 == 0.0 -> HaDisplay.formatValue(v, 0)
             else -> HaDisplay.formatValue(v)
         }
-        return st?.unit?.let { "$n${HaFormat.blankBeforeUnit(it)}$it" } ?: n
-    }
-
-    val value = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        gravity = Gravity.CENTER
-        fontFeatureSettings = "tnum"
-        maxLines = 1
-        // The page's paragraph: the unit on the left in a right-to-left page.
-        transformationMethod = PageParagraph
+        return st?.unit?.let { numberAndUnit(value, n, "${HaFormat.blankBeforeUnit(it)}$it") } ?: n
     }
     var pending: Double? = null
     fun step(sign: Int) {
