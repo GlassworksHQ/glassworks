@@ -105,26 +105,38 @@ class TrendGraphOriginYTest {
         ShadowLooper.idleMainLooper()
     }
 
-    /** A sections column: the block above, then the tile with its graph in two 56 px rows (120 CSS px). */
-    private fun laid(aboveExact: Float): Laid {
-        val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject(
-            """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}]}""")))
+    /**
+     * A sections column: the block above, then the tile ([card], its graph by default) in [rows] 56 px rows over 8 px
+     * gaps (two: 120 CSS px), in the slot the section builds for it ([HaGridLayout.LayoutParams.slot]).
+     */
+    private fun laid(aboveExact: Float, card: String = GRAPH, rows: Int = 2): Laid {
+        // Its card_mod applied, as the section applies it to the card it builds.
+        val config = LovelaceParser.parseCard(JSONObject(card))
+        val tile = TileCardView(ctx(), config).apply { applyCardMod(config) }
         val above = Above(activity, aboveExact)
         val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
             addView(above, HaGridLayout.LayoutParams(1))
-            addView(tile, HaGridLayout.LayoutParams(1, fixedHeight = Math.round(120 * dp), rowSpan = 2))
+            addView(tile, HaGridLayout.LayoutParams.slot(1, rows * 56f + (rows - 1) * 8f, dp, rowSpan = rows))
         }
         pass(grid)
         return Laid(grid, above, tile)
     }
 
-    /** The graph's paths (fill and line), each where it's drawn in the view. */
-    private fun drawn(l: Laid): List<Float> {
-        val graph = all(l.tile).filterIsInstance<TrendGraphFeatureView>().single()
+    /** Each graph's paths (fill and line), top graph first, each where it's drawn in its view. */
+    private fun drawnAll(l: Laid): List<List<Float>> = all(l.tile).filterIsInstance<TrendGraphFeatureView>().map { graph ->
         val canvas = Recording(Bitmap.createBitmap(graph.width, graph.height, Bitmap.Config.ARGB_8888))
         graph.draw(canvas)
         assertTrue("the graph draws its line", canvas.ys.isNotEmpty())
-        return canvas.ys
+        canvas.ys
+    }
+
+    /** The graph's paths (fill and line), each where it's drawn in the view. */
+    private fun drawn(l: Laid): List<Float> = drawnAll(l).single()
+
+    /** Where the graph is drawn off its view in a tile at a whole top, and .3 above and .4 below one. */
+    private fun shifts(card: String = GRAPH, rows: Int = 2): List<Float> = listOf(5800f, 5799.7f, 5800.4f).map { top ->
+        // + 0f: a -0.0 translation is no shift.
+        drawn(laid(top, card, rows)).distinct().single() + 0f
     }
 
     @Test
@@ -169,5 +181,91 @@ class TrendGraphOriginYTest {
         whole.forEach { assertEquals("${it.text} at a whole top", 0f, it.translationY, 0.001f) }
         assertEquals("the name, a px up", -1f, fractional[0].translationY, 0.001f)
         assertEquals("the state, where it was", 0f, fractional[1].translationY, 0.001f)
+    }
+
+    // Grok's #3298 review: the offset from CSS lengths, not the laid px. Every case below has the tile at a whole 5800, .3
+    // above it (5799.7) and .4 below it (5800.4), and GeckoView's svg origin at round_half_up(fraction + exact offset).
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
+    fun at2625TheOffsetIsTheCssOnesNotTheLaidPx() {
+        // 65 CSS px at 2.625: 170.625. round_half_up(170.325) is 170, a px up; the laid px ((42 x 2.625) truncated to 110,
+        // 12 px to 31) gave 170.875, whose 170.575 rounds to 171, where it's drawn at a whole top.
+        assertEquals(2.625f, dp, 0.001f)
+        assertEquals(listOf(0f, -1f, 0f), shifts())
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xhdpi")
+    fun at2xTheOffsetIsWhole() {
+        // 65 CSS px at 2x: 130, whole, so no fraction under half a px moves the graph.
+        assertEquals(listOf(0f, 0f, 0f), shifts())
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-xxhdpi")
+    fun at3xTheOffsetIsWhole() {
+        // 195 at 3x.
+        assertEquals(listOf(0f, 0f, 0f), shifts())
+    }
+
+    @Test
+    fun aCardModPaddingIsInTheOffset() {
+        // `ha-card { padding: 5px }` at 1.5x: 120 - 1 - 5 - 12 - 42 = 60 CSS px, 90, whole: the graph stays at all three.
+        val card = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}],
+            "card_mod": {"style": "ha-card { padding: 5px; }"}}"""
+        assertEquals("the card's padding", 7, laid(5800f, card).tile.paddingBottom)
+        assertEquals(listOf(0f, 0f, 0f), shifts(card))
+    }
+
+    @Test
+    fun noBorderIsNotInTheOffset() {
+        // `ha-card { border: none }` at 1.5x: 120 - 12 - 42 = 66 CSS px, 99, whole.
+        val card = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}],
+            "card_mod": {"style": "ha-card { border: none; }"}}"""
+        assertEquals("no border drawn", 0, laid(5800f, card).tile.drawnBorderSides[3])
+        assertEquals(listOf(0f, 0f, 0f), shifts(card))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
+    fun aFeatureUnderTheGraphIsInTheOffset() {
+        // Two graphs in three rows (184 CSS px) at 2.625: the top one at 184 - 1 - 2 x 54 = 75 CSS px, 196.875, the
+        // bottom one at 129, 338.625. At 5799.7 the top one rounds 196.575 to 197, where it is; the bottom one 338.325 to
+        // 338, a px up. At 5800.4 the top one is 197.275, 197; the bottom one 339.025, 339.
+        val card = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}, {"type": "trend-graph"}]}"""
+        val at = listOf(5800f, 5799.7f, 5800.4f).map { top -> drawnAll(laid(top, card, 3)).map { it.distinct().single() + 0f } }
+        assertEquals("the top graph", listOf(0f, 0f, 0f), at.map { it[0] })
+        assertEquals("the bottom graph", listOf(0f, -1f, 0f), at.map { it[1] })
+    }
+
+    @Test
+    fun anInlineGraphIsDrawnWhereItIsLaidOut() {
+        // `features_position: inline` in one 56 px row: the graph sits beside the info, centred in the row, not over the
+        // card's bottom padding. Its offset there isn't the features' (that would be 56 - 1 - 12 - 42 = 1 CSS px).
+        val card = """{"type": "tile", "entity": "sensor.lounge", "features_position": "inline", "features": [{"type": "trend-graph"}]}"""
+        assertEquals(listOf(0f, 0f, 0f), shifts(card, rows = 1))
+    }
+
+    @Test
+    fun hideStateMovesNeitherTheGraphNorTheState() {
+        // hide_state drops the state line from the info; the features under it don't move, so the graph shifts as it does
+        // with the state shown, and the state, gone, isn't moved.
+        val card = """{"type": "tile", "entity": "sensor.lounge", "hide_state": true, "features": [{"type": "trend-graph"}]}"""
+        assertEquals(listOf(0f, -1f, 0f), shifts(card))
+        val shown = all(laid(5799.7f, card).tile).filterIsInstance<android.widget.TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
+        assertEquals("only the name is shown", 1, shown.size)
+    }
+
+    @Test
+    fun aVerticalTilesGraphSitsOverTheSameBottom() {
+        // A vertical tile in three rows at 1.5x: its features sit at the card's bottom as a horizontal tile's do, the graph
+        // at 184 - 1 - 12 - 42 = 129 CSS px, 193.5: a px up at 5799.7, where it is at 5800.4 (193.9 rounds to 194).
+        val card = """{"type": "tile", "entity": "sensor.lounge", "vertical": true, "features": [{"type": "trend-graph"}]}"""
+        assertEquals(listOf(0f, -1f, 0f), shifts(card, rows = 3))
+    }
+
+    private companion object {
+        const val GRAPH = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}]}"""
     }
 }
