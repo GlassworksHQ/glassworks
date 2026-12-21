@@ -1142,13 +1142,18 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 styleBox(box, cs, ownBorders = !s.borderCollapse)
                 box.cssWidth = null
                 box.cssHeight = null
-                box.gravity = when (cs.verticalAlign) {
-                    "top", "text-top", "baseline" -> Gravity.TOP
-                    "bottom", "text-bottom" -> Gravity.BOTTOM
+                // `vertical-align` as the share of the room its row leaves the cell that goes over its blocks: the cell's
+                // exact stack ([MdStack.place]) moves them by it, and the gravity follows it (getGravity is API 24).
+                box.stack.verticalShare = when (cs.verticalAlign) {
+                    "top", "text-top", "baseline" -> 0f
+                    "bottom", "text-bottom" -> 1f
+                    else -> 0.5f
+                }
+                box.gravity = when (box.stack.verticalShare) {
+                    0f -> Gravity.TOP
+                    1f -> Gravity.BOTTOM
                     else -> Gravity.CENTER_VERTICAL
                 }
-                // The cell's exact stack ([MdStack.place]) moves its blocks, so it takes the same share of the room.
-                box.stack.verticalShare = when (box.gravity and Gravity.VERTICAL_GRAVITY_MASK) { Gravity.TOP -> 0f; Gravity.BOTTOM -> 1f; else -> 0.5f }
                 fill(box, td)
                 // Inside a cell, the first and last margins stay inside (a cell is its own formatting context).
                 MdTableView.Cell(box, cs, td.attrs["colspan"]?.toIntOrNull()?.coerceIn(1, 64) ?: 1)
