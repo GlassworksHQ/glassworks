@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.Spanned
@@ -24,11 +27,14 @@ import dev.glassworks.engine.vitro.cards.MdLinkSpan
 import dev.glassworks.engine.vitro.cards.MdSheet
 import dev.glassworks.engine.vitro.cards.MdTableView
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumn
+import dev.glassworks.testing.RepoFiles
+import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -739,6 +745,33 @@ class MarkdownBlockStackTest {
         // 9 px of padding over each cell (13.5 device px), none under (a presentation table).
         assertEquals(13.5 + listExact, table.exactHeightPx.toDouble(), 0.01)
         assertEquals((listExact - 40.8) / 2, value.stack.shift.toDouble(), 0.01)
+    }
+
+    @Test
+    @Config(sdk = [29, 34])
+    fun bothListItemsInATableCellDrawTheirText() {
+        // #3300 at 540 device px. A bullet can draw outside a zero-height item, so check the words themselves.
+        val file = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/corpus/markdown-list-cell.json")
+        val config = JSONObject(file.readText()).getJSONObject("card")
+        val sheet = config.getJSONObject("card_mod").getJSONObject("style").getString("ha-markdown$")
+        val card = card(config.getString("content"), sheet, width = 360)
+        val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+        try {
+            card.draw(Canvas(bitmap))
+            val labels = all(card).filterIsInstance<TextView>().associateBy { it.text.toString() }
+            for (word in listOf("Filter", "Pump")) {
+                val text = labels.getValue(word)
+                val (x, y) = ParityViews.offsetIn(card, text)
+                val ink = (0 until text.height).sumOf { row ->
+                    (0 until text.width).count { col -> Color.red(bitmap.getPixel(x.toInt() + col, y.toInt() + row)) > 128 }
+                }
+                assertTrue("$word has $ink ink pixels", ink > 50)
+            }
+            // The first bullet shares its item's line, leaving the next item one line below.
+            assertEquals(37, top(card, labels.getValue("Pump")) - top(card, labels.getValue("Filter")))
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun View.forceLayoutTree() {

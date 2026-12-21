@@ -10,10 +10,27 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
+
+/** A list item's content sets the height of its hanging bullet, even inside a table cell of fixed height. */
+internal class MdListFrame(private val content: View) : FrameLayout(content.context) {
+    init {
+        clipChildren = false
+        clipToPadding = false
+        addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+        // The content is measured first. A plain View takes the entire AT_MOST height, so the first bullet would
+        // otherwise take all the room in a table cell and leave the following items zero height (#3300).
+        val height = if (child is MdListSymbol) MeasureSpec.makeMeasureSpec(content.measuredHeight, MeasureSpec.EXACTLY) else heightSpec
+        super.measureChildWithMargins(child, widthSpec, widthUsed, height, heightUsed)
+    }
+}
 
 /**
  * A `disc` / `circle` / `square` list marker as GeckoView, the panels' web engine, paints it. Gecko's `::marker` for

@@ -1091,8 +1091,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val parent = node.parent
         val ordered = parent?.tag == "ol"
         val marker = if (s.listStyleNone || !ordered) null else "${parent!!.children.filter { it.tag == "li" }.indexOf(node) + 1}."
-        val frame = FrameLayout(ctx.context).apply { clipChildren = false; clipToPadding = false }
-        frame.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        val frame = MdListFrame(content)
         if (!s.listStyleNone && !ordered) {
             // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
