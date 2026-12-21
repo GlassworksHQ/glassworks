@@ -248,6 +248,40 @@ test('a code dialog capture hides the blinking caret without blurring the input 
   });
 });
 
+test('code captures wait for the requested input focus, including during freeze (#3449)', async () => {
+  for (const dialogKind of ['code-text', 'code-number']) {
+    const input = makeEl('input');
+    const inner = makeEl('wa-input', { shadow: [input] });
+    const field = makeEl('ha-input', { attrs: { id: 'code', autofocus: '' }, shadow: [inner] });
+    const dialog = makeEl('wa-dialog', { shadow: [makeEl('dialog')], children: [field] });
+    const host = makeEl('dialog-enter-code', { shadow: [dialog] });
+    const other = makeEl('input');
+    const outside = makeEl('ha-input', { attrs: { id: 'code', autofocus: '' }, shadow: [other] });
+    outside.shadowRoot.activeElement = other;
+    let requests = 0;
+    input.focus = () => { requests++; };
+    await withFakeDom([outside, host], async () => {
+      const pending = async (freeze = false) => (await pageProbe({
+        dialogKind, freeze, dialog: actionDialog({ dialogKind, freeze }),
+      })).codeFocusPending;
+      assert.equal(await pending(), true, 'another field has focus');
+      assert.equal(requests, 1);
+      inner.shadowRoot.activeElement = input;
+      assert.equal(await pending(), false);
+      assert.equal(await pending(true), false);
+      assert.equal(input.style.caretColor, 'transparent');
+      inner.shadowRoot.activeElement = null;
+      assert.equal(await pending(true), true, 'focus lost during capture');
+      assert.equal(requests, 1, 'a frozen probe only observes focus');
+      delete field._attrs.autofocus;
+      assert.equal(await pending(), false, 'HA omits autofocus on narrow screens');
+      assert.equal(requests, 1);
+      inner.shadowRoot = null;
+      assert.equal(await pending(), true, 'the input has not rendered yet');
+    });
+  }
+});
+
 test('pageProbe emits action dialog slot and header/footer/handle regions (#2212)', async () => {
   const handle = makeEl('div', { attrs: { class: 'handle' }, rect: makeBox(0, 760, 720, 16) });
   handle._afterStyle = { width: '40px', height: '4px' };
