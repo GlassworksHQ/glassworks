@@ -376,6 +376,11 @@ object ParityGates {
             }
             measuredPeak = ink.filter(on, otherBoxes, peak, crossings)
         }
+        if (!local && !withColumns && color != null) {
+            LocalInk.removePanels(sub, boxW, bgColor, on, contrast, measuredPeak) { x, y ->
+                if (x0 + x in 0 until w) px[(y0 + y) * w + x0 + x] else null
+            }
+        }
         val columns = if (withColumns) DoubleArray(boxW) else null
         var mass = 0.0
         var left = 0.0; var right = 0.0
@@ -400,9 +405,6 @@ object ParityGates {
         // Keep the luma silhouette when the crop has a patch of flat paper.
         // Honour neighbour ownership even when a ramp needs locally measured bounds.
         val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
-        if (!withColumns && color != null && LocalInk.interiorPanel(sub, boxW, bgColor, on, contrast, measuredPeak)) {
-            return profile.copy(unjudged = "isolated interior panel")
-        }
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
         return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile) }

@@ -105,8 +105,10 @@ class RunWeightTest(unittest.TestCase):
                         self.assertAlmostEqual(b["weight"] / a["weight"], 1, delta=.01)
 
     def test_interior_panel_cannot_hide_heavier_stems(self):
-        def field(edge, x0=0, y0=0, width=0, height=12, level=96):
+        def field(edge, x0=0, y0=0, width=0, height=12, level=96, joined=False):
             def shade(x, y):
+                if joined and x == x0 - 1 and y == y0 - 1:
+                    return 255
                 if x0 <= x < x0 + width and y0 <= y < y0 + height:
                     return level
                 if y < 2 or y > 17 or x >= 40:
@@ -121,17 +123,34 @@ class RunWeightTest(unittest.TestCase):
         plain, heavier = field(45), field(51)
         ratio = self.ratio(plain, heavier)
         self.assertGreater(ratio, 1.06)
-        for rect in [(10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2), (10, 4, 2, 2)]:
+        for rect in [(10, 4, 1), (10, 4, 2), (10, 0, 2), (10, 8, 2), (6, 4, 2), (11, 4, 2),
+                     (10, 4, 2, 2), (6, 0, 2, 2), (11, 18, 2, 2), (0, 4, 1), (49, 4, 1)]:
             with self.subTest(rect=rect):
                 panel = field(45, *rect)
                 self.assertAlmostEqual(ratio, self.ratio(panel, heavier))
                 self.assertAlmostEqual(1 / ratio, self.ratio(heavier, panel))
                 self.assertLess(self.ratio(panel, field(38)), 0.94)
                 self.assertLess(self.ratio(panel, field(45, 13, 2, 3, 16, 28)), 0.94)
+        for x in (6, 11):
+            self.assertGreater(self.ratio(plain, field(45, x, 2, 2, 16)), 1.06)
+        self.assertGreater(self.ratio(plain, field(45, 7, 4, 2, joined=True)), 1.06)
         for shade in range(130, 142):
             with self.subTest(shade=shade):
                 split = field(45, 10, 4, 2, 12, shade)
                 self.assertGreater(self.ratio(plain, split), 1.06)
+
+    def test_clipped_stroke_with_core_outside_box(self):
+        pixels = [(28,) * 3] * 1000
+        for y in range(2, 18):
+            pixels[y * 50 + 3] = pixels[y * 50 + 35] = (255,) * 3
+        for y in range(3):
+            pixels[y * 50 + 48] = (72,) * 3
+        image, _, color = self.crop(pixels, (255,) * 3)
+        box = (0, 0, 49, 20)
+        self.assertEqual(33, reader["profile"](image, box, color)["width"])
+        for y in range(3):
+            pixels[y * 50 + 49] = color
+        self.assertEqual(46, reader["profile"](image, box, color)["width"])
 
     def test_separate_crossbars_and_a_narrow_panel(self):
         pixels = [(28,)*3] * 1000

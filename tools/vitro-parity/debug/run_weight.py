@@ -235,7 +235,11 @@ def crop(im, box, color):
     if w <= 0 or h <= 0:
         return None
     sub = [im.getpixel((xx, yy)) for yy in range(y, y + h) for xx in range(x, x + w)]
-    return sub, w, color
+
+    def outside(dx, dy):
+        return im.getpixel((x + dx, y + dy)) if 0 <= x + dx < im.width else None
+
+    return sub, w, color, outside
 
 
 def summarize(con, w, peak):
@@ -256,31 +260,67 @@ def summarize(con, w, peak):
     return mass, first, last, columns, weight
 
 
-def interior_panel(sub, w, bg, con, peak, excluded):
-    """Two columns of possible AA with paper on all four sides and no adjacent stroke."""
+def remove_panels(sub, w, bg, con, peak, excluded, outside):
+    """Remove flat strips too narrow for paper_spans, preserving split stems and AA beside a core."""
     def paper(i):
         return dist(sub[i], bg) <= FLAT
 
     def ink(i):
         return con[i] >= peak * INK_CUT and (excluded is None or not excluded[i])
 
-    for i in range(w, len(sub) - 3 * w):
-        if not ink(i) or not 1 <= i % w < w - 2 or con[i] >= peak * (1 - INK_CUT):
-            continue
-        if not paper(i - w) or not paper(i - w + 1):
-            continue
-        shade = sub[i]
-        j = i
-        while (j < len(sub) - w and ink(j) and ink(j + 1) and paper(j - 1) and paper(j + 2)
-               and dist(shade, sub[j]) <= FLAT and dist(shade, sub[j + 1]) <= FLAT):
-            j += w
-        if j - i >= 3 * w and paper(j) and paper(j + 1):
+    core = peak * (1 - INK_CUT)
+
+    # An adjacent AA edge must continue past the patch. A strip as long as
+    # the stem itself can be a genuine change in weight.
+    def clear_side(start, end, step):
+        x = start % w
+        rows = range(start, end, w)
+        if not 0 <= x + step < w:
+            # A clipped edge can lead to a core just outside the crop.
+            for i in rows:
+                pixel = outside(x + step, i // w)
+                if pixel is not None and dist(pixel, bg) > FLAT and dist(pixel, sub[start]) > FLAT:
+                    return False
             return True
-    return False
+
+        def ramp(i):
+            return (0 <= x + 2 * step < w and 0 <= i < len(sub) and ink(i + step) and ink(i + 2 * step)
+                    and con[start] < con[i + step] < core <= con[i + 2 * step])
+
+        if all(paper(i + step) for i in rows):
+            def clear(i, dy):
+                return not 0 <= i < len(sub) or paper(i + step) or (ramp(i) and ramp(i + dy))
+
+            return clear(start - w, -w) and clear(end, w)
+        return (ramp(start - w) or ramp(end)) and all(paper(i + step) or ramp(i) for i in rows)
+
+    for first in range(len(sub) - w):
+        if not ink(first) or con[first] >= peak / 2 or first >= w and not paper(first - w):
+            continue
+        shade = sub[first]
+        if first % w and dist(sub[first-1], shade) <= FLAT:
+            continue
+        width = 2 if first % w + 1 < w and dist(sub[first+1], shade) <= FLAT else 1
+        if width == 2 and first >= w and not paper(first - w + 1):
+            continue
+        end = first
+        while end < len(sub):
+            row = range(end, end + width)
+            if not all(ink(i) and dist(sub[i], shade) <= FLAT for i in row):
+                break
+            if sum(con[i] for i in row) >= core:
+                break
+            end += w
+        if end - first < 2*w or end < len(sub) and not all(paper(i) for i in range(end, end + width)):
+            continue
+        if not clear_side(first, end, -1) or not clear_side(first + width - 1, end + width - 1, 1):
+            continue
+        for k in range(first, end, w):
+            con[k:k+width] = [0.] * width
 
 
 def measure(data, local, details, excluded=None):
-    sub, w, color = data
+    sub, w, color, outside = data
     bgc = background(sub)
     bg = luma(bgc)
     con = [abs(luma(p) - bg) / 255 for p in sub]
@@ -289,9 +329,9 @@ def measure(data, local, details, excluded=None):
         if not aligned(bgc, color, p) or con[i] > tc * INK_OVER:
             con[i] = 0
     peak = min(tc, max(con))
+    if not local and peak >= NO_INK:
+        remove_panels(sub, w, bgc, con, peak, excluded, outside)
     mass, first, last, columns, weight = summarize(con, w, peak)
-    if mass and interior_panel(sub, w, bgc, con, peak, excluded):
-        return None
     if local:
         result = local_ink(sub, w, color, excluded)
         if result is None:
@@ -312,7 +352,7 @@ def measure(data, local, details, excluded=None):
 
 def profile(im, box, color, details=False):
     data = crop(im, box, color)
-    return measure(data, textured(*data), details) if data else None
+    return measure(data, textured(*data[:3]), details) if data else None
 
 
 def paired(a, b, details=False, excluded=(None, None)):
@@ -320,7 +360,7 @@ def paired(a, b, details=False, excluded=(None, None)):
     left, right = crop(*a), crop(*b)
     if not left or not right:
         return None
-    local = textured(*left) or textured(*right)
+    local = textured(*left[:3]) or textured(*right[:3])
     web, vitro = measure(left, local, details, excluded[0]), measure(right, local, details, excluded[1])
     if web is None or vitro is None:
         return None

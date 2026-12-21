@@ -86,21 +86,54 @@ internal object LocalInk {
         return stripes.any { it != null }
     }
 
-    // A flat triple can supply its own paper, and a full-height stripe has exposed ends.
-    // A two-column rectangle surrounded by paper has neither. An intermediate shade
-    // isolated from every stroke can be artwork even when it lies on the AA ramp.
-    fun interiorPanel(px: IntArray, w: Int, bg: Int, on: BooleanArray, contrast: DoubleArray, peak: Double): Boolean {
+    // Flat strips narrower than a paper sample can sit on the paper-to-ink ramp. Follow
+    // their entire rectangle, including at a crop edge. A taper or a touching core is
+    // evidence of a glyph. Keep two AA columns that together cover a stem within INK_CUT.
+    fun removePanels(
+        px: IntArray, w: Int, bg: Int, on: BooleanArray, contrast: DoubleArray, peak: Double,
+        outside: (Int, Int) -> Int?,
+    ) {
+        val core = peak * (1 - ParityGates.INK_CUT)
         fun paper(i: Int) = distance(px[i], bg) <= FLAT
-        for (i in w until px.size - 3 * w) {
-            if (!on[i] || i % w !in 1 until w - 2 || contrast[i] >= peak * (1 - ParityGates.INK_CUT)) continue
-            if (!paper(i - w) || !paper(i - w + 1)) continue
-            val shade = px[i]
-            var j = i
-            while (j < px.size - w && on[j] && on[j + 1] && paper(j - 1) && paper(j + 2) &&
-                distance(shade, px[j]) <= FLAT && distance(shade, px[j + 1]) <= FLAT) j += w
-            if (j - i >= 3 * w && paper(j) && paper(j + 1)) return true
+
+        // Beside a stem, its AA must lead to a core and continue past the patch.
+        // A strip as long as the stem itself can be a genuine change in weight.
+        fun clearSide(start: Int, end: Int, step: Int): Boolean {
+            val x = start % w
+            val rows = start until end step w
+            // A clipped AA edge can lead to a core just outside the crop.
+            if (x + step !in 0 until w) return rows.all {
+                val pixel = outside(x + step, it / w)
+                pixel == null || distance(pixel, bg) <= FLAT || distance(pixel, px[start]) <= FLAT
+            }
+            fun ramp(i: Int) = x + 2 * step in 0 until w && i in px.indices && on[i + step] && on[i + 2 * step] &&
+                contrast[start] < contrast[i + step] && contrast[i + step] < core && contrast[i + 2 * step] >= core
+            // A diagonal stroke can join at a corner. Only a straight AA edge
+            // continuing along a core can meet a paper patch there.
+            if (rows.all { paper(it + step) }) {
+                fun clear(i: Int, dy: Int) = i !in px.indices || paper(i + step) || ramp(i) && ramp(i + dy)
+                return clear(start - w, -w) && clear(end, w)
+            }
+            return (ramp(start - w) || ramp(end)) && rows.all { paper(it + step) || ramp(it) }
         }
-        return false
+
+        for (first in 0 until px.size - w) {
+            if (!on[first] || contrast[first] >= peak / 2 || first >= w && !paper(first - w)) continue
+            val shade = px[first]
+            if (first % w > 0 && distance(px[first - 1], shade) <= FLAT) continue
+            val width = if (first % w + 1 < w && distance(px[first + 1], shade) <= FLAT) 2 else 1
+            if (width == 2 && first >= w && !paper(first - w + 1)) continue
+            var end = first
+            while (end < px.size) {
+                val row = end until end + width
+                if (row.any { !on[it] || distance(px[it], shade) > FLAT }) break
+                if (row.sumOf { contrast[it] } >= core) break
+                end += w
+            }
+            if (end - first < 2 * w || end < px.size && (end until end + width).any { !paper(it) }) continue
+            if (!clearSide(first, end, -1) || !clearSide(first + width - 1, end + width - 1, 1)) continue
+            for (k in first until end step w) on.fill(false, k, k + width)
+        }
     }
 
     // Projection onto the paper-to-core segment gives coverage even for colored or translucent text.

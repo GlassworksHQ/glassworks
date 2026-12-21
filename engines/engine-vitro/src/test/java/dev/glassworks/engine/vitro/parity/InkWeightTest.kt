@@ -415,11 +415,27 @@ class InkWeightTest {
     @Test fun aPanelAtTheCropEdgeCannotHideHeavierStems() {
         checkPaper(patch(10..11, 0..11))
         checkPaper(patch(10..11, 8..19))
+        for (x in listOf(0, 49)) {
+            val (a, b) = stems(patch(x..x, 4..15), stemCrop(45))
+            assertEquals(a, b)
+        }
+    }
+
+    @Test fun aClippedStrokeCanHaveItsCoreJustOutsideTheBox() {
+        // b027: a 1 x 3 fringe in the corner of the H crop, attached to the next label.
+        val pixels = patch(48..48, 0..2, 72)
+        val box = intArrayOf(0, 0, 49, 20)
+        fun width() = requireNotNull(ParityGates.inkProfile(pixels, 50, 20, box, -1)).width
+        assertEquals(33, width())
+        for (y in 0..2) pixels[y * 50 + 49] = -1
+        assertEquals(46, width())
     }
 
     @Test fun aChipOnlyTwoRowsHighCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5))
     @Test fun aPanelBesideAnAntialiasedEdgeLeavesTheEdgeInPlace() {
         checkPaper(patch(6..7, 4..15))
+        checkPaper(patch(6..7, 0..1))
+        checkPaper(patch(11..12, 18..19))
         checkPaper(patch(11..12, 4..15))
     }
 
@@ -431,6 +447,20 @@ class InkWeightTest {
             assertEquals(a.mass + 24 * (shade - 28) / 227.0, b.mass, 1e-9)
             assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
         }
+    }
+
+    @Test fun extraInkRunningTheLengthOfTheStemStillCounts() {
+        for (x in listOf(6..7, 11..12)) {
+            val (a, b) = stems(stemCrop(45), patch(x, 2..17))
+            assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
+        }
+    }
+
+    @Test fun aDiagonalJoinToAStrokeKeepsTheInk() {
+        val joined = patch(7..8, 4..15)
+        joined[3 * 50 + 6] = -1
+        val (a, b) = stems(stemCrop(45), joined)
+        assertTrue(b.weight / a.weight - 1 > ParityGates.MAX_WEIGHT)
     }
 
     @Test fun lighterInkAndAMissingStemStillFail() {
