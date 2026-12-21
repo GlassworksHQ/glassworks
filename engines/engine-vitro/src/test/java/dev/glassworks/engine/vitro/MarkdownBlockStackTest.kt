@@ -564,16 +564,28 @@ class MarkdownBlockStackTest {
         }
     }
 
-    @Test fun aMasonryColumnGivesACardNoFractionYet() {
-        // A masonry or sidebar column moves its cards to their exact tops but gives them no fraction (#3245): under a 0.6
-        // px card the Markdown card's lines snap from its drawn top, 24, a px under GeckoView's 23, as on main.
-        val inColumn = cardIn("Kitchen") { card ->
+    @Test fun aMasonryColumnGivesACardItsFraction() {
+        // A masonry or sidebar column carries its cards' exact-top fractions (#3444): under a 0.6 px card (drawn at 1,
+        // fraction -0.4), the Markdown card's lines snap from that top to GeckoView's 23 (was 24 on main before
+        // CardColumn carried fractions), while the card's own box and content column stay at their drawn top.
+        val wholeCard = markdownCard("Kitchen")
+        val fracCard = markdownCard("Kitchen")
+        fun layInColumn(above: Float, card: MarkdownCardView): dev.glassworks.engine.vitro.ui.CardColumn =
             dev.glassworks.engine.vitro.ui.CardColumn(activity, 0, 0).apply {
-                addView(Above(activity, 0.6f), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(Above(activity, above), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                layout(0, 0, measuredWidth, measuredHeight)
             }
-        }
-        assertEquals(24, inColumn)
+        layInColumn(1f, wholeCard)
+        layInColumn(0.6f, fracCard)
+        val wholeRoot = all(wholeCard).filterIsInstance<MdColumn>().single()
+        val fracRoot = all(fracCard).filterIsInstance<MdColumn>().single()
+        assertEquals("card top stays at rounded 1 px", wholeCard.top, fracCard.top)
+        assertEquals("content column top inside card stays unchanged", top(wholeCard, wholeRoot), top(fracCard, fracRoot))
+        assertEquals("fraction carried on CardParams", -0.4f, ExactOrigin.ofY(fracCard), 0.001f)
+        assertEquals("whole-top baseline stays 24", 24, baselines(wholeCard).first().second - top(wholeCard, wholeRoot))
+        assertEquals("fractional-top baseline snaps to GeckoView's 23", 23, baselines(fracCard).first().second - top(fracCard, fracRoot))
     }
 
     @Test fun aRuleIsItsSnappedBorderTallAndTheTextUnderItStartsThere() {
