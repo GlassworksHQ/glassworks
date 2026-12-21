@@ -183,7 +183,9 @@ class ExactHeightRowsTest {
 
     @Test fun aReaderBesideACardSpanningIntoItsRowKeepsTheTwoPassPath() {
         // #3319 review: a card spanning rows 0 and 1 in the other column, so row 0's exact height isn't known from the
-        // rows above alone: nothing is preset. The reader is measured at 0, then at the 0.4 the grid gives it.
+        // rows above alone: nothing is preset. The 40 px card adds what the rows lack (40 - 10.4 - 20 = 9.6) to both,
+        // 4.8 each, so row 0 is 15.2: the reader is measured at 0, then at the 0.2 the grid gives it, and stretched to
+        // its row at that.
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val seen = ArrayList<Float>()
             val r = reader(activity.get(), seen)
@@ -194,8 +196,10 @@ class ExactHeightRowsTest {
             }
             g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             g.layout(0, 0, 100, g.measuredHeight)
-            assertEquals(0.4f, ExactOrigin.ofY(r), 1e-3f)
-            assertEquals(listOf(0f, 0.4f), seen.map { Math.round(it * 10) / 10f })
+            assertEquals(0.2f, ExactOrigin.ofY(r), 1e-3f)
+            // Measured at 0, then at 0.2 (and stretched to its row at 0.2 after that).
+            assertEquals(listOf(0f, 0.2f), seen.map { Math.round(it * 10) / 10f }.distinct())
+            assertEquals(0.2f, seen.last(), 1e-3f)
         }
     }
 
