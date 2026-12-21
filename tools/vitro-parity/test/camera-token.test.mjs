@@ -43,7 +43,7 @@ test('an unavailable camera gets no token: HA keeps a camera\'s access_token in 
 
 test("the host capture gives the fake the case's fixture through the same helper as the device batches (#2938)", () => {
   const capture = readFileSync(fileURLToPath(new URL('../capture.mjs', import.meta.url)), 'utf8');
-  assert.match(capture, /fakePost\('\/vitro-parity\/case', \{ id: c\.id, fixture: withMjpegToken\(c\.more_info, c\.fixture\) \}\)/);
+  assert.match(capture, /fakePost\('\/vitro-parity\/case', \{ id: c\.id, fixture: withMjpegToken\(c\.more_info, c\.fixture\)(?:, \.\.\.\([^)]*\bthemes\b[^)]*\))? \}\)/);
   assert.match(capture, /import \{[^}]*\bwithMjpegToken\b[^}]*\} from '\.\/lib\/batches\.mjs'/);
 });
 
