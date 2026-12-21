@@ -51,7 +51,7 @@ Architecture, design philosophy, pane and frame development, standalone librarie
 | [Text and languages (i18n)](i18n.md) | Glassworks is English only: how text is stored in catalogs, how code asks for it, and the CI check |
 | [APK size budgets](size.md) | Per-frame and per-pane APK size tracking and CI budgets |
 | [CI workflows](ci.md) | Which CI jobs run for each change, required checks, and adding new jobs |
-| [Releasing](releasing.md) | Maintainer guide for signing keys, GitHub secrets, tagging releases, and bundles |
+| [Releasing](releasing.md) | How to build, sign and name a generic app release, plus library and npm publishing |
 | [Branding](branding.md) | Official Glassworks logos, badges, banners, and usage rules |
 | [Legal notes](legal.md) | Scope, trademarks, licensing, and [third-party notices](../THIRD-PARTY-NOTICES.md) |
 | [Changelog](../CHANGELOG.md) | User-visible changes in each release |

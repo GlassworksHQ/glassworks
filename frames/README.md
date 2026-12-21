@@ -210,7 +210,7 @@ only for an engine listed here. `engineProblems()` checks the list, and Kiln's `
 
 ### `release`
 
-What the Release button ships ([docs/releasing.md](../docs/releasing.md#release)). `tools/release/plan.py` reads
+What the Release button ships ([docs/releasing.md](../docs/releasing.md)). `tools/release/plan.py` reads
 it, and the plan comes out of it alone: adding a frame needs data here, not a new workflow.
 
 | Field | What |
@@ -300,7 +300,7 @@ checks the ones marked with a test. The rest need a person or a real panel.
 | The boot image ships the verifier and keyring from its first release, so the first boot image already installs frame updates | same |
 | `tools/root/test/run.sh` exists (the S1's is `tools/radio/test/run.sh`), is a step of `pr.yml`'s `root` job, and runs from Kiln's assembled overlay | `tools/ci/test/test_changes.py` |
 | The frame id and its app line pass every check on the release path | `tools/release/test/test_frame_ids.py` |
-| The first release of its app line and of its frame gets a dry run before the real one ([releasing.md](../docs/releasing.md#dry-run)) | a person |
+| The first release of its app line and of its frame gets a dry run before the real one ([releasing.md](../docs/releasing.md)) | a person |
 | Setup asks the agent for what needs root (time zone), and the Device page has update channel, silent updates, frame version and frame update | a person |
 | Install, first boot, a reboot, a frame update and Undo, on every stock firmware seen, recorded in `research/` ([hard rule 4](../AGENTS.md)) | a real panel |
 
