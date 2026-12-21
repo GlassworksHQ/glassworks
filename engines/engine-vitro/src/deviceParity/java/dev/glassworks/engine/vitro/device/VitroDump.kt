@@ -214,7 +214,7 @@ object VitroDump {
 
     private fun rect(r: Rect): JSONObject = JSONObject().put("x", r.left).put("y", r.top).put("w", r.width()).put("h", r.height())
 
-    private fun weightOf(p: TextPaint): Int {
+    internal fun weightOf(p: TextPaint): Int {
         if (Build.VERSION.SDK_INT >= 26) p.fontVariationSettings?.let { s -> Regex("'wght'\\s+([0-9.]+)").find(s)?.let { return it.groupValues[1].toFloat().toInt() } }
         val tf = p.typeface
         if (Build.VERSION.SDK_INT >= 28 && tf != null) return tf.weight + if (p.isFakeBoldText) 300 else 0
@@ -295,7 +295,7 @@ object VitroDump {
                 val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi, count = n)
                 if (edges.shows(l, r)) {
                     sb.append(chars)
-                    if (!ch.isWhitespace() && ch != '\u00A0') { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
+                    if (!ch.isProbeSpace()) { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
                 if (edges.sure(l, r)) sbIn.append(chars)
                 if (edges.may(l, r)) sbOut.append(chars)
@@ -345,6 +345,9 @@ object VitroDump {
             .put("view", d.view.javaClass.simpleName)
     }
 
+    /** ECMAScript \s in devicepage.mjs includes the zero-width padding left by TextUtils.ellipsize. */
+    private fun Char.isProbeSpace(): Boolean = this in '\t'..'\r' || this == '\uFEFF' || Character.isSpaceChar(this)
+
     /**
      * A run's lines as [run] reads them, line by line: [visible] what shows, and [lines] how many lines show a character;
      * `inner` and `outer` the same lines read with the edges [ShownChars.EDGE] in and out, what shows for sure and what
@@ -362,7 +365,7 @@ object VitroDump {
         fun add(shown: CharSequence, sure: CharSequence, may: CharSequence): Boolean {
             inner += sure
             outer += may
-            if (shown.isBlank()) return false
+            if (shown.all { it.isProbeSpace() }) return false
             lines++
             if (visible.isNotEmpty()) visible.append(' ')
             visible.append(shown)

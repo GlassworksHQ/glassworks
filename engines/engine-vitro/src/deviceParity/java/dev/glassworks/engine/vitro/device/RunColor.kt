@@ -12,11 +12,10 @@ import dev.glassworks.engine.vitro.cards.MdSizeSpan
 
 /** Positions in the original layout, with the metrics Android applies to this piece of Markdown. */
 internal data class RunColor(val start: Int, val end: Int, val color: Int, val paint: TextPaint) {
-    private fun sameMetrics(other: TextPaint): Boolean =
-        paint.textSize == other.textSize && paint.typeface == other.typeface &&
-            paint.isFakeBoldText == other.isFakeBoldText && paint.textSkewX == other.textSkewX &&
-            paint.textScaleX == other.textScaleX && paint.letterSpacing == other.letterSpacing &&
-            paint.baselineShift == other.baselineShift && paint.isElegantTextHeight == other.isElegantTextHeight
+    // HA reports one text node even when Android switches fallback faces inside it.
+    // Only differences in the reported CSS style separate adjacent pieces.
+    private fun sameStyle(other: TextPaint, foreground: Int): Boolean =
+        color == foreground && paint.textSize == other.textSize && VitroDump.weightOf(paint) == VitroDump.weightOf(other)
 
     companion object {
         fun ranges(text: CharSequence, base: TextPaint): List<RunColor> {
@@ -40,8 +39,11 @@ internal data class RunColor(val start: Int, val end: Int, val color: Int, val p
                     set(base)
                     for (span in metrics) span.updateMeasureState(this)
                 }
-                if (previous != null && (marker || (previous.color == color && previous.sameMetrics(paint)))) {
-                    ranges[ranges.lastIndex] = previous.copy(end = end)
+                if (previous != null && (marker || previous.sameStyle(paint, color))) {
+                    // Keep fallback measurement whichever script comes first. RunBox reads the
+                    // original spans for each glyph, while Layout supplies their actual positions.
+                    val measured = if (!marker && paint.isElegantTextHeight) paint else previous.paint
+                    ranges[ranges.lastIndex] = previous.copy(end = end, paint = measured)
                 } else {
                     ranges += RunColor(start, end, color, paint)
                 }

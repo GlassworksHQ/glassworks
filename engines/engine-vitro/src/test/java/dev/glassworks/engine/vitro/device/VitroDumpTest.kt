@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.applyElegantRuns
 import dev.glassworks.engine.vitro.useTestSession
 import kotlin.math.abs
 import org.json.JSONObject
@@ -119,6 +120,23 @@ class VitroDumpTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun thaiFallbackKeepsTheEnglishPrefixInTheSameRun() {
         assertEquals(listOf("Boost ไฟห้องครัว" to "#ffe1e1e1"), markdownRuns("Boost ไฟห้องครัว"))
+    }
+
+    @Test
+    @Config(sdk = [29, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun mixedRunKeepsFallbackForMeasurementOnlyWithinItsStyle() {
+        for (phrase in listOf("Kitchen يومي", "يومي Kitchen", "Boost ไฟห้องครัว")) {
+            val label = SpannableString("$phrase next")
+            val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            label.setSpan(MdSizeSpan(28f), 0, phrase.length, flags)
+            label.setSpan(MdSizeSpan(18f), phrase.length, label.length, flags)
+            label.applyElegantRuns()
+            val runs = RunColor.ranges(label, TextPaint())
+            assertEquals(listOf(0, phrase.length), runs.map { it.start })
+            assertTrue(runs.first().paint.isElegantTextHeight)
+            assertFalse(runs.last().paint.isElegantTextHeight)
+        }
     }
 
     @Test
