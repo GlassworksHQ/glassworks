@@ -895,6 +895,7 @@
         }
       ]
     },
+    "serviceButtonAction": {"pattern": "^[^.]+\\.[^.]", "why": "HA's service button shows an error for an action without a domain and an action name"},
     "pictureElement": {
       "by": "type",
       "default": "(none)",
@@ -938,7 +939,13 @@
           }
         },
         "state-badge": {"gap": "HA draws a label badge with the name under it; Vitro draws the circle only"},
-        "service-button": {"gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button"},
+        "service-button": {
+          "anyOf": [
+            {"keys": {"type": "any", "title": "text", "action": "@serviceButtonAction", "service": "@serviceButtonAction", "data": "any", "service_data": "any", "target": "any", "style": "@elementStyle"}, "required": ["action"]},
+            {"keys": {"type": "any", "title": "text", "action": "@serviceButtonAction", "service": "@serviceButtonAction", "data": "any", "service_data": "any", "target": "any", "style": "@elementStyle"}, "required": ["service"]}
+          ],
+          "why": "HA's service button needs an action or a service"
+        },
         "image": {"gap": "image elements aren't drawn"},
         "conditional": {"gap": "conditional elements aren't drawn"}
       }

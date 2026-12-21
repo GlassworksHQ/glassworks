@@ -1,0 +1,90 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.view.Gravity
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import org.json.JSONObject
+
+/**
+ * A picture-elements `service-button` (`hui-service-button-element`, frontend 20261125.5, #3332): an
+ * `ha-call-service-button` whose label is the element's `title` (nothing without one). That is a plain
+ * `ha-progress-button`, which is a 40 px `ha-button` in the primary color.
+ *
+ * A tap calls `<domain>.<service>` from `action` (else `service`), with `data` (else `service_data`). The target is
+ * `target`, else the `entity_id`, `label_id`, `floor_id`, `device_id` and `area_id` that data holds.
+ *
+ * While the call runs, the button is an accent one with a spinner in place of its label, and takes no taps. When the
+ * call ends, it turns green with a check (`actionSuccess`), or red with an octagram (`actionError`), in white, for 2 s.
+ * Each result's own timer clears the result, as HA's `setTimeout` does.
+ */
+@SuppressLint("ViewConstructor")
+internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSONObject) : FrameLayout(ctx.context) {
+    private val button = HaButton(ctx, accent = false)
+    private val resultIcon = MdiIconView(ctx.context).apply { visibility = GONE }
+    private val call: List<String> = (raw.text("action") ?: raw.text("service")).orEmpty().split(".").take(2)
+    private val data: JSONObject? = raw.optJSONObject("data") ?: raw.optJSONObject("service_data")
+    private val target: JSONObject = raw.optJSONObject("target") ?: JSONObject().also { t ->
+        for (key in TARGET_KEYS) data?.opt(key)?.takeIf { it != JSONObject.NULL }?.let { t.put(key, it) }
+    }
+    private var progress = false
+    private var result: Boolean? = null
+
+    init {
+        button.setLabel(raw.text("title").orEmpty())
+        addView(button, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
+        // `.progress`: a box over the whole button, its icon centered (ha-svg-icon's 24 px) in `--white-color`.
+        addView(resultIcon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        button.setGuardedClickListener { press() }
+    }
+
+    private fun press() {
+        // `:host([progress]) { pointer-events: none }`.
+        if (progress || call.size < 2) return
+        progress = true
+        render()
+        ctx.callServiceThen(call[0], call[1], data, target) { ok ->
+            ctx.main.post {
+                progress = false
+                result = ok
+                render()
+                postDelayed(guardedRunnable("tick") {
+                    result = null
+                    render()
+                }, RESULT_MS)
+            }
+        }
+    }
+
+    private fun render() {
+        val shown = result
+        val variant = when {
+            shown == true -> "success"
+            shown == false -> "danger"
+            progress -> "primary"
+            else -> null
+        }
+        button.setProgressLook(variant, resultShown = shown != null, loading = progress)
+        if (shown == null) {
+            resultIcon.visibility = GONE
+        } else {
+            resultIcon.setIcon(if (shown) "mdi:check-bold" else "mdi:alert-octagram", ctx.theme.color("white-color"))
+            resultIcon.visibility = VISIBLE
+        }
+    }
+
+    internal companion object {
+        /** `_setResult`'s 2 s. */
+        const val RESULT_MS = 2_000L
+        private val TARGET_KEYS = listOf("entity_id", "label_id", "floor_id", "device_id", "area_id")
+    }
+}

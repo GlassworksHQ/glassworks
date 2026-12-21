@@ -15,7 +15,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -48,7 +47,8 @@ data class PictureElement(
 
 /**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
- * `state-label`, `state-badge`, `icon` and `service-button` overlays centered on their `left` / `top` percentages.
+ * `state-label`, `state-badge`, `icon` and `service-button` ([PictureServiceButton]) overlays centered on their
+ * `left` / `top` percentages.
  * The image is `image`, else the `camera_image` entity's picture. `conditional` and `image` elements are not drawn.
  */
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
@@ -239,28 +239,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         return icon
     }
 
-    private fun serviceButton(el: PictureElement): View {
-        // An ha-button in a `white-space: nowrap` element (hui-service-button-element.ts:83-86): its `.label` is
-        // `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292).
-        val button = extLabel(ctx, 13f, ctx.theme.primaryColor, Inter.MEDIUM, cut = true).apply {
-            text = el.title ?: HaText.ui("ui.card.script.run")
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(ctx.px(12f), ctx.px(6f), ctx.px(12f), ctx.px(6f))
-            background = pillBackground(overlayColor(0.85f), 8f * ctx.dp)
-            isClickable = true
-        }
-        val service = el.raw.optString("service", "").ifEmpty { el.raw.optString("action", "") }
-        if (service.contains('.') && !el.raw.has("tap_action")) {
-            val data = el.raw.optJSONObject("service_data") ?: el.raw.optJSONObject("data")
-            val call = ActionConfig("perform-action", service = service, serviceData = data, target = el.raw.optJSONObject("target"))
-            button.setGuardedClickListener { ctx.performAction(call, el.entity) }
-        } else {
-            bindActions(button, el, "none")
-        }
-        return button
-    }
+    private fun serviceButton(el: PictureElement): View = PictureServiceButton(ctx, el.raw)
 
     companion object {
         /** HA's 16:9 until the image tells us its own shape. */
