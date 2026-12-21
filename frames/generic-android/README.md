@@ -173,7 +173,7 @@ adb shell dumpsys device_policy | grep -A3 "Device Owner"
 adb shell am start -n dev.glassworks.generic_android/dev.glassworks.provisioning.ImprovActivity --ez release_device_owner true
 ```
 
-While active, Android Settings notes the device is managed and prevents uninstalling Glassworks until you release device owner using the command above. See [docs/onboarding.md](../../docs/onboarding.md#device-owner-optional) for additional notes.
+While active, Android Settings notes the device is managed and prevents uninstalling Glassworks until you release device owner using the command above.
 
 ### The Google Play build
 
