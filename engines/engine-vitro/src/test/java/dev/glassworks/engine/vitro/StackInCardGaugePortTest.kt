@@ -70,29 +70,71 @@ class StackInCardGaugePortTest {
         layout(0, 0, measuredWidth, measuredHeight)
     }
 
-    /** A card 0.4 px taller than its whole px (a heading's 25.6 CSS px line at 1.5x), for a stack's exact height. */
+    /**
+     * A card whose content is the type's px tall (`short`: 38, `tall` and `wholeTall`: 56) and 0.4 px more exact (0 for
+     * `wholeTall`) (a heading's 25.6 CSS px
+     * line at 1.5x), reporting its own exact height when stretched taller; `plain` reports none.
+     */
     private fun exactCard(store: EntityStore): (CardConfig) -> View = { c ->
-        if (c.type == "plain") builder(store)(c) else object : CardSurface(context(store)), dev.glassworks.engine.vitro.ui.ExactHeight {
-            override val exactHeightPx: Float get() = measuredHeight + 0.4f
-        }.apply {
-            addView(View(context), android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, 38))
+        if (c.type == "plain") builder(store)(c) else {
+            val inner = View(activity)
+            object : CardSurface(context(store)), dev.glassworks.engine.vitro.ui.ExactHeight {
+                override val exactHeightPx: Float get() = paddingTop + paddingBottom + inner.measuredHeight + if (c.type == "wholeTall") 0f else 0.4f
+            }.apply {
+                addView(inner, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, if (c.type == "short") 38 else 56))
+            }
         }
     }
 
     @Test
-    fun aHorizontalVerticalStackInCardReportsItsCardsExactHeight() {
-        // #3305: `horizontal: true` lays its cards out in a row as tall as they are. It reported no exact height, so a
+    fun aHorizontalVerticalStackInCardReportsItsTallestCardsExactHeight() {
+        // #3305: `horizontal: true` lays its cards out in a row as tall as the tallest. It reported no exact height, so a
         // section under it started at a whole px, the fraction above it lost (#3298's device run, batch b706b).
         val st = EntityStore()
-        val stack = VerticalStackInCardView(context(st),
-            card("""{"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [{"type": "a"}, {"type": "b"}]}"""), exactCard(st))
-        stack.layoutAt(400)
-        assertEquals(stack.measuredHeight + 0.4f, stack.exactHeightPx, 1e-3f)
+        fun row(vararg types: String) = VerticalStackInCardView(context(st), card(
+            """{"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [${types.joinToString(",") { "{\"type\": \"$it\"}" }}]}"""),
+            exactCard(st)).apply { layoutAt(400) }
+        val same = row("short", "short")
+        assertEquals(same.measuredHeight + 0.4f, same.exactHeightPx, 1e-3f)
+        // A short card beside a tall one is stretched to the row; the row's exact height is the tall card's 56.4, read
+        // at each card's own height (#3319 review: reading the stretched one's against the row's gave none).
+        val mixed = row("short", "tall")
+        assertEquals(mixed.measuredHeight + 0.4f, mixed.exactHeightPx, 1e-3f)
+        assertEquals("the short card stretched to the row", mixed.children[1].height, mixed.children[0].height)
         // A card in the row that reports none: the row reports none, as a vertical stack does.
-        val mixed = VerticalStackInCardView(context(st),
-            card("""{"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [{"type": "a"}, {"type": "plain"}]}"""), exactCard(st))
-        mixed.layoutAt(400)
-        assertTrue(mixed.exactHeightPx.isNaN())
+        assertTrue(row("short", "plain").exactHeightPx.isNaN())
+    }
+
+    @Test
+    fun aNestedStackStretchedInAHorizontalRowCountsAtItsOwnHeight() {
+        // #3319 review (Codacy): a vertical-stack-in-card of a 38.4 px card beside a whole 56 px one. Stretched to the
+        // row, the nested stack reports its stretched height plus its fraction, 56.4; the row is the whole 56's, so it
+        // reads each card's exact height at its own height, before the stretch.
+        val st = EntityStore()
+        lateinit var build: (CardConfig) -> View
+        build = { c -> if (c.type == "custom:vertical-stack-in-card") VerticalStackInCardView(context(st), c, build) else exactCard(st)(c) }
+        val stack = VerticalStackInCardView(context(st), card("""{"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [
+            {"type": "custom:vertical-stack-in-card", "cards": [{"type": "short"}]}, {"type": "wholeTall"}]}"""), build)
+        stack.layoutAt(400)
+        assertEquals("the nested stack stretched to the row", stack.children[1].height, stack.children[0].height)
+        assertEquals(stack.measuredHeight.toFloat(), stack.exactHeightPx, 1e-3f)
+    }
+
+    @Test
+    fun aHorizontalRowOfEntitiesCardsOfTwoSizesReportsTheTallerOnesExactHeight() {
+        // #3319 review: an entities card of one row beside one of two, each its own exact height (#3305); the row is the
+        // taller card's, the shorter stretched to it.
+        val st = EntityStore().apply {
+            for (id in listOf("light.a", "light.b")) putLocal(dev.glassworks.engine.vitro.data.EntityState(id, "on", mapOf("friendly_name" to id)))
+        }
+        val stack = VerticalStackInCardView(context(st), card("""{"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [
+            {"type": "entities", "entities": ["light.a"]}, {"type": "entities", "entities": ["light.a", {"type": "divider"}, "light.b"]}]}"""),
+            { c -> dev.glassworks.engine.vitro.cards.EntitiesCardView(context(st), c) })
+        stack.layoutAt(400)
+        val tall = stack.children[1] as dev.glassworks.engine.vitro.cards.EntitiesCardView
+        assertTrue(stack.children[0].height == tall.height)
+        assertEquals(stack.measuredHeight - tall.measuredHeight + tall.exactHeightPx, stack.exactHeightPx, 1e-3f)
+        assertTrue(!stack.exactHeightPx.isNaN())
     }
 
     @Test
