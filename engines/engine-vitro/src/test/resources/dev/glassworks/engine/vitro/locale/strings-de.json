@@ -367,6 +367,7 @@
  "ui.panel.lovelace.cards.actions.no_navigation_path": "Kein Navigationspfad angegeben",
  "ui.panel.lovelace.cards.actions.no_url": "Keine URL zum Öffnen angegeben",
  "ui.panel.lovelace.cards.energy.energy_distribution.title_today": "Energieverteilung heute",
+ "ui.panel.lovelace.cards.picture-elements.perform_action": "Aktion {name} ausführen",
  "ui.panel.lovelace.cards.starting.description": "Home Assistant wird gestartet, bitte warten …",
  "ui.panel.lovelace.cards.todo-list.add_item": "Eintrag hinzufügen",
  "ui.panel.lovelace.cards.todo-list.checked_items": "Erledigt",

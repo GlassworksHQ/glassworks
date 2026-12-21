@@ -367,6 +367,7 @@
  "ui.panel.lovelace.cards.actions.no_navigation_path": "Не указан путь навигации",
  "ui.panel.lovelace.cards.actions.no_url": "Не указан URL-адрес",
  "ui.panel.lovelace.cards.energy.energy_distribution.title_today": "Распределение энергии за сегодня",
+ "ui.panel.lovelace.cards.picture-elements.perform_action": "Выполнить действие {name}",
  "ui.panel.lovelace.cards.starting.description": "Home Assistant запускается, пожалуйста, подождите…",
  "ui.panel.lovelace.cards.todo-list.add_item": "Добавить элемент",
  "ui.panel.lovelace.cards.todo-list.checked_items": "Завершено",

@@ -367,6 +367,7 @@
  "ui.panel.lovelace.cards.actions.no_navigation_path": "Aucun chemin de navigation spécifié",
  "ui.panel.lovelace.cards.actions.no_url": "Aucune URL à ouvrir spécifiée",
  "ui.panel.lovelace.cards.energy.energy_distribution.title_today": "Distribution d'énergie aujourd'hui",
+ "ui.panel.lovelace.cards.picture-elements.perform_action": "Effectuer l'action {name}",
  "ui.panel.lovelace.cards.starting.description": "Home Assistant est en train de démarrer, veuillez patienter...",
  "ui.panel.lovelace.cards.todo-list.add_item": "Ajouter un élément",
  "ui.panel.lovelace.cards.todo-list.checked_items": "Terminés",

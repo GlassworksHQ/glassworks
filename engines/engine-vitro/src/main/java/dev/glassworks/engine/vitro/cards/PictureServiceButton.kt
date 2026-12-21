@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.view.Gravity
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -43,7 +44,11 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
     private var clearResult: Runnable? = null
 
     init {
-        button.setLabel(raw.text("title").orEmpty())
+        val title = raw.text("title")
+        button.setLabel(title.orEmpty())
+        // HA's button without a title has no text and no aria-label, so no name. TalkBack needs one: HA's own words for
+        // the action, as its picture-elements tooltips say them ("Perform action light.turn_on"). Nothing drawn changes.
+        if (title == null) button.contentDescription = HaText.ui("ui.panel.lovelace.cards.picture-elements.perform_action", "name" to call.joinToString("."))
         addView(button, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
         // `.progress`: a box over the whole button, its icon centered (ha-svg-icon's 24 px) in `--white-color`.
         addView(resultIcon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
