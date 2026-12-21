@@ -99,6 +99,19 @@ class PictureElementsConditionalTest {
     }
 
     @Test
+    fun anIconWithNoTitleOrEntityIsNamedByItsActionsAsHasTooltipIs() {
+        // computeTooltip (#3401 CI: the a11y corpus found picture-elements-conditional's icon without a name): the
+        // icon element's setConfig defaults both actions to more-info; `none` adds nothing.
+        val card = card("""
+            {"type": "icon", "icon": "mdi:lightbulb-off", "style": {"left": "20%", "top": "20%"}},
+            {"type": "icon", "icon": "mdi:home", "tap_action": {"action": "navigate", "navigation_path": "/lovelace/1"},
+             "hold_action": {"action": "none"}, "style": {"left": "60%", "top": "60%"}}""")
+        val icons = all(card).filterIsInstance<MdiIconView>()
+        assertEquals(listOf("Tap:Show more info: \nHold:Show more info: ", "Tap: Navigate to /lovelace/1"),
+            icons.map { it.contentDescription?.toString() })
+    }
+
+    @Test
     fun aHiddenChildTakesNoTap() {
         store.putLocal(EntityState("light.a", "off", mapOf("friendly_name" to "A")))
         val card = card("""{"type": "conditional", "conditions": [{"entity": "light.a", "state": "on"}], "elements": [
