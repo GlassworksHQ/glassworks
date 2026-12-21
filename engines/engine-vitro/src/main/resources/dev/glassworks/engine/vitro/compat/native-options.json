@@ -283,7 +283,7 @@
             "name": "text",
             "url": "text",
             "icon": "@icon",
-            "new_tab": {"values": [false], "why": "Vitro opens a dashboard path in place", "issue": 3344}
+            "new_tab": {"values": [false], "why": "Vitro opens a dashboard path in place", "issue": 3391}
           }
         },
         "buttons": {"keys": {"type": "any", "entities": {"list": "@buttonsRowEntry"}}},
@@ -1849,7 +1849,7 @@
             "show_current": {"values": [true, false]},
             "forecast_slots": {
               "range": [1, null],
-              "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end", "issue": "none"
+              "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end", "issue": 3394
             },
             "secondary_info_attribute": "text",
             "round_temperature": {"values": [true, false]},
@@ -1915,7 +1915,7 @@
         "title": "text",
         "text_only": {"values": [true, false]},
         "show_empty": {"values": [true]},
-        "card_size": {"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it", "issue": "none"},
+        "card_size": {"values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it", "issue": 3395},
         "entity_id": "any",
         "entity_ids": "any",
         "tap_action": "@noAction",
@@ -2120,7 +2120,7 @@
       "keys": {
         "url": {
           "pattern": "^[A-Za-z][A-Za-z0-9+.\\-]*://",
-          "why": "a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN)", "issue": "none"
+          "why": "a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN)", "issue": 3392
         },
         "aspect_ratio": "@aspectRatio",
         "title": "text",
@@ -2343,7 +2343,7 @@
         "icon_animation": {"values": [false]},
         "commands": {
           "list": {"values": ["on_off", "start_pause", "stop", "locate", "clean_spot", "return_home"]},
-          "why": "same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure", "issue": "none"
+          "why": "same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure", "issue": 3393
         },
         "tap_action": "@action",
         "hold_action": "@action",
@@ -2624,7 +2624,7 @@
         "info": {"values": ["default", "short"]},
         "group": {"values": [true, false]},
         "volume_stateless": {"values": [true, false]},
-        "volume_step": {"anyOf": [{"values": [0]}, {"range": [0.01, 100]}], "why": "a step under 0.01 % is finer than the native slider takes", "issue": "none"},
+        "volume_step": {"anyOf": [{"values": [0]}, {"range": [0.01, 100]}], "why": "a step under 0.01 % is finer than the native slider takes", "issue": 3396},
         "max_volume": {"range": [1, 100]},
         "min_volume": {"range": [0, 100]},
         "replace_mute": {"values": ["play", "play_pause", "stop", "play_stop", "next"]},

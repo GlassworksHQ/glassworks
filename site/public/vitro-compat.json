@@ -1627,7 +1627,7 @@
                   false
                 ],
                 "why": "Vitro opens a dashboard path in place",
-                "issue": 3344
+                "issue": 3391
               }
             }
           },
@@ -5607,7 +5607,7 @@
                   null
                 ],
                 "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end",
-                "issue": "none"
+                "issue": 3394
               },
               "secondary_info_attribute": "text",
               "round_temperature": {
@@ -5791,7 +5791,7 @@
               20
             ],
             "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it",
-            "issue": "none"
+            "issue": 3395
           },
           "entity_id": "any",
           "entity_ids": "any",
@@ -6315,7 +6315,7 @@
           "url": {
             "pattern": "^[A-Za-z][A-Za-z0-9+.\\-]*://",
             "why": "a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN)",
-            "issue": "none"
+            "issue": 3392
           },
           "aspect_ratio": "@aspectRatio",
           "title": "text",
@@ -7075,7 +7075,7 @@
               ]
             },
             "why": "same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure",
-            "issue": "none"
+            "issue": 3393
           },
           "tap_action": "@action",
           "hold_action": "@action",
@@ -8007,7 +8007,7 @@
               }
             ],
             "why": "a step under 0.01 % is finer than the native slider takes",
-            "issue": "none"
+            "issue": 3396
           },
           "max_volume": {
             "range": [
