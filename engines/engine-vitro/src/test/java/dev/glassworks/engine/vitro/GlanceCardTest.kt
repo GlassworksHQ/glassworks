@@ -93,6 +93,40 @@ class GlanceCardTest {
         assertEquals(cells[0].left, cells[8].left)
     }
 
+    /** What TalkBack reads for each item: its own name, or null when it reads the item's texts. */
+    private fun spoken(card: GlanceCardView) = cells(card).map { it.createAccessibilityNodeInfo().contentDescription?.toString() }
+
+    private fun cells(card: GlanceCardView) = (card.getChildAt(0) as ViewGroup).let { root ->
+        val grid = root.getChildAt(root.childCount - 1) as ViewGroup
+        (0 until grid.childCount).flatMap { r -> (grid.getChildAt(r) as ViewGroup).let { row -> (0 until row.childCount).map(row::getChildAt) } }
+    }
+
+    @Test fun anItemWithoutItsNameOnScreenStillHasOneForTalkBack() {
+        val ctx = context()
+        val entities = """["light.kitchen", {"entity": "switch.patio", "name": "Heater"}, "sensor.living_temp"]"""
+        val icons = glance(""", "show_name": false, "show_state": false""", entities, ctx = ctx)
+        assertEquals(listOf("Kitchen Pendant", "Heater", "Living Room Temperature"), spoken(icons))
+        // The state on screen is read too, not hidden behind the name.
+        val states = glance(""", "show_name": false""", entities, ctx = ctx)
+        assertEquals(listOf("Kitchen Pendant, On", "Heater, On", "Living Room Temperature, 21.4\u00A0°C"), spoken(states))
+        assertEquals("Kitchen Pendant, On", spoken(glance(""", "show_name": false, "show_icon": false""", entities, ctx = ctx)).first())
+        // Home Assistant renames the lamp and turns it off: read as it is now. A configured name stays.
+        ctx.store.putLocal(EntityState("light.kitchen", "off", mapOf("friendly_name" to "Island Pendant")))
+        ctx.store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Deck Heater")))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Island Pendant", "Heater"), spoken(icons).take(2))
+        assertEquals("Island Pendant, Off", spoken(states).first())
+    }
+
+    @Test fun anItemThatShowsItsNameIsReadOnce() {
+        for (extra in listOf("", """, "show_state": false""", """, "show_icon": false""")) {
+            val card = glance(extra)
+            // No name of its own: TalkBack reads the texts in it.
+            assertEquals(extra, listOf(null, null), spoken(card))
+            assertEquals(extra, "Kitchen Pendant", texts(cells(card).first()).first().text.toString())
+        }
+    }
+
     /** The card's height inside its border (the glance card sets no padding of its own). */
     private fun GlanceCardView.content(): Int = measuredHeight - paddingTop - paddingBottom
 
