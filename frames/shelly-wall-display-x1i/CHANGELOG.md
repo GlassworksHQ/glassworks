@@ -7,6 +7,17 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.2.0-beta.2] - 2026-12-21
+
+**Low-RAM stability fixes for the Shelly Wall Display X1i: Vitro on by default, single-process GeckoView, and smoother setup navigation.**
+
+### Changed
+- **Default to Vitro on fresh X1i installs.** Keeps the 1 GB panel to a single process out of the box (~196 MiB PSS); explicit engine choices and the Vitro crash guard are still respected.
+- **Low-RAM GeckoView limits on ≤ 1.5 GiB panels.** Caps GeckoView to one content process without process prelaunch, Fission, or a separate GPU process, cutting web-engine memory usage by more than half.
+
+### Fixed
+- **Setup step strip no longer snaps back while swiping.** Periodic setup refreshes keep the horizontal step bar's scroll position and views intact unless the active step changes.
+
 ## [1.2.0-beta.1] - 2026-12-21
 
 **Beta of Glassworks 1.2: official Photos and Intercom shards, draft translations, faster Vitro with RTL support, and custom wake words.**
