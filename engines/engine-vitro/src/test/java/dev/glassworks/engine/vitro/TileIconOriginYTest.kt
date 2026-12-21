@@ -1,0 +1,136 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.floor
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * A tile's icon glyph under a fractional card top, as GeckoView draws it (#3277). #3285's device run (50690721422) read
+ * the svg 24.125 device px under the tile's top at 1.5x on nine screens; `sections-sidebar-tabs`' Back door tile sits
+ * at 86.4, so GeckoView draws its glyph at round_half_up(110.525) = 111 and Vitro's whole-px card drew it at 110. The
+ * shape, the border and the text stay where they were.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class TileIconOriginYTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE,
+        store = EntityStore().apply { putLocal(EntityState("lock.back_door", "locked", mapOf("friendly_name" to "Back door"))) },
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+        callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    /** A block [exact] device px tall above the tile: a heading whose exact height puts the tile's top where it says. */
+    private class Above(context: android.content.Context, var exact: Float) : View(context), ExactHeight {
+        override val exactHeightPx get() = exact
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(exact))
+    }
+
+    private fun field(t: TileCardView, name: String): View =
+        TileCardView::class.java.getDeclaredField(name).apply { isAccessible = true }.get(t) as View
+
+    private fun topIn(v: View, ancestor: View): Int = if (v === ancestor) 0 else v.top + topIn(v.parent as View, ancestor)
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun rhu(x: Double) = floor(x + 0.5).toInt()
+
+    private class Laid(val grid: HaGridLayout, val above: Above, val tile: TileCardView)
+
+    private fun laid(aboveExact: Float): Laid {
+        val tile = TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "lock.back_door"}""")))
+        val above = Above(activity, aboveExact)
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(tile, HaGridLayout.LayoutParams(1))
+        }
+        pass(grid)
+        return Laid(grid, above, tile)
+    }
+
+    private fun pass(grid: HaGridLayout) {
+        ShadowLooper.idleMainLooper()
+        grid.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+    }
+
+    /** Where the glyph's box, its shape and the tile's name are in the grid. */
+    private fun where(l: Laid) = Triple(
+        topIn(field(l.tile, "iconBadge"), l.grid),
+        topIn(field(l.tile, "iconFrame"), l.grid),
+        all(l.tile).filterIsInstance<TextView>().first { it.text.toString() == "Back door" }.let { topIn(it, l.grid) },
+    )
+
+    @Test
+    fun aTileAtAFractionalTopDrawsItsGlyphWhereGeckoViewSnapsIt() {
+        val whole = laid(86f)
+        val fractional = laid(86.4f)
+        assertEquals("both tiles' borders at round_half_up", 86, whole.tile.top)
+        assertEquals(86, fractional.tile.top)
+        val (glyph, shape, name) = where(whole)
+        val (glyph4, shape4, name4) = where(fractional)
+        // The glyph's box is 3 px over its svg (the wrap's 8 CSS px padding, 6 of the shape's): at a whole top it's at
+        // 86 + 24 - 3, and at 86.4 a px lower, round_half_up(86.4 + 24.125) - 3.
+        assertEquals(86 + 24 + 3, glyph)
+        assertEquals(rhu(86.4 + 24.125) + 3, glyph4)
+        assertEquals("the shape stays at the card's whole 15 px", shape, shape4)
+        assertEquals("the name stays", name, name4)
+        // Laid out again, nothing accumulates.
+        fractional.tile.requestLayout()
+        pass(fractional.grid)
+        assertEquals(glyph4, where(fractional).first)
+    }
+
+    @Test
+    fun aTopThatOnlyGetsANewFractionMovesTheGlyph() {
+        // The heading above grows by 0.4 px: the tile's whole top stays at 86, its fraction changes, and only a card that
+        // lays out from its fraction ([dev.glassworks.engine.vitro.ui.LaysOutFromOriginY]) is laid out again for it.
+        val l = laid(86f)
+        val before = where(l).first
+        l.above.exact = 86.4f
+        l.above.requestLayout()
+        pass(l.grid)
+        assertEquals(86, l.tile.top)
+        assertEquals(before + 1, where(l).first)
+        // And back.
+        l.above.exact = 86f
+        l.above.requestLayout()
+        pass(l.grid)
+        assertEquals(before, where(l).first)
+    }
+
+    @Test
+    fun aFractionThatDoesNotCrossAHalfLeavesTheGlyphWhereItWas() {
+        // 0.3 + 24.125 = 24.425: still 24. The glyph moves only where GeckoView's would.
+        assertEquals(where(laid(86f)).first, where(laid(86.3f)).first)
+        // -0.5 (85.5 drawn at 86) + 24.125: 23.625 rounds to 24 too.
+        assertEquals(where(laid(86f)).first, where(laid(85.5f)).first)
+    }
+}
