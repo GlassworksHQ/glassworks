@@ -2,6 +2,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
@@ -10,6 +11,10 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CSS_TEXT_FLAGS
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -266,6 +271,24 @@ class PictureStateBadgeTest {
         store.putLocal(EntityState("sensor.t", "unavailable", mapOf("friendly_name" to "T", "unit_of_measurement" to "°C")))
         idleMainLooper()
         assertEquals("with a unit the label keeps HA's case", listOf("—", null, "Unavai"), badge.shown.take(3))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun theBadgeDrawsItsNameUnhintedAtFractionalS1Density() {
+        // #3414 device shard 3: at S1's 1.5x density, the 12.6 px name is 18.9 px. Hinted, Skia drew the badge's
+        // names 6-8% narrower and 7-9% heavier than GeckoView's unhinted Roboto.
+        store.putLocal(EntityState("sensor.ink", "74", mapOf("friendly_name" to "Office Printer Black ink", "unit_of_measurement" to "%")))
+        val badge = badges("""{"type": "state-badge", "entity": "sensor.ink"}""").single()
+        val layout = requireNotNull(badge.nameLayout)
+        val paint = layout.paint
+        assertEquals("name paint uses CSS linear + subpixel flags", CSS_TEXT_FLAGS, paint.flags and CSS_TEXT_FLAGS)
+        assertEquals("name paint disables hinting", Paint.HINTING_OFF, paint.hinting)
+        val unhinted = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 12.6f * 1.5f
+            cssTypeface = VitroFonts.typeface(activity, Inter.REGULAR, 12.6f)
+        }
+        assertEquals("Black ink width matches unhinted Roboto", unhinted.measureText("Black ink"), layout.getLineWidth(2), 0.5f)
     }
 
     private companion object {
