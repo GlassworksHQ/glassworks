@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 import java.util.concurrent.TimeUnit
 
@@ -153,4 +154,35 @@ class PictureServiceButtonTest {
     private fun fill(name: String) = testTheme().color(name)
 
     private fun fillOf(button: View) = (button.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // the font's real widths: where the lines break comes from them
+    fun aServiceButtonWrapsItsLabelInTheRoomRightOfItsPosition() {
+        // #3404's device run, w150/picture-elements-service-button: an element is absolutely placed, so CSS sizes it to
+        // fit, min(max-content, max(min-content, the card's width less its `left`)), and the button's `.button` wraps its
+        // text (`text-wrap: wrap` over the element's inherited `white-space: nowrap`). On a narrow card "Lights off" at
+        // 50 % is two lines and "Run the evening scene now" at 35 % four, the 40 px pill centred on them; a wide card keeps
+        // each on one line.
+        val elements = """{"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "50%", "top": "55%"}},
+            {"type": "service-button", "title": "Run the evening scene now", "action": "scene.turn_on", "style": {"left": "35%", "top": "80%"}}"""
+        fun laid(width: Int): Pair<View, List<HaButton>> {
+            val c = card(elements)
+            c.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            val buttons = all(c).filterIsInstance<HaButton>()
+            return (buttons[0].parent.parent as View) to buttons
+        }
+        fun lines(b: HaButton) = all(b).filterIsInstance<TextView>().single().lineCount
+        val dp = activity.resources.displayMetrics.density
+        val (floor, narrow) = laid((150 * dp).toInt())
+        assertEquals(listOf(2, 4), narrow.map(::lines))
+        // Each as wide as the room right of its position, or its widest word where that's wider.
+        for ((b, left) in narrow.zip(listOf(0.5f, 0.35f))) {
+            val room = floor.width - Math.round(floor.width * left)
+            assertTrue("${b.width} within ${room} or its widest word ${b.minContentWidth()}", b.width <= maxOf(room, b.minContentWidth()))
+            assertEquals((40 * dp).toInt(), b.height)
+        }
+        val (_, wide) = laid((600 * dp).toInt())
+        assertEquals(listOf(1, 1), wide.map(::lines))
+    }
 }
