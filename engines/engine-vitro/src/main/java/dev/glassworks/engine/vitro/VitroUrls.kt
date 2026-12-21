@@ -75,7 +75,8 @@ internal fun fallbackLog(url: String, decision: WebFallback.Decision?, parity: B
 /**
  * HA passes navigation_path to history.pushState or replaceState. Resolve against the view on screen
  * at the tap. A query alone keeps the path, and a fragment alone keeps both path and query.
- * Declared hash actions still use the frontend for its listeners. Dynamic actions can reach us here.
+ * A declared fragment on a relative path, a query or alone still uses the frontend for its listeners. Dynamic
+ * actions can reach us here.
  */
 internal fun navigationPath(raw: String, pageUrl: String?): String? {
     val target = ImageBody.browserUrl(raw)
