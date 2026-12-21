@@ -42,7 +42,7 @@ class TextEdgeMaskTest {
         val sw = 688
         val sh = 93
         val diff = ParityDiff.compare(ref, actual, sw, sh)
-        val mask = ParityGates.boxMask(boxes, sw, sh, w.toDouble() / sw, height.toDouble() / sh)
+        val mask = TextEdgeMask.forInk(boxes, emptyList(), a, b, w, height, sw, sh)
         return ParityGates.inkShare(ParityDiff.downsample(ref, sw, sh), ParityDiff.downsample(actual, sw, sh), diff.differs, mask)
     }
 
@@ -77,5 +77,19 @@ class TextEdgeMaskTest {
         val got = width(cut, boxes[10])
         assertTrue(got >= 6 * 1.5 && want - got > ParityGates.MIN_WIDTH_SLACK_CSS * 1.5)
         assertTrue(1 - got.toDouble() / want > ParityGates.MAX_WIDTH)
+    }
+
+    @Test fun onlyTheMatchingStrokeCanCrossEitherTextEdge() {
+        val bg = 0xff1c1c1c.toInt()
+        val fg = 0xffe1e1e1.toInt()
+        val box = listOf(intArrayOf(2, 0, 4, 1))
+        val a = intArrayOf(bg, bg, fg, fg, bg, bg, bg, bg)
+        val b = intArrayOf(bg, fg, fg, bg, bg, bg, bg, bg)
+        fun mask(text: Boolean, web: IntArray, actual: IntArray) =
+            TextEdgeMask.forInk(if (text) box else emptyList(), if (text) emptyList() else box, web, actual, 8, 1, 8, 1)
+        assertTrue(mask(true, a, b)[1])
+        assertTrue(mask(true, a.reversedArray(), b.reversedArray())[6])
+        assertTrue(!mask(false, a, b)[1])
+        assertTrue(!mask(true, a, b.clone().apply { this[2] = bg })[1])
     }
 }
