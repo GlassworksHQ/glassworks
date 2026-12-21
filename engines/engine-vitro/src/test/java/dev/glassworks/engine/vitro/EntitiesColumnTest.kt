@@ -176,6 +176,24 @@ class EntitiesColumnTest {
         assertEquals("a hidden conditional must still receive the resize", landscape, stack(c))
     }
 
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port-hdpi")
+    fun aDetachedRowRechecksANestedScreenConditionWhenItReturns() {
+        put("light.kitchen", "on")
+        val c = card("""{"type":"entities","entities":[
+            {"type":"conditional","conditions":[{"condition":"not","conditions":[
+                {"condition":"screen","media_query":"(max-width: 1023px)"}]}],
+             "row":{"entity":"light.kitchen"}}]}""")
+        activity.setContentView(c)
+        layout(c, 324)
+        assertTrue(stack(c).isEmpty())
+        activity.setContentView(View(activity))
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land-hdpi")
+        activity.setContentView(c)
+        layout(c, 324)
+        assertEquals(1, stack(c).size)
+    }
+
     @Test fun aDividersOneAndAHalfPxPutTheRowsUnderItHalfAPxLowerAsGeckoSnapsThem() {
         // `entities`: the 64.8 px header (97.2 device px), three 40 px rows 8 px apart, the 1 px divider, two more rows.
         // Gecko's rows start 97.2, 169.2, 241.2, the divider 313.2 to 314.7 (drawn over 313 to 315), the last two rows
