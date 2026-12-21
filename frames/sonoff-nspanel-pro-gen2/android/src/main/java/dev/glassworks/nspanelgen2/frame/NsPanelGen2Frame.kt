@@ -98,9 +98,9 @@ class NsPanelGen2Frame(
         const val DEVICE = "PX30_Android11"
         const val PRODUCT_PREFIX = "ns_relay_"
 
-        /** Radio modes offered at CONTRACT = 2 (Off + Zigbee coordinator over TCP on port 6638). */
-        fun radioModes(@Suppress("UNUSED_PARAMETER") contract: Int?): Set<RadioMode> =
-            setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP)
+        /** Radio modes offered on the NSPanel Pro (Gen 2) (one protocol at a time). */
+        fun radioModes(contract: Int?): Set<RadioMode> =
+            if ((contract ?: 0) >= 3) RadioMode.entries.toSet() else setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP)
 
         fun relayFile(context: Context): SharedPreferences = PaneFiles.openFile(context, "relay")
 

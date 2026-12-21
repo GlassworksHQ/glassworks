@@ -34,11 +34,27 @@ else
 fi
 { [ -f "$BRIDGE" ] && [ ! -L "$BRIDGE" ] && [ -s "$BRIDGE" ]; } ||
   { echo "frame-bundle: $BRIDGE is missing (or not a regular file)" >&2; exit 1; }
+if [ -z "${RADIO_DIR:-}" ]; then
+  RADIO_DIR="$W/radio"
+  python3 "$HERE/../radio/pins.py" --fetch "$RADIO_DIR"
+fi
+check_image() {
+  local image=$1 pin
+  pin=$(sed -n "s/^GEN2_${2}_SHA=//p" "$HERE/glassworks_agent.sh")
+  [ "${#pin}" = 64 ] && [ "$(shasum -a 256 "$image" | cut -d' ' -f1)" = "$pin" ] ||
+    { echo "unapproved Gen 2 radio image: $image" >&2; exit 1; }
+}
+check_image "$RADIO_DIR/ncp.gbl" NCP
+check_image "$RADIO_DIR/rcp.gbl" RCP
+check_image "$RADIO_DIR/router.gbl" ROUTER
+radio=(--file "services/modes.sh=$NSPANEL_120/root/glassworks_modes.sh:0644" --file "radio/ncp.gbl=$RADIO_DIR/ncp.gbl:0600" --file "radio/rcp.gbl=$RADIO_DIR/rcp.gbl:0600" --file "radio/router.gbl=$RADIO_DIR/router.gbl:0600")
+for bin in radio-tool otbr-agent ot-ctl; do radio+=(--file "bin/$bin=$RADIO_DIR/$bin:0700"); done
 CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
 python3 "$FRAME_AGENT/make-bundle.py" --frame sonoff-nspanel-pro-gen2 --frame-version "$V" \
   --key "$KEY" --pq-key "$PQ_KEY" --keyring "$KEYRING" --out "$W" --created "$CREATED" \
   --file "services/frame.sh=$HERE/glassworks_frame.sh:0644" \
   --file "services/agent_lib.sh=$FRAME_AGENT/glassworks_agent_lib.sh:0644" \
+  "${radio[@]}" \
   --file "services/radio.sh=$NSPANEL_120/root/glassworks_radio.sh:0644" \
   --file "services/agent.sh=$HERE/glassworks_agent.sh:0700" \
   --file "services/firstboot.sh=$FRAME_AGENT/glassworks_firstboot.sh:0700" \

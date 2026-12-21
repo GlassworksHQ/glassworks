@@ -83,10 +83,10 @@ static void frame(int spinel, byte *p, size_t n) {
     send_bytes(out, len);
 }
 static byte reply[512];
-static int receive(int spinel) {
+static int receive(int spinel, int timeout_ms) {
     int n = 0, escaped = 0;
     for (;;) {
-        int c = next(1200);
+        int c = next(timeout_ms);
         if (c < 0 || n >= (int)sizeof reply) return -1;
         if (!spinel && c == 0x1a) {
             n = escaped = 0;
@@ -111,7 +111,7 @@ static int spinel_probe(void) {
     static const char version[] = "\x81\x06\x02" "SL-OPENTHREAD/3.1.1.1_GitHub-fb274efe6";
     frame(1, req, sizeof req);
     for (int i = 0; i < 8; i++) {
-        int n = receive(1);
+        int n = receive(1, 1200);
         if (n < 0) break;
         if (n >= (int)sizeof version && !memcmp(reply, version, sizeof version - 1) &&
             (reply[sizeof version - 1] == 0 || reply[sizeof version - 1] == ';')) return 1;
@@ -126,7 +126,7 @@ static int ezsp(byte id, byte arg, int args) {
     byte req[] = {(byte)(seq * 17), seq, 0, 1, id, 0, arg, 0};
     if (!seq) { req[3] = 0; req[4] = 14; }
     frame(0, req, seq ? 6 + args : 5);
-    int n = receive(0);
+    int n = receive(0, 1200);
     if (n < 5 || (reply[0] & 0x77) != seq * 17 + 1 ||
         reply[1] != seq || (reply[2] & 0x98) != 0x80) return -1;
     if (seq && (n < 6 || reply[3] != 1 || reply[4] != id || reply[5])) return -1;
@@ -138,7 +138,7 @@ static int ezsp(byte id, byte arg, int args) {
 static int ncp_probe(void) {
     command("\x1a\xc0\x38\xbc\x7e");
     seq = 0;
-    return receive(0) == 3 && reply[0] == 0xc1 && reply[1] == 2 &&
+    return receive(0, 2500) == 3 && reply[0] == 0xc1 && reply[1] == 2 &&
         ezsp(0, 0, 0) == 8 && reply[3] == 0 && reply[4] == 14 && reply[5] == 2 &&
         ezsp(0xaa, 0x11, 1) >= 17 && !memcmp(reply + 6, "\0\0\0\0", 4) &&
         reply[10] >= 6 && !memcmp(reply + 11, "\x8d\x01\x08\0\x02\0", 6);
@@ -248,13 +248,13 @@ static int transaction(const char *op) {
 static uint32_t le32(const byte *p) {
     return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
-static int valid_gbl(void) {
-    static byte image[0xc0000];
+static int valid_gbl(uint32_t base, uint32_t limit) {
+    static byte image[0x100000];
     size_t size = fread(image, 1, sizeof image, stdin);
     if (!feof(stdin) || ferror(stdin) || size < 16 ||
         le32(image) != 0x03a617eb || le32(image + 4) != 8 ||
         le32(image + 8) != 0x03000000 || le32(image + 12) != 0) return 0;
-    uint32_t end = 0x4000;
+    uint32_t end = base;
     int application = 0;
     for (size_t pos = 16; size - pos >= 8;) {
         uint32_t tag = le32(image + pos), len = le32(image + pos + 4);
@@ -273,14 +273,14 @@ static int valid_gbl(void) {
         case 0xfe0101fe: { // PROGRAM
             if (!application || len <= 4 || len % 4) return 0;
             uint32_t addr = le32(data);
-            // Keep the bootloader below 16 KiB and SONOFF NVM3 at 0xb6000 intact.
-            if (addr % 4 || addr < end || (end == 0x4000 && addr != end) ||
-                addr >= 0xb6000 || len - 4 > 0xb6000 - addr) return 0;
+            // Keep the bootloader below base and SONOFF NVM3 at limit intact.
+            if (addr % 4 || addr < end || (end == base && addr != base) ||
+                addr >= limit || len - 4 > limit - addr) return 0;
             end = addr + len - 4;
             break;
         }
         case 0xfc0404fc: { // END, including the stored CRC32
-            if (len != 4 || end == 0x4000 || size - pos != (4 - pos % 4) % 4) return 0;
+            if (len != 4 || end == base || size - pos != (4 - pos % 4) % 4) return 0;
             for (size_t i = pos; i < size; i++) if (image[i] != 0xff) return 0;
             uint32_t sum = UINT32_MAX;
             for (size_t i = 0; i < pos; i++) {
@@ -296,7 +296,8 @@ static int valid_gbl(void) {
     return 0;
 }
 int main(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[1], "validate-gbl")) return !valid_gbl();
+    if (argc == 2 && !strcmp(argv[1], "validate-gbl")) return !valid_gbl(0x4000, 0xb6000);
+    if (argc == 2 && !strcmp(argv[1], "validate-gbl-mg24")) return !valid_gbl(0x08006000, 0x08176000);
     if (argc != 3) return 2;
     alarm(!strcmp(argv[2], "upload") ? 180 : 12);
     if (strcmp(argv[1], "/dev/ttyS5")) return 2;

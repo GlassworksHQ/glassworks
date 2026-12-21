@@ -1,8 +1,8 @@
 #!/system/bin/sh
 # glassworks_agent: the SONOFF NSPanel Pro (Gen 2)'s frame agent (docs/frame-agent.md).
 # Thin frame configuration and main loop over frame-agent/glassworks_agent_lib.sh and
-# frames/sonoff-nspanel-pro-120/tools/root/glassworks_radio.sh (CONTRACT=2 Zigbee TCP bridge).
-# shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR, APP_DATA, RBUNDLE, DEV, OV_* and HN_* are read by sourced libs
+# frames/sonoff-nspanel-pro-120/tools/root/glassworks_radio.sh + glassworks_modes.sh (CONTRACT=3).
+# shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR, APP_DATA, RBUNDLE, DEV, OV_*, HN_* and GWR_* are read by sourced libs
 CONTRACT=1
 HAS_RADIO=0
 BOOT=${GW_BOOT:-${0%/*}}
@@ -12,6 +12,15 @@ DIR=${GWA_DIR:-/data/glassworks/agent}
 PUB_DIR=${GWA_PUB:-/data/glassworks-pub}
 PKG=dev.glassworks.nspanel_pro_gen2
 APP_DATA=${GWA_APP_DATA:-/data/data/$PKG}
+
+# EFR32MG24A420F1536IM48 pinned radio application images (frames/sonoff-nspanel-pro-gen2/tools/radio/build.sh).
+GEN2_NCP_SHA=5d85b7f6f353936466dcb593537b562a0eb7da0b7d1a44e7cdaab13420830500
+GEN2_RCP_SHA=b51cda4873478a0b7dc647fd2211fed08601822138cbaa951e399fde7e57e58f
+GEN2_ROUTER_SHA=1e06a750c82b2baa18f08e762a3025a5349d1a8f261fec29dfb97d167b3ec072
+GWR_NCP_SHA=${GWR_NCP_SHA:-$GEN2_NCP_SHA}
+GWR_RCP_SHA=${GWR_RCP_SHA:-$GEN2_RCP_SHA}
+GWR_ROUTER_SHA=${GWR_ROUTER_SHA:-$GEN2_ROUTER_SHA}
+GWR_VALIDATE=${GWR_VALIDATE:-validate-gbl-mg24}
 
 OV_MOD_ID=glassworks_nspanel_gen2_overlays
 OV_MOD_NAME="Glassworks overlays"
@@ -55,11 +64,36 @@ if ! _src_lib "${GW_AGENT_LIB:-}" agent_lib.sh glassworks_agent_lib.sh; then
   exit 1
 fi
 
-# Load glassworks_radio.sh (CONTRACT=2: Off + Zigbee TCP coordinator on /dev/ttyS5 port 6638).
+# Load glassworks_radio.sh (CONTRACT=2: Off + Zigbee TCP coordinator on /dev/ttyS5 port 6638)
+# and glassworks_modes.sh (CONTRACT=3: all 5 single-protocol Zigbee + Thread roles with MG24 firmware).
 # If absent, stay at CONTRACT=1 so TZ/BT/hotspot/ADB/relays/updates still work.
-if _src_lib "${GW_RADIO_LIB:-}" radio.sh glassworks_radio.sh; then
-  HAS_RADIO=1
-  CONTRACT=2
+modes=
+if [ -n "${GW_RADIO_LIB:-}" ] && [ -f "$GW_RADIO_LIB" ]; then
+  # shellcheck disable=SC1090
+  . "$GW_RADIO_LIB"
+  HAS_RADIO=1; CONTRACT=2
+  modes=${GW_MODES_LIB:-}
+elif [ -n "$DEV" ] && [ -f "$DEV/glassworks_radio.sh" ]; then
+  # shellcheck disable=SC1090,SC1091
+  . "$DEV/glassworks_radio.sh"
+  HAS_RADIO=1; CONTRACT=2
+  modes=${GW_MODES_LIB:-$DEV/glassworks_modes.sh}
+elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/services/radio.sh" ]; then
+  # shellcheck disable=SC1090,SC1091
+  . "$RBUNDLE/services/radio.sh"
+  HAS_RADIO=1; CONTRACT=2
+  modes=$RBUNDLE/services/modes.sh
+elif [ -f "$BOOT/glassworks_radio.sh" ]; then
+  # shellcheck disable=SC1090,SC1091
+  . "$BOOT/glassworks_radio.sh"
+  HAS_RADIO=1; CONTRACT=2
+  RBUNDLE=""  # Never mix boot helpers with hosts from a partial bundle.
+  modes=$BOOT/glassworks_modes.sh
+fi
+if [ -n "$modes" ] && [ -f "$modes" ]; then
+  # shellcheck disable=SC1090
+  . "$modes"
+  if zr_in_app && zr_ncp_source; then CONTRACT=3; fi
 fi
 
 # Stock Gen 2 exposes its two mains relays at /sys/class/st_relay/relay1 and relay2 with 0644 root:root
@@ -138,6 +172,7 @@ va_ensure_home() {
 }
 va_wanted() {
   [ "$(getprop $VA_PROP)" != running ] && return 0
+  [ -e "$DIR/radio/nonstock" ] && return 0
   case "$(getprop persist.glassworks.radio_mode)" in
     zigbee_tcp|zigbee_router|thread|thread_router) return 0 ;;
   esac

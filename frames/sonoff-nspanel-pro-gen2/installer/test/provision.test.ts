@@ -107,4 +107,37 @@ describe('Gen 2 provision & unprovision', () => {
     };
     await expect(unprovision(panel)).rejects.toThrow('USB disconnected');
   });
+
+  it('unprovision restores Zigbee NCP firmware before removing Glassworks when radio is in Thread or Router mode', async () => {
+    const panel = new FakeGen2Android({ radioMode: 'thread', radioStatus: 'ok thread: REST :8081 (leader)', radioRestorePolls: 2 });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const res = await unprovision(panel, () => {}, async () => {}, 25, 5_000, 10);
+    expect(res.app).toBe('removed');
+    expect(panel.radioMode).toBe('off');
+    expect(panel.radioStatus).toBe('ok off');
+    const offIdx = panel.cmds.indexOf('setprop persist.glassworks.radio_mode off');
+    const uninstallIdx = panel.cmds.indexOf(`pm uninstall ${PKG}`);
+    expect(offIdx).toBeGreaterThanOrEqual(0);
+    expect(uninstallIdx).toBeGreaterThan(offIdx);
+  });
+
+  it('unprovision aborts before removing Glassworks if Zigbee NCP rollback reports an error', async () => {
+    const panel = new FakeGen2Android({
+      radioMode: 'zigbee_router',
+      radioStatus: 'ok zigbee_router: not joined',
+      radioRestorePolls: 1,
+      radioRestoreError: 'error off: recovery failed',
+    });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('Radio firmware did not return to Zigbee NCP');
+    expect(panel.installed.has(PKG)).toBe(true);
+    expect(panel.disabled.has(VENDOR_APPS[0])).toBe(true);
+  });
+
+  it('unprovision aborts when radio needs restore but frame agent is not running', async () => {
+    const panel = new FakeGen2Android({ radioMode: 'thread', radioStatus: 'ok thread', agentRunning: false });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    await expect(unprovision(panel, () => {}, async () => {}, 25, 5_000, 10)).rejects.toThrow('frame agent is not running');
+    expect(panel.installed.has(PKG)).toBe(true);
+  });
 });

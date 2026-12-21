@@ -38,6 +38,13 @@
             "gen2-agent-sh",
             "ns-radio-sh",
             "ns-serial-bridge",
+            "ns-modes-sh",
+            "ns-radio-tool",
+            "ns-otbr-agent",
+            "ns-ot-ctl",
+            "gen2-ncp",
+            "gen2-rcp",
+            "gen2-router",
             "update-sh",
             "firstboot-sh",
             "xl-verify",
@@ -89,7 +96,7 @@
   "wayBack": {
     "how": "restore-backup",
     "depths": ["keep"],
-    "why": "Undo gives eWeLink the home screen back over ADB and removes Glassworks before restoring stock boot and U-Boot Copy A from Kiln's backup; if Android won't start, recovery-only restore skips ADB without erasing /data."
+    "why": "Undo switches the MG24 radio back to Zigbee NCP firmware over ADB, gives eWeLink the home screen back, and removes Glassworks before restoring stock boot and U-Boot Copy A from Kiln's backup; if Android won't start, recovery-only restore skips ADB without erasing /data."
   },
   "words": {
     "name": "SONOFF NSPanel Pro (Gen 2)",
@@ -149,7 +156,7 @@
       },
       "keep": {
         "title": "Keep your settings",
-        "detail": "Gives eWeLink the home screen back over ADB, removes Glassworks, then restores SONOFF's original boot image and U-Boot from your backup.",
+        "detail": "Restores the Zigbee NCP radio firmware, gives eWeLink the home screen back over ADB, removes Glassworks, then restores SONOFF's original boot image and U-Boot from your backup.",
         "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen, and your Wi-Fi and settings were kept."
       },
       "giveBack": {

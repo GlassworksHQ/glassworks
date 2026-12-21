@@ -159,12 +159,13 @@ int main(int argc, char **argv) {
         data += extra + struct.pack("<II", 0xfc0404fc, 4)
         return data + struct.pack("<I", binascii.crc32(data))
 
-    def valid(data):
+    def valid(data, op="validate-gbl"):
         # Only execute the harness built in this private directory. Test data goes to stdin.
         # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
-        return subprocess.run([binary, "validate-gbl"], input=data).returncode == 0  # nosec B603
+        return subprocess.run([binary, op], input=data).returncode == 0  # nosec B603
 
     assert valid(gbl())
+    assert not valid(gbl(0x08006000))
     assert not valid(gbl()[:-1] + bytes([gbl()[-1] ^ 1]))
     assert not valid(gbl()[:-4]) and not valid(gbl() + b"trailing")
     for addr in (0, 0x3ffc, 0x4004, 0xfffffff0):
@@ -173,6 +174,13 @@ int main(int argc, char **argv) {
         assert not valid(gbl(extra=tag(kind, bytes(16))))
     for addr in (0x4000, 0xb5ffc, 0xffffffff):
         assert not valid(gbl(extra=tag(0xfd0303fd, struct.pack("<I", addr) + bytes(8))))
+
+    assert valid(gbl(0x08006000), "validate-gbl-mg24")
+    assert not valid(gbl(0x4000), "validate-gbl-mg24")
+    for addr in (0x08000000, 0x08005ffc, 0x08006004, 0x08176000):
+        assert not valid(gbl(addr), "validate-gbl-mg24")
+    for addr in (0x08006000, 0x08175ffc, 0xffffffff):
+        assert not valid(gbl(0x08006000, extra=tag(0xfd0303fd, struct.pack("<I", addr) + bytes(8))), "validate-gbl-mg24")
     print("GBL validation OK")
 
     cases = [(op, (), 0) for op in (empty, enter_ncp, enter_rcp, enter_router, state, probe, menu, run, upload)]
