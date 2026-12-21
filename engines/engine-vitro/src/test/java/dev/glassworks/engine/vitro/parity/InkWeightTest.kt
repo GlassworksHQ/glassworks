@@ -182,49 +182,81 @@ class InkWeightTest {
         assertTrue("thicker ratio $thicker", thicker - 1 > DeviceParityReportTest.weightTolerance("Artist"))
     }
 
-    // Four stems and 302 accent pixels stay put. Split the remaining 506 between two
-    // shades, even where the accent overtakes both. A faint left edge can join the tint.
-    private fun checkTintSweep(paper: Int, accent: Int, ink: Int, edge: Int, tint: Int) {
-        fun weight(count: Int, faint: Boolean, thicker: Boolean): Double {
-            var backgroundPixel = 0
-            val px = IntArray(50 * 20) { i ->
+    // Vary the paper independently of the strokes. Use the same 32-bit generator in test_run_weight.py.
+    @Test fun changingArtworkPreservesOnePixelStemsButExposesAnExtraColumn() {
+        var seed = 3326
+        fun pick(n: Int): Int {
+            seed = 1664525 * seed + 1013904223
+            return (seed ushr 8) % n
+        }
+        val palettes = listOf(
+            intArrayOf(0xfafafa, 0x212121, 0x4a90d9, 0xffd9d4, 0xe8e0e0, 0xd4e8ff, 0xd0d0d0),
+            intArrayOf(0x808080, 0x101010, 0x4a90d9, 0x707070, 0x909090, 0x929288, 0x696969),
+            intArrayOf(0x3a2766, 0xf6ca75, 0x104d10, 0x32225a, 0x4c3a72, 0x483573, 0x574878),
+            intArrayOf(0xfafafa, 0xc8c8c8, 0x4a90d9, 0xf0f0f0, 0xf5f5f5, 0xeeeeee, 0xfffaff),
+            intArrayOf(0x3a2766, 0x6a5a90, 0x104d10, 0x32225a, 0x382964, 0x44306a, 0x432e67),
+        )
+        repeat(2048) { trial ->
+            val colors = palettes[pick(palettes.size)]
+            val ink = colors[1]
+            val shades = List(1 + pick(4)) { colors[3 + pick(4)] }
+            val band = 10 + pick(8)
+            val rows = List(20) { y -> if (y >= band) colors[2] else shades[pick(shades.size)] }
+            val stem = 1 + pick(2)
+            val alpha = 25 + pick(39)
+            fun field(change: Boolean, extra: Int) = IntArray(1000) { i ->
+                val y = i / 50
                 val x = i % 50
-                if (i / 50 in 2..17 && x in 3..35 && x % 10 in 3..5) {
-                    when (x % 10) {
-                        3 -> if (faint) tint else edge
-                        4 -> ink
-                        else -> if (thicker) ink else edge
+                val paper = if (change || y >= band) rows[y] else colors[0]
+                val offset = x % 10 - 3
+                val end = stem + extra
+                when {
+                    y !in 2..17 || x >= 40 || offset !in 0..end + 1 -> paper
+                    offset in 1..end -> ink
+                    else -> {
+                        val a = if (offset == 0) alpha else 89 - alpha
+                        fun blend(k: Int) = (((ink shr k and 255) * a + (paper shr k and 255) * (100 - a) + 50) / 100) shl k
+                        blend(16) or blend(8) or blend(0)
                     }
-                } else when (backgroundPixel++) {
-                    in 0 until count -> tint
-                    in count until 506 -> paper
-                    else -> accent
-                }
+                } or 0xff000000.toInt()
             }
-            return requireNotNull(ParityGates.inkProfile(px, 50, 20, intArrayOf(0, 0, 50, 20), ink)).weight
+            val run = ParityGates.Run("Test", "Test", 1, intArrayOf(0, 0, 50, 20), 16.0, 400, ink or 0xff000000.toInt())
+            val original = field(false, 0)
+            fun ratio(extra: Int): Double {
+                val (a, b) = requireNotNull(ParityGates.pairedProfiles(
+                    ParityGates.TextPair(run, run, emptyList()), original, 50, 20, field(true, extra), 50, 20,
+                    1f, listOf(run), listOf(run),
+                ))
+                return requireNotNull(b).weight / requireNotNull(a).weight
+            }
+            assertEquals("field $trial", 1.0, ratio(0), 0.03)
+            assertTrue("heavier field $trial", ratio(1) - 1 >= ParityGates.MAX_WEIGHT)
         }
-        val tolerance = DeviceParityReportTest.weightTolerance("Artist")
-        for (faint in listOf(false, true)) {
-            val base = weight(0, faint, false)
-            for (count in 0..252) {
-                val where = "tint ${tint.toUInt().toString(16)} count $count faint $faint"
-                assertEquals(where, 1.0, weight(count, faint, false) / base, 0.03)
-                assertTrue(where, weight(count, faint, true) / base - 1 > tolerance)
+    }
+
+    @Test fun oneExtraShadeOrFaintEdgeCannotHideAHeavierStroke() {
+        val paper = 0xfafafa
+        val ink = 0x212121
+        fun weight(tints: List<Int>, edge: Int, thicker: Boolean): Double {
+            var n = 0
+            val px = IntArray(1000) { i ->
+                val x = i % 50
+                (if (i / 50 in 2..17 && x < 40 && x % 10 in 3..5) {
+                    if (x % 10 == 4 || thicker && x % 10 == 5) ink else edge
+                } else if (n++ >= 506) 0x4a90d9 else tints.getOrNull(n - 1) ?: paper) or 0xff000000.toInt()
+            }
+            return requireNotNull(ParityGates.inkProfile(px, 50, 20, intArrayOf(0, 0, 50, 20), ink or 0xff000000.toInt())).weight
+        }
+        for (edge in listOf(0x888888, 0xeeeeee, 0xe8e8e8, 0xe0e0e0)) {
+            val base = weight(emptyList(), edge, false)
+            for (tints in listOf(List(96) { 0xffd9d4 } + 0xe8e8e8, List(80) { 0xe8e0e0 } + List(40) { 0xffd9d4 },
+                List(204) { 0xd0d0d0 }, List(156) { 0xd4e8ff })) {
+                assertEquals(1.0, weight(tints, edge, false) / base, 0.03)
+                assertTrue(weight(tints, edge, true) / base - 1 >= ParityGates.MAX_WEIGHT)
             }
         }
     }
 
-    @Test fun lightTintsPreserveStemsAndExposeOneExtraPixel() {
-        for (tint in listOf(0xffe8e0e0, 0xffffd9d4, 0xffe8e8e8)) {
-            checkTintSweep(0xfffafafa.toInt(), 0xff4a90d9.toInt(), 0xff212121.toInt(), 0xff888888.toInt(), tint.toInt())
-        }
-    }
-
-    @Test fun darkTintsPreserveStemsAndExposeOneExtraPixel() {
-        for (tint in listOf(violet, 0xff4c3a72.toInt(), 0xff483573.toInt())) {
-            checkTintSweep(purple, 0xff104d10.toInt(), gold, 0xff977669.toInt(), tint)
-        }
-    }
 
     @Test fun skyShadesCanTradePlacesAroundASecondRankedSun() =
         checkShadeSwap(0xff563446.toInt(), 0xff624056.toInt(), 0xffae9152.toInt(), 0xffffffff.toInt(), 0xffb0a0a8.toInt())
