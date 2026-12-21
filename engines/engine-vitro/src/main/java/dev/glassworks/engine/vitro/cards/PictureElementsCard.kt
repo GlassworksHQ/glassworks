@@ -416,12 +416,17 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
             if (p?.fill == true) {
                 c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             } else if (c is dev.glassworks.engine.vitro.ui.FlexMinWidth) {
-                // An element is absolutely placed, so CSS sizes it to fit: min(max-content, max(min-content, the room
-                // right of its `left`)). A service button's title wraps in that room (#3404 device run, w150).
+                // An element is absolutely placed, so its used width is CSS's fit-content (CSS 2.1 §10.3.7): its
+                // max-content, unless that's more than the room right of its `left`, then that room, but never under its
+                // widest word. The room keeps its fraction, as CSS's does (95 % of 150 px leaves 7.5). A service button's
+                // title wraps in it (#3404 device run, w150), its pill that wide (`ha-button { width: 100% }`).
                 val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
                 c.measure(free, free)
-                val room = w - ((p?.xFrac ?: 0.5f) * w).roundToInt()
-                if (c.measuredWidth > room) c.measure(MeasureSpec.makeMeasureSpec(maxOf(room, c.minContentWidth()), MeasureSpec.AT_MOST), free)
+                val room = w - (p?.xFrac ?: 0.5f) * w
+                if (c.measuredWidth > room) {
+                    val used = maxOf(room, c.minContentWidth().toFloat()).roundToInt()
+                    c.measure(MeasureSpec.makeMeasureSpec(used, MeasureSpec.EXACTLY), free)
+                }
             } else {
                 measureChild(c, MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             }

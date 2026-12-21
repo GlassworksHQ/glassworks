@@ -52,10 +52,16 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
         // HA's button without a title has no text and no aria-label, so no name. TalkBack needs one: HA's own words for
         // the action, as its picture-elements tooltips say them ("Perform action light.turn_on"). Nothing drawn changes.
         if (title == null) button.contentDescription = HaText.ui("ui.panel.lovelace.cards.picture-elements.perform_action", "name" to call.joinToString("."))
-        addView(button, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
+        // ha-progress-button's `ha-button { width: 100% }`: the pill is as wide as the element ([FloorplanLayout]); without
+        // a width from it, as wide as its title.
+        addView(button, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(40f)))
         // `.progress`: a box over the whole button, its icon centered (ha-svg-icon's 24 px) in `--white-color`.
         addView(resultIcon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        // The button's wrapped lines spill out of its 40 px pill unclipped (`overflow: visible`): nothing between it and
+        // the card clips them, as HA's card clips at its own edge only.
+        clipChildren = false
+        clipToPadding = false
         button.setGuardedClickListener { press() }
     }
 
