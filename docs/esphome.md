@@ -3,21 +3,17 @@
 Glassworks exposes your entire panel to Home Assistant as **one native ESPHome device** over the ESPHome API (TCP port `6053`). You do not need to install any custom integration, HACS add-on, Wyoming satellite, or MQTT broker—Home Assistant's built-in ESPHome integration discovers the panel automatically and gives you:
 
 - **Screen and sensor controls:** Control the display like a dimmable light, read presence and ambient light levels, adjust idle timeout and zoom, or switch dashboards remotely.
-- **Home Assistant Assist satellite:** On-device wake word detection (microWakeWord), Assist pipelines, spoken announcements, and voice timers (Voice and timers guide).
-- **Built-in speaker:** A `media_player.<device>_speaker` entity for TTS, announcements, and audio playback, plus automatic pairing for the synchronized Music Assistant (Sendspin) player.
-- **Hardware panes:** Depending on your device, controls for the camera, notifications, time zone, and system diagnostics.
 
 To keep Home Assistant's device page clean and uncluttered, Glassworks only enables everyday entities by default. One-time configuration and troubleshooting entities start disabled—you can enable any of them from the panel's device page anytime, or adjust the same settings on the panel itself or the [Manage page](manage.md).
 
 > [!TIP]
-> **Developers:** The pure-JVM ESPHome protocol implementation lives in [`libs/esphome-api`](../libs/esphome-api/README.md) (`dev.glassworks.esphome`) with mDNS discovery in [`libs/esphome-api-android`](../libs/esphome-api-android/README.md). Panel entities are wired in `core/src/main/java/dev/glassworks/device/PanelDevice.kt`, voice in [`libs/voice`](../libs/voice/README.md) and `panes/assist`, all hosted inside the foreground `KioskService` so they keep running when the screen sleeps. View logs with `adb logcat -s Glassworks.ESPHome Glassworks.Voice`.
+> **Developers:** The pure-JVM ESPHome protocol implementation lives in [`libs/esphome-api`](../libs/esphome-api/README.md) (`dev.glassworks.esphome`) with mDNS discovery in [`libs/esphome-api-android`](../libs/esphome-api-android/README.md). Panel entities are wired in `core/src/main/java/dev/glassworks/device/PanelDevice.kt`, all hosted inside the foreground `KioskService` so they keep running when the screen sleeps. View logs with `adb logcat -s Glassworks.ESPHome Glassworks.Voice`.
 
 ## Add it to Home Assistant
 
-1. **Install Glassworks** on your panel ([Getting started](getting-started.md)). The first time voice is needed, the panel automatically downloads the four official microWakeWord models (`okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft`) from [esphome/micro-wake-word-models](https://github.com/esphome/micro-wake-word-models) and verifies their SHA-256 hashes. *(The CLI installer also pushes them via `tools/voice/fetch-models.sh`.)*
+1. **Install Glassworks** on your panel ([Getting started](getting-started.md)).
 2. **Automatic discovery:** The panel advertises `_esphomelib._tcp` over mDNS using its unique node name (for example, `pixel-tablet-a1b2c3`). Open **Settings → Devices & services** in Home Assistant and click **Add** on the discovered ESPHome device.
 3. **Manual setup (across VLANs):** If mDNS does not cross your network segments, click **Add integration → ESPHome**, enter the panel's IP address, and use port `6053`.
-4. **Configure voice (optional):** On the device page, pick your **Assist pipeline** and **Wake word**, then say the wake word to test.
 
 ### Encryption (automatic)
 
@@ -38,14 +34,10 @@ Until Home Assistant gives the panel its key, anyone on your network can talk to
 | Works without encryption | Needs an encrypted connection with the panel's key |
 |---|---|
 | Sensors and diagnostics, the screen light, screen mode, idle timeout, brightness, zoom, **Hide HA header**, the **Dashboard** select (Home Assistant's own dashboards only) | **Dashboard URL** (`dashboard_url`) |
-| **Speaker**: playback, volume, TTS and announcements | **Sign out** (`sign_out`) |
+|  | **Sign out** (`sign_out`) |
 | **Reload dashboard**, **Restart app** | **Open device settings** (`open_settings`) |
-| Voice, **Do not disturb**, **Camera use** and the camera's motion sensitivity | The `notify` action (Notifications) |
-|  | Pane switches and the camera's snapshots, **ONVIF stream** and **Camera privacy** |
 
-Snapshots reach Home Assistant only over the encrypted connection, and turning on the **ONVIF stream** needs it too. Once the stream is on, though, it's read with its own sign-in (see [Camera entities](#camera-entities)), not with the ESPHome key.
-
-Without a key, the controls in the right column do nothing when Home Assistant uses them, and the entity snaps back to its old state. A `notify` call fails, and the reason shows in the script's trace. You can still change every control on the panel itself or on the [Manage page](manage.md).
+Without a key, the controls in the right column do nothing when Home Assistant uses them, and the entity snaps back to its old state. You can still change every control on the panel itself or on the [Manage page](manage.md).
 
 The key protects the panel from the moment Home Assistant sets it. Until then, any device on your network could set a key of its own first, so add a new panel to Home Assistant from a network you trust.
 
@@ -60,7 +52,6 @@ The dashboard's address matters because the panel gives the microphone and the c
 | Manufacturer / model | Read from Android (`Build.MANUFACTURER` / `<Model> (Glassworks)`). |
 | `esphome_version` / `compilation_time` | `2026.10.2` / `Glassworks <app version>` |
 | API version | `1.20` (supports `DeviceCapabilitiesRequest`) |
-| Sendspin capability | `DeviceCapabilitiesResponse.sendspin` (`PAIRING_TOKEN`, `client_id`) and `SendspinPairingTokenRequest` (159) → `Response` (160) over encrypted sessions only (Sendspin hand-off). |
 | `voice_assistant_feature_flags` | `61` (`VOICE_ASSISTANT` + `API_AUDIO` + `TIMERS` + `ANNOUNCE` + `START_CONVERSATION`), or `0` while Voice is turned off. Toggling Voice asks Home Assistant to reconnect so capabilities refresh cleanly. |
 
 ### Identity across reinstalls
@@ -85,7 +76,7 @@ Every panel automatically appends the last three bytes of its MAC address to its
 | Generic Android (`namedBy = MODEL`) | `<model>-a1b2c3` (e.g. `pixel-tablet-a1b2c3`) | Device model (e.g. `Pixel Tablet`) |
 | Recognized device frame (`namedBy = FRAME`, e.g. lululemon Mirror) | `lululemon-mirror-a1b2c3` | `lululemon Studio Mirror` |
 
-The Music Assistant Sendspin player uses the same friendly name. When an existing panel updates to a newer naming scheme, Home Assistant matches it automatically by MAC: your config entry and existing entity IDs remain intact, your device name updates unless you renamed it manually, and any *new* entities added later use Home Assistant's standard naming rules (derived from your device name on Home Assistant 2025.12+, or including area prefix when configured on 2026.8+).
+When an existing panel updates to a newer naming scheme, Home Assistant matches it automatically by MAC: your config entry and existing entity IDs remain intact, your device name updates unless you renamed it manually, and any *new* entities added later use Home Assistant's standard naming rules (derived from your device name on Home Assistant 2025.12+, or including area prefix when configured on 2026.8+).
 
 ### Categories and defaults
 
@@ -99,7 +90,6 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Illuminance | `illuminance` | Core | None | Yes | Everyday automations |
 | Docked | `docked` | Core | None | Yes | Docking tablets only ([Docked](#docked)) |
 | Screen | `screen` | Core | Config | Yes | Config category keeps it out of room "lights off" ([details](#the-screen-is-a-config-light)) |
-| Speaker | `speaker` | Core | None | Yes | TTS, announcements, HA media |
 | Reload dashboard | `reload_dashboard` | Core | None | Yes | Quick refresh action |
 | Restart app | `restart_app` | Core | Config | Yes | Quick recovery action |
 | Screen mode | `screen_mode` | Core | Config | Yes | Switch between `presence` and `always` |
@@ -107,7 +97,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Max auto brightness | `max_brightness` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
 | IP address | `ip_address` | Core | Diagnostic | Yes | Quick network lookup |
 | Auto brightness | `auto_brightness` | Core | Config | No | Usually configured once |
-| Presence range | `presence_range` | Core | Config | No | Frames with adjustable range only (S1 Plus) |
+| Presence range | `presence_range` | Core | Config | No | Only where the device's presence sensor has an adjustable range |
 | Screen rotation | `screen_rotation` | Core | Config | No | Usually configured once |
 | Zoom | `zoom` | Core | Config | No | Usually configured once |
 | Dashboard | `dashboard` | Core | Config | Yes | Pick a Lovelace dashboard from Home Assistant |
@@ -115,21 +105,8 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Hide HA header | `hide_ha_header` | Core | Config | No | Usually configured once |
 | Open device settings | `open_settings` | Core | Config | No | Opens the device's Android settings on screen |
 | Sign out | `sign_out` | Core | Config | No | Revokes dashboard sign-in |
-| CPU usage, CPU temperature, Wi-Fi signal, Uptime | `cpu_usage`, `cpu_temperature`, `wifi_signal`, `uptime` | Diagnostics | Diagnostic | Yes | Everyday health metrics ([Diagnostics](#diagnostics)) |
-| Diagnostics (pane switch) | `diagnostics` | Diagnostics | Config | No | Pane on/off |
-| App CPU usage, RAM available, App RAM, Storage free, Wi-Fi link speed, App uptime, Web content processes, Last restart reason | `app_cpu_usage`, `memory_available`, `app_memory`, `storage_free`, `wifi_link_speed`, `app_uptime`, `web_content_processes`, `last_restart_reason` | Diagnostics | Diagnostic | No | Detailed troubleshooting |
-| Mute microphone | `mute_microphone` | Assist | Config | Yes | Everyday privacy toggle |
-| Voice status | `voice_status` | Assist | Diagnostic | Yes | Wake word readiness & error reporting |
-| Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
-| Music (pane switch) | `music` | Music | Config | No | Pane on/off |
 | Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
-| Show what's playing | `music_card` | Music | Config | No | The audio halo over the dashboard on/off (off by default) |
-| Sendspin status, AirPlay status | `sendspin_status`, `airplay_status` | Music | Diagnostic | No | Pairing and playback status |
-| Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
-| Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
 | `notify` action (`esphome.<panel>_notify`) | `notify` | Notifications | Action | Listed | Always listed when connected (Notifications) |
-| Camera, Camera presence, Camera privacy | `camera`, `camera_presence`, `camera_privacy` | Camera | None | Yes | Camera-equipped devices only ([Camera entities](#camera-entities)) |
-| Camera use, ONVIF stream, Camera sensitivity, Camera pane | `camera_use`, `onvif_stream`, `camera_sensitivity`, `camera_pane` | Camera | Config | No | Camera-equipped devices only |
 
 Home Assistant also creates its own built-in Assist entities automatically (**Assist satellite**, **Assist pipeline**, **Wake word**, and **Finished speaking detection**) using Home Assistant's defaults.
 
@@ -156,7 +133,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 |---|---|---|
 | `light` **Screen** | `screen` | Turns the screen on or off (`ScreenPolicy.wake/sleep`). Setting brightness applies a fixed brightness level and turns **Auto brightness** off. |
 | `switch` **Auto brightness** | `auto_brightness` | Adjusts screen brightness automatically using the ambient light sensor (listed only on frames with a light sensor). |
-| `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor. Camera-based presence uses `camera_presence` instead. |
+| `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor. |
 | `sensor` **Illuminance** (`lx`) | `illuminance` | Ambient light reading in lux. |
 | `binary_sensor` **Docked** (`plug`) | `docked` | Reports whether a docking tablet is sitting on its charging dock ([Docked](#docked)). |
 | `select` **Screen mode** | `screen_mode` | `presence` wakes on approach and sleeps after the idle timeout. Switching to `always` wakes the panel and keeps it awake. Turning the screen off explicitly keeps it off even if someone approaches or Home Assistant sends `always` again. Presence still reports in both modes. |
@@ -171,19 +148,9 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `button` **Open device settings** | `open_settings` | Opens the device's own Android settings app on screen (encrypted connection only). |
 | `button` **Restart app** | `restart_app` | Restarts the Glassworks kiosk process. |
 | `switch` **Hide HA header** | `hide_ha_header` | Hides Home Assistant's top header bar and sidebar live. |
-| `media_player` **Speaker** | `speaker` | Supports play, pause, stop, volume, mute, `play_media`, and `announce` (MP3 format). Its volume and mute are the panel's master volume: they apply to everything the panel plays, including voice replies, timers, notifications, Music Assistant, and the dashboard's own sound, and they match the **Sound** page in the panel's settings. |
 | `switch` **Music** | `music` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). |
 | `switch` **Sendspin** | `sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; Sendspin guide). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
 | `switch` **AirPlay** | `airplay` | Runs the AirPlay speaker while the Music pane is on (default off; AirPlay guide). |
-| `switch` **Show what's playing** | `music_card` | Shows the audio halo over the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; Sendspin guide). |
-| `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
-| `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, `Playing` or `Paused` with the artist and title, or `Stopped` with the reason if AirPlay stopped by itself. `Ready` also says so when the panel couldn't announce itself in the AirPlay menu. |
-| `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
-| `switch` **Wake sound** | `wake_sound` | Plays a short two-tone chime when the wake word fires (default on). |
-| `switch` **Voice overlay** | `voice_overlay` | Displays the full-screen Assist overlay during voice interactions; tap anywhere to cancel (default on). |
-| `number` **Mic gain** | `mic_gain` | Scales microphone input gain from `0.5` to `4.0×`. |
-| `number` **Wake word threshold** | `wake_word_threshold` | Detection cutoff (`0.10`–`0.99`; lower = more sensitive). Resets to each microWakeWord model's default cutoff when switching wake words (`0.97` for Okay Nabu and Hey Jarvis, `0.95` for Hey Mycroft, `0.90` for Alexa; `0.50` for legacy openWakeWord). |
-| `text_sensor` **Voice status** | `voice_status` | Wake word readiness (`Ready`, `Getting ready`, or specific failure reason; see [When voice can't get ready](#when-voice-cant-get-ready)). |
 | `text_sensor` **IP address** | `ip_address` | Panel's current IP address. |
 | `text_sensor` **Home Assistant URL** / **Signed in** / `button` **Sign out** | `home_assistant_url`, `signed_in`, `sign_out` | Active dashboard server URL, QR sign-in state (`yes`/`no`), and remote sign-out (encrypted connection only). |
 
@@ -197,238 +164,35 @@ Screen and sensor entities adapt automatically to each device's hardware so Home
 | `presence` | Built-in presence/proximity sensor | No | If proximity sensor exists |
 | `presence_range` | Adjustable-range presence sensor | No | No |
 | `auto_brightness`, `illuminance`, `max_brightness` | Ambient light sensor | Yes | If light sensor exists |
-| `camera_presence` | Camera ([Camera entities](#camera-entities)) | Yes | If camera exists |
-Camera motion presence always uses `camera_presence` rather than `presence`, keeping the entity list stable whenever you toggle the Camera pane on or off (and letting devices with both sensors report them separately).
-
 ### Docked
 
 On tablets that sit on a charging dock—such as the Google Pixel Tablet—the **Docked** binary sensor (`plug` device class, enabled by default) tells Home Assistant whether the tablet is currently mounted on its dock or lifted off into someone's hands. Use it to switch dashboards, dim the screen, or pause announcements whenever the tablet is undocked.
 
 Glassworks watches Android's `ACTION_BATTERY_CHANGED` (`BATTERY_PLUGGED_DOCK` on Android 13+) and `ACTION_DOCK_EVENT` broadcasts passively with zero polling overhead, and also shows **Docked / Not docked** on the Device page of the panel and Manage page. To avoid cluttering non-docking tablets, the entity only appears when the frame declares `"dock": true`, Google's dock manager package is installed, or Android has reported a dock event at least once.
 
-### Panes on and off
-
-Each modular pane exposes a configuration switch so you can enable or disable it live without restarting the panel (except Timers, which follow the **Voice** switch). Toggling a pane switch over ESPHome requires an encrypted connection, and disabled panes keep their entity registrations in Home Assistant (with empty states) so automations do not break:
-
-| Switch entity | `object_id` | Pane | adb extra |
-|---|---|---|---|
-| **Voice** | `voice` | Assist voice assistant and timers | `voice_enabled` |
-| **Music** | `music` | The Sendspin player and AirPlay | `sendspin_enabled` |
-| **Diagnostics** | `diagnostics` | System and app health sensors | `diagnostics_enabled` |
-| **Notifications** | `notifications` | Rich dashboard alerts (on by default) | `notifications_enabled` |
-| **Camera pane** | `camera_pane` | Camera presence, snapshots, ONVIF (off by default) | `camera_enabled` |
-
-Toggling **Voice** or **Bluetooth proxy** updates advertised device capabilities and briefly reconnects Home Assistant (a few seconds). While **Voice** is off, Home Assistant's built-in Assist entities disappear while the panel's **Speaker** remains available for media and TTS.
-
-### Diagnostics
-
-The Diagnostics pane samples device health once a minute without root or shell commands, only reporting updates when a reading changes past its reporting band so idle panels generate almost no traffic. Four core health sensors (**CPU usage**, **CPU temperature**, **Wi-Fi signal**, and **Uptime**) start enabled by default; the rest can be enabled on the device page for troubleshooting:
-
-| Entity | `object_id` | Default | Reporting band | Source |
-|---|---|---|---|---|
-| `sensor` **CPU usage** (`%`) | `cpu_usage` | On | 1% | `/proc/stat` across all cores (unavailable on Android 8+ where SELinux restricts `/proc/stat`) |
-| `sensor` **App CPU usage** (`%`) | `app_cpu_usage` | Off | 0.5% | `/proc/<pid>/stat` for all Glassworks and GeckoView processes |
-| `sensor` **CPU temperature** (`°C`) | `cpu_temperature` | On | 0.5 °C | Frame thermal zone (omitted on Generic Android) |
-| `sensor` **RAM available** (`MiB`) | `memory_available` | Off | 8 MiB | `ActivityManager.MemoryInfo.availMem` |
-| `sensor` **App RAM** (`MiB`) | `app_memory` | Off | 4 MiB | Total PSS across app processes (`smaps_rollup`, or `smaps` on kernels older than 4.14) |
-| `sensor` **Storage free** (`GiB`) | `storage_free` | Off | 0.05 GiB | Free space on `/data` |
-| `sensor` **Wi-Fi signal** (`dBm`) | `wifi_signal` | On | 2 dB | Active `WifiInfo` RSSI |
-| `sensor` **Wi-Fi link speed** (`Mbit/s`) | `wifi_link_speed` | Off | 1 Mbit/s | Active `WifiInfo` link speed |
-| `sensor` **Uptime** (`timestamp`) | `uptime` | On | 120 s | System boot timestamp |
-| `sensor` **App uptime** (`timestamp`) | `app_uptime` | Off | 120 s | App process start timestamp |
-| `sensor` **Web content processes** | `web_content_processes` | Off | 1 | Active GeckoView tab processes |
-| `text_sensor` **Last restart reason** | `last_restart_reason` | Off | Any change | Android 11+ exit reason (`crash`, `low memory`, `app updated`; `unknown` on Android 10) |
-| `text_sensor` **Thermal status** | `thermal_status` | Off | Any change | How hard Android throttles the device to cool it: `none`, `light`, `moderate`, `severe`, `critical`, `emergency` or `shutdown` (Android 10+; not listed on older versions) |
-
-On a device with a battery, the pane also reports it, read with each sample from Android's battery broadcast without
-extra permissions. **Battery level** and **Charging** start enabled, enough for an automation that switches a smart plug
-on at a low level and off at a high one. Frames on mains power (the Aqara S1 Plus and the lululemon Mirror) don't list
-these entities, and neither does a device whose Android reports a battery under 1 V, which some wall displays make up:
-
-| Entity | `object_id` | Default | Reporting band | Source |
-|---|---|---|---|---|
-| `sensor` **Battery level** (`%`, `battery`) | `battery_level` | On | 1% | `level` and `scale` |
-| `binary_sensor` **Charging** (`battery_charging`) | `charging` | On | Any change | On while charging, and when full on its charger |
-| `sensor` **Battery temperature** (`°C`) | `battery_temperature` | Off | 0.5 °C | `temperature` |
-| `text_sensor` **Charger type** | `charger_type` | Off | Any change | `AC`, `USB`, `wireless`, `dock` (Android 13+) or `none` |
-| `text_sensor` **Battery health** | `battery_health` | Off | Any change | `good`, `overheat`, `dead`, `over voltage`, `failure`, `cold` or `unknown` |
-
-### Camera entities
-
-Available only on camera-equipped devices. Starts turned off until you enable it. Motion detection uses lighting-insensitive processing locally on the device, and no image ever leaves the panel while set to **Presence only**:
-
-| Entity | `object_id` | Category / default | Behavior |
-|---|---|---|---|
-| `camera` **Camera** | `camera` | None / On | Serves on-demand snapshots to Home Assistant in **Presence + camera** mode over encrypted connections only |
-| `binary_sensor` **Camera presence** (`occupancy`) | `camera_presence` | None / On | Triggers on movement in view and clears 8 seconds after motion stops |
-| `switch` **Camera privacy** | `camera_privacy` | None / On | Closes the camera completely (stops presence, snapshots, and streaming) |
-| `select` **Camera use** | `camera_use` | Config / Off | `Presence only` or `Presence + camera` (enables snapshots and optional ONVIF stream) |
-| `switch` **ONVIF stream** | `onvif_stream` | Config / Off | Exposes H.264 RTSP (port `8554`) and ONVIF (port `8000`) for Home Assistant ONVIF, Frigate, or UniFi Protect once credentials are set (encrypted HA connection required) |
-| `number` **Camera sensitivity** | `camera_sensitivity` | Config / Off | Motion sensitivity from `1` (least) to `10` (most), default `5` |
-| `switch` **Camera pane** | `camera_pane` | Config / Off | Pane on/off switch |
-
-**Privacy and stream security:** Whenever images leave the panel, Android 12+ shows its system camera indicator and older Android versions display a small green dot in the top-right corner. The ONVIF/RTSP stream refuses to start without a username and password configured on the Camera settings page (default username `glassworks`, write-only password with no default). Because local RTSP and ONVIF run over unencrypted TCP, only enable streaming on a trusted home network ([technical notes](research/onvif-rtsp.md#result)).
-
-The Camera settings page also offers two ready-made [blueprints](blueprints.md): **Lights on at the panel** and **Snapshot when away**. For adb automation, camera settings are isolated behind an adb-only activity (`<package>/dev.glassworks.camera.CameraAdbActivity`, accepting `--es camera_use snapshots`, `--ez onvif_stream true`, and `--es camera_stream_sign_in 'user:password'`).
-
-### Video entities
-
-Available on devices with a speaker. The pane starts turned off until you enable it (Video):
-
-| Entity | `object_id` | Category / default | Behavior |
-|---|---|---|---|
-| Action `play_media` | `play_media` | None | Plays a video or audio link (`url`, `title`, `data`), full screen or as the audio halo. Encrypted connections only |
-| Action `stop_media` | `stop_media` | None | Stops playback and closes the player. Encrypted connections only |
-| `text_sensor` **Video** | `video_status` | None / On | `idle`, `loading`, `playing`, `paused` or `error` |
-| `switch` **Video** | `video` | Config / Off | Pane on/off switch |
-| `switch` **FCast** | `video_fcast` | Config / Off, disabled | Runs the FCast receiver while the Video pane is on, so phones can cast to the panel (default off; Cast from a phone). Encrypted connections only |
-
-## Voice assistant
-
-For everyday setup, wake word choices, and troubleshooting, start with **Voice and timers**.
-
-Under the hood, Glassworks implements the ESPHome voice assistant protocol identically to Home Assistant Voice PE: audio streams over the ESPHome API connection (16 kHz 16-bit mono PCM in 80 ms / 2560-byte frames, with up to 2 seconds of pre-roll audio), and TTS/announcements stream over HTTP using **Media3 ExoPlayer** (`ExoAudioPlayer`, chosen over Android's `MediaPlayer` to avoid an Allwinner CedarX file-descriptor crash in `mediaserver`).
-
-| Direction | ESPHome message | Panel behavior |
-|---|---|---|
-| HA → panel | `SubscribeVoiceAssistantRequest` | Registers this connection for voice traffic |
-| HA → panel | `VoiceAssistantConfigurationRequest` | Lists the four microWakeWord models plus any legacy openWakeWord models on disk (max 1 active) |
-| HA → panel | `VoiceAssistantSetConfiguration` | Switches the active wake word live and persists `wake_word` |
-| panel → HA | `VoiceAssistantRequest` (`USE_VAD`) | Fired on local wake word detection (HA starts directly at STT) |
-| HA → panel | `VoiceAssistantResponse{port=0}` | Begins streaming microphone audio over the API |
-| HA → panel | `RUN_START`, `STT_VAD_END`, `INTENT_PROGRESS`, `INTENT_END`, `TTS_END`, `RUN_END`, `ERROR` | Drives overlay states, streaming TTS playback, and 5-minute continued conversations |
-| panel → HA | `VoiceAssistantAnnounceFinished` | Signals playback completion (re-triggers listening automatically when `continue_conversation` is set) |
-| HA → panel | `VoiceAssistantAnnounceRequest` | Plays optional pre-announce chime and announcement media, optionally starting a conversation |
-| HA → panel | `VoiceAssistantTimerEventResponse` | Updates on-screen timer orbs; wakes screen and rings 3 chimes when a timer finishes |
-
-Safety watchdogs cap audio streaming at 15 seconds, start replies at 10 seconds, and response waits at 60 seconds, with a 3-second cooldown between detections.
-
-### When voice can't get ready
-
-Wake word readiness is reported in three places: the **Assist** settings page (on the panel and Manage page, with a **Try again** button), the `voice_status` sensor in Home Assistant, and the **Voice** log (`Glassworks.Voice`). Failed downloads or engine starts retry automatically (30 s, 1 m, 2 m, 5 m, then every 10 minutes), while microphone failures retry every 5 seconds.
-
-| `voice_status` | Meaning and remedy |
-|---|---|
-| `Ready` | Wake word engine is actively listening. |
-| `Getting ready` | Downloading or loading the selected model (takes a few seconds on first run). |
-| `Download failed` | Could not reach `github.com` / `raw.githubusercontent.com`, TLS verification failed (check panel date/time), or GitHub returned an HTTP error. |
-| `Model check failed` | Downloaded file failed SHA-256 verification (often a captive portal or intercepting proxy) and was rejected. |
-| `Model not saved` | Storage is full or not writable; free up space. |
-| `Model missing` | A custom legacy openWakeWord model is selected that cannot be fetched automatically; choose an official wake word. |
-| `Engine failed` | LiteRT (TensorFlow Lite) failed to initialize; check logs and report an issue. |
-| `Microphone not allowed` | Android's Microphone permission is denied; grant it in Android app settings. |
-| `Microphone unavailable` | No microphone hardware, another app is holding the mic, or repeated audio reads failed; recovers automatically once available. |
-
-### microWakeWord parameters
-
-The engine runs ESPHome microWakeWord v2 streaming models (`MicroWakeWord.kt`):
-
-| Parameter | Specification |
-|---|---|
-| Audio frontend | `MicroFrontend.kt` (Kotlin port of TFLite Micro frontend + kissfft): 30 ms Hann window every 10 ms, 512-point fixed-point FFT, 40 mel channels (125–7500 Hz), noise reduction, PCAN, log scale |
-| Model input / output | `int8 [1, 3, 40]` (one inference every 30 ms); streaming `uint8 [1, 1]` scaled by `1/256` |
-| Scoring & trigger | Mean of last 5 outputs ≥ `wake_word_threshold` (default: manifest `probability_cutoff`), followed by a 3-second cooldown |
-| Official models | `okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft` from `esphome/micro-wake-word-models` `models/v2`, pinned by SHA-256 in `WakeWords.kt` |
-
-Technical benchmarks and implementation notes live in research/microwakeword.md.
-
-### Timers on screen
-
-Home Assistant owns all timer state, and the panel renders active timers natively (`TimerOverlay`, `TimerBoard`, `panes/timers`):
-
-- **Running & paused timers:** Start at the top center and adapt to the **Appearance** page's theme and **Assist** look—showing a single-edge countdown beam with theme-tinted glass pills in **Edge glow** mode (default), or circular glass rings in **Orb** mode. Three or more timers gather into a single board; the final 10 seconds escalate to amber.
-- **Drag to reposition:** Drag timers to any of the eight edge/corner anchor positions; saved in preferences.
-- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into the docked edge (leaving a quiet countdown beam and compact chip in **Edge glow** mode, or a half-orb in **Orb** mode); tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
-- **Completion screen:** Wakes the display, shows a full-perimeter theme glow with a floating caption in **Edge glow** mode (or a full-screen orb stage in **Orb** mode), groups simultaneous finishes, and chimes three times (~3 seconds apart). Tap anywhere to dismiss, or it closes automatically after 60 seconds.
-
-### Announce on every panel
-
-Because every panel with Voice enabled exposes an `assist_satellite` entity, you can broadcast spoken announcements across your house using Home Assistant's built-in `assist_satellite.announce` action—no custom integration needed:
-
-1. Create a **Text** helper named **Announcement** (`input_text.announcement`) under **Settings → Devices & services → Helpers**.
-2. Create a script (**Edit in YAML**) listing your panels' `assist_satellite` entities:
-
-   ```yaml
-   alias: Announce on every panel
-   mode: queued
-   fields:
-     message:
-       name: Message
-       description: What the panels say (defaults to the Announcement helper).
-       selector:
-         text:
-   sequence:
-     - action: assist_satellite.announce
-       target:
-         entity_id:
-           - assist_satellite.kitchen_panel_assist_satellite
-           - assist_satellite.hall_panel_assist_satellite
-       data:
-         message: "{{ message | default(states('input_text.announcement'), true) }}"
-   ```
-
-3. Add the helper and a button card to your dashboard (or call `script.announce_on_every_panel` with `data: {message: "Dinner's ready"}` from any automation):
-
-   ```yaml
-   type: button
-   name: Announce
-   icon: mdi:bullhorn
-   tap_action:
-     action: perform-action
-     perform_action: script.announce_on_every_panel
-   ```
-
-Each panel plays Home Assistant's pre-announce chime (pass `preannounce: false` to skip), wakes the screen, shows the text on the voice overlay, speaks it using that panel's Assist pipeline voice, and resumes any paused music afterward. Using `mode: queued` prevents overlapping announcements from hitting a busy satellite.
-
-To include a panel whose **Voice** pane is turned off, add a `tts.speak` step targeting its `media_player.<panel>_speaker` entity (plays as an announcement with music ducking, without a chime or overlay):
-
-```yaml
-- action: tts.speak
-  target:
-    entity_id: tts.piper  # replace with your TTS engine
-  data:
-    media_player_entity_id: media_player.office_panel_speaker
-    message: "{{ message | default(states('input_text.announcement'), true) }}"
-```
-
-### openWakeWord parameters (legacy)
-
-Retained temporarily as a fallback for existing custom or pre-downloaded openWakeWord models (`AudioFeatures` / `Model.predict` port with 1280-sample / 80 ms frames, 1760-sample mel windows, 76-frame embeddings, 16-row wake model input, 5-frame warm-up, default threshold `0.5`, and in-memory FlatBuffer input shape patching in `TfliteShapePatch` for TFLite Java).
-
 ## Wire protocol notes
 
 - **Keepalive:** Mirrors ESPHome's `api_connection.cpp`—sends `PingRequest` after 60 seconds without client traffic and disconnects only after 150 seconds of silence so streaming-only connections stay alive reliably.
 - **Framing & Noise:** Unprovisioned sockets inspect byte 0 (`0x00` plaintext varint framing, `0x01` Noise with zero-PSK hand-off). Provisioned Noise uses `0x01` + 16-bit length, `ClientHello` → `ServerHello` → `NNpsk0` (`NoiseAPIInit\0\0` prologue) via BouncyCastle lightweight API.
 - **Protobuf & entities:** Hand-written encoders (`Proto.kt`, `Entities.kt`, `ApiServer.kt`) aligned with `aioesphomeapi` `api.proto`, including event entities (`107`/`108`), update entities (`116`/`117`/`118`), and dynamic entity rebuilds via `DisconnectRequest`.
-- **Home Assistant time zone lookup:** After state subscription on encrypted sessions, sends `GetTimeRequest` (36) and matches Home Assistant's POSIX `TZ` string in `GetTimeResponse` (37) against IANA time zones (`PosixTimeZone`) to offer a one-click *Use it* hint on the Time zone settings page.
-- **Syncing panel-selected wake words back to HA:** Because Home Assistant only re-reads `VoiceAssistantConfigurationRequest` on reconnect and clears stale selections on the first read, picking a wake word on the panel requests two brief reconnects (~2 seconds apart) so Home Assistant's wake word selector immediately reflects the new choice.
 
 ## Tests (host)
 
-Run the full JVM protocol and voice verification suite against real `aioesphomeapi` and reference fixtures:
+Run the protocol suite against real `aioesphomeapi` and the reference fixtures:
 
 ```sh
 python3 -m venv /tmp/esphome-venv && /tmp/esphome-venv/bin/pip install aioesphomeapi==46.25.0
-MODELS_CACHE=/tmp/oww-models tools/voice/fetch-models.sh --no-push
-ESPHOME_PYTHON=/tmp/esphome-venv/bin/python OWW_MODELS_DIR=/tmp/oww-models ./gradlew test
+ESPHOME_PYTHON=/tmp/esphome-venv/bin/python ./gradlew test
 ```
 
-The test suite exercises `EspHomeApiTest` (end-to-end against real `aioesphomeapi`), `EspHomeKeepaliveTest`, `NoiseKeysTest`, `OAuthTest` / `SignInServerTest`, `BaseProtocolTest` / `UartBaseLinkEmulatorTest`, `update/*Test`, `VoiceAssistantControllerTest`, `MicroFrontendTest`, `MicroDetectorTest`, `MicroWakeWordClipTest` (LiteRT over real audio clips in CI), `WakeWordCatalogTest`, `AssistPaneTest`, and `OwwFeaturesTest`.
-
+The suite includes the ESPHome API tests under `libs/esphome-api` (for example `EspHomeKeepaliveTest`, `NoiseKeysTest`, `ConnectionWriterTest` and `ParityTableTest`) and `OAuthTest` in `core`.
 ## Licensing
 
-- Glassworks' ESPHome API and voice libraries are **MIT** licensed; `MicroFrontend.kt` retains its upstream **Apache-2.0** (TFLite Micro) and **BSD-3-Clause** (kissfft) licenses.
-- Official **microWakeWord models** and **LiteRT** (TensorFlow Lite) are **Apache-2.0** (models are downloaded on demand, not bundled).
-- Legacy **openWakeWord pre-trained models** are **CC BY-NC-SA 4.0** (non-commercial, share-alike) and are never bundled in the repository or APKs.
+- Glassworks' ESPHome API library is **MIT** licensed.
 - **BouncyCastle** is licensed under the MIT-style Bouncy Castle License.
 
 ## Limitations / known gaps
 
 - **mDNS hostname target:** mDNS advertises Android's hostname rather than `<node name>.local`; Home Assistant connects via the advertised IP and adopts `DeviceInfoResponse.name` automatically.
-- **URL-based TTS:** Speech responses stream from Home Assistant URLs via ExoPlayer rather than raw PCM API audio (`SPEAKER` flag is not advertised).
-- **One active wake word:** `max_active_wake_words = 1`; custom wake word downloads pushed from Home Assistant are not supported (use the four built-in microWakeWord models).
-- **No acoustic echo cancellation / barge-in:** Wake word detections are paused while listening or speaking; tap the overlay to interrupt.
-- **Shared microphone with GeckoView:** Running in-browser Assist inside the dashboard competes with the on-device wake word engine; toggle **Mute microphone** if using in-browser Assist.
-- **No Chromecast:** Google Cast receivers require Google device certification; use native Sendspin for synced audio instead.
-- **Privileged controls require encryption:** The `notify` action, pane switches, the camera's snapshots, ONVIF stream and **Camera privacy**, **Dashboard URL**, **Sign out** and **Open device settings** refuse changes over unencrypted plaintext connections ([What works without encryption](#what-works-without-encryption)).
+- **Privileged controls require encryption:** **Dashboard URL**, **Sign out** and **Open device settings** refuse changes over unencrypted plaintext connections ([What works without encryption](#what-works-without-encryption)).
 
