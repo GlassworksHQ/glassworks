@@ -97,20 +97,24 @@ internal object LocalInk {
         val core = peak * (1 - ParityGates.INK_CUT)
         fun paper(i: Int) = distance(px[i], bg) <= FLAT
 
+        // Follow the fringe to paper or a core. Pixels beyond the crop only
+        // establish continuity and never contribute to the measured mass.
+        fun clearBeyond(i: Int, dx: Int, dy: Int, shade: Int): Boolean {
+            var x = i % w
+            var y = i / w
+            while (true) {
+                x += dx
+                y += dy
+                val pixel = outside(x, y) ?: return true
+                if (distance(pixel, shade) > FLAT) return distance(pixel, bg) <= FLAT
+            }
+        }
+
         var followsStem = false
         fun clearSide(start: Int, end: Int, step: Int): Boolean {
             val x = start % w
             val rows = start until end step w
-            // Follow the whole fringe outside the crop. It may end at a stroke core.
-            if (x + step !in 0 until w) return rows.all {
-                var column = x + step
-                var pixel = outside(column, it / w)
-                while (pixel != null && distance(pixel, px[start]) <= FLAT) {
-                    column += step
-                    pixel = outside(column, it / w)
-                }
-                pixel == null || distance(pixel, bg) <= FLAT
-            }
+            if (x + step !in 0 until w) return rows.all { clearBeyond(it, step, 0, px[start]) }
             fun ramp(i: Int) = x + 2 * step in 0 until w && i in px.indices && on[i + step] && on[i + 2 * step] &&
                 contrast[start] <= contrast[i + step] && contrast[i + step] < core && contrast[i + 2 * step] >= core
             // A diagonal stroke can join at a corner. Only a straight AA edge
@@ -141,6 +145,8 @@ internal object LocalInk {
                 end += w
             }
             if (end == first || end < px.size && (end until end + width).any { !paper(it) }) continue
+            if (first < w && (first until first + width).any { !clearBeyond(it, 0, -1, shade) }) continue
+            if (end >= px.size && (end - w until end - w + width).any { !clearBeyond(it, 0, 1, shade) }) continue
             // A dot or accent can be a flat rectangle separated from its stem by paper.
             fun aligned(i: Int) = (i % w until px.size step w).any { it !in first until end && on[it] }
             if ((first until first + width).any { aligned(it) }) continue

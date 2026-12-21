@@ -411,7 +411,7 @@ object ParityGates {
         }
         if (!local && !withColumns && color != null) {
             LocalInk.removePanels(sub, boxW, bgColor, on, contrast, measuredPeak, strokes) { x, y ->
-                if (x0 + x in 0 until w) px[(y0 + y) * w + x0 + x] else null
+                if (x0 + x in 0 until w && y0 + y in 0 until h) px[(y0 + y) * w + x0 + x] else null
             }
         }
         val columns = if (withColumns) DoubleArray(boxW) else null

@@ -237,7 +237,7 @@ def crop(im, box, color):
     sub = [im.getpixel((xx, yy)) for yy in range(y, y + h) for xx in range(x, x + w)]
 
     def outside(dx, dy):
-        return im.getpixel((x + dx, y + dy)) if 0 <= x + dx < im.width else None
+        return im.getpixel((x + dx, y + dy)) if 0 <= x + dx < im.width and 0 <= y + dy < im.height else None
 
     return sub, w, color, outside
 
@@ -300,21 +300,22 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
         strokes.ink, strokes.width, strokes.height = ink, w, len(sub) // w
     core = peak * (1 - INK_CUT)
 
+    def clear_beyond(i, dx, dy, shade):
+        # Trace the fringe outside the crop without adding to its measured mass.
+        y, x = divmod(i, w)
+        while True:
+            x += dx
+            y += dy
+            pixel = outside(x, y)
+            if pixel is None or dist(pixel, shade) > FLAT:
+                return pixel is None or dist(pixel, bg) <= FLAT
+
     def clear_side(start, end, step):
         nonlocal follows_stem
         x = start % w
         rows = range(start, end, w)
         if not 0 <= x + step < w:
-            # Follow the whole fringe outside the crop. It may end at a stroke core.
-            for i in rows:
-                column = x + step
-                pixel = outside(column, i // w)
-                while pixel is not None and dist(pixel, sub[start]) <= FLAT:
-                    column += step
-                    pixel = outside(column, i // w)
-                if pixel is not None and dist(pixel, bg) > FLAT:
-                    return False
-            return True
+            return all(clear_beyond(i, step, 0, sub[start]) for i in rows)
 
         def ramp(i):
             return (0 <= x + 2 * step < w and 0 <= i < len(sub) and ink(i + step) and ink(i + 2 * step)
@@ -353,6 +354,10 @@ def remove_panels(sub, w, bg, con, peak, excluded, outside, strokes):
                 break
             end += w
         if end == first or end < len(sub) and not all(paper(i) for i in range(end, end + width)):
+            continue
+        if first < w and not all(clear_beyond(i, 0, -1, shade) for i in range(first, first + width)):
+            continue
+        if end >= len(sub) and not all(clear_beyond(i, 0, 1, shade) for i in range(end - w, end - w + width)):
             continue
         # Keep a detached dot or accent aligned with its stem.
         if any(ink(i) for x in range(first, first + width)
