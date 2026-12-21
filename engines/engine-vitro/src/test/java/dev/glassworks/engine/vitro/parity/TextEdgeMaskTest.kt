@@ -92,4 +92,16 @@ class TextEdgeMaskTest {
         assertTrue(!mask(false, a, b)[1])
         assertTrue(!mask(true, a, b.clone().apply { this[2] = bg })[1])
     }
+
+    @Test fun aBorderInTheTextColorCrossingTheRunIsStillInk() {
+        val a = web.clone()
+        val b = vitro.clone()
+        for (y in 35..70) {
+            val p = y * w + 438
+            a.fill(0xffe1e1e1.toInt(), p - 2, p)
+            b.fill(0xffe1e1e1.toInt(), p - 1, p + 1)
+        }
+        val mask = TextEdgeMask.forInk(boxes, emptyList(), a, b, w, 140, 688, 93)
+        assertTrue(!mask[33 * 688 + 292])
+    }
 }
