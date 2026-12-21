@@ -109,6 +109,22 @@ class CoreSettings(
                     }
                 }
             },
+            SettingsItem.SignIn(settingsText("settings.dashboard.token"), isSet = { dev.glassworks.auth.HaAuth.signedIn }, askUser = false) { pair, done ->
+                val token = pair?.second
+                when {
+                    pair == null -> dev.glassworks.auth.HaAuth.signOut("settings") { done(null) }
+                    token == null -> done(null)
+                    else -> dev.glassworks.auth.HaAuth.signInWithToken(token) { r ->
+                        done(when (r) {
+                            dev.glassworks.auth.HaAuth.LongLived.Stored -> null
+                            dev.glassworks.auth.HaAuth.LongLived.NoHa -> settingsText("settings.dashboard.tokenNoHa")
+                            dev.glassworks.auth.HaAuth.LongLived.Refused -> settingsText("settings.dashboard.tokenRefused")
+                            is dev.glassworks.auth.HaAuth.LongLived.NotStored -> r.message ?: settingsText("settings.dashboard.tokenRefused")
+                        })
+                    }
+                }
+            },
+            SettingsItem.Note { settingsText("settings.dashboard.tokenHint") },
             dashboard(),
             account()?.let { SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() }) },
             vitroTurnedOff(),

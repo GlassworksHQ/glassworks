@@ -394,6 +394,13 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
 data class StoredAuth(val haBase: String, val clientId: String, val refreshToken: String) {
     override fun toString() = "StoredAuth(haBase=$haBase, clientId=$clientId, refreshToken=<redacted>)"
 
+    /** A long-lived access token typed in by hand: [refreshToken] is the token itself, never refreshed or revoked. */
+    val longLived: Boolean get() = clientId == CLIENT_LONG_LIVED
+
+    companion object {
+        const val CLIENT_LONG_LIVED = "long_lived"
+    }
+
     /**
      * False when the dashboard's Home Assistant ([base]) has another origin than this sign-in's: a DHCP move, https
      * turned on at the same host, or another Home Assistant (#467). The panel can't prove which device answers

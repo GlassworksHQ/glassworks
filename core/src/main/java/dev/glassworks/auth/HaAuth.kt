@@ -342,6 +342,7 @@ object HaAuth {
             if (auth == null) { done(Access.Failed("not signed in", signedOut = true)); return@execute }
             // Before the cache: a cached token must not go out either.
             if (!auth.isFor(prefs.haBase)) { done(Access.Failed("Home Assistant moved", signedOut = false)); return@execute }
+            if (auth.longLived) { done(Access.Ok(auth.refreshToken, 3600L, epoch)); return@execute }
             if (!force) cache.get()?.let { done(Access.Ok(it, cache.secondsLeft(), epoch)); return@execute }
             when (val r = tokens.refresh(auth)) {
                 is TokenResult.Ok -> {
@@ -363,6 +364,41 @@ object HaAuth {
         }
     }
 
+    /** The outcome of [signInWithToken]. */
+    sealed interface LongLived {
+        object Stored : LongLived
+        object NoHa : LongLived
+        object Refused : LongLived
+        class NotStored(val message: String?) : LongLived
+    }
+
+    /**
+     * Signs in with a long-lived access token made in Home Assistant and typed into Manage or Settings. Home Assistant
+     * is asked about the token first; then it is kept as the panel's sign-in. Nothing is refreshed, so it works until
+     * it is deleted in Home Assistant.
+     */
+    fun signInWithToken(raw: String, done: (LongLived) -> Unit) {
+        val base = if (::prefs.isInitialized) prefs.haBase else null
+        val token = raw.trim()
+        if (base == null) return done(LongLived.NoHa)
+        if (token.isEmpty() || token.length > 4096 || token.any { it.code <= 0x20 || it.code >= 0x7f }) return done(LongLived.Refused)
+        exec.execute {
+            val user = runCatching { HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.currentUser(base, token) }.getOrNull()
+            if (user == null) { done(LongLived.Refused); return@execute }
+            val auth = StoredAuth(base, StoredAuth.CLIENT_LONG_LIVED, token)
+            val replaced = prefs.auth
+            try { prefs.auth = auth } catch (e: SignInNotStored) { done(LongLived.NotStored(e.message)); return@execute }
+            if (knownRefreshToken == null) knownRefreshToken = replaced?.refreshToken
+            signInNow(auth)
+            cache.clear()
+            dashboardsFetchedFor.set(null)
+            AuthLog.i("Long-lived token stored for $base")
+            if (replaced != null && !replaced.longLived && replaced.revokeWhenReplacedBy(auth, prefs.haBase)) tokens.revoke(replaced)
+            notifyChanged()
+            ensureDashboards()
+            done(LongLived.Stored)
+        }
+    }
     /**
      * Revokes the refresh token at HA (best effort) and deletes it. [done] on the auth thread, with false
      * when the token couldn't be deleted (the key store is down: it stays, and signs in again once it's back).
@@ -372,6 +408,7 @@ object HaAuth {
             val auth = prefs.auth
             when {
                 auth == null -> Unit
+                auth.longLived -> AuthLog.i("Signed out ($reason); the long-lived token stays in Home Assistant until it is deleted there")
                 // Revoking sends the token: never to an address that isn't the sign-in's own.
                 !auth.isFor(prefs.haBase) -> AuthLog.i("Signed out ($reason); Home Assistant moved, so no revoke sent")
                 else -> AuthLog.i("Signed out ($reason); revoke ${if (tokens.revoke(auth)) "confirmed" else "not confirmed"}")
