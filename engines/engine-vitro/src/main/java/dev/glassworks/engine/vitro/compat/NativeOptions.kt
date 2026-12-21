@@ -44,6 +44,10 @@ import org.json.JSONObject
  * edits the file, which nothing shows. Reasons go to logcat and the HUD, so they name keys and enum-like values only:
  * never a path, a URL, a template or an entity id (an entity is named by its domain).
  *
+ * Every `gap` and `why` also carries `"issue"`: the number of the issue that draws it natively, or `"none"` when there
+ * is nothing to build (HA's own behaviour, a config HA rejects, or a reason that only explains what its spec accepts).
+ * A fallback is quiet, so this keeps each one in the issue queue (NativeOptionsIssuesTest).
+ *
  * A key HA never reads is one HA ignores, so Vitro ignores it too: a key of a card's (or the view's) own config that
  * its spec doesn't list passes when `ha-reads.json`, next to the declaration, lists the keys HA's code reads for that
  * card type (or for a view) and doesn't list this one (an `id`, a history graph's `refresh_interval`, an iframe
