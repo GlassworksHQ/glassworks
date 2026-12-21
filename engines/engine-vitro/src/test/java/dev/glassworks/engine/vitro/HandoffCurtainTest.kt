@@ -250,12 +250,38 @@ class HandoffCurtainTest {
     }
 
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theMarksLoopDrawsItsEndAsItsStart() {
+        for (dark in listOf(true, false)) {
+            fun drawn(flowing: Boolean, phase: Float?): android.graphics.Bitmap {
+                val mark = GlassMarkView(activity, dark, flowing).apply { this.phase = phase }
+                mark.layout(0, 0, 120, 120)
+                return android.graphics.Bitmap.createBitmap(120, 120, android.graphics.Bitmap.Config.ARGB_8888).also { mark.draw(android.graphics.Canvas(it)) }
+            }
+            assertTrue("the last frame is the first", drawn(true, 1f).sameAs(drawn(true, 0f)))
+            assertFalse("the light moves", drawn(true, 0.4f).sameAs(drawn(true, 0f)))
+            // Without animations: the mark as supplied, which the flow rests on.
+            assertTrue("the still mark", drawn(false, null).sameAs(drawn(true, 0.78f)))
+        }
+    }
+
+    @Test
+    fun theMarksLightNeverJumpsNotEvenWhereItLoops() {
+        val frames = (GlassMarkView.FLOW_MS / HandoffCurtain.FRAME_MS).toInt()
+        for (pane in 0..2) for (frame in 0 until frames) {
+            val from = GlassMarkView.glow(frame / frames.toFloat(), pane)
+            val to = GlassMarkView.glow((frame + 1) % frames / frames.toFloat(), pane)
+            assertEquals("pane $pane, frame $frame", from, to, 0.06f)
+        }
+    }
+
+    @Test
     fun theMarksLightClimbsTheStackAndRestsOnTop() {
         assertEquals(1f, GlassMarkView.glow(0f, 0), 0.001f)
         assertEquals(1f, GlassMarkView.glow(0.375f, 1), 0.001f)
         assertEquals(1f, GlassMarkView.glow(0.75f, 2), 0.001f)
-        assertEquals(1f, GlassMarkView.glow(0.9f, 2), 0.001f)
-        assertEquals(0f, GlassMarkView.glow(0.9f, 0), 0.001f)
+        assertEquals(1f, GlassMarkView.glow(0.8f, 2), 0.001f)
+        assertEquals(0f, GlassMarkView.glow(0.8f, 0), 0.001f)
         assertEquals("the top pane keeps some light", 0.35f, GlassMarkView.glow(0f, 2), 0.001f)
     }
 
