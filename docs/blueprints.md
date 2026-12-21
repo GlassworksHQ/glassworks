@@ -1,21 +1,19 @@
 # Blueprints
 
-Some panel features—such as dimming screens at night, ringing panels when someone presses the doorbell, or turning on hallway lights when you walk past—rely on Home Assistant automations. Rather than making you write that YAML from scratch, Glassworks ships ready-made [Home Assistant blueprints](https://www.home-assistant.io/docs/automation/using_blueprints/) alongside the features that use them.
+Some panel features—such as dimming screens at night—rely on Home Assistant automations. Rather than making you write that YAML from scratch, Glassworks ships ready-made [Home Assistant blueprints](https://www.home-assistant.io/docs/automation/using_blueprints/) alongside the features that use them.
 
 A blueprint is simply a YAML template imported into Home Assistant's own config folder through Home Assistant's built-in import dialog. Nothing extra is installed in Home Assistant, and the panel never writes to your Home Assistant server. You can edit or delete any imported blueprint anytime under **Settings → Automations & scenes → Blueprints**.
 
 > [!NOTE]
-> **Feature status:** All five blueprints pass Home Assistant's blueprint validation checks, and *Panel night mode* has been verified against Home Assistant. Full end-to-end testing on wall panels is ongoing.
+> **Feature status:** *Panel night mode* passes Home Assistant's blueprint validation checks and has been verified against Home Assistant.
 
 ## The blueprints
 
 | Settings page | Blueprint | What it does |
 |---|---|---|
 | **Screen** | **Panel night mode** | Shortens idle screen timeout and caps auto-brightness at night, then restores your daytime settings in the morning ([details below](#panel-night-mode)). |
-| **Camera** | **Lights on at the panel** | Turns on chosen lights when the panel's camera detects motion and turns them off again after a configurable delay. |
-| **Camera** | **Snapshot when away** | Sends a snapshot from the panel's camera to your phone if motion is detected while nobody is home. |
 
-You can inspect the YAML source files directly in each pane's `blueprints/` directory (such as [`panes/notifications/blueprints/`](../panes/notifications/blueprints/)) and in [`core/blueprints/`](../core/blueprints/) for Screen blueprints.
+You can inspect the YAML source files directly in [`core/blueprints/`](../core/blueprints/) for Screen blueprints.
 
 ## Panel night mode
 
