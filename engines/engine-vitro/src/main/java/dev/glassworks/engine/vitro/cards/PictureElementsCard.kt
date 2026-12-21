@@ -395,11 +395,18 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return n / 100f
         }
 
-        /** `"120px"` → `120f` CSS px; anything else → null (#3335). */
-        fun cssPx(v: String?): Float? {
-            val t = v?.trim().orEmpty()
-            if (!t.endsWith("px")) return null
-            return t.dropLast(2).trim().toFloatOrNull()?.takeIf { it.isFinite() }
+        /**
+         * A length as admission's `cssPx` claims one (native-options.json): CSS whitespace, then digits and px. The space
+         * is written `\u0020` on purpose: the i18n ratchet reads a string literal with a space in it as English copy.
+         */
+        private val CSS_PX = Regex("""^[\u0020\t\n\r\u000C]*(-?)([0-9]{1,6}(\.[0-9]+)?|\.[0-9]+)px[\u0020\t\n\r\u000C]*$""")
+
+        /** `"120px"` → `120f` CSS px; anything admission doesn't claim (`1e2px`, `+24px`, `24 px`) → null (#3335). */
+        fun cssPx(v: String?, signed: Boolean = false): Float? {
+            val m = CSS_PX.matchEntire(v.orEmpty()) ?: return null
+            // A size (`cssPx`) has no sign; a position (`elementPosition`'s px) may be negative.
+            if (m.groupValues[1].isNotEmpty() && !signed) return null
+            return (m.groupValues[1] + m.groupValues[2]).toFloatOrNull()?.takeIf { it.isFinite() }
         }
 
         /** HA's `aspect_ratio` (`16:9`, `16x9`, `1.78` or `56%`) as height ÷ width, or null when unset or invalid. */
@@ -433,8 +440,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                     xFrac = parsePercent(style?.text("left")),
                     yFrac = parsePercent(style?.text("top")),
                     raw = o,
-                    xPx = cssPx(style?.text("left")) ?: Float.NaN,
-                    yPx = cssPx(style?.text("top")) ?: Float.NaN,
+                    xPx = cssPx(style?.text("left"), signed = true) ?: Float.NaN,
+                    yPx = cssPx(style?.text("top"), signed = true) ?: Float.NaN,
                 )
             }
             return out

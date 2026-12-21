@@ -207,6 +207,9 @@ class PictureElementsStyleTest {
         // What admission rejects, the parser doesn't read either: an exponent, a sign, a bare point, a space before px.
         for (t in listOf("1e2px", "+24px", "24.px", "24 px")) assertNull(t, dev.glassworks.engine.vitro.cards.PictureElementsCardView.cssPx(t))
         assertEquals(24.5f, dev.glassworks.engine.vitro.cards.PictureElementsCardView.cssPx(" 24.5px "))
+        // A size has no sign; a position may be negative, as `elementPosition` claims it.
+        assertNull(dev.glassworks.engine.vitro.cards.PictureElementsCardView.cssPx("-10px"))
+        assertEquals(-10f, dev.glassworks.engine.vitro.cards.PictureElementsCardView.cssPx("-10px", signed = true))
     }
 
     @Test
