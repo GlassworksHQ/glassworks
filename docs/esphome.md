@@ -82,9 +82,8 @@ Every panel automatically appends the last three bytes of its MAC address to its
 
 | Frame naming mode | Node name (`device_name`, mDNS) | Friendly name (HA device page) |
 |---|---|---|
-| Dedicated frame (`namedBy = FRAME`, e.g. S1 Plus) | `aqara-s1-plus-a1b2c3` | `Aqara S1 Plus` |
 | Generic Android (`namedBy = MODEL`) | `<model>-a1b2c3` (e.g. `pixel-tablet-a1b2c3`) | Device model (e.g. `Pixel Tablet`) |
-| Recognized device on Generic Android (e.g. lululemon Mirror) | `lululemon-mirror-a1b2c3` | `lululemon Studio Mirror` |
+| Recognized device frame (`namedBy = FRAME`, e.g. lululemon Mirror) | `lululemon-mirror-a1b2c3` | `lululemon Studio Mirror` |
 
 The Music Assistant Sendspin player uses the same friendly name. When an existing panel updates to a newer naming scheme, Home Assistant matches it automatically by MAC: your config entry and existing entity IDs remain intact, your device name updates unless you renamed it manually, and any *new* entities added later use Home Assistant's standard naming rules (derived from your device name on Home Assistant 2025.12+, or including area prefix when configured on 2026.8+).
 
@@ -431,5 +430,5 @@ The test suite exercises `EspHomeApiTest` (end-to-end against real `aioesphomeap
 - **No acoustic echo cancellation / barge-in:** Wake word detections are paused while listening or speaking; tap the overlay to interrupt.
 - **Shared microphone with GeckoView:** Running in-browser Assist inside the dashboard competes with the on-device wake word engine; toggle **Mute microphone** if using in-browser Assist.
 - **No Chromecast:** Google Cast receivers require Google device certification; use native [Sendspin](sendspin.md) for synced audio instead.
-- **Privileged controls require encryption:** The `notify` action, pane switches, the camera's snapshots, ONVIF stream and **Camera privacy**, **Dashboard URL**, **Sign out**, **Start Wi-Fi setup (Bluetooth)** and **Open device settings** refuse changes over unencrypted plaintext connections ([What works without encryption](#what-works-without-encryption)).
+- **Privileged controls require encryption:** The `notify` action, pane switches, the camera's snapshots, ONVIF stream and **Camera privacy**, **Dashboard URL**, **Sign out** and **Open device settings** refuse changes over unencrypted plaintext connections ([What works without encryption](#what-works-without-encryption)).
 
