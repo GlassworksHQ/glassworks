@@ -91,14 +91,21 @@ interface ExactHeight {
         }
 
         /**
-         * [giveFractionsY], and [measure] again after each change, until none changes: a child that reads its fraction as it
-         * measures (a Markdown card) can come back another height, which moves every child under it, so their fractions are
-         * given again, as [HaGridLayout] does its cells' (#3235 review). A change only moves what's under it, so it
-         * settles within a pass a child.
+         * [giveFractionsY], and [measure] again after each change that affects a child reading its fraction in measure
+         * ([readsFractionInMeasure]), until none changes: a child that reads its fraction as it measures (a Markdown
+         * card) can come back another height, which moves every child under it, so their fractions are given again, as
+         * [HaGridLayout] does its cells' (#3235 review). A change only moves what's under it, so it settles within a
+         * pass a child.
          */
-        inline fun settleFractionsY(group: ViewGroup, fy: Float = 0f, measure: () -> Unit) {
+        internal inline fun settleFractionsY(
+            group: ViewGroup,
+            fy: Float = 0f,
+            onLayOutAgain: (View) -> Unit = {},
+            onRemeasure: (View) -> Unit = {},
+            measure: () -> Unit,
+        ) {
             var passes = 0
-            while (giveFractionsY(group, fy)) {
+            while (giveFractionsY(group, fy, onLayOutAgain, onRemeasure)) {
                 measure()
                 if (++passes > group.childCount) break
             }
@@ -110,13 +117,20 @@ interface ExactHeight {
          * as [stack] places it, its whole-px top plus the fractions of the [ExactHeight]s above it, while every child up
          * to it reports one; 0 from the first that doesn't (main's whole px). [fy] is the stack's own fraction, added to
          * each: a stack card's cards at 74.4 px round from 0.4 (#2475), and past the exact run they keep it, as they'd
-         * read it from the cell over them. Whether any changed: a new one lays the child out again, and the stack measures
-         * again. Right after the stack's own measure, no allocation.
+         * read it from the cell over them. Returns whether any child whose fraction changed reads it as it measures
+         * ([readsFractionInMeasure]), marking each such child with [onRemeasure]; a child that reads it only in layout
+         * ([LaysOutFromOriginY]) and was already laid out is passed to [onLayOutAgain] so no extra measure runs.
+         * Right after the stack's own measure, no allocation.
          */
-        fun giveFractionsY(group: ViewGroup, fy: Float = 0f): Boolean {
+        internal inline fun giveFractionsY(
+            group: ViewGroup,
+            fy: Float = 0f,
+            onLayOutAgain: (View) -> Unit = {},
+            onRemeasure: (View) -> Unit = {},
+        ): Boolean {
             var extra = 0.0
             var exactRun = true
-            var changed = false
+            var remeasure = false
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
@@ -126,12 +140,17 @@ interface ExactHeight {
                 val p = c.layoutParams as? ExactOrigin.CarrierY
                 if (p != null && p.originFractionY != f) {
                     p.originFractionY = f
-                    ExactOrigin.relayoutY(c)
-                    changed = true
+                    val reads = ExactOrigin.relayoutY(c)
+                    if (readsFractionInMeasure(c)) {
+                        onRemeasure(c)
+                        remeasure = true
+                    } else if (reads && c.isLaidOut) {
+                        onLayOutAgain(c)
+                    }
                 }
                 if (exactRun) extra += exact - c.measuredHeight
             }
-            return changed
+            return remeasure
         }
 
         /**

@@ -194,6 +194,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]) in masonry and sidebar columns (#3444). */
     class CardParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
         override var originFractionY = 0f
+        internal var remeasureY = false
 
         constructor(source: ViewGroup.LayoutParams) : super(source)
         constructor(source: LinearLayout.LayoutParams) : super(source)
@@ -214,10 +215,15 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     override var cull: ViewportCull? = null
 
     override var fractionOnly = false
+    private var settlingY = false
     private val layOutAgainY = ArrayList<View>()
 
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
-        if (fractionOnly && !readsFractionInMeasure(child)) {
+        val lp = child.layoutParams as? CardParams
+        if (settlingY) {
+            if (lp == null || !lp.remeasureY) return
+            lp.remeasureY = false
+        } else if (fractionOnly && !readsFractionInMeasure(child)) {
             if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
             return
         }
@@ -242,7 +248,19 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         }
         super.onMeasure(widthMeasureSpec, unbounded)
         val fy = ExactOrigin.ofY(this)
-        ExactHeight.settleFractionsY(this, fy) { super.onMeasure(widthMeasureSpec, unbounded) }
+        ExactHeight.settleFractionsY(
+            this,
+            fy,
+            onLayOutAgain = { c -> if (c !in layOutAgainY) layOutAgainY += c },
+            onRemeasure = { c -> (c.layoutParams as? CardParams)?.remeasureY = true },
+        ) {
+            settlingY = true
+            try {
+                super.onMeasure(widthMeasureSpec, unbounded)
+            } finally {
+                settlingY = false
+            }
+        }
         fractionOnly = false
         // As tall as its cards' exact heights, which [onLayout] moves them by.
         val grow = ExactHeight.grownBy(this, fy)
