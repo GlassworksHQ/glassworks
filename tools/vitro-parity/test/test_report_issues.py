@@ -369,12 +369,6 @@ class DedupeTest(unittest.TestCase):
         self.assertIn("text position Δ28.0 px > 8", md)
         self.assertEqual("8 px", R.threshold("host", "position"))
 
-    def test_host_reports_overlap_on_a_reflowed_row_even_with_a_small_position_delta(self):
-        r = dict(host("tile-a"), placementDelta=8, reflowOverlap=4)
-        checks, shown = R.host_checks(r, {})
-        self.assertEqual(4, checks["position"])
-        self.assertIn("overlap", shown["position"])
-
     def test_a_host_wrap_only_regression_is_a_finding_of_its_own(self):
         # #2589: a text HA and Vitro break into lines differently fails the host run on its own, and no threshold,
         # baseline or open.json entry takes it in: the reporter files it as its own check.

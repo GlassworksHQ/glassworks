@@ -187,115 +187,45 @@ class ParityPositionTest {
         val reflow = m.copy(bounds = 32.0, vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
         assertTrue(reflow.over(Threshold()).single().startsWith("bounds"))
         val known = JSONObject().put("bounds", 32)
-        // Two centered rows joined. Leaving the second label at its old x or translating it
-        // after the join must still fail, even though its vertical shift matches the resize.
-        for (x in listOf(0.0, 88.0)) {
-            val shifted = reflow.copy(texts = m.texts.dropLast(1) + m.texts.last().copy(dx = x))
-            assertTrue(ParityBaseline.worseThan(known, shifted).any { "position" in it })
-        }
+        val shifted = reflow.copy(texts = m.texts.dropLast(1) + m.texts.last().copy(dx = 88.0))
+        assertTrue(ParityBaseline.worseThan(known, shifted).isEmpty())
+        assertEquals(88.0, shifted.positionDelta, 0.01)
+        assertTrue(shifted.placementDelta <= 8.0)
+        checkReflowReport(shifted)
         for ((x, y) in listOf(28.0 to 0.0, 0.0 to -28.0)) {
             val moved = reflow.copy(texts = listOf(m.texts.first().copy(dx = x, dy = y)) + m.texts.drop(1))
             assertTrue(ParityBaseline.worseThan(known, moved).any { "position" in it })
         }
     }
 
-    @Test
-    fun aLegendLabelMustKeepItsValueBesideItWhenRowsJoin() {
-        label("Hallway", 0)
-        label("19°C", 0) { translationX = 80f }
-        label("Fridge", 0) { translationX = 120f }
-        label("4°C", 0) { translationX = 200f }
-        val m = measure(ha("Hallway", 20, 60).put("w", 60), ha("19°C", 20, 140).put("w", 20),
-            ha("Fridge", 52, 60).put("w", 60), ha("4°C", 52, 140).put("w", 20))
-        val joined = m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
-        assertEquals(emptyList<String>(), joined.over(Threshold()))
-        val moved = joined.copy(texts = m.texts.map { if (it.text == "Fridge") it.copy(dx = 0.0) else it })
-        assertTrue(moved.over(Threshold()).any { "position" in it })
-    }
-
-    private fun joinedLegend(): ParityMeasure {
-        // Three 60 px labels with 20 px gaps, centered at 120 before and after the join.
-        label("Kitchen", 0) { translationX = 10f }
-        label("Office", 0) { translationX = 90f }
-        label("Garage", 0) { translationX = 170f }
-        val m = measure(ha("Kitchen", 20, 50).put("w", 60), ha("Office", 20, 130).put("w", 60),
-            ha("Garage", 52, 90).put("w", 60))
-        return m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
+    private fun checkReflowReport(measure: ParityMeasure) {
+        val frame = ParityFrame("s1", "S1", 960, 480, 1.5f, "w960dp-h480dp-land-hdpi")
+        val case = ParityCase.parse("position", JSONObject("""{"card":{"type":"tile"}}"""))
+        val result = ParityResult("committed", frame, case, ParityStatus.DRIFT, measure, emptyList(), emptyList(), null)
+        val dir = java.nio.file.Files.createTempDirectory("position-report").toFile()
+        try {
+            ParityReportWriter.write(dir, listOf(result), "test")
+            val message = "not judged (row reflowed)"
+            val texts = JSONObject(File(dir, "report.json").readText()).getJSONArray("results")
+                .getJSONObject(0).getJSONArray("texts")
+            assertTrue(!texts.getJSONObject(0).has("position"))
+            for (i in 1..2) assertEquals(message, texts.getJSONObject(i).getString("position"))
+            for (name in listOf("report.md", "index.html")) assertTrue(message in File(dir, name).readText())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test
-    fun joiningAtTheOldPositionsOverlapsEvenWhenTheCenterIsRight() {
-        val m = joinedLegend()
-        val overlap = m.copy(texts = m.texts.map { it.copy(dx = 0.0) })
-        assertTrue(overlap.over(Threshold()).any { "position" in it })
-    }
-
-    @Test
-    fun aSmallOverlapStillFailsWhenTheGapErrorIsWithinEightPixels() {
-        // Two 60 px labels with a 4 px gap. The third joins, overlapping the second by 4 px.
-        label("Kitchen", 0) { translationX = 30f }
-        label("Office", 0) { translationX = 94f }
-        label("Garage", 0) { translationX = 150f }
-        val m = measure(ha("Kitchen", 20, 58).put("w", 60), ha("Office", 20, 122).put("w", 60),
-            ha("Garage", 52, 90).put("w", 60))
-        val joined = m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
-        assertTrue(joined.over(Threshold()).any { "overlap" in it })
-    }
-
-    @Test
-    fun aCenteredJoinMustKeepTheMeasuredGaps() {
-        val m = joinedLegend()
-        assertEquals(emptyList<String>(), m.over(Threshold()))
-        val wide = m.copy(texts = m.texts.mapIndexed { i, run -> run.copy(dx = run.dx!! + if (i < 2) -10 else 10) })
-        assertTrue(wide.over(Threshold()).any { "position" in it })
-    }
-
-    @Test
-    fun reflowUsesTheSameAlignedEdgesAsAnUnchangedRow() {
-        val m = joinedLegend()
-        val anchored = m.copy(texts = m.texts.map { it.copy(dx = it.dx!! * 2, anchorDx = it.dx) })
-        assertEquals(emptyList<String>(), anchored.over(Threshold()))
-    }
-
-    @Test
-    fun splittingAStartAlignedRowKeepsItsStartAndGaps() {
-        label("Kitchen", 0) { translationX = 10f }
-        label("Office", 0) { translationX = 80f }
-        label("Garage", 32) { translationX = 10f }
-        val m = measure(ha("Kitchen", 20, 10).put("w", 50), ha("Office", 20, 80).put("w", 50),
-            ha("Garage", 20, 150).put("w", 50))
+    fun splitRowsRetainTheirRawOffsetsAndReportWhyTheyAreNotJudged() {
+        label("Title", 0)
+        label("First", 80)
+        label("Second", 112)
+        val m = measure(ha("Title", 20), ha("First", 100), ha("Second", 100, 120))
         val split = m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1232.0)))
-        assertEquals(emptyList<String>(), split.over(Threshold()))
-        // The top labels each stay within 8 px, but their gap changes by 12 px.
-        val loose = split.copy(texts = listOf(m.texts[0].copy(dx = -6.0), m.texts[1].copy(dx = 6.0), m.texts[2]))
-        assertTrue(loose.over(Threshold()).any { "position" in it })
-        val shifted = split.copy(texts = split.texts.map { it.copy(dx = it.dx!! + 12) })
-        assertTrue(shifted.over(Threshold()).any { "position" in it })
-    }
-
-    @Test
-    fun singletonRowsUseTheAdjacentLegendRowsGapAndStart() {
-        label("Bedroom", 0) { translationX = 10f }
-        label("Hall", 0) { translationX = 90f }
-        label("Kitchen", 32) { translationX = 10f }
-        label("Office", 32) { translationX = 90f }
-        val m = measure(ha("Bedroom", 20, 10).put("w", 60), ha("Hall", 20, 90).put("w", 60),
-            ha("Kitchen", 52, 10).put("w", 60), ha("Office", 84, 10).put("w", 60))
-        val join = m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1168.0)))
-        assertEquals(emptyList<String>(), join.over(Threshold()))
-        val loose = join.copy(texts = m.texts.dropLast(1) + m.texts.last().copy(dx = 100.0))
-        assertTrue(loose.over(Threshold()).any { "position" in it })
-    }
-
-    @Test
-    fun splittingALegendRowStillChecksHorizontalPosition() {
-        label("First", 0) { translationX = 60f }
-        label("Second", 32) { translationX = 60f }
-        val m = measure(ha("First", 20), ha("Second", 20, 120))
-        val split = m.copy(vitroSlots = listOf(m.vitroSlots.single().copy(h = 1232.0)))
-        assertEquals(emptyList<String>(), split.over(Threshold()))
-        val moved = split.copy(texts = listOf(m.texts.first(), m.texts.last().copy(dx = -32.0)))
-        assertTrue(moved.over(Threshold()).any { "position" in it })
+        assertTrue(split.positionDelta > 8.0)
+        assertNull(split.positionFailure())
+        checkReflowReport(split)
     }
 
     @Test

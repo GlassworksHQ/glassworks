@@ -95,115 +95,13 @@ private fun TextCheck.changedRow(runs: List<TextCheck>, resize: Double): Boolean
     }
 }
 
-/** Use HA widths after correcting for font advances at the aligned edge. */
-private class RowLabel(val run: TextCheck, val box: CssRect, val haY: Double, val dx: Double, val y: Double) {
-    val left = box.x + dx
-    val right = box.right + dx
-}
-
-private fun TextCheck.rowLabel(): RowLabel? {
-    val x = anchorDx ?: dx ?: return null
-    if (haBox == null || haMid == null || dy == null) return null
-    return RowLabel(this, haBox, haMid, x, haMid + dy)
-}
-
-private class LabelRow(val items: List<RowLabel>, ha: Boolean) {
-    val left = items.minOf { if (ha) it.box.x else it.left }
-    val right = items.maxOf { if (ha) it.box.right else it.right }
-    val center = (left + right) / 2
-    val widestGap = if (ha) items.sortedBy { it.box.x }.zipWithNext { a, b -> b.box.x - a.box.right }.maxOrNull() else null
-
-    fun besideRow(other: LabelRow, pitch: Double): Boolean {
-        val a = items.first()
-        val b = other.items.first()
-        return a.run.sizeHa == b.run.sizeHa && abs(abs(a.haY - b.haY) - pitch) <= POSITION_LIMIT
-    }
-
-    /** For a join, use the edge that HA rows share, or their center. The last item
-     * determines the trailing inset when it includes a chip such as More. */
-    fun joinedShift(sources: List<LabelRow>): Double {
-        val ref = sources.last()
-        val starts = sources.maxOf { it.left } - sources.minOf { it.left }
-        val ends = sources.maxOf { it.right } - sources.minOf { it.right }
-        return when {
-            starts <= POSITION_LIMIT && ends > POSITION_LIMIT -> abs(left - ref.left)
-            ends <= POSITION_LIMIT && starts > POSITION_LIMIT -> abs(right - ref.right)
-            else -> abs(center - ref.center)
-        }
-    }
-
-    /** A single HA row alone cannot tell us its alignment. Require one common
-     * anchor across all the rows it split into, including the row that stayed put. */
-    fun splitShift(parts: List<LabelRow>): Double = minOf(
-        parts.maxOf { abs(it.left - left) },
-        parts.maxOf { abs(it.center - center) },
-        parts.maxOf { abs(it.right - right) },
-    )
-}
-
-/** Group once per resized slot. Keep reference order within a row for its trailing inset. */
-private fun List<RowLabel>.rows(ha: Boolean): Map<RowLabel, LabelRow> {
-    fun mid(label: RowLabel) = if (ha) label.haY else label.y
-    val groups = mutableListOf<MutableList<RowLabel>>()
-    for (label in this) {
-        val row = groups.firstOrNull { abs(mid(it.first()) - mid(label)) <= POSITION_LIMIT }
-        if (row == null) groups.add(mutableListOf(label)) else row.add(label)
-    }
-    return buildMap {
-        for (items in groups) {
-            val row = LabelRow(items, ha)
-            for (item in items) put(item, row)
-        }
-    }
-}
-
-internal data class RowPacking(val dx: Double, val overlap: Double = 0.0)
-
-/** Check the actual neighbors after a wrap. Labels that stayed together retain their own gap.
- * Where two HA rows meet, use the widest gap on the contributing rows (between legend items).
- * With no observed gap we can still check for collisions. */
-private fun LabelRow.packing(
-    ha: Map<RowLabel, LabelRow>, vitro: Map<RowLabel, LabelRow>, pitch: Double,
-): RowPacking {
-    val sources = items.map(ha::getValue).distinct()
-    val source = sources.singleOrNull()
-    // Two singletons show no item gap. Consult adjacent rows of the same font size and pitch.
-    val reference = if (source == null && sources.all { it.items.size == 1 }) {
-        ha.values.distinct().filter { row -> row !in sources && sources.any { row.besideRow(it, pitch) } } + sources
-    } else sources
-    var error = if (source == null) joinedShift(reference) else source.splitShift(source.items.map(vitro::getValue).distinct())
-    val itemGap = reference.mapNotNull { it.widestGap }.maxOrNull()
-    var overlap = 0.0
-    val sorted = items.sortedBy { it.left }
-    for (i in 1 until sorted.size) {
-        val a = sorted[i - 1]
-        val b = sorted[i]
-        val gap = b.left - a.right
-        overlap = maxOf(overlap, -gap)
-        if (ha.getValue(a) === ha.getValue(b)) error = maxOf(error, abs(a.dx - b.dx))
-        else if (itemGap != null) error = maxOf(error, abs(gap - itemGap))
-    }
-    return RowPacking(error, overlap)
-}
-
-internal fun ParityMeasure.reflowedRows(): Map<TextCheck, RowPacking> = buildMap {
+/** There is no reference for the new neighbours' spacing after a split or join (#3399). */
+internal fun ParityMeasure.reflowedRows(): Set<TextCheck> = buildSet {
     for (slot in 0 until minOf(slotsHa, slotsVitro)) {
         val resize = vitroSlots[slot].h - haSlots[slot].h
         if (abs(resize) <= POSITION_LIMIT) continue
         val runs = texts.filter { it.slot == slot }
-        val changed = runs.filter { it.changedRow(runs, resize) }
-        if (changed.isEmpty()) continue
-        val labels = runs.mapNotNull { it.rowLabel() }
-        val ha = labels.rows(ha = true)
-        val vitro = labels.rows(ha = false)
-        val packing = mutableMapOf<LabelRow, RowPacking>()
-        val byRun = labels.associateBy { it.run }
-        for (run in changed) {
-            val row = byRun[run]?.let(vitro::getValue)
-            val check = if (row == null) RowPacking(abs(run.anchorDx ?: run.dx ?: 0.0))
-                else packing.getOrPut(row) { row.packing(ha, vitro, abs(resize)) }
-            put(run, check)
-        }
+        runs.filterTo(this) { it.changedRow(runs, resize) }
     }
 }
 

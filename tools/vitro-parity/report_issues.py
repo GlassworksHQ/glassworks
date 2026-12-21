@@ -194,10 +194,7 @@ def host_checks(r, threshold):
         checks["font"] = r["fontDelta"]
         shown["font"] = f"Δ{r['fontDelta']:.1f} px > {t['font']:.0f}"
     # positionDelta includes raw offsets due to font advances and slot reflow, even in old reports.
-    if r.get("reflowOverlap", 0) > 1:
-        checks["position"] = r["reflowOverlap"]
-        shown["position"] = f"overlap {r['reflowOverlap']:.1f} px after reflow"
-    elif r.get("placementDelta", 0) > HOST_THRESHOLD["position"]:
+    if r.get("placementDelta", 0) > HOST_THRESHOLD["position"]:
         checks["position"] = r["placementDelta"]
         shown["position"] = f"Δ{r['placementDelta']:.1f} px > {HOST_THRESHOLD['position']:.0f}"
     missing = r.get("missingTexts") or []
