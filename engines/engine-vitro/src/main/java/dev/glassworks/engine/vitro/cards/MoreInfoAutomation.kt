@@ -14,6 +14,8 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
@@ -63,12 +65,12 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
         // hr: a 1 px line in the divider color, 16 px above and below.
         addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) },
             LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply { topMargin = ctx.px(16f); bottomMargin = ctx.px(16f) })
-        val flex = FrameLayout(ctx.context).apply {
+        val flex = MirrorFrameLayout(ctx.context).apply {
             addView(lastLabel, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL))
             addView(lastValue, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
         }
         addView(flex, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        listOf(lastLabel, lastValue).forEach(::normalLine)
+        listOf(lastLabel, lastValue).forEach(::styleLine)
         // .actions: 8 px above and below, centred.
         addView(run, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -77,8 +79,9 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
         })
     }
 
-    /** GeckoView's `line-height: normal` for the row's 14 px text ([CssLineBoxSpan.normalLine]), centred in it. */
-    private fun normalLine(tv: android.widget.TextView) {
+    /** Both ends inherit the page direction and center their text in GeckoView’s normal line box. */
+    private fun styleLine(tv: android.widget.TextView) {
+        if (tv is GeckoCutText) tv.pageParagraph = true
         val fm = tv.paint.fontMetrics
         tv.minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0].toInt()
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL

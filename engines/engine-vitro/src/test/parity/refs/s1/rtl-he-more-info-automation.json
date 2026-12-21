@@ -1,0 +1,254 @@
+{
+ "case": "rtl-he-more-info-automation",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "7a0e0539baffe151ae6b22beeea320b879d1b162c8be9bc0a39128fb85fa76ac",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Porch lights at sunset",
+   "x": 709.23,
+   "y": 22,
+   "w": 194.77,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Porch lights at sunset",
+   "x": 753.02,
+   "y": 92.41,
+   "w": 134.98,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני 30 דקות",
+   "x": 810.95,
+   "y": 112.2,
+   "w": 77.05,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "הפעלה אחרונה",
+   "x": 847.78,
+   "y": 183,
+   "w": 88.22,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 844.39,
+   "y": 183,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני 5 דקות",
+   "x": 24,
+   "y": 183,
+   "w": 69.19,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "הרץ פעולות",
+   "x": 446.23,
+   "y": 216,
+   "w": 67.53,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "automation.porch_lights": {
+   "s": "on",
+   "a": {
+    "id": "1700000000001",
+    "last_triggered": "2026-11-12T16:03:00+00:00",
+    "mode": "single",
+    "current": 0,
+    "friendly_name": "Porch lights at sunset"
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "automation.porch_lights",
+    "pl": "automation",
+    "en": "Porch lights at sunset"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "automation"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "automation": {
+     "_": {
+      "default": "mdi:robot",
+      "state": {
+       "off": "mdi:robot-off",
+       "unavailable": "mdi:robot-confused"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.automation.entity_component._.state.off": "כבוי",
+    "component.automation.entity_component._.state.on": "מופעל",
+    "component.automation.entity_component._.state_attributes.current.name": "הפעלת אוטומציות",
+    "component.automation.entity_component._.state_attributes.id.name": "ID",
+    "component.automation.entity_component._.state_attributes.last_triggered.name": "גורם הפעיל לאחרונה",
+    "component.automation.entity_component._.state_attributes.max.name": "מקסימום אוטומציות רצות",
+    "component.automation.entity_component._.state_attributes.mode.name": "מצב ריצה",
+    "component.automation.entity_component._.state_attributes.mode.state.parallel": "מקביל",
+    "component.automation.entity_component._.state_attributes.mode.state.queued": "בתור",
+    "component.automation.entity_component._.state_attributes.mode.state.restart": "הפעלה מחדש",
+    "component.automation.entity_component._.state_attributes.mode.state.single": "יחיד"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "automation.porch_lights"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "automation.porch_lights",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-automation-porch_lights",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Porch lights at sunset",
+    "platform": "automation",
+    "translation_key": null,
+    "unique_id": "automation.porch_lights",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}
