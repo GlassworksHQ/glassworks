@@ -28,6 +28,9 @@ internal object ImagePool {
         ThreadPoolExecutor(THREADS, THREADS, 0L, TimeUnit.MILLISECONDS, queue) { r -> Thread(r, "vitro-img").apply { isDaemon = true } }
             .apply { prestartAllCoreThreads() }
 
+    /** True only if [task] was removed before any worker took it. Its caller must finish the load. */
+    fun remove(task: Runnable): Boolean = queue.remove(task)
+
     /** Runs [task] on the pool ahead of everything queued: the next thread that frees takes it. */
     fun runFirst(task: Runnable) {
         queue.offerFirst(task)

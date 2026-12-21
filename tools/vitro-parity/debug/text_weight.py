@@ -16,35 +16,31 @@ Touches: nothing but its inputs. Read-only, no device, no network. Needs Pillow.
 import json
 import math
 import re
+import runpy
 import sys
+from pathlib import Path
 
 from PIL import Image
 
 D, case, width = sys.argv[1], sys.argv[2], int(sys.argv[3])
 rx = re.compile(sys.argv[4] if len(sys.argv) > 4 else r'\+\d+')
 cols_too = len(sys.argv) > 5
-B = json.load(open(f"{D}/batch.json"))["sections"]
-W = json.load(open(f"{D}/web.json"))["dump"]
-V = json.load(open(f"{D}/vitro.json"))["dump"]
+
+
+def read_json(name):
+    return json.loads(Path(D, name).read_text(encoding="utf-8"))
+
+
+B = read_json("batch.json")["sections"]
+W = read_json("web.json")["dump"]
+V = read_json("vitro.json")["dump"]
 wi = Image.open(f"{D}/web.png").convert("RGB")
 vi = Image.open(f"{D}/vitro.png").convert("RGB")
 dpr = W.get('dpr', 1.5)
 
-# ParityGates' constants.
-INK_CUT, INK_DIRECTION, INK_OVER = 0.15, 0.85, 1.5
-
-
-def luma(p):
-    return p[0] * 0.299 + p[1] * 0.587 + p[2] * 0.114
-
-
-def background(px):
-    c = {}
-    for p in px:
-        e = c.setdefault((p[0] >> 4, p[1] >> 4, p[2] >> 4), [0, 0, 0, 0])
-        e[0] += 1; e[1] += p[0]; e[2] += p[1]; e[3] += p[2]
-    b = max(c.values(), key=lambda e: e[0])
-    return (b[1] // b[0], b[2] // b[0], b[3] // b[0])
+# Isolated mode (-I) omits the script folder from the module search path.
+reader = runpy.run_path(str(Path(__file__).with_name("run_weight.py")))
+paired, luma = reader["paired"], reader["luma"]
 
 
 def color(s):
@@ -56,37 +52,10 @@ def color(s):
     return tuple(round(float(x)) for x in m.groups())
 
 
-def profile(im, box, col):
-    """ParityGates.inkProfile: (mass, first ink column, last ink column, per-column mass)."""
-    x0, y0, w, h = box
-    px = [[im.getpixel((x, y)) for x in range(x0, x0 + w)] for y in range(y0, y0 + h)]
-    bg = background([p for r in px for p in r])
-    bl = luma(bg)
-    tc = abs(luma(col) - bl) / 255
-    d = [col[i] - bg[i] for i in range(3)]
-    dn = math.sqrt(sum(v * v for v in d))
-    con = []
-    for r in px:
-        row = []
-        for p in r:
-            v = [p[i] - bg[i] for i in range(3)]
-            vn = math.sqrt(sum(x * x for x in v))
-            c = abs(luma(p) - bl) / 255
-            if vn == 0 or sum(v[i] * d[i] for i in range(3)) / (vn * dn) < INK_DIRECTION or c > tc * INK_OVER:
-                c = 0
-            row.append(c)
-        con.append(row)
-    peak = min(tc, max(max(r) for r in con))
-    share = [[min(1, c / peak) if peak > 0 else 0 for c in r] for r in con]
-    per_col = [round(sum(share[y][x] for y in range(h) if share[y][x] >= INK_CUT), 1) for x in range(w)]
-    inked = [x for x in range(w) if per_col[x] > 0]
-    return sum(per_col), (inked[0] if inked else 0), (inked[-1] if inked else -1), per_col
-
-
 def centroid_x(im, x0, y0, w, h):
     m = s = 0
-    for x in range(x0 - 2, x0 + w + 2):
-        for y in range(y0, y0 + h):
+    for x in range(max(0, x0 - 2), min(im.width, x0 + w + 2)):
+        for y in range(max(0, y0), min(im.height, y0 + h)):
             v = max(0, luma(im.getpixel((x, y))) - 40)
             m += v; s += v * x
     return s / m if m else float('nan')
@@ -108,14 +77,17 @@ for a in wt:
     b = vt[k]
     ab = [int(math.floor(a['box'][q] * dpr + 0.5)) for q in ('x', 'y', 'w', 'h')]
     bb = [b['box'][q] for q in ('x', 'y', 'w', 'h')]
-    mw, fw, lw, cw = profile(wi, ab, color(a['color']))
-    mv, fv, lv, cv = profile(vi, bb, color(b['color']))
-    ratio = (mv / (lv - fv + 1)) / (mw / (lw - fw + 1)) - 1 if mw and lv >= fv else float('nan')
+    result = paired((wi, ab, color(a['color'])), (vi, bb, color(b['color'])), details=True)
+    if result is None:
+        print(a['visible'], "not judged: insufficient paper or stroke contrast")
+        continue
+    (mw, fw, lw, cw, web_weight), (mv, fv, lv, cv, vitro_weight) = result
+    ratio = vitro_weight / web_weight - 1 if web_weight and vitro_weight else float('nan')
     exact = a['box']['x'] * dpr
     cxw = centroid_x(wi, ab[0], ab[1], ab[2], ab[3]) - exact
     cxv = centroid_x(vi, bb[0], bb[1], bb[2], bb[3]) - exact
     print(f"{a['visible']!r:12} web box {ab} vit {bb}  mass {mw:6.1f}/{mv:6.1f}  ink cols {fw}-{lw}/{fv}-{lv}  "
-          f"weight {ratio:+.3f}  centroid - HA's x: web {cxw:6.3f} vit {cxv:6.3f} ({cxv - cxw:+.3f})")
+          f"weight {ratio:+.4f}  centroid - HA's x: web {cxw:6.3f} vit {cxv:6.3f} ({cxv - cxw:+.3f})")
     if cols_too:
-        print('   web', cw)
-        print('   vit', cv)
+        print('   web', [round(x, 1) for x in cw])
+        print('   vit', [round(x, 1) for x in cv])

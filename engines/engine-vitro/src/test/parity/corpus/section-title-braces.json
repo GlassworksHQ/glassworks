@@ -1,0 +1,25 @@
+{
+ "title": "Sections view: the section title keeps its template braces",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": [
+   {
+    "type": "grid",
+    "title": "{{ 6 * 7 }}",
+    "cards": [
+     {
+      "type": "markdown",
+      "content": "Living room"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

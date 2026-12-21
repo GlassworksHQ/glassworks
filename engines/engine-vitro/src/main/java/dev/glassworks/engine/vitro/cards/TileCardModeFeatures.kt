@@ -49,7 +49,8 @@ internal class SelectMenuControl(
 ) {
     fun bind(ctx: VitroCardContext, text: String, unavailable: Boolean, iconName: String? = null) {
         val fg = if (unavailable) disabledColor(ctx) else ctx.theme.primaryTextColor
-        valueView.setTextIfChanged(if (unavailable) "" else text)
+        // `ha-control-select-menu` only disables itself while unavailable: the value the caller passes stays, greyed.
+        valueView.setTextIfChanged(text)
         valueView.setTextColor(fg)
         if (leadingIcon != null && iconName != null) leadingIcon.setIcon(iconName, fg)
         arrowIcon.setIcon("mdi:menu-down", fg)

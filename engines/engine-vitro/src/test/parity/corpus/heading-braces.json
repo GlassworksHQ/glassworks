@@ -1,0 +1,11 @@
+{
+ "title": "Heading: an arithmetic expression appears as written",
+ "card": {
+  "type": "heading",
+  "heading": "{{ 6 * 7 }}"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

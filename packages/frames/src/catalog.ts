@@ -37,8 +37,11 @@ import shellyXlRender from '../../../frames/shelly-wall-display-xl/design/render
 import nspanelPro120 from '../../../frames/sonoff-nspanel-pro-120/design/frame.json';
 import nspanelPro120Installer from '../../../frames/sonoff-nspanel-pro-120/design/installer.json';
 import nspanelPro120Render from '../../../frames/sonoff-nspanel-pro-120/design/render.webp';
+import nspanelProGen2 from '../../../frames/sonoff-nspanel-pro-gen2/design/frame.json';
+import nspanelProGen2Installer from '../../../frames/sonoff-nspanel-pro-gen2/design/installer.json';
+import nspanelProGen2Render from '../../../frames/sonoff-nspanel-pro-gen2/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl, shellyX1i, nspanelPro120, mirrorV11] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl, shellyX1i, nspanelPro120, nspanelProGen2, mirrorV11] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -64,6 +67,7 @@ export const RENDERS: Record<string, string> = {
   [shellyXl.id]: url(shellyXlRender),
   [shellyX1i.id]: url(shellyX1iRender),
   [nspanelPro120.id]: url(nspanelPro120Render),
+  [nspanelProGen2.id]: url(nspanelProGen2Render),
 };
 
 /** Derived Clarity result for a measured frame (computed from clarity.json + tools/perf/page/rubric.json). */
@@ -227,10 +231,11 @@ export const INSTALLERS: Record<string, Installer> = {
   [shellyXl.id]: installer(shellyXlInstaller),
   [shellyX1i.id]: installer(shellyX1iInstaller),
   [nspanelPro120.id]: installer(nspanelPro120Installer),
+  [nspanelProGen2.id]: installer(nspanelProGen2Installer),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, nspanelPro120.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, nspanelPro120.id, nspanelProGen2.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));
@@ -264,6 +269,7 @@ const dedicatedApps = new Map([
   [shellyXl.release.lines['shelly-wall-display-xl'].package, shellyXl.id],
   [shellyX1i.app.id, shellyX1i.id],
   [nspanelPro120.app.id, nspanelPro120.id],
+  [nspanelProGen2.app.id, nspanelProGen2.id],
 ]);
 
 /** Installed apps can corroborate the hardware, but a stray APK must never override the device. */
@@ -281,6 +287,8 @@ export function detectFrameFromIdentity(d: DeviceIdentity): DetectedFrame | unde
   if (d.hardware?.trim() === 'sun50iw10p1') return byId(s1Plus.id, apps.has(s1Plus.id));
   if (/^NSPanel120P_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
     return byId(nspanelPro120.id, apps.has(nspanelPro120.id));
+  if (/^ns_relay_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
+    return byId(nspanelProGen2.id, apps.has(nspanelProGen2.id));
   if (/^shelly_x1i_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
     return byId(shellyX1i.id, apps.has(shellyX1i.id));
   if (apps.size > 1) throw new Error('Several Glassworks apps are installed. Kiln could not identify this panel.');

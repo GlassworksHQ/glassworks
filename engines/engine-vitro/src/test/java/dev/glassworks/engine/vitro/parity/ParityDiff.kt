@@ -60,6 +60,12 @@ object ParityDiff {
     /** Regions are taken every this many CSS px. */
     private const val REGION_STEP = 4
 
+    /** Device pixels that contribute to a sample, also used at the edge of a text mask. */
+    internal fun sourcePixels(index: Int, scale: Double, limit: Int): IntRange {
+        val start = (index * scale).toInt()
+        return start until max(start + 1, min(limit, ((index + 1) * scale).roundToInt()))
+    }
+
     /** Box-filters [b] to [w] x [h] samples (premultiplied over [bg], so transparent edges compare as the page). */
     fun downsample(b: Bitmap, w: Int, h: Int, bg: Int = Color.BLACK): IntArray {
         val src = IntArray(b.width * b.height)
@@ -67,11 +73,11 @@ object ParityDiff {
         val out = IntArray(w * h)
         val sx = b.width.toDouble() / w
         val sy = b.height.toDouble() / h
+        val columns = Array(w) { sourcePixels(it, sx, b.width) }
+        val rows = Array(h) { sourcePixels(it, sy, b.height) }
         for (y in 0 until h) for (x in 0 until w) {
-            val x0 = (x * sx).toInt(); val x1 = max(x0 + 1, min(b.width, ((x + 1) * sx).roundToInt()))
-            val y0 = (y * sy).toInt(); val y1 = max(y0 + 1, min(b.height, ((y + 1) * sy).roundToInt()))
             var r = 0L; var g = 0L; var bl = 0L; var n = 0
-            for (yy in y0 until y1) for (xx in x0 until x1) {
+            for (yy in rows[y]) for (xx in columns[x]) {
                 val p = src[yy * b.width + xx]
                 val a = Color.alpha(p) / 255.0
                 r += (Color.red(p) * a + Color.red(bg) * (1 - a)).toLong()

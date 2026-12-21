@@ -1596,12 +1596,8 @@
               "name": "text",
               "url": "text",
               "icon": "@icon",
-              "new_tab": {
-                "values": [
-                  false
-                ],
-                "why": "Vitro opens a dashboard path in place"
-              }
+              "new_tab": "@bool",
+              "download": "@bool"
             }
           },
           "buttons": {
@@ -2064,7 +2060,13 @@
                   "min"
                 ]
               },
-              "detail": "@bool"
+              "detail": {
+                "values": [
+                  true,
+                  false,
+                  "true"
+                ]
+              }
             },
             "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"
           },
@@ -2114,6 +2116,62 @@
                     "off"
                   ]
                 }
+              }
+            }
+          },
+          "climate-fan-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "fan_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-preset-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "preset_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-swing-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "swing_modes": {
+                "list": "text"
+              }
+            }
+          },
+          "climate-swing-horizontal-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "dropdown",
+                  "icons"
+                ]
+              },
+              "swing_horizontal_modes": {
+                "list": "text"
               }
             }
           },
@@ -2472,8 +2530,8 @@
               "entity": "@badgeEntity",
               "name": "@name",
               "icon": "@icon",
-              "show_state": "@bool",
-              "show_icon": "@bool",
+              "show_state": "@displayFlag",
+              "show_icon": "@displayFlag",
               "color": {
                 "anyOf": [
                   {
@@ -2966,7 +3024,23 @@
             "gap": "image elements aren't drawn"
           },
           "conditional": {
-            "gap": "conditional elements aren't drawn"
+            "keys": {
+              "type": "any",
+              "conditions": {
+                "list": "@condition",
+                "array": true,
+                "why": "HA's conditional element throws on conditions that aren't a list"
+              },
+              "elements": {
+                "list": "@pictureElement",
+                "array": true,
+                "why": "HA's conditional element throws on elements that aren't a list"
+              }
+            },
+            "required": [
+              "conditions",
+              "elements"
+            ]
           }
         }
       },
@@ -2981,8 +3055,8 @@
               "entity": "@viewBadgeEntity",
               "name": "@name",
               "icon": "any",
-              "show_state": "@bool",
-              "show_icon": "@bool",
+              "show_state": "@displayFlag",
+              "show_icon": "@displayFlag",
               "show_entity_picture": {
                 "values": [
                   false
@@ -3017,8 +3091,8 @@
               "entity": "@viewBadgeEntity",
               "name": "@name",
               "icon": "any",
-              "show_state": "@bool",
-              "show_icon": "@bool",
+              "show_state": "@displayFlag",
+              "show_icon": "@displayFlag",
               "show_entity_picture": {
                 "values": [
                   false
@@ -3048,8 +3122,8 @@
               "type": "any",
               "entity": "@viewBadgeEntity",
               "icon": "any",
-              "show_state": "@bool",
-              "show_icon": "@bool",
+              "show_state": "@displayFlag",
+              "show_icon": "@displayFlag",
               "show_entity_picture": {
                 "values": [
                   false
@@ -3135,11 +3209,7 @@
             ],
             "why": "Vitro clamps a section to 4 columns"
           },
-          "title": {
-            "pattern": "^(?![\\s\\S]*\\{\\{)",
-            "why": "HA shows a heading's text as it is; Vitro would render it as a template",
-            "note": "HA's normalizeSectionConfig (data/lovelace/config/normalize.ts) moves it into a heading card (`heading: title`) ahead of the section's cards, and so does LovelaceParser: this is that heading's own check, so every checker routes it without building the card"
-          },
+          "title": "text",
           "visibility": "@visibility"
         }
       },
@@ -4827,6 +4897,16 @@
             }
           }
         }
+      },
+      "displayFlag": {
+        "values": [
+          true,
+          false,
+          "true",
+          "",
+          0
+        ],
+        "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
       }
     },
     "common": {
@@ -5034,10 +5114,7 @@
       },
       "heading": {
         "keys": {
-          "heading": {
-            "pattern": "^(?![\\s\\S]*\\{\\{)",
-            "why": "HA shows a heading's text as it is; Vitro would render it as a template"
-          },
+          "heading": "text",
           "heading_style": {
             "values": [
               "title",
@@ -5612,8 +5689,7 @@
       "markdown": {
         "keys": {
           "content": {
-            "pattern": "^(?=[\\s\\S])(?![\\s\\S]*\\{#)[\\s\\S]*$",
-            "why": "a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables)"
+            "pattern": "^[\\s\\S]+$"
           },
           "title": "text",
           "text_only": {
@@ -5833,8 +5909,8 @@
             ],
             "why": "stills are always cropped to cover"
           },
-          "show_name": "@bool",
-          "show_state": "@bool",
+          "show_name": "@displayFlag",
+          "show_state": "@displayFlag",
           "show_entity_picture": {
             "values": [
               false
@@ -5882,7 +5958,7 @@
             ],
             "why": "Vitro draws no state under the icons"
           },
-          "force_dialog": "@bool",
+          "force_dialog": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -5957,7 +6033,7 @@
               "inline"
             ]
           },
-          "vertical": "@bool",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "image_tap_action": "@action"
         }
@@ -5979,13 +6055,13 @@
             }
           },
           "color": "@cssColor",
-          "vertical": "@bool"
+          "vertical": "@displayFlag"
         }
       },
       "updates": {
         "keys": {
-          "hide_empty": "@bool",
-          "vertical": "@bool",
+          "hide_empty": "@displayFlag",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -5993,8 +6069,8 @@
       },
       "repairs": {
         "keys": {
-          "hide_empty": "@bool",
-          "vertical": "@bool",
+          "hide_empty": "@displayFlag",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6002,8 +6078,8 @@
       },
       "discovered-devices": {
         "keys": {
-          "hide_empty": "@bool",
-          "vertical": "@bool",
+          "hide_empty": "@displayFlag",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6035,7 +6111,7 @@
           },
           "title": "text",
           "content": "text",
-          "content_only": "@bool",
+          "content_only": "@displayFlag",
           "buttons": {
             "list": {
               "keys": {
@@ -6101,7 +6177,7 @@
               }
             }
           },
-          "vertical": "@bool",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6113,7 +6189,7 @@
           "description": "text",
           "icon": "any",
           "color": "@cssColor",
-          "vertical": "@bool",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6147,8 +6223,8 @@
             ]
           },
           "pulse": "@bool",
-          "hide_state": "@bool",
-          "vertical": "@bool",
+          "hide_state": "@displayFlag",
+          "vertical": "@displayFlag",
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action"
@@ -6165,7 +6241,7 @@
           "allow": "text",
           "disable_sandbox": "@bool",
           "allow_open_top_navigation": "@bool",
-          "hide_background": "@bool"
+          "hide_background": "@displayFlag"
         }
       },
       "section": "any",
@@ -8415,7 +8491,7 @@
             "custom:grid-layout"
           ]
         },
-        "panel": "@bool",
+        "panel": "@displayFlag",
         "background": {
           "pattern": "^(?![\\s\\S]*[uU][rR][lL]\\()",
           "why": "the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image)"
@@ -8438,7 +8514,7 @@
           ],
           "why": "Vitro clamps to 1-6 whole columns"
         },
-        "subview": "@bool",
+        "subview": "@displayFlag",
         "back_path": "text",
         "visible": {
           "anyOf": [

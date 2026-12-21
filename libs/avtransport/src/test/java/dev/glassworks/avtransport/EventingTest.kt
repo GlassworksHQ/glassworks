@@ -177,8 +177,9 @@ class EventingTest {
 
     @Test fun oneSubscriptionTooManyReplacesTheOldest() {
         val subs = (1..4).map { subscriber() }
-        val sids = subs.map { subscribe(Service.AV_TRANSPORT, it).header("sid")!! }
-        subs.forEach { it.next() }
+        // Each first event before the next SUBSCRIBE (#3422): the 4th replaces the 1st, and a replaced subscription gets
+        // no more events, its first one included when that hadn't gone out yet.
+        val sids = subs.map { sub -> subscribe(Service.AV_TRANSPORT, sub).header("sid")!!.also { sub.next() } }
         assertEquals(3, renderer.subscriptionCount)
         assertEquals(412, Loopback.http(port, "SUBSCRIBE", Service.AV_TRANSPORT.eventPath, mapOf("SID" to sids[0])).status)
         assertEquals(200, Loopback.http(port, "SUBSCRIBE", Service.AV_TRANSPORT.eventPath, mapOf("SID" to sids[3])).status)

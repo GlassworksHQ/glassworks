@@ -127,6 +127,15 @@ DOMAINS = {
                             "current_temperature": 17.5, "temperature": None, "hvac_action": "off", "supported_features": 385}, "-6h"),
             "unavailable": ("unavailable", {"hvac_modes": ["off", "heat"], "min_temp": 7, "max_temp": 30, "restored": True,
                                             "supported_features": 385}, "-20m"),
+            # Fan, preset and swing modes (#3342): ClimateEntityFeature TARGET_TEMPERATURE, FAN_MODE, PRESET_MODE,
+            # SWING_MODE, TURN_OFF, TURN_ON and SWING_HORIZONTAL_MODE.
+            "modes": ("cool", {"hvac_modes": ["off", "heat", "cool"], "min_temp": 7, "max_temp": 30, "target_temp_step": 0.5,
+                               "current_temperature": 24.5, "temperature": 22, "hvac_action": "cooling",
+                               "fan_modes": ["auto", "low", "medium", "high"], "fan_mode": "low",
+                               "preset_modes": ["none", "eco", "away", "boost"], "preset_mode": "eco",
+                               "swing_modes": ["off", "on", "vertical", "horizontal", "both"], "swing_mode": "vertical",
+                               "swing_horizontal_modes": ["off", "on"], "swing_horizontal_mode": "on",
+                               "supported_features": 953}, "-2h"),
         },
     },
     "humidifier": {

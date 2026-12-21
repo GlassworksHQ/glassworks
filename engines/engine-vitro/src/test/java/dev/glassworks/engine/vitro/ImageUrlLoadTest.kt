@@ -15,6 +15,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ImageBody
+import dev.glassworks.engine.vitro.ui.ImagePool
+import dev.glassworks.engine.vitro.ui.SnapshotFetch
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -221,6 +223,33 @@ class ImageUrlLoadTest {
 
     private val spool get() = java.io.File(activity.cacheDir, ImageBody.SPOOL_DIR)
     private fun spooled() = spool.listFiles().orEmpty().toList()
+
+    @Test fun aCancelledSnapshotGivesUpItsSpoolWaitWithoutNeedingAFreeWorker() {
+        val release = ImageBody.holdSpoolForTests()
+        val busy = java.util.concurrent.CountDownLatch(ImagePool.THREADS)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        val request = SnapshotFetch()
+        val results = mutableListOf<Bitmap?>()
+        try {
+            ctx().loadSnapshot("/camera.oversized.png", request) { results += it }
+            // All three workers have moved on, so the GET has left its retry waiting for the spool.
+            repeat(ImagePool.THREADS) {
+                ImagePool.executor.execute {
+                    busy.countDown()
+                    resume.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+            assertTrue(busy.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(1, requests.count { it == "/camera.oversized.png" })
+            assertTrue(results.isEmpty())
+            request.cancel()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf<Bitmap?>(null), results)
+        } finally {
+            resume.countDown()
+            release()
+        }
+    }
 
     @Test fun aPictureOverTheCapLeavesNoFileBehind() {
         load("/local/plan.oversized.png")
