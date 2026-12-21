@@ -149,13 +149,15 @@ def local_ink(sub, w, color, excluded=None):
         spans[y] = [(i, j) for i, j in line if 4 * dist(sub[i], core) >= min(far, limit)]
     spans = [line if len(line) != 1 or line[0][0] % w == 0 or line[0][1] % w == 0 else [] for line in spans]
     supported = [y for y, line in enumerate(spans) if line]
-    if not supported:
+    # With no flat triples on a horizontal ramp, require support from every column.
+    stripes = [vertical_paper(sub, w, x, color, None) for x in range(w)]
+    if not supported and not all(stripes):
         return None
-    other = max((sub[i] for line in spans for i, _ in line), key=lambda p: dist(p, paper))
-    project = gradient(paper, other, core)
+    other = max((sub[i] for line in spans for i, _ in line), key=lambda p: dist(p, paper), default=None)
+    project = gradient(paper, other, core) if other is not None else None
 
     con = [0.] * len(sub)
-    for y, line in enumerate(spans):
+    for y, line in enumerate(spans if supported else ()):
         source = y if line else min(supported, key=lambda s: abs(s-y))
         row = source * w
         left = None
@@ -178,7 +180,6 @@ def local_ink(sub, w, color, excluded=None):
                     if aligned(sub[k], color, core):
                         con[ix] = coverage(sub[k], core, sub[ix])
             left = j-1
-    stripes = [vertical_paper(sub, w, x, color, None) for x in range(w)]
     # Trust interpolation under a stroke only when visible horizontal paper
     # agrees. A horizontal band can otherwise look like a vertical gradient.
     if all(stripes[k % w] and dist(sub[k], stripes[k % w](y)) <= FLAT
@@ -200,7 +201,7 @@ def local_ink(sub, w, color, excluded=None):
             if not any(con[row*w+col] >= 0.5 for row in range(max(0, y-1), min(len(spans), y+2))
                        for col in range(max(0, x-1), min(w, x+2))):
                 con[i] = 0.
-    return con if max(con) >= 0.5 else None
+    return (con, bool(supported)) if max(con) >= 0.5 else None
 
 
 
@@ -267,11 +268,12 @@ def measure(data, local, details, excluded=None):
     peak = min(tc, max(con))
     mass, first, last, columns, weight = summarize(con, w, peak)
     if local:
-        coverage_map = local_ink(sub, w, color, excluded)
-        if coverage_map is None:
+        result = local_ink(sub, w, color, excluded)
+        if result is None:
             return None
+        coverage_map, has_flat_patch = result
         measured = summarize(coverage_map, w, 1.)
-        if mass:
+        if mass and has_flat_patch:
             weight = measured[-1]
         else:
             mass, first, last, columns, weight = measured

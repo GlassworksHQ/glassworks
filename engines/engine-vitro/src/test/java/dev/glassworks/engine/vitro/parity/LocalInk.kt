@@ -124,7 +124,10 @@ internal object LocalInk {
     }
 
     /** Use the observed core, even if it is only one pixel wide. Check its direction against the dump. */
-    fun profile(px: IntArray, w: Int, color: Int, excluded: BooleanArray?, withColumns: Boolean = false): ParityGates.Profile? {
+    fun profile(
+        px: IntArray, w: Int, color: Int, excluded: BooleanArray?, withColumns: Boolean,
+        silhouette: ParityGates.Profile? = null,
+    ): ParityGates.Profile? {
         // Prefer a supported stroke to a lone antialiased pixel near the declared color.
         val core = px.indices.asSequence().filter { i ->
             (excluded == null || !excluded[i]) && (i >= w && distance(px[i], px[i - w]) <= FLAT ||
@@ -144,11 +147,14 @@ internal object LocalInk {
             }
         }
         val supported = rows.indices.filter { rows[it].isNotEmpty() }
-        if (supported.isEmpty()) return null
-        val other = rows.asSequence().flatten().map { px[it.first] }.maxBy { distance(it, paper) }
-        val gradient = Gradient(paper, other, core).takeIf { it.usable }
+        // A horizontal ramp may have no flat triples. In that case the column
+        // ends must supply an independent background estimate for every pixel.
+        val stripes = List(w) { x -> verticalPaper(px, w, x, color) }
+        if (supported.isEmpty() && stripes.any { it == null }) return null
+        val other = rows.asSequence().flatten().map { px[it.first] }.maxByOrNull { distance(it, paper) }
+        val gradient = other?.let { Gradient(paper, it, core) }?.takeIf { it.usable }
         val result = DoubleArray(px.size)
-        for (y in rows.indices) {
+        if (supported.isNotEmpty()) for (y in rows.indices) {
             // A horizontal stroke can cover a whole row. Borrow the paper at the same x from the nearest row.
             val source = if (rows[y].isNotEmpty()) y else supported.minBy { abs(it - y) }
             var left = -1
@@ -178,7 +184,6 @@ internal object LocalInk {
         }
         // Trust interpolation under a stroke only when visible horizontal paper
         // agrees. A horizontal band can otherwise look like a vertical gradient.
-        val stripes = List(w) { x -> verticalPaper(px, w, x, color) }
         val consistent = rows.indices.all { y ->
             rows[y].all { span -> span.all { k ->
                 val stripe = stripes[k % w]
@@ -221,6 +226,8 @@ internal object LocalInk {
         if (first < 0) return null
         val last = edges.indexOfLast { it > 0 }
         val width = if (first == last) 1.0 else last - first - 1 + edges[first] + edges[last]
+        // Without a flat patch the luma mask can count the ramp itself as ink.
+        if (supported.isNotEmpty() && silhouette != null) return silhouette.copy(localWeight = mass / width)
         val shares = if (columns == null) emptyList() else (first..last).map { columns[it] / mass }
         return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, top, shares, localWeight = mass / width)
     }

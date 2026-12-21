@@ -397,14 +397,13 @@ object ParityGates {
         // Count each edge by its strongest coverage for weight only. Keep the pixel bounds for width and shape.
         val width = maxX - minX + 1
         val weightWidth = if (width == 1) 1.0 else width - 2 + left + right
-        // Only weight depends on local paper. Keep the established silhouette for
-        // width, row positions and ink order, including the neighbour ownership mask.
+        // Keep the luma silhouette when the crop has a patch of flat paper.
+        // Honour neighbour ownership even when a ramp needs locally measured bounds.
         val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
-        val weight = color?.let { LocalInk.profile(sub, boxW, it, excluded)?.localWeight }
-        return if (weight == null) profile.copy(unjudged = "insufficient paper or stroke contrast")
-        else profile.copy(localWeight = weight)
+        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile) }
+            ?: profile.copy(unjudged = "insufficient paper or stroke contrast")
     }
 
     data class Neighbour(val box: IntArray, val color: Int?, val text: String = "")

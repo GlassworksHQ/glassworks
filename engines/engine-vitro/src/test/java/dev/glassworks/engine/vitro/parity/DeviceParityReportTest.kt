@@ -539,7 +539,8 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty() || (prof.isEmpty() && unjudged.isNotEmpty()),
+                        pairs.flatMap { it.problems } + rows, size, wt?.third ?: ParityGates.MAX_WEIGHT,
+                        unmeasured = weightUnmeasured(leftOut.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
                         chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second)
@@ -1074,6 +1075,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        // A neighbouring spill masks a check. A low-contrast run leaves its measured siblings usable.
+        internal fun weightUnmeasured(leftOut: Int, measured: Int, unjudged: Int): Boolean =
+            leftOut > 0 || (measured == 0 && unjudged > 0)
+
         private val PLAN_FILE = Regex("""plan-(\d+)-of-(\d+)\.json""")
 
         /**
