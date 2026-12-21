@@ -9,8 +9,6 @@ import android.app.Application
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
-import android.widget.FrameLayout
-import dev.glassworks.setup.SetupOverlay
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,15 +43,6 @@ class MotionTest {
 
     private fun risingStack(): StackView = shown { StackView(it) }.also { it.rising = true }
 
-    /**
-     * The pulse, added to a box that is already on screen: it attaches at once and looks at the scale then. Robolectric
-     * plays an INFINITE animator only twice, so running the looper after would play it to its end.
-     */
-    private fun livePulse(): SetupOverlay.Pulse {
-        val box = shown { FrameLayout(it) }
-        return SetupOverlay.Pulse(box.context).also { box.addView(it) }
-    }
-
 
     @Test fun animatorsFollowTheSystemsScale() {
         scale(0f)
@@ -77,16 +66,4 @@ class MotionTest {
         assertFalse(stack.looping)
     }
 
-    @Test fun theWaitingPulseHoldsStillWithAnimationsOff() {
-        scale(0f)
-        assertFalse("no loop at animator scale 0", livePulse().looping)
-    }
-
-    @Test fun theWaitingPulseBreathesWithAnimationsOn() {
-        scale(1f)
-        val pulse = livePulse()
-        assertTrue(pulse.looping)
-        (pulse.parent as FrameLayout).removeView(pulse)
-        assertFalse("stops when it leaves the screen", pulse.looping)
-    }
 }

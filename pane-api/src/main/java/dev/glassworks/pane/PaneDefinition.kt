@@ -27,12 +27,6 @@ interface PaneDefinition {
     val givesPresence: Boolean get() = false
 
     /**
-     * What first-boot setup waits for, in order. The person answers them on the Panes step, with the
-     * pane's [setupChoice]; the installer answers them over the setup channel ([SetupStep.ops]).
-     */
-    val setupSteps: List<SetupStep> get() = emptyList()
-
-    /**
      * The pane's on/off that the core keeps (#67): the shell runs the pane only while it is on. Null for a
      * pane that is always on, or that keeps its own on/off (the radio's is its mode, in [setupChoice]).
      */

@@ -15,7 +15,6 @@ import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.screen.TestHold
-import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.update.ReleaseLine
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,8 +52,6 @@ class TestDashboardTest {
 
     private fun GeckoPinHarness.loads() = events.filter { ".load " in it }.map { it.substringAfter(".load ") }
 
-    private fun GeckoPinHarness.setupShowing() = rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing }
-
     private fun signedInPanel() = GeckoPinHarness(prefs = { it.urlSetting = DASHBOARD }).also { h ->
         h.signIn(HA)
         h.newIntent(Intent().putExtra("reload", true))
@@ -67,7 +64,6 @@ class TestDashboardTest {
         assertEquals("the saved dashboard", DASHBOARD, KioskPrefs(h.app).urlSetting)
         assertTrue("still signed in", HaAuth.signedIn)
         assertFalse("Home Assistant didn't move", HaAuth.movedAway)
-        assertFalse("nothing covers the test's dashboard", h.setupShowing())
 
         // A restart of the graded part: the new activity comes back to the test's dashboard.
         val restarted = h.loads().size

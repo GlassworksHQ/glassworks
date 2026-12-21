@@ -23,7 +23,6 @@ import dev.glassworks.platform.WifiDriverRecovery
 import dev.glassworks.platform.WifiRadio
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
-import dev.glassworks.setup.LanSetup
 import dev.glassworks.settings.SettingsMenu
 import android.os.IBinder
 import android.os.Handler
@@ -155,7 +154,6 @@ open class KioskService : Service() {
         discovery = null
         glassworks.discovery = null
         HaAuth.stopServer()
-        glassworks.lanSetup = null
         glassworks.panelCode.display = {}
         glassworks.panelCode.canDisplay = { false }
         glassworks.screen.stayOn(PANEL_CODE_STAY_ON, false)

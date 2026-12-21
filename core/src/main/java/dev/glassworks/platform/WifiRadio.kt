@@ -6,32 +6,9 @@ package dev.glassworks.platform
 
 import android.app.admin.DevicePolicyManager
 import android.content.Context
-import android.provider.Settings
 
 /** The Wi-Fi radio: the user's switch, and whether this app may turn it on. */
 object WifiRadio {
-    // Settings.Global.WIFI_ON's values (AOSP WifiSettingsStore): 0 off, 1 on, 2 on in airplane mode, 3 off because
-    // airplane mode is on.
-    private const val WIFI_DISABLED = 0
-    private const val WIFI_DISABLED_AIRPLANE_ON = 3
-
-    /**
-     * The user's Wi-Fi switch is off: `Settings.Global.WIFI_ON` says off, also through airplane mode. Not the client's
-     * state: without STA+AP concurrency Android parks the client while our own access point runs, and
-     * `isWifiEnabled` then reads false with the switch on (S1 retest on b8f827fe). Unreadable counts as on.
-     */
-    fun switchedOff(context: Context): Boolean {
-        val v = runCatching { Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.WIFI_ON) }.getOrNull()
-            ?: return false
-        return v == WIFI_DISABLED || v == WIFI_DISABLED_AIRPLANE_ON
-    }
-
-    /**
-     * Wi-Fi is switched off ([switchedOff]), and this app can't switch it on ([PlatformApi.appCanEnableWifi], or the
-     * device owner).
-     */
-    fun lockedOff(context: Context, platform: PlatformApi = Platform): Boolean =
-        switchedOff(context) && !mayEnable(context, platform)
 
     /** This app may switch Wi-Fi on: [PlatformApi.appCanEnableWifi] (Android 9 and older), or it is the device owner. */
     fun mayEnable(context: Context, platform: PlatformApi = Platform): Boolean {

@@ -117,32 +117,6 @@ class KioskPrefs(
         set(v) = sp.edit().putBoolean(KEY_HA_SEEN, v).apply()
 
     /**
-     * Until when (wall clock, ms) pairing over the LAN is open again after Home Assistant adopted the panel: the
-     * Home Assistant button or the installer's USB op re-arm it (dev.glassworks.setup.LanSetup, #34). 0 = not armed.
-     */
-    var lanSetupUntil: Long
-        get() = sp.getLong("lan_setup_until", 0L)
-        private set(v) = sp.edit().putLong("lan_setup_until", v).apply()
-
-    /** Pairing over the LAN is open: Home Assistant hasn't adopted the panel yet, or it was re-armed lately. */
-    val lanPairingOpen: Boolean
-        get() = !haSeen || System.currentTimeMillis() < lanSetupUntil
-
-    /** Opens pairing over the LAN for [dev.glassworks.setup.LanSetup.ARM_MS] from now. */
-    fun armLanSetup() {
-        lanSetupUntil = System.currentTimeMillis() + dev.glassworks.setup.LanSetup.ARM_MS
-    }
-
-    /** Ends a re-arm now: pairing over the LAN is closed again once Home Assistant has the panel. */
-    fun closeLanSetup() {
-        lanSetupUntil = 0L
-    }
-
-    /** Pairing over the LAN is open because someone re-armed it, not only because Home Assistant hasn't added the panel. */
-    val lanSetupArmed: Boolean
-        get() = haSeen && System.currentTimeMillis() < lanSetupUntil
-
-    /**
      * Native Lovelace rendering engine (Vitro Beta): off by default, read once at process start. Written with
      * commit(): the app restarts for it, and an async write could be lost with the process. Turning it on clears
      * what [VitroSentinel] recorded, so Vitro starts again with a clean slate. Setting it to what it already is does nothing.
@@ -301,22 +275,6 @@ class KioskPrefs(
         get() = sp.getBoolean("setup_ha_skipped", false)
         set(v) = sp.edit().putBoolean("setup_ha_skipped", v).apply()
 
-    /**
-     * Whether the setup screen was up when the app restarted itself (Gecko reads Home Assistant's host only at startup):
-     * the new process puts it up again at once, so nothing else shows in between. Written with commit(), as the
-     * process exits right after; read once ([takeSetupUpAtRestart]).
-     */
-    fun markSetupUpAtRestart(up: Boolean) {
-        sp.edit().putBoolean(SETUP_UP_AT_RESTART, up).commit()
-    }
-
-    /** [markSetupUpAtRestart]'s mark, cleared as it is read: only the first start after the restart has it. */
-    fun takeSetupUpAtRestart(): Boolean {
-        val up = sp.getBoolean(SETUP_UP_AT_RESTART, false)
-        if (sp.contains(SETUP_UP_AT_RESTART)) sp.edit().remove(SETUP_UP_AT_RESTART).commit()
-        return up
-    }
-
     /** Setup's Silent updates step was answered: Continue or Not now, or the panel was set up before the step (#422). */
     var silentUpdatesAnswered: Boolean
         get() = sp.getBoolean("setup_silent_updates_answered", false)
@@ -329,11 +287,6 @@ class KioskPrefs(
     var updateChannel: dev.glassworks.update.UpdateChannel
         get() = dev.glassworks.update.UpdateChannel.of(sp.getString(KEY_UPDATE_CHANNEL, null))
         set(v) { sp.edit().putString(KEY_UPDATE_CHANNEL, v.id).apply() }
-
-    /** The device's own setup steps had their once-per-install check (GlassworksRuntime.deviceSetupSteps). */
-    var deviceStepsMigrated: Boolean
-        get() = sp.getBoolean("setup_device_steps_migrated", false)
-        set(v) = sp.edit().putBoolean("setup_device_steps_migrated", v).apply()
 
     /** Lovelace dashboards the "Dashboard" select was last built from (`[{url_path,title}]`). */
     var dashboardsJson: String

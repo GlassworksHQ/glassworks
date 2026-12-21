@@ -28,7 +28,6 @@ import dev.glassworks.pane.applyFrom
 import dev.glassworks.pane.intentExtras
 import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.platform.Platform
-import dev.glassworks.setup.LanSetup
 import dev.glassworks.auth.AuthRedirectGuard
 import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
@@ -53,14 +52,6 @@ import dev.glassworks.setup.LoadingBar
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
-import dev.glassworks.setup.holdingPanes
-import dev.glassworks.setup.PaneStepFacts
-import dev.glassworks.setup.SetupFlow
-import dev.glassworks.setup.SetupInputs
-import dev.glassworks.setup.SetupOverlay
-import dev.glassworks.setup.SetupSignals
-import dev.glassworks.setup.SetupState
-import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import org.json.JSONObject
@@ -81,8 +72,6 @@ open class MainActivity : Activity() {
     private lateinit var settingsOverlay: KioskSettingsOverlay
     /** The panes' layers over the dashboard, bottom first ([AppParts.overlays]). */
     private var overlays: List<PaneOverlay> = emptyList()
-    private lateinit var setupOverlay: SetupOverlay
-    private lateinit var wifiStatus: WifiSetupStatus
     private lateinit var root: android.widget.FrameLayout
 
     /**
@@ -111,17 +100,9 @@ open class MainActivity : Activity() {
 
     /** The panes' definitions: their setup steps, settings sections and adb extras. */
     private val panes by lazy { glassworks.paneDefinitions(this) }
-    /** The panes on setup's Panes step, each with its steps (only usable ones). */
-    private val setupPanes by lazy { glassworks.panesStep(this).panes }
-    private val paneSteps by lazy { setupPanes.flatMap { it.steps } }
-    /** The device's own steps, after Panes (#422's Silent updates). */
-    private val deviceSteps by lazy { glassworks.deviceSetupSteps(this) }
 
     /** "Sign in on this panel instead" was chosen: don't cover HA's login page again (this process). */
     private var usePanelLogin = false
-
-    /** The setup screen hid for that login page: it comes back once that sign-in ends (#665). */
-    private var setupHidForLogin = false
 
     /** That sign-in: Home Assistant's login page on the panel, for a refresh token of the panel's own (#633). */
     private val panelSignIn by lazy { PanelSignIn(HaTokenClient(UrlConnectionPoster())) }
@@ -132,19 +113,7 @@ open class MainActivity : Activity() {
     /** Breaks `/auth/authorize` → `external_auth=1` bounce loops when HA rejects auth without revoking the token. */
     private val authRedirectGuard = AuthRedirectGuard(clock = SystemClock::elapsedRealtime)
 
-    /** Setup screen preview (`--ez show_setup true`, `--es setup_step …`): never changes state. */
-    private var setupPreview = false
-    private var setupPreviewStep: String? = null
     private var offlineSince = 0L
-    private var lastSetupReasons: List<String> = emptyList()
-    private var lastSetupStep: String? = null
-    /**
-     * The setup screen was up when the app restarted itself, or when Android recreated this activity: it counts as up
-     * until this activity shows it (#621's Mirror run).
-     */
-    private var setupCarried = false
-    /** This process is the app's own restart with the setup screen up: Sign in holds until the page answers (SetupState). */
-    private var restartedInSetup = false
 
 
     private val authListener: (Boolean) -> Unit = { signedIn ->
@@ -157,7 +126,6 @@ open class MainActivity : Activity() {
             authRedirectGuard.reset()
             usePanelLogin = false
             signedOutHere = false
-            if (setupPreview) closeSetupPreview()
             if (!testing) loadDashboard()
         } else {
             Log.i(TAG, "Signed out; showing the sign-in screen")
@@ -166,35 +134,16 @@ open class MainActivity : Activity() {
             signedOutHere = true
             if (!testing) prefs.url.takeIf { it.isNotEmpty() }?.let { page?.load(it) }
         }
-        refreshSetup()
     }
 
-    private val setupSignalListener: () -> Unit = { refreshSetup() }
-
-    private var setupWakeHeld = false
-
     private fun syncSetupScreenStay() {
-        // #449: a frame with no presence sensor has nothing to wake it, so it stays on through setup and the
-        // connecting screen. The S1's sensor wakes it as before. Setup, which covers the connecting screen, only until
-        // Home Assistant has added the panel: a set-up panel that lost Wi-Fi sleeps on its idle timeout (#484).
-        val notReady = !presenceSensor && if (setupOverlay.isShowing) setupOverlay.needsHomeAssistant else loadingOverlay.isShowing
+        val notReady = !presenceSensor && loadingOverlay.isShowing
         glassworks.screen.stayOn(NOT_READY, notReady)
-        // Without touch nothing on the panel can wake its screen during setup, and the person reads it from a
-        // computer's steps: wake it if it was asleep/blacked out and keep it on for as long as the setup screen is up.
-        val noTouchSetup = setupOverlay.input == Input.NONE && setupOverlay.isShowing && !setupPreview
-        glassworks.screen.stayOn(SETUP_NO_TOUCH, noTouchSetup)
-        val wakeForSetup = noTouchSetup || (!presenceSensor && setupOverlay.isShowing && setupOverlay.needsHomeAssistant && !setupPreview)
-        if (wakeForSetup && !setupWakeHeld && !glassworks.screen.screenOn) {
-            glassworks.screen.wake(SETUP_NO_TOUCH)
-        }
-        setupWakeHeld = wakeForSetup
     }
 
     private val setupTick = object : Runnable {
         override fun run() {
-            refreshSetup()
             syncCornerHint()
-            setupOverlay.tick() // the panes' steps follow their state
             if (resumed) requestRuntimePermissions() // a pane turned on since (from Home Assistant) asks once
             refreshOffline()
             syncSetupScreenStay()
@@ -219,13 +168,6 @@ open class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
-        val restarted = prefs.takeSetupUpAtRestart()
-        if (restarted) Log.i(TAG, "Setup screen: up again after the app's restart")
-        // Recreated (a new language, `set_locale`): the first activity read the restart's mark, so it carries on here.
-        // Only in the same process: one Android killed and restored later isn't the app's own restart.
-        val recreated = savedInstanceState?.takeIf { it.getInt(STATE_PID) == android.os.Process.myPid() }
-        setupCarried = restarted || recreated?.getBoolean(STATE_SETUP_UP) == true
-        restartedInSetup = restarted || recreated?.getBoolean(STATE_RESTARTED_IN_SETUP) == true
         glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         HaAuth.init(this)
         startLanguage()
@@ -275,17 +217,7 @@ open class MainActivity : Activity() {
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
-        setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this)).apply {
-            onUsePanel = ::onUsePanelLogin
-            onManualUrl = ::onManualHaUrl
-            onChooseNetwork = { openWifiSettings() }
-            onSkipHa = ::onSkipHaSetup
-            onClosePreview = ::closeSetupPreview
-            onPanesDone = { if (!setupPreview) refreshSetup() }
-            onStepDone = { refreshSetup() }
-        }
         settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess }
-        wifiStatus = dev.glassworks.setup.ConnectivityWifiStatus(this)
         root = android.widget.FrameLayout(this)
         setContentView(root.apply {
             // startSession adds the page at index 0, under everything. The old page's picture goes right over it.
@@ -294,7 +226,6 @@ open class MainActivity : Activity() {
             // Over the page, under every other layer: the top edge, the full width.
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
-            addView(setupOverlay, android.widget.FrameLayout.LayoutParams(-1, -1))
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
             overlays.filterNot { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) }
             addView(settingsOverlay, android.widget.FrameLayout.LayoutParams(-1, -1)) // 24 dp
@@ -309,8 +240,6 @@ open class MainActivity : Activity() {
             else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
         )
         HaAuth.addListener(authListener)
-        SetupSignals.addListener(setupSignalListener)
-        wifiStatus.observe { refreshSetup() }
         glassworks.screen.start(this)
         glassworks.screen.onKeepScreenOn = { on ->
             if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -330,7 +259,6 @@ open class MainActivity : Activity() {
         glassworks.screen.onBlackout = ::showBlackout
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         startSession()
-        intent?.let { i -> handler.post { applySetupPreview(i) } }
         handler.post(setupTick)
         // The app's upkeep on each start (the S1's direct-boot splash).
         Thread({ runtime.app.activityStarted(applicationContext) }, "glassworks-boot-splash").start()
@@ -367,7 +295,6 @@ open class MainActivity : Activity() {
         val url = prefs.url
         if (url.isEmpty()) {
             Log.i(TAG, "No dashboard URL yet (auto, Home Assistant not found)")
-            refreshSetup()
             return
         }
         val route = prefs.dashboardRoute
@@ -406,7 +333,6 @@ open class MainActivity : Activity() {
             return
         }
         loadDashboard()
-        refreshSetup()
     }
 
     /** The last [KioskPrefs.dashboardRoute] [loadDashboard] logged: a line when it changes, not every retry. */
@@ -454,167 +380,12 @@ open class MainActivity : Activity() {
     private fun externalize(url: String): String =
         if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
-    // ---- first-boot setup screen (docs/onboarding.md step 4; rules in setup/SetupState.kt)
 
     /** The last [HaAuth.movedAway] logged, so the 2 s setup tick logs each change once (#467). */
     private var movedLogged = false
 
     /** When this activity was made: the app's start where Android 6 can't say it (#198). */
     private val createdAt = SystemClock.elapsedRealtime()
-
-    private fun setupInputs(): SetupInputs {
-        val w = wifiStatus.snapshot()
-        val now = SystemClock.elapsedRealtime()
-        if (w.online) offlineSince = 0L else if (offlineSince == 0L) offlineSince = now
-        if (w.online && !w.ethernet && !prefs.wifiSeen) prefs.wifiSeen = true
-        val steps = paneSteps.map { PaneStepFacts(it.id, it.done(), it.reason, wanted = setupOverlay.wanted(it.id)) }
-        val moved = HaAuth.movedAway
-        if (moved != movedLogged) {
-            movedLogged = moved
-            Log.i(TAG, if (moved) "Home Assistant is at another address than the sign-in's: asking to sign in again, no token sent"
-                else "The sign-in matches Home Assistant's address")
-        }
-        return SetupInputs(
-            online = w.online,
-            offlineForMs = if (w.online) 0L else now - offlineSince,
-            haKnown = prefs.haBase != null,
-            haSeen = prefs.haSeen || SetupSignals.haSubscribed,
-            apiKeySet = prefs.apiEncryption,
-            haSkipped = prefs.haSetupSkipped,
-            haHelloThisProcess = SetupSignals.haHello,
-            uptimeMs = now - (Platform.processStartElapsedMs() ?: createdAt),
-            signedIn = HaAuth.signedIn,
-            signinMoved = moved,
-            onAuthPage = FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase),
-            signedOut = signedOutHere,
-            usePanelLogin = usePanelLogin,
-            showing = (setupOverlay.isShowing && !setupPreview) || setupCarried,
-            afterOwnRestart = restartedInSetup,
-            hidForPanelLogin = setupHidForLogin && !setupPreview,
-            paneSteps = steps,
-            ownSteps = deviceSteps.map { PaneStepFacts(it.id, it.done(), it.reason) },
-            panesChosen = setupOverlay.panesChosen,
-            dashboardLoaded = currentUrl.let { u -> u != null && FrontendUrls.sameOrigin(u, prefs.haBase) && !FrontendUrls.isAuthorizePage(u, prefs.haBase) },
-            input = setupOverlay.input,
-            // Read only where it counts (a frame without touch, offline): the S1 makes no extra Wi-Fi calls.
-            joinExpected = !w.online && setupOverlay.input == Input.NONE && OfflineText.expectsJoin(offlineFacts()),
-            neverSetUp = SetupState.neverSetUp(
-                haKnown = prefs.haBase != null, haSeen = prefs.haSeen || SetupSignals.haSubscribed,
-                apiKeySet = prefs.apiEncryption, haSkipped = prefs.haSetupSkipped, paneStepDone = steps.any { it.done },
-                signedIn = HaAuth.signedIn,
-            ),
-        )
-    }
-
-    /** Re-evaluates the setup screen; cheap, called on every relevant change and every 2 s. */
-    private fun refreshSetup() {
-        if (!::setupOverlay.isInitialized) return
-        if (glassworks.screen.testDashboard != null && !setupPreview) {
-            // The test's dashboard isn't the panel's Home Assistant: no setup step applies to it, and nothing covers it.
-            if (setupOverlay.isShowing) setupOverlay.hide()
-            return
-        }
-        // Panes applying or refused: keep it up until Continue works (a pane's step can look done mid-way).
-        // Panes holds while it applies or after a refusal, but never over a lost Wi-Fi: that step comes
-        // first, and Panes again once the panel is back on.
-        val d = SetupState.decide(setupInputs()).holdingPanes(setupOverlay.holdsPanes)
-        if (setupPreview) {
-            val forced = setupPreviewStep
-            // A forced step: every step before it shows as done.
-            val m = if (forced == null) setupModel(d, d.step, d.done, preview = true)
-            // A forced step: every step before it shows as done, and so does any step that really is.
-            else setupModel(d, forced, previewFlow().takeWhile { it != forced }.toSet() + d.done, preview = true)
-            if (m.step == SetupFlow.DONE) {
-                // A preview holds Done until it is closed (closeSetupPreview); nothing loads behind it.
-                if (setupOverlay.model?.step != SetupFlow.DONE) setupOverlay.finish(m) {}
-            } else {
-                setupOverlay.render(m)
-            }
-            return
-        }
-        if (d.reasons != lastSetupReasons) {
-            if (d.reasons.isNotEmpty()) Log.i(TAG, "Setup screen: ${d.reasons.joinToString()} (step ${d.step})")
-            lastSetupReasons = d.reasons
-        }
-        // every step change, kept in the Manage log: what the screen showed when, across restarts
-        val stepNow = "${d.step}${if (d.signinChecking) " (checking the sign-in)" else ""}"
-        if (stepNow != lastSetupStep) {
-            Log.i(TAG, "Setup step: $stepNow, ${if (d.show) "shown" else "hidden"}")
-            lastSetupStep = stepNow
-        }
-        // Up again (the screen's own latch takes over) or nothing left: the login page's pause is over.
-        if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
-        if (d.show) {
-            VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
-            glassworks.afterFirstFrame.reached("setup screen")
-            setupOverlay.render(setupModel(d, d.step, d.done, preview = false))
-        } else if (setupOverlay.isShowing && setupOverlay.model?.step != SetupFlow.DONE) {
-            Log.i(TAG, "Setup complete; loading the dashboard")
-            if (touchScreen) prefs.armCornerHint() // shows once Done has faded and the dashboard is drawn
-            glassworks.settleDeviceSteps(this)
-            setupOverlay.finish { loadDashboardIfNeeded() }
-        }
-        if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
-        syncSetupScreenStay()
-    }
-
-    /** Every step a preview can show: all the panes' steps, as if every pane were on. */
-    private fun previewFlow() = SetupFlow.ids(setupPanes.isNotEmpty(), paneSteps.map { it.id }, deviceSteps.map { it.id })
-
-    private fun setupModel(d: dev.glassworks.setup.SetupDecision, step: String, done: Set<String>, preview: Boolean) =
-        SetupOverlay.Model(
-            step = step,
-            done = done,
-            wifi = wifiStatus.snapshot(),
-            haUrl = prefs.haBase,
-            haSource = if (prefs.isAutoUrl) prefs.haUrlSource else "",
-            panelIp = dev.glassworks.platform.PanelAddress.now(this),
-            signedIn = HaAuth.signedIn,
-            signinMoved = !preview && HaAuth.movedAway,
-            preview = preview,
-            haChecking = d.haChecking,
-            signinChecking = d.signinChecking,
-        )
-
-    /** After setup: (re)load the dashboard unless it is already showing. */
-    private fun loadDashboardIfNeeded() {
-        val cur = currentUrl
-        val onDashboard = cur != null && FrontendUrls.sameOrigin(cur, prefs.haBase) &&
-            !FrontendUrls.isAuthorizePage(cur, prefs.haBase)
-        // (just signed in: the auth listener already started the load)
-        val justLoaded = SystemClock.elapsedRealtime() - dashboardLoadAt < 5_000
-        if (!onDashboard && !justLoaded) loadDashboard()
-    }
-
-    /**
-     * `--ez show_setup true [--es setup_step <id>]` (a core step, wifi|signin|ha|panes|done, a pane's step such as `radio`,
-     * or a device step such as `silent_updates`), `--ez show_signin true` (= signin).
-     */
-    private fun applySetupPreview(intent: Intent) {
-        val asked = intent.getStringExtra("setup_step")
-        val step = SetupFlow.parse(asked, setupPanes.isNotEmpty(), paneSteps.map { it.id }, deviceSteps.map { it.id })
-        if (asked != null && step == null) Log.e(TAG, "setup_step '$asked' is not a step: ${previewFlow()}")
-        when {
-            intent.getBooleanExtra("show_signin", false) -> startSetupPreview(SetupFlow.SIGNIN)
-            intent.hasExtra("show_setup") && !intent.getBooleanExtra("show_setup", false) -> closeSetupPreview()
-            intent.getBooleanExtra("show_setup", false) || step != null -> startSetupPreview(step)
-        }
-    }
-
-    private fun startSetupPreview(step: String?) {
-        Log.i(TAG, "Setup screen preview (step ${step ?: "live"})")
-        setupPreview = true
-        setupPreviewStep = step
-        refreshSetup()
-    }
-
-    private fun closeSetupPreview() {
-        if (!setupPreview) return
-        setupPreview = false
-        setupPreviewStep = null
-        setupOverlay.hide()
-        refreshSetup() // shows the real screen again if the panel isn't set up
-    }
 
     /**
      * The fallback when the page never says it's drawn: hide the connecting screen 15 s after the page
@@ -760,7 +531,7 @@ open class MainActivity : Activity() {
 
     /** A failed load without a network: "Connecting to Wi-Fi…" while a join is underway or expected. */
     private fun showOffline() {
-        val t = OfflineText.decide(offlineFacts(), 30_000L, setupOverlay.input)
+        val t = OfflineText.decide(offlineFacts(), 30_000L, glassworks.frame.input)
         offlineShown = true
         showLoadingScreen(
             if (t.connecting) LoadingOverlay.State.Connecting(t.title, t.detail, host = false)
@@ -831,24 +602,6 @@ open class MainActivity : Activity() {
         Toast.makeText(this, T("panel.no_wifi_settings"), Toast.LENGTH_LONG).show()
     }
 
-    private fun onSkipHaSetup() {
-        if (setupPreview) { closeSetupPreview(); return }
-        Log.i(TAG, "Setup: adding to Home Assistant skipped")
-        prefs.haSetupSkipped = true
-        refreshSetup()
-    }
-
-    private fun onUsePanelLogin() {
-        setupHidForLogin = setupOverlay.isShowing && !setupPreview
-        if (setupPreview) closeSetupPreview()
-        usePanelLogin = true
-        setupOverlay.hide()
-        // HA's login page for the panel's own sign-in, also when the page still has a session of its own: that session
-        // isn't the panel's sign-in, and the next start would ask again (#633).
-        if (!HaAuth.signedIn) prefs.haBase?.let { page?.load(panelSignIn.start(it)) }
-        refreshSetup()
-    }
-
     /**
      * The code from Home Assistant's login page on the panel becomes the panel's sign-in, stored as the QR code's is.
      * HaAuth's listener then loads the dashboard. If it fails, the Sign-in step comes back over a new login page.
@@ -879,38 +632,14 @@ open class MainActivity : Activity() {
                 if (isDestroyed) return@post
                 usePanelLogin = false
                 prefs.haBase?.let { page?.load(panelSignIn.start(it)) }
-                refreshSetup()
             }
         }, "panel-signin").apply { isDaemon = true }.start()
-    }
-
-    private fun onManualHaUrl(raw: String) {
-        if (setupPreview) {
-            setupOverlay.manualResult(false, T("panel.find.preview"))
-            return
-        }
-        val d = glassworks.discovery
-        if (d == null) {
-            setupOverlay.manualResult(false, T("panel.find.starting"))
-            return
-        }
-        d.setManual(raw) { ok, url ->
-            handler.post {
-                if (ok && url != null) {
-                    setupOverlay.manualResult(true, T("panel.find.found", "url" to url))
-                    onHaFound(url)
-                } else {
-                    setupOverlay.manualResult(false, T("panel.find.none", "url" to (url ?: raw)))
-                }
-            }
-        }
     }
 
     /** Discovery (or manual entry) found Home Assistant. */
     private fun onHaFound(url: String) {
         val setting = if (prefs.isAutoUrl) KioskPrefs.AUTO else LocalName.forLog(prefs.urlSetting)
         Log.i(TAG, "Home Assistant at ${LocalName.forLog(url)} (dashboard setting: $setting)")
-        refreshSetup()
         if (!prefs.loadsFoundAddress || glassworks.screen.testDashboard != null) return
         val started = glassworks.engine.started
         if (engineStartWanted() != KioskPrefs.engineStart(started?.secureHosts.orEmpty(), started?.dashboard)) {
@@ -945,7 +674,7 @@ open class MainActivity : Activity() {
     }
 
     private fun homeTarget(): String? {
-        if (page == null || setupPreview || (::setupOverlay.isInitialized && setupOverlay.isShowing)) return null
+        if (page == null) return null
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) return null
         return glassworks.screen.testDashboard ?: prefs.url.ifEmpty { null }
     }
@@ -979,7 +708,6 @@ open class MainActivity : Activity() {
             intent.removeExtra("set_locale")
             SystemLocale.set(tag)
         }
-        if (fromNewIntent) applySetupPreview(intent)
         if (intent.hasExtra("zoom")) {
             prefs.zoom = intent.getFloatExtra("zoom", 0f)
             needsRestart = true
@@ -1089,8 +817,6 @@ open class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PID, android.os.Process.myPid())
-        outState.putBoolean(STATE_SETUP_UP, setupCarried || (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview))
-        outState.putBoolean(STATE_RESTARTED_IN_SETUP, restartedInSetup)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1182,7 +908,7 @@ open class MainActivity : Activity() {
     private fun syncCornerHint() {
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
-        val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing || glassworks.screen.testDashboard != null
+        val covered = loadingOverlay.isShowing || settingsOverlay.isShowing || glassworks.screen.testDashboard != null
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
@@ -1291,7 +1017,6 @@ open class MainActivity : Activity() {
     private fun killAndRestart() {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
-        prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview)
         val main = glassworks.components.mainActivity
         val onScreen = resumed && RestartActivity.start(this, main)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
@@ -1316,7 +1041,6 @@ open class MainActivity : Activity() {
         // The topmost layer only.
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) { settingsOverlay.back(); return }
         if (overlays.asReversed().any { it.back() }) return
-        if (setupPreview) { closeSetupPreview(); return }
         page?.goBack()
     }
 
@@ -1471,7 +1195,6 @@ open class MainActivity : Activity() {
             clarityFrames.onLocation(url, glassworks.screen.testDashboard)
             // An unauthenticated HA frontend redirects to /auth/authorize: the setup screen covers it
             // with the QR code (unless the user asked for the panel's own login page).
-            handler.post { refreshSetup() }
         }
 
         // Once signed in, every top-level HA page gets external_auth=1, so the content script
@@ -1734,8 +1457,6 @@ open class MainActivity : Activity() {
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
         overlays.forEach { it.destroy() }
-        SetupSignals.removeListener(setupSignalListener)
-        wifiStatus.observe(null)
         glassworks.screen.onKeepScreenOn = null
         glassworks.screen.onBrightness = null
         glassworks.screen.onStateChanged = null
@@ -1811,8 +1532,6 @@ open class MainActivity : Activity() {
         /** Above every layer, the camera's dot (30 dp) included. */
         private const val BLACKOUT_ELEVATION_DP = 40f
         private const val SETUP_NO_TOUCH = "setup without touch"
-        private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
-        private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"
         private const val STATE_PID = "dev.glassworks.pid"
     }
 }

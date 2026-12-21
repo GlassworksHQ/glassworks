@@ -26,7 +26,6 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.manage.AppManage
-import dev.glassworks.setup.SetupPrefs
 
 /**
  * The panel's settings: the one model the menu ([KioskSettingsOverlay]) and the Manage page both draw
@@ -87,7 +86,6 @@ object S1Settings {
                     val wake = { if (!runtime.screen.screenOn) runtime.screen.wake("settings") }
                     if (Looper.myLooper() == Looper.getMainLooper()) wake() else Handler(Looper.getMainLooper()).post(wake)
                 },
-                closeSetup = { runtime.lanSetup?.close() },
                 factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
             ),
             hardware = hardware,
@@ -145,7 +143,7 @@ object S1Settings {
      */
     fun clearSettings(prefs: KioskPrefs, context: Context): Boolean {
         val app = context.applicationContext
-        return prefs.resetSettings() && SetupPrefs(app).reset() && HaAuth.forgetPendingSignIns(app) &&
+        return prefs.resetSettings() && HaAuth.forgetPendingSignIns(app) &&
             dev.glassworks.web.HaPageData.forget(app)
     }
 

@@ -2,19 +2,14 @@ package dev.glassworks
 
 import android.app.Application
 import android.content.res.Configuration
-import android.net.ConnectivityManager
 import android.view.accessibility.AccessibilityNodeInfo
-import dev.glassworks.platform.Platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import dev.glassworks.setup.ConnectivityWifiStatus
 import dev.glassworks.ui.GlassSlider
 import java.util.Locale
 
@@ -27,16 +22,6 @@ import java.util.Locale
 @Config(sdk = [23], application = Application::class)
 class Api23FallbacksTest {
     private val app get() = RuntimeEnvironment.getApplication()
-
-    @Test fun `the setup screen hears the network on Android 6`() {
-        assertEquals(23, Platform.apiLevel)
-        val status = ConnectivityWifiStatus(app)
-        status.observe { }
-        val cm = app.getSystemService(ConnectivityManager::class.java)
-        assertEquals(1, shadowOf(cm).networkCallbacks.size)
-        status.observe(null)
-        assertTrue(shadowOf(cm).networkCallbacks.isEmpty())
-    }
 
     @Test fun `the language reads and sets through Configuration_locale on Android 6`() {
         val config = Configuration()

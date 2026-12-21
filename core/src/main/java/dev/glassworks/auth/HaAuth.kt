@@ -12,7 +12,6 @@ import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.glassworks
 import dev.glassworks.frame.nodeName
-import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
@@ -20,7 +19,6 @@ import dev.glassworks.dashboard.DashboardPlanner
 import dev.glassworks.dashboard.DashboardSession
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
-import dev.glassworks.setup.LanSetup
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -47,7 +45,6 @@ object HaAuth {
     }
 
     /** The Manage log reads it as "Setup" (S1Manage.logSource). */
-    private const val LAN_TAG = "Glassworks.SetupChannel"
     /** Tight timeout for the sign-in dashboard lookup so it finishes fast on the LAN and never stalls sign-in. */
     private const val DASHBOARDS_TIMEOUT_MS = 2_000
     private const val SIGNIN_DASHBOARDS_WAIT_MS = 2_000L
@@ -181,23 +178,6 @@ object HaAuth {
         val ownHosts = PanelHosts.cached { PanelHosts.now(prefs.deviceMac.takeIf { it.isNotEmpty() }?.let(frame::nodeName)) { msg, e -> AuthLog.w("$msg: $e") } }
         val s = m?.http(OAuth.SIGNIN_PORT) ?: qrOnly(signIn, ownHosts)
         // Setup over the LAN (#34) shares the port: the setup channel's own loop, gated by pairing with the panel's code.
-        val lan = LanSetup(
-            serve = SetupChannelServer.lan(context, context.glassworks),
-            code = context.glassworks.panelCode,
-            ownHosts = ownHosts,
-            pairingOpen = { prefs.lanPairingOpen },
-            event = { msg -> android.util.Log.i(LAN_TAG, msg) },
-            onDone = { main.post { context.glassworks.settleDeviceSteps(context) } },
-            // The page (kiln/apps/kiln/lan) is in the assets; its font is the app's own Inter.
-            files = { name ->
-                runCatching {
-                    if (name == "inter.ttf") context.resources.openRawResource(dev.glassworks.core.R.font.inter).use { it.readBytes() }
-                    else context.assets.open("setup/$name").use { it.readBytes() }
-                }.getOrNull()
-            },
-        )
-        s.front = lan::handle
-        context.glassworks.lanSetup = lan
         try {
             s.start()
             server = s

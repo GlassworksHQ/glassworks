@@ -7,8 +7,6 @@ package dev.glassworks.platform
 import android.app.Application
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
-import android.net.wifi.WifiManager
-import android.provider.Settings
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,65 +15,27 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
-/**
- * The Wi-Fi radio, on Robolectric: what counts is the user's switch
- * (`Settings.Global.WIFI_ON`), not the client's state, which Android parks while our own access point runs.
- */
+/** Whether the app may switch Wi-Fi on, on Robolectric: any app up to Android 9, the device owner after. */
 @RunWith(RobolectricTestRunner::class)
 class WifiRadioTest {
     private val app: Application = RuntimeEnvironment.getApplication()
-    private val wifi = app.getSystemService(WifiManager::class.java)
-
-    private fun switch(value: Int) = Settings.Global.putInt(app.contentResolver, Settings.Global.WIFI_ON, value)
-
-    @Suppress("DEPRECATION")
-    private fun client(on: Boolean) { wifi.isWifiEnabled = on }
 
     private fun owner() = shadowOf(app.getSystemService(DevicePolicyManager::class.java))
         .setDeviceOwner(ComponentName(app.packageName, "Admin"))
 
     @Test
-    fun `the S1 retest - switch on, client parked for our own AP - is not off`() {
-        switch(1)
-        client(false)
-        assertFalse(WifiRadio.switchedOff(app))
-        assertFalse(WifiRadio.lockedOff(app, PlatformApi(29)))
+    fun `any app may switch it on up to Android 9`() {
+        assertTrue(WifiRadio.mayEnable(app, PlatformApi(28)))
     }
 
     @Test
-    fun `switched off from Android 10 is locked for an ordinary app`() {
-        switch(0)
-        client(false)
-        assertTrue(WifiRadio.lockedOff(app, PlatformApi(29)))
+    fun `an ordinary app may not from Android 10`() {
+        assertFalse(WifiRadio.mayEnable(app, PlatformApi(29)))
     }
 
     @Test
-    fun `airplane mode - off because of it counts as off, on in it as on`() {
-        switch(3)
-        assertTrue(WifiRadio.lockedOff(app, PlatformApi(29)))
-        switch(2)
-        assertFalse(WifiRadio.lockedOff(app, PlatformApi(29)))
-    }
-
-    @Test
-    fun `switched off on Android 9 and older isn't locked`() {
-        switch(0)
-        client(false)
-        assertFalse(WifiRadio.lockedOff(app, PlatformApi(28)))
-    }
-
-    @Test
-    fun `the device owner may switch it on from Android 10 too`() {
-        switch(0)
-        client(false)
+    fun `the device owner may from Android 10 too`() {
         owner()
-        assertFalse(WifiRadio.lockedOff(app, PlatformApi(29)))
-    }
-
-    @Test
-    fun `an unreadable switch counts as on`() {
-        client(false)
-        assertFalse(WifiRadio.switchedOff(app))
-        assertFalse(WifiRadio.lockedOff(app, PlatformApi(29)))
+        assertTrue(WifiRadio.mayEnable(app, PlatformApi(29)))
     }
 }

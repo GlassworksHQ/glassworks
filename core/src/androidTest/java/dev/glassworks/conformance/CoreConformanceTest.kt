@@ -76,7 +76,6 @@ class CoreConformanceTest {
         assertEquals(listOf("speaker-pane", "radio-pane"), defs.map { it.id })
         assertFalse(defs[0] is CantRun)
         assertTrue("no radio on this frame", defs[1] is CantRun)
-        assertTrue(runtime.setupSteps(app).none { it.id.startsWith("radio") })
     }
 
     @Test fun secretsSurviveInAndroidsKeystore() {

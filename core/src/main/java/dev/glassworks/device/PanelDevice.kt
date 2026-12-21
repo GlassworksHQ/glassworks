@@ -47,7 +47,6 @@ import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.dashboard.StableChange
-import dev.glassworks.setup.SetupSignals
 import dev.glassworks.assist.Chimes
 import dev.glassworks.assist.TtsPlayer
 
@@ -437,14 +436,12 @@ class PanelDevice(
         panes.forEachPane("bind") { it.bind(s) }
         s.onCommand = { exec.execute { s.publishStates() } }
         s.onClientHello = { info, addr ->
-            if (ApiServer.isHomeAssistant(info)) SetupSignals.onHaHello()
             onApiHello(info, addr)
         }
         // HA subscribes only after it has added the panel: remember that (setup screen, step 2).
         s.onStatesSubscribed = { info, addr, authenticated ->
             if (ApiServer.isHomeAssistant(info)) {
                 if (!prefs.haSeen) { prefs.haSeen = true; EspHomeLog.i("Home Assistant has added the panel") }
-                SetupSignals.onHaSubscribed()
                 emit(PanelEvent.HomeAssistantSubscribed(addr, authenticated))
             }
         }
@@ -684,10 +681,6 @@ class PanelDevice(
             press = { toActivity { putExtra("restart", true) } },
         ),
         // Pairing over the LAN closes once Home Assistant has added the panel; this opens it for a while (#34).
-        ButtonEntity(
-            "lan_setup", "Allow setup over the network", "mdi:lan-connect", EntityCategory.CONFIG,
-            press = { prefs.armLanSetup(); EspHomeLog.i("Pairing over the network re-armed from Home Assistant") },
-        ),
         SwitchEntity(
             "hide_ha_header", "Hide HA header", "mdi:page-layout-header", EntityCategory.CONFIG,
             disabledByDefault = true, get = { prefs.hideHeader },

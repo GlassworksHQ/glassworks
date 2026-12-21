@@ -81,8 +81,6 @@ class CoreSettings(
         val rotation: () -> Unit = {},
         /** Wakes a sleeping screen when a setting asks for it to stay on ("always" / Never). */
         val screenAwake: () -> Unit = {},
-        /** Ends the paired browsers of setup over the network (dev.glassworks.setup.LanSetup.close). */
-        val closeSetup: () -> Unit = {},
         /** The overlays' theme changed ([KioskPrefs.overlayTheme]): they draw with it from now on. */
         val theme: () -> Unit = {},
         /** A factory reset ([FactoryReset.run]); null leaves the row out. */
@@ -154,8 +152,6 @@ class CoreSettings(
         )),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
         SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), listOfNotNull(
-            setupOverNetwork(),
-            if (prefs.lanSetupArmed) closeSetup() else null,
             live.factoryReset?.let(::factoryReset),
         )),
         // Keep the pane API's ordering slot. settingsOrder omits the page and its link when Vitro is off.
@@ -358,41 +354,6 @@ class CoreSettings(
         detail = { wakeBlockedDetail(product) },
         fixable = { true },
     )
-
-    /**
-     * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
-     * adds the panel; after that this opens it for 30 minutes, as the Home Assistant button and Kiln over USB do.
-     */
-    private fun setupOverNetwork() = SettingsItem.Action(
-        title = SETUP_OVER_NETWORK,
-        detail = {
-            val page = panelIp()?.let { "http://$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}${dev.glassworks.setup.LanSetup.PAGE}" }
-            val until = prefs.lanSetupUntil
-            when {
-                !prefs.haSeen -> if (page == null) settingsText("settings.security.first")
-                    else settingsText("settings.security.firstUrl", "url" to page)
-                now() < until -> if (page == null) settingsText("settings.security.until", "time" to setupTime(until))
-                    else settingsText("settings.security.untilUrl", "time" to setupTime(until), "url" to page)
-                else -> settingsText("settings.security.setupHint")
-            }
-        },
-        label = settingsText("settings.security.allow"),
-        needsCode = true,
-    ) { done -> prefs.armLanSetup(); done(null) }
-
-    private fun setupTime(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.ENGLISH).format(java.util.Date(ms))
-
-    /** "Close setup over the network": ends a re-arm before its 30 minutes, and any setup a computer started meanwhile. */
-    private fun closeSetup() = SettingsItem.Action(
-        title = CLOSE_SETUP,
-        detail = { settingsText("settings.security.closeHint", "time" to setupTime(prefs.lanSetupUntil)) },
-        label = settingsText("settings.security.close"),
-        needsCode = true,
-    ) { done ->
-        prefs.closeLanSetup()
-        live.closeSetup()
-        done(null)
-    }
 
     private fun factoryReset(reset: (done: (String?) -> Unit) -> Unit) = SettingsItem.Action(
         title = FactoryReset.TITLE,

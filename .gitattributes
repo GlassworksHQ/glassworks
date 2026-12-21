@@ -28,7 +28,6 @@ frames/*/clarity/report.json linguist-generated
 frames/*/clarity/*/report.json linguist-generated
 
 # Build outputs committed on purpose (CI rebuilds them and fails on a difference)
-core/src/main/assets/setup/** linguist-generated
 packages/frame-card/src/panes.generated.ts linguist-generated
 kiln/packages/bootpatch/src/wasm/bootpatch.wasm linguist-generated
 branding/glass-tile/outputs.json linguist-generated

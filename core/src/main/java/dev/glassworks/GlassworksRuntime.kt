@@ -16,7 +16,6 @@ import dev.glassworks.manage.PanelCode
 import dev.glassworks.pane.CantRun
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
-import dev.glassworks.pane.SetupStep
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.platform.HttpsTrust
 import dev.glassworks.platform.Platform
@@ -27,13 +26,6 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.device.PanelDevice
-import dev.glassworks.setup.SetupDashboard
-import dev.glassworks.setup.SetupFlow
-import dev.glassworks.setup.PanesStep
-import dev.glassworks.setup.SetupPane
-import dev.glassworks.setup.SetupPrefs
-import dev.glassworks.setup.SetupState
-import dev.glassworks.setup.ThisDeviceStep
 import dev.glassworks.update.ReleaseLine
 import dev.glassworks.assist.OrbBakes
 
@@ -89,111 +81,12 @@ class GlassworksRuntime(
     override fun paneDefinitions(context: Context): List<PaneDefinition> = synchronized(this) {
         definitions ?: run {
             val ctx = context.applicationContext
-            migrateDeviceSteps(ctx)
             app.paneDefinitions(ctx, this, paneFrame.paneDefinitions(ctx)).map { CantRun.unless(it, frame.provides) }
         }.also { definitions = it }
     }
 
-    /**
-     * The panes' setup steps, in order, then the device's own ([deviceSetupSteps]), for the setup screen and the setup
-     * channel. The only place that reads PaneDefinition.setupSteps (FramePanesTest checks). A step setup can't take
-     * (SetupFlow.usable: a clashing id or request name) is left out with an error in the log, so a bad
-     * pane never stops the app from starting.
-     */
-    override fun setupSteps(context: Context): List<SetupStep> = setupPanes(context).flatMap { it.steps } + deviceSetupSteps(context)
-
-    private var deviceSteps: List<SetupStep>? = null
-
     /** The frame's screen takes a tap: read once, when setup first asks (a binder call). */
     private val touch by lazy { frame.input == Input.TOUCH }
-
-    /**
-     * This device (#403), only on a touch screen with no frame of its own (a tablet: GenericAndroid), then Silent updates
-     * (#422): shown during setup whenever updates ask for a tap and there's a way to change that. The Silent updates
-     * answer is read on every ask, at most once a second, once [UpdateManager] has read the frame's root update service;
-     * a new answer goes to Home Assistant at once (#666). Not on a Google Play build (#1499), which Play updates.
-     */
-    override fun deviceSetupSteps(context: Context): List<SetupStep> = synchronized(this) {
-        deviceSteps ?: run {
-            val ctx = context.applicationContext
-            val prefs = KioskPrefs(ctx)
-            listOfNotNull(
-                if (touch) SetupDashboard(ctx).step(this) else null,
-                // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
-                thisDevice(ctx).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
-            )
-        }.also { deviceSteps = it }
-    }
-
-    /**
-     * The home screen and the device admin a Kiln install grants, asked for on the tablet instead (#403): Android's home
-     * role or home settings, and its "Activate device admin app?" dialog with what Glassworks wants it for.
-     */
-    private fun thisDevice(ctx: Context): ThisDeviceStep {
-        val setup = SetupPrefs(ctx)
-        val admin = ComponentName(ctx, app.components.admin)
-        return ThisDeviceStep(
-            grants = { ThisDeviceStep.Grants(Platform.isHomeApp(ctx), GenericAndroid.adminActive(ctx)) },
-            answered = { setup.thisDeviceAnswered },
-            markAnswered = { setup.thisDeviceAnswered = true },
-            askHome = { c -> (c as? Activity)?.let { Platform.askHome(it, HOME_REQUEST) } == true },
-            askAdmin = { c ->
-                runCatching {
-                    val ask = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, ThisDeviceStep.ADMIN_EXPLANATION)
-                    c.startActivity(if (c is Activity) ask else ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.isSuccess
-            },
-        )
-    }
-
-    /**
-     * Once per install of a build with the device's own steps: a panel that was set up before never sees them, as with
-     * the radio's step, nor the hint that teaches the settings corner. Runs with the pane definitions, which the app
-     * makes before discovery can save a Home Assistant URL in this process.
-     */
-    private fun migrateDeviceSteps(ctx: Context) {
-        val prefs = KioskPrefs(ctx)
-        val before = { SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped) }
-        if (!prefs.deviceStepsMigrated) {
-            if (before()) prefs.silentUpdatesAnswered = true
-            prefs.deviceStepsMigrated = true
-        }
-        prefs.checkCornerHint(before())
-        val setup = SetupPrefs(ctx)
-        if (!setup.dashboardMigrated) setup.dashboardAnswered = before()
-        if (!setup.thisDeviceMigrated) {
-            if (before()) setup.thisDeviceAnswered = true
-            setup.thisDeviceMigrated = true
-        }
-    }
-
-    /**
-     * The panes on setup's Panes step, in definition order: each card with its pane's usable steps
-     * (SetupFlow.usable). A pane whose steps have no card (PaneDefinition.setupChoice) is left out with an
-     * error in the log: its steps sit under Panes only while its card is on, so without a card they could
-     * never be answered on the panel.
-     */
-    override fun setupPanes(context: Context): List<SetupPane> {
-        val definitions = paneDefinitions(context)
-        // The device's own steps go first, so a pane's step can't take their id or request names (CodeRabbit on #513).
-        val kept = SetupFlow.usable(deviceSetupSteps(context) + definitions.flatMap { it.setupSteps }) { Log.e(TAG, it) }.toSet()
-        return definitions.mapNotNull { d ->
-            val steps = d.setupSteps.filter { it in kept }
-            val card = d.setupChoice
-            if (card == null) {
-                if (steps.isNotEmpty()) Log.e(TAG, "Setup steps of pane '${d.id}' left out: it has no card on the Panes step (setupChoice)")
-                null
-            } else SetupPane(card, steps, d.id)
-        }
-    }
-
-    private var panesStep: PanesStep? = null
-
-    override fun panesStep(context: Context): PanesStep = synchronized(this) {
-        panesStep ?: PanesStep(setupPanes(context)).also { panesStep = it }
-    }
 
     @Volatile override var cameraLeaving = false
     @Volatile override var onCameraLeaving: (() -> Unit)? = null
@@ -212,7 +105,6 @@ class GlassworksRuntime(
             now = android.os.SystemClock::uptimeMillis,
         )
     }
-    @Volatile override var lanSetup: dev.glassworks.setup.LanSetup? = null
 
     @Volatile override var commandSink: ((Intent) -> Unit)? = null
 

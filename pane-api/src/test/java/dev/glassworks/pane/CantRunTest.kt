@@ -27,13 +27,6 @@ class CantRunTest {
         override val requires = setOf(Capability.SILABS_RADIO)
         override val switch = PaneSwitch(file, "radio_enabled", true, "Radio", "Zigbee and Thread", "radio_enabled", inSetup = true)
         override val extras = listOf(IntentExtra.string("radio_mode") {})
-        override val setupSteps = listOf(object : SetupStep {
-            override val id = "radio"
-            override val title = "Radio"
-            override val reason = "radio mode not chosen"
-            override fun done() = false
-            override fun screen(context: android.content.Context, host: SetupHost) = throw UnsupportedOperationException()
-        })
         override fun settings() = listOf(SettingsSection("radio", "Radio", emptyList(), heading = "Zigbee / Thread radio"))
     }
 
@@ -47,7 +40,6 @@ class CantRunTest {
         assertEquals("radio", d.id)
         assertNull("no on/off", d.switch)
         assertNull("no card on setup's Panes step", d.setupChoice)
-        assertEquals("setup waits for none of its steps", emptyList<SetupStep>(), d.setupSteps)
         assertEquals(emptyList<IntentExtra>(), d.extras)
         assertEquals("no settings section: not on the rail or the Manage page", emptyList<SettingsSection>(), paneSections(listOf(d)))
     }

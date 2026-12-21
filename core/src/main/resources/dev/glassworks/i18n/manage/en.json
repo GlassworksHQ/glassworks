@@ -84,7 +84,6 @@
   "manage.code.required": "The panel can't show a code right now. {title} needs it.",
   "manage.code.restart": "Restarting requires someone at the panel. Enter the 6-digit code shown on its screen.",
   "manage.code.retry": "That was the last try. Cancel and start again.",
-  "manage.code.setup": "SET UP THIS PANEL",
   "manage.code.showing": "{count, plural, one {The panel is showing another code. Try again in # second.} other {The panel is showing another code. Try again in # seconds.}}",
   "manage.code.signIn": "Sign in",
   "manage.code.timeout": "That code has run out. Cancel and start again.",

@@ -63,7 +63,7 @@ class CodeOverlay(private val context: Context, private val touch: Boolean, priv
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 // A setup code (#34) pairs a laptop for setup over the LAN, not for the Manage page.
-                val eyebrow = if (shown.purpose == dev.glassworks.setup.LanSetup.PURPOSE) manageText("manage.code.setup") else manageText("manage.code.manage")
+                val eyebrow = manageText("manage.code.manage")
                 addView(text(eyebrow, 11f, Inter.MEDIUM, FAINT).apply { letterSpacing = 0.14f }, wrap())
                 addView(text(shown.label.removeSuffix("."), 26f, Inter.LIGHT, FG).apply { setPadding(0, (10 * dp).toInt(), 0, (24 * dp).toInt()) }, wrap())
                 // On one line at 64 sp where it fits (a panel); smaller on a phone, whose 360 dp can't hold it.
