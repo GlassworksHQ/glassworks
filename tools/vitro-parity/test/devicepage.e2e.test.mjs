@@ -1812,7 +1812,7 @@ test('align: a tile cell keeps its exact top, every other cell moves to a whole 
   }
 });
 
-test('align: a bare tile keeps its exact top; a stack or stack-in-card holding tiles is aligned, as one without (#3277, #3298)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+test('align: a bare tile keeps its exact top; a stack, stack-in-card, grid or conditional holding tiles is aligned, as one without (#3277, #3298)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
   try {
@@ -1828,8 +1828,10 @@ test('align: a bare tile keeps its exact top; a stack or stack-in-card holding t
       };
       const tileCard = () => el('hui-card', '', el('hui-tile-card', 'display:block;height:56px'));
       const heading = () => el('hui-card', '', el('hui-heading-card', 'display:block;height:40px'));
-      const stack = (...cards) => {
-        const s = el('hui-vertical-stack-card', 'display:block');
+      const stack = (...cards) => holder('hui-vertical-stack-card', ...cards);
+      // A container card that draws its cards in its shadow root: a stack, horizontal or vertical, or a grid.
+      const holder = (name, ...cards) => {
+        const s = el(name, 'display:block');
         const inner = el('div', '', ...cards);
         inner.id = 'root';
         s.attachShadow({ mode: 'open' }).append(inner);
@@ -1843,8 +1845,13 @@ test('align: a bare tile keeps its exact top; a stack or stack-in-card holding t
       root.append(css, container);
       // stack-in-card draws its cards in a vertical stack of its own.
       const stackInCard = (...cards) => el('vertical-stack-in-card', 'display:block', stack(...cards));
+      // A conditional card holds its card in its light tree: the cell's first hui-card is the conditional's own, so its
+      // own card is read as the conditional, not the tile inside it.
+      const conditional = (card) => el('hui-conditional-card', 'display:block', card);
       const cells = [el('hui-card', '', el('hui-tile-card', 'display:block;height:56px')), el('hui-card', '', stackInCard(tileCard(), tileCard())),
-        el('hui-card', '', stack(tileCard(), heading())), el('hui-card', '', stack(heading()))];
+        el('hui-card', '', stack(tileCard(), heading())), el('hui-card', '', stack(heading())),
+        el('hui-card', '', holder('hui-horizontal-stack-card', tileCard())), el('hui-card', '', holder('hui-grid-card', tileCard())),
+        el('hui-card', '', conditional(tileCard()))];
       for (const card of cells) {
         const cell = el('div', '', card);
         cell.className = 'card';
@@ -1854,17 +1861,19 @@ test('align: a bare tile keeps its exact top; a stack or stack-in-card holding t
     const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
     const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
     const r = await probe({ align: true });
-    assert.equal(r.slots.length, 4);
-    const [bare, inCard, mixed, plain] = r.slots;
-    assert.deepEqual(r.slots.map((s) => s.type), ['hui-tile-card', 'vertical-stack-in-card', 'hui-vertical-stack-card', 'hui-vertical-stack-card']);
+    assert.equal(r.slots.length, 7);
+    const [bare, inCard, mixed, plain, row, grid, cond] = r.slots;
+    assert.deepEqual(r.slots.map((s) => s.type), ['hui-tile-card', 'vertical-stack-in-card', 'hui-vertical-stack-card', 'hui-vertical-stack-card',
+      'hui-horizontal-stack-card', 'hui-grid-card', 'hui-conditional-card']);
     // 10.3 CSS px down, 15.45 device px: a tile that is the cell's own card, placed from that exact top, stays there.
     assert.ok(frac(bare.y) > 0.4, `the bare tile keeps its fraction: ${bare.y * 1.5}`);
     // The containers move to a whole px, tiles inside or not: their own title and rows don't follow the exact top yet
     // (#2913), so #3298's w150 vertical-stack-in-card-nested went red at a 0.4 fraction its screen's packing gave it.
-    for (const [name, s] of [['the stack-in-card of tiles', inCard], ['the stack of a tile and a heading', mixed], ['the stack without a tile', plain]]) {
+    for (const [name, s] of [['the stack-in-card of tiles', inCard], ['the stack of a tile and a heading', mixed], ['the stack without a tile', plain],
+      ['the horizontal stack of a tile', row], ['the grid of a tile', grid], ['the conditional tile', cond]]) {
       assert.ok(frac(s.y) < 0.02, `${name} is aligned: ${s.y * 1.5}`);
     }
-    assert.equal(r.alignedCards, 3);
+    assert.equal(r.alignedCards, 6);
   } finally {
     await browser.close();
   }
