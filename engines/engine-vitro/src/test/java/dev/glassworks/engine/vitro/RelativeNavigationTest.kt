@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.model.ActionConfig
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -98,5 +99,39 @@ class RelativeNavigationTest {
             "push /dashboard-wall/kitchen", "replace /dashboard-wall/living%20room?at=1#lamp",
             "push /dashboard-wall/living?at=2", "push /history", "push /config", "push /lovelace/kitchen", "push /todo",
         ), paths)
+    }
+
+    /** The one rule every reader of native-options.json checks a `navigation_path` against. */
+    private val claimed by lazy {
+        val rules = requireNotNull(javaClass.getResource("/dev/glassworks/engine/vitro/compat/native-options.json")).readText()
+        Regex(JSONObject(rules).getJSONObject("defs").getJSONObject("navigationPath").getString("pattern"))
+    }
+
+    @Test fun everyRelativePathVitroClaimsResolvesFromEveryView() {
+        val pages = listOf("/lovelace/room", "/lovelace/room/", "/lovelace", "/", "/a/b/c?q=//x#/y").map { "https://homeassistant.local$it" } + listOf(null)
+        val parts = listOf("..", ".", "%2e%2e", "%2E.", "", "kitchen", "living room", "a:b", "%2F", "..%2f", "%5c", "é")
+        var tried = 0
+        val lost = ArrayList<String>()
+        fun check(path: String) {
+            if (path.startsWith("/") || !claimed.containsMatchIn(path)) return
+            tried++
+            for (page in pages) if (navigationPath(path, page) == null) lost += "$path from $page"
+        }
+        for (a in parts) {
+            for (b in listOf(null) + parts) for (c in listOf(null) + parts) for (d in listOf(null) + parts) for (end in listOf("", "?a=//b", "?", " ")) {
+                check(listOfNotNull(a, b, c, d).joinToString("/") + end)
+            }
+        }
+        assertTrue("$tried", tried > 5_000)
+        assertEquals(emptyList<String>(), lost.take(5))
+    }
+
+    @Test fun aRelativePathWithAnEmptySegmentIsLeftToTheFrontend() {
+        for (path in listOf("../..//example.test", "%2e%2e//x", "%2E%2e/..//x", "kitchen//lamp", "kitchen//", "..//x?a=1", "..\\\\x", "../..\\/x")) {
+            assertFalse(path, claimed.containsMatchIn(path))
+        }
+        for (path in listOf("../../x", "kitchen/", "?next=//x", "kitchen?next=http://x/y", "/dash//view", "/dash/view#//x")) {
+            assertTrue(path, claimed.containsMatchIn(path))
+        }
     }
 }

@@ -306,7 +306,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 
 | Rule | Reason |
 | --- | --- |
-| `defs.navigationPath.why` | Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a fragment on anything but an absolute path: only its page tells a pop-up card that the hash changed |
+| `defs.navigationPath.why` | Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one) or a fragment on anything but an absolute path: only its page tells a pop-up card that the hash changed |
 | `defs.configString.why` | HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it |
 | `defs.action.cases.fire-dom-event.keys.home_panel.keys.type.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
 | `defs.action.cases.fire-dom-event.keys.home_panel.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
