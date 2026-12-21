@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.parity.ParityCompare.haCuts
 import dev.glassworks.engine.vitro.parity.ParityCompare.indexOfFolded
 import dev.glassworks.engine.vitro.parity.ParityCompare.shownOccurrence
@@ -41,11 +42,15 @@ internal fun matchTexts(
     val nonblank = texts.indices.filter { needles[it].isNotEmpty() }
     for ((slot, indices) in nonblank.groupBy { texts[it].slot }) {
         val candidates = runs[slot] ?: continue
-        fun assign(preferred: Map<Int, VitroText>): Map<Int, TextMatch> = buildMap {
+        fun assign(split: Set<Int> = emptySet()): Map<Int, TextMatch> = buildMap {
             val used = HashMap<VitroText, Int>()
             for (i in indices) {
-                val copy = preferred[i]?.takeUnless { it in used }
-                val search = if (copy == null) candidates else listOf(copy)
+                val copy = copies[i]?.takeUnless { it in used }
+                val search = when {
+                    i in split -> candidates.filter { it.normalized.length > needles[i].length }
+                    copy != null -> listOf(copy)
+                    else -> candidates
+                }
                 val clamp = haCuts(texts[i], haSlots.getOrNull(slot)) || texts[i].shown != null
                 val match = firstMatch(render, texts[i], search, used, needles[i], clamp) ?: continue
                 used[match.run] = match.start + needles[i].length
@@ -53,11 +58,11 @@ internal fun matchTexts(
             }
         }
 
-        val paired = assign(copies)
+        val paired = assign()
         // HA can split a second "Kitchen lights" into "Kitchen" and "lights". If a whole
-        // label took their run, try view order for that label, keeping unrelated chips paired.
+        // label took their run, try the longer sentence for that label in either view order.
         val missing = indices.filter { it !in paired }
-        val competing = indices.filter { i ->
+        val competing = indices.filterTo(mutableSetOf()) { i ->
             i in copies && missing.any { j ->
                 j > i && needles[j].length < needles[i].length &&
                     indexOfFolded(needles[i], needles[j], whole = standalone(needles[j])) >= 0
@@ -65,7 +70,7 @@ internal fun matchTexts(
         }
         // A canvas description (or a genuine miss) can still lack a run. Keep every previous
         // match visible and require the split to account for more text.
-        val split = if (competing.isEmpty()) null else assign(copies - competing).takeIf { trial ->
+        val split = if (competing.isEmpty()) null else assign(competing).takeIf { trial ->
             missing.any { trial[it]?.elided == false } &&
                 paired.all { (i, old) -> i in trial && (old.elided || !trial.getValue(i).elided) }
         }
@@ -102,30 +107,41 @@ private fun firstMatch(
     return null
 }
 
-/**
- * HA can record scroll content behind a sticky footer (update notes), or a fraction of a
- * line box at the scroll edge. Keep all clips inside the scroll body in either case.
- */
+/** HA scrolls behind its sticky footer. Vitro ends the same scrollport just above that footer. */
+private fun VitroRender.scrollBottom(scroll: ScrollView, slot: CssRect, ha: CssRect): Double? {
+    val d = density.toDouble()
+    val (x, y) = ParityViews.offsetIn(root, scroll)
+    val left = x / d - slot.x
+    val top = y / d - slot.y
+    if (abs(left - ha.x) > 1 || abs(left + scroll.width / d - ha.right) > 1 || abs(top - ha.y) > 1) return null
+    val bottom = top + scroll.height / d
+    if (abs(bottom - ha.bottom) <= 1) return bottom
+    val sheet = scroll.parent?.parent as? MoreInfoSheet ?: return null
+    val footer = sheet.footerChromeView ?: return null
+    if (footer.parent !== scroll.parent || footer.top != scroll.bottom) return null
+    return bottom.takeIf { abs(it + footer.height / d - ha.bottom) <= 1 }
+}
+
+/** Only a recorded scroll descendant can match a clipped line. A sibling can occupy the same slot and height. */
 private fun belowViewport(render: VitroRender, text: RefText, vt: VitroText, needle: String, from: Int): Int {
+    val ha = text.scroll ?: return -1
+    val box = text.box
+    if (box.right <= ha.x || box.x >= ha.right || box.bottom <= ha.y || box.y >= ha.bottom) return -1
     if (indexOfFolded(vt.normalized, needle, from, standalone(needle)) < 0) return -1
-    val rect = render.slots[text.slot]
+    val slot = render.slots[text.slot]
     val scroll = ParityViews.ancestors(vt.view).takeWhile { it !== render.slotViews[text.slot] }
         .filterIsInstance<ScrollView>().firstOrNull() ?: return -1
     if (!scroll.canScrollVertically(1)) return -1
-    val bottom = (ParityViews.offsetIn(render.root, scroll).second + scroll.height) / render.density.toDouble()
-    val haTop = rect.y + text.box.y
-    if (haTop < bottom - 1.0) return -1
-    val idx = shownOccurrence(render, vt, needle, from, rect, clipTo = scroll.getChildAt(0))
+    val bottom = render.scrollBottom(scroll, slot, ha) ?: return -1
+    if (box.y < bottom - 1) return -1
+    val idx = shownOccurrence(render, vt, needle, from, slot, clipTo = scroll.getChildAt(0))
     if (idx < 0) return -1
+    val layout = vt.layout ?: return -1
     val offset = vt.offsets[idx]
-    if (render.textMetrics(vt, offset).second < bottom) return -1
-    if (haTop < bottom) {
-        // A fractional sliver in HA must meet the same edge in Vitro, never a copy farther down.
-        val layout = vt.layout ?: return -1
-        val origin = ParityViews.contentOrigin(render.root, vt.view).second + vt.originY
-        val top = (origin + layout.getLineTop(layout.getLineForOffset(offset))) / render.density.toDouble()
-        if (abs(top - haTop) > 1.0) return -1
-    }
+    val origin = ParityViews.contentOrigin(render.root, vt.view).second + vt.originY
+    val top = (origin + layout.getLineTop(layout.getLineForOffset(offset))) / render.density.toDouble() - slot.y
+    // Compare line tops on both sides. A fractional sliver must meet the edge, never a copy farther down.
+    if (top < bottom || top > ha.bottom + 1 || (box.y < bottom && abs(top - box.y) > 1)) return -1
     return idx
 }
 

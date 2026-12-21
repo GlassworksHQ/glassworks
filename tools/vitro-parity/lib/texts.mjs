@@ -21,18 +21,26 @@ export const slotTexts = (slot) => {
   // page, past every ancestor's overflow: no ancestor above it clips what it holds.
   const topLayer = (e) => { try { return e.matches(':popover-open') || e.matches(':modal'); } catch { return false; } };
   const showing = (el, r) => {
-    let l = r.left, t = r.top, rt = r.right, b = r.bottom;
+    let l = r.left, t = r.top, rt = r.right, b = r.bottom, scroll;
+    let pinned = false;
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
+      if (es.position === 'sticky' || es.position === 'fixed') pinned = true;
       if (es.overflowX !== 'visible') { const er = e.getBoundingClientRect(); l = Math.max(l, er.left); rt = Math.min(rt, er.right); }
       if (es.overflowY !== 'visible') {
         const er = e.getBoundingClientRect();
+        // A sticky footer can cover part of HA's scroller. Keep the nearest scrollport in slot
+        // coordinates so a sibling at the same height cannot claim content behind the footer.
+        if (!scroll && !pinned && ['auto', 'scroll'].includes(es.overflowY) && e.scrollHeight > e.clientHeight) {
+          scroll = { x: er.left + e.clientLeft + scrollX - slot.x, y: er.top + e.clientTop + scrollY - slot.y,
+            w: e.clientWidth, h: e.clientHeight };
+        }
         t = Math.max(t, er.top + (parseFloat(es.borderTopWidth) || 0));
         b = Math.min(b, er.bottom - (parseFloat(es.borderBottomWidth) || 0));
       }
       if (e.localName === 'ha-card' || topLayer(e)) break;
     }
-    return { left: l, top: t, right: rt, bottom: b, width: Math.max(0, rt - l), height: Math.max(0, b - t) };
+    return { scroll, left: l, top: t, right: rt, bottom: b, width: Math.max(0, rt - l), height: Math.max(0, b - t) };
   };
   const visible = (el) => {
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
@@ -259,7 +267,7 @@ export const slotTexts = (slot) => {
         const { breaks, pitch, shown, cut, hidden } = lineBreaks(n, raw, range, s, vis, box);
         if (hidden) continue;
         // Both values: an explicit false outweighs the bounds the comparison would otherwise guess from.
-        out.push({ clipped,
+        out.push({ clipped, ...(vis.scroll ? { scroll: vis.scroll } : {}),
           text, x: r.x + scrollX - slot.x, y: r.y + scrollY - slot.y, w: r.width, h: r.height,
           size: parseFloat(s.fontSize), weight: +s.fontWeight || 400, color: s.color, transform: s.textTransform,
           ...(breaks.length ? { breaks, lh: lineHeight(s, pitch), ...(shown ? { shown, ...(cut !== null ? { cut } : {}) } : {}) } : {}),
