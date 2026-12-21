@@ -99,10 +99,11 @@ internal class HaGridLayout(
 
     /**
      * [span] columns and [rowSpan] rows (`grid-row: span var(--row-size, 1)`); [fixedHeight] px for a card with a fixed
-     * number of grid rows (`.fit-rows`), else its own height. A [full]-width child (`columns: full`) spans every
-     * column the grid has, whatever its [span] was when it was added.
+     * number of grid rows (`.fit-rows`), else its own height, and [fixedExact] the slot's exact height, device px, when
+     * a fraction of a row makes it one (Bubble Card's 1.3 rows: 75.2 CSS px, 112.8 at 1.5x, in a 112 px slot; #3324).
+     * A [full]-width child (`columns: full`) spans every column the grid has, whatever its [span] was when it was added.
      */
-    class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false) :
+    class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false, val fixedExact: Float = Float.NaN) :
         ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT), ExactOrigin.Carrier, ExactOrigin.CarrierY {
         /** How far the cell's exact left is from its whole px ([ExactOrigin]), set as the grid measures and places it. */
         override var originFraction = 0f
@@ -122,6 +123,25 @@ internal class HaGridLayout(
          * rounding of its own exact height taller than its whole px (#3305).
          */
         internal var laidHeight = -1
+
+        /**
+         * The whole px the slot covers from a whole-px top: [fixedHeight], or for a slot a fraction of a row tall its
+         * exact height rounded, as GeckoView snaps its bottom edge (112.8 px covers 113), so the row under it starts
+         * where HA's does even where the rows are whole (#3408 review). Null for a card's own height.
+         */
+        internal val fixedWhole: Int?
+            get() = fixedHeight?.let { f -> if (!fixedExact.isNaN() && abs(fixedExact - f) < 1f) ExactOrigin.snap(0f, fixedExact.toDouble()) else f }
+
+        companion object {
+            /**
+             * A card's slot as the section builds it: [span] columns, [rowSpan] rows and, with [cssHeight] (CSS px, null:
+             * the card's own height), a fixed height in whole device px at [dp] (`(css × dp)` truncated, as `px()`) and
+             * its exact one, so a slot a fraction of a row tall keeps the fraction (#3324). Every slot the section
+             * builds, again on an island's or a Mushroom card's new rows, comes from here, so none drops the exact height.
+             */
+            fun slot(span: Int, cssHeight: Float?, dp: Float, rowSpan: Int = 1, full: Boolean = false) =
+                LayoutParams(span, cssHeight?.let { (it * dp).toInt() }, rowSpan, full, cssHeight?.let { it * dp } ?: Float.NaN)
+        }
 
         /**
          * The cell's width as GeckoView lays it out (CSS px, NaN until measured): the grid's tracks in whole app units
@@ -326,7 +346,7 @@ internal class HaGridLayout(
             spanOf[i] = spans[k].first
             rowSpanOf[i] = spans[k].second
             val lp = child.layoutParams as? LayoutParams
-            val fixed = lp?.fixedHeight
+            val fixed = lp?.fixedWhole
             // A 0 px slot (`rows: 0`): the `.card` cell is 0 px, but `ha-card` inside it can't be shorter than its own
             // borders (its minimum height), which overflow the cell into the gap below; the row stays 0 px.
             val hs = fixed?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
@@ -356,8 +376,9 @@ internal class HaGridLayout(
             }
             // Main's height (a grid in it may measure past it, rounding its exact rows from its fraction).
             val whole = fixed ?: ExactHeight.mainOf(child, height)
-            // A fixed slot is its CSS height; a card its own exact one when it reports it ([ExactHeight]), else NaN.
-            val exact = if (fixed != null) whole.toDouble() else ExactHeight.of(child, height)
+            // A fixed slot is its CSS height (its exact one for a fraction of a row); a card its own exact one when it
+            // reports it ([ExactHeight]), else NaN.
+            val exact = if (fixed != null) lp?.fixedExact?.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: whole.toDouble() else ExactHeight.of(child, height)
             items += HaCssGrid.Item(row, spans[k].second, whole, if (exact.isNaN()) whole.toDouble() else exact)
             if (exact.isNaN()) unreported += k
         }
@@ -425,7 +446,9 @@ internal class HaGridLayout(
                     // A card that reads the fraction as it measures (Markdown's lines, #3235) is measured again now.
                     if (readsFractionInMeasure(child)) {
                         val ws = if (lp.naturalWidthSpec != 0) lp.naturalWidthSpec else MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
-                        guard(child, "measure") { child.measure(ws, lp.fixedHeight?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
+                        // A fixed reader at its slot's height as the stretch pass gives it, so it isn't measured twice (#3408 review).
+                        guard(child, "measure") { child.measure(ws, lp.fixedHeight?.let { fixedSlotHeight(lp, r, fy) }
+                            ?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                             ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
                         if (lp.fixedHeight == null) {
                             lp.naturalHeight = child.measuredHeight
@@ -458,8 +481,17 @@ internal class HaGridLayout(
             for (i in shown) {
                 val child = getChildAt(i)
                 val lp = child.layoutParams as? LayoutParams
-                if (lp?.fixedHeight != null) continue
                 val area = areaHeight(rowOf[i], rowSpanOf[i])
+                if (lp?.fixedHeight != null) {
+                    // A fixed slot a fraction of a row tall drawn over the px its exact edges snap to: measured at them, so
+                    // what's in it fills them (a card-mod margin's frame lays its card out at the card's measured height).
+                    val want = fixedSlotHeight(lp, rowOf[i], fy)
+                    if (child.measuredHeight != want) {
+                        val ws = MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
+                        guard(child, "measure") { child.measure(ws, MeasureSpec.makeMeasureSpec(if (want == 0) child.minimumHeight else want, MeasureSpec.EXACTLY)) }
+                    }
+                    continue
+                }
                 // Its own height, as it last measured without one (its measured height, unless it's stretched now).
                 val natural = lp?.naturalHeight?.takeIf { it >= 0 } ?: child.measuredHeight
                 val ws = lp?.naturalWidthSpec ?: MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
@@ -490,6 +522,18 @@ internal class HaGridLayout(
         }
         // The parent's height constraint holds (EXACTLY, AT_MOST); UNSPECIFIED (a scroller) gets the whole content.
         setMeasuredDimension(width, resolveSize(y + paddingBottom, heightMeasureSpec))
+    }
+
+    /**
+     * The height a fixed slot is drawn over: in the exact rows, a slot a fraction of a row tall over the px its own exact
+     * edges snap to (112.8 px from 0.4 is 113, from 0.3 it's 112), whatever the row's other cards make the row; else the
+     * whole px it covers from a whole top ([LayoutParams.fixedWhole]).
+     */
+    private fun fixedSlotHeight(lp: LayoutParams, row: Int, fy: Float): Int {
+        val fixed = lp.fixedWhole ?: return 0
+        if (lp.fixedExact.isNaN() || abs(lp.fixedExact - fixed) >= 1f || !exactRows || row >= exactPrefix || row >= rowExact.size) return fixed
+        val top = rowExact[row]
+        return ExactOrigin.snap(fy, top + lp.fixedExact) - ExactOrigin.snap(fy, top)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

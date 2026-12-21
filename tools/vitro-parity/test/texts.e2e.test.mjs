@@ -535,6 +535,17 @@ test('texts: only the scrolling label records the scrollport alongside a sticky 
   assert.equal(runs[2].scroll, undefined);
 });
 
+test('texts: input spaces move the measured characters without changing the matched words (#1863)', { skip }, async () => {
+  const value = '   ab    cd  ';
+  const html = ['left', 'center', 'right'].map((align, i) => box(i * 40, 'text', align, value)).join('');
+  const { runs, ink } = await inked(html, { x: 0, y: 0, w: 500, h: 200 }, [[0, 24], [40, 64], [80, 104]]);
+  assert.deepEqual(runs.map(t => t.text), ['ab cd', 'ab cd', 'ab cd']);
+  for (const [i, t] of runs.entries()) {
+    const [l, r] = ink[i];
+    assert.ok(Math.abs(t.x - l) <= 2 && Math.abs(t.x + t.w - r) <= 2, `recorded ${t.x}–${t.x + t.w}, drawn ${l}–${r}`);
+  }
+});
+
 test('texts: an input behind a sticky action keeps the scrollport through a shadow host', { skip }, async () => {
   const [runs] = await texts(`<div style="width:120px;height:42px;overflow:auto">
     <div style="height:90px;padding-top:26px"><ha-field><template shadowrootmode="open">

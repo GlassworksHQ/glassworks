@@ -305,6 +305,14 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun aBaselineUpdateCannotRecordAPlacementFailure() {
+        val moved = TextCheck("Room", 14.0, 14.0, 0.0, 0.0, anchorDx = 12.0)
+        val m = measure().copy(texts = listOf(moved))
+        val regression = result(ParityStatus.REGRESSION, m)
+        assertEquals(listOf(regression), fatalResults(listOf(regression), acceptDrift = true))
+    }
+
+    @Test
     fun aBaselineUpdateStillFailsOnErrorsAndMissingReferences() {
         val results = listOf(
             result(ParityStatus.REGRESSION, measure(bounds = 5.0)),

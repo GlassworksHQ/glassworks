@@ -215,7 +215,7 @@ views:
 The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type`, `view_layout`, `visibility`. A bare key can have other constraints. Run the auditor to check nested options and combinations. A value in quotes is a string.
 - `alarm-panel` — `entity`, `name`, `states`
 - `alert` — `alert_color`, `clear_color`, `double_tap_action`, `entity`, `hide_state: true | false`, `hold_action`, `icon`, `name`, `pulse: true | false`, `tap_action`, `vertical: true | false`
-- `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: false`, `tap_action`, `vertical: true | false`
+- `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact | camera`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: true | false`, `tap_action`, `vertical: true | false`
 - `button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth`, `show_add_event: false`, `title`
 - `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
@@ -273,7 +273,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false`, `title`, `url`
 - `light` — `double_tap_action`, `entity`, `hold_action`, `icon`, `name`, `tap_action`
 - `logbook` — `entities`, `hours_to_show`, `name_detail: auto`, `state_filter`, `target`, `title`
-- `markdown` — `card_size: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20`, `content`, `double_tap_action`, `entity_id`, `entity_ids`, `hold_action`, `show_empty: true`, `tap_action`, `text_only: true | false`, `title`
+- `markdown` — `card_size`, `content`, `double_tap_action`, `entity_id`, `entity_ids`, `hold_action`, `show_empty: true`, `tap_action`, `text_only: true | false`, `title`
 - `media-control` — `entity`, `name`
 - `picture` — `alt_text`, `double_tap_action`, `hold_action`, `image`, `image_entity`, `tap_action`
 - `picture-elements` — `aspect_ratio`, `elements`, `image`
@@ -446,14 +446,12 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.humidifier.keys.entity.why` | HA shows an error for another domain |
 | `cards.humidifier.keys.features.list.gap` | humidifier card features aren't drawn |
 | `cards.weather-forecast.cases.true.keys.forecast_type.why` | only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn |
-| `cards.weather-forecast.cases.true.keys.forecast_slots.why` | HA's editor starts at 1; 0 or negative slices nothing or from the end |
 | `cards.light.keys.entity.why` | HA shows an error for another domain |
 | `cards.alarm-panel.keys.entity.why` | HA shows an error for another domain |
 | `cards.media-control.keys.entity.why` | HA shows an error for another domain |
 | `cards.clock.keys.clock_style.why` | the analog clock isn't drawn |
 | `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
 | `cards.markdown.keys.content.why` | a Jinja comment renders differently than in HA (the card gets HA's `user` and `config` variables) |
-| `cards.markdown.keys.card_size.why` | a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it |
 | `cards.calendar.keys.initial_view.why` | the day and list views aren't drawn as HA does |
 | `cards.logbook.keys.target.why` | a target's devices, areas, floors and labels aren't resolved to entities natively |
 | `cards.logbook.keys.state_filter.list.gap` | the state filter isn't applied |
@@ -461,7 +459,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.picture-glance.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.picture-glance.keys.show_state.why` | Vitro draws no state under the icons |
 | `cards.area.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
-| `cards.area.keys.display_type.why` | the camera picture isn't refreshed every 10 s as hui-image does |
 | `cards.area.keys.features.list.gap` | area card features aren't drawn yet |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.empty-state.keys.icon_color.why` | an empty color is none, the icon in --secondary-text-color |
@@ -497,7 +494,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:auto-entities.keys.entities.why` | an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through |
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view) |
-| `cards.custom:swipe-card.keys.reset_after.why` | 0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once |
 | `view.keys.background.why` | the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image) |
 | `view.keys.max_columns.why` | Vitro clamps to 1-6 whole columns |
 | `view.keys.visible.why` | only the tab bar reads it; the view is drawn the same |

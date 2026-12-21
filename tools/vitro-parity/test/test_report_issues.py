@@ -357,6 +357,18 @@ class DedupeTest(unittest.TestCase):
         self.assertTrue(R.worse_than(fs[0], R.open_record(e)))
         self.assertFalse(R.worse_than(fs[0], R.open_record(dict(e, extraText=2))))
 
+    def test_host_position_uses_the_judged_offset_even_with_a_larger_raw_delta(self):
+        r = dict(host("tile-a"), positionDelta=45)
+        self.assertNotIn("position", R.host_checks(r, {})[0])  # older, diagnostic-only report
+        self.assertNotIn("position", R.host_checks(dict(r, placementDelta=8), {})[0])
+        r["placementDelta"] = 28
+        self.assertEqual(28, R.host_checks(r, {"position": 44})[0]["position"])
+        fx = Fixture(self.tmp.name)
+        _, md = fx.run(fx.host_report([r]))
+        self.assertIn("| file | `host · native · tile · position · clear` | 1 |", md)
+        self.assertIn("text position Δ28.0 px > 8", md)
+        self.assertEqual("8 px", R.threshold("host", "position"))
+
     def test_a_host_wrap_only_regression_is_a_finding_of_its_own(self):
         # #2589: a text HA and Vitro break into lines differently fails the host run on its own, and no threshold,
         # baseline or open.json entry takes it in: the reporter files it as its own check.
@@ -1270,8 +1282,9 @@ class KotlinConstantsTest(unittest.TestCase):
         model = self.src("ParityModel.kt")
         m = re.search(r"data class Threshold\(val bounds: Double = ([\d.]+), val font: Double = ([\d.]+), val missingText: Int = (\d+), val extraText: Int = (\d+)\)", model)
         self.assertEqual([float(x) for x in m.groups()], [R.HOST_THRESHOLD[k] for k in ("bounds", "font", "texts", "text-extra")])
-        self.assertEqual(sorted(R.HOST_THRESHOLD), ["bounds", "font", "text-extra", "texts"])  # structure only
+        self.assertEqual(sorted(R.HOST_THRESHOLD), ["bounds", "font", "position", "text-extra", "texts"])  # structure only
         report = self.src("ParityReport.kt")
+        self.assertEqual(float(re.search(r"const val POSITION_LIMIT = ([\d.]+)", report).group(1)), R.HOST_THRESHOLD["position"])
         for name, check in (("BOUNDS_SLACK", "bounds"), ("FONT_SLACK", "font")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", report).group(1)), R.SLACK[check], name)
 

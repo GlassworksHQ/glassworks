@@ -5472,10 +5472,9 @@
               },
               "forecast_slots": {
                 "range": [
-                  1,
+                  null,
                   null
-                ],
-                "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+                ]
               },
               "secondary_info_attribute": "text",
               "round_temperature": {
@@ -5629,30 +5628,11 @@
             ]
           },
           "card_size": {
-            "values": [
-              0,
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8,
-              9,
-              10,
-              11,
-              12,
-              13,
-              14,
-              15,
-              16,
-              17,
-              18,
-              19,
-              20
+            "range": [
+              null,
+              null
             ],
-            "why": "a size that isn't a whole number from 0 to 20 isn't weighed as HA weighs it"
+            "numberOnly": true
           },
           "entity_id": "any",
           "entity_ids": "any",
@@ -5929,15 +5909,11 @@
           "display_type": {
             "values": [
               "picture",
-              "compact"
-            ],
-            "why": "the camera picture isn't refreshed every 10 s as hui-image does"
-          },
-          "show_camera": {
-            "values": [
-              false
+              "compact",
+              "camera"
             ]
           },
+          "show_camera": "@bool",
           "camera_view": "any",
           "aspect_ratio": "@aspectRatio",
           "sensor_classes": {
@@ -8377,10 +8353,9 @@
           },
           "reset_after": {
             "range": [
-              0.1,
+              null,
               null
-            ],
-            "why": "0 turns the reset off in swipe-card (`if (reset_after)`); Vitro would post the reset at once"
+            ]
           }
         }
       },

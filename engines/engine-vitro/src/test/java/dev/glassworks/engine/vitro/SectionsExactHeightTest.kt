@@ -121,6 +121,38 @@ class SectionsExactHeightTest {
         assertEquals(listOf(0, 74, 149, 343), headingTops(view, lights))
     }
 
+    @Test fun aFractionOfARowsFixedSlotKeepsTheSectionsExact() {
+        // #3324: a Bubble Card with `grid_options: {rows: 1.3}` is a fixed slot of 75.2 CSS px, 112.8 device px. Its
+        // section starts at 74.4, and the heading under it at 74.4 + 112.8 + 36 = 223.2: 223, where the slot's px,
+        // truncated to 112, put it at 222.
+        val bubble = """{"type":"grid","cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.hall","grid_options":{"rows":1.3}}]}"""
+        assertEquals(listOf(0, 223), headingTops(sections(heading("A"), bubble, heading("B")), lights))
+    }
+
+    @Test fun anIslandsFractionOfARowAnswerKeepsItsExactHeight() {
+        // #3408 review: an island's card answers getGridOptions, and Bubble Card's answers are fractions of a row (a
+        // separator's 0.8, a horizontal buttons stack's 1.3): 43.2 and 75.2 CSS px, 64.8 and 112.8 device px. The slot
+        // keeps that exact height, not only its truncated px, and the same answer again keeps the slot as it is.
+        val view = sections("""{"type":"grid","cards":[{"type":"custom:acme-card"}]}""", heading("B"))
+        laidOut(view, lights) { vitro ->
+            val island = ParityViews.all(vitro).filterIsInstance<dev.glassworks.engine.vitro.cards.WebIslandCardView>().single()
+            fun slot(): dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams {
+                var v: android.view.View = island
+                while (v.parent !is dev.glassworks.engine.vitro.ui.HaGridLayout) v = v.parent as android.view.View
+                return v.layoutParams as dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams
+            }
+            island.onGridOptions!!(JSONObject().put("rows", 0.8))
+            assertEquals(64, slot().fixedHeight)
+            assertEquals(64.8f, slot().fixedExact, 1e-3f)
+            island.onGridOptions!!(JSONObject().put("rows", 1.3))
+            assertEquals(112, slot().fixedHeight)
+            assertEquals(112.8f, slot().fixedExact, 1e-3f)
+            val same = slot()
+            island.onGridOptions!!(JSONObject().put("rows", 1.3))
+            assertTrue("the same answer keeps the slot", same === slot())
+        }
+    }
+
     @Test fun aSectionWithOneRowThatReportsNothingReportsNothing() {
         // A tile's fixed row over the row of a card that reports no exact height: the section reports none either, so
         // from it down the sections are main's whole px. It starts at 222, its rows 84 + 12 + that card, and the heading
