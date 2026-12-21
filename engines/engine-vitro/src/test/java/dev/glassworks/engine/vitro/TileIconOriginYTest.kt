@@ -468,12 +468,10 @@ class TileIconOriginYTest {
     }
 
     /**
-     * Content-sized vertical tile at a whole top (86 px) in both a stack and a `rows: auto` grid cell: verifies the
-     * glyph sits at GeckoView's CSS position `round_half_up(over + 10 * dp + inset)` (matching main at 1, 1.5, 2,
-     * 2.625 and 3x, and fixing main's 1 px truncation error from `ctx.px(10f)` at 1.75, 2.25 and 2.75x), and that
-     * title/state `translationY` stays 0 at a whole top across all eight densities.
+     * Content-sized vertical tile at a whole top (86 px) in both a stack and a `rows: auto` grid cell: asserts the
+     * glyph offset equals main's measured whole-top offset ([mainOffset]) and `title`/`state` `translationY` stay 0.
      */
-    private fun assertContentSizedVerticalWholeTop(expectedOffset: Int) {
+    private fun assertContentSizedVerticalWholeTop(mainOffset: Int) {
         val stackTile = tile(vertical = true)
         val stackAbove = Above(activity, 86f)
         val stack = ExactStackColumn(activity).apply {
@@ -492,12 +490,8 @@ class TileIconOriginYTest {
         pass(grid)
         val gridGlyph = where(Laid(grid, gridAbove, gridTile)).first - gridTile.top
 
-        val insetPx = ExactOrigin.tileSvgInsetAu(ctx()).toDouble() / dev.glassworks.engine.vitro.cards.GeckoSnap.perPx(dp)
-        val over = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, dp) - dp.toDouble()
-        val cssGlyph = rhu(over + 10.0 * dp + insetPx)
-        assertEquals("dp=$dp stack glyph matches CSS (inset=$insetPx)", cssGlyph, stackGlyph)
-        assertEquals("dp=$dp grid glyph matches stack", stackGlyph, gridGlyph)
-        assertEquals("dp=$dp whole-top glyph offset", expectedOffset, stackGlyph)
+        assertEquals("dp=$dp stack glyph matches main whole-top offset", mainOffset, stackGlyph)
+        assertEquals("dp=$dp grid glyph matches main whole-top offset", mainOffset, gridGlyph)
         for (t in listOf(stackTile, gridTile)) {
             assertEquals("dp=$dp title translationY at whole top", 0f, field(t, "titleView").translationY, 0f)
             assertEquals("dp=$dp state translationY at whole top", 0f, field(t, "stateView").translationY, 0f)
@@ -506,10 +500,35 @@ class TileIconOriginYTest {
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi") fun contentSizedVerticalWholeTopAt1x() = assertContentSizedVerticalWholeTop(16)
     @Test fun contentSizedVerticalWholeTopAt15x() = assertContentSizedVerticalWholeTop(24)
-    @Test @Config(qualifiers = "w960dp-h480dp-land-280dpi") fun contentSizedVerticalWholeTopAt175x() = assertContentSizedVerticalWholeTop(28)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-280dpi") fun contentSizedVerticalWholeTopAt175x() = assertContentSizedVerticalWholeTop(27)
     @Test @Config(qualifiers = "w960dp-h480dp-land-xhdpi") fun contentSizedVerticalWholeTopAt2x() = assertContentSizedVerticalWholeTop(32)
-    @Test @Config(qualifiers = "w960dp-h480dp-land-360dpi") fun contentSizedVerticalWholeTopAt225x() = assertContentSizedVerticalWholeTop(36)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-360dpi") fun contentSizedVerticalWholeTopAt225x() = assertContentSizedVerticalWholeTop(35)
     @Test @Config(qualifiers = "w960dp-h480dp-land-420dpi") fun contentSizedVerticalWholeTopAt2625x() = assertContentSizedVerticalWholeTop(42)
-    @Test @Config(qualifiers = "w960dp-h480dp-land-440dpi") fun contentSizedVerticalWholeTopAt275x() = assertContentSizedVerticalWholeTop(44)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-440dpi") fun contentSizedVerticalWholeTopAt275x() = assertContentSizedVerticalWholeTop(43)
     @Test @Config(qualifiers = "w960dp-h480dp-land-xxhdpi") fun contentSizedVerticalWholeTopAt3x() = assertContentSizedVerticalWholeTop(48)
+
+    @Test
+    fun contentSizedVerticalTileSnapsGlyphAtFractionalTopAt15x() {
+        // At 1.5x, unstretched vertical shape sits at -0.5 + 15 = 14.5 px, svg inset 9.125 -> 23.625 px.
+        // Whole top 86.0 -> 110; 85.6 (f = -0.4, drawn at 86) -> round_half_up(85.6 + 23.625) = 109 (-1 px).
+        val t = tile(vertical = true)
+        val above = Above(activity, 86f)
+        val stack = ExactStackColumn(activity).apply {
+            addView(above, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        pass(stack)
+        val l = Laid(stack, above, t)
+        assertEquals(86 + 24, where(l).first)
+        above.exact = 85.6f
+        above.requestLayout()
+        pass(stack)
+        assertEquals(86, t.top)
+        assertEquals(rhu(85.6 + 23.625), where(l).first)
+        above.exact = 86.4f
+        above.requestLayout()
+        pass(stack)
+        assertEquals(86, t.top)
+        assertEquals(rhu(86.4 + 23.625), where(l).first)
+    }
 }

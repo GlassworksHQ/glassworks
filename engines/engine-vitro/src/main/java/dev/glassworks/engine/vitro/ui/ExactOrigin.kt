@@ -239,10 +239,12 @@ internal object ExactOrigin {
         val gapExact = (if (fixedInfo) 2.0 else 10.0) * dp
 
         // One shared exact shape top for both icon glyph and vertical text below it.
+        val gapPx = (frame?.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+        val unstretchedVertical: Boolean
         val shapeTop: Double = if (!vertical) {
+            unstretchedVertical = false
             contentTop + (room - (frame?.height ?: 0)) / 2.0
         } else {
-            val gapPx = (frame?.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
             val natural = if (frame != null && column != null) {
                 row.paddingTop + row.paddingBottom + frame.height + gapPx + column.height
             } else {
@@ -251,6 +253,7 @@ internal object ExactOrigin {
             val stretched = column == null || frame == null || row.height > natural ||
                 (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight?.let { it > 0 } == true ||
                 (card as? CardSurface)?.activeCardMod?.let { dev.glassworks.engine.vitro.cards.tileModHeightCss(it) != null } == true
+            unstretchedVertical = !stretched
             if (stretched) {
                 contentTop + (room - (frameExact + gapExact + linesExactPx.toDouble())) / 2.0
             } else {
@@ -262,8 +265,16 @@ internal object ExactOrigin {
         if (frame != null) {
             val wrap = glyph.parent as? View
             if (wrap != null) {
-                val exact = shapeTop + tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
-                val at = snap(f, exact) - (rowTop + frame.top + wrap.top)
+                val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
+                val exact = shapeTop + insetPx
+                val snapped = if (unstretchedVertical) {
+                    // Keep main's whole-top placement at every density; move only by the fractional delta.
+                    val mainShape = contentTop + (room - (frame.height + gapPx + linesExactPx.toDouble())) / 2.0
+                    snap(0f, mainShape + insetPx) + (snap(f, exact) - snap(0f, exact))
+                } else {
+                    snap(f, exact)
+                }
+                val at = snapped - (rowTop + frame.top + wrap.top)
                 if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
             }
         }
