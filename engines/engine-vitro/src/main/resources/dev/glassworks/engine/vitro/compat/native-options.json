@@ -1552,27 +1552,45 @@
       "others": "any"
     },
     "vsicCard": {
-      "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement, not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. Cards Vitro builds another way than HA's DOM does (a divider row, conditional, entity-filter and the custom containers whose shadow roots _styleCard walks differently) go to the fallback; the card's own keys are its own spec's",
-      "keys": {
-        "type": "@vsicCardType",
-        "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"}
-      },
-      "others": "any"
+      "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement (or createRowElement for divider), not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. A divider row accepts only `type: divider` (like entityRow.divider); custom:swipe-card goes to the fallback; every other card's own keys are its own spec's",
+      "anyOf": [
+        {"keys": {"type": {"values": ["divider"]}}},
+        {
+          "keys": {
+            "type": "@vsicCardType",
+            "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"}
+          },
+          "others": "any"
+        }
+      ]
     },
     "vsicRowCard": {
       "note": "vsicCard in a horizontal vertical-stack-in-card: `grid_options.columns` is its flex weight (`flex: cols cols 0`, vertical-stack-in-card.js:172-176); a value that isn't a number isn't valid CSS there",
-      "keys": {
-        "type": "@vsicCardType",
-        "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"},
-        "grid_options": {
-          "keys": {"columns": {"range": [0, null], "why": "vertical-stack-in-card weighs a card's width by a number of columns"}},
+      "anyOf": [
+        {
+          "keys": {
+            "type": {"values": ["divider"]},
+            "grid_options": {
+              "keys": {"columns": {"range": [0, null], "why": "vertical-stack-in-card weighs a card's width by a number of columns"}},
+              "others": "any"
+            }
+          }
+        },
+        {
+          "keys": {
+            "type": "@vsicCardType",
+            "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"},
+            "grid_options": {
+              "keys": {"columns": {"range": [0, null], "why": "vertical-stack-in-card weighs a card's width by a number of columns"}},
+              "others": "any"
+            }
+          },
           "others": "any"
         }
-      },
-      "others": "any"
+      ]
     },
     "vsicCardType": {
-      "pattern": "^(?!(divider|conditional|entity-filter|custom:auto-entities|custom:layout-card|custom:swipe-card)$)",
+      "pattern": "^(?!(divider|custom:swipe-card)$)",
       "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
     },
     "vsicOwnGrid": {

@@ -551,12 +551,14 @@ const gap = (key: string, subject: string) => `${subject}: known gap, ${plain(ha
 // ---- The cards a card builds (CardRouter.builtChildren, producedCards) ----
 
 const LAYOUT_BREAK = "custom:layout-break";
+const DIVIDER_ROW = "divider";
 
 /** The children a container builds, with their index in its `cards:` (`conditional` and `custom:mod-card` use `card:`). */
 function builtChildren(card: Obj, type = cardType(card)): [number, Obj][] {
   let all: [number, Obj][] = [];
   if (CARDS_FIELD.has(type)) all = (Array.isArray(card.cards) ? card.cards : []).filter(isObj).map((c, i) => [i, c] as [number, Obj]);
   else if ((type === "conditional" || type === "custom:mod-card") && isObj(card.card)) all = [[0, card.card]];
+  if (type === "custom:vertical-stack-in-card") return all.filter(([, c]) => cardType(c) !== DIVIDER_ROW);
   if (type !== "custom:layout-card") return all;
   const layout = optString(card, "layout_type", "masonry-layout").replace(/^custom:/, "");
   return layout === "vertical-layout" || layout === "vertical" ? all.filter(([, c]) => cardType(c) !== LAYOUT_BREAK) : all;
@@ -655,6 +657,7 @@ function wrappedBuiltIn(card: Obj, depth = 0): string | null {
 function needsHaFrontend(card: Obj): boolean {
   const type = cardType(card);
   if (!type.startsWith("custom:") || type === "custom:stack-in-card") return true;
+  if (type === "custom:vertical-stack-in-card" && Array.isArray(card.cards) && card.cards.some((c) => isObj(c) && cardType(c) === DIVIDER_ROW)) return true;
   if (!HACS.has(type) && wrappedBuiltIn(card) !== null) return true;
   return producedCards(card, true).some(([, c]) => needsHaFrontend(c));
 }

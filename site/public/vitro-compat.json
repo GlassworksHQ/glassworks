@@ -838,92 +838,6 @@
     "version": 1,
     "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
     "defs": {
-      "cwcList": {
-        "keys": {
-          "hide": "@bool",
-          "forecast_type": {
-            "values": [
-              "daily",
-              "hourly"
-            ]
-          },
-          "count": {
-            "range": [
-              1,
-              1000
-            ]
-          },
-          "animated_icons": {
-            "values": [
-              false
-            ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
-          },
-          "round_temperatures": "@bool",
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "hide_current_temp_indicator": "@bool",
-          "gradient": "any"
-        },
-        "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"
-      },
-      "cwcStrip": {
-        "keys": {
-          "hide": "@bool",
-          "forecast_type": {
-            "values": [
-              "hourly",
-              "daily"
-            ]
-          },
-          "count": {
-            "range": [
-              1,
-              1000
-            ]
-          },
-          "animated_icons": {
-            "values": [
-              false
-            ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
-          },
-          "round_temperatures": "@bool",
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "hide_sunrise_sunset": "@bool",
-          "hide_attribute": "@bool"
-        },
-        "note": "The default attribute (the precipitation chance), time pattern and font size only"
-      },
-      "cwcHeader": {
-        "keys": {
-          "hide": "@bool",
-          "animated_icons": "@bool",
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "round_temperatures": "@bool"
-        },
-        "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` (true by default) goes to the island through ClockWeatherCardSpec.optionCheck unless the header is hidden: a hidden header draws no icon"
-      },
       "configString": {
         "pattern": "^",
         "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"
@@ -934,6 +848,25 @@
         "cases": {
           "(default)": {
             "keys": {
+              "confirmation": "@confirmation"
+            }
+          },
+          "none": {
+            "keys": {
+              "action": "any"
+            }
+          },
+          "assist": {
+            "keys": {
+              "action": "any",
+              "start_listening": "@bool",
+              "pipeline_id": "@configString",
+              "confirmation": "@confirmation"
+            }
+          },
+          "toggle": {
+            "keys": {
+              "action": "any",
               "confirmation": "@confirmation"
             }
           },
@@ -961,17 +894,6 @@
             ],
             "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page",
             "note": "#1728: ha-panel-home.ts _handleLLCustomEvent answers add_integration with showAddIntegrationDialog, which no URL opens without a brand or domain; Vitro opens /config/integrations/dashboard on the Home panel (HomeDashboardStrategy.eventPath) and nothing elsewhere, where HA has no listener"
-          },
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          },
-          "toggle": {
-            "keys": {
-              "action": "any",
-              "confirmation": "@confirmation"
-            }
           },
           "more-info": {
             "keys": {
@@ -1021,14 +943,6 @@
               "data": "any",
               "service_data": "any",
               "target": "any",
-              "confirmation": "@confirmation"
-            }
-          },
-          "assist": {
-            "keys": {
-              "action": "any",
-              "start_listening": "@bool",
-              "pipeline_id": "@configString",
               "confirmation": "@confirmation"
             }
           }
@@ -1091,6 +1005,14 @@
               "action": "any"
             }
           },
+          "assist": {
+            "keys": {
+              "action": "any",
+              "start_listening": "@bool",
+              "pipeline_id": "@configString",
+              "confirmation": "@confirmation"
+            }
+          },
           "navigate": {
             "keys": {
               "action": "any",
@@ -1128,14 +1050,6 @@
               "data": "any",
               "service_data": "any",
               "target": "any",
-              "confirmation": "@confirmation"
-            }
-          },
-          "assist": {
-            "keys": {
-              "action": "any",
-              "start_listening": "@bool",
-              "pipeline_id": "@configString",
               "confirmation": "@confirmation"
             }
           }
@@ -2554,6 +2468,80 @@
           }
         }
       },
+      "badgeVisibility": {
+        "list": "@badgeCondition"
+      },
+      "badgeConditions": {
+        "list": "@badgeCondition"
+      },
+      "badgeCondition": {
+        "by": "condition",
+        "default": "state",
+        "why": "a heading badge's time or user condition, which a badge doesn't follow yet",
+        "cases": {
+          "state": {
+            "keys": {
+              "condition": "any",
+              "entity": "any",
+              "entity_id": "any",
+              "state": "any",
+              "state_not": "any",
+              "attribute": "any"
+            }
+          },
+          "numeric_state": {
+            "keys": {
+              "condition": "any",
+              "entity": "any",
+              "entity_id": "any",
+              "above": "any",
+              "below": "any",
+              "attribute": "any"
+            }
+          },
+          "screen": {
+            "keys": {
+              "condition": "any",
+              "media_query": "any"
+            }
+          },
+          "view_columns": {
+            "keys": {
+              "condition": "any",
+              "min": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "max": {
+                "range": [
+                  null,
+                  null
+                ]
+              }
+            }
+          },
+          "and": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          },
+          "or": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          },
+          "not": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          }
+        }
+      },
       "hexColor": {
         "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
         "why": "only a plain hex color is read the same as HA's theme2hex"
@@ -2675,6 +2663,16 @@
           "item_tap_action"
         ],
         "note": "HA's default (no item_tap_action, or edit) opens the item's edit dialog (hui-todo-list-card.ts:901-906), which Vitro doesn't draw: only `item_tap_action: toggle` is claimed, so a list without it falls back"
+      },
+      "displayFlag": {
+        "values": [
+          true,
+          false,
+          "true",
+          "",
+          0
+        ],
+        "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
       },
       "bool": {
         "values": [
@@ -4472,6 +4470,92 @@
           }
         ]
       },
+      "cwcHeader": {
+        "keys": {
+          "hide": "@bool",
+          "animated_icons": "@bool",
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "round_temperatures": "@bool"
+        },
+        "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` (true by default) goes to the island through ClockWeatherCardSpec.optionCheck unless the header is hidden: a hidden header draws no icon"
+      },
+      "cwcStrip": {
+        "keys": {
+          "hide": "@bool",
+          "forecast_type": {
+            "values": [
+              "hourly",
+              "daily"
+            ]
+          },
+          "count": {
+            "range": [
+              1,
+              1000
+            ]
+          },
+          "animated_icons": {
+            "values": [
+              false
+            ],
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+          },
+          "round_temperatures": "@bool",
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "hide_sunrise_sunset": "@bool",
+          "hide_attribute": "@bool"
+        },
+        "note": "The default attribute (the precipitation chance), time pattern and font size only"
+      },
+      "cwcList": {
+        "keys": {
+          "hide": "@bool",
+          "forecast_type": {
+            "values": [
+              "daily",
+              "hourly"
+            ]
+          },
+          "count": {
+            "range": [
+              1,
+              1000
+            ]
+          },
+          "animated_icons": {
+            "values": [
+              false
+            ],
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+          },
+          "round_temperatures": "@bool",
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "hide_current_temp_indicator": "@bool",
+          "gradient": "any"
+        },
+        "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"
+      },
       "barCardColor": {
         "pattern": "^\\s*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*(,\\s*[\\d.]+%?\\s*)?\\)|hsla?\\(\\s*[\\d.]+(deg)?\\s*,\\s*[\\d.]+%\\s*,\\s*[\\d.]+%\\s*(,\\s*[\\d.]+%?\\s*)?\\)|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*(,\\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*\\))\\s*)?\\))\\s*$",
         "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme"
@@ -4642,39 +4726,77 @@
         "others": "any"
       },
       "vsicCard": {
-        "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement, not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. Cards Vitro builds another way than HA's DOM does (a divider row, conditional, entity-filter and the custom containers whose shadow roots _styleCard walks differently) go to the fallback; the card's own keys are its own spec's",
-        "keys": {
-          "type": "@vsicCardType",
-          "visibility": {
-            "gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"
-          }
-        },
-        "others": "any"
-      },
-      "vsicRowCard": {
-        "note": "vsicCard in a horizontal vertical-stack-in-card: `grid_options.columns` is its flex weight (`flex: cols cols 0`, vertical-stack-in-card.js:172-176); a value that isn't a number isn't valid CSS there",
-        "keys": {
-          "type": "@vsicCardType",
-          "visibility": {
-            "gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"
-          },
-          "grid_options": {
+        "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement (or createRowElement for divider), not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. A divider row accepts only `type: divider` (like entityRow.divider); custom:swipe-card goes to the fallback; every other card's own keys are its own spec's",
+        "anyOf": [
+          {
             "keys": {
-              "columns": {
-                "range": [
-                  0,
-                  null
-                ],
-                "why": "vertical-stack-in-card weighs a card's width by a number of columns"
+              "type": {
+                "values": [
+                  "divider"
+                ]
+              }
+            }
+          },
+          {
+            "keys": {
+              "type": "@vsicCardType",
+              "visibility": {
+                "gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"
               }
             },
             "others": "any"
           }
-        },
-        "others": "any"
+        ]
+      },
+      "vsicRowCard": {
+        "note": "vsicCard in a horizontal vertical-stack-in-card: `grid_options.columns` is its flex weight (`flex: cols cols 0`, vertical-stack-in-card.js:172-176); a value that isn't a number isn't valid CSS there",
+        "anyOf": [
+          {
+            "keys": {
+              "type": {
+                "values": [
+                  "divider"
+                ]
+              },
+              "grid_options": {
+                "keys": {
+                  "columns": {
+                    "range": [
+                      0,
+                      null
+                    ],
+                    "why": "vertical-stack-in-card weighs a card's width by a number of columns"
+                  }
+                },
+                "others": "any"
+              }
+            }
+          },
+          {
+            "keys": {
+              "type": "@vsicCardType",
+              "visibility": {
+                "gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"
+              },
+              "grid_options": {
+                "keys": {
+                  "columns": {
+                    "range": [
+                      0,
+                      null
+                    ],
+                    "why": "vertical-stack-in-card weighs a card's width by a number of columns"
+                  }
+                },
+                "others": "any"
+              }
+            },
+            "others": "any"
+          }
+        ]
       },
       "vsicCardType": {
-        "pattern": "^(?!(divider|conditional|entity-filter|custom:auto-entities|custom:layout-card|custom:swipe-card)$)",
+        "pattern": "^(?!(divider|custom:swipe-card)$)",
         "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
       },
       "vsicOwnGrid": {
@@ -4823,90 +4945,6 @@
           "margin": "@cssBox",
           "padding": "@cssBox"
         }
-      },
-      "badgeVisibility": {
-        "list": "@badgeCondition"
-      },
-      "badgeConditions": {
-        "list": "@badgeCondition"
-      },
-      "badgeCondition": {
-        "by": "condition",
-        "default": "state",
-        "why": "a heading badge's time or user condition, which a badge doesn't follow yet",
-        "cases": {
-          "state": {
-            "keys": {
-              "condition": "any",
-              "entity": "any",
-              "entity_id": "any",
-              "state": "any",
-              "state_not": "any",
-              "attribute": "any"
-            }
-          },
-          "numeric_state": {
-            "keys": {
-              "condition": "any",
-              "entity": "any",
-              "entity_id": "any",
-              "above": "any",
-              "below": "any",
-              "attribute": "any"
-            }
-          },
-          "screen": {
-            "keys": {
-              "condition": "any",
-              "media_query": "any"
-            }
-          },
-          "view_columns": {
-            "keys": {
-              "condition": "any",
-              "min": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "max": {
-                "range": [
-                  null,
-                  null
-                ]
-              }
-            }
-          },
-          "and": {
-            "keys": {
-              "condition": "any",
-              "conditions": "@badgeConditions"
-            }
-          },
-          "or": {
-            "keys": {
-              "condition": "any",
-              "conditions": "@badgeConditions"
-            }
-          },
-          "not": {
-            "keys": {
-              "condition": "any",
-              "conditions": "@badgeConditions"
-            }
-          }
-        }
-      },
-      "displayFlag": {
-        "values": [
-          true,
-          false,
-          "true",
-          "",
-          0
-        ],
-        "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
       }
     },
     "common": {

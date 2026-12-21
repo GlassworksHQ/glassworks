@@ -4,12 +4,16 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
@@ -81,8 +85,9 @@ class VerticalStackInCardView(
         // A row of one card wraps it (as HA's horizontal stack does here): MATCH_PARENT alone in a WRAP_CONTENT row.
         val childHeight = if (horizontal && config.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
         children = config.childCards.map { child ->
-            val v = build(child)
-            if (child.type !in HA_STACKS) styleCard(v)
+            val v = if (child.type == CardRouter.DIVIDER_ROW) dividerView(ctx, horizontal) else build(child)
+            if (v is AutoEntitiesCardView) v.collapseWhenEmpty = !horizontal
+            if (child.type != CardRouter.DIVIDER_ROW && child.type !in UNSTYLED_CHILDREN) styleCard(v)
             val lp = if (horizontal) LinearLayout.LayoutParams(0, childHeight, columnsOf(child)) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             content.addView(v, lp)
             v
@@ -145,16 +150,52 @@ class VerticalStackInCardView(
         fun columnsOf(child: CardConfig): Float =
             child.raw.optJSONObject("grid_options")?.opt("columns")?.toString()?.trim()?.toFloatOrNull()?.takeIf { it >= 0f } ?: 1f
 
-        /** HA's stacks and grid, whose cards `_styleCard` leaves alone however many they hold ([styleCard]). */
-        val HA_STACKS = setOf("vertical-stack", "horizontal-stack", "grid")
+        /**
+         * Children whose inner cards `_styleCard` (vertical-stack-in-card.js:229-278) leaves with their own borders
+         * and shadows on HA's page:
+         * - HA's stacks and grid: `_styleCard` runs once the stack renders, before its `hui-card`s build their cards
+         *   (parity case `vertical-stack-in-card-nested`).
+         * - `conditional` and `entity-filter`: both are in HA's `LAZY_LOAD_TYPES` (`create-card-element.ts`), so on a
+         *   fresh page load `_styleCard` runs on the un-upgraded element before its chunk loads (`ll-upgrade` doesn't
+         *   re-run `_styleCard`), and dynamic changes after first draw never re-run `_styleCard` either.
+         * - `custom:auto-entities`: builds its inner card asynchronously after its first `updateComplete`, so
+         *   `_styleCard` sees only empty comment nodes and never styles its initial or rebuilt inner cards.
+         * - `custom:layout-card`: its shadow root holds `<grid-layout>` / `<masonry-layout>` (no `ha-card`, `#root`,
+         *   or `#card`), so `_styleCard` returns without touching any child card.
+         */
+        val UNSTYLED_CHILDREN = setOf(
+            "vertical-stack", "horizontal-stack", "grid",
+            "conditional", "entity-filter",
+            "custom:auto-entities", "custom:layout-card",
+        )
 
         /**
-         * `_styleCard` (l. 229-278): a card whose shadow root holds an `ha-card` loses its shadow and border there. It
-         * would walk a stack's `#root` into each card there too, but it runs once the stack has rendered, when its
-         * `hui-card`s haven't built their cards yet, so HA's page leaves them as they are: their borders and the
-         * stack's gap stay (parity case vertical-stack-in-card-nested), with one card in it as with several, so the
-         * walk never starts on one ([HA_STACKS]). In Vitro, a card that draws an `ha-card` is a [CardSurface], reached
-         * through any one-child wrapper around it.
+         * `vertical-stack-in-card.js:201-204`: `type: divider` is built with `helpers.createRowElement(cardConfig)`
+         * (`<hui-divider-row>`: a 1 px line in `var(--entities-divider-color, var(--divider-color))`). In a vertical
+         * stack it is 1 CSS px tall; in a horizontal row its host stretches to the row height with the 1 px bar at top.
+         */
+        fun dividerView(ctx: VitroCardContext, horizontal: Boolean): View {
+            val color = ctx.theme.vars["entities-divider-color"]?.let { ThemeResolver.parseColor(it) } ?: ctx.theme.dividerColor
+            val linePx = ctx.px(1f).coerceAtLeast(1)
+            val bar = object : View(ctx.context), ExactHeight {
+                override val exactHeightPx: Float get() = ctx.dp
+                init { setBackgroundColor(color) }
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    setMeasuredDimension(getDefaultSize(0, widthMeasureSpec), linePx)
+                }
+            }
+            if (!horizontal) return bar
+            return object : FrameLayout(ctx.context), ExactHeight {
+                override val exactHeightPx: Float get() = ctx.dp
+            }.apply {
+                addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, linePx, Gravity.TOP))
+            }
+        }
+
+        /**
+         * `_styleCard` (l. 229-278): a card whose shadow root holds an `ha-card` loses its shadow and border there.
+         * Children in [UNSTYLED_CHILDREN] are left alone. In Vitro, a card that draws an `ha-card` is a [CardSurface],
+         * reached through any one-child wrapper around it.
          */
         fun styleCard(v: View) {
             when {

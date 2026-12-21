@@ -422,9 +422,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.barCardEntity.anyOf[1].keys.direction.why` | Vitro draws bar-card's horizontal bars only (`direction: up` stands them up) |
 | `defs.barCardEntity.anyOf[1].keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
 | `defs.modCardChild.keys.visibility.gap` | mod-card builds its card without hui-card, so HA shows it whatever its visibility says |
-| `defs.vsicCard.keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
-| `defs.vsicRowCard.keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
-| `defs.vsicRowCard.keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
+| `defs.vsicCard.anyOf[1].keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
+| `defs.vsicRowCard.anyOf[0].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
+| `defs.vsicRowCard.anyOf[1].keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
+| `defs.vsicRowCard.anyOf[1].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
 | `defs.vsicCardType.why` | vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet |
 | `defs.vsicOwnGrid.keys.rows.why` | vertical-stack-in-card is drawn at its own height |
 | `defs.vsicOwnLayout.keys.grid_rows.why` | vertical-stack-in-card is drawn at its own height |
