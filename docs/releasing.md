@@ -34,9 +34,9 @@ A release uses the tag `generic-android-v1.2.3` and one file per ABI, `glasswork
 
 ## Raising targetSdk
 
-`targetSdk` is in `frames/aqara-s1-plus/android/build.gradle.kts`, and only there. It opts the app
+`targetSdk` is in `frames/generic-android/android/build.gradle.kts`, and only there. It opts the app
 into newer Android rules on newer devices. It doesn't change which devices can install the app:
-`minSdk` (26) decides that.
+`minSdk` (29) decides that.
 
 Raise it once a year, when a new Android version comes out. Generic Android devices on Android 12+
 install updates without a tap only if the new APK targets a recent enough API, and each Android
@@ -151,21 +151,6 @@ Release `esphome-api` before `esphome-api-android`, `sendspin` and `voice`: the 
 sources, API dump, build file, `gradle.properties` or consumer rules changed since its tag, directly or through another
 `dev.glassworks` library it uses (`tools/release/check-lib-deps.py`), means release that one again first.
 
-**The shard libraries, at 1.2** (#2366), go out in this order, each tag after the one before is on Central:
-
-1. `esphome-api`, a new minor version: `shard-sdk` exposes its entities, and it has changed since 0.2.0.
-2. `zip-listing`, which `shard-format` reads packages with.
-3. `shard-format`.
-4. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
-5. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
-6. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
-   (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
-
-Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the
-`-Pglassworks.mavenLocal` steps there. Once a few releases have gone out cleanly,
-set `MANUAL_PUBLISH: 'false'`. The workflow then publishes the deployment itself and makes the
-GitHub release public.
-
 ### What the workflow does
 
 The job runs in the `maven-central` environment, which deploys only from `libs/*/v*` tags.
@@ -239,102 +224,3 @@ The secrets are in the `maven-central` environment (Settings → Environments, o
 - No dry run tests the secrets; the next release tag does. The workflow checks that all five are set
   before it builds.
 
-## npm packages
-
-Four of Kiln's packages go to npm as `@glassworks/<name>`: `fel`, `fastboot`, `ext4` and `improv-serial`
-(all in `kiln/packages/`). The rest (`adb`, `app-adb`, `bootpatch`, `setup-channel`, `kiln-core`, `brand`, and
-`packages/*`) are Kiln's and the site's own, and aren't published. Like the Maven libraries, each package has
-its own semver `version` (in its `package.json`) and its own `CHANGELOG.md`, apart from the apps'.
-
-In the workspace every package stays `"private": true`, and its `exports` point at `src/*.ts`, so Kiln, the
-frames and the site build from source. What npm gets is built from that source by
-`tools/release/npm-package.mjs`:
-
-- `dist/`: `src/` compiled by the package's `tsconfig.build.json` (which extends its `tsconfig.json`, then the
-  root `tsconfig.npm.json`): Node ESM, `.d.ts`, source maps. `src/` ships too, for the maps.
-- `package.json`: without `private` and `scripts`. Each `./src/X.ts` export becomes `./dist/X.js` with its
-  types. Exports of `./test/*` (the fakes our own tests use, such as `@glassworks/fel/fakes`) are left out. A
-  workspace `@glassworks` dependency becomes `^` its version, and must itself be published.
-- `README.md`, with its relative links made absolute on GitHub at the release's tag; `LICENSE`, the repo's MIT
-  (and, for a fork such as `fastboot`, upstream's licence under it); `CHANGELOG.md`.
-
-A package is published when its folder has a `CHANGELOG.md` and a `tsconfig.build.json`. To add one: give it
-those two, a version other than `0.0.0`, a name in the `@glassworks` scope, and a README with a library banner
-([docs/branding.md](branding.md#adding-a-library)). Its source names the `.ts` file in relative imports
-(`from './felDevice.ts'`): Node ESM needs an extension, the build rewrites it to `.js`
-(`rewriteRelativeImportExtensions`; the script does the same in the `.d.ts`), and Vite, Next.js (Turbopack)
-and vitest find the file as named. `tsconfig.base.json` allows it (`allowImportingTsExtensions`). A WebUSB package puts `/// <reference types="w3c-web-usb" preserve="true" />` at the top of each
-file whose types use WebUSB, and depends on `@types/w3c-web-usb`, so a consumer gets those types without
-setting anything up.
-
-### The dry run
-
-Every PR that the `web` job runs for (`pr.yml`) packs every package and checks it as someone else gets it:
-
-```sh
-node tools/release/npm-consumer-check.mjs          # or: … fel   (one package)
-node tools/release/npm-package.mjs fel --out /tmp/npm   # build and pack one, to look inside
-```
-
-The check installs the tarballs into a fresh project (with the network: their dependencies come from npm),
-type-checks every entry point from there under `moduleResolution` `nodenext` and `bundler` with `skipLibCheck`
-off and `types: []`, and imports each one in Node.
-
-### Cut an npm release
-
-The tag is `npm/<name>/v<MAJOR.MINOR.PATCH>`, where `<name>` is the package's folder. It must match
-`version` in that package's `package.json`.
-
-1. In a PR: set `version` in the package's `package.json`, and in every workspace `package.json` that
-   depends on it (the pins are exact, or npm stops linking the workspace copy). Rename `## [Unreleased]`
-   in its `CHANGELOG.md` to `## [<version>] - <date>`. Merge it.
-2. Tag the merged commit on `main` and push the tag:
-
-   ```sh
-   git fetch origin
-   git tag npm/fel/v0.1.0 origin/main
-   git push origin npm/fel/v0.1.0
-   ```
-
-3. [`npm-release.yml`](../.github/workflows/npm-release.yml) publishes it: it checks the tag (the package,
-   its version, the commit on `main`, its changelog section, the version not on npm yet), runs the
-   package's typecheck and tests, runs the consumer check on it alone, then `npm publish --provenance` and
-   a GitHub release `@glassworks/<name> <version>` with `--latest=false` (`releases/latest` stays the app's).
-
-Release `fel` before `fastboot`: the consumer check installs `fastboot`'s `@glassworks/fel` from npm, and
-fails while that version isn't there.
-
-**Treat a published version as permanent: its number can never be used again, even after an unpublish.** npm lets
-a version be unpublished only while no other package on npm depends on it, and after 72 hours only if it also
-had under 300 downloads last week and has one owner ([npm's unpublish policy](https://docs.npmjs.com/policies/unpublish)).
-Once `@glassworks/fastboot` is out, `@glassworks/fel` has a dependent.
-
-If the job published the package but failed at the GitHub release, a rerun stops at "Not on npm yet".
-Make the release by hand from the same tag, without publishing again (here `fel` 0.1.0):
-
-```sh
-{ printf 'npm: [`@glassworks/fel@0.1.0`](https://www.npmjs.com/package/@glassworks/fel/v/0.1.0)\n\n'
-  tools/release/changelog-section.sh 0.1.0 kiln/packages/fel/CHANGELOG.md; } > /tmp/notes.md
-gh release create npm/fel/v0.1.0 --verify-tag --latest=false --title "@glassworks/fel 0.1.0" --notes-file /tmp/notes.md
-```
-
-### Access
-
-The job runs in the `npm` environment (Settings → Environments), which should deploy only from `npm/*/v*`
-tags. It publishes with npm's trusted publishing (OIDC): no token, and the provenance shows the workflow
-that built the package. npm sets trusted publishing up per package, and only for a package that already
-exists, so the first release of each goes out with a token:
-
-1. On npmjs.com, the `glassworks` organization owns the `@glassworks` scope.
-2. Make a granular access token that may read and write `@glassworks` packages, with a short expiry and
-   **Bypass two-factor authentication** on (a new package asks for 2FA to publish, which a job can't
-   give), and set it as `NPM_TOKEN` in the `npm` environment (`gh secret set NPM_TOKEN --env npm`).
-3. Push the first tags (`fel` first). Each package is published with the token.
-4. For each package, on npmjs.com → the package → Settings → Trusted publishing: GitHub Actions,
-   `GlassworksHQ/glassworks`, workflow `npm-release.yml`, environment `npm`. Under "Allowed actions", turn
-   on `npm publish`: a new setup allows only `npm stage publish`, and the job publishes directly. Then set
-   "Require two-factor authentication and disallow tokens".
-5. Delete the `NPM_TOKEN` secret and revoke the token. Without it, the job publishes through OIDC.
-6. Publish a release through it within 2 days. npm doesn't check a trusted publishing setup when it's saved:
-   the first publish through it does, and a setup nothing has published through in 2 days expires. Delete an
-   expired one and set it up again, right before the package's next tag.
