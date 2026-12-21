@@ -227,7 +227,7 @@ object ParityCompare {
         val needles = references.map { r ->
             r.text.filterNot { it.isBidiControl() }.replace(Regex("[\\s\\u00A0]+"), " ").trim()
         }
-        val matches = matchTexts(render, haSlots, references, needles, vitroTexts)
+        val matches = matchTexts(render, haSlots, references, needles, vitroTexts, describedTexts)
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).

@@ -105,6 +105,24 @@ class ParityPositionTest {
     }
 
     @Test
+    fun aDialsCanvasTextsLeaveTheSameWordsToTheLabelUnderIt() {
+        // A thermostat's dial draws "22.0 °C" on its canvas, over a target's "22.0 °C" in a view of its own (#3338).
+        slot.addView(View(slot.context).apply { contentDescription = "Cooling, 22.0 °C" }, FrameLayout.LayoutParams(240, 200))
+        label("22.0 °C", 220)
+        val view = slot.getChildAt(1) as TextView
+        val unit = view.paint.measureText("22.0 ").toInt()
+        val dial = arrayOf(ha("22", 100).put("size", 44), ha(".0", 110, 60).put("size", 18.48), ha("°C", 90, 60).put("size", 14.52))
+        val still = measure(*dial, ha("22.0", 240), ha("°C", 240, unit))
+        assertEquals(emptyList<String>(), still.over(Threshold()))
+        assertEquals(listOf(true, true, true, false, false), still.texts.map { it.described })
+        // The label moved off its row is still a failure, and so is one HA doesn't have.
+        view.translationY = 20f
+        assertTrue(measure(*dial, ha("22.0", 240), ha("°C", 240, unit)).over(Threshold()).isNotEmpty())
+        view.translationY = 0f
+        assertTrue(measure(*dial).over(Threshold()).isNotEmpty())
+    }
+
+    @Test
     fun aSuffixInheritsAdvanceChangesAcrossTheEntireContiguousPrefix() {
         label("Kitchen room °C", 0)
         val view = slot.getChildAt(0) as TextView

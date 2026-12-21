@@ -113,15 +113,34 @@ internal fun ParityMeasure.reflowedRows(): Set<TextCheck> = buildSet {
     }
 }
 
-/** Pair runs before judging their metrics. Each slot has its own search cursors. */
+/** Whether [hit] shows [text] about where HA does: its font size to a CSS px, and its row. */
+private fun VitroRender.near(text: RefText, hit: TextMatch, length: Int): Boolean {
+    val vt = hit.run
+    val (_, center, size) = rangeMetrics(vt, vt.offsets[hit.start], vt.offsets[hit.start + length - 1])
+    return abs(size - text.size) <= 1.0 && abs(center - slots[text.slot].y - (text.box.y + text.box.h / 2)) <= POSITION_LIMIT
+}
+
+/**
+ * Pair runs before judging their metrics. Each slot has its own search cursors. [described] is what each slot draws on a
+ * canvas: a thermostat's dial says "22", ".0" and "°C", and so does the target's "22.0 °C" under it, the one run a view
+ * holds. HA's dial texts, which come first, are left to the canvas where that run is nowhere near them and another HA
+ * text it is near holds the same words (#3338). With no such text the run stays theirs, and fails for its place.
+ */
 internal fun matchTexts(
     render: VitroRender, haSlots: List<CssRect>, texts: List<RefText>, needles: List<String>,
-    runs: Map<Int, List<VitroText>>,
+    runs: Map<Int, List<VitroText>>, described: Map<Int, List<String>> = emptyMap(),
 ): Map<Int, TextMatch> = buildMap {
     val copies = wholeLabels(render, haSlots, texts, needles, runs)
     val nonblank = texts.indices.filter { needles[it].isNotEmpty() }
     for ((slot, indices) in nonblank.groupBy { texts[it].slot }) {
         val candidates = runs[slot] ?: continue
+        fun ofCanvas(i: Int, hit: TextMatch): Boolean {
+            val needle = needles[i]
+            if (described[slot].orEmpty().none { indexOfFolded(it, needle, whole = standalone(needle)) >= 0 }) return false
+            return !render.near(texts[i], hit, needle.length) && indices.any { j ->
+                j != i && indexOfFolded(needles[j], needle) >= 0 && render.near(texts[j], hit, needle.length)
+            }
+        }
         fun assign(split: Set<Int> = emptySet()): Map<Int, TextMatch> = buildMap {
             val used = HashMap<VitroText, Int>()
             for (i in indices) {
@@ -133,6 +152,7 @@ internal fun matchTexts(
                 }
                 val clamp = haCuts(texts[i], haSlots.getOrNull(slot)) || texts[i].shown != null
                 val match = firstMatch(render, texts[i], search, used, needles[i], clamp) ?: continue
+                if (ofCanvas(i, match)) continue
                 used[match.run] = match.start + needles[i].length
                 put(i, match)
             }
