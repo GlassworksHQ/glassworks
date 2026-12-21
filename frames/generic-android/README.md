@@ -21,13 +21,7 @@
       <img alt="Built on Glassworks" src="https://www.glassworks.dev/brand/badge-on-light.svg" height="30">
     </picture>
   </a>
-  <a href="https://kiln.glassworks.dev/android">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-kiln-on-dark.svg">
-      <img alt="Glassworks Kiln" src="https://www.glassworks.dev/brand/badge-kiln-on-light.svg" height="30">
-    </picture>
-  </a>
-  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-stable-on-dark.svg">
     <img alt="Status: stable" src="https://www.glassworks.dev/brand/badge-status-stable-on-light.svg" height="30">
   </picture>
@@ -47,16 +41,14 @@
 
 <p align="center">
   <a href="https://www.glassworks.dev/frames/generic-android">Frame page on glassworks.dev</a> ·
-  <a href="https://kiln.glassworks.dev/android">Install with Kiln</a> ·
-  <a href="https://kiln.glassworks.dev/android/tablet">Download APK on device</a> ·
-  <a href="#install-with-obtainium-android-8-no-computer">Install with Obtainium</a>
+  <a href="#install-with-obtainium-android-10-no-computer">Install with Obtainium</a>
 </p>
 
 This folder defines the **Generic Android** frame (`design/frame.json`, [format](../README.md)), showcased at [glassworks.dev/frames/generic-android](https://www.glassworks.dev/frames/generic-android).
 
 ## Status
 
-**Status: stable.** You can install Glassworks on any Android 10+ tablet or phone straight from Chrome or Edge at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android), with a separate legacy build available for Android 6 and 7 devices (including the lululemon Studio Mirror). On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption, automatic pane hiding, and in-place updates are all verified; hardware testing for wake words, Sendspin audio, and the ambient light sensor is still underway.
+**Status: stable.** Glassworks installs on any Android 10+ tablet or phone as a standard APK, from a computer over adb or on the device with Obtainium. On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption and automatic pane hiding have all been verified.
 
 **Tested devices:** the [Google Pixel Tablet](../google-pixel-tablet/README.md), tested by Glassworks on stock Android, and the [Samsung Galaxy Tab A 10.1 (2016)](../samsung-galaxy-tab-a-10-1-2016/README.md), tested by the community on LineageOS. Tried Glassworks on another device? Tell us how it went with a [device report](https://github.com/GlassworksHQ/glassworks/issues/new?template=device-report.yml), even if everything worked: it's how a device becomes a tested device. If you installed with Kiln, **Tell us how it goes** on its Done screen sends one for you, without a GitHub account.
 
@@ -64,7 +56,7 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 The app bundles Glassworks Core with the hardware-neutral panes: **Assist** (with **Timers**), **Sendspin**, **Notifications**, **Bluetooth proxy**, **Camera**, and **Diagnostics**. Any pane whose required hardware is missing (such as a microphone, speaker, Bluetooth LE, or camera) is hidden automatically from setup, settings, the Manage page, and Home Assistant.
 
-The app offers **Vitro (Beta)**, which draws supported dashboard cards with Android views. Choose it during setup or in *Settings → Home Assistant & dashboard*. Browser stays the default. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
+The app offers **Vitro (Beta)**, which draws supported dashboard cards with Android views. Choose it in *Settings → Home Assistant & dashboard*. Browser stays the default. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
 
 Key behaviors to know on non-rooted Android tablets and phones:
 
@@ -72,14 +64,13 @@ Key behaviors to know on non-rooted Android tablets and phones:
 - **Return to dashboard when idle** opens your saved dashboard when that timeout expires. If you saved a specific view, the tablet returns to that view. To pick up where you left off, turn this switch off under **Screen** on the tablet or in Manage. If **Turn off when idle** is set to **Never**, the page stays open.
 - **Screen lock warning:** If your Android device has a PIN, pattern, or password enabled, turning the screen off locks Android and requires unlocking on wake. Both Screen settings and the Manage page display an amber reminder explaining how to disable the lock screen or keep the display awake.
 - **Bluetooth proxy:** Without a root helper to read the Bluetooth adapter's hardware MAC, Home Assistant keys the scanner on the panel's ESPHome MAC.
-- **Non-touch displays:** On touchless screens (like the lululemon Studio Mirror), high or critical notifications without a `timeout` or `tag` dismiss automatically after 2 minutes, and the Camera setup step stays in *Presence only* mode without blocking for touch input.
+- **Non-touch displays:** On touchless screens, high or critical notifications without a `timeout` or `tag` dismiss automatically after 2 minutes.
 - **Intent security:** Configuration extras (`adb shell am start -n dev.glassworks.generic_android/dev.glassworks.MainActivity --es …`) require Android's `WRITE_SECURE_SETTINGS` permission (available to `adb shell` only). The launcher icon uses a separate alias that strips extras so other installed apps cannot modify Glassworks settings.
 
 The app automatically adapts to the device without requiring custom per-device code:
 
-- **Orientation:** Follows Android's auto-rotate or user rotation lock (Kiln locks the Mirror to portrait at first boot), while recognized frames like the Pixel Tablet and the Galaxy Tab A 10.1 (2016) use the orientation defined in their `frame.json`. You can override orientation anytime under **Screen → Rotation** on the device, in Manage, or via the disabled-by-default **Screen rotation** entity in Home Assistant.
-- **Phone screens:** On a phone, setup and settings rearrange to fit, whichever way it's held. Held upright, setup shows its steps across the top and stacks its buttons. Settings opens on its list of pages and goes back to it with **‹ Settings** or the Back button.
-- **Touchless setup:** When no touchscreen input device is detected, first-boot setup automatically switches to network setup from a phone or computer ([Set up over the network](../../docs/manage.md#set-up-over-the-network)).
+- **Orientation:** Follows Android's auto-rotate or user rotation lock, while recognized frames like the Pixel Tablet and the Galaxy Tab A 10.1 (2016) use the orientation defined in their `frame.json`. You can override orientation anytime under **Screen → Rotation** on the device, in Manage, or via the disabled-by-default **Screen rotation** entity in Home Assistant.
+- **Phone screens:** On a phone, settings rearrange to fit, whichever way it's held. Settings opens on its list of pages and goes back to it with **‹ Settings** or the Back button.
 
 ## Hardware
 
@@ -92,20 +83,18 @@ The app automatically adapts to the device without requiring custom per-device c
 
 ## Install
 
-Generic Android installs as a standard APK. Open `kiln.glassworks.dev/android` in Chrome or Edge: Kiln downloads the newest `generic-android-v*` release and checks it against the release's `.sha256`. That build needs Android 8 or newer. Kiln reads the device's Android version and processor before it writes anything, and installs the 64-bit (arm64-v8a) or 32-bit (armeabi-v7a) APK, whichever the device runs. Some tablets with a 64-bit chip run only 32-bit apps, such as Samsung's own Android 8.1 on the Galaxy Tab A 10.1, and they get the 32-bit one. For **Android 6 or 7** (the legacy build, `dev.glassworks.generic_android.legacy`), open `kiln.glassworks.dev/android?apk=local` and pick the APK that fits from your computer, as you would a test build.
+Generic Android installs as a standard APK on Android 10 or newer. Download the newest `generic-android-v*` release from [GitHub Releases](https://github.com/GlassworksHQ/glassworks/releases). Each release has one APK per architecture, each with a `.sha256` file: `glassworks-generic-android-arm64-v8a-<version>.apk` for most devices from the last several years, and `armeabi-v7a` for older 32-bit ones.
 
-Kiln's Generic Android recipe ([`installer/`](installer)) guides you through enabling USB debugging for your tablet's brand, then automatically:
+Turn on **USB debugging** in the device's developer options, connect it to a computer with [adb](https://developer.android.com/tools/adb), and run:
 
-1. Checks device compatibility (rejecting devices below Android 10 or devices with their own dedicated frame like the Aqara S1 Plus).
-2. Installs or updates Glassworks in place.
-3. Grants runtime permissions over adb (microphone, camera, overlay, secure settings, device admin) and verifies each grant.
-4. Allows **Install unknown apps** on Android 12+ so future updates install silently ([Silent self-update](#silent-self-update-android-12)).
-5. Sets Glassworks as the home screen and checks whether a screen lock PIN/password is active so it can warn you if unlocking will be required after sleep.
-6. Hands off to network setup (`http://<panel>:8099/setup`).
+```sh
+adb install -r glassworks-generic-android-arm64-v8a-<version>.apk
+```
 
-To test an unreleased branch, grab the APK from the `glassworks-generic-test-<commit>` artifact produced by [generic-test-build.yml](../../.github/workflows/generic-test-build.yml) (which includes both standard and legacy APKs) and run `adb install -r <apk>`.
+`-r` installs over an existing copy and keeps its settings. Then open Glassworks and follow [Getting started](../../docs/getting-started.md#2-connect-it-to-home-assistant). To check a download, compare its SHA-256 with the one in the release's `.sha256` file.
+To test an unreleased branch, grab the APK from the `glassworks-generic-test-<commit>` artifact produced by [generic-test-build.yml](../../.github/workflows/generic-test-build.yml) and run `adb install -r <apk>`.
 
-### Install with Obtainium (Android 8+, no computer)
+### Install with Obtainium (Android 10+, no computer)
 
 If you use [Obtainium](https://obtainium.imranr.dev/) on your tablet or phone, tap below to import Glassworks with release and APK filters already configured:
 
@@ -113,18 +102,9 @@ If you use [Obtainium](https://obtainium.imranr.dev/) on your tablet or phone, t
 
 Because `GlassworksHQ/glassworks` publishes releases for several frames, the link pre-configures Obtainium to track only `generic-android-v*` releases (excluding legacy and dedicated-frame tags), extract the app version cleanly, and auto-select the `arm64-v8a` or `armeabi-v7a` APK for your device. Obtainium itself requires Android 8 or newer; Android 6–7 devices should use the legacy APK above.
 
-### Without a computer: setup's This device step
+### Uninstalling
 
-If you sideload the APK directly on your tablet without using Kiln over USB, first-boot setup adds a **This device** step right after Panes so you can grant the two key Android roles with a tap:
-
-| Setting | Button | What Android shows |
-|---|---|---|
-| **Home screen** | Make it the home screen | Android's Home app role prompt (Android 10+) or Home app settings screen |
-| **Turn the screen off** | Let it turn the screen off | Android's Device Admin activation prompt, allowing Glassworks to sleep the display immediately when idle or when Home Assistant turns it off |
-
-If you tap **Not now**, both options stay available anytime on the **Device** settings page. When Kiln configures both over adb, setup skips this step automatically.
-
-**Uninstalling later:** Android prevents uninstalling an app while it is an active device admin. Open Android's Settings, search for **Device admin apps**, and turn off Glassworks first (or release device owner if configured below), then uninstall normally. Kiln's **Undo** handles this automatically.
+Android prevents uninstalling an app while it is an active device admin. Open Android's Settings, search for **Device admin apps**, and turn off Glassworks first. If Glassworks is the device owner, release that first (see [Device owner](#device-owner)).
 
 ## Choosing a wall mount
 
@@ -134,65 +114,28 @@ Before mounting, try the tablet in its final orientation with the cable connecte
 
 ## Updates
 
-Updates arrive in Home Assistant under **Settings → Updates** just like on the Aqara S1 Plus ([Updates guide](../../docs/updates.md), [ESPHome App updates](../../docs/esphome.md#app-updates)). Each build tracks only its own GitHub release line so builds never overwrite one another:
+Glassworks has no in-app updater, and Home Assistant does not install updates for it. Install a newer release the same way you installed the first one, with `adb install -r` or Obtainium ([Updating and removing](../../docs/updates.md)). Settings, the Home Assistant sign-in and the dashboard carry over.
+
+Each build tracks only its own GitHub releases:
 
 | Build | GitHub release tag | APK assets (with `.sha256`) |
 |---|---|---|
 | Generic Android (Android 10+) | `generic-android-v1.2.3` | `glassworks-generic-android-arm64-v8a-1.2.3.apk`, `glassworks-generic-android-armeabi-v7a-1.2.3.apk` |
 
-You can opt into pre-releases by changing **Update channel** from **Stable** to **Beta** on the panel's Device settings page or the [Manage page](../../docs/manage.md). Switching back to Stable waits for a newer stable release rather than downgrading.
-
-Without a root update daemon, Generic Android installs updates via Android's `PackageInstaller`. Three paths allow hands-free updates without tapping the screen:
-
-| Method | Android version | One-time setup |
-|---|---|---|
-| **Silent self-update** | Android 12+ | Allow **Install unknown apps** for Glassworks |
-| **Device owner** | Android 8.0+ | Run `dpm set-device-owner` over adb on a device with no accounts |
-| **Privileged system app** | Android 6.0+ | Automatic when Kiln flashes the legacy build into `/system/priv-app` (lululemon Mirror) |
-
-Without one of those enabled, Android prompts for a confirmation tap on the screen. Check Home Assistant's **Silent updates** sensor (or the panel's Device page) to see your current status ([esphome.md](../../docs/esphome.md#silent-updates)).
-
-*(Note: The adb commands below use `dev.glassworks.generic_android`. If you are running the S1 APK on a tablet, substitute `sh.edm.s1kiosk/.AdminReceiver` and `sh.edm.s1kiosk/.improv.ImprovActivity`.)*
-
-### Silent self-update (Android 12+)
-
-On Android 12 and newer, Glassworks requests silent self-updates automatically when:
-
-1. **Install unknown apps** is enabled for Glassworks (*Settings → Apps → Glassworks → Install unknown apps*, or `adb shell appops set dev.glassworks.generic_android REQUEST_INSTALL_PACKAGES allow`). Kiln sets this automatically during USB setup unless you opt out.
-2. The new APK targets a recent enough Android API level for the device's OS version (Android requires `targetSdk` ≥ 29 on Android 12, 30 on 13, 31 on 14, 33 on 15, 34 on 16, and 35 on 17). Glassworks currently targets API 35, covering everything through Android 17 ([releasing.md](../../docs/releasing.md#raising-targetsdk)).
-
 ### Device owner
 
-Making Glassworks the Android **device owner** enables silent updates on any Android version from 8.0 onward and grants tighter kiosk control. Android only allows setting a device owner when the device has **no Google or user accounts** and a single user profile (for example, right after a factory reset):
+Making Glassworks the Android **device owner** is optional. It lets Glassworks lock the screen and change settings without asking, and the Manage page's **Reboot** needs it (or a system app). Android only allows setting a device owner when the device has **no Google or other user accounts**, so do it on a freshly reset or account-free device:
 
 ```sh
 adb shell dpm set-device-owner dev.glassworks.generic_android/dev.glassworks.AdminReceiver
 adb shell dumpsys device_policy | grep -A3 "Device Owner"
-
-# To undo later (dpm remove-active-admin does not work on release builds):
-adb shell am start -n dev.glassworks.generic_android/dev.glassworks.provisioning.ImprovActivity --ez release_device_owner true
 ```
 
-While active, Android Settings notes the device is managed and prevents uninstalling Glassworks until you release device owner using the command above.
+While it is active, Android Settings notes that the device is managed and prevents uninstalling Glassworks. `dpm remove-active-admin` does not work on release builds, so release it by starting Glassworks with the `remove_admin` extra:
 
-### The Google Play build
-
-`dev.glassworks.play` is this app as Google Play installs it (the `play` build type, #1499). It isn't on Play yet.
-Play's policy bans an app installing its own updates, so this build has none of that. It has no Install unknown apps,
-no Silent updates and no Update channel (Play has its own testing tracks), and Android's privileged-app permissions
-are taken out. Home Assistant's update card still shows a new version, with its notes, once Play serves it:
-the release carries `google-play-<version>.txt`, which the release side adds when Play's production track has that
-version. Install there wakes the screen and opens Glassworks in Google Play on the panel, where someone taps Update.
-Play also updates it on its own, but usually not while it's on screen, which a panel almost always is.
-
-It's its own app beside `dev.glassworks.generic_android`, with Play's signing key, so neither installs over the
-other. To move from one to the other, uninstall the first and set the new one up again. It targets API 36, as Play
-asks of new apps; the GitHub builds stay at 35 for now ([releasing.md](../../docs/releasing.md#raising-targetsdk)).
-
-### The legacy build's id
-
-All Android 6–7 devices—including the lululemon Studio Mirror—share the single package ID `dev.glassworks.generic_android.legacy`. Keeping one unified legacy release line avoids duplicating releases and bug fixes while letting Kiln's Mirror recipe verify the package ID before flashing into `/system/priv-app` (where the package ID is permanent and privileged permissions are fixed at install time). Every legacy build declares `INSTALL_PACKAGES`, `REBOOT`, and `WRITE_SECURE_SETTINGS`, verified by `GenericAppTest`.
-
+```sh
+adb shell am start -n dev.glassworks.generic_android/dev.glassworks.MainActivity --ez remove_admin true
+```
 ## Signing
 
 Generic Android uses its own dedicated release signing key (`CN=Glassworks, O=GlassworksHQ`, RSA 4096, SHA-256 `564d1367c4eafeac81e80b5b51d4db090a5df9b615d5aa46a83c4c33d5c67caa`). Releases are signed with it ([docs/releasing.md](../../docs/releasing.md)), and its certificate fingerprint is in [`tools/release/generic-release-cert.sha256`](../../tools/release/generic-release-cert.sha256), so updates install in place.
@@ -212,15 +155,11 @@ Local release signing reads environment variables (if none are set, Gradle build
 | Assist | Depends on device | Requires a microphone |
 | Timers | Depends on device | Requires Assist |
 | Sendspin | Depends on device | Requires a speaker |
-| Zigbee / Thread radio | Not supported | No supported built-in radio |
-| Time zone | Not supported | Aqara S1 Plus only |
 | Diagnostics | Stable | Included in both builds (no CPU temperature sensor without a frame-defined thermal zone) |
 | Bluetooth proxy | Depends on device | Requires Bluetooth LE; included in both builds |
 | Notifications | Stable | Included in both builds |
 | Video | Depends on device | Requires a speaker. Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge (on a touchscreen, pull it up for the controls); off by default |
 | Camera | Depends on device | Requires a camera; included in both builds |
-| Wall base | Not supported | Aqara S1 Plus only |
-| Relay | Not supported | Shelly Wall Display XL only |
 
 Panes without an explicit override in `frame.json` derive their compatibility automatically from device hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 
@@ -228,14 +167,8 @@ Panes without an explicit override in `frame.json` derive their compatibility au
 
 App-specific unit tests live in `GenericAppTest` (`:generic-android`). Across the broader core, CI runs `CoreConformanceTest` on Android emulators at API 23 (legacy), 26, 29, and 34 ([core-emulators.yml](../../.github/workflows/core-emulators.yml)).
 
-## Research notes
-
-- [kiln-install.md](research/kiln-install.md): ADB command compatibility across Android versions and pre-debugging USB brand detection
-- [screen-lock.md](research/screen-lock.md): Detecting PIN, pattern, or password locks over adb without root
-
 ## Files
 
 - [`design/frame.json`](design/frame.json): Catalog data and 3D model definition
 - [`android/`](android): Gradle app module (`:generic-android`)
-- [`installer/`](installer): Kiln WebUSB installer recipe
 - [`budgets.json`](budgets.json): Per-ABI and per-pane APK size budgets ([docs/size.md](../../docs/size.md#budgets))
