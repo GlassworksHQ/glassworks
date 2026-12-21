@@ -54,6 +54,17 @@ internal fun exactFeatureSlot(card: View): Double {
 }
 
 /**
+ * The card's bottom CSS padding in device px, keeping its exact fractional CSS value when `card_mod` sets one
+ * (e.g. `padding-bottom: 5px` = 7.5 device px at 1.5x, where [CardSurface.cssPaddingBottomPx] truncates to 7).
+ */
+internal fun exactPaddingBottomPx(card: View, ctx: VitroCardContext): Double {
+    val surface = card as? CardSurface ?: return 0.0
+    val pad = surface.cssPaddingBottomPx
+    val modPad = surface.activeCardMod.paddingInsets?.bottom ?: surface.activeCardMod.paddingDp
+    return if (modPad != null && ctx.px(modPad) == pad) modPad * ctx.dp.toDouble() else pad.toDouble()
+}
+
+/**
  * The − or + of `ha-control-number-buttons` (a `numeric-input` or `target-temperature` feature): its icon centred as
  * [CssCenterBox] has it, and moved the whole px GeckoView moves it by under a card at a fraction of a px (#3457).
  *
@@ -77,9 +88,9 @@ internal class StepIconBox(private val ctx: VitroCardContext) : CssCenterBox(ctx
         val rows = featureRowsToBottom(card)
         val slot = exactFeatureSlot(card)
         if (rows == 0 || slot.isNaN()) return 0
-        // ha-tile-container ends [TileCardView.containerMarginPx] past the card (its -1 px margin over the snapped
-        // border), and each feature is 42 px over a 12 px gap, the last over the 12 px padding.
-        val top = slot - card.containerMarginPx - card.cssPaddingBottomPx - rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS) * ctx.dp.toDouble()
+        // ha-tile-container ends [TileCardView.containerMarginPx] past the card (its exact -1 px CSS margin over the
+        // Gecko-snapped border), and each feature is 42 px over a 12 px gap, the last over the 12 px padding.
+        val top = slot - card.containerMarginPx - exactPaddingBottomPx(card, ctx) - rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS) * ctx.dp.toDouble()
         val exact = top + stepIconInsetAu(ctx).toDouble() / GeckoSnap.perPx(ctx.dp)
         return ExactOrigin.snap(f, exact) - ExactOrigin.snap(0f, exact)
     }

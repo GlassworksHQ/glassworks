@@ -340,10 +340,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
             CardSurface.borderPx(ctx.theme.cardBorderWidthDp, dp) == border -> ctx.theme.cardBorderWidthDp
             else -> border / dp
         }
-        val pad = surface?.cssPaddingBottomPx ?: 0
-        val modPad = mod?.paddingInsets?.bottom ?: mod?.paddingDp
-        val padCss = if (modPad != null && ctx.px(modPad) == pad) modPad else pad / dp
-        return height - (borderCss + padCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
+        return height - exactPaddingBottomPx(card, ctx) - (borderCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
     }
 
     /** Tests: the whole px the path is drawn off this view's top. */
