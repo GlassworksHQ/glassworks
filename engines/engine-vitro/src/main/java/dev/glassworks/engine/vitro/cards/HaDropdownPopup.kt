@@ -75,7 +75,6 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             Placement.End -> menu.selectTrigger(theme.primaryTextColor) // Completed items
             else -> Unit
         }
-        // A tap isn't :focus-visible. Keyboard navigation starts at the first enabled item.
-        if (!anchor.isInTouchMode) menu.focusFirstRow()
+        menu.focusFirstRow()
     }
 }

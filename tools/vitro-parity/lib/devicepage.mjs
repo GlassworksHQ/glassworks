@@ -1661,7 +1661,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
@@ -2552,6 +2552,7 @@ export function chromeState(opts) {
   let dropdownEl = null;
   let menuEl = null;
   let menuOpen = false;
+  let overflowTap;
   if (opts.chrome.action === 'overflow') {
     const trigger = hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
@@ -2560,15 +2561,15 @@ export function chromeState(opts) {
       menuOpen = true;
     } else {
       pending++;
-      if (!window.__gwChromeOverflowOpened && dropdownEl && pending === 1) {
-        if (typeof dropdownEl.showMenu === 'function') dropdownEl.showMenu();
-        else if (trigger && typeof trigger.click === 'function') trigger.click();
-        window.__gwChromeOverflowOpened = true;
+      // Android taps the trigger once. Scripted showMenu() or click() leaves the first item :focus-visible.
+      if (pending === 1 && dropdownEl && !dropdownEl.open && shown(trigger)) {
+        const r = trigger.getBoundingClientRect();
+        overflowTap = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
     }
   }
 
-  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, sidebarEl, sidebarVisible };
+  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, overflowTap, sidebarEl, sidebarVisible };
 }
 
 /**

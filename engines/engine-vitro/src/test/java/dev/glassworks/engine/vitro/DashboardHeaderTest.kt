@@ -288,11 +288,23 @@ class DashboardHeaderTest {
         assertButtonTops(label("Upstairs bedroom").parent as View, 1)
     }
 
-    private fun VitroView.openOverflow(): View {
-        measureAt(1080, 1920)
+    @Test
+    fun aTappedOverflowKeepsTheTriggerTintWithoutHighlightingAnAction() = dashboard(views("single"), conversation = true) {
+        val trigger = openOverflow(w = 672, tap = true)
+        val item = label(HeaderAction.ADD.label).parent as View
+        assertTrue(trigger.isSelected)
+        assertFalse((item.parent as View).hasFocus())
+        assertEquals(null, item.background)
+        assertTrue(goBack())
+        assertFalse(trigger.isSelected)
+    }
+
+    private fun VitroView.openOverflow(w: Int = 1080, tap: Boolean = true): View {
+        measureAt(w, 1920)
         val button = ParityViews.all(header).single { it.isShown && it.contentDescription == HeaderAction.OVERFLOW.label }
+        button.setDropdownTouchMode(tap)
         assertTrue(button.performClick())
-        measureAt(1080, 1920)
+        measureAt(w, 1920)
         return button
     }
 
@@ -316,7 +328,7 @@ class DashboardHeaderTest {
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun dropdownOutlineFollowsTheFourCssPixelItemCorners() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
-            openOverflow()
+            openOverflow(tap = false)
             val row = label(HeaderAction.ADD.label).parent as View
             val rows = row.parent as View
             val pixels = Bitmap.createBitmap(rows.width, rows.height, Bitmap.Config.ARGB_8888)
@@ -380,7 +392,7 @@ class DashboardHeaderTest {
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun overflowMatchesTheGeckoViewMenuAtPanelDensity() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
-            val button = openOverflow()
+            val button = openOverflow(tap = false)
             val menu = generateSequence<View>(label(HeaderAction.ADD.label)) { it.parent as? View }.filterIsInstance<ScrollView>().first()
             // chrome-header-overflow-{light,dark}: 218.2 × 169.3 CSS px at 1.5 device px per CSS px.
             assertEquals(327, menu.width)
@@ -417,6 +429,7 @@ class DashboardHeaderTest {
                 measureAt(w)
                 val trigger = row.getJSONArray("buttons").getJSONArray(0).getString(0)
                 val button = ParityViews.all(this).single { it.isShown && it.isClickable && it.contentDescription == trigger }
+                button.setDropdownTouchMode(tap = false)
                 assertTrue(button.performClick())
                 measureAt(w)
                 fun menuLabels() = ParityViews.all(this).filterIsInstance<TextView>().filter { it.isShown }
