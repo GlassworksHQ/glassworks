@@ -24867,6 +24867,37 @@
     }
    }
   },
+  "feature:climate-fan-modes": {
+   "source": "frontend",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-climate-fan-modes-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "fan_modes": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-climate-fan-modes-card-feature.ts:48"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-fan-modes-card-feature.ts:48 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-fan-modes-card-feature.ts:48 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:climate-hvac-modes": {
    "source": "frontend",
    "type": null,
@@ -24903,6 +24934,99 @@
      "kind": "any",
      "reads": [],
      "arms": []
+    }
+   }
+  },
+  "feature:climate-preset-modes": {
+   "source": "frontend",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-climate-preset-modes-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "preset_modes": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-climate-preset-modes-card-feature.ts:50"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-preset-modes-card-feature.ts:50 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-preset-modes-card-feature.ts:50 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:climate-swing-horizontal-modes": {
+   "source": "frontend",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-climate-swing-horizontal-modes-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "swing_horizontal_modes": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-climate-swing-horizontal-modes-card-feature.ts:50"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-swing-horizontal-modes-card-feature.ts:50 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-swing-horizontal-modes-card-feature.ts:50 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:climate-swing-modes": {
+   "source": "frontend",
+   "type": null,
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-climate-swing-modes-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "swing_modes": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-climate-swing-modes-card-feature.ts:50"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-swing-modes-card-feature.ts:50 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-swing-modes-card-feature.ts:50 read"
+       ]
+      }
+     ]
     }
    }
   },
