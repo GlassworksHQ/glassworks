@@ -1737,3 +1737,31 @@ test("icons and switches: each slot's svg and switch boxes in device px, unround
     await browser.close();
   }
 });
+
+test('align: a tile cell keeps its exact top, every other cell moves to a whole device pixel (#3277, #2913)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>.card{position:relative;display:block}</style><div class="container">
+        <div class="card"><hui-card><hui-tile-card style="display:block;height:56px"></hui-tile-card></hui-card></div>
+        <div class="card"><hui-card><x-card style="display:block;height:40px"></x-card></hui-card></div></div>`;
+    });
+    const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+    const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+    const r = await probe({ align: true });
+    assert.equal(r.slots.length, 2);
+    const [tile, other] = r.slots;
+    assert.equal(tile.type, 'hui-tile-card');
+    // 10.3 CSS px down: 15.45 device px. Vitro snaps a tile's glyph from that exact top, so it stays there.
+    assert.ok(frac(tile.y) > 0.4, `the tile keeps its fraction: ${tile.y * 1.5}`);
+    // 66.3 CSS px down, 99.45 device px: moved to a whole one, as before.
+    assert.ok(frac(other.y) < 0.02, `the other card is aligned: ${other.y * 1.5}`);
+    assert.equal(r.alignedCards, 1);
+  } finally {
+    await browser.close();
+  }
+});

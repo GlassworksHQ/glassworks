@@ -425,6 +425,16 @@ export async function pageProbe(opts, topLevelViewCards) {
     return { heading, inner };
   };
   let alignedCards = 0;
+  // Card types whose content Vitro places from its cell's exact top, as GeckoView does on a panel: their cells stay
+  // where HA's grid puts them, so the run compares them with GeckoView unaligned, which is stricter. Aligning the
+  // other cells is the stopgap for cards that don't do that yet (#2913). With every cell left unaligned, #3267's run
+  // had 10 reds: the nine tile icons #3277 fixes and the Desk plug's entities row, which adds `entities` here once it
+  // places its rows from that top.
+  const FROM_EXACT_TOP = new Set(['hui-tile-card']);
+  const cellCard = (el) => {
+    const card = el.localName === 'hui-card' ? el : el.querySelector && el.querySelector(':scope > hui-card');
+    return card && [...card.children].find((c) => c.localName !== 'style');
+  };
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
     const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
@@ -436,6 +446,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (const el of cells) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
+      const inner = cellCard(el);
+      if (inner && FROM_EXACT_TOP.has(inner.localName)) continue;
       // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
       const was = moved.get(el);
       if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;
