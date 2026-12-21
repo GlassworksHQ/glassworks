@@ -389,6 +389,14 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     var ratio: Float = 9f / 16f
 
+    init {
+        // HA's elements are `overflow: visible`: what an element draws past its own box (a service button's wrapped lines
+        // past its 40 px pill) shows, and only the card's edge cuts it. Android clips each child to its own bounds when
+        // its parent clips children, so this box doesn't; the card around it clips at this box's edge, the card's.
+        clipChildren = false
+        clipToPadding = false
+    }
+
     class Params(val xFrac: Float = 0.5f, val yFrac: Float = 0.5f, val fill: Boolean = false) :
         FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
 
