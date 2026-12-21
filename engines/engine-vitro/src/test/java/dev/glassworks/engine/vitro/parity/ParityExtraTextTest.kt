@@ -14,6 +14,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -333,6 +335,21 @@ class ParityExtraTextTest {
         // Another scroller overlaps the same line but starts farther right.
         scroll.put("x", 20)
         assertEquals(listOf("Thanks"), missing(40, 39.27, x = 30.0))
+    }
+
+    @Test
+    fun onlyTheVacuumOrderHintScrollsBehindStartCleaningOnTheS1() {
+        for (selection in listOf("all", "some", "none")) for (theme in listOf("", "-light")) {
+            val name = "more-info-vacuum-clean-areas-$selection$theme"
+            val dir = java.io.File(ParityFiles.committed, "refs/s1")
+            val ref = ParityReference(dir.resolve("$name.png"), org.json.JSONObject(dir.resolve("$name.json").readText()))
+            val hint = ref.texts.single { it.text.startsWith("The order in which areas") }
+            val action = ref.texts.single { it.text == "Start cleaning" }
+            // Their text boxes overlap vertically. Only the hint belongs to the sheet's scrolling body.
+            assertTrue(name, hint.box.y < action.box.bottom && action.box.y < hint.box.bottom)
+            assertEquals(name, CssRect(0.0, 68.0, 960.0, 364.0), hint.scroll)
+            assertNull(name, action.scroll)
+        }
     }
 
     @Test
