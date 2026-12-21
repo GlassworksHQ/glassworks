@@ -90,7 +90,6 @@ dependencies {
     releaseImplementation(project(":engine-gecko"))
     implementation(project(":engine-vitro"))
     implementation(project(":esphome-api-android"))
-    implementation(project(":improv"))
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

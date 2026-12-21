@@ -14,7 +14,7 @@
 #            a fake Home Assistant on the device. API 34 tests GeckoView 159 and Vitro over it, API 23 the legacy
 #            GeckoView 144 and Vitro over it on Android 6's runtime. GeckoView's x86_64 build stands in for the frames'
 #            arm builds there (same version, same engine code)
-#   libs-api23  the libraries' androidTest checks on an API 23 emulator: esphome-api-android and improv run on
+#   libs-api23  the libraries' androidTest checks on an API 23 emulator: esphome-api-android runs on
 #            Android 6 (#151). Their lint (NewApi at minSdk 23) stays on every PR, in pr.yml's libs-api23
 #   legacy-verify  the generic app's legacy APK (the Mirror's, R8 and all) installed on an API 23 emulator: it fails
 #            when Android 6's verifier rejects a Glassworks class (tools/legacy/verify-api23.sh). The conformance
@@ -211,7 +211,7 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       - name: Build the androidTest APKs
-        run: ./gradlew :esphome-api-android:assembleDebugAndroidTest :improv:assembleDebugAndroidTest
+        run: ./gradlew :esphome-api-android:assembleDebugAndroidTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -224,7 +224,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: ./gradlew :esphome-api-android:connectedDebugAndroidTest :improv:connectedDebugAndroidTest
+          script: ./gradlew :esphome-api-android:connectedDebugAndroidTest
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure

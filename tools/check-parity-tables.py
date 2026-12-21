@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parent.parent
 FILES = {
     'libs/esphome-api/README.md': ['esphome-api'],
     'libs/bluetooth-proxy/README.md': ['bluetooth-proxy'],
-    'libs/improv/README.md': ['improv (device)', 'improv-serial (browser)'],
 }
 STATUSES = ['Supported', 'Partial', 'Planned', 'Not yet', 'Not planned']
 COUNT = re.compile(r'\*\*Count for (.+?)\*\*.*?: (\d+) supported, (\d+) partial, (\d+) planned, '

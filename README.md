@@ -162,7 +162,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [Glassworks Principles](docs/princip
 | `core/` & [`pane-api/`](pane-api/src/main/java/dev/glassworks/README.md) | Glassworks Core (kiosk shell, Manage UI, ESPHome server, settings) and the Pane API contract |
 | [`engines/engine-vitro/`](engines/engine-vitro/README.md) | **Vitro**, the native Android Lovelace dashboard renderer (plus `engine-geckoview` and `engine-webview` legacy) |
 | `panes/` | Modular panes (Assist, Timers, Sendspin/AirPlay, Video, Camera, Notifications, Bluetooth proxy, Zigbee/Thread, Diagnostics) |
-| `libs/` | Standalone MIT protocol libraries (`esphome-api`, `sendspin`, `improv`, `bluetooth-proxy`, `voice`, `raop`, `synced-audio`, `ha-webrtc`, `avtransport`, `urlcast`) |
+| `libs/` | Standalone MIT protocol libraries (`esphome-api`, `sendspin`, `bluetooth-proxy`, `voice`, `raop`, `synced-audio`, `ha-webrtc`, `avtransport`, `urlcast`) |
 | [`kiln/`](kiln/apps/kiln/README.md) | Kiln, the browser-based WebUSB installer |
 | [`frame-agent/`](frame-agent/README.md) | Shared POSIX/mksh root-side agent core (bundle loader, silent updater, captive portal, overlays, ADB management) |
 | [`frames/`](frames/README.md) | Per-device definitions: README, Kiln recipe (`installer/`), design data (`design/frame.json`), and device research |
