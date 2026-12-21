@@ -75,7 +75,7 @@ class VitroDumpTest {
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
             val at = IntArray(2).also { view.getLocationOnScreen(it) }
-            val texts = VitroDump.dump(view, 1.5f).getJSONArray("texts")
+            val texts = VitroDump.dump(view, view.resources.displayMetrics.density).getJSONArray("texts")
             (0 until texts.length()).map { i ->
                 val run = texts.getJSONObject(i)
                 val text = run.getString("visible")
@@ -141,10 +141,11 @@ class VitroDumpTest {
     }
 
     @Test
-    @Config(sdk = [29, 34], qualifiers = "hdpi")
+    // At 2x even the isolated period has a fully covered pixel for the color check.
+    @Config(sdk = [29, 34], qualifiers = "xhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun italicWordKeepsItsOwnInkMeasurement() {
-        val runs = markdownDump("The lights dim at **sunset** and the blinds close at *ten*.")
+        val runs = markdownDump("The lights dim at **sunset** and the blinds close at *ten*.", width = 1344)
         assertEquals(
             listOf("The lights dim at", "sunset", "and the blinds close at", "ten", "."),
             runs.map { it.getString("visible") },

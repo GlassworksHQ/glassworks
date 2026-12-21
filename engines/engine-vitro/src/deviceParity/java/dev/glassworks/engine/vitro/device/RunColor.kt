@@ -13,9 +13,13 @@ import dev.glassworks.engine.vitro.cards.MdSizeSpan
 /** Positions in the original layout, with the metrics Android applies to this piece of Markdown. */
 internal data class RunColor(val start: Int, val end: Int, val color: Int, val paint: TextPaint) {
     // HA reports one text node even when Android switches fallback faces inside it.
-    // Only differences in the reported CSS style separate adjacent pieces.
+    // Ignore only elegant height. Italic, monospace and letter-spaced runs need
+    // their own ink comparisons even at the same size, color and weight.
     private fun sameStyle(other: TextPaint, foreground: Int): Boolean =
-        color == foreground && paint.textSize == other.textSize && VitroDump.weightOf(paint) == VitroDump.weightOf(other)
+        color == foreground && paint.textSize == other.textSize && paint.typeface == other.typeface &&
+            paint.isFakeBoldText == other.isFakeBoldText && paint.textSkewX == other.textSkewX &&
+            paint.textScaleX == other.textScaleX && paint.letterSpacing == other.letterSpacing &&
+            paint.baselineShift == other.baselineShift
 
     companion object {
         fun ranges(text: CharSequence, base: TextPaint): List<RunColor> {

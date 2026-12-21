@@ -214,7 +214,7 @@ object VitroDump {
 
     private fun rect(r: Rect): JSONObject = JSONObject().put("x", r.left).put("y", r.top).put("w", r.width()).put("h", r.height())
 
-    internal fun weightOf(p: TextPaint): Int {
+    private fun weightOf(p: TextPaint): Int {
         if (Build.VERSION.SDK_INT >= 26) p.fontVariationSettings?.let { s -> Regex("'wght'\\s+([0-9.]+)").find(s)?.let { return it.groupValues[1].toFloat().toInt() } }
         val tf = p.typeface
         if (Build.VERSION.SDK_INT >= 28 && tf != null) return tf.weight + if (p.isFakeBoldText) 300 else 0
