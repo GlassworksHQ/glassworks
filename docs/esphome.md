@@ -10,7 +10,7 @@ Glassworks exposes your entire panel to Home Assistant as **one native ESPHome d
 To keep Home Assistant's device page clean and uncluttered, Glassworks only enables everyday entities by default. One-time configuration and troubleshooting entities start disabled—you can enable any of them from the panel's device page anytime, or adjust the same settings on the panel itself or the [Manage page](manage.md).
 
 > [!TIP]
-> **Developers:** The pure-JVM ESPHome protocol implementation lives in [`libs/esphome-api`](../libs/esphome-api/README.md) (`dev.glassworks.esphome`) with mDNS discovery in [`libs/esphome-api-android`](../libs/esphome-api-android/README.md). Panel entities are wired in `core/src/main/java/dev/glassworks/device/PanelDevice.kt`, voice in [`libs/voice`](../libs/voice/README.md) and `panes/assist`, wall base in `frames/aqara-s1-plus/panes/wall-base`, and radio in `radio/RadioPane.kt`, all hosted inside the foreground `KioskService` so they keep running when the screen sleeps. View logs with `adb logcat -s Glassworks.ESPHome Glassworks.Voice`.
+> **Developers:** The pure-JVM ESPHome protocol implementation lives in [`libs/esphome-api`](../libs/esphome-api/README.md) (`dev.glassworks.esphome`) with mDNS discovery in [`libs/esphome-api-android`](../libs/esphome-api-android/README.md). Panel entities are wired in `core/src/main/java/dev/glassworks/device/PanelDevice.kt`, voice in [`libs/voice`](../libs/voice/README.md) and `panes/assist`, all hosted inside the foreground `KioskService` so they keep running when the screen sleeps. View logs with `adb logcat -s Glassworks.ESPHome Glassworks.Voice`.
 
 ## Add it to Home Assistant
 
@@ -57,7 +57,7 @@ The dashboard's address matters because the panel gives the microphone and the c
 |---|---|
 | `name` / `friendly_name` | Device node name with MAC suffix (e.g. `pixel-tablet-a1b2c3`) and friendly display name (`Pixel Tablet`). See [Names](#names). |
 | MAC (unique ID in HA) | Persisted in app preferences (`device_mac`). Derived on first start from the first available source: `ro.glassworks.device.mac`, `wlan0` Wi-Fi MAC, SHA-256 of `ro.serialno` (locally administered), `ANDROID_ID`, or a random fallback. |
-| Manufacturer / model | Frame-defined on dedicated frames (`Aqara` / `Panel Hub S1 Plus (Glassworks)`), or read from Android (`Build.MANUFACTURER` / `<Model> (Glassworks)`) on Generic Android. |
+| Manufacturer / model | Read from Android (`Build.MANUFACTURER` / `<Model> (Glassworks)`). |
 | `esphome_version` / `compilation_time` | `2026.10.2` / `Glassworks <app version>` |
 | API version | `1.20` (supports `DeviceCapabilitiesRequest`) |
 | Sendspin capability | `DeviceCapabilitiesResponse.sendspin` (`PAIRING_TOKEN`, `client_id`) and `SendspinPairingTokenRequest` (159) → `Response` (160) over encrypted sessions only ([Sendspin hand-off](sendspin.md#esphome-hand-off-how-ha-gives-ma-the-token)). |
