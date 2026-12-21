@@ -39,8 +39,7 @@ internal val CLIMATE_MODE_FEATURES = mapOf(
  *   without one), or the slot icon while the climate has no value. Each listed mode has its icon.
  * - A pick calls `climate.set_<attribute>`, and HA's state follows it.
  */
-internal fun TileCardView.buildClimateModeFeature(f: ClimateModeFeature, cfg: JSONObject?, entityId: String): View {
-    val ctx = cardContext
+internal fun FeatureHost.buildClimateModeFeature(f: ClimateModeFeature, cfg: JSONObject?, entityId: String): View {
     val style = cfg?.text("style") ?: "dropdown"
     // `filterModes` keeps a configured mode only when the entity lists it (`includes`, strict), so a non-text one never shows.
     val configured = cfg?.optJSONArray(f.modes)?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String } }

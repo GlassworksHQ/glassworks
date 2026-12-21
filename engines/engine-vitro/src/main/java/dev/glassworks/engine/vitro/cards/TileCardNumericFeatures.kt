@@ -21,14 +21,10 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
-import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -49,7 +45,7 @@ private fun num(s: EntityState?, key: String): Double? = (s?.attributes?.get(key
  * with `TARGET_TEMPERATURE` or `TARGET_TEMPERATURE_RANGE` or a `water_heater` with `TARGET_TEMPERATURE`.
  * Changes debounce 1000 ms (`TARGET_TEMPERATURE_DEBOUNCE_MS`) before calling `set_temperature`.
  */
-internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entityId: String): View {
+internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityId: String): View {
     val isSlider = cfg?.optString("style") == "slider"
     val unit = ThermostatCardView.temperatureUnit(ctx)
     var targets = ClimateTargets(null, null, null)
@@ -198,10 +194,6 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
     }
 
     // `style: buttons` (default): one or two `ha-control-number-buttons`.
-    class NumberButtons(val root: FrameLayout, val value: TextView, val minus: FrameLayout, val plus: FrameLayout) {
-        var narrow = false
-    }
-
     fun press(handle: ClimateHandle?, sign: Int) {
         val st = ctx.store[entityId] ?: return
         if (st.state == "unavailable") return
@@ -222,58 +214,18 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
         schedule(handle, next)
     }
 
-    fun numberButtons(handle: ClimateHandle?): NumberButtons {
-        val value = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-            gravity = Gravity.CENTER
-            fontFeatureSettings = "tnum"
-            maxLines = 1
-            // The page's paragraph: "C° 21.0" in a right-to-left page.
-            transformationMethod = PageParagraph
-        }
-        fun stepButton(iconName: String, sign: Int) = StepIconBox(ctx).apply {
-            isClickable = true
-            isFocusable = true
-            applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
-            contentDescription = if (sign > 0) HaText.ui("ui.components.number-buttons.increment")
-            else HaText.ui("ui.components.number-buttons.decrement")
-            VitroAccess.role(this, A11yRole.BUTTON)
-            addView(
-                MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
-                FrameLayout.LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.CENTER),
-            )
-            setGuardedClickListener { v -> if (v.isEnabled) press(handle, sign) }
-        }
-        var group: NumberButtons? = null
-        // ha-control-number-buttons: minus at `inset-inline-start`, plus at the end, so minus on the right in a
-        // right-to-left page (#3104).
-        val root = object : MirrorFrameLayout(ctx.context) {
-            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-                super.onSizeChanged(w, h, oldw, oldh)
-                val narrow = w <= ctx.px(100f)
-                group?.let { g -> if (g.narrow != narrow) { g.narrow = narrow; post(guardedRunnable("layout") { show() }) } }
-            }
-        }.apply { background = featureFill(ctx) }
-        root.addView(value, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        val minus = stepButton("mdi:minus", -1)
-        val plus = stepButton("mdi:plus", 1)
-        root.addView(minus, FrameLayout.LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.START))
-        root.addView(plus, FrameLayout.LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.END))
-        return NumberButtons(root, value, minus, plus).also { group = it }
-    }
-
-    val single = numberButtons(null)
-    val low = numberButtons(ClimateHandle.LOW)
-    val high = numberButtons(ClimateHandle.HIGH)
+    val single = ControlNumberButtons(ctx) { press(null, it) }
+    val low = ControlNumberButtons(ctx) { press(ClimateHandle.LOW, it) }
+    val high = ControlNumberButtons(ctx) { press(ClimateHandle.HIGH, it) }
     val rangeRow = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
-        addView(low.root, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        addView(high.root, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = ctx.px(12f) })
+        addView(low, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        addView(high, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = ctx.px(12f) })
     }
     val holder = FrameLayout(ctx.context).apply {
-        addView(single.root, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(single, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(rangeRow, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
-    val disabledFg = disabledColor(ctx)
     show = {
         val st = ctx.store[entityId]
         val supported = st != null && (supportsTarget(st) || supportsRange(st))
@@ -286,24 +238,10 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
             val max = num(st, "max_temp")
             val asSingle = supportsTarget(st) && t.value != null && !unavailable
             val asRange = !asSingle && supportsRange(st) && t.low != null && t.high != null && !unavailable
-            single.root.visibility = if (asRange) GONE else VISIBLE
+            single.visibility = if (asRange) GONE else VISIBLE
             rangeRow.visibility = if (asRange) VISIBLE else GONE
-            fun fill(g: NumberButtons, v: Double?, attribute: String, lo: Double?, hi: Double?, disabled: Boolean) {
-                val name = HaDisplay.attributeName(st, attribute)
-                val number = v?.let { HaDisplay.formatFixed(it, digits) }
-                val unitPart = "${HaFormat.blankBeforeUnit(unit)}$unit"
-                g.value.setTextIfChanged((number ?: "") + if (g.narrow) "" else unitPart)
-                g.value.contentDescription = number?.let { "$name, $it$unitPart" } ?: name
-                val fg = if (disabled) disabledFg else ctx.theme.primaryTextColor
-                g.value.setTextColor(underNumberFill(ctx, fg))
-                val at = v ?: 0.0
-                for ((button, off) in listOf(g.minus to (disabled || (lo != null && at <= lo)), g.plus to (disabled || (hi != null && at >= hi)))) {
-                    button.alpha = if (off) 0.4f else 1f
-                    button.isEnabled = !off
-                    button.isClickable = !off
-                    (button.getChildAt(0) as? MdiIconView)?.tintColor = fg
-                }
-            }
+            fun fill(g: ControlNumberButtons, v: Double?, attribute: String, lo: Double?, hi: Double?, disabled: Boolean) =
+                g.bind(HaDisplay.attributeName(st, attribute), v, v?.let { HaDisplay.formatFixed(it, digits) }, unit, lo, hi, disabled)
             when {
                 asSingle -> fill(single, t.value, "temperature", min, max, false)
                 asRange -> {
@@ -405,7 +343,7 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
         setValue(next)
     }
     val stepIcons = ArrayList<Pair<MdiIconView, String>>()
-    fun stepButton(iconName: String, sign: Int, label: String) = StepIconBox(ctx).apply {
+    fun stepButton(iconName: String, sign: Int, label: String) = CssCenterBox(ctx.context).apply {
         isClickable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
         contentDescription = label

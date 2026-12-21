@@ -400,7 +400,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
  * `ha-control-select` (`style: icons`, default) or `ha-control-select-menu` (`style: dropdown`) with the current
  * mode's icon (falling back to `mdi:thermostat` when no option matches).
  */
-internal fun TileCardView.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
+internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "icons" }
     val configured = cfg?.optJSONArray("hvac_modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
 
