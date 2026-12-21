@@ -198,6 +198,35 @@ class VitroDumpTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aStateBadgesNameIsReadAsDrawnEllipsisIncluded() {
+        // #3414's device run, picture-elements-state-badge at every width: "not in Vitro: Temperat…". The state badge
+        // draws its name on its canvas, so the dump read no text of it, and HA's cut "Temperat…" had nothing to match.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val store = EntityStore().apply {
+                putLocal(EntityState("sensor.temp", "21.4", mapOf("friendly_name" to "Temperature", "unit_of_measurement" to "°C")))
+            }
+            val view = VitroView(activity.get(), store, 0xFF000000.toInt())
+            view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            activity.get().setContentView(view)
+            view.holdFirstBuildForStatesMs = 0
+            view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "panel", "cards": [{"type": "picture-elements",
+                "image": "/x.png", "elements": [{"type": "state-badge", "entity": "sensor.temp", "style": {"left": "50%", "top": "50%"}}]}]}]}""")), null)
+            ShadowLooper.idleMainLooper()
+            view.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 960, 480)
+            // Drawn once, as on the device before the dump: the card's outline, which clips the badge, takes the
+            // background's bounds as it draws, and is empty before.
+            view.draw(Canvas(Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)))
+            val texts = VitroDump.dump(view, view.resources.displayMetrics.density).getJSONArray("texts")
+            val runs = (0 until texts.length()).map { texts.getJSONObject(it) }
+            // The name as drawn, cut where CSS cuts it ("Temperat…" in the 63 px title), as the web probe reads HA's.
+            assertTrue("the badge's name in the dump: $runs", runs.any { it.optString("visible") == "Temperat…" })
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun rtlEllipsizedLineBoxIncludesLeftSideEllipsis() {
         val prev = dev.glassworks.engine.vitro.data.HaLocale.current
         dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
