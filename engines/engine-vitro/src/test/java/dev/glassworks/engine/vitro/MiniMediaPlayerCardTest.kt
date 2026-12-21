@@ -171,6 +171,24 @@ class MiniMediaPlayerCardTest {
     }
 
     @Test
+    fun fineVolumeButtonsAndArrowKeysPreserveTheStep() {
+        for (step in listOf(0.001, 1e-9)) {
+            val player = store(entity("playing", *playing))
+            val buttons = card(player, """, "volume_stateless": true, "volume_step": $step""")
+            for ((direction, sign) in listOf("up" to 1, "down" to -1)) {
+                val call = buttons.click("Volume $direction")
+                assertEquals("media_player.volume_set", call.service)
+                assertEquals(0.31 + sign * step / 100, call.data.getDouble("volume_level"), 1e-14)
+            }
+            val slider = card(player, """, "volume_step": $step""").all().filterIsInstance<MmpSlider>().single()
+            val right = KeyEvent.KEYCODE_DPAD_RIGHT
+            assertTrue(slider.onKeyDown(right, KeyEvent(KeyEvent.ACTION_DOWN, right)))
+            assertTrue(slider.onKeyUp(right, KeyEvent(KeyEvent.ACTION_UP, right)))
+            assertEquals(0.31 + step / 100, calls.last().data.getDouble("volume_level"), 1e-14)
+        }
+    }
+
+    @Test
     fun statelessVolumeStepsUpAndDown() {
         // model.ts:317-336: `volume_up` / `volume_down`, or with `volume_step` a `volume_set` that far, kept in 0..1.
         val v = card(store(entity("playing", *playing)), """, "volume_stateless": true""")

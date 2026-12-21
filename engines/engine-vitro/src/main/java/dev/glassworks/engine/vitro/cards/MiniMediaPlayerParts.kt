@@ -101,7 +101,7 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
     private fun dragTo(x: Float) {
         val inset = 8f * ctx.dp
         val f = ((x - inset) / max(1f, width - 2 * inset)).coerceIn(0f, 1f)
-        value = at(((f * (hi - lo)) / stepSize).roundToInt())
+        value = snap(lo + f * (hi - lo))
         invalidate()
     }
 
@@ -133,19 +133,40 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
         return true
     }
 
-    // At most a million steps: a finer step (the claim takes `volume_step` from 0.01) is a millionth of the range, so an
-    // index never passes Int's range and the end of the range stays reachable.
+    // Keep the accessibility range representable by Android. Only the index is coarsened.
     private val stepSize: Double get() = maxOf(step, (hi - lo) / 1_000_000.0)
     private val steps: Int get() = ((hi - lo) / stepSize).roundToInt().coerceAtLeast(0)
-    private fun at(i: Int): Double = (lo + i.coerceIn(0, steps) * stepSize).coerceIn(minOf(lo, hi), maxOf(lo, hi))
-    private fun index(v: Double): Int = ((v - lo) / stepSize).roundToInt().coerceIn(0, steps)
+    private fun at(i: Int): Double = snap(lo + i.coerceIn(0, steps) * stepSize)
+    private fun index(v: Double): Int {
+        if (stepSize > step && v > lo && v < hi) {
+            // Leave room for an arrow even if the nearest index is an endpoint.
+            return ((v - lo) / stepSize).roundToInt().coerceIn(1, steps - 1)
+        }
+        return ((v - lo) / stepSize).roundToInt().coerceIn(0, steps)
+    }
+
+    private fun snap(target: Double): Double {
+        val count = (target - lo) / step
+        // A step below the resolution of a Double cannot move the target.
+        val snapped = if (count.isFinite()) lo + kotlin.math.floor(count + 0.5) * step else target
+        return snapped.coerceIn(minOf(lo, hi), maxOf(lo, hi))
+    }
+
+    private var arrowDelta = 0.0
 
     /** TalkBack and keys move it by its steps, and send it as letting go does; TalkBack reads the percentage. */
     private val access = AdjustableAccess(
         min = { 0 }, max = { steps }, step = { 1 },
         value = { index(value) },
-        preview = { i -> value = at(i); invalidate(); VitroAccess.valueChanged(this) },
-        commit = { i -> if (at(i) != bound) onCommit(at(i)) },
+        preview = { i ->
+            value = if (arrowDelta == 0.0) at(i) else snap(value + arrowDelta)
+            invalidate()
+            VitroAccess.valueChanged(this)
+        },
+        commit = { i ->
+            val volume = if (stepSize > step) snap(value) else at(i)
+            if (volume != bound) onCommit(volume)
+        },
         restore = { value = bound; invalidate() },
         valueText = { i -> "${HaFormat.formatNumber(at(i))}%" },
     )
@@ -158,8 +179,17 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
         (if (disabled) null else access.perform(action, arguments)) ?: super.performAccessibilityAction(action, arguments)
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        (!disabled && access.keyDown(keyCode)) || super.onKeyDown(keyCode, event)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (disabled) return super.onKeyDown(keyCode, event)
+        // Arrow keys move by the configured percentage even for sub-index steps.
+        arrowDelta = if (stepSize == step) 0.0 else when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> -step
+            KeyEvent.KEYCODE_DPAD_RIGHT -> step
+            else -> 0.0
+        }
+        val handled = try { access.keyDown(keyCode) } finally { arrowDelta = 0.0 }
+        return handled || super.onKeyDown(keyCode, event)
+    }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
         (!disabled && access.keyUp(event)) || super.onKeyUp(keyCode, event)
