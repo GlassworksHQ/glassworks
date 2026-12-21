@@ -932,7 +932,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     // recording like any subscription, which accepts them as HA's page's own (page-subscriptions.json).
                     // A card's own `render_template` (a Mushroom title's subtitle in an island, the updates tile's count):
                     // what HA rendered for the same template, as Vitro's own cards get it ([subscribeTemplate] below),
-                    // unless HA recorded the full request, including variables and strict handling of absent names.
+                    // unless HA recorded the full request. Mushroom fields reading user, config or area always
+                    // require the recorded call, so even a missing variable is caught as a different input.
                     subscribeWs = { msg, onEvent, onError ->
                         val tpl = ParityWs.islandTemplate(msg)
                         when {

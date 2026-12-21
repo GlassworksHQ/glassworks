@@ -29,3 +29,18 @@ test('a chip can use its entity as the default for the missing area', () => {
   assert.equal(rec.calls.length, 1);
   assert.deepEqual(rec.calls[0].request.variables, variables);
 });
+
+test('an accepted strict Mushroom render may never send an event for an undefined variable', () => {
+  const rec = wsRecorder({ fake: true });
+  const socket = rec.socket();
+  const variables = { config: { type: 'custom:mushroom-title-card' } };
+  const request = { type: 'render_template', template: '{{ area }}', variables, strict: true };
+  socket.sent({ ...request, id: 1 });
+  assert.deepEqual(pendingFirstEvents(rec.calls), ['render_template']);
+  socket.received({ id: 1, type: 'result', success: true, result: null });
+  assert.deepEqual(pendingFirstEvents(rec.calls), []);
+  assert.deepEqual(rec.calls[0].events, []);
+  socket.sent({ ...request, id: 2, report_errors: true });
+  socket.received({ id: 2, type: 'result', success: true, result: null });
+  assert.deepEqual(pendingFirstEvents(rec.calls), ['render_template']);
+});

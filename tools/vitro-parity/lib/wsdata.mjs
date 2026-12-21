@@ -67,6 +67,9 @@ const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'logbook/
 /** The subscriptions in [calls] still waiting for the event a card draws, by type. */
 export const pendingFirstEvents = (calls) =>
   calls.filter((c) => FIRST_EVENT.has(c.request?.type) && !('error' in c) &&
+    // A strict Mushroom render with an undefined variable gets only an acknowledgement. The fake
+    // sends successful renders immediately, and capture checks the call snapshot again after the shot.
+    !('result' in c && c.request.strict && !c.request.report_errors && mushroomRender(c.request)) &&
     !(c.events || []).some((ev) => c.request.type !== 'logbook/event_stream' || !(ev && ev.partial)))
     .map((c) => c.request.type);
 

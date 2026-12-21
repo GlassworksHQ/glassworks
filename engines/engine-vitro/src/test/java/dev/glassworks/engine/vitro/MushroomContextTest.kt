@@ -64,19 +64,26 @@ class MushroomContextTest {
             "subtitle":"{{ config.subtitle_tap_action.action }}","subtitle_tap_action":{"action":"more-info"}}""")
         val title = MushroomTitleCardView(ctx, LovelaceParser.parseCard(raw))
         activity.setContentView(title)
-        assertEquals(2, calls.size)
-        val first = calls.first()
-        assertEquals("render_template", first.request.getString("type"))
-        assertTrue(first.request.getBoolean("strict"))
-        assertEquals("Hello {{ user }}", first.request.getString("template"))
-        assertFalse(first.vars.has("entity"))
-        assertFalse(first.vars.has("area"))
-        val config = calls[1].vars.getJSONObject("config")
+        // Only the subtitle can render before HA supplies a name.
+        assertEquals(1, calls.size)
+        assertFalse(calls.single().vars.has("user"))
+        val config = calls.single().vars.getJSONObject("config")
         assertEquals("none", config.getJSONObject("title_tap_action").getString("action"))
         assertEquals("more-info", config.getJSONObject("subtitle_tap_action").getString("action"))
         assertFalse(raw.has("title_tap_action"))
-        user.put("name", "Jo's \"test\"")
+        user.put("name", "Sam")
         repeat(2) { watchers.forEach { it() }; idleMainLooper() }
+        assertEquals(2, calls.size)
+        val first = calls.last()
+        assertEquals("render_template", first.request.getString("type"))
+        assertTrue(first.request.getBoolean("strict"))
+        assertEquals("Hello {{ user }}", first.request.getString("template"))
+        assertEquals("Sam", first.vars.getString("user"))
+        assertFalse(first.vars.has("entity"))
+        assertFalse(first.vars.has("area"))
+        user.put("name", "Jo's \"test\"")
+        watchers.forEach { it() }
+        idleMainLooper()
         assertTrue(first.closed)
         assertEquals(3, calls.size)
         assertEquals(user.getString("name"), calls.last().vars.getString("user"))
@@ -91,7 +98,7 @@ class MushroomContextTest {
         assertEquals("Hello Jo", label.text.toString())
     }
 
-    @Test fun chipsHaveAnEntityAndNoAreaAndShowTheTemplateOnStrictError() {
+    @Test fun chipsHaveAnEntityAndNoAreaAndShowTheTemplateWhenTheSubscriptionIsRejected() {
         user.put("name", "Sam")
         val view = chip(""""entity":"light.desk","content":"{{ area }}","icon":"{{ config.icon }}","icon_color":"{{ user }}"""")
         assertEquals(3, calls.size)
@@ -119,6 +126,69 @@ class MushroomContextTest {
         assertEquals("mdi:desk", icon.icon)
         calls[1].render("")
         assertEquals(View.GONE, icon.visibility)
+    }
+
+    private fun title(fields: String): MushroomTitleCardView {
+        val raw = JSONObject("""{"type":"custom:mushroom-title-card",$fields}""")
+        return MushroomTitleCardView(ctx, LovelaceParser.parseCard(raw))
+    }
+
+    private fun height(view: View, expected: Int) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(500f), View.MeasureSpec.EXACTLY), 0)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        assertEquals(expected.toFloat(), view.height / ctx.dp, 1f)
+    }
+
+    @Test fun acceptedWithoutAnEventLeavesNoTitleChevronOrChipLabel() {
+        val card = title(""""title":"{{ area }}","title_tap_action":{"action":"more-info"},"subtitle":"Lights"""")
+        val chip = chip(""""content":"{{ area }}"""")
+        idleMainLooper()
+        assertEquals(2, calls.size)
+        val line = card.getChildAt(0) as TextView
+        assertEquals(View.GONE, line.visibility)
+        assertTrue(line.text.isEmpty())
+        assertEquals(View.GONE, chip.getChildAt(1).visibility)
+        assertEquals(View.GONE, chip.getChildAt(0).visibility)
+        height(card, 56)
+        assertEquals(ctx.px(24f), card.getChildAt(1).top)
+    }
+
+    @Test fun spacingAppearsOnlyBetweenTwoRenderedLines() {
+        val card = title(""""title":"{{ area }}","subtitle":"{{ config.subtitle }}","subtitle_tap_action":{"action":"more-info"}""")
+        height(card, 32)
+        calls[0].render("Hall")
+        height(card, 64)
+        calls[1].render("Lights")
+        height(card, 96)
+        assertEquals(ctx.px(8f), card.getChildAt(1).top - card.getChildAt(0).bottom)
+        calls[1].render("")
+        height(card, 64)
+        assertEquals(View.GONE, card.getChildAt(1).visibility)
+        assertTrue((card.getChildAt(1) as TextView).text.isEmpty())
+        calls[0].render("")
+        height(card, 32)
+        calls[1].render("Lights")
+        height(card, 56)
+    }
+
+    @Test fun aSilentUpdateKeepsTheLastTitleAndChipText() {
+        val card = title(""""title":"{{ area }}"""")
+        val chip = chip(""""content":"{{ area }}"""")
+        calls[0].render("Office")
+        calls[1].render("Desk")
+        // A subsequent strict render failure delivers neither a new result nor a subscription rejection.
+        idleMainLooper()
+        height(card, 64)
+        assertEquals("Office", (card.getChildAt(0) as TextView).text.toString())
+        assertEquals("Desk", (chip.getChildAt(1) as TextView).text.toString())
+    }
+
+    @Test fun strictRenderingAlsoAppliesWithoutCardVariables() {
+        val card = title(""""title":"Hi {{ missing }}"""")
+        chip(""""content":"{{ states(entity) }}","entity":"light.desk","icon":"{{ missing }}","icon_color":"{{ missing }}"""")
+        assertEquals(4, calls.size)
+        assertTrue(calls.all { it.request.getBoolean("strict") })
+        height(card, 32)
     }
 
     @Test fun unknownWeatherKeepsAnEmptyIconBoxAndKnownWeatherDrawsAPicture() {

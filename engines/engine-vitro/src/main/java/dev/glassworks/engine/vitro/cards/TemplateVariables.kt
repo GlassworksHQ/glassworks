@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
@@ -42,8 +41,7 @@ private fun jinjaString(s: String): String = buildString {
  * Mushroom 5.3.0's template card renders each template with the variables `config` (its config, migrated), `user`
  * (the signed-in user's name), `entity` and `area` (`template-card.ts` _tryConnectKey). HA's `render_template` gets
  * them as `{% set %}` lines before the template, only for the names it uses, so a template that uses none is sent as
- * it is. An `area` the card doesn't set isn't defined (Mushroom's strict render fails on it and shows the template's
- * own text; a plain render leaves it empty).
+ * it is. An `area` the card doesn't set isn't defined. A plain render leaves it empty.
  */
 internal fun withTemplateCardVariables(template: String, entityId: String?, area: String?, userName: String?, config: JSONObject?): String {
     val head = StringBuilder()
@@ -85,7 +83,9 @@ internal fun templateCardConfigVariable(raw: JSONObject): JSONObject {
 
 /**
  * Mushroom 5.3 title-card.ts and template-chip.ts send their config after setConfig's defaults. Only
- * chips pass entity. Neither defines area, so HA's strict error path matters for that variable too.
+ * chips pass entity. Neither defines area. HA accepts strict subscriptions but sends no event for an
+ * undefined variable without report_errors. Keep the last result, initially empty. Mushroom's catch
+ * displays the source text only when the subscription itself is rejected.
  */
 internal fun VitroCardContext.subscribeMushroomField(
     template: String,
@@ -94,10 +94,6 @@ internal fun VitroCardContext.subscribeMushroomField(
 ): () -> Unit {
     val chip = raw.opt("type") == "template"
     val usesUser = USER_VARIABLE.containsMatchIn(template)
-    if (!usesUser && !CONFIG_VARIABLE.containsMatchIn(template) && !AREA_VARIABLE.containsMatchIn(template)) {
-        val entity = if (chip) raw.truthyText("entity") else null
-        return subscribeTemplate(withEntityVariable(template, entity)) { value -> main.post { render(value) } }
-    }
     val config = JSONObject(raw.toString())
     fun defaultAction(key: String, action: String) {
         if (!config.has(key)) config.put(key, JSONObject().put("action", action))
@@ -120,7 +116,9 @@ internal fun VitroCardContext.subscribeMushroomField(
         name = current
         val version = ++generation
         cancel?.invoke()
-        val vars = JSONObject().put("config", config).put("user", current ?: JSONObject.NULL)
+        cancel = null
+        if (usesUser && current == null) return
+        val vars = JSONObject().put("config", config).put("user", current)
         if (chip) vars.put("entity", raw.opt("entity"))
         val request = JSONObject().put("type", "render_template").put("template", template)
             .put("variables", vars).put("strict", true)
