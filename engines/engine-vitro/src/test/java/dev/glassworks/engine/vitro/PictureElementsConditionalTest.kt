@@ -34,13 +34,16 @@ class PictureElementsConditionalTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private var now = NOW
+    private var userId = "u1"
+    private val opened = mutableListOf<String>()
 
     @After fun unfreeze() = VitroClock.reset()
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun card(elements: String): PictureElementsCardView {
-        val ctx = testContext(activity, store, session = testSession(store, now = { now }))
+        val ctx = testContext(activity, store, session = testSession(store, now = { now },
+            haUser = { JSONObject().put("id", userId) }, openMoreInfo = { opened += it }))
         val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
@@ -62,6 +65,60 @@ class PictureElementsConditionalTest {
             "elements": [{"type": "state-icon", "entity": "light.a", "style": {"left": "10%", "top": "20%"}}]}"""))
         assertNotNull(reason("""{"type": "conditional", "conditions": [], "style": {"opacity": "0.5"}, "elements": []}"""))
         assertNotNull(reason("""{"type": "conditional", "conditions": []}"""))
+        // HA's setConfig throws unless both are lists (Array.isArray), which shows an error: a single object isn't one.
+        assertNotNull(reason("""{"type": "conditional", "conditions": {"entity": "light.a", "state": "on"},
+            "elements": [{"type": "state-icon", "entity": "light.a"}]}"""))
+        assertNotNull(reason("""{"type": "conditional", "conditions": [], "elements": {"type": "state-icon", "entity": "light.a"}}"""))
+    }
+
+    @Test
+    fun andOrNotAndUserConditionsGateTheChildren() {
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
+        val card = card("""
+            {"type": "conditional", "conditions": [{"condition": "or", "conditions": [
+                {"condition": "state", "entity": "light.a", "state": "off"}, {"condition": "numeric_state", "entity": "sensor.t", "above": 20}]}],
+             "elements": [{"type": "state-label", "entity": "sensor.t", "prefix": "or ", "style": {"left": "20%", "top": "20%"}}]},
+            {"type": "conditional", "conditions": [{"condition": "and", "conditions": [
+                {"condition": "state", "entity": "light.a", "state": "on"}, {"condition": "not", "conditions": [
+                    {"condition": "numeric_state", "entity": "sensor.t", "above": 20}]}]}],
+             "elements": [{"type": "state-label", "entity": "sensor.t", "prefix": "andnot ", "style": {"left": "40%", "top": "40%"}}]},
+            {"type": "conditional", "conditions": [{"condition": "user", "users": ["u2"]}],
+             "elements": [{"type": "state-label", "entity": "sensor.t", "prefix": "user ", "style": {"left": "60%", "top": "60%"}}]}""")
+        assertEquals(View.VISIBLE, label(card, "or ").visibility)
+        assertEquals(View.GONE, label(card, "andnot ").visibility)
+        assertEquals(View.GONE, label(card, "user ").visibility)
+        store.putLocal(EntityState("sensor.t", "19", mapOf("unit_of_measurement" to "°C")))
+        idleMainLooper()
+        assertEquals(View.GONE, label(card, "or ").visibility)
+        assertEquals(View.VISIBLE, label(card, "andnot ").visibility)
+        // A user condition is checked again each second, as HA's is on a user change.
+        userId = "u2"
+        idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(View.VISIBLE, label(card, "user ").visibility)
+    }
+
+    @Test
+    fun aHiddenChildTakesNoTap() {
+        store.putLocal(EntityState("light.a", "off", mapOf("friendly_name" to "A")))
+        val card = card("""{"type": "conditional", "conditions": [{"entity": "light.a", "state": "on"}], "elements": [
+            {"type": "state-icon", "entity": "light.a", "style": {"left": "50%", "top": "50%"}}]}""")
+        val icon = all(card).filterIsInstance<MdiIconView>().single().parent as View
+        val floorplan = icon.parent as ViewGroup
+        fun tapCenter() {
+            val x = floorplan.width / 2f
+            val y = floorplan.height / 2f
+            val t = android.os.SystemClock.uptimeMillis()
+            floorplan.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
+            floorplan.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_UP, x, y, 0))
+            idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        tapCenter()
+        assertEquals(emptyList<String>(), opened)
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        idleMainLooper()
+        tapCenter()
+        assertEquals(listOf("light.a"), opened)
     }
 
     @Test
@@ -123,6 +180,23 @@ class PictureElementsConditionalTest {
         VitroClock.freeze(now)
         idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(View.GONE, label(card, "21").visibility)
+    }
+
+    @Test
+    fun aPausedCardChecksItsTimeConditionsAgainAsItResumes() {
+        VitroClock.freeze(now)
+        store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
+        val before = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(NOW + 60_000L))
+        val card = card("""{"type": "conditional", "conditions": [{"condition": "time", "before": "$before"}], "elements": [
+            {"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%"}}]}""")
+        assertEquals(View.VISIBLE, label(card, "21").visibility)
+        card.setCulled(true)
+        now = NOW + 2 * 60_000L
+        VitroClock.freeze(now)
+        idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("no checks while paused", View.VISIBLE, label(card, "21").visibility)
+        card.setCulled(false)
+        assertEquals("checked as it resumes", View.GONE, label(card, "21").visibility)
     }
 
     private companion object {
