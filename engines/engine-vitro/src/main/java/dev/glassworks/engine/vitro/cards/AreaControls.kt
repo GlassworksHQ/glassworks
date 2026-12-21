@@ -9,6 +9,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -118,8 +119,19 @@ internal class AreaControls(
     private fun button(key: String, state: EntityState, entities: List<EntityState>, explicit: Boolean): GroupButton {
         val active = HaStateActive.of(state)
         val action = if (active) "off" else "on"
-        val label = if (explicit) haUi("ui.card.common.turn_$action", "Turn $action")
-            else haUi("ui.card_features.area_controls.$key.$action", domainLabel(key, active))
+        val labelKey = if (explicit) {
+            if (active) "ui.card.common.turn_off" else "ui.card.common.turn_on"
+        } else "ui.card_features.area_controls." + "$key.$action"
+        val label = HaText.ui(labelKey).ifBlank {
+            // Keep icon buttons named for TalkBack before HA's first translation download.
+            if (!explicit && state.domain == "cover") {
+                HaText.ui(if (active) "ui.card.cover.close_cover" else "ui.card.cover.open_cover")
+            } else {
+                val toggle = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.toggle")
+                val target = if (explicit) state.friendlyName else key
+                "$toggle $target"
+            }
+        }
         val color = if (active) HaStateColor.of(ctx, state) ?: ctx.theme.activeColor(state.domain) else null
         return GroupButton(key, MdiIcons.resolveIconName(null, state), label, disabled = false, activeColor = color) {
             // HA 20261125.5 tests literal "on" even for a single player or thermostat. Use
@@ -138,15 +150,6 @@ internal class AreaControls(
             return listOf("opening", "closing", "open").firstOrNull { value -> entities.any { it.state == value } } ?: "closed"
         }
         return if (entities.any { it.state == "on" }) "on" else "off"
-    }
-
-    private fun domainLabel(key: String, active: Boolean): String {
-        if (key.startsWith("cover-")) {
-            val verb = if (active) "Close" else "Open"
-            return if (key == "cover-garage") "$verb garage door" else "$verb area " + key.removePrefix("cover-") + "s"
-        }
-        val verb = if (active) "Turn off" else "Turn on"
-        return "$verb area " + if (key == "switch") "switches" else "${key}s"
     }
 
     private companion object {

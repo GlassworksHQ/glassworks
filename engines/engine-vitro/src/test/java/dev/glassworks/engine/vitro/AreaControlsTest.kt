@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.cards.ButtonGroup
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -48,7 +49,10 @@ class AreaControlsTest {
     ).apply { cardLayout = "grid" }
 
     @After
-    fun close() = HaDisplay.reset()
+    fun close() {
+        HaText.reset()
+        HaDisplay.reset()
+    }
 
     private fun config(options: String, features: String = """{"type":"area-controls"}""") =
         LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"den",$options,"features":[$features]}"""))
@@ -77,6 +81,20 @@ class AreaControlsTest {
         is ButtonGroup -> List(v.childCount) { v.getChildAt(it) }
         is ViewGroup -> (0 until v.childCount).flatMap { buttons(v.getChildAt(it)) }
         else -> emptyList()
+    }
+
+    @Test
+    fun areaAndExplicitActionsUseHaLabelsAndStayNamedBeforeTranslationsArrive() {
+        val controls = """["light","cover-blind","button.remote"]"""
+        val labels = mapOf("ui.card_features.area_controls.light.off" to "Licht ausschalten",
+            "ui.card_features.area_controls.cover-blind.off" to "Jalousien schließen",
+            "ui.card.common.turn_off" to "Ausschalten")
+        // Mask the test-only English resources to simulate the first start with no cached strings.
+        HaText.install("en", labels.mapValues { "" })
+        assertEquals(listOf("Toggle light", "Close cover", "Toggle Remote"),
+            buttons(show(controls)).map { it.contentDescription })
+        HaText.install("de", labels)
+        assertEquals(labels.values.toList(), buttons(show(controls)).map { it.contentDescription })
     }
 
     @Test
