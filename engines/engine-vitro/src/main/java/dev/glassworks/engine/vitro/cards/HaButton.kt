@@ -9,8 +9,8 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
@@ -31,7 +31,7 @@ internal class HaButton(
     small: Boolean = false,
     private val filled: Boolean = false,
     wraps: Boolean = false,
-) : FrameLayout(ctx.context), dev.glassworks.engine.vitro.ui.FlexMinWidth {
+) : MirrorFrameLayout(ctx.context), dev.glassworks.engine.vitro.ui.FlexMinWidth {
     // One line cut as HA's `white-space: nowrap` text is (GeckoCutText), or lines broken between words as CSS breaks
     // them (CssBlockText) for a button whose text wraps.
     private val label: android.widget.TextView = (if (wraps) cssBlockText(ctx, 14f, Color.WHITE, Inter.MEDIUM) else cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM)).apply {

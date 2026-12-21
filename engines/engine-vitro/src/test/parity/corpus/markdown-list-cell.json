@@ -1,0 +1,13 @@
+{
+ "title": "Markdown table with two list items in one cell",
+ "card": {
+  "type": "markdown",
+  "content": "<table role=\"presentation\"><tr><td><ul><li>Filter</li><li>Pump</li></ul></td><td>21.4°</td></tr><tr><td>Fridge</td><td>3.4°</td></tr></table>",
+  "card_mod": {
+   "style": {
+    "ha-markdown$": "ha-markdown-element table { width: 100%; border-spacing: 0; } ha-markdown-element td { font-size: 15px; line-height: 1.6; padding-top: 9px; } ha-markdown-element td:nth-child(2) { text-align: right; font-size: 17px; }"
+   }
+  }
+ },
+ "fixture": { "states": {}, "entities": [] }
+}

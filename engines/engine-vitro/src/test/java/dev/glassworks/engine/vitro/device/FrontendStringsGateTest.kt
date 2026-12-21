@@ -4,7 +4,11 @@
 
 package dev.glassworks.engine.vitro.device
 
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,5 +43,27 @@ class FrontendStringsGateTest {
     @Test fun aScreenOfTheDefaultReleaseNamesNoBuildAndDoesNotWait() {
         assertNull(gate(null, { error("not asked") }))
         assertEquals(emptyList<Long>(), slept)
+    }
+
+    @Test fun cachedEnglishCannotOpenHistoryBeforeTheHebrewProfileAndItsStringsArrive() {
+        val previous = HaLocale.current
+        val language = HaText.language
+        val strings = HaText.installed()
+        val key = "ui.panel.history.sources"
+        try {
+            HaLocale.set(FrontendLocale(language = "en"), notify = false)
+            HaText.install("en", mapOf(key to "Sources"))
+            assertTrue(FrontendStringsGate.panelReady(null))
+            assertFalse(FrontendStringsGate.panelReady("he"))
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            assertFalse(FrontendStringsGate.panelReady("he"))
+            HaText.install("he", emptyMap())
+            assertFalse(FrontendStringsGate.panelReady("he"))
+            HaText.install("he", mapOf(key to "מקורות"))
+            assertTrue(FrontendStringsGate.panelReady("he"))
+        } finally {
+            HaLocale.set(previous, notify = false)
+            if (language == null) HaText.reset() else HaText.install(language, strings)
+        }
     }
 }

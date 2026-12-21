@@ -250,7 +250,11 @@ async function main() {
   // An earlier run's summaries and plans of another shard count are gone, and this shard's own: the report reads only
   // the screens the summaries list, and fails a plan left without its summary (#2945). Then this shard's plan.
   startRunFiles(out, si, sn, mine.map((b) => b.id));
-  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info && !c.dialog && !c.toast)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
+  const cardCount = mine.reduce((count, b) => {
+    const c = byId.get(b.cases[0]);
+    return count + (c.view_config || c.panel || c.more_info || c.dialog || c.toast ? 0 : b.view.sections.length);
+  }, 0);
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${cardCount} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
   // Every release the shard draws is one frontend_pin.py pins: an unknown one fails here, not mid-run.
   for (const release of new Set(mine.map(releaseOf))) {
@@ -565,7 +569,8 @@ async function main() {
         fakeApp = ready.app;
         currentStart = Date.now();
         drawStart = currentStart;
-        const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
+        const widthCount = current.onlyWidth ? 1 : WIDTHS.length;
+        const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * widthCount;
         const c0 = byId.get(current.cases[0]);
         // The slots the screen plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to.
         current.expectSlots = c0.panel || c0.chrome || c0.toast ? 1 : (c0.view_config ? -1 : expect);
@@ -613,7 +618,7 @@ async function main() {
           ...(current.toast ? { toast: current.toast } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
-          ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
+          ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * widthCount } : {}),
         });
       }
       if (req.method === 'POST' && u.pathname === '/begin') {
@@ -788,7 +793,7 @@ async function main() {
           // a loop on the first draw alone would otherwise pass.
           const counts = mountChanges(islandStates);
           if (batch.redrawn) console.log(`  ${batch.id}: drawn once more, ${mountChangesNote(counts)}`);
-          const sections = batchSections(batch.cases.map((c) => byId.get(c)));
+          const sections = batchSections(batch.cases.map((c) => byId.get(c)), batch.onlyWidth);
           for (const line of statisticsLogs(batch.id, sections, r.dump?.charts)) console.log(line);
           for (const [id, why] of Object.entries(widthLoopFailures({ batch, step, r, counts, sections }))) {
             if (failures[id]) continue;

@@ -491,6 +491,8 @@ data class RefText(
      * [ParityReference.TEXT_REV_ONE_LINE_CUT] (one line), where it isn't known.
      */
     val cut: Int? = null,
+    /** Nearest vertical scrollport in slot coordinates, when the capture saw the text scroll with it. */
+    val scroll: CssRect? = null,
 )
 
 /** What capture.mjs recorded for one case on one frame. */
@@ -553,7 +555,8 @@ class ParityReference(val png: File, val json: JSONObject) {
                     it.optJSONArray("breaks")?.let { b -> (0 until b.length()).map(b::getInt) },
                     it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 },
                     it.optInt("shown").takeIf { n -> n > 0 },
-                    if (it.has("cut")) it.getInt("cut") else null)
+                    if (it.has("cut")) it.getInt("cut") else null,
+                    it.optJSONObject("scroll")?.let { box -> CssRect.finite(box, "text $i scrollport") })
             }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
         }.orEmpty()
     }
