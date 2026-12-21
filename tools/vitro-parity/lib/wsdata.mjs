@@ -64,21 +64,23 @@ const recorded = (msg) => RECORDED_TYPES.has(msg.type) || (msg.type === 'subscri
  */
 const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
 
+// Strict Mushroom renders without report_errors can be accepted without an event. Allow a late
+// first result before treating the field as empty. Keep timing out of the serialized recording.
+const SILENT_RENDER_WAIT_MS = 2000;
+const silentRenderDeadline = new WeakMap();
+
 /** The subscriptions in [calls] still waiting for the event a card draws, by type. */
 export const pendingFirstEvents = (calls) =>
   calls.filter((c) => FIRST_EVENT.has(c.request?.type) && !('error' in c) &&
-    // A strict Mushroom render with an undefined variable gets only an acknowledgement. The fake
-    // sends successful renders immediately, and capture checks the call snapshot again after the shot.
-    !('result' in c && c.request.strict && !c.request.report_errors && mushroomRender(c.request)) &&
+    performance.now() < (silentRenderDeadline.get(c) ?? Infinity) &&
     !(c.events || []).some((ev) => c.request.type !== 'logbook/event_stream' || !(ev && ev.partial)))
     .map((c) => c.request.type);
 
-// Ordinary template results are keyed by text alone. Mushroom titles and template chips can read their
-// config and signed-in name, or depend on area being undefined. Keep the request only from the fake home.
+// Even a field that reads no card variables can differ from the ordinary text map under strict
+// rendering. Keep every title and template chip subscription, only from the fake home.
 function mushroomRender(msg) {
   const type = msg.variables?.config?.type;
-  return msg.type === 'render_template' && (type === 'template' || type === 'custom:mushroom-title-card') &&
-    /\b(user|config|area)\b/.test(msg.template);
+  return msg.type === 'render_template' && (type === 'template' || type === 'custom:mushroom-title-card');
 }
 
 /**
@@ -127,8 +129,12 @@ export function wsRecorder({ fake = false } = {}) {
             return;
           }
           if (msg.type === 'result') {
-            if (msg.success) call.result = msg.result ?? null;
-            else call.error = msg.error ?? { code: 'unknown' };
+            if (msg.success) {
+              call.result = msg.result ?? null;
+              if (call.request.strict && !call.request.report_errors && mushroomRender(call.request)) {
+                silentRenderDeadline.set(call, performance.now() + SILENT_RENDER_WAIT_MS);
+              }
+            } else call.error = msg.error ?? { code: 'unknown' };
           } else if (msg.type === 'event') {
             call.events.push(msg.event ?? null);
           }

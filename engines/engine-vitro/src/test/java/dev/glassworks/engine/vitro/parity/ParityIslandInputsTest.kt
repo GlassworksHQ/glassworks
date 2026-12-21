@@ -8,6 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -59,6 +60,26 @@ class ParityIslandInputsTest {
                 ws.subscribe(msg, { it.run() }, { error("Unexpected replay") })
                 assertEquals(listOf(ParityWs.canonical(msg)), ws.unmatched)
             }
+        }
+    }
+
+    @Test
+    fun strictMushroomReplayUsesOnlyRecordedCallsEvenWhenTheFieldReadsNoCardVariable() {
+        val text = "Hi {{ missing }}"
+        for (type in listOf("custom:mushroom-title-card", "template")) {
+            val vars = JSONObject().put("config", JSONObject().put("type", type))
+            val msg = JSONObject().put("type", "render_template").put("template", text)
+                .put("variables", vars).put("strict", true)
+            assertEquals(text, ParityWs(null).templateKey(msg))
+            val call = JSONObject().put("request", msg).put("result", JSONObject.NULL).put("events", JSONArray())
+            val ws = ParityWs(JSONArray().put(call))
+            assertNull(ws.templateKey(msg))
+            ws.subscribe(msg, { it.run() }, { error("Silent subscription produced a result") })
+            assertTrue(ws.unmatched.isEmpty())
+            val other = JSONObject(msg.toString()).put("strict", false)
+            assertNull(ws.templateKey(other))
+            ws.subscribe(other, { it.run() }, { error("Unexpected replay") })
+            assertEquals(listOf(ParityWs.canonical(other)), ws.unmatched)
         }
     }
 

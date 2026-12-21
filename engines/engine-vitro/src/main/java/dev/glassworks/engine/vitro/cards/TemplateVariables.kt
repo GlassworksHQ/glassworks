@@ -127,7 +127,7 @@ internal fun VitroCardContext.subscribeMushroomField(
         }
         cancel = subscribeWs(request, { event ->
             deliver(event.opt("result")?.takeUnless { it == JSONObject.NULL }?.toString().orEmpty())
-        }, { deliver(template) })
+        }, { error -> if (error != null) deliver(template) })
     }
     val unwatch = if (usesUser) watchToken { main.post { if (generation >= 0) subscribe() } } else null
     subscribe()

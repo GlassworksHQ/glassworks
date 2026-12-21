@@ -139,6 +139,20 @@ class MushroomContextTest {
         assertEquals(expected.toFloat(), view.height / ctx.dp, 1f)
     }
 
+    @Test fun aDisconnectedTitleHidesTheSourceUntilHaRejectsTheSubscription() {
+        val template = "{{ states('sensor.x') }}"
+        val card = title(""""title":"$template"""")
+        val line = card.getChildAt(0) as TextView
+        calls.single().error(null)
+        idleMainLooper()
+        assertTrue(line.text.isEmpty())
+        assertEquals(View.GONE, line.visibility)
+        calls.single().error(JSONObject().put("code", "template_error"))
+        idleMainLooper()
+        assertEquals(template, line.text.toString())
+        assertEquals(View.VISIBLE, line.visibility)
+    }
+
     @Test fun acceptedWithoutAnEventLeavesNoTitleChevronOrChipLabel() {
         val card = title(""""title":"{{ area }}","title_tap_action":{"action":"more-info"},"subtitle":"Lights"""")
         val chip = chip(""""content":"{{ area }}"""")
