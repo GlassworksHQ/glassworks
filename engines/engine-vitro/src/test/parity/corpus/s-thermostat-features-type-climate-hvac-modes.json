@@ -1,5 +1,5 @@
 {
- "title": "card:thermostat: features = [{\"type\": \"toggle\"}] (branch sweep)",
+ "title": "card:thermostat: features = [{\"type\": \"climate-hvac-modes\"}] (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -7,19 +7,18 @@
  "branches": [
   {
    "field": "features",
-   "arm": "type-toggle"
+   "arm": "type-climate-hvac-modes"
   }
  ],
  "expect": {
   "climate.climate_heat": "heat"
  },
- "route": "frontend",
  "card": {
   "type": "thermostat",
   "entity": "climate.climate_heat",
   "features": [
    {
-    "type": "toggle"
+    "type": "climate-hvac-modes"
    }
   ]
  },

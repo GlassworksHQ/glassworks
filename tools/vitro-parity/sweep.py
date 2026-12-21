@@ -361,6 +361,8 @@ FIELD_SAMPLES = {
     ("feature:alarm-modes", "modes"): ["armed_home", "disarmed"],
     ("feature:media-player-playback", "controls"): ["media_play_pause", "media_stop", "volume_mute", "shuffle"],
     ("feature:vacuum-commands", "commands"): ["start_pause", "clean_spot", "locate"],
+    # hui-thermostat-card.ts: a feature its editor offers (the base climate has off and heat)
+    ("card:thermostat", "features"): [{"type": "climate-hvac-modes"}],
     # hui-alarm-panel-card.ts: the buttons instead of the ones the entity supports
     ("card:alarm-panel", "states"): ["arm_away", "arm_night"],
     # hui-sensor-card.ts: the line graph's limits (the base reads about 1017 hPa; FIELD_CONTEXT draws the graph)
