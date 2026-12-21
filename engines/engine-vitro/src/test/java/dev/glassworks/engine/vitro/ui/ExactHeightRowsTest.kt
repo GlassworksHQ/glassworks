@@ -82,6 +82,31 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aCellStretchedAPxByATallerCardBesideItIsMeasuredAtIt() {
+        // #3319 review: a 38.4 px card beside a 39 px one. The row is the 39 px card's, so the shorter card is really
+        // stretched, 38 to 39, and measured at it (what's inside it fills the 39), though its own 38.4 would round to 39
+        // too. Only a card whose own exact height sets its row is laid out at the area unmeasured.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            var measures = 0
+            val short = object : View(activity.get()), ExactHeight {
+                override val exactHeightPx = 38.4f
+                override fun onMeasure(w: Int, h: Int) {
+                    measures++
+                    setMeasuredDimension(MeasureSpec.getSize(w), if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else 38)
+                }
+            }
+            val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = true).apply {
+                addView(short, HaGridLayout.LayoutParams(1))
+                addView(Block(activity.get(), 39, 39f), HaGridLayout.LayoutParams(1))
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(39, short.measuredHeight)
+            assertEquals(39, short.height)
+            assertEquals(2, measures)
+        }
+    }
+
     @Test fun aTieRoundsDownThePage() {
         // 10.5 px blocks: their tops at 10.5 (a tie: 11) and 21, the grid 31.5 (a tie: 32).
         grid(0, 10 to 10.5f, 10 to 10.5f, 10 to 10.5f) { g ->
