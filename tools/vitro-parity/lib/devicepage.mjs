@@ -251,6 +251,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   const all = [];
   const walkAll = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walkAll(e.shadowRoot); });
   walkAll(document);
+  // dialog-enter-code requests autofocus on #code except on narrow screens. HA can
+  // miss a slotted input (#2554). Retry before capture, then wait for a fresh probe
+  // to see the native input active in its own shadow root. Never change focus mid-shot.
+  let codeFocusPending = false;
+  if (opts?.dialogKind === 'code-text' || opts?.dialogKind === 'code-number') {
+    const field = dialogOwner && all.find((e) => e.localName === 'ha-input' && e.getAttribute('id') === 'code' && inHost(e, dialogOwner));
+    const input = field && all.find((e) => e.localName === 'input' && inHost(e, field));
+    codeFocusPending = !input || (field.hasAttribute('autofocus') && input.getRootNode().activeElement !== input);
+    if (input && codeFocusPending && !opts.freeze) input.focus({ preventScroll: true });
+  }
   // Whether HA has drawn the view: its layout element (masonry, sections, panel, sidebar, or a custom view's, a
   // `hui-view`'s child) has rendered. No slots on a drawn view is a view with no card shown; on a page that hasn't
   // drawn one yet it's a page still loading, which the run keeps waiting for (ScreenReadiness).
@@ -1667,7 +1677,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
