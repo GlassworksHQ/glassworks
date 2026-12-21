@@ -87,12 +87,6 @@ open class AppManage(
         val logSource: (String) -> String? = { null },
         /** The About section's licence line, read when the page is drawn (so in the panel's language then). */
         val licence: () -> String? = { null },
-        /**
-         * The computers let in over USB adb, where the app's root side keeps `adb_keys` (the S1's frame agent): made
-         * with the app, the Manage files dir and a line for the Log. Null, or null back: none. Used only where
-         * the app can't answer Android itself ([UsbDebugging.available]).
-         */
-        val usb: ((Context, File, (String) -> Unit) -> UsbComputers?)? = null,
     )
     private val app = context.applicationContext
     private val dir = File(app.filesDir, "manage")
@@ -113,21 +107,6 @@ open class AppManage(
             // onHeard, which takes AdbComputers' own, so locking here (inside Allow) would invert the order.
             listening = { adbRequests?.following == true }, letIn = { coverQuestion(log = false) })
     }
-
-    /** The app's own kind ([Own.usb]), where the framework kind isn't available. */
-    private val rootAdb: UsbComputers? = if (adb != null) null else own.usb?.let { make -> orWithout(ADB_CARD, ::partFailed) { make(app, dir, ::adbEvent) } }
-
-    /**
-     * On no-touch frames backed by the root frame agent (e.g. Mirror 1.1), watches for a newly asking ADB computer
-     * (over USB or Network ADB) and covers Android's "Allow USB debugging?" dialog with the dashboard right away
-     * without dismissing or denying the pending connection.
-     */
-    private val rootAdbWatcher: RootAdbCoverWatcher? =
-        if (rootAdb != null && runtime.frame.input == Input.NONE) {
-            val token: () -> String? = (rootAdb as? AgentAdbComputers)?.let { c -> { c.askingToken() } }
-                ?: { rootAdb.asking()?.fingerprint }
-            RootAdbCoverWatcher(token, onAsked = { coverQuestion(log = true) })
-        } else null
 
     private val adbRequests: UsbDebugging.Requests? = adb?.let { c ->
         orWithout(ADB_CARD, ::partFailed) {
@@ -159,7 +138,7 @@ open class AppManage(
         event = ::event,
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
         // Without its log reader the card could see no computer asking, so it shows only with both.
-        usb = (adb?.takeIf { adbRequests != null } ?: rootAdb)?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
+        usb = adb?.takeIf { adbRequests != null }?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
     )
 
     /**
@@ -219,13 +198,11 @@ open class AppManage(
     override fun startLog() {
         tail.start()
         adbRequests?.start()
-        rootAdbWatcher?.start()
     }
 
     override fun stopLog() {
         tail.stop()
         adbRequests?.stop()
-        rootAdbWatcher?.stop()
     }
 
     override fun stop() {

@@ -103,8 +103,7 @@ class GenericAndroid(
     override fun panes(ctx: PaneContext, device: ScheduledExecutorService) = emptyList<Pane>()
 
     /**
-     * The Device page, named after the device: the standard rows ([deviceItems]), reporting the root update service
-     * when this device frame ships a frame agent ([AgentCapability.APP_UPDATES]).
+     * The Device page, named after the device: the standard rows ([deviceItems]).
      */
     override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection =
         SettingsSection(DEVICE, friendlyName().ifBlank { T("device.page") }, deviceItems(context, this))
