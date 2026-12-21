@@ -111,12 +111,18 @@ internal fun cardActionUrl(origin: String?, path: String): String? =
     if (path.startsWith("http://") || path.startsWith("https://")) path else FrontendUrls.pathOn(origin, path)
 
 /**
- * A fragment on the native view just updates its location. Unlike HA's pushState, Vitro skips the Back
- * entry because Back would show the very same view again. Keep the query in the comparison, since
- * changing it needs a page load. Views handed to HA still use the frontend's own hash listeners.
+ * A fragment on the native view updates its location without adding a Back entry for the same view.
+ * The signed-in host adds [FrontendUrls.FLAG] on redirect, but selecting a tab drops it. Compare all
+ * other query parameters verbatim, in order. Views handed to HA still use the frontend's hash listeners.
  */
-internal fun sameDocumentFragment(current: String?, target: String): Boolean =
-    '#' in target && current?.substringBefore('#') == target.substringBefore('#')
+internal fun sameDocumentFragment(current: String?, target: String): Boolean {
+    if (current == null || '#' !in target) return false
+    val from = current.substringBefore('#')
+    val to = target.substringBefore('#')
+    if (from == to) return true
+    fun query(url: String) = url.substringAfter('?', "").split('&').filterNot { it == FrontendUrls.FLAG }.joinToString("&")
+    return from.substringBefore('?') == to.substringBefore('?') && query(from) == query(to)
+}
 
 /** [a] and [b] are the same page (scheme, host, port and path), whatever their queries. */
 internal fun samePage(a: String, b: String): Boolean {

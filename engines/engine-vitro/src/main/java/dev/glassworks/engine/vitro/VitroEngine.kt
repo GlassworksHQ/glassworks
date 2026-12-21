@@ -999,7 +999,6 @@ class VitroEngine(
         private fun loadPage(url: String, visit: PageVisit) {
             // A navigation queued before the activity went away: a new client here would outlive the page.
             if (disposed) return
-            assist.close()
             // A path (`/history`) is one on Home Assistant: no engine loads a bare path, and the legacy one's lockdown
             // refuses it for its missing origin. The core sends URLs; a path that reaches here goes on HA's origin too.
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
@@ -1022,6 +1021,7 @@ class VitroEngine(
                 host.onLocationChange(url)
                 return
             }
+            assist.close()
             handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()

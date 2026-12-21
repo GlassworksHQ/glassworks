@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.HaDashboardClient
@@ -78,7 +79,7 @@ class SubviewBackTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     /** A page that opened on [url] (a deep link: nothing behind it), its header [hidden] or not. */
-    private inner class Panel(url: String, hidden: Boolean) {
+    private inner class Panel(url: String, hidden: Boolean, signedIn: Boolean = false) {
         val host = RecordingHost()
         val fallback = RecordingEngine()
         val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = at("home"))
@@ -86,6 +87,9 @@ class SubviewBackTest {
         val view: VitroView
 
         init {
+            if (signedIn) host.redirectTo = { target ->
+                if (FrontendUrls.needsFlag(target, base)) FrontendUrls.withFlag(target) else null
+            }
             val engine = VitroEngine(
                 fallback = fallback,
                 settings = { settings },
@@ -297,14 +301,16 @@ class SubviewBackTest {
 
     @Test
     fun sameViewHashTapsKeepTheViewAndThePreviousBackTarget() {
-        val p = Panel(at("home"), hidden = false)
+        val p = Panel(at("home"), hidden = false, signedIn = true)
         p.open(at("other"))
         val scroll = checkNotNull(p.view.currentScroll())
         val session = checkNotNull(p.view.session)
-        val target = at("other") + "#popup"
+        val ctx = testContext(activity, session = session)
+        val action = ActionConfig("navigate", navigationPath = "#popup")
+        val target = FrontendUrls.withFlag(at("other") + "#popup")
         p.host.pageStarts.clear()
         repeat(51) {
-            session.navigate("/wall-test/other#popup")
+            ctx.performAction(action, null)
             idle()
             assertSame(scroll, p.view.currentScroll())
             assertEquals(View.VISIBLE, scroll.visibility)
@@ -320,7 +326,7 @@ class SubviewBackTest {
 
     @Test
     fun sameViewHashReplaceKeepsTheLocationForFurtherActions() {
-        val p = Panel(at("other"), hidden = false)
+        val p = Panel(at("other"), hidden = false, signedIn = true)
         val session = checkNotNull(p.view.session)
         val ctx = testContext(activity, session = session)
         fun tap(path: String, replace: Boolean = false) {
@@ -329,27 +335,27 @@ class SubviewBackTest {
         }
         p.host.pageStarts.clear()
         tap("#popup", replace = true)
-        assertEquals(at("other") + "#popup", p.host.locations.last())
+        assertEquals(FrontendUrls.withFlag(at("other") + "#popup"), p.host.locations.last())
         assertEquals(p.host.locations.last(), session.pageUrl())
         assertEquals(session.pageUrl(), p.host.ports.first().url)
         assertTrue(p.host.pageStarts.isEmpty())
         assertFalse(p.page.canGoBack)
         tap("?at=2")
-        assertEquals(at("other") + "?at=2", p.host.pageStarts.single())
+        assertEquals(FrontendUrls.withFlag(at("other") + "?at=2"), p.host.pageStarts.single())
         tap("#popup")
         tap("home")
-        assertEquals(at("home"), p.host.pageStarts.last())
+        assertEquals(FrontendUrls.withFlag(at("home")), p.host.pageStarts.last())
         assertEquals("Home", p.title)
     }
 
     @Test
     fun sameViewHashStillHonorsRedirectsAndLoadsChangedQueries() {
-        val p = Panel(at("other"), hidden = false)
+        val p = Panel(at("other"), hidden = false, signedIn = true)
         val session = checkNotNull(p.view.session)
         p.host.pageStarts.clear()
         session.navigate("/wall-test/other?at=2#popup")
         idle()
-        assertEquals(at("other") + "?at=2#popup", p.host.pageStarts.single())
+        assertEquals(FrontendUrls.withFlag(at("other") + "?at=2#popup"), p.host.pageStarts.single())
         p.host.redirectTo = { if (it == at("other") + "#popup") at("home") else null }
         session.navigate("/wall-test/other#popup")
         idle()
@@ -358,16 +364,34 @@ class SubviewBackTest {
 
     @Test
     fun sameViewHashReloadReturnsToTheSelectedTab() {
-        val p = Panel(at("home"), hidden = false)
+        val p = Panel(at("home"), hidden = false, signedIn = true)
         p.open(at("other"))
         val session = checkNotNull(p.view.session)
         session.navigate("/wall-test/other#popup")
         idle()
-        assertEquals(at("other") + "#popup", session.pageUrl())
+        assertEquals(FrontendUrls.withFlag(at("other") + "#popup"), session.pageUrl())
         val before = p.host.messages("ready").size
         p.page.reload()
         awaitCondition("the dashboard reloaded", tick = { idle() }) { p.host.messages("ready").size > before }
         assertEquals("Other", p.title)
+    }
+
+    @Test
+    fun sameViewHashKeepsAssistOpenUntilARealLoad() {
+        val p = Panel(at("other"), hidden = false, signedIn = true)
+        p.host.trust = { true }
+        p.view.openAssist()
+        idle()
+        val assist = p.fallback.pages.single()
+        assertFalse(assist.closed)
+        val ctx = testContext(activity, session = checkNotNull(p.view.session))
+        ctx.performAction(ActionConfig("navigate", navigationPath = "#popup"), null)
+        idle()
+        assertFalse(assist.closed)
+        ctx.performAction(ActionConfig("navigate", navigationPath = "home"), null)
+        idle()
+        assertTrue(assist.closed)
+        assertEquals("Home", p.title)
     }
 
     @Test

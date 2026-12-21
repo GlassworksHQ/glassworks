@@ -45,6 +45,26 @@ class RelativeNavigationTest {
         assertFalse(sameDocumentFragment(page, "https://example.test/lovelace/0?q=1#new"))
     }
 
+    @Test fun aFragmentIgnoresOnlyThePanelsExactExternalAuthFlagOnEitherSide() {
+        val page = "https://homeassistant.local/lovelace/0"
+        for ((bare, flagged) in listOf(
+            "" to "?external_auth=1",
+            "?" to "?external_auth=1",
+            "?a=1&b=2" to "?external_auth=1&a=1&b=2",
+            "?a=1&b=2" to "?a=1&external_auth=1&b=2",
+            "?a=1&b=2" to "?a=1&b=2&external_auth=1",
+        )) {
+            assertTrue(flagged, sameDocumentFragment("$page$bare#old", "$page$flagged#popup"))
+            assertTrue(flagged, sameDocumentFragment("$page$flagged#old", "$page$bare#popup"))
+        }
+        for (query in listOf("external_auth=0", "external_auth=10", "xexternal_auth=1", "v=external_auth=1",
+            "external_auth=1&at=2", "external_auth%3D1", "external_auth", "external_auth=1&at=")) {
+            assertFalse(query, sameDocumentFragment(page, "$page?$query#popup"))
+        }
+        assertFalse(sameDocumentFragment("$page?a=1&b=2", "$page?b=2&external_auth=1&a=1#popup"))
+        assertFalse(sameDocumentFragment("$page?a=1", "$page?a=1&external_auth=1"))
+    }
+
     @Test fun aHashTapReachesNavigationWithoutAMissingPathToast() {
         val paths = mutableListOf<String>()
         var toasts = 0
