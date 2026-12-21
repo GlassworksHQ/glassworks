@@ -11,7 +11,6 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
-import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -81,15 +80,8 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         if (!vertical) return
-        // ha-tile-container centers the icon before snapping. LinearLayout floors a half pixel,
-        // but rounding the track first also loses the fraction in a 497.8 CSS px section.
+        snapVerticalIcon()
         val dp = ctx.dp
-        val track = (layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.times(dp)
-            ?.takeIf { kotlin.math.abs(it - width) < 1f } ?: width.toFloat()
-        val inner = row.width - row.paddingLeft - row.paddingRight + (track - width)
-        val x = row.paddingLeft + GeckoSnap.centeredTop(0, GeckoSnap.au(inner, dp), iconFrame.width, dp)
-        iconFrame.offsetLeftAndRight(x - iconFrame.left)
-
         if (secondary.visibility != VISIBLE || primary.visibility != VISIBLE) return
         if (secondary is GeckoCutText && secondary.lineBoxShiftPx != 0) return
         // Center the whole column, including the 36 px icon and 10 px gap. The count starts
