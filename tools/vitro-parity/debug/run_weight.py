@@ -2,7 +2,7 @@
 """A text run's weight as the device run's weight gate reads it, in any box you give (MIT).
 
 A port of `ParityGates.inkProfile` (engine-vitro's test sources): the run's ink inside a box (contrast against the box's
-most common color, as a share of the run's peak, past 15% of it), divided by the ink's width in columns. With the
+dominant background for geometry, local paper for weight over artwork), divided by the width with fractional edges. With the
 text color, only pixels between the background and that color count. Give the same run's box on each side and it
 prints each side's profile and Vitro's weight against the web's, the number the report shows. Used to find that the
 clock's seconds were weighed in an 18 px box in Vitro and a 14 px one on the web (vitro-device-parity.md, "The whole
@@ -16,54 +16,330 @@ Touches: nothing but its inputs. Read-only, no device, no network. Needs Pillow.
 import math
 import sys
 
-from PIL import Image
+INK_CUT, INK_DIRECTION, INK_OVER, NO_INK = 0.15, 0.85, 1.5, 0.03
+FLAT = 3 * 2**2
+MIN_SQUARED = 3 * (NO_INK * 255)**2
 
 
 def luma(p):
     return p[0] * 0.299 + p[1] * 0.587 + p[2] * 0.114
 
 
+def dist(a, b):
+    return (a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2
+
+
+def paper_spans(sub, w, color):
+    spans = []
+    for row in range(0, len(sub), w):
+        line = []
+        i = row
+        while i < row + w:
+            j = i + 1
+            while j < row + w and dist(sub[i], sub[j]) <= FLAT:
+                j += 1
+            if j - i >= 3 and dist(sub[i], color) >= MIN_SQUARED:
+                line.append((i, j))
+            i = j
+        spans.append(line)
+    return spans
+
+
+def vertical_paper(sub, w, x, color, bg):
+    # A stripe narrower than a horizontal sample can still show at both ends of
+    # the column. The next pixel must match the slope or show ink on that paper.
+    last = len(sub)//w - 1
+    if last < 3:
+        return None
+    top, bottom = sub[x], sub[last*w+x]
+    if bg is not None and dist(top, bg) <= FLAT and dist(bottom, bg) <= FLAT:
+        return None
+    if min(dist(top, color), dist(bottom, color)) < MIN_SQUARED:
+        return None
+
+    def paper(y):
+        return tuple((a*(last-y) + b*y + last//2)//last for a, b in zip(top, bottom))
+
+    for y in (1, last-1):
+        observed, expected = sub[y*w+x], paper(y)
+        if dist(expected, observed) > FLAT and coverage(expected, color, observed) < INK_CUT:
+            return None
+    return paper
+
+
+def textured(sub, w, color):
+    bg = background(sub)
+    stripes = [vertical_paper(sub, w, x, color, bg) for x in range(w)]
+    broad_rows = 0
+    for y, line in enumerate(paper_spans(sub, w, color)):
+        paper = 0
+        for left, right in line:
+            for i in range(left, right):
+                stripe = stripes[i % w]
+                if stripe and dist(sub[i], stripe(y)) > FLAT:
+                    stripes[i % w] = None
+            shade = sub[left]
+            if dist(shade, bg) <= FLAT:
+                continue
+            paper += right - left
+            if y < 2:
+                continue
+            width = 0
+            for i in range(left, right):
+                width = width + 1 if dist(sub[i-w], shade) <= FLAT and dist(sub[i-2*w], shade) <= FLAT else 0
+                if width == 3:
+                    return True
+        if paper * 2 > w:
+            broad_rows += 1
+            if broad_rows == 3:
+                return True
+    return any(stripes)
+
+
+def coverage(bg, core, p):
+    dr, dg, db = (a-b for a, b in zip(core, bg))
+    vr, vg, vb = (a-b for a, b in zip(p, bg))
+    dot = dr*vr + dg*vg + db*vb
+    base = dr*dr + dg*dg + db*db
+    if base < MIN_SQUARED or dot <= 0 or dot > base * INK_OVER:
+        return 0
+    if dot**2 < INK_DIRECTION**2 * base * (vr*vr + vg*vg + vb*vb):
+        return 0
+    if dist(p, bg) - dot**2 / base > max(FLAT, base * INK_CUT**2):
+        return 0
+    return min(1., dot / base)
+
+
+def gradient(paper, other, core):
+    # Remove the gradient direction when the core falls between the two
+    # papers. As in LocalInk, only accept pixels in their RGB triangle.
+    axis = dist(paper, other)
+    stroke = dist(paper, core)
+    along = (axis + stroke - dist(other, core)) / 2
+    normal = stroke - along**2 / axis if axis else 0
+    if along <= stroke or normal < MIN_SQUARED:
+        return None
+
+    def amount(p):
+        length = dist(paper, p)
+        shade = (axis + length - dist(other, p)) / 2
+        ink = (stroke + length - dist(core, p)) / 2
+        a = (ink - shade * along / axis) / normal
+        b = (shade - a * along) / axis
+        if b < -NO_INK or a + b > 1 + NO_INK or not -NO_INK <= a <= 1 + NO_INK:
+            return None
+        if length - a * ink - b * shade > FLAT:
+            return None
+        return max(0., min(1., a))
+
+    return amount
+
+
+def local_ink(sub, w, color, excluded=None):
+    supported = (p for i, p in enumerate(sub) if (excluded is None or not excluded[i]) and
+                 ((i >= w and dist(p, sub[i-w]) <= FLAT) or (i % w and dist(p, sub[i-1]) <= FLAT)))
+    core = min(supported, key=lambda p: dist(p, color), default=None)
+    if core is None:
+        return None
+    spans = paper_spans(sub, w, core)
+    paper = background(sub)
+    limit = dist(paper, core)
+    for y, line in enumerate(spans):
+        far = max((dist(sub[i], core) for i, _ in line), default=0)
+        spans[y] = [(i, j) for i, j in line if 4 * dist(sub[i], core) >= min(far, limit)]
+    spans = [line if len(line) != 1 or line[0][0] % w == 0 or line[0][1] % w == 0 else [] for line in spans]
+    supported = [y for y, line in enumerate(spans) if line]
+    # With no flat triples on a horizontal ramp, require support from every column.
+    stripes = [vertical_paper(sub, w, x, color, None) for x in range(w)]
+    if not supported and not all(stripes):
+        return None
+    other = max((sub[i] for line in spans for i, _ in line), key=lambda p: dist(p, paper), default=None)
+    project = gradient(paper, other, core) if other is not None else None
+
+    con = [0.] * len(sub)
+    for y, line in enumerate(spans if supported else ()):
+        source = y if line else min(supported, key=lambda s: abs(s-y))
+        row = source * w
+        left = None
+        for i, j in spans[source] + [(row+w, row+w)]:
+            right = i if i < row+w else None
+            flat = left is not None and right is not None and dist(sub[left], sub[right]) <= FLAT
+            for k in range(row if left is None else left+1, i):
+                if (left is not None and right is not None and right == left + 2 and
+                        dist(sub[left], sub[right]) > FLAT and dist(sub[y*w+k-row], core) > FLAT):
+                    continue
+                side = right if left is None or (right is not None and right-k < k-left) else left
+                bg = sub[side]
+                if aligned(bg, color, core):
+                    ix = y*w + k-row
+                    value = project(sub[ix]) if project and not flat else None
+                    con[ix] = coverage(bg, core, sub[ix]) if value is None else value
+            if source != y:
+                for k in range(i, j):
+                    ix = y*w + k-row
+                    if aligned(sub[k], color, core):
+                        con[ix] = coverage(sub[k], core, sub[ix])
+            left = j-1
+    # Trust interpolation under a stroke only when visible horizontal paper
+    # agrees. A horizontal band can otherwise look like a vertical gradient.
+    if all(stripes[k % w] and dist(sub[k], stripes[k % w](y)) <= FLAT
+           for y, line in enumerate(spans) for i, j in line for k in range(i, j)):
+        for x, stripe in enumerate(stripes):
+            if stripe is None:
+                continue
+            for y in range(len(spans)):
+                bg = stripe(y)
+                k = y*w+x
+                con[k] = coverage(bg, core, sub[k]) if aligned(bg, color, core) else 0.
+    if excluded is not None:
+        for i, remove in enumerate(excluded):
+            if remove:
+                con[i] = 0.
+    for i, amount in enumerate(con):
+        if INK_CUT <= amount < 0.5:
+            y, x = divmod(i, w)
+            if not any(con[row*w+col] >= 0.5 for row in range(max(0, y-1), min(len(spans), y+2))
+                       for col in range(max(0, x-1), min(w, x+2))):
+                con[i] = 0.
+    return (con, bool(supported)) if max(con) >= 0.5 else None
+
+
+
 def background(sub):
+    def mean(c):
+        return tuple(v // c[0] for v in c[1:])
+
     counts = {}
     for p in sub:
         k = ((p[0] >> 4) << 8) | ((p[1] >> 4) << 4) | (p[2] >> 4)
         c = counts.setdefault(k, [0, 0, 0, 0])
         c[0] += 1; c[1] += p[0]; c[2] += p[1]; c[3] += p[2]
-    b = max(counts.values(), key=lambda c: c[0])
-    return (b[1] // b[0], b[2] // b[0], b[3] // b[0])
+    def rank(key):
+        return counts[key][0], -key
+
+    return mean(counts[max(counts, key=rank)])
 
 
-def profile(im, box, color):
+def aligned(bg, color, pixel):
+    d = [c - b for c, b in zip(color, bg)]
+    v = [p - b for p, b in zip(pixel, bg)]
+    norm = math.sqrt(sum(t * t for t in d)) * math.sqrt(sum(t * t for t in v))
+    return norm > 0 and sum(x * y for x, y in zip(d, v)) / norm >= INK_DIRECTION
+
+
+def crop(im, box, color):
     x, y, w, h = box
+    right, bottom = min(im.width, x + w), min(im.height, y + h)
+    x, y = max(0, x), max(0, y)
+    w, h = right - x, bottom - y
+    if w <= 0 or h <= 0:
+        return None
     sub = [im.getpixel((xx, yy)) for yy in range(y, y + h) for xx in range(x, x + w)]
+    return sub, w, color
+
+
+def summarize(con, w, peak):
+    columns = [0.0] * w
+    edges = [0.0] * w
+    if peak >= NO_INK:
+        for k, contrast in enumerate(con):
+            c = min(1, contrast / peak)
+            if c >= INK_CUT:
+                columns[k % w] += c
+                edges[k % w] = max(edges[k % w], c)
+    inked = [x for x, amount in enumerate(columns) if amount]
+    first, last = (inked[0], inked[-1]) if inked else (0, -1)
+    width = last - first + 1
+    weight_width = width if width < 2 else width - 2 + edges[first] + edges[last]
+    mass = sum(columns)
+    weight = mass / weight_width if weight_width else 0.0
+    return mass, first, last, columns, weight
+
+
+def interior_panel(sub, w, bg, con, peak, excluded):
+    """Two columns of possible AA with paper on all four sides and no adjacent stroke."""
+    def paper(i):
+        return dist(sub[i], bg) <= FLAT
+
+    def ink(i):
+        return con[i] >= peak * INK_CUT and (excluded is None or not excluded[i])
+
+    for i in range(w, len(sub) - 3 * w):
+        if not ink(i) or not 1 <= i % w < w - 2 or con[i] >= peak * (1 - INK_CUT):
+            continue
+        if not paper(i - w) or not paper(i - w + 1):
+            continue
+        shade = sub[i]
+        j = i
+        while (j < len(sub) - w and ink(j) and ink(j + 1) and paper(j - 1) and paper(j + 2)
+               and dist(shade, sub[j]) <= FLAT and dist(shade, sub[j + 1]) <= FLAT):
+            j += w
+        if j - i >= 3 * w and paper(j) and paper(j + 1):
+            return True
+    return False
+
+
+def measure(data, local, details, excluded=None):
+    sub, w, color = data
     bgc = background(sub)
     bg = luma(bgc)
     con = [abs(luma(p) - bg) / 255 for p in sub]
     tc = abs(luma(color) - bg) / 255
-    d = [color[i] - bgc[i] for i in range(3)]
-    dn = math.sqrt(sum(v * v for v in d))
     for i, p in enumerate(sub):
-        v = [p[j] - bgc[j] for j in range(3)]
-        vn = math.sqrt(sum(t * t for t in v))
-        if vn == 0 or sum(v[j] * d[j] for j in range(3)) / (vn * dn) < 0.85 or con[i] > tc * 1.5:
+        if not aligned(bgc, color, p) or con[i] > tc * INK_OVER:
             con[i] = 0
     peak = min(tc, max(con))
-    mass, xs = 0.0, []
-    for k, c in enumerate(con):
-        c = min(1, c / peak) if peak else 0
-        if c < 0.15:
-            continue
-        mass += c
-        xs.append(k % w)
-    width = (max(xs) - min(xs) + 1) if xs else 0
-    return {'peak': round(peak, 3), 'mass': round(mass, 2), 'width': width, 'weight': mass / width if width else 0.0}
+    mass, first, last, columns, weight = summarize(con, w, peak)
+    if mass and interior_panel(sub, w, bgc, con, peak, excluded):
+        return None
+    if local:
+        result = local_ink(sub, w, color, excluded)
+        if result is None:
+            return None
+        coverage_map, has_flat_patch = result
+        measured = summarize(coverage_map, w, 1.)
+        if mass and has_flat_patch:
+            weight = measured[-1]
+        else:
+            mass, first, last, columns, weight = measured
+    if not mass:
+        return None
+    if details:
+        return mass, first, last, columns, weight
+    return {'peak': round(peak, 3), 'mass': round(mass, 2), 'width': last-first+1, 'weight': weight,
+            'paper': 'local' if local else 'flat'}
+
+
+def profile(im, box, color, details=False):
+    data = crop(im, box, color)
+    return measure(data, textured(*data), details) if data else None
+
+
+def paired(a, b, details=False, excluded=(None, None)):
+    """None means no measurable pair. The Kotlin report also carries the reason for missing ink."""
+    left, right = crop(*a), crop(*b)
+    if not left or not right:
+        return None
+    local = textured(*left) or textured(*right)
+    web, vitro = measure(left, local, details, excluded[0]), measure(right, local, details, excluded[1])
+    if web is None or vitro is None:
+        return None
+    return web, vitro
 
 
 def main(b, web_box, vitro_box, color='225,225,225'):
-    box = lambda s: [int(v) for v in s.split(',')]
+    from PIL import Image
+
+    def box(s):
+        return [int(v) for v in s.split(',')]
+
     col = tuple(int(v) for v in color.split(','))
-    a = profile(Image.open(b + '/web.png').convert('RGB'), box(web_box), col)
-    v = profile(Image.open(b + '/vitro.png').convert('RGB'), box(vitro_box), col)
+    result = paired((Image.open(b + '/web.png').convert('RGB'), box(web_box), col),
+                    (Image.open(b + '/vitro.png').convert('RGB'), box(vitro_box), col))
+    if result is None:
+        print("Not judged: insufficient paper or stroke contrast")
+        return
+    a, v = result
     print('web  ', a)
     print('vitro', v)
     if a['weight']:
