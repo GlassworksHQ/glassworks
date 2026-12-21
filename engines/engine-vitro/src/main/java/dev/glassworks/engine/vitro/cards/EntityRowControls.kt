@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -1015,12 +1016,17 @@ internal object EntityRowControls {
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             includeFontPadding = false
             setTextColor(ctx.theme.primaryTextColor)
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            // More Info mirrors the unit slot. The entities row keeps its field and unit in LTR order.
+            val edge = if (rowContentWidth == null && pageRtl(this)) Gravity.LEFT else Gravity.END
+            gravity = edge or Gravity.CENTER_VERTICAL
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
             imeOptions = EditorInfo.IME_ACTION_DONE
         }
-        val unit = text(ctx, 14f, unitText(ctx))
+        val unit = text(ctx, 14f, unitText(ctx)).apply {
+            // More Info's separate end slot inherits the page direction. The numeric editor keeps its digits LTR.
+            if (rowContentWidth == null) transformationMethod = PageParagraph
+        }
         private val fill = GradientDrawable()
         private val linePaint = Paint().apply { style = Paint.Style.FILL; color = fieldLine(ctx) }
         private var chars = 20
@@ -1141,6 +1147,7 @@ internal object EntityRowControls {
             val uEnd = (r - l) - ctx.px(16f)
             val uTop = (h - unit.measuredHeight) / 2
             unit.layout(uEnd - unit.measuredWidth, uTop, uEnd, uTop + unit.measuredHeight)
+            if (rowContentWidth == null && pageRtl(this)) mirrorChildrenNow(this)
         }
 
         override fun onDraw(canvas: Canvas) {
