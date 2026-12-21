@@ -1855,10 +1855,7 @@
               "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
             },
             "show_current": {"values": [true, false]},
-            "forecast_slots": {
-              "range": [1, null],
-              "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
-            },
+            "forecast_slots": {"range": [null, null]},
             "secondary_info_attribute": "text",
             "round_temperature": {"values": [true, false]},
             "tap_action": "@action",

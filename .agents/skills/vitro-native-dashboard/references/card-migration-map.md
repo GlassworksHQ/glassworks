@@ -446,7 +446,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.humidifier.keys.entity.why` | HA shows an error for another domain |
 | `cards.humidifier.keys.features.list.gap` | humidifier card features aren't drawn |
 | `cards.weather-forecast.cases.true.keys.forecast_type.why` | only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn |
-| `cards.weather-forecast.cases.true.keys.forecast_slots.why` | HA's editor starts at 1; 0 or negative slices nothing or from the end |
 | `cards.light.keys.entity.why` | HA shows an error for another domain |
 | `cards.alarm-panel.keys.entity.why` | HA shows an error for another domain |
 | `cards.media-control.keys.entity.why` | HA shows an error for another domain |
