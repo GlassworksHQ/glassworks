@@ -48,4 +48,34 @@ class InkWeightTest {
         assertEquals(plain.weight, faintEdges.weight, 1e-9)
         assertTrue(bars(64, 8).weight / plain.weight - 1 > DeviceParityReportTest.weightTolerance("۱۱"))
     }
+
+    // Run 50760715270, b002, w150 paused media player. Both artist boxes start at (70, 6597).
+    private fun artist(side: String, thicken: Boolean = false): ParityGates.Profile {
+        val image = ImageIO.read(requireNotNull(javaClass.getResource("artist-$side.png")))
+        val w = image.width
+        val h = image.height
+        val px = image.getRGB(0, 0, w, h, null, 0, w)
+        val color = 0xfff6ca75.toInt()
+        if (thicken) {
+            for (i in px.lastIndex downTo 1) if (i % w != 0 && px[i - 1] == color) px[i] = color
+        }
+        return requireNotNull(ParityGates.inkProfile(px, w, h, intArrayOf(0, 0, w, h), color))
+    }
+
+    @Test fun artistOverTwoBackgroundShadesHasTheSameWeight() {
+        val web = artist("web")
+        val vitro = artist("vitro")
+        assertEquals(169, web.width)
+        assertEquals(web.width, vitro.width)
+        val tolerance = DeviceParityReportTest.weightTolerance("The Placeholder …")
+        assertTrue(artist("vitro", thicken = true).weight / web.weight - 1 > tolerance)
+        assertEquals(1.0, vitro.weight / web.weight, tolerance)
+    }
+
+    @Test fun aForegroundRunnerUpDoesNotContributeToTheBackground() {
+        val bg = 0xff222222.toInt()
+        val fg = 0xffeeeeee.toInt()
+        val px = intArrayOf(bg, bg, bg, bg, fg, fg, fg, 0xff999999.toInt(), 0xff666666.toInt())
+        assertEquals(bg, ParityGates.background(px, fg))
+    }
 }

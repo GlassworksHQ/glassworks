@@ -189,8 +189,11 @@ object ParityGates {
         return (0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q) / 35215.0
     }
 
-    /** The background of [px]: its most common color, quantized to 4 bits a channel (then the mean of that bucket). */
-    fun background(px: IntArray): Int {
+    /**
+     * Estimate the background from the most common color bucket (4 bits per channel).
+     * With a known [textColor], two similar shades may share the background.
+     */
+    fun background(px: IntArray, textColor: Int? = null): Int {
         if (px.isEmpty()) return 0
         val counts = HashMap<Int, IntArray>()
         for (p in px) {
@@ -198,8 +201,19 @@ object ParityGates {
             val c = counts.getOrPut(k) { IntArray(4) }
             c[0]++; c[1] += r(p); c[2] += g(p); c[3] += b(p)
         }
+        fun mean(c: IntArray) = (0xff shl 24) or ((c[1] / c[0]) shl 16) or ((c[2] / c[0]) shl 8) or (c[3] / c[0])
         val best = counts.values.maxByOrNull { it[0] }!!
-        return (0xff shl 24) or ((best[1] / best[0]) shl 16) or ((best[2] / best[0]) shl 8) or (best[3] / best[0])
+        val bg = mean(best)
+        // Two shades of the artwork under a label can trade places as the most common bucket.
+        // If only together they form a majority, pool them when neither is ink against the other.
+        if (textColor == null || best[0] * 2 > px.size) return bg
+        val next = counts.values.filterNot { it === best }.maxByOrNull { it[0] } ?: return bg
+        if ((best[0] + next[0]) * 2 <= px.size) return bg
+        val a = luma(bg)
+        val b = luma(mean(next))
+        val fg = luma(textColor)
+        if (abs(a - b) >= INK_CUT * min(abs(fg - a), abs(fg - b))) return bg
+        return mean(IntArray(4) { best[it] + next[it] })
     }
 
     /** Which pixels of [px] are ink: visibly off its background (pixelmatch's threshold, [ParityDiff.MAX_DELTA]). */
@@ -288,9 +302,9 @@ object ParityGates {
     const val NEIGHBOUR_GAP_EM = 0.15
 
     /**
-     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
-     * (its most common color) as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of
-     * the columns and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
+     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own [background]
+     * as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of the columns
+     * and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
      * and not its color: a lighter grey weighs what the same strokes in white weigh, and a wrong color is the region
      * gate's ([MAX_REGION]).
      *
@@ -325,7 +339,7 @@ object ParityGates {
         val sub = IntArray((x1 - x0) * (y1 - y0))
         var k = 0
         for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
-        val bgColor = background(sub)
+        val bgColor = background(sub, color)
         val bg = luma(bgColor)
         val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
         val peak = if (color != null) {
