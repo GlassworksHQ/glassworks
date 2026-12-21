@@ -190,7 +190,7 @@ export const RADIO_POLL_MS = 1_000;
 export const RADIO_FW_MS = 240_000;
 
 export interface RestoreRadioOptions {
-  /** Restart `glassworks_agent` after setting `persist.glassworks.radio_mode off` (Aqara S1 Plus reads mode at start). */
+  /** Restart `glassworks_agent` after setting `persist.glassworks.radio_mode off` (for agents that read mode only at start). */
   restartAgent?: boolean;
   /** Also check `sys.glassworks.radio.fw` and flash `stock` via `files/radio/fw-request` if non-stock firmware is loaded. */
   stockFirmware?: { appPackage: string; fwTimeoutMs?: number };
@@ -204,11 +204,11 @@ const isStockFwStatus = (fw: string): boolean =>
   fw === '' || /^(?:idle|ok) stock\b/.test(fw) || /\b(?:restored|rolled back to) stock\b/.test(fw);
 
 /**
- * Undo pre-flight for frames with an on-board Silicon Labs radio: before removing Glassworks or handing the screen back
- * to the vendor app, switch `persist.glassworks.radio_mode` back to `off` and wait for `sys.glassworks.radio.status` to
- * report `ok off` (which reflashes Zigbee NCP on SONOFF panels and releases the radio stack on Aqara S1 Plus). When
- * `stockFirmware` is set (Aqara S1 Plus) and non-stock radio firmware was flashed, also request a `stock` firmware
- * restore and wait for `ok stock`. No-op (read-only `getprop`s only) when already `off` and on stock firmware.
+ * Undo pre-flight for frames with an on-board radio: before removing Glassworks or handing the screen back to the
+ * vendor app, switch `persist.glassworks.radio_mode` back to `off` and wait for `sys.glassworks.radio.status` to
+ * report `ok off` (which restores stock radio firmware or releases the radio stack). When `stockFirmware` is set and
+ * non-stock radio firmware was flashed, also request a `stock` firmware restore and wait for `ok stock`. No-op
+ * (read-only `getprop`s only) when already `off` and on stock firmware.
  */
 export async function restoreRadioOff(
   p: PanelShell,
@@ -239,7 +239,7 @@ export async function restoreRadioOff(
     }
   }
 
-  // On Aqara S1 Plus, flashing stock firmware via fw-request stops all radio services and restarts the agent with
+  // When explicit stock-firmware flashing is enabled, fw-request stops all radio services and restarts the agent with
   // persist.glassworks.radio_mode already set to off (also clearing any FW_HOLD state from an interrupted flash).
   if (needsStockFw && opts.stockFirmware) {
     const targets = (await p.run('getprop sys.glassworks.radio.fw_targets')).out.trim();
