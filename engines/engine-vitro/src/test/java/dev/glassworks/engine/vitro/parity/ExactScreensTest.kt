@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.device.WholeTops
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -57,8 +58,7 @@ class ExactScreensTest {
         val whole = cells.map { it.getBoolean(4) }
         val moved = views.indices.filter { whole[it] && ExactOrigin.ofY(views[it]) != 0f }
         val left = views.indices.filter { !whole[it] }.associateWith { drawnAs(views[it]) }
-        val web = JSONObject().put("slots", JSONArray(whole.map { w -> JSONObject().apply { if (w) put("wholeTop", true) } }))
-        val run = WholeTops(drawn.root, WholeTops.Web(web))
+        val run = WholeTops(drawn.root, WholeTops.Web(whole))
         run.onGlobalLayout()
         assertTrue("cards at a fraction", moved.isNotEmpty())
         assertEquals("the cards' tops", before, tops())
@@ -69,6 +69,32 @@ class ExactScreensTest {
         val again = views.map(::drawnAs)
         run.onGlobalLayout()
         assertEquals(again, views.map(::drawnAs))
+    }
+
+    // The alignment never moves a card or takes its height, on any of these screens, nor in the layout passes after it.
+    @Test fun theAlignmentKeepsPlayersAndPictures() = keeps("b207", "b210")
+    @Test fun theAlignmentKeepsStacksAndErrors() = keeps("b726", "b616")
+    @Test fun theAlignmentKeepsTextAndGraphs() = keeps("b194", "b063a")
+    @Test fun theAlignmentKeepsNestedCards() = keeps("b734")
+
+    private fun keeps(vararg names: String) = names.forEach { screen ->
+        draw(screen) { cells, drawn, _ ->
+            val views = drawn.slotViews
+            fun rows() = views.indices.map { i -> "${cells[i].getString(0)} w${cells[i].getInt(1)}: ${top(drawn, i)}${if (views[i].height > 0) "" else ", 0 px tall"}" }
+            val own = rows()
+            // Every card but a tile, as the probe has them.
+            val run = WholeTops(drawn.root, WholeTops.Web(views.map { it !is TileCardView }))
+            run.onGlobalLayout()
+            assertEquals("$screen aligned", own, rows())
+            for (asks in listOf(listOf(views.first()), views, listOf(views.last()))) {
+                asks.forEach { it.requestLayout() }
+                val v = drawn.root
+                v.measure(View.MeasureSpec.makeMeasureSpec(v.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(v.height, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+                run.onGlobalLayout()
+                assertEquals("$screen after ${asks.size} card(s) asked for a layout", own, rows())
+            }
+        }
     }
 
     /** Where every view in [card] is, and each text's baseline. */
