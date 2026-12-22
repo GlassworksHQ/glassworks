@@ -1,0 +1,262 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.graphics.Canvas
+import android.graphics.Path
+import android.text.InputFilter
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/** A time of day as `ha-time-input` shows and reads it (frontend 20261125.5): "HH:mm:ss", on a 12 or 24-hour clock. */
+internal object HaTimeInput {
+    /** What the fields show: the hour, the minute on two digits, both empty without a time, and "AM" or "PM". */
+    class Parts(val hour: String, val minute: String, val half: String)
+
+    fun parts(value: String?, twelve: Boolean): Parts {
+        if (value.isNullOrEmpty()) return Parts("", "", "AM")
+        val p = value.split(":")
+        val h = p[0].toIntOrNull() ?: 0
+        val m = p.getOrNull(1)?.toIntOrNull() ?: 0
+        val shown = if (!twelve) h else if (h == 0) 12 else if (h in 13..23) h - 12 else h
+        return Parts("$shown", m.toString().padStart(2, '0'), if (twelve && h >= 12) "PM" else "AM")
+    }
+
+    /**
+     * `_timeChanged`: the time [parts] stand for, with the seconds [previous] had. Null when there's none: nothing typed
+     * and nothing before. An hour past 12 on a 12-hour clock is the 24-hour one it says.
+     */
+    fun value(parts: Parts, twelve: Boolean, previous: String?): String? {
+        val typed = parts.hour.toIntOrNull()
+        val m = parts.minute.toIntOrNull()
+        if (typed == null && m == null && previous.isNullOrEmpty()) return null
+        var h = typed ?: 0
+        if (twelve) {
+            if (parts.half == "PM" && h < 12) h += 12
+            if (parts.half == "AM" && h == 12) h = 0
+        }
+        val s = previous?.split(":")?.getOrNull(2)?.toDoubleOrNull()?.toInt() ?: 0
+        fun two(n: Int) = n.toString().padStart(2, '0')
+        return "${two(h)}:${two(m ?: 0)}:${two(s)}"
+    }
+}
+
+/**
+ * `ha-time-input` in a row (`ha-base-time-input` without seconds): the hour ("hh") and the minute ("mm"), 60 px each with
+ * a ":" between them, and on a 12-hour clock an `ha-select` of AM and PM. It runs left to right on every page. A change
+ * reports the whole time ([onChange]).
+ */
+@SuppressLint("ViewConstructor")
+internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+    private val look = HaInputLook(ctx)
+    private val twelve = HaFormat.useAmPm()
+    private val inputs = listOf(input("hh", EditorInfo.IME_ACTION_NEXT), input("mm", EditorInfo.IME_ACTION_DONE))
+    private val labels = listOf("hh", "mm").map { l -> look.label(l).also { lineBox(ctx, it, 10f, 1.2f, gecko = true); VitroAccess.notAControl(it) } }
+    private val separator = cssText(ctx, 14f, look.separator).apply { text = ":"; VitroAccess.notAControl(this) }
+    private val half = if (twelve) Half() else null
+    private val popup = HaDropdownPopup()
+    private val clip = Path()
+    private var value: String? = null
+    private var disabled = false
+    private var binding = false
+    var onChange: ((String) -> Unit)? = null
+
+    init {
+        setWillNotDraw(false)
+        HaInputLook.parksFocus(this)
+        inputs.forEach { addView(it) }
+        labels.forEach { addView(it) }
+        addView(separator)
+        half?.let { addView(it) }
+    }
+
+    private fun input(name: String, action: Int) = look.value(EditText(ctx.context)).apply {
+        gravity = Gravity.CENTER
+        inputType = InputType.TYPE_CLASS_NUMBER
+        imeOptions = action or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        // `_onFocus` selects the number, so the first digit typed replaces it.
+        setSelectAllOnFocus(true)
+        filters = arrayOf(InputFilter.LengthFilter(2))
+        tag = name
+        setOnFocusChangeListener { _, focused ->
+            if (!focused) changed()
+            this@HaTimeField.invalidate()
+        }
+        setOnEditorActionListener { v, act, _ ->
+            changed()
+            if (act == EditorInfo.IME_ACTION_DONE) HaInputLook.blur(v as EditText, this@HaTimeField)
+            act == EditorInfo.IME_ACTION_DONE
+        }
+    }
+
+    /** Shows [value] ("HH:mm:ss", or null for none), named [name] for TalkBack. */
+    fun bind(value: String?, name: String, disabled: Boolean) {
+        this.value = value
+        this.disabled = disabled
+        // One being typed in keeps what's typed.
+        if (inputs.none { it.isFocused }) show()
+        inputs.forEach {
+            it.isEnabled = !disabled
+            it.alpha = if (disabled) HaInputLook.DISABLED else 1f
+            it.contentDescription = "$name, ${it.tag}"
+        }
+        labels.forEach { it.alpha = if (disabled) HaInputLook.DISABLED else 1f }
+        half?.bind(name)
+        invalidate()
+    }
+
+    private fun show() {
+        val p = HaTimeInput.parts(value, twelve)
+        binding = true
+        try {
+            inputs[0].setText(p.hour)
+            inputs[1].setText(p.minute)
+        } finally {
+            binding = false
+        }
+        half?.show(p.half)
+    }
+
+    private fun changed(picked: String? = null) {
+        if (binding) return
+        val before = HaTimeInput.parts(value, twelve)
+        val now = HaTimeInput.Parts(inputs[0].text.toString(), inputs[1].text.toString(), picked ?: half?.shown ?: "AM")
+        if (now.hour == before.hour && now.minute == before.minute && now.half == before.half) return
+        val next = HaTimeInput.value(now, twelve, value)
+        if (next == null || next == value) {
+            show()
+            return
+        }
+        value = next
+        show()
+        onChange?.invoke(next)
+    }
+
+    /** `ha-select` of AM and PM, the last 3 px of its end behind the field's (`overflow: hidden`). */
+    private inner class Half : ViewGroup(ctx.context) {
+        private val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
+        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
+        var shown = "AM"
+            private set
+
+        init {
+            addView(text)
+            addView(arrow)
+            applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
+            setGuardedClickListener { if (!disabled) popup.options(this, ctx.theme, listOf("AM" to "AM", "PM" to "PM"), shown) { changed(picked = it) } }
+        }
+
+        fun show(half: String) {
+            shown = half
+            text.text = half
+            requestLayout()
+        }
+
+        fun bind(name: String) {
+            isEnabled = !disabled
+            // ha-combo-box-item's own half opacity inside the field's.
+            text.alpha = if (disabled) HaInputLook.DISABLED * HaInputLook.DISABLED else 1f
+            arrow.alpha = if (disabled) HaInputLook.DISABLED else 1f
+            VitroAccess.role(this, A11yRole.BUTTON, "$name, $shown")
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            text.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            arrow.measure(MeasureSpec.makeMeasureSpec(ctx.px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(20f), MeasureSpec.EXACTLY))
+            setMeasuredDimension(ceil(HALF_SIDES * ctx.dp + text.paint.measureText(shown)).toInt(), ctx.px(HaInputLook.HEIGHT))
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val top = (height - text.measuredHeight) / 2
+            text.layout(ctx.px(16f), top, ctx.px(16f) + text.measuredWidth, top + text.measuredHeight)
+            val at = width - ctx.px(8f + 26f)
+            val mid = (height - arrow.measuredHeight) / 2
+            arrow.layout(at, mid, at + arrow.measuredWidth, mid + arrow.measuredHeight)
+        }
+    }
+
+    /** Its width whatever the row gives it, px: `ha-base-time-input` doesn't shrink. */
+    val naturalWidth: Int
+        get() {
+            val h = half ?: return ctx.px(HALF_START + 4f + 3f)
+            h.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+            return ctx.px(HALF_START) + h.measuredWidth - ctx.px(1f)
+        }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        inputs.forEachIndexed { i, v ->
+            // `padding: 12px 0 0`: the number under its label, across the field's own sides.
+            v.setPadding(ctx.px(if (i == 0) 16f else 4f), ctx.px(12f), ctx.px(if (i == 1 && half == null) 16f else 4f), 0)
+            v.measure(exactly(ctx.px(FIELD)), exactly(ctx.px(HaInputLook.HEIGHT)))
+        }
+        (labels + separator).forEach { it.measure(free, free) }
+        setMeasuredDimension(naturalWidth, ctx.px(HaInputLook.HEIGHT))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        inputs.forEachIndexed { i, v -> val x = ctx.px(PITCH * i); v.layout(x, 0, x + v.measuredWidth, v.measuredHeight) }
+        labels.forEachIndexed { i, v -> val x = ctx.px(PITCH * i + 16f); v.layout(x, ctx.px(12f), x + v.measuredWidth, ctx.px(12f) + v.measuredHeight) }
+        val x = (62f * ctx.dp - separator.measuredWidth / 2f).roundToInt()
+        val y = (ctx.px(HaInputLook.HEIGHT) - separator.measuredHeight) / 2
+        separator.layout(x, y, x + separator.measuredWidth, y + separator.measuredHeight)
+        half?.let { val s = ctx.px(HALF_START); it.layout(s, 0, s + it.measuredWidth, it.measuredHeight) }
+        clip.reset()
+        val c = 4f * ctx.dp
+        clip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), floatArrayOf(c, c, c, c, 0f, 0f, 0f, 0f), Path.Direction.CW)
+    }
+
+    override fun draw(canvas: Canvas) {
+        canvas.save()
+        canvas.clipPath(clip)
+        super.draw(canvas)
+        canvas.restore()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        // The ":" box runs 4 px under the fields beside it, and stays whole when they're faded.
+        look.drawBetween(canvas, ctx.px(56f), ctx.px(68f))
+        look.disabled = disabled
+        inputs.forEachIndexed { i, v ->
+            val x = ctx.px(PITCH * i)
+            look.drawBase(canvas, x, x + ctx.px(FIELD))
+            look.drawLine(canvas, x, x + ctx.px(FIELD), v.isFocused)
+        }
+        half?.let { look.drawBase(canvas, it.left, it.right); look.drawLine(canvas, it.left, it.right) }
+        look.disabled = false
+    }
+
+    internal val texts: List<String> get() = inputs.map { it.text.toString() } + listOfNotNull(half?.shown)
+
+    /** Types [text] in the hour (0) or the minute (1) and leaves it, or picks [text] of AM and PM (2) (tests). */
+    internal fun type(index: Int, text: String) {
+        if (index == 2) changed(picked = text) else { inputs[index].setText(text); changed() }
+    }
+
+    private companion object {
+        const val FIELD = 60f
+        const val PITCH = 64f
+
+        /** Where the AM and PM select starts, 4 px over the minute's end. */
+        const val HALF_START = 120f
+
+        /** Around the select's text: 16 px, then 8 px, the arrow's 32 and 8 px. */
+        const val HALF_SIDES = 64f
+    }
+}

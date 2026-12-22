@@ -1,0 +1,295 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.app.Dialog
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.ui.Inter
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** What `ha-dialog-date-picker` holds while it's open: the [day] chosen, none at first without a value, and its [month]. */
+internal class DatePick(day: LocalDate?, val today: LocalDate) {
+    var day: LocalDate? = day
+        private set
+    var month: YearMonth = YearMonth.from(day ?: today)
+        private set
+
+    /** `min`: HA's date field takes none before 1970. */
+    val canGoBack: Boolean get() = month > FIRST
+
+    fun pick(day: LocalDate) { this.day = day }
+
+    fun turn(months: Long) { month = maxOf(FIRST, month.plusMonths(months)) }
+
+    /** The Today button chooses today, and shows it. */
+    fun pickToday() {
+        day = today
+        month = YearMonth.from(today)
+    }
+
+    private companion object {
+        val FIRST: YearMonth = YearMonth.of(1970, 1)
+    }
+}
+
+/**
+ * HA's date picker for one day (`ha-dialog-date-picker`, frontend 20261125.5, which `ha-date-input` opens without an
+ * anchor): the day in words over a month to choose it in ([MonthGrid]), with Cancel and OK. A 320 px dialog in the middle
+ * of the window, or a sheet from the bottom in one at most 870 px wide or 500 px tall, where the month scrolls between
+ * the title and the buttons. [onPick] gets the day OK takes: today when none was chosen.
+ */
+internal class DatePickerDialog(
+    private val ctx: VitroCardContext,
+    value: LocalDate?,
+    private val onPick: (LocalDate) -> Unit,
+    private val onClosed: () -> Unit = {},
+) {
+    private val pick = DatePick(value, Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.of(HaLocale.timeZone().id)).toLocalDate())
+    private val panelToday = Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.systemDefault()).toLocalDate()
+    private val firstWeekday = DayOfWeek.of(HaFormat.firstWeekdayIndex().let { if (it == 0) 7 else it })
+    private var dialog: Dialog? = null
+    internal var view: Layer? = null
+        private set
+
+    /** False when it can't open. */
+    fun show(): Boolean = runCatching {
+        val c = ctx.context.resources.configuration
+        val v = Layer(wide = c.screenWidthDp > SHEET_MAX_WIDTH && c.screenHeightDp > SHEET_MAX_HEIGHT)
+        val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
+        d.setContentView(v)
+        d.window?.let { w ->
+            w.keepPanelFullscreen(ctx.context)
+            w.setLayout(MATCH_PARENT, MATCH_PARENT)
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        }
+        d.show()
+        dialog = d
+        view = v
+        v.enter()
+    }.isSuccess
+
+    fun close() {
+        val d = dialog ?: return
+        val v = view
+        dialog = null
+        view = null
+        onClosed()
+        val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
+        if (v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
+    }
+
+    /** The window over the page: the scrim, and the dialog or the sheet on it. */
+    @SuppressLint("ViewConstructor")
+    internal inner class Layer(internal val wide: Boolean) : FrameLayout(ctx.context) {
+        private val theme = ctx.theme
+        private val scrim = MoreInfoScrim(theme.vars, wide)
+        private val radius = (if (wide) 24f else 20f) * ctx.dp
+        private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme)) else null
+        private val panel = LinearLayout(ctx.context)
+        private val drag = SheetDrag(this, panel, ctx.dp, ::close)
+        private val year = pageText(14f, theme.secondaryTextColor)
+        private val title = pageText(20f, theme.primaryTextColor, Inter.MEDIUM)
+        private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
+        internal val month = MonthGrid(ctx) { pick.pick(it); render() }
+        private val back: View
+
+        /** Close, the month before and after, Today, Cancel and OK, by HA's name for each (tests). */
+        internal val buttons = LinkedHashMap<String, View>()
+
+        init {
+            background = scrim
+            isClickable = true
+            setOnClickListener { close() }
+            VitroAccess.notAControl(this)
+            panel.apply {
+                orientation = LinearLayout.VERTICAL
+                isClickable = true
+                VitroAccess.notAControl(this)
+                background = GradientDrawable().apply {
+                    setColor(dialogSurface(theme))
+                    cornerRadii = FloatArray(8) { if (wide || it < 4) radius else 0f }
+                }
+                clipToOutline = true
+            }
+            back = round(if (pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left", "ui.common.previous") { pick.turn(-1); render() }
+            panel.addView(header(), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(68f)))
+            panel.addView(ScrollView(ctx.context).apply {
+                isVerticalScrollBarEnabled = false
+                overScrollMode = OVER_SCROLL_NEVER
+                addView(calendar(), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
+            panel.addView(footer(), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(68f)))
+            addView(panel)
+            if (!wide) addView(View(ctx.context).apply {
+                background = GradientDrawable().apply { cornerRadius = 2f * ctx.dp; setColor(theme.dividerColor) }
+            })
+            render()
+        }
+
+        private fun pageText(size: Float, color: Int, weight: Int = Inter.REGULAR): TextView = cssText(ctx, size, color, weight).apply {
+            (this as? GeckoCutText)?.pageParagraph = true
+            maxLines = 1
+        }
+
+        private fun round(icon: String, key: String, run: () -> Unit): View =
+            pickerButton(ctx, icon, HaText.ui(key), run).also { buttons[key] = it }
+
+        /** `ha-dialog-header`: Close, then the year over the day (`header-subtitle-position="above"`). */
+        private fun header(): View = MirrorLinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val side = ctx.px(if (wide) 8f else 4f)
+            setPadding(side, 0, side + ctx.px(8f), 0)
+            addView(round("mdi:close", "ui.common.close", ::close), LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+            addView(LinearLayout(ctx.context).apply {
+                orientation = LinearLayout.VERTICAL
+                val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+                addView(year.apply { gravity = start }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(title.apply { gravity = start }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(4f) })
+        }
+
+        /** A line, and the month: its name between the arrows, with the button that goes to today, over its days. */
+        private fun calendar(): View = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(View(ctx.context).apply { setBackgroundColor(theme.color("ha-color-border-neutral-quiet")) },
+                LinearLayout.LayoutParams(MATCH_PARENT, CardSurface.borderPx(1f, ctx.dp)).apply { topMargin = ctx.px(16f); bottomMargin = ctx.px(16f) })
+            addView(MirrorLinearLayout(ctx.context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                fun button(v: View) = addView(v, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+                button(back)
+                addView(heading, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(48f) })
+                button(round("mdi:calendar-today", "ui.dialogs.date-picker.today") { pick.pickToday(); render() })
+                button(round(if (pageRtl(this)) "mdi:chevron-left" else "mdi:chevron-right", "ui.common.next") { pick.turn(1); render() })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(48f)))
+            addView(month, LinearLayout.LayoutParams(ctx.px(280f), ctx.px(294f)).apply { topMargin = ctx.px(14f); gravity = Gravity.CENTER_HORIZONTAL })
+        }
+
+        /** `ha-dialog-footer`: Cancel and OK at the end, 12 px apart. */
+        private fun footer(): View = MirrorLinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.RIGHT
+            setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
+            fun add(accent: Boolean, key: String, run: () -> Unit) = addView(HaButton(ctx, accent).apply {
+                setFooterLabel(HaText.ui(key))
+                setGuardedClickListener { run() }
+                buttons[key] = this
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { if (accent) marginStart = ctx.px(12f) })
+            add(accent = false, "ui.common.cancel") { close() }
+            add(accent = true, "ui.common.ok") { close(); onPick(pick.day ?: pick.today) }
+        }
+
+        private fun render() {
+            val day = pick.day
+            year.visibility = if (day == null) View.GONE else View.VISIBLE
+            if (day != null) {
+                year.text = HaFormat.formatDateYear(noon(day))
+                lineBox(ctx, year, 14f, 1.6f, gecko = true)
+            }
+            title.text = if (day == null) HaText.ui("ui.dialogs.date-picker.title") else HaFormat.formatDateShort(noon(day))
+            lineBox(ctx, title, 20f, 1.2f, gecko = true)
+            heading.text = HaFormat.formatDateMonthYear(noon(pick.month.atDay(1)))
+            lineBox(ctx, heading, 14f, 1.6f, gecko = true)
+            back.isEnabled = pick.canGoBack
+            back.alpha = if (pick.canGoBack) 1f else 0.5f
+            month.show(pick.month, monthWeeks(pick.month, firstWeekday), panelToday, day)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = r - l
+            val h = b - t
+            fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
+            // The dialog: `min(320px, 95vw)`, at most the window less 80 px. The sheet: `min(90vh, 100vh - 48px)`.
+            val width = if (wide) min(ctx.px(320f), (w * 0.95f).toInt()) else w
+            val most = if (wide) h - ctx.px(80f) else min((h * 0.9f).roundToInt(), h - ctx.px(48f))
+            panel.measure(exactly(width), MeasureSpec.makeMeasureSpec(max(0, most), MeasureSpec.AT_MOST))
+            val top = if (wide) (h - panel.measuredHeight) / 2 else h - panel.measuredHeight
+            val left = (w - width) / 2
+            panel.layout(left, top, left + width, top + panel.measuredHeight)
+            // ha-bottom-sheet's handle, 40 x 4 px in the sheet's first 16.
+            if (!wide) getChildAt(1).let { it.layout((w - ctx.px(40f)) / 2, top + ctx.px(6f), (w + ctx.px(40f)) / 2, top + ctx.px(6f) + ctx.px(4f)) }
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            shadow?.draw(canvas, panel)
+            super.dispatchDraw(canvas)
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent) = (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (!drag.swipeDragging) return super.onTouchEvent(event)
+            drag.trackSwipe(event)
+            return true
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(event)
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
+            return true
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration?) {
+            super.onConfigurationChanged(newConfig)
+            close()
+        }
+
+        fun enter() {
+            alpha = 0f
+            animate().alpha(1f).setDuration(scrim.durationMs).setInterpolator(scrim.enter).start()
+            if (!wide) {
+                panel.translationY = resources.displayMetrics.heightPixels.toFloat()
+                panel.animate().translationY(0f).setDuration(scrim.durationMs).setInterpolator(HaMotion.decelerate()).start()
+            }
+        }
+
+        fun leave(end: () -> Unit) {
+            if (!wide) panel.animate().translationY(panel.height.toFloat()).setDuration(scrim.durationMs).setInterpolator(HaMotion.accelerate()).start()
+            animate().alpha(0f).setDuration(scrim.durationMs).setInterpolator(scrim.exit).withEndAction(end).start()
+        }
+    }
+
+    private companion object {
+        /** `ha-adaptive-dialog`: a sheet at `(max-width: 870px)` or `(max-height: 500px)`. */
+        const val SHEET_MAX_WIDTH = 870
+        const val SHEET_MAX_HEIGHT = 500
+    }
+}

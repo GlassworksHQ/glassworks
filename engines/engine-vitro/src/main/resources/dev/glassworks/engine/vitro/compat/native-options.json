@@ -149,10 +149,11 @@
         "calendar", "counter", "plant", "schedule", "sensor", "sun", "todo", "zone", "input_number", "number",
         "input_select", "select", "script", "scene", "button", "input_button", "lock", "cover",
         "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
-        "climate", "water_heater", "humidifier", "valve"
+        "climate", "water_heater", "humidifier", "valve", "text", "input_text", "date", "time", "datetime", "input_datetime",
+        "media_player"
       ],
       "why": "HA draws this domain's row with its own control or picture",
-      "note": "HA draws this domain's row with its own control (media_player, weather, date/time/text inputs); Vitro would draw plain state text. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
+      "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
     },
     "rowSecondaryInfo": {
       "list": "text",

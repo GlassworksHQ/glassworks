@@ -1,0 +1,363 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.DateTimeFields
+import dev.glassworks.engine.vitro.cards.DatePick
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.HaInputField
+import dev.glassworks.engine.vitro.cards.HaTimeInput
+import dev.glassworks.engine.vitro.cards.InputRows
+import dev.glassworks.engine.vitro.cards.MediaPlayerRow
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.TimeZone
+
+/** The entities rows with a field to type or pick in, and the media player's (#3344): what they show and what they call. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class InputRowsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val calls = ArrayList<String>()
+    private val zone = TimeZone.getDefault()
+
+    @Before fun chicago() = TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
+    @After fun back() = TimeZone.setDefault(zone)
+
+    private val ctx by lazy {
+        VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN },
+            callService = { d, s, data, _ ->
+                val rest = data?.keys()?.asSequence()?.filter { it != "entity_id" }?.sorted()?.joinToString { "$it=${data.get(it)}" }.orEmpty()
+                calls += "$d.$s($rest)"
+            },
+            navigate = {}, openMoreInfo = { calls += "more-info($it)" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haConfig = { JSONObject() }, now = { NOW },
+        )
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    /** An entities card [width] CSS px wide with [id]'s row, laid out. */
+    private fun card(id: String, width: Int = 480, row: String = "\"$id\""): View {
+        val config = LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": [$row]}"""))!!
+        val card = EntitiesCardView(ctx, config)
+        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams((width * 1.5f).toInt(), FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        idle()
+        return card
+    }
+
+    private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) {
+        store.putLocal(EntityState(id, state, mapOf("friendly_name" to "Row") + attrs))
+        idle()
+    }
+
+    private inline fun <reified T : View> one(card: View): T = all(card).filterIsInstance<T>().single { it.isShown }
+    private fun state(id: String, state: String, vararg attrs: Pair<String, Any?>) = EntityState(id, state, mapOf(*attrs))
+
+    // ---- text ----
+
+    @Test fun textIsSentOnceItsFieldIsLeft() {
+        put("input_text.note", "Back at six", "min" to 0, "max" to 100)
+        val field = one<HaInputField>(card("input_text.note"))
+        assertEquals("Back at six", field.text)
+        field.type("Back at six")
+        assertEquals("the same text isn't sent", emptyList<String>(), calls)
+        field.type("Back at nine")
+        field.type("Back at nine")
+        assertEquals("once, however often the field is left before HA answers", listOf("input_text.set_value(value=Back at nine)"), calls)
+        put("input_text.note", "", "min" to 0, "max" to 100)
+        assertEquals("", field.text)
+    }
+
+    @Test fun textThatNamesNoStateGoesBack() {
+        put("text.sign", "Hello", "min" to 0, "max" to 40)
+        val field = one<HaInputField>(card("text.sign"))
+        field.type("unknown")
+        assertEquals("Hello", field.text)
+        field.type("")
+        assertEquals(listOf("text.set_value(value=)"), calls)
+    }
+
+    @Test fun textThatBreaksThePatternIsMarkedAndStillSent() {
+        put("text.pin", "1234", "min" to 4, "max" to 8, "pattern" to "[0-9]*", "mode" to "password")
+        val field = one<HaInputField>(card("text.pin"))
+        assertFalse(field.showsInvalid)
+        field.type("12ab")
+        assertTrue(field.showsInvalid)
+        assertEquals("HA sends it too, and its answer says why not", listOf("text.set_value(value=12ab)"), calls)
+        put("text.pin", "5678", "min" to 4, "max" to 8, "pattern" to "[0-9]*", "mode" to "password")
+        assertFalse(field.showsInvalid)
+    }
+
+    @Test fun aTextFieldKeepsItsInputsWidthInANarrowRow() {
+        // hui-text-entity-row in rows 466.67, 290.67 and 116.67 px wide, the icon's 40 px off what's left.
+        assertEquals(427, InputRows.textWidth(467, 427, 204))
+        assertEquals(251, InputRows.textWidth(291, 251, 204))
+        assertEquals("as wide as the row, past its end", 117, InputRows.textWidth(117, 77, 204))
+    }
+
+    // ---- date and time ----
+
+    @Test fun aTimeOnATwelveHourClock() {
+        fun parts(v: String?) = HaTimeInput.parts(v, twelve = true).let { listOf(it.hour, it.minute, it.half) }
+        assertEquals(listOf("6", "45", "AM"), parts("06:45:00"))
+        assertEquals(listOf("12", "05", "AM"), parts("00:05:00"))
+        assertEquals(listOf("12", "00", "PM"), parts("12:00:00"))
+        assertEquals(listOf("11", "59", "PM"), parts("23:59:59"))
+        assertEquals(listOf("", "", "AM"), parts(null))
+        assertEquals(listOf("23", "59"), HaTimeInput.parts("23:59:59", twelve = false).let { listOf(it.hour, it.minute) })
+        fun value(h: String, m: String, half: String, before: String? = "06:45:30") = HaTimeInput.value(HaTimeInput.Parts(h, m, half), true, before)
+        assertEquals("the seconds stay", "07:45:30", value("7", "45", "AM"))
+        assertEquals("00:45:30", value("12", "45", "AM"))
+        assertEquals("12:45:30", value("12", "45", "PM"))
+        assertEquals("a 24-hour hour is taken as it is", "15:00:30", value("15", "0", "AM"))
+        assertEquals("07:00:00", value("7", "", "AM", before = null))
+        assertNull(value("", "", "PM", before = null))
+    }
+
+    @Test fun aTimeIsSentAsItsPartsChange() {
+        put("time.alarm", "06:45:30")
+        val fields = one<DateTimeFields>(card("time.alarm"))
+        assertEquals(listOf("6", "45", "AM"), fields.time.texts)
+        fields.time.type(1, "50")
+        fields.time.type(2, "PM")
+        assertEquals(listOf("time.set_value(time=06:50:30)", "time.set_value(time=18:50:30)"), calls)
+        fields.time.type(0, "6")
+        assertEquals("the same hour isn't sent", 2, calls.size)
+    }
+
+    /** Taps [x], [y] of [v], px, as a finger does. */
+    private fun tap(v: View, x: Float, y: Float) {
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val at = android.os.SystemClock.uptimeMillis()
+            android.view.MotionEvent.obtain(at, at, action, x, y, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+        }
+        idle()
+    }
+
+    @Test fun aTapBesideAFieldIsNotTheRows() {
+        put("time.alarm", "06:45:30")
+        val card = card("time.alarm")
+        val fields = one<DateTimeFields>(card)
+        val at = IntArray(2).also(fields::getLocationInWindow)
+        val from = IntArray(2).also(card::getLocationInWindow)
+        // The ":", 62 px into the field, then the name.
+        tap(card, at[0] - from[0] + 93f, at[1] - from[1] + 42f)
+        assertEquals(emptyList<String>(), calls)
+        tap(card, at[0] - from[0] - 60f, at[1] - from[1] + 42f)
+        assertEquals(listOf("more-info(time.alarm)"), calls)
+    }
+
+    @Test fun aHelperSendsItsDateWithItsTime() {
+        put("input_datetime.meeting", "2026-11-30 13:05:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to 30)
+        val fields = one<DateTimeFields>(card("input_datetime.meeting"))
+        assertEquals("11/30/2026", fields.date.text)
+        assertEquals(listOf("1", "05", "PM"), fields.time.texts)
+        fields.time.type(0, "2")
+        pick(fields, 24)
+        assertEquals(
+            listOf("input_datetime.set_datetime(date=2026-11-30, time=14:05:00)", "input_datetime.set_datetime(date=2026-11-24, time=13:05:00)"), calls,
+        )
+    }
+
+    @Test fun aHelperWithOneOfThemSendsThatAlone() {
+        put("input_datetime.day", "2026-07-09", "has_date" to true, "has_time" to false, "year" to 2026, "month" to 7, "day" to 9)
+        pick(one(card("input_datetime.day")), 10)
+        put("input_datetime.bed", "22:15:00", "has_date" to false, "has_time" to true)
+        one<DateTimeFields>(card("input_datetime.bed")).time.type(1, "30")
+        assertEquals(listOf("input_datetime.set_datetime(date=2026-07-10)", "input_datetime.set_datetime(time=22:30:00)"), calls)
+    }
+
+    @Test fun aHelperWithoutAValueTakesATimeAlone() {
+        put("input_datetime.meeting", "unknown", "has_date" to true, "has_time" to true)
+        one<DateTimeFields>(card("input_datetime.meeting")).time.type(0, "9")
+        assertEquals("HA sends the date \"unknown\", which it turns down itself", listOf("input_datetime.set_datetime(time=09:00:00)"), calls)
+    }
+
+    /** Taps the date field, [day] of the month it opens on, and OK. */
+    private fun pick(fields: DateTimeFields, day: Int) {
+        fields.date.performClick()
+        idle()
+        val dialog = fields.dialog!!.view!!
+        dialog.month.cell(day).performClick()
+        dialog.buttons.getValue("ui.common.ok").performClick()
+        idle()
+        assertNull(fields.dialog)
+    }
+
+    @Test fun aDatetimeIsThePanelsOwnTime() {
+        put("datetime.party", "2026-03-14T19:30:00+00:00")
+        val fields = one<DateTimeFields>(card("datetime.party"))
+        assertEquals("3/14/2026", fields.date.text)
+        assertEquals(listOf("2", "30", "PM"), fields.time.texts)
+        fields.time.type(0, "3")
+        pick(fields, 1)
+        assertEquals("March 1 is before the clocks change", listOf("datetime.set_value(datetime=2026-03-14T20:30:00.000Z)", "datetime.set_value(datetime=2026-03-01T20:30:00.000Z)"), calls)
+    }
+
+    @Test fun aDatetimeWithoutAValueTakesTodayOrMidnightForTheOther() {
+        put("datetime.party", "unknown")
+        val fields = one<DateTimeFields>(card("datetime.party"))
+        assertEquals("" to listOf("", "", "AM"), fields.date.text to fields.time.texts)
+        fields.time.type(0, "9")
+        pick(fields, 20)
+        assertEquals(listOf("datetime.set_value(datetime=2026-11-12T15:00:00.000Z)", "datetime.set_value(datetime=2026-11-20T06:00:00.000Z)"), calls)
+    }
+
+    @Test fun aDateIsPickedAndCancelChangesNothing() {
+        put("date.trip", "2026-01-05")
+        val fields = one<DateTimeFields>(card("date.trip"))
+        fields.date.performClick()
+        fields.dialog!!.view!!.run {
+            month.cell(20).performClick()
+            buttons.getValue("ui.common.cancel").performClick()
+        }
+        idle()
+        assertEquals(emptyList<String>(), calls)
+        pick(fields, 21)
+        assertEquals(listOf("date.set_value(date=2026-01-21)"), calls)
+        put("date.trip", "unavailable")
+        fields.date.performClick()
+        assertNull("an unavailable date doesn't open", fields.dialog)
+    }
+
+    @Test fun thePickerOpensOnTodayWithoutADateAndStopsAt1970() {
+        val none = DatePick(null, LocalDate.of(2026, 11, 12))
+        assertNull(none.day)
+        assertEquals(YearMonth.of(2026, 11), none.month)
+        none.turn(-1)
+        none.pickToday()
+        assertEquals(LocalDate.of(2026, 11, 12) to YearMonth.of(2026, 11), none.day to none.month)
+        val old = DatePick(LocalDate.of(1970, 2, 3), LocalDate.of(2026, 11, 12))
+        old.turn(-1)
+        assertFalse(old.canGoBack)
+        old.turn(-1)
+        assertEquals(YearMonth.of(1970, 1), old.month)
+    }
+
+    @Test fun theFieldsShareANarrowRowAsHasDo() {
+        fun slots(row: Int, date: Int, time: Int) = InputRows.bothSlots(row, 40, date, time, 4, 32).let { listOf(it.width, it.dateLeft, it.dateWidth, it.timeLeft) }
+        assertEquals("a wide row's stand at its end", listOf(960, 960 - 436, 228, 960 - 204), slots(1000, 228, 204))
+        assertEquals("290.67 px: the date gives way", listOf(291, 0, 83, 87), slots(291, 228, 204))
+        assertEquals("116.67 px: they run out of its start", listOf(117, -123, 32, -87), slots(117, 228, 204))
+        assertEquals("half the row at most", 146, InputRows.dateWidth(291, 40, 228, 24))
+        assertEquals(46, InputRows.dateWidth(117, 40, 228, 24))
+        assertEquals(228, InputRows.dateWidth(700, 40, 228, 24))
+    }
+
+    @Test fun aHelperThatGainsATimeTakesTheNamesPlace() {
+        put("input_datetime.day", "2026-07-09", "has_date" to true, "has_time" to false, "year" to 2026, "month" to 7, "day" to 9)
+        val card = card("input_datetime.day")
+        fun names() = all(card).filterIsInstance<TextView>().count { it.isShown && it.text.toString() == "Row" }
+        val fields = one<DateTimeFields>(card)
+        assertEquals(1, names())
+        assertFalse(fields.time.isShown)
+        put("input_datetime.day", "2026-07-09 10:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 7, "day" to 9)
+        assertEquals("the date's label now, and not the row's name", 1, names())
+        assertTrue(fields.time.isShown)
+    }
+
+    // ---- media players ----
+
+    private fun media(state: String, features: Int, vararg more: Pair<String, Any?>) = state("media_player.x", state, "supported_features" to features, *more)
+    private fun services(buttons: List<dev.glassworks.engine.vitro.cards.MediaRowButton>) = buttons.map { it.service }
+
+    @Test fun thePlaybackButtonsFollowTheState() {
+        val all = PAUSE or STOP or PLAY or PREVIOUS or NEXT
+        assertEquals(listOf("media_previous_track", "media_pause", "media_next_track"), services(MediaPlayerRow.playback(media("playing", all), narrow = false)))
+        assertEquals("no Previous under 300 px", listOf("media_pause", "media_next_track"), services(MediaPlayerRow.playback(media("playing", all), narrow = true)))
+        assertEquals(listOf("media_stop"), services(MediaPlayerRow.playback(media("playing", STOP), narrow = false)))
+        assertEquals(listOf("media_play"), services(MediaPlayerRow.playback(media("paused", all), narrow = false)))
+        assertEquals(emptyList<String>(), services(MediaPlayerRow.playback(media("off", all), narrow = false)))
+        val on = MediaPlayerRow.playback(media("on", all), narrow = false).single()
+        assertEquals("mdi:play-pause" to "media_play", on.icon to on.service)
+    }
+
+    @Test fun aPlayerThatGuessesItsStateShowsEveryButton() {
+        val s = media("on", TURN_ON or TURN_OFF or PLAY or PAUSE or STOP or PREVIOUS or NEXT, "assumed_state" to true)
+        assertEquals(
+            listOf("turn_on", "media_previous_track", "media_play", "media_pause", "media_stop", "media_next_track", "turn_off"), services(MediaPlayerRow.atEnd(s, narrow = false)),
+        )
+        assertEquals(listOf("mdi:power-on", "mdi:power-off"), MediaPlayerRow.atEnd(s, narrow = false).let { listOf(it.first().icon, it.last().icon) })
+    }
+
+    @Test fun thePowerButtonAndTheVolumesLine() {
+        val f = TURN_ON or TURN_OFF or PLAY or PAUSE or VOLUME_SET
+        assertEquals(listOf("turn_on"), services(MediaPlayerRow.atEnd(media("off", f), narrow = false)))
+        assertFalse(MediaPlayerRow.hasVolumeLine(media("off", f)))
+        assertEquals("the playback buttons are on the volume's line", listOf("turn_off"), services(MediaPlayerRow.atEnd(media("playing", f), narrow = false)))
+        assertTrue(MediaPlayerRow.hasVolumeLine(media("playing", f)))
+        assertEquals(emptyList<String>(), services(MediaPlayerRow.atEnd(media("unavailable", f), narrow = false)))
+    }
+
+    @Test fun aMediaPlayersRowCallsItsServices() {
+        put("media_player.x", "playing", "supported_features" to (PAUSE or NEXT or TURN_OFF or VOLUME_SET or VOLUME_MUTE), "volume_level" to 0.4, "media_content_type" to "music", "media_artist" to "The Example Band")
+        val card = card("media_player.x")
+        assertTrue(all(card).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "The Example Band" })
+        val line = one<MediaPlayerRow.VolumeLine>(card)
+        assertEquals(40.0, line.slider.value, 0.001)
+        line.mute.performClick()
+        (0 until line.controls.childCount).map(line.controls::getChildAt).filter { it.isShown }.forEach { it.performClick() }
+        assertEquals(listOf("media_player.volume_mute(is_volume_muted=true)", "media_player.media_pause()", "media_player.media_next_track()"), calls)
+        put("media_player.x", "off", "supported_features" to (TURN_ON or VOLUME_SET))
+        assertFalse(line.isShown)
+        assertTrue("without a description, the state", all(card).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Off" })
+    }
+
+    @Test fun thePlaybackButtonsTakeALineOfTheirOwnInANarrowCard() {
+        put("media_player.x", "playing", "supported_features" to (PAUSE or NEXT or PREVIOUS or VOLUME_SET or VOLUME_MUTE), "volume_level" to 0.4)
+        val wide = one<MediaPlayerRow.VolumeLine>(card("media_player.x", width = 324))
+        assertEquals("Previous is left out under 300 px", 72, wide.height)
+        assertEquals(2, wide.controls.shown.size)
+        assertTrue(wide.slider.isShown)
+        val narrow = one<MediaPlayerRow.VolumeLine>(card("media_player.x", width = 150))
+        assertEquals("two lines, no slider under 225 px", 144, narrow.height)
+        assertFalse(narrow.slider.isShown)
+        assertTrue(narrow.controls.top >= narrow.mute.bottom)
+    }
+
+    private companion object {
+        const val NOW = 1_794_499_680_000L
+        const val PAUSE = 1
+        const val VOLUME_SET = 4
+        const val VOLUME_MUTE = 8
+        const val PREVIOUS = 16
+        const val NEXT = 32
+        const val TURN_ON = 128
+        const val TURN_OFF = 256
+        const val STOP = 4096
+        const val PLAY = 16384
+    }
+}

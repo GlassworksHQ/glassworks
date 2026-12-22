@@ -29,6 +29,7 @@ DOMAINS = {
     "event": ["event_types"],
     "fan": ["preset_modes"],
     "humidifier": ["available_modes", "max_humidity", "min_humidity", "target_humidity_step"],
+    "input_datetime": ["has_date", "has_time"],
     "light": ["effect_list", "max_color_temp_kelvin", "min_color_temp_kelvin", "supported_color_modes"],
     "media_player": ["sound_mode_list", "source_list"],
     "number": ["max", "min", "mode", "step"],
@@ -36,14 +37,15 @@ DOMAINS = {
     "sensor": ["options", "state_class"],
     # components/siren/entity.py, SirenEntity.capability_attributes: TONES with a non-None list.
     "siren": ["available_tones"],
+    "text": ["max", "min", "mode", "pattern"],
     "vacuum": ["fan_speed_list"],
     "water_heater": ["max_temp", "min_temp", "operation_list", "target_temp_step", "temperature_unit"],
     "weather": ["precipitation_unit", "pressure_unit", "temperature_unit", "visibility_unit", "wind_speed_unit"],
 }
 # Entity domains the corpus uses whose entity class in HA core has no capability attributes.
-NONE = {"alarm_control_panel", "alert", "binary_sensor", "button", "calendar", "camera", "datetime", "group", "image",
-        "input_boolean", "input_button", "input_number", "input_select", "lock", "notify", "person", "plant", "remote",
-        "scene", "script", "sun", "switch", "timer", "todo", "update", "valve", "zone"}
+NONE = {"alarm_control_panel", "alert", "binary_sensor", "button", "calendar", "camera", "date", "datetime", "group",
+        "image", "input_boolean", "input_button", "input_number", "input_select", "input_text", "lock", "notify", "person",
+        "plant", "remote", "scene", "script", "sun", "switch", "time", "timer", "todo", "update", "valve", "zone"}
 
 
 def table(release):

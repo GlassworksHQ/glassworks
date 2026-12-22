@@ -52,6 +52,12 @@ export const BUILT_KEYS = [
     source: MEDIA,
     literals: ['"ui.card.media_player.$label"', `"${label}"`],
   })),
+  // A media player's row in an entities card: a player that's only on offers both.
+  {
+    key: 'ui.card.media_player.media_play_pause',
+    source: 'dev/glassworks/engine/vitro/cards/MediaPlayerRow.kt',
+    literals: ['"ui.card.media_player.$label"', '"media_play_pause"'],
+  },
   // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
   { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },
   { key: 'ui.panel.lovelace.strategy.light.off', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', OFF] },

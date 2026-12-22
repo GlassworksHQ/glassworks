@@ -1,0 +1,280 @@
+{
+ "case": "entities-text-rows",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "bc21905701bd5de67348f8470e5af1ddc2ac19caabd9fd308a24465a447b8b2c",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 474
+ },
+ "docSize": {
+  "width": 960,
+  "height": 506
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 458,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Back at six",
+   "x": 73,
+   "y": 43,
+   "w": 67.43,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Note for the door",
+   "x": 73,
+   "y": 29,
+   "w": 75.89,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hello",
+   "x": 73,
+   "y": 115,
+   "w": 32.18,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Display line",
+   "x": 73,
+   "y": 101,
+   "w": 50.42,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Shopping reminder",
+   "x": 73,
+   "y": 173,
+   "w": 84.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Guest code",
+   "x": 73,
+   "y": 245,
+   "w": 50.41,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "unavailable",
+   "x": 73,
+   "y": 331,
+   "w": 70.33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mailbox label",
+   "x": 73,
+   "y": 317,
+   "w": 58.88,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Back at six",
+   "x": 73,
+   "y": 397,
+   "w": 67.43,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_text.empty": {
+   "s": "",
+   "a": {
+    "min": 0,
+    "max": 100,
+    "pattern": null,
+    "mode": "text",
+    "editable": true,
+    "friendly_name": "Shopping reminder"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_text.note": {
+   "s": "Back at six",
+   "a": {
+    "min": 0,
+    "max": 100,
+    "pattern": null,
+    "mode": "text",
+    "editable": true,
+    "friendly_name": "Note for the door"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_text.pin": {
+   "s": "4821",
+   "a": {
+    "min": 4,
+    "max": 8,
+    "pattern": "[0-9]*",
+    "mode": "password",
+    "editable": true,
+    "friendly_name": "Guest code"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "text.display_line": {
+   "s": "Hello",
+   "a": {
+    "min": 0,
+    "max": 40,
+    "pattern": null,
+    "mode": "text",
+    "friendly_name": "Display line"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "text.offline": {
+   "s": "unavailable",
+   "a": {
+    "min": 0,
+    "max": 40,
+    "mode": "text",
+    "friendly_name": "Mailbox label"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "input_text",
+    "text"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "text": {
+     "_": {
+      "default": "mdi:form-textbox"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_text.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_text.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_text.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_text.entity_component._.state_attributes.max.name": "Max length",
+    "component.input_text.entity_component._.state_attributes.min.name": "Min length",
+    "component.input_text.entity_component._.state_attributes.mode.name": "Mode",
+    "component.input_text.entity_component._.state_attributes.mode.state.password": "Password",
+    "component.input_text.entity_component._.state_attributes.mode.state.text": "Text",
+    "component.input_text.entity_component._.state_attributes.pattern.name": "Pattern",
+    "component.text.entity_component._.state_attributes.max.name": "Max length",
+    "component.text.entity_component._.state_attributes.min.name": "Min length",
+    "component.text.entity_component._.state_attributes.mode.name": "Mode",
+    "component.text.entity_component._.state_attributes.mode.state.password": "Password",
+    "component.text.entity_component._.state_attributes.mode.state.text": "Text",
+    "component.text.entity_component._.state_attributes.pattern.name": "Pattern"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

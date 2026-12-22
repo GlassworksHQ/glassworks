@@ -77,6 +77,7 @@ internal object ThemeDefaults {
         "ha-color-border-primary-loud" to ("#009ac7" to "#009ac7"),
         "ha-color-border-success-loud" to ("#036730" to "#036730"),
         "ha-color-border-warning-loud" to ("#9d3800" to "#c94e00"),
+        "ha-color-border-danger-normal" to ("#fd8f90" to "#dc3146"),
         "ha-color-border-danger-loud" to ("#b30532" to "#dc3146"),
         "ha-color-fill-neutral-quiet-resting" to ("#f3f3f3" to "#141414"),
         "ha-color-fill-neutral-quiet-hover" to ("#e6e6e6" to "#202020"),
