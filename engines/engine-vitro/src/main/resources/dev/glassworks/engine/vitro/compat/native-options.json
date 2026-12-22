@@ -1682,84 +1682,72 @@
       "cases": {
         "(unset)": {
           "keys": {
-            "reverse": {
-              "values": [false],
-              "why": "without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list"
-            },
-            "numeric": "text",
-            "ignore_case": "text",
+            "reverse": {"values": [true, false]},
+            "numeric": "any",
+            "ignore_case": "any",
             "attribute": "text",
-            "count": {"range": [1, null], "why": "count: 0 is falsy and ignored by auto-entities; Vitro shows nothing"},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "none": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false], "why": "the 'none' comparator returns 0, so the real card never reverses; Vitro does"},
-            "numeric": "text",
-            "ignore_case": "text",
+            "reverse": {"values": [true, false]},
+            "numeric": "any",
+            "ignore_case": "any",
             "attribute": "text",
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "entity_id": {
           "keys": {
             "method": "any",
-            "reverse": {
-              "values": [true, false],
-              "why": "entity ids never tie, so reversing the sorted list equals the reversed comparator"
-            },
-            "numeric": {
-              "values": [false],
-              "why": "numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings"
-            },
+            "reverse": {"values": [true, false]},
+            "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "domain": {
           "keys": {
             "method": "any",
-            "reverse": {
-              "values": [false],
-              "why": "Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties)"
-            },
-            "numeric": {"values": [false]},
+            "reverse": {"values": [true, false]},
+            "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "name": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false]},
-            "numeric": {"values": [false]},
+            "reverse": {"values": [true, false]},
+            "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "friendly_name": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false]},
-            "numeric": {"values": [false]},
+            "reverse": {"values": [true, false]},
+            "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "state": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false]},
+            "reverse": {"values": [true, false]},
             "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
@@ -1767,28 +1755,28 @@
           "keys": {
             "method": "any",
             "attribute": "text",
-            "reverse": {"values": [false]},
+            "reverse": {"values": [true, false]},
             "numeric": {"values": [true, false]},
             "ignore_case": {"values": [true, false]},
-            "count": {"range": [1, null]},
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "last_changed": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false], "why": "many entities share last_changed after an HA restart: ties"},
-            "numeric": "text",
-            "count": {"range": [1, null]},
+            "reverse": {"values": [true, false]},
+            "numeric": "any",
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         },
         "last_updated": {
           "keys": {
             "method": "any",
-            "reverse": {"values": [false]},
-            "numeric": "text",
-            "count": {"range": [1, null]},
+            "reverse": {"values": [true, false]},
+            "numeric": "any",
+            "count": {"range": [0, null]},
             "first": {"range": [0, null]}
           }
         }

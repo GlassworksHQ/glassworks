@@ -4945,19 +4945,18 @@
             "keys": {
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list"
+                ]
               },
-              "numeric": "text",
-              "ignore_case": "text",
+              "numeric": "any",
+              "ignore_case": "any",
               "attribute": "text",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
-                ],
-                "why": "count: 0 is falsy and ignored by auto-entities; Vitro shows nothing"
+                ]
               },
               "first": {
                 "range": [
@@ -4972,16 +4971,16 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "the 'none' comparator returns 0, so the real card never reverses; Vitro does"
+                ]
               },
-              "numeric": "text",
-              "ignore_case": "text",
+              "numeric": "any",
+              "ignore_case": "any",
               "attribute": "text",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5000,14 +4999,13 @@
                 "values": [
                   true,
                   false
-                ],
-                "why": "entity ids never tie, so reversing the sorted list equals the reversed comparator"
+                ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings"
+                ]
               },
               "ignore_case": {
                 "values": [
@@ -5017,7 +5015,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5034,12 +5032,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties)"
+                ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5051,7 +5050,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5068,11 +5067,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5084,7 +5085,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5101,11 +5102,13 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
               "numeric": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5117,7 +5120,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5134,6 +5137,7 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5151,7 +5155,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5169,6 +5173,7 @@
               "attribute": "text",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
@@ -5186,7 +5191,7 @@
               },
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5203,14 +5208,14 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "many entities share last_changed after an HA restart: ties"
+                ]
               },
-              "numeric": "text",
+              "numeric": "any",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },
@@ -5227,13 +5232,14 @@
               "method": "any",
               "reverse": {
                 "values": [
+                  true,
                   false
                 ]
               },
-              "numeric": "text",
+              "numeric": "any",
               "count": {
                 "range": [
-                  1,
+                  0,
                   null
                 ]
               },

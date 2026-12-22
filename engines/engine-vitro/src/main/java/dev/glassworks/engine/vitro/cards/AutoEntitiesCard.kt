@@ -66,9 +66,12 @@ object AutoEntitiesFilter {
             rule.optJSONObject("sort")?.let { ruleMatches = sort(ruleMatches, it, lookup) }
             out += ruleMatches
         }
+        // Include -> Exclude -> Global sort -> Unique -> Global pagination (`main.ts:360-390`).
         var result = out.filter { m -> val s = lookup(m.entityId); s == null || exclude.none { matches(it, s, lookup) } }
+        val globalSort = raw.optJSONObject("sort")
+        if (globalSort != null) result = sortOnly(result, globalSort, lookup)
         if (raw.optBoolean("unique", false)) result = result.distinctBy { it.entityId }
-        raw.optJSONObject("sort")?.let { result = sort(result, it, lookup) }
+        if (globalSort != null) result = paginate(result, globalSort)
         return result
     }
 
@@ -229,46 +232,102 @@ object AutoEntitiesFilter {
         return LovelaceParser.parseCard(base)
     }
 
-    /** `sort: { method, reverse, numeric, ignore_case, attribute }`, stable. */
-    fun sort(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> {
+    private val JS_FLOAT = Regex("""^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[+-]?Infinity)""")
+
+    /** JavaScript `parseFloat(v)` semantics: parses a leading decimal/Infinity prefix, else NaN. */
+    internal fun jsParseFloat(v: Any?): Double = when (v) {
+        null -> Double.NaN
+        is Number -> v.toDouble()
+        else -> JS_FLOAT.find(v.toString())?.groupValues?.get(1)?.toDoubleOrNull() ?: Double.NaN
+    }
+
+    /** `sort: { method, reverse, numeric, ignore_case, attribute, first, count }`, matching auto-entities `sort.ts` & `main.ts`. */
+    fun sort(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> =
+        paginate(sortOnly(list, sort, lookup), sort)
+
+    /** Pagination (`first` / `count`): `if (sort.count || sort.first)` (`main.ts:352,386`), so `count: 0` with no `first` is ignored. */
+    private fun paginate(list: List<Match>, sort: JSONObject): List<Match> {
+        val first = sort.optInt("first", 0).coerceAtLeast(0)
+        val hasCount = sort.has("count") && !sort.isNull("count")
+        val count = if (hasCount) sort.optInt("count", 0) else 0
+        if (count == 0 && first == 0) return list
+        val from = list.drop(first)
+        return if (hasCount) from.take(count.coerceAtLeast(0)) else from
+    }
+
+    /**
+     * Ordering step of `get_sorter` (`sort.ts`): `none` or unset method leaves order untouched (never reverses);
+     * `reverse` flips only the comparator so ties stay stable in input order; `numeric` compares two non-numeric
+     * values lexicographically as strings rather than treating them as equal.
+     */
+    private fun sortOnly(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> {
         val method = sort.optString("method", "none")
-        val numeric = sort.optBoolean("numeric", false)
-        val ignoreCase = sort.optBoolean("ignore_case", false)
         val attribute = sort.optString("attribute", "")
-        fun key(m: Match): String? {
-            val s = lookup(m.entityId)
+        if (method.isEmpty() || method == "none") return list
+        val numeric = sort.optBoolean("numeric", false) || method == "last_changed" || method == "last_updated"
+        val ignoreCase = sort.optBoolean("ignore_case", false)
+        val reverse = sort.optBoolean("reverse", false)
+        val lt = if (reverse) 1 else -1
+        val gt = if (reverse) -1 else 1
+        fun key(m: Match): Any? {
+            val s = lookup(m.entityId) ?: return null
             return when (method) {
-                "domain" -> m.entityId.substringBefore('.')
-                "entity_id" -> m.entityId
+                "domain" -> s.entityId.substringBefore('.')
+                "entity_id" -> s.entityId
                 // `attributes.friendly_name || entity_id.split(".")[1]` (auto-entities' `src/sort.ts`).
-                "name", "friendly_name" -> (s?.attributes?.get("friendly_name") as? String)?.ifEmpty { null } ?: m.entityId.substringAfter('.')
-                "state" -> s?.state
-                "attribute" -> s?.let { attributeString(it, attribute) }
-                "last_changed" -> s?.lastChanged?.toString()
-                "last_updated" -> s?.lastUpdated?.toString()
-                else -> null
+                "name", "friendly_name" -> (s.attributes["friendly_name"] as? String)?.ifEmpty { null } ?: s.entityId.substringAfter('.')
+                "state" -> s.state
+                "attribute" -> attributeString(s, attribute)
+                "last_changed" -> s.lastChanged
+                "last_updated" -> s.lastUpdated
+                else -> return null
             }
         }
-        // auto-entities' `first` and `count`: a window over the sorted list.
-        fun window(l: List<Match>): List<Match> {
-            val first = sort.optInt("first", 0).coerceAtLeast(0)
-            val count = if (sort.has("count")) sort.optInt("count", -1) else -1
-            val from = l.drop(first)
-            return if (count >= 0) from.take(count) else from
-        }
-        if (method == "none" || method.isEmpty()) return window(if (sort.optBoolean("reverse", false)) list.reversed() else list)
-        // Each key read once, before the sort: the store changes on the socket's thread, and a key that changed between
-        // two comparisons would break the sort's contract (and throw).
-        val sorted = if (numeric || method == "last_changed" || method == "last_updated") {
-            list.map { it to key(it)?.toDoubleOrNull() }.sortedWith(compareBy(nullsLast()) { it.second }).map { it.first }
-        } else {
-            // `String.localeCompare`, as auto-entities compares text: by the language's collation, so case doesn't
-            // put every capital first (`Power, sensor_battery_low, Temperature`).
-            val collator = java.text.Collator.getInstance(collationLocale())
-            list.map { m -> m to key(m)?.let { if (ignoreCase) it.lowercase(Locale.ROOT) else it } }
-                .sortedWith(compareBy(nullsLast<String>(collator)) { it.second }).map { it.first }
-        }
-        return window(if (sort.optBoolean("reverse", false)) sorted.reversed() else sorted)
+        val supported = method in setOf("domain", "entity_id", "name", "friendly_name", "state", "attribute", "last_changed", "last_updated")
+        if (!supported) return list
+        // Read each key once before sorting: store updates on another thread must not mutate sort keys mid-sort.
+        val collator = if (!numeric) java.text.Collator.getInstance(collationLocale()) else null
+        return list.map { it to key(it) }.sortedWith { x, y ->
+            var a: Any? = x.second
+            var b: Any? = y.second
+            if (ignoreCase) {
+                if (a is String) a = a.lowercase(Locale.ROOT)
+                if (b is String) b = b.lowercase(Locale.ROOT)
+            }
+            if (numeric) {
+                val pa = jsParseFloat(a)
+                val pb = jsParseFloat(b)
+                if (!(pa.isNaN() && pb.isNaN())) {
+                    a = if (pa.isNaN()) null else pa
+                    b = if (pb.isNaN()) null else pb
+                }
+            }
+            when {
+                a == null && b == null -> 0
+                a == null -> gt
+                b == null -> lt
+                numeric -> when {
+                    a is Double && b is Double -> when {
+                        a == b -> 0
+                        a < b -> lt
+                        else -> gt
+                    }
+                    else -> {
+                        val sa = a.toString()
+                        val sb = b.toString()
+                        when {
+                            sa == sb -> 0
+                            sa < sb -> lt
+                            else -> gt
+                        }
+                    }
+                }
+                else -> {
+                    val cmp = collator!!.compare(a.toString(), b.toString())
+                    if (cmp == 0) 0 else if (reverse) -cmp else cmp
+                }
+            }
+        }.map { it.first }
     }
 
     /** The locale text sorts by: HA's frontend language ([HaLocale]), or the root locale's collation without one. */

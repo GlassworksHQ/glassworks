@@ -422,13 +422,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.mushroomChipCardMod.keys.style.why` | a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro) |
 | `defs.autoEntitiesValue.why` | a match Vitro doesn't evaluate as auto-entities does |
 | `defs.autoEntitiesState.why` | auto-entities also matches the translated state; Vitro matches the raw state only |
-| `defs.autoEntitiesSort.cases.(unset).keys.reverse.why` | without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list |
-| `defs.autoEntitiesSort.cases.(unset).keys.count.why` | count: 0 is falsy and ignored by auto-entities; Vitro shows nothing |
-| `defs.autoEntitiesSort.cases.none.keys.reverse.why` | the 'none' comparator returns 0, so the real card never reverses; Vitro does |
-| `defs.autoEntitiesSort.cases.entity_id.keys.reverse.why` | entity ids never tie, so reversing the sorted list equals the reversed comparator |
-| `defs.autoEntitiesSort.cases.entity_id.keys.numeric.why` | numeric: Vitro treats non-numbers as equal (no order); the real card compares them as strings |
-| `defs.autoEntitiesSort.cases.domain.keys.reverse.why` | Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties) |
-| `defs.autoEntitiesSort.cases.last_changed.keys.reverse.why` | many entities share last_changed after an HA restart: ties |
 | `defs.mcgName.anyOf[0].why` | modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here |
 | `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme |
 | `defs.barCardHeight.why` | a bar's height as a number or in px |
