@@ -1,6 +1,5 @@
 {
- "title": "Picture elements with an image element and a conditional element: HA's frontend draws the view",
- "route": "frontend",
+ "title": "Picture elements with an image element and a conditional element keeps the view native (#3333)",
  "card": {
   "type": "picture-elements",
   "image": "/static/icons/favicon-192x192.png",

@@ -1,0 +1,302 @@
+{
+ "case": "picture-elements-rtl-sized",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "46e85ee8e7a498f95dc973ea45f6d886c6327a7ab641dc8b84dc95d1a0b761d3",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 417
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 400.39,
+   "type": "hui-picture-elements-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ink",
+   "x": 129.36,
+   "y": 52.77,
+   "w": 18.64,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "74%",
+   "x": 151.45,
+   "y": 52.77,
+   "w": 25.98,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Go",
+   "x": 140.97,
+   "y": 327.64,
+   "w": 17.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 404.08,
+   "y": 193.58,
+   "w": 7.72,
+   "h": 13,
+   "size": 10.5,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Office Printer Black ink",
+   "x": 382.81,
+   "y": 218.2,
+   "w": 50.23,
+   "h": 49,
+   "size": 12.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    7,
+    15
+   ],
+   "lh": 17
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "74",
+   "x": 397.33,
+   "y": 164.11,
+   "w": 21.22,
+   "h": 23,
+   "size": 18.9,
+   "weight": 400,
+   "color": "rgba(225, 225, 225, 0.8)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "light.hall_ceiling": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "rgb"
+    ],
+    "color_mode": "rgb",
+    "brightness": 255,
+    "rgb_color": [
+     255,
+     120,
+     0
+    ],
+    "friendly_name": "Hall Ceiling",
+    "supported_features": 40
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "sensor.printer_black_ink": {
+   "s": "74",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "%",
+    "friendly_name": "Office Printer Black ink"
+   },
+   "lc": 1794495540,
+   "lu": 1794495540
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "light.hall_ceiling",
+    "pl": "zha",
+    "tk": "light",
+    "di": "device-1",
+    "en": "Ceiling",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "device-2",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Hall"
+   },
+   {
+    "id": "device-2",
+    "name": "Office Printer"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "light",
+    "sensor"
+   ],
+   "platforms": [
+    "zha"
+   ]
+  },
+  "icons": {
+   "entity_component": {
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    }
+   },
+   "entity": {
+    "zha": {
+     "light": {
+      "light": {
+       "state_attributes": {
+        "effect": {
+         "state": {
+          "colorloop": "mdi:looks"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "translations": {
+   "entity_component": {
+    "component.light.entity_component._.state.off": "כבוי",
+    "component.light.entity_component._.state.on": "מופעל",
+    "component.light.entity_component._.state_attributes.brightness.name": "בהירות",
+    "component.light.entity_component._.state_attributes.color_mode.name": "מצב צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "טמפרטורת צבע (קלווין)",
+    "component.light.entity_component._.state_attributes.effect.name": "אפקט",
+    "component.light.entity_component._.state_attributes.effect.state.off": "כבוי",
+    "component.light.entity_component._.state_attributes.effect_list.name": "אפקטים זמינים",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "טמפרטורת צבע מקסימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "טמפרטורת צבע מינימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "מצבי צבע זמינים",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.sensor.entity_component._.state.off": "כבוי",
+    "component.sensor.entity_component._.state.on": "מופעל",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "איפוס אחרון",
+    "component.sensor.entity_component._.state_attributes.options.name": "מצבים אפשריים",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "מצב מחלקה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "זווית מדידה",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "סה\"כ",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "סה\"כ גידול"
+   },
+   "entity": {
+    "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
+   }
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

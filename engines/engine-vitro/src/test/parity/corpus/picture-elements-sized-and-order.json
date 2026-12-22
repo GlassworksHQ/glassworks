@@ -1,0 +1,103 @@
+{
+ "title": "picture-elements: sized service buttons, centered sized label, order-dependent transform chains, and clamped chained CSS filter",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "service-button",
+    "title": "Lights off",
+    "action": "light.turn_off",
+    "style": {
+     "left": "50%",
+     "top": "14%",
+     "width": "120px",
+     "height": "36px"
+    }
+   },
+   {
+    "type": "service-button",
+    "title": "Lights off",
+    "action": "light.turn_off",
+    "style": {
+     "left": "28%",
+     "top": "44%",
+     "width": "40px",
+     "height": "44px"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Ink ",
+    "style": {
+     "left": "72%",
+     "top": "84%",
+     "width": "90px",
+     "height": "32px"
+    }
+   },
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAYCAIAAAAzn+mLAAAAMUlEQVR4nO3OQQ0AMAgEMGQgHQmTORccjyYV0Oo3p1R8ICQkJJQeCAkJCaUHQkJCyz7GDwxbdwi23AAAAABJRU5ErkJggg==",
+    "style": {
+     "left": "18%",
+     "top": "74%",
+     "width": "24px",
+     "transform": "translate(-50%, -50%) rotate(90deg) translate(14px, 0px)"
+    }
+   },
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAYCAIAAAAzn+mLAAAAMUlEQVR4nO3OQQ0AMAgEMIwiA8+TMRccjyYV0Ho9p1R8ICQkJJQeCAkJCaUHQkJCyz4nhMVqPgGzMAAAAABJRU5ErkJggg==",
+    "style": {
+     "left": "18%",
+     "top": "74%",
+     "width": "24px",
+     "transform": "translate(-50%, -50%) translate(14px, 0px) rotate(90deg)"
+    }
+   },
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJ0lEQVR4nO3NMQ0AAAwDoPpXVllVsWMJGCA9FoFAIBAIBAKBQPAlGGDXYIj+Um+RAAAAAElFTkSuQmCC",
+    "filter": "brightness(2) brightness(0.5)",
+    "style": {
+     "left": "82%",
+     "top": "44%",
+     "width": "20px"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}

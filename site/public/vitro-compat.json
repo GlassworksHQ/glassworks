@@ -2888,6 +2888,22 @@
         "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px[ \\t\\n\\r\\f]*$",
         "why": "Vitro reads a length in px only, up to six digits before the point"
       },
+      "elementSize": {
+        "pattern": "^[ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)|auto)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro sizes a picture-elements element by non-negative px, %, or auto only"
+      },
+      "cssFilter": {
+        "pattern": "^[ \\t\\n\\r\\f]*(none|(((grayscale|saturate|sepia|brightness|contrast|invert|opacity)\\([ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|hue-rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+)$",
+        "why": "Vitro draws grayscale, saturate, sepia, brightness, contrast, invert, opacity and hue-rotate CSS filters only"
+      },
+      "safeCssFilter": {
+        "pattern": "^[ \\t\\n\\r\\f]*(none|(((grayscale|invert|opacity)\\([ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|(brightness|contrast|saturate)\\([ \\t\\n\\r\\f]*((0(\\.[0-9]+)?|\\.[0-9]+|1(\\.0+)?)|([0-9]{1,2}(\\.[0-9]+)?|\\.[0-9]+|100(\\.0+)?)%)?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+)$",
+        "why": "live camera video uses one color matrix without per-step clamping, so Vitro claims only non-clipping filters on camera_view: live"
+      },
+      "elementTransform": {
+        "pattern": "^[ \\t\\n\\r\\f]*(none|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*(scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*)$",
+        "why": "Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only"
+      },
       "cssColorLiteral": {
         "pattern": "^[ \\t\\n\\r\\f]*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\)|hsla?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg)?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\))[ \\t\\n\\r\\f]*$",
         "why": "Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only"
@@ -2902,17 +2918,11 @@
               1
             ]
           },
-          "width": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "height": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "transform": {
-            "gap": "Vitro doesn't transform an element"
-          }
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform"
         },
-        "why": "Vitro reads only the element's left, top and opacity"
+        "why": "Vitro reads only the element's left, top, width, height, opacity and 2D transform"
       },
       "stateIconStyle": {
         "keys": {
@@ -2925,20 +2935,13 @@
             ]
           },
           "--mdc-icon-size": "@cssPx",
-          "color": {
-            "gap": "a state icon's color is its state badge's, which this style doesn't reach"
-          },
-          "width": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "height": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "transform": {
-            "gap": "Vitro doesn't transform an element"
-          }
+          "color": "text",
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state icon's left, top, opacity and --mdc-icon-size"
+        "why": "Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
+        "note": "HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
       },
       "iconElementStyle": {
         "keys": {
@@ -2952,17 +2955,11 @@
           },
           "--mdc-icon-size": "@cssPx",
           "color": "@cssColorLiteral",
-          "width": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "height": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "transform": {
-            "gap": "Vitro doesn't transform an element"
-          }
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform"
         },
-        "why": "Vitro reads only an icon's left, top, opacity, --mdc-icon-size and color"
+        "why": "Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform"
       },
       "stateLabelStyle": {
         "keys": {
@@ -2976,17 +2973,11 @@
           },
           "font-size": "@cssPx",
           "color": "@cssColorLiteral",
-          "width": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "height": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "transform": {
-            "gap": "Vitro doesn't transform an element"
-          }
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state label's left, top, opacity, font-size and color"
+        "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
       },
       "unboundAction": {
         "by": "action",
@@ -3148,7 +3139,96 @@
           "service-button": "@serviceButton",
           "action-button": "@serviceButton",
           "image": {
-            "gap": "image elements aren't drawn"
+            "by": "camera_view",
+            "default": "auto",
+            "cases": {
+              "auto": {
+                "keys": {
+                  "type": "any",
+                  "entity": {
+                    "entity": [
+                      "*"
+                    ]
+                  },
+                  "image": "@imageUrl",
+                  "dark_mode_image": "@imageUrl",
+                  "image_entity": {
+                    "entity": [
+                      "image"
+                    ]
+                  },
+                  "state_image": {
+                    "keys": {},
+                    "others": "@imageUrl"
+                  },
+                  "camera_image": {
+                    "entity": [
+                      "camera"
+                    ]
+                  },
+                  "camera_view": {
+                    "values": [
+                      "auto"
+                    ]
+                  },
+                  "filter": "@cssFilter",
+                  "dark_mode_filter": "@cssFilter",
+                  "state_filter": {
+                    "keys": {},
+                    "others": "@cssFilter"
+                  },
+                  "aspect_ratio": "@aspectRatio",
+                  "title": "text",
+                  "style": "@elementStyle",
+                  "tap_action": "@action",
+                  "hold_action": "@action",
+                  "double_tap_action": "@action"
+                }
+              },
+              "live": {
+                "keys": {
+                  "type": "any",
+                  "entity": {
+                    "entity": [
+                      "*"
+                    ]
+                  },
+                  "image": "@imageUrl",
+                  "dark_mode_image": "@imageUrl",
+                  "image_entity": {
+                    "entity": [
+                      "image"
+                    ]
+                  },
+                  "state_image": {
+                    "keys": {},
+                    "others": "@imageUrl"
+                  },
+                  "camera_image": {
+                    "entity": [
+                      "camera"
+                    ]
+                  },
+                  "camera_view": {
+                    "values": [
+                      "live"
+                    ]
+                  },
+                  "filter": "@safeCssFilter",
+                  "dark_mode_filter": "@safeCssFilter",
+                  "state_filter": {
+                    "keys": {},
+                    "others": "@safeCssFilter"
+                  },
+                  "aspect_ratio": "@aspectRatio",
+                  "title": "text",
+                  "style": "@elementStyle",
+                  "tap_action": "@action",
+                  "hold_action": "@action",
+                  "double_tap_action": "@action"
+                }
+              }
+            }
           },
           "conditional": {
             "keys": {
@@ -4197,7 +4277,7 @@
             "pattern": "^[a-z0-9_.*-]+$"
           }
         ],
-        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 \u00b0C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
       },
       "autoEntitiesRule": {
         "keys": {
@@ -4945,7 +5025,7 @@
           "grid-template-columns": {
             "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
             "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
-            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
+            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, \u2026). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
           },
           "grid-gap": {
             "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)\\s*$",
@@ -7883,7 +7963,7 @@
         }
       },
       "custom:clock-weather-card": {
-        "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, …) are allowed",
+        "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, \u2026) are allowed",
         "required": [
           "entity"
         ],
@@ -7946,7 +8026,7 @@
         }
       },
       "custom:modern-circular-gauge": {
-        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+        "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270\u00b0 ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
         "keys": {
           "entity": {
             "entity": [
@@ -8022,7 +8102,7 @@
             "values": [
               "standard"
             ],
-            "why": "Vitro draws the standard 270° gauge only"
+            "why": "Vitro draws the standard 270\u00b0 gauge only"
           },
           "header_position": {
             "values": [

@@ -59,13 +59,39 @@ class PictureElementsStyleTest {
         assertNull(reason("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "10px", "top": "20px", "font-size": "20px", "color": "rgb(0, 128, 0)"}}"""))
         // CSS numbers may start at the point: `.5px`, `-.5%`.
         assertNull(reason("""{"type": "icon", "icon": "mdi:home", "style": {"left": ".5px", "top": "-.5%", "--mdc-icon-size": ".5px"}}"""))
-        // Styles Vitro doesn't draw yet, and a color name: HA applies `color: red`, but Vitro claims only the literal
-        // forms, so a name falls back.
-        for (style in listOf(""""transform": "scale(2)"""", """"width": "50%"""", """"color": "red"""", """"font-size": "1.5em"""")) {
+        // Styles Vitro doesn't draw yet, and a color name on a label: HA applies `color: red`, but Vitro claims only
+        // literal colors on icons/labels, so a name falls back.
+        for (style in listOf(
+            """"color": "red"""",
+            """"font-size": "1.5em"""",
+            """"width": "50vw"""",
+            """"width": "-10px"""",
+            """"height": "calc(100% - 8px)"""",
+            """"transform": "skewX(10deg)"""",
+            """"transform": "matrix(1, 0, 0, 1, 0, 0)"""",
+            """"transform": "translate3d(0px, 0px, 0px)"""",
+            """"transform": "translate(10, 20)"""",
+            """"transform": "scale(2, 1) rotate(45deg)"""",
+            """"transform": "scaleX(2) rotate(15deg)"""",
+        )) {
             assertNotNull(style, reason("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", $style}}"""))
         }
-        // A state icon's own color comes from its state badge: its `color` style changes nothing, and isn't claimed.
-        assertNotNull(reason("""{"type": "state-icon", "entity": "light.a", "style": {"left": "50%", "top": "50%", "color": "#ff0000"}}"""))
+        // #3468: width, height, 2D non-shearing transforms, and state-icon color (which HA ignores) are native.
+        for (style in listOf(
+            """"width": "80px", "height": "40px"""",
+            """"width": "50%", "height": "auto"""",
+            """"transform": "none"""",
+            """"transform": "translate(0px, 0px)"""",
+            """"transform": "translate(-50%, -50%) rotate(-15deg)"""",
+            """"transform": "translate(-50%, -50%) scale(1.5)"""",
+            """"transform": "translate(-50%, -50%) rotate(45deg) scale(2, 1)"""",
+            """"transform": "scale(-1, 1)"""",
+            """"transform": "rotate(90deg) translate(10px, 0px)"""",
+        )) {
+            assertNull(style, reason("""{"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", $style}}"""))
+        }
+        assertNull(reason("""{"type": "state-icon", "entity": "light.a", "style": {"left": "50%", "top": "50%", "color": "#ff0000"}}"""))
+        assertNull(reason("""{"type": "state-icon", "entity": "light.a", "style": {"left": "50%", "top": "50%", "color": "red"}}"""))
     }
 
     @Test
@@ -270,5 +296,209 @@ class PictureElementsStyleTest {
         assertEquals("the line's height", 22.4f, box.height / dp, 1.5f)
         // The tap target is that whole box, as HA's hit test takes the host's rect.
         assertTrue(box.isClickable)
+    }
+
+    @Test
+    fun stateIconColorStyleIsAcceptedAndIgnoredLikeHa() {
+        // #3468: HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color`
+        // on `hui-state-icon-element` has no effect (verified in HA source and s1 capture).
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A", "rgb_color" to listOf(255, 120, 0), "brightness" to 255)))
+        store.putLocal(EntityState("light.b", "off", mapOf("friendly_name" to "B")))
+        val card = card(
+            """
+            {"type": "state-icon", "entity": "light.a", "style": {"left": "30%", "top": "50%", "color": "#ff0000"}},
+            {"type": "state-icon", "entity": "light.b", "state_color": false, "style": {"left": "60%", "top": "50%", "color": "#ff0000"}}
+            """,
+        )
+        val (active, inactive) = all(card).filterIsInstance<MdiIconView>()
+        val ctx = testContext(activity, store)
+        assertEquals("active light keeps its RGB state color, not style.color", Color.rgb(255, 120, 0), active.tintColor)
+        assertEquals("state_color: false keeps --state-icon-color, not style.color", ctx.theme.stateIconColor, inactive.tintColor)
+    }
+
+    @Test
+    fun explicitWidthAndHeightSizeElementHostWhileKeepingInnerContentTopLeft() {
+        // #3468: explicit width/height size the element host (px or % of floorplan), while state-label/state-icon keep
+        // their natural content top-left aligned (not vertically centered inside a taller host), and service-button
+        // shrinks-to-fit inside its explicit width (natural width when wider, wraps to min-content when narrower).
+        store.putLocal(EntityState("sensor.t", "74", mapOf("unit_of_measurement" to "%")))
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        val card = card(
+            """
+            {"type": "state-label", "entity": "sensor.t", "style": {"left": "10px", "top": "20px", "width": "90px", "height": "60px", "transform": "none"}},
+            {"type": "state-icon", "entity": "light.a", "style": {"left": "120px", "top": "20px", "width": "80px", "height": "60px", "transform": "none"}},
+            {"type": "service-button", "title": "Lights off", "action": "light.turn_on", "style": {"left": "220px", "top": "20px", "width": "160px", "height": "60px", "transform": "none"}},
+            {"type": "service-button", "title": "Lights off", "action": "light.turn_on", "style": {"left": "220px", "top": "100px", "width": "40px", "height": "60px", "transform": "none"}}
+            """,
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val labelHost = floor.getChildAt(1)
+        val label = all(labelHost).filterIsInstance<TextView>().single()
+        assertEquals((90 * dp).toInt(), labelHost.width)
+        assertEquals((60 * dp).toInt(), labelHost.height)
+        assertEquals("transform: none anchors top-left at (10px, 20px)", (10 * dp).toInt(), labelHost.left)
+        assertEquals((20 * dp).toInt(), labelHost.top)
+        assertEquals("state-label stays top-aligned inside tall host", 0, label.top)
+        assertTrue("state-label text keeps natural height instead of stretching to 60px", label.height < labelHost.height)
+
+        val iconHost = floor.getChildAt(2)
+        val icon = all(iconHost).filterIsInstance<MdiIconView>().single()
+        val badge = icon.parent as View
+        assertEquals((80 * dp).toInt(), iconHost.width)
+        assertEquals((60 * dp).toInt(), iconHost.height)
+        assertEquals("40px state-badge sits at top-left of 80x60 host", 0 to 0, badge.left to badge.top)
+        assertEquals((40 * dp).toInt(), badge.width)
+
+        val wideBtnHost = floor.getChildAt(3) as ViewGroup
+        val wideBtn = wideBtnHost.getChildAt(0)
+        assertEquals((160 * dp).toInt(), wideBtnHost.width)
+        assertEquals((60 * dp).toInt(), wideBtnHost.height)
+        assertTrue("wide service-button pill keeps natural width (${wideBtn.width} < ${wideBtnHost.width})", wideBtn.width < wideBtnHost.width)
+
+        val narrowBtnHost = floor.getChildAt(4) as ViewGroup
+        val narrowBtn = narrowBtnHost.getChildAt(0)
+        assertEquals((40 * dp).toInt(), narrowBtnHost.width)
+        assertTrue("narrow service-button pill wraps to min-content and overflows 40px host (${narrowBtn.width} > ${narrowBtnHost.width})", narrowBtn.width > narrowBtnHost.width)
+    }
+
+    @Test
+    fun transformReplacesDefaultCenteringAndComposes2dAffineMatrix() {
+        // #3468: explicit style.transform replaces HA's default translate(-50%, -50%), supports none / translate* /
+        // rotate / scale* chains, and composes them as a 2D affine matrix about the element's center (50% 50%).
+        store.putLocal(EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C")))
+        val card = card(
+            """
+            {"type": "state-label", "entity": "sensor.t", "style": {"left": "100px", "top": "50px", "transform": "none"}},
+            {"type": "state-label", "entity": "sensor.t", "style": {"left": "100px", "top": "50px", "transform": "translate(-50%, -50%) rotate(-15deg)"}},
+            {"type": "icon", "icon": "mdi:sofa", "style": {"left": "100px", "top": "50px", "transform": "translate(-50%, -50%) scale(1.5)"}},
+            {"type": "icon", "icon": "mdi:sofa", "style": {"left": "100px", "top": "50px", "transform": "scale(-1, 1)"}},
+            {"type": "icon", "icon": "mdi:sofa", "style": {"left": "100px", "top": "50px", "transform": "rotate(90deg) translate(10px, 0px)"}},
+            {"type": "icon", "icon": "mdi:sofa", "style": {"left": "100px", "top": "50px", "transform": "translate(-50%, -50%) rotate(45deg) scale(2, 1)"}}
+            """,
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+
+        val none = floor.getChildAt(1)
+        assertEquals("transform: none puts left at 100px", 100f * dp, none.left.toFloat(), 1f)
+        assertEquals("transform: none puts top at 50px", 50f * dp, none.top.toFloat(), 1f)
+        assertEquals(0f, none.rotation, 1e-3f)
+
+        val rot = floor.getChildAt(2)
+        assertEquals("centered X", 100f * dp, rot.left + rot.width / 2f, 1f)
+        assertEquals("centered Y", 50f * dp, rot.top + rot.height / 2f, 1f)
+        assertEquals(-15f, rot.rotation, 1e-2f)
+        assertEquals(rot.width / 2f, rot.pivotX, 0.5f)
+        assertEquals(rot.height / 2f, rot.pivotY, 0.5f)
+
+        val scaled = floor.getChildAt(3)
+        assertEquals(1.5f, scaled.scaleX, 1e-3f)
+        assertEquals(1.5f, scaled.scaleY, 1e-3f)
+        assertEquals(100f * dp, scaled.left + scaled.width / 2f, 1f)
+
+        val flipped = floor.getChildAt(4)
+        assertEquals(0f, flipped.rotation, 1e-3f)
+        assertEquals(-1f, flipped.scaleX, 1e-3f)
+        assertEquals(1f, flipped.scaleY, 1e-3f)
+
+        // rotate(90deg) translate(10px, 0px): +10px along local X becomes +10px along parent Y!
+        val composed = floor.getChildAt(5)
+        assertEquals("rotated translation X = 0", 100f * dp, composed.left.toFloat(), 1f)
+        assertEquals("rotated translation Y = +10px", 60f * dp, composed.top.toFloat(), 1f)
+        assertEquals(90f, composed.rotation, 1e-2f)
+
+        val rotScale = floor.getChildAt(6)
+        assertEquals(45f, rotScale.rotation, 1e-2f)
+        assertEquals(2f, rotScale.scaleX, 1e-2f)
+        assertEquals(1f, rotScale.scaleY, 1e-2f)
+    }
+
+    @Test
+    fun elementBoxPlacesContentOnRightInRtl() {
+        store.putLocal(EntityState("sensor.t", "74", mapOf("unit_of_measurement" to "%")))
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        val prev = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "ar"), notify = false)
+        try {
+            val card = card(
+                """
+                {"type": "state-label", "entity": "sensor.t", "style": {"left": "10px", "top": "10px", "width": "140px", "transform": "none"}},
+                {"type": "state-icon", "entity": "light.a", "style": {"left": "10px", "top": "50px", "width": "140px", "transform": "none"}},
+                {"type": "icon", "icon": "mdi:home", "style": {"left": "10px", "top": "100px", "width": "140px", "transform": "none"}},
+                {"type": "state-badge", "entity": "sensor.t", "style": {"left": "10px", "top": "140px", "width": "140px", "transform": "none"}},
+                {"type": "service-button", "title": "Go", "action": "light.turn_on", "style": {"left": "10px", "top": "210px", "width": "140px", "transform": "none"}}
+                """,
+            )
+            val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+            for (i in 1..5) {
+                val box = floor.getChildAt(i) as ViewGroup
+                val content = box.getChildAt(0)
+                assertEquals("RTL element #$i aligns content to right edge of ElementBox", box.width, content.right)
+                assertTrue("RTL element #$i is not at x=0", content.left > 0)
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun sizedStateLabelHitTestsOnlyItsTextIncludingOverflow() {
+        store.putLocal(EntityState("sensor.t", "74", mapOf("unit_of_measurement" to "%")))
+        val opened = mutableListOf<String>()
+        val ctx = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it }))
+        val card = PictureElementsCardView(
+            ctx,
+            LovelaceParser.parseCard(JSONObject(
+                """{"type": "picture-elements", "image": "/x.png", "elements": [
+                    {"type": "state-label", "entity": "sensor.t", "title": "Percent", "style": {"left": "0px", "top": "10px", "width": "100%", "transform": "none"}},
+                    {"type": "state-label", "entity": "sensor.t", "prefix": "Long overflow ", "style": {"left": "10px", "top": "70px", "width": "24px", "transform": "none"}},
+                    {"type": "image", "image": "/overlay.png", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "0px", "top": "60px", "width": "100%", "height": "60px", "transform": "none"}},
+                    {"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "10px", "top": "130px", "width": "140px", "transform": "none"}}
+                ]}""",
+            )),
+        )
+        activity.setContentView(card)
+        idleMainLooper()
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        fun tap(xDp: Float, yDp: Float): Boolean {
+            opened.clear()
+            val at = IntArray(2).also { floor.getLocationInWindow(it) }
+            val x = at[0] + xDp * dp
+            val y = at[1] + yDp * dp
+            val t = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val e = android.view.MotionEvent.obtain(t, t + 40, action, x, y, 0)
+                card.rootView.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            idleMainLooper()
+            return opened == listOf("sensor.t")
+        }
+        assertTrue("width: 100% label takes taps on its text", tap(20f, 25f))
+        assertFalse("width: 100% label ignores taps outside its text", tap(250f, 25f))
+        assertTrue("narrow label takes taps on overflowing text even under a pass-through image", tap(80f, 85f))
+
+        // TalkBack one-stop check: ElementBox around a sized label or service-button has no duplicate contentDescription.
+        val labelBox = floor.getChildAt(1) as ViewGroup
+        assertNull("sized state-label ElementBox has no duplicate contentDescription", labelBox.contentDescription)
+        assertEquals("Percent", labelBox.getChildAt(0).contentDescription)
+        val btnBox = floor.getChildAt(4) as ViewGroup
+        assertNull("sized service-button ElementBox has no duplicate contentDescription", btnBox.contentDescription)
+    }
+
+    @Test
+    fun translucentNamelessStateBadgeDoesNotClipLabelPillBelowCircle() {
+        store.putLocal(EntityState("sensor.t", "74", mapOf("unit_of_measurement" to "%", "friendly_name" to "Temp")))
+        val card = card(
+            """{"type": "state-badge", "entity": "sensor.t", "name": null, "style": {"left": "100px", "top": "80px", "opacity": 0.5}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val badge = floor.getChildAt(1)
+        val out = android.graphics.Bitmap.createBitmap(floor.width, floor.height, android.graphics.Bitmap.Config.ARGB_8888)
+        out.eraseColor(Color.BLACK)
+        floor.draw(android.graphics.Canvas(out))
+        // Nameless badge height is 56.7*dp; label pill bottom extends to 65.1*dp (8.4*dp below badge.bottom).
+        val pillY = badge.bottom + (4 * dp).toInt()
+        val px = out.getPixel(badge.left + badge.width / 2, pillY)
+        assertTrue("translucent nameless badge label pill below circle is not clipped (red=${Color.red(px)})", Color.red(px) > 60)
     }
 }
