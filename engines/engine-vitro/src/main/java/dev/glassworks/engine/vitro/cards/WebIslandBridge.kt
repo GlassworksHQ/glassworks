@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.cards.WebIslandPage.islandUser
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.islandActionLeaks
+import dev.glassworks.engine.vitro.islandNavigateTarget
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -413,18 +415,16 @@ abstract class WebIslandBridge internal constructor(
             "action" -> {
                 // An action with a `confirmation`: the native dialog asks first, as it does for native cards.
                 val action = msg.optJSONObject("action") ?: return
+                if (islandActionLeaks(action, ctx.islandServer)) return
                 val entity = msg.optString("entity", "").ifEmpty { null }
                 ctx.main.post { ctx.performAction(ActionConfig.parse(action), entity) }
             }
             "navigate" -> {
-                // A card's `navigate` action / `history.pushState` + `location-changed` inside the island:
-                // the path is a dashboard path (`/lovelace/1`), handed to Vitro's own navigation. `replace`: HA's
-                // `navigate(path, {replace: true})` (`navigation_replace`), no step in the history.
-                // Never with the island server's capability: Home Assistant (and its page's address) never see it.
-                val raw = msg.optString("path", "").trim()
-                val path = ctx.islandServer?.withoutCap(raw) ?: raw
+                // A card's `navigate` action / `history.pushState` + `location-changed` / pop-up anchor inside the island:
+                // resolves relative & fragment paths against the view URL and rejects any island address or capability leak.
+                val target = islandNavigateTarget(msg.optString("path", ""), ctx.pageUrl(), ctx.islandServer) ?: return
                 val go = if (msg.optBoolean("replace", false)) ctx.navigateReplace else ctx.navigate
-                if (path.isNotEmpty() && !path.startsWith("/__vitro/")) ctx.main.post { go(path) }
+                ctx.main.post { go(target) }
             }
             else -> handlePageMessage(msg, send)
         }

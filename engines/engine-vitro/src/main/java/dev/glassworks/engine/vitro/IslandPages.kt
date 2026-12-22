@@ -53,8 +53,8 @@ internal class IslandPages(
             when {
                 // Another document the island server proxies from HA (a `/local/help.html`): HA's own page for it,
                 // with back, never in the card's window, and without the island server's capability.
-                haPath != null -> main.post { if (!disposed()) navigate(haPath) }
-                url.startsWith("http://") || url.startsWith("https://") -> main.post { if (!disposed()) navigate(url) }
+                haPath != null -> if (!islandLeaks(haPath, server)) main.post { if (!disposed()) navigate(haPath) }
+                (url.startsWith("http://") || url.startsWith("https://")) && !islandLeaks(url, server) -> main.post { if (!disposed()) navigate(url) }
             }
             return false
         }

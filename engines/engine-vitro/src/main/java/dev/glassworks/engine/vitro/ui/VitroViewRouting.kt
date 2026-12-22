@@ -21,6 +21,7 @@ import android.widget.ScrollView
 import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.CompatChecker
+import dev.glassworks.engine.vitro.FrontendLinks
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -254,7 +255,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     } else {
         // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
         // child later (auto-entities' refresh) while another view is shown still gets this view's font.
-        val cardCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return closePooledIslands()
+        val popUps = FrontendLinks.popUpHashes(viewCfg, IslandScripts.of(resourcesList))
+        val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return closePooledIslands()
+        val cardCtx = if (popUps.isEmpty()) baseCtx else VitroCardContext(baseCtx.session, baseCtx.scope.copy(popUpHashes = popUps))
         val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
         scheduler.pendingPinned = pinned
         val deferred = ArrayList<CardStep>()

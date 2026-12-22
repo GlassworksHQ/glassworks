@@ -103,6 +103,24 @@ internal object FrontendLinks {
         return CardRouter.viewRoots(view).any { hasPopUp(it.card, hash) }
     }
 
+    /**
+     * All raw Bubble Card pop-up `hash` strings declared on [view] when Bubble Card is loaded ([scripts]).
+     * Baked into island pages so plain `<a href="#popup">` links route to Vitro while in-card anchors stay local.
+     */
+    fun popUpHashes(view: ViewConfig, scripts: IslandScripts): Set<String> {
+        if (!scripts.provides(BUBBLE_CARD)) return emptySet()
+        val out = LinkedHashSet<String>()
+        fun walk(card: CardConfig) {
+            if (card.type == BUBBLE_CARD && (card.raw.opt("card_type") as? String) == POP_UP) {
+                val h = card.raw.opt("hash") as? String
+                if (h != null && h.startsWith('#') && h.length > 1) out += h
+            }
+            for (child in CardRouter.producedCards(card)) walk(child.value)
+        }
+        for (root in CardRouter.viewRoots(view)) walk(root.card)
+        return out
+    }
+
     private fun hasPopUp(card: CardConfig, hash: String): Boolean {
         if (card.type == BUBBLE_CARD &&
             (card.raw.opt("card_type") as? String) == POP_UP &&

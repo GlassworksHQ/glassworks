@@ -12,11 +12,13 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.DashboardConfigRead
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaOversize
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.ui.ImageBody
+import org.json.JSONObject
 
 // VitroEngine's URL helpers, out of VitroEngine.kt (its file ratchet, VitroGodFileRatchetTest): what a URL may say in
 // logcat ([forLog]), whether two URLs are one page ([samePage], [landsOn]), a view's URL ([buildViewUrl]), and where
@@ -110,6 +112,84 @@ private val NAV_SCHEME = Regex("""^[A-Za-z][A-Za-z0-9+.-]*:""")
 /** Card URLs outside HTTP(S) stay paths on HA, including other schemes such as `/javascript:…`. */
 internal fun cardActionUrl(origin: String?, path: String): String? =
     if (path.startsWith("http://") || path.startsWith("https://")) path else FrontendUrls.pathOn(origin, path)
+
+/** Decodes valid `%XX` UTF-8 byte runs without changing `+` or failing on stray `%` characters. */
+private fun decodePercentRuns(raw: String): String {
+    if ('%' !in raw) return raw
+    val out = StringBuilder(raw.length)
+    var i = 0
+    while (i < raw.length) {
+        if (raw[i] == '%' && i + 2 < raw.length && raw[i + 1].isHex() && raw[i + 2].isHex()) {
+            val bytes = java.io.ByteArrayOutputStream()
+            while (i + 2 < raw.length && raw[i] == '%' && raw[i + 1].isHex() && raw[i + 2].isHex()) {
+                bytes.write(raw.substring(i + 1, i + 3).toInt(16))
+                i += 3
+            }
+            out.append(bytes.toString("UTF-8"))
+        } else {
+            out.append(raw[i++])
+        }
+    }
+    return out.toString()
+}
+
+private fun Char.isHex(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+private fun containsHost(text: String, host: String): Boolean {
+    var idx = text.indexOf(host)
+    while (idx >= 0) {
+        val after = idx + host.length
+        val next = if (after < text.length) text[after] else '\u0000'
+        if (next !in 'a'..'z' && next !in '0'..'9' && next != '.' && next != '-') return true
+        idx = text.indexOf(host, idx + 1)
+    }
+    return false
+}
+
+/**
+ * True when [raw] would leak the island server's loopback origin, internal `__vitro/` path, or capability token
+ * (raw, case-folded, or percent-encoded) outside the island (#3506). A single leading `capPath/` prefix on a normal
+ * HA path (`/<cap>/lovelace/1`) is stripped before checking the capability token.
+ */
+internal fun islandLeaks(raw: String, server: VitroIslandServer?, allowLeadingCap: Boolean = false): Boolean {
+    val s = raw.trim()
+    if (s.isEmpty()) return false
+    val d1 = decodePercentRuns(s)
+    val d2 = decodePercentRuns(d1)
+    val host = server?.origin?.lowercase()?.removePrefix("http://")?.removePrefix("https://")
+    val ingressHost = server?.ingressOrigin?.lowercase()?.removePrefix("http://")?.removePrefix("https://")
+    for (form in arrayOf(s.lowercase(), d1.lowercase(), d2.lowercase())) {
+        if ("__vitro/" in form) return true
+        if (host != null && containsHost(form, host)) return true
+        if (ingressHost != null && containsHost(form, ingressHost)) return true
+    }
+    val cap = server?.capPath?.removePrefix("/")?.lowercase().orEmpty()
+    if (cap.isNotEmpty()) {
+        val checked = if (allowLeadingCap) server!!.withoutCap(s) else s
+        val sd1 = decodePercentRuns(checked)
+        val sd2 = decodePercentRuns(sd1)
+        for (form in arrayOf(checked.lowercase(), sd1.lowercase(), sd2.lowercase())) {
+            if (cap in form) return true
+        }
+    }
+    return false
+}
+
+/** True when a card's `navigate` or `url` action payload contains a leaky island address or capability. */
+internal fun islandActionLeaks(action: JSONObject, server: VitroIslandServer?): Boolean =
+    islandLeaks(action.optString("navigation_path", ""), server) || islandLeaks(action.optString("url_path", ""), server)
+
+/**
+ * Resolves an island `navigate` message's [raw] path against the current [pageUrl], stripping a leading capability
+ * segment and rejecting any island address/capability leak. Returns null when nothing should navigate.
+ */
+internal fun islandNavigateTarget(raw: String, pageUrl: String?, server: VitroIslandServer?): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || islandLeaks(trimmed, server, allowLeadingCap = true)) return null
+    val stripped = server?.withoutCap(trimmed) ?: trimmed
+    if (stripped.startsWith("http://") || stripped.startsWith("https://")) return stripped
+    return navigationPath(stripped, pageUrl)?.takeUnless { islandLeaks(it, server) }
+}
 
 /**
  * A fragment on the native view updates its location without adding a Back entry for the same view.
