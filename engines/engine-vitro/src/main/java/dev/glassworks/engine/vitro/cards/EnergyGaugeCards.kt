@@ -45,7 +45,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
     }
 
     private val dial = GaugeCanvasView(ctx.context, ctx.theme.backgroundColor, ctx.theme.primaryTextColor, ctx.theme.cardBackgroundColor)
-    private val name = energyMessage(ctx, "").apply { gravity = Gravity.CENTER_HORIZONTAL }
+    private val name = energyMessage(ctx, "").apply { centerLines = true; gravity = Gravity.CENTER_HORIZONTAL }
     private val message = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val column = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL

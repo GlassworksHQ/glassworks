@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.EnergyDistributionCardView
 import dev.glassworks.engine.vitro.cards.EnergyFlowView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyTip
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -60,6 +61,7 @@ class EnergyCardsTest {
         .put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun"))
         .put(JSONObject().put("type", "battery").put("stat_energy_from", "sensor.bat_out").put("stat_energy_to", "sensor.bat_in"))
     private var growth = mapOf("sensor.in" to 4.0, "sensor.out" to 2.0, "sensor.sun" to 9.0, "sensor.bat_out" to 1.0, "sensor.bat_in" to 3.0)
+    private var fossil = JSONObject()
     private var panels: JSONObject? = JSONObject().put("energy", JSONObject().put("url_path", "energy"))
 
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
@@ -76,7 +78,7 @@ class EnergyCardsTest {
                     growth.forEach { (id, kwh) -> put(id, JSONArray().put(JSONObject().put("start", start).put("end", start + 3_600_000).put("change", kwh))) }
                 }, null)
             }
-            "energy/fossil_energy_consumption" -> done(true, JSONObject(), null)
+            "energy/fossil_energy_consumption" -> done(true, fossil, null)
             "get_panels" -> done(panels != null, panels, null)
             else -> done(false, null, JSONObject().put("code", "unknown_command"))
         }
@@ -107,10 +109,10 @@ class EnergyCardsTest {
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
     private fun said(v: View) = all(v).filter { it.isShown }.mapNotNull { it.contentDescription?.toString()?.replace('\u00A0', ' ') }
 
-    private fun show(card: View, h: Int = 700) = show(listOf(card), h)
+    private fun show(card: View, h: Int = 700, w: Int = 486) = show(listOf(card), h, w)
 
-    private fun show(cards: List<View>, h: Int) {
-        activity.setContentView(LinearLayout(activity).apply { cards.forEach { addView(it, LinearLayout.LayoutParams(486, h)) } })
+    private fun show(cards: List<View>, h: Int, w: Int = 486) {
+        activity.setContentView(LinearLayout(activity).apply { cards.forEach { addView(it, LinearLayout.LayoutParams(w, h)) } })
         idle()
     }
 
@@ -134,6 +136,54 @@ class EnergyCardsTest {
         calls.clear()
         show(card("""{"type": "energy-distribution", "collection_key": "energy_other"}"""))
         assertEquals(1, calls.count { it == "energy/get_prefs" })
+    }
+
+    /** At 150 px (the device run's narrowest) HA's third circle runs out of the card, uncut, and its link takes two whole lines. */
+    @Test
+    fun aNarrowCardCutsNeitherItsLastCircleNorItsLink() {
+        sources!!.put(JSONObject().put("type", "gas").put("stat_energy_from", "sensor.gas"))
+        growth = growth + ("sensor.gas" to 2.0)
+        fossil.put("2026-11-12T06:00:00Z", 1.0)
+        dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "sensor.fossil").put("pl", "co2signal"))))
+        ctx.store.putLocal(EntityState("sensor.fossil", "40", mapOf("unit_of_measurement" to "%")))
+        ctx.store.putLocal(EntityState("sensor.gas", "2", mapOf("unit_of_measurement" to "kWh")))
+        val c = card("""{"type": "energy-distribution", "link_dashboard": true}""")
+        show(c, w = 225)
+        assertEquals("ha-card { min-width: 210px }", 315, c.width)
+        val gas = all(c).firstOrNull { it.contentDescription?.startsWith("Gas") == true } ?: error("${said(c)}")
+        var x = gas.left
+        var p = gas.parent as View
+        while (p !== c) {
+            assertFalse("${p.javaClass.simpleName} cuts nothing", (p as ViewGroup).clipChildren || p.clipToPadding && p.paddingRight > 0)
+            x += p.left
+            p = p.parent as View
+        }
+        assertTrue("at $x px, past the card's edge", x + gas.width > c.width && c.contentSpills && !c.clipChildren)
+        val button = all(c).filterIsInstance<HaButton>().single()
+        val label = button.labelView as TextView
+        assertEquals("32 px, its two lines inside", listOf(48, 2, true), listOf(button.height, label.lineCount, label.height <= button.height))
+        assertEquals("from the start", 0f, label.layout.getLineLeft(1), 0f)
+        // With the room for them it's a card like any other again.
+        c.layoutParams = LinearLayout.LayoutParams(600, 700)
+        idle()
+        assertFalse(c.contentSpills)
+        dev.glassworks.engine.vitro.data.HaDisplay.reset()
+    }
+
+    /** HA's words are a flex item as wide as its text or its room: on one line in the middle, wrapped from the room's start. */
+    @Test
+    fun aGaugesWordsStartAtTheStartOnceTheyWrap() {
+        growth = emptyMap()
+        val c = card("""{"type": "energy-solar-consumed-gauge"}""")
+        fun at(width: Int): Pair<Int, Int> {
+            (c.parent as? ViewGroup)?.removeView(c)
+            show(c, h = 300, w = width)
+            val words = all(c).filterIsInstance<TextView>().single { it.isShown && it.text.isNotEmpty() }
+            assertTrue(words.text.toString(), words.text.startsWith("You have not"))
+            return words.lineCount to words.left
+        }
+        assertEquals("three lines from the card's padding", 3 to 24, at(225))
+        at(900).let { (lines, left) -> assertEquals(1, lines); assertTrue("$left px in: in the middle", left > 200) }
     }
 
     @Test

@@ -20,11 +20,12 @@ import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
-import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
@@ -54,6 +55,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         config.raw.truthyText("title")?.let { title ->
             column.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
                 text = title
+                setCssLetterSpacing(-0.012f)
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)
                 // `.card-header` is 20 px over the title and 24 under it, and `.card-content` starts 8 px up into that.
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
@@ -115,8 +117,9 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
     /** `.card-actions`: "Go to the energy dashboard", when Home Assistant has one. */
     private fun showLink() {
         if (energyPanel != true || link != null) return
-        val button = HaButton(ctx, accent = false, small = true).apply {
-            setLabel(HaText.ui("ui.panel.lovelace.cards.energy.energy_distribution.go_to_energy_dashboard"))
+        val button = HaButton(ctx, accent = false, small = true, wraps = true).apply {
+            // An `<a>`: its words start at the start on two lines in a narrow card, where a `<button>`'s are centered.
+            setFooterLabel(HaText.ui("ui.panel.lovelace.cards.energy.energy_distribution.go_to_energy_dashboard"))
             setOnClickListener {
                 val from = ctx.session.pageUrl()?.let { runCatching { java.net.URI(it).rawPath }.getOrNull() }?.takeIf { it.isNotEmpty() }
                 ctx.navigate("/energy?historyBack=1" + if (from == null) "" else "&backPath=" + java.net.URLEncoder.encode(from, "UTF-8"))
@@ -185,13 +188,20 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
 }
 
 /** Words that stand alone in an energy card: 14 px on HA's 1.6 line. */
-internal fun energyMessage(ctx: VitroCardContext, words: String): TextView = TextView(ctx.context).apply {
+internal fun energyMessage(ctx: VitroCardContext, words: String): GeckoWrapText = object : GeckoWrapText(ctx.context) {
+    // CSS's fit-content: once it wraps it's as wide as its room, not as its longest line, and starts at the room's start.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST && lineCount > 1) setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), measuredHeight)
+    }
+}.apply {
+    breakWord = true
+    breakHyphens = true
+    pageParagraph = true
     setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
     setTextColor(ctx.theme.primaryTextColor)
     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
     includeFontPadding = false
-    cssWrap()
-    transformationMethod = PageParagraph
     gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
     text = words
     lineBox(ctx, this, 14f, 1.6f, gecko = true)

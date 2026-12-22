@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.energy.EnergyDistribution
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.Attention
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -26,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -49,10 +52,25 @@ internal class EnergyFlowView(private val ctx: VitroCardContext, paused: () -> B
         get() = still.onLowCarbon
         set(v) { still.onLowCarbon = v }
 
+    /** Three circles don't fit a narrow card: the last runs out of it, as nothing in HA's page cuts it. */
+    private val spill = CardSpill(this)
+
     init {
         clipChildren = false
-        addView(still, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(dots, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        // From the left on any page (`direction: ltr`), also when they're wider than the card.
+        addView(still, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.LEFT))
+        addView(dots, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.LEFT))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        dots.measure(MeasureSpec.makeMeasureSpec(still.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(still.measuredHeight, MeasureSpec.EXACTLY))
+        if (still.measuredWidth > measuredWidth) spill.spill() else spill.unspill()
+    }
+
+    override fun onDetachedFromWindow() {
+        spill.unspill()
+        super.onDetachedFromWindow()
     }
 
     /** Shows [d] as [w] says it. */
@@ -216,7 +234,9 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
             c.button.measure(exact(SIZE), exact(SIZE))
         }
         val h = (contentCss * dp).roundToInt()
-        setMeasuredDimension(w, h)
+        // As wide as its circles reach, so its layer has all of them.
+        val reach = circles.values.maxOfOrNull { ceil((it.left + SIZE) * dp).toInt() } ?: 0
+        setMeasuredDimension(max(w, reach), h)
     }
 
     /** A flex row's places: each [name]d circle's left edge, from the row's items in order (a null name is a spacer). */
