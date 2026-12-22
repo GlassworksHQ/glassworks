@@ -361,7 +361,7 @@ class HandoffTripTest {
         page = engine.open(activity, host, Color.BLACK)
         activity.setContentView(page.view)
         page.load(configured)
-        awaitCondition("left to HA", tick = { idle() }) { fb.pages.last().loads.isNotEmpty() }
+        awaitCondition("left to HA", tick = { idle() }) { fb.pages.lastOrNull()?.loads?.isNotEmpty() == true }
         fun shown() = fb.pages.last()
         fun host() = fb.opens.last().host
         fun ready(url: String) { host().onPageStart(url); val d = Document(url); host().onConnect(d); host().onPortMessage(d, JSONObject().put("type", "ready")); settleHandoff() }

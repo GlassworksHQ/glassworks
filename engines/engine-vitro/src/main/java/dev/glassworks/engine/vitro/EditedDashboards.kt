@@ -50,10 +50,17 @@ internal class EditedDashboards(
         look()
     }
 
-    /** The connection is back: an edit made while it was down was never heard of. */
-    fun reconnected() {
-        here()?.let { edited += it.value }
-        look()
+    /**
+     * The connection is back: an edit made while it was down was never heard of. A dashboard whose config HA had [failed] to
+     * give goes back to Vitro whatever it says now (its client tries more than once), when HA's page can go.
+     */
+    fun reconnected(failed: Boolean) {
+        val path = here() ?: return
+        edited += path.value
+        if (!failed) return look()
+        asked++
+        drawable = path
+        whenIdle()
     }
 
     /** HA's page moved, or is up. */

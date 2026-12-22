@@ -541,7 +541,7 @@ class VitroEngine(
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
         private val edited: EditedDashboards = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } },
             mine = { toolbarVisit == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) }, whenIdle = trip::askWhenIdle, again = { frontendDashboards.edited(currentOrigin to it) }, fetch = { path, done -> client?.readConfig(path) { main.post { if (!disposed) done(it) } } }, draws = ::drawsEdited) { url ->
-            Log.i(logTag, "An edit made this dashboard one Vitro draws: it takes the page back")
+            Log.i(logTag, "Vitro can draw this dashboard now: it takes the page back")
             (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { frontendDashboards.edited(it); forgetDisplayed(it.second) } // its views are from before the edit
             load(url)
         }
@@ -1617,12 +1617,9 @@ class VitroEngine(
                     // HA's frontend shows for that reason now goes back to the native view; other fallback pages stay.
                     // Where HA's page is now: the user may have moved on from the failed dashboard inside it.
                     // Not while HA's editor or a dialog is open in it: a reload would lose what the user was doing.
-                    val retry = (fallbackLocation ?: currentUrl)?.takeIf { url ->
-                        fallbackInFront() && frontendDashboards.failed(OAuth.origin(url) to LovelaceParser.parseRoute(url).first) &&
-                            !FallbackReturn.inFrontendWorkflow(url)
-                    }
+                    val failed = fallbackLocation?.let { frontendDashboards.failed(OAuth.origin(it) to LovelaceParser.parseRoute(it).first) } == true
                     frontendDashboards.retryFailed()
-                    retry?.let(::load); edited.reconnected()
+                    edited.reconnected(failed)
                     vitroView.setConnectionBanner(null)
                     vitroView.connectionRestored()
                 }

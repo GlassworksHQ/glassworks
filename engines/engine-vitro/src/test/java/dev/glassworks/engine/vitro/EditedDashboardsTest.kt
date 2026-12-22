@@ -98,15 +98,23 @@ class EditedDashboardsTest {
     }
 
     @Test fun theConnectionComingBackLooksAtTheDashboardOnScreen() {
-        edited.reconnected()
+        edited.reconnected(failed = false)
         assertEquals(listOf("one"), reads.map { it.first })
         reads.clear()
+        // Its config failed to read on the last connection: Vitro's client tries that again itself, more than once.
+        edited.reconnected(failed = true)
+        assertTrue(reads.isEmpty())
+        assertEquals(listOf("asked"), log)
+        edited.idle()
+        assertEquals(listOf("asked", "back $base/one/a"), log)
         edited.forget()
         for (elsewhere in listOf("$base/one/a?edit=1", "https://example.com/one/a", null)) {
             at = elsewhere
-            edited.reconnected()
+            edited.reconnected(failed = false)
+            edited.reconnected(failed = true)
         }
         assertTrue(reads.isEmpty())
+        assertEquals(2, log.size)
     }
 
     @Test fun anEditBehindTheNativeViewOnlyMakesTheNextVisitAskVitro() {

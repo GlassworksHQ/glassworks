@@ -2867,9 +2867,22 @@ class VitroFallbackReturnTest {
         page.load(living)
         awaitMain("fallback") { fb.opens.isNotEmpty() && fb.fallbackPage().view.visibility == View.VISIBLE }
         val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val asked = ArrayList<String>()
+        val doc = object : PagePort {
+            override val url = living
+            override val topLevel = true
+            override fun post(message: JSONObject) { asked += message.optString("type") }
+        }
+        ha.onConnect(doc)
         server.configError = null
         server.dropConnection()
+        server.awaitReconnect("the page is asked whether it can go", tick = { idle() }) { "whenIdle" in asked }
+        assertFallback(page, fp) // its YAML editor or a dialog may be open: the address doesn't say (#3454)
+        assertTrue(host.messages("ready").isEmpty())
+        ha.onPortMessage(doc, JSONObject().put("type", "frontendIdle"))
         server.awaitReconnect("native again", tick = { idle() }) { host.messages("ready").isNotEmpty() }
+        settleHandoff()
         assertNative(page, fp)
     }
 
