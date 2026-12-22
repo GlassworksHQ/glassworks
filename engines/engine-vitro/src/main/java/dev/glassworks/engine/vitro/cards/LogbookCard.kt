@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -134,6 +135,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        list.originOffset = { ExactOrigin.ofY(this) }
         config.title?.let { t ->
             // hui-logbook-card's `h1.card-header`: ha-card's header with no bottom padding, and a chevron that opens
             // the logbook panel for the card's entities from yesterday (`_showMoreUrl`): parity case
@@ -143,8 +145,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // The title's lines are 28.8 CSS px (`--ha-line-height-condensed` on 24 px) in Gecko, whole px here: the list
-            // under them starts where the unrounded lines end ([LogbookList.originOffset]).
-            list.originOffset = { (header as? CardHeaderRow)?.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) ?: 0f }
+            // under them starts where the unrounded lines end ([LogbookList.originOffset]), from the card's exact top.
+            list.originOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) }
         }
         // `.content { padding: 16px 0 }` (no top padding under a title), the list scrolling in what's left.
         scroll.apply {

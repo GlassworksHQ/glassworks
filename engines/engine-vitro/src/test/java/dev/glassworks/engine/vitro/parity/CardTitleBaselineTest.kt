@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardHeaderRow
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.cards.LogbookList
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -59,6 +60,18 @@ class CardTitleBaselineTest {
     @Test fun aHeaderWithALinkFollowsItsCardsExactTop() {
         for ((id, title) in listOf("history-graph-legend-more" to "Temperatures", "statistics-graph" to "Temperature", "s-logbook-title-living-room" to "Living Room")) {
             assertEquals(id, (0..9).map { ExactOrigin.roundHalfUp(it / 10.0 + 65.1) }, baselines(id, title, 0..9))
+        }
+    }
+
+    @Test fun aLogbooksListFollowsItsCardsExactTopToo() {
+        // Titled: 1 px of border, 30 of padding and a 43.2 px line; without one, 24 px of padding. The list starts there exactly.
+        for ((id, from) in listOf("s-logbook-title-living-room" to 74.2, "s-logbook-base" to 25.0)) draw(id) { card, place ->
+            val got = (0..9).map { tenth ->
+                val grid = place(tenth)
+                val list = ParityViews.all(card).filterIsInstance<LogbookList>().single()
+                top(list, grid) - 100 + list.originOffset()
+            }
+            for ((tenth, y) in got.withIndex()) assertEquals("$id at .$tenth", tenth / 10.0 + from, y.toDouble(), 0.01)
         }
     }
 

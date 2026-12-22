@@ -117,9 +117,9 @@ internal class CardHeaderRow(
 
     /**
      * How much taller Gecko's title is than this row's: its lines, each [linePx] unrounded, less the whole-px lines
-     * [title] was laid out in (43 px for a 43.2 px line), as of its last layout. What lies under the header starts that much lower there.
+     * [title] was laid out in (43 px for a 43.2 px line), as of its last measure. What lies under the header starts that much lower there.
      */
-    fun titleLinesRemainder(linePx: Float): Float = if (title.height == 0) 0f else title.lineCount * linePx - title.height
+    fun titleLinesRemainder(linePx: Float): Float = if (title.measuredHeight == 0) 0f else title.lineCount * linePx - title.measuredHeight
 
     /**
      * The link's top in the title, unrounded, in device px. The chevron (`ha-icon-next`, an `ha-svg-icon`) is an inline box
