@@ -385,9 +385,53 @@ class IslandPopUpLinksTest {
             island.config,
             slotId = slotId ?: "s0",
         )
-        assertTrue("island HTML bakes view pop-up hashes", html.contains("VITRO_POPUP_HASHES"))
-        assertTrue("island HTML lists #lights from the view", html.contains("\"#lights\""))
-        assertFalse("non-existent hash is not listed", html.contains("\"#toc-section\""))
+        val match = requireNotNull(Regex("""const VITRO_POPUP_HASHES = new Set\(JSON\.parse\((".*")\)\);""").find(html)) {
+            "island HTML must bake view pop-up hashes via JSON.parse"
+        }
+        val innerJson = org.json.JSONTokener(match.groupValues[1]).nextValue() as String
+        val parsed = org.json.JSONArray(innerJson)
+        val hashes = (0 until parsed.length()).map { parsed.getString(it) }
+        assertTrue("island HTML lists #lights from the view", "#lights" in hashes)
+        assertFalse("non-existent hash is not listed", "#toc-section" in hashes)
+    }
+
+    @Test
+    fun islandHtmlSafelyEncodesQuotesBackslashesAndScriptEndInPopUpHashes() {
+        val weird = """#a"b\c</script>"""
+        val session = dev.glassworks.engine.vitro.ui.VitroSession(
+            haBase = "http://homeassistant.local:8123",
+            store = dev.glassworks.engine.vitro.data.EntityStore(),
+            accessToken = { "test-token" },
+            callService = { _, _, _, _ -> },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+        )
+        val ctx = VitroCardContext(
+            session,
+            dev.glassworks.engine.vitro.ui.CardScope(
+                activity,
+                dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), dark = true),
+                dev.glassworks.engine.vitro.ui.ViewBuildTag(),
+                popUpHashes = setOf(weird),
+            ),
+        )
+        val card = dev.glassworks.engine.vitro.model.CardConfig(
+            "custom:acme-island-card",
+            raw = JSONObject("""{"type":"custom:acme-island-card"}"""),
+        )
+        val html = WebIslandCardView.buildIslandHtml(ctx, card, slotId = "s0")
+        val moduleStart = html.indexOf("<script type=\"module\">")
+        val moduleEnd = html.indexOf("</script>", moduleStart)
+        val moduleBody = html.substring(moduleStart + "<script type=\"module\">".length, moduleEnd)
+        val match = requireNotNull(Regex("""const VITRO_POPUP_HASHES = new Set\(JSON\.parse\((".*")\)\);""").find(moduleBody)) {
+            "VITRO_POPUP_HASHES must stay inside the module script element"
+        }
+        assertFalse("raw </script> must never break out of the script element", "</script" in match.groupValues[1].lowercase())
+        val innerJson = org.json.JSONTokener(match.groupValues[1]).nextValue() as String
+        val parsed = org.json.JSONArray(innerJson)
+        assertEquals(listOf(weird), (0 until parsed.length()).map { parsed.getString(it) })
     }
 
     private companion object {
