@@ -13,5 +13,9 @@
       }
     },
     "alt_text": "Living Room"
+  },
+  "fixture": {
+    "states": {},
+    "entities": []
   }
 }

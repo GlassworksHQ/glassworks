@@ -1,5 +1,8 @@
 {
  "title": "Entity filter: show_empty false with other-entity condition collapses above a glance card filtered by numeric attribute operator (#3351)",
+ "frames": [
+  "s1"
+ ],
  "expect": {
   "sun.sun": "above_horizon",
   "light.kitchen_pendant": "on",

@@ -33,13 +33,14 @@ object GraphWork {
         pending.incrementAndGet()
         executor.execute {
             val result = runCatching(work)
-            main.post {
+            val posted = main.post {
                 try {
                     result.onSuccess(done).onFailure { Log.w("VitroGraph", "graph data failed", it) }
                 } finally {
                     pending.decrementAndGet()
                 }
             }
+            if (!posted) pending.decrementAndGet()
         }
     }
 }

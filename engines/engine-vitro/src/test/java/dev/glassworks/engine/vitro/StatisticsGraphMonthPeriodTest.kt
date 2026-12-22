@@ -137,7 +137,7 @@ class StatisticsGraphMonthPeriodTest {
     }
 
     @Test
-    fun statisticsGraphCardRequestsMonthPeriodFromRecorder() {
+    fun statisticsGraphCardRequestsMonthPeriodFromRecorder() = withGraphWork {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val wsCalls = ArrayList<JSONObject>()
         val session = VitroSession(

@@ -18,8 +18,8 @@
  "fixture": {
   "states": {
    "sensor.living_room_temperature": {
-    "state": "19.72",
-    "last_changed": -480,
+    "state": "23.27",
+    "last_changed": -58080,
     "attributes": {
      "state_class": "measurement",
      "unit_of_measurement": "°C",
