@@ -25,6 +25,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.setPaneTitle
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeDefaults
@@ -359,7 +360,7 @@ internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean
     fun say(title: String?) {
         label.text = if (title == null) T("vitro.handoff.opening_page") else T("vitro.handoff.opening", "name" to title)
         // TalkBack says it as the veil comes up, and again when it changes.
-        if (Platform.hasAccessibilityPaneTitle) accessibilityPaneTitle = label.text else if (isAttachedToWindow) announceForAccessibility(label.text)
+        if (!setPaneTitle(label.text) && isAttachedToWindow) announceForAccessibility(label.text)
     }
 
     override fun onAttachedToWindow() {
