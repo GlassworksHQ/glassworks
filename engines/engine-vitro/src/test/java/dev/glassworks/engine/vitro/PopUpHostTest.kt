@@ -189,7 +189,7 @@ class PopUpHostTest {
         assertNull("header: from its header", vv.popUps.sheet)
 
         // Its cards scrolled down, the finger scrolls them back instead.
-        s = open("", *Array(40) { tile("Lamp $it") })
+        s = open("", List(40) { tile("Lamp $it") }.joinToString())
         swipe(550f, 250f, ms = 400, held = 200)
         swipe(300f, 500f, ms = 200)
         assertTrue("scrolled away from its top", vv.popUps.sheet != null)
@@ -232,7 +232,7 @@ class PopUpHostTest {
             new(tile("Inside"), options = """"popup_mode": "centered",""") to false,
             new(tile("Inside"), options = """"button_type": "slider", "entity": "light.desk",""") to false,
             new("""{"type": "map", "entities": []}""") to false,
-            new(*Array(20) { island }) to false,
+            new(List(20) { island }.joinToString()) to false,
         )
         for ((popUp, drawn) in cases) {
             show(dashboard(popUp))
@@ -245,6 +245,35 @@ class PopUpHostTest {
         assertEquals("a Bubble Card pop-up that opens itself (`trigger`)", vv.dashboard!!.views.first().webFallback?.reason)
         show(dashboard(new(tile("Inside"), options = """"trigger_entity": "light.desk", "trigger_state": "on",""")))
         assertEquals("the older way", "a Bubble Card pop-up that opens itself (`trigger`)", vv.dashboard!!.views.first().webFallback?.reason)
+    }
+
+    /** One card that throws is an error card in the pop-up; a pop-up that can't be built leaves the dashboard as it was. */
+    @Test fun aFailureStaysInThePopUp() {
+        val broken = """{"type": "custom:some-card"}"""
+        val shared = View(activity).also { android.widget.FrameLayout(activity).addView(it) }
+        for (popUp in listOf(new(broken, tile("Inside")), old(broken, tile("Inside")))) {
+            vv.testCards = { card, _ -> if (card.type == "custom:some-card") throw IllegalStateException("broken") else null }
+            show(dashboard(popUp))
+            follow("#kitchen")
+            assertTrue("the other card shows: $popUp", "Inside" in texts(sheet()))
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+            assertTrue("in its place", all(sheet()).any { it is dev.glassworks.engine.vitro.ui.ErrorCardView })
+            follow("#kitchen")
+
+            vv.testCards = { card, _ -> if (card.type == "custom:some-card") shared else null } // has a parent: adding it throws, outside any card
+            follow("#kitchen")
+            assertNull(vv.popUps.sheet)
+            assertTrue("On the dashboard" in texts())
+            assertEquals("the dashboard has the keys again", ViewGroup.FOCUS_AFTER_DESCENDANTS, (vv.insetViews[1] as ViewGroup).descendantFocusability)
+            vv.testCards = null
+            follow("#kitchen")
+            assertTrue("and opens it once it can", "Inside" in texts(sheet()))
+            vv.testCards = { card, _ -> if (card.type == "custom:some-card") shared else null }
+            show(dashboard(popUp).replace("Inside", "Edited"))
+            assertNull("an open one that can't be built again goes", vv.popUps.sheet)
+            assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS, (vv.insetViews[1] as ViewGroup).descendantFocusability)
+            url = url.substringBefore('#')
+        }
     }
 
     /** The window took the page away in the middle of the slide: its animation never calls back. */

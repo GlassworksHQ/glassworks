@@ -12,7 +12,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.FrontendLinks
-import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.IslandBudget
@@ -153,7 +152,8 @@ internal class PopUpHost(private val owner: VitroView) {
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return
         val hashes = FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList))
         val ctx = VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old))
-        try {
+        // A card in it that throws is HA's error card in its place ([buildCard]); the pop-up's own parts are guarded here.
+        val built = owner.runGuarded("build") {
             val content = build(popUp, ctx)
             lateinit var made: Open
             val sheet = BubblePopUpSheet(ctx, popUp, content, onClose = { close() }, onClosed = { drop(made) })
@@ -164,12 +164,12 @@ internal class PopUpHost(private val owner: VitroView) {
             then(sheet)
             owner.updateIslandsShown()
             owner.updateCardsHidden()
-        } catch (e: Exception) {
-            // The dashboard stays as it was, with the failure reported as a card's is.
-            VitroFailures.report("build", BubblePopUps.TYPE, e)
-            Log.w(VitroView.TAG, "A pop-up couldn't be built")
-            reset()
         }
+        if (built) return
+        // The dashboard stays as it was, with its keys back: this may have been the open one's rebuild.
+        Log.w(VitroView.TAG, "A pop-up couldn't be built")
+        reset()
+        owner.blockDashboardFocus(owner.openSheet != null)
     }
 
     /** New pop-ups hold a sections grid; an old one, the stack its cards were in: one under the other, 14 px apart. */
