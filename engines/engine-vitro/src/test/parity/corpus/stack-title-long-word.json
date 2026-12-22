@@ -1,0 +1,115 @@
+{
+ "title": "Stack titles: a word wider than its column runs on past it, whole",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "grid",
+    "title": "Downstairs",
+    "columns": 1,
+    "square": false,
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   },
+   {
+    "type": "vertical-stack",
+    "title": "The Upstairs",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "fan.tower"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "switch.socket"
+   },
+   {
+    "type": "tile",
+    "entity": "cover.blind"
+   }
+  ]
+ },
+ "expect": {
+  "light.desk": "on",
+  "fan.tower": "off",
+  "cover.blind": "open",
+  "switch.socket": "off"
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "fan.tower": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Tower"
+    }
+   },
+   "cover.blind": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Blind",
+     "device_class": "blind"
+    }
+   },
+   "switch.socket": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Socket"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "ai": "den",
+    "en": "Desk"
+   },
+   {
+    "ei": "fan.tower",
+    "pl": "demo",
+    "ai": "den",
+    "en": "Tower"
+   },
+   {
+    "ei": "cover.blind",
+    "pl": "demo",
+    "ai": "den",
+    "en": "Blind"
+   },
+   {
+    "ei": "switch.socket",
+    "pl": "demo",
+    "ai": "den",
+    "en": "Socket"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "icon": "mdi:sofa"
+   }
+  ],
+  "floors": []
+ }
+}

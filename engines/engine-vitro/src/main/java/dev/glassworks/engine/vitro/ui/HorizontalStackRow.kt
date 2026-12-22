@@ -71,12 +71,15 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         clipToPadding = clipChildren
     }
 
-    /** Whether a card in [group] spills ([CardSurface.contentSpills]), in this row or in a stack or grid inside it. */
+    /**
+     * Whether a card in [group] spills ([CardSurface.contentSpills]), in this row or in a stack or grid inside it, or
+     * such a stack's title does: a word wider than the stack ([dev.glassworks.engine.vitro.cards.CssBlockText]).
+     */
     private fun cardSpills(group: android.view.ViewGroup): Boolean = (0 until group.childCount).any { i ->
         when (val v = group.getChildAt(i)) {
             is CardSurface -> v.visibility != GONE && v.contentSpills
             is android.view.ViewGroup -> v.visibility != GONE && cardSpills(v)
-            else -> false
+            else -> v.visibility != GONE && v.measuredWidth > group.measuredWidth
         }
     }
 

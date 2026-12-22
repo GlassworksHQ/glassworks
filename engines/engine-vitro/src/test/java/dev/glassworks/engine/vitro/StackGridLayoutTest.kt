@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -25,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import kotlin.math.abs
 
@@ -43,7 +45,7 @@ class StackGridLayoutTest {
         putLocal(EntityState("input_boolean.guest", "off", emptyMap()))
     }
 
-    private fun render(store: EntityStore, viewJson: String): VitroView {
+    private fun render(store: EntityStore, viewJson: String, width: Int = 1280): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
         vv.useTestSession(
@@ -51,9 +53,13 @@ class StackGridLayoutTest {
         )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$viewJson]}""")), null)
         ShadowLooper.idleMainLooper()
-        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
-        vv.layout(0, 0, 1280, 800)
+        lay(vv, width)
         return vv
+    }
+
+    private fun lay(vv: VitroView, width: Int) {
+        vv.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, width, 800)
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -112,6 +118,32 @@ class StackGridLayoutTest {
         val t = tiles(vv)
         assertTrue("${rows[0]} > ${t[0].width}", rows[0] > t[0].width)
         for (tile in t) assertEquals(rows[0], tile.height)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aStacksTitleNeverBreaksInsideAWord() {
+        // `h1.card-header` has no `overflow-wrap`: "Den" in a 39 px box stays whole and runs on past it, over the gap.
+        for (type in listOf("grid", "vertical-stack", "horizontal-stack")) {
+            for ((title, lines) in listOf("Downstairs" to 1, "The Downstairs" to 2)) {
+                val stack = """{"type": "$type", "title": "$title", "columns": 1, "square": false, "cards": [{"type": "tile", "entity": "light.a"}]}"""
+                val vv = render(store(), """{"type": "panel", "cards": [{"type": "horizontal-stack", "cards": [$stack, {"type": "tile", "entity": "light.b"}]}]}""", width = 180)
+                fun text() = all(vv).filterIsInstance<TextView>().single { it.textSize == 24 * density }
+                val what = "$type: $title"
+                assertEquals(what, lines, text().lineCount)
+                assertEquals(what, title.split(' ').take(lines), text().text.toString().split('\n'))
+                val row = all(vv).filterIsInstance<HorizontalStackRow>().first()
+                assertTrue("$what: wider than its column", text().width > row.getChildAt(0).width)
+                val cuts = generateSequence(text().parent as? View) { it.parent as? View }.takeWhile { it !== row.parent }
+                    .filterIsInstance<ViewGroup>().filter { it.clipChildren || (it.clipToPadding && it.paddingLeft + it.paddingRight > 0) }
+                assertEquals("$what: cut", emptyList<String>(), cuts.map { it.javaClass.simpleName }.toList())
+                // With room for it, one line, and the row clips as before.
+                lay(vv, 1280)
+                assertEquals(what, title, text().text.toString())
+                assertEquals(what, 1, text().lineCount)
+                assertTrue(what, row.clipChildren)
+            }
+        }
     }
 
     @Test
