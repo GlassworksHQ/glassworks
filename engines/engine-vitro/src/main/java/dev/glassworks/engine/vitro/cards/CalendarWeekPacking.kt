@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -86,6 +89,84 @@ internal object CalendarWeekPacking {
             out += intArrayOf(start, c, if (start == from && isStart) 1 else 0, if (c == to && isEnd) 1 else 0, level)
             c++
         }
+    }
+
+    /**
+     * Applies visibility, rounded start/end corners, tentative or solid background and past-day alpha to a bar's
+     * pre-allocated piece views for its current [runs].
+     */
+    fun styleBarPieces(
+        ctx: VitroCardContext,
+        pieces: List<View>,
+        runs: List<IntArray>,
+        color: Int,
+        tentative: Boolean,
+        rtl: Boolean,
+        isPastStartCol: (Int) -> Boolean,
+    ) {
+        val radius = ctx.dp * 4f
+        pieces.forEachIndexed { k, p ->
+            val run = runs.getOrNull(k)
+            p.visibility = if (run != null) View.VISIBLE else View.GONE
+            if (run == null) return@forEachIndexed
+            val left = if (rtl) (if (run[3] == 1) radius else 0f) else (if (run[2] == 1) radius else 0f)
+            val right = if (rtl) (if (run[2] == 1) radius else 0f) else (if (run[3] == 1) radius else 0f)
+            p.background = if (tentative) {
+                TentativeEvent.bar(ctx, color, left > 0f, right > 0f)
+            } else {
+                GradientDrawable().apply {
+                    cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
+                    setColor(color)
+                }
+            }
+            // `.ha-fc-day-past .ha-fc-event`: a piece that starts on a past day.
+            p.alpha = if (isPastStartCol(run[0])) 0.5f else 1f
+        }
+    }
+
+    /**
+     * Distributes [avail] CSS px across week rows so each gets an equal share at least its minimum in [mins], filling
+     * [rowTops] and [rowHs] (every row except the last includes its bottom [line]), and returning the total height.
+     */
+    fun distributeWeekRows(mins: FloatArray, avail: Float, line: Float, rowTops: FloatArray, rowHs: FloatArray): Float {
+        val rows = mins.size
+        val fixed = BooleanArray(rows)
+        val ext = FloatArray(rows)
+        while (true) {
+            val free = (0 until rows).filter { !fixed[it] }
+            if (free.isEmpty()) break
+            val share = (avail - (0 until rows).filter { fixed[it] }.sumOf { mins[it].toDouble() }.toFloat()) / free.size
+            val over = free.filter { mins[it] > share }
+            if (over.isEmpty()) {
+                free.forEach { ext[it] = share }
+                break
+            }
+            over.forEach { fixed[it] = true }
+        }
+        for (r in 0 until rows) if (fixed[r]) ext[r] = mins[r]
+        var y = 0f
+        for (r in 0 until rows) {
+            rowTops[r] = y
+            rowHs[r] = if (r == rows - 1) ext[r] - line else ext[r]
+            y += ext[r]
+        }
+        return y
+    }
+
+    /**
+     * The level a day-row segment over days [from]..[to] takes, [taken] holding each day's levels in use (and
+     * getting this one): FullCalendar's placement (fullcalendar 7.1.5, SegHierarchy). `eventOrderStrict` (HA's
+     * narrow month, ha-full-calendar.ts:465-471) puts it under every segment before it on its days; otherwise it
+     * takes the first level that's free on all of them, filling a gap an earlier, longer one left.
+     */
+    fun placeLevel(taken: List<MutableSet<Int>>, from: Int, to: Int, strict: Boolean): Int {
+        val level = if (strict) {
+            (from..to).maxOf { c -> (taken[c].maxOrNull() ?: -1) + 1 }
+        } else {
+            generateSequence(0) { it + 1 }.first { k -> (from..to).none { k in taken[it] } }
+        }
+        for (c in from..to) taken[c] += level
+        return level
     }
 
     private interface HasSpan {

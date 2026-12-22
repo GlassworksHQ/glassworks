@@ -11,8 +11,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Checks Vitro's [CalendarWeekPacking] against FullCalendar 7.1.5's own pixel-limited day-grid packer (`xe`) on 303
- * weeks (3 hand-crafted edge cases plus 300 seeded random weeks, #3475).
+ * Checks Vitro's [CalendarWeekPacking] against FullCalendar 7.1.5's own pixel-limited day-grid packer (`xe`) on 304
+ * weeks (4 hand-crafted edge cases plus 300 seeded random weeks, #3475), and verifies that every split segment leaves
+ * at least one hidden day between any two visible slices (so `<= (span + 1) / 2` piece views always suffice).
  */
 class CalendarWeekPackingOracleTest {
     @Test
@@ -21,6 +22,7 @@ class CalendarWeekPackingOracleTest {
             .use { it.readBytes().toString(Charsets.UTF_8) }
         val cases = JSONObject(raw).getJSONArray("cases")
         assertTrue("at least 300 weeks checked", cases.length() >= 300)
+        var sawTwoLevelSplit = false
         for (i in 0 until cases.length()) {
             val c = cases.getJSONObject(i)
             val name = c.getString("name")
@@ -47,6 +49,19 @@ class CalendarWeekPackingOracleTest {
             assertEquals("$name: hiddenCounts", expHidden, got.hiddenCounts.toList())
             val expShown = exp.getJSONArray("shownLevels").let { arr -> (0 until arr.length()).map { arr.getInt(it) } }
             assertEquals("$name: shownLevels", expShown, got.shownLevels.toList())
+
+            // Every split separates visible slices by at least one hidden day, so `(span + 1) / 2` pieces always suffice.
+            for ((ord, slices) in got.visible.groupBy { it.sourceSeg.orderIndex }) {
+                val seg = segs[ord]
+                val maxPieces = (seg.end - seg.start + 1) / 2
+                assertTrue("$name seg $ord: ${slices.size} pieces > $maxPieces", slices.size <= maxPieces)
+                val byCol = slices.sortedBy { it.start }
+                for (k in 1 until byCol.size) {
+                    assertTrue("$name seg $ord: slices must be separated by a hidden day", byCol[k].start > byCol[k - 1].end)
+                }
+                if (slices.size >= 2 && slices.map { it.level }.toSet().size >= 2) sawTwoLevelSplit = true
+            }
         }
+        assertTrue("oracle includes a multi-day bar split across two vertical levels", sawTwoLevelSplit)
     }
 }
