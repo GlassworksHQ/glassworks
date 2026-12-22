@@ -1,0 +1,26 @@
+{
+ "title": "chip:back: icon = \"mdi:lamp\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon",
+   "arm": "mdi-lamp"
+  }
+ ],
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "back",
+    "icon": "mdi:lamp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

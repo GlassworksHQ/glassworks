@@ -860,7 +860,7 @@ class VitroEngine(
             showToast = { toast -> vitroView.showToast(toast) },
             openAssist = vitroView::openAssist,
             moreInfoInFrontend = { entityId, view, reason -> vitroView.moreInfoInFrontend(entityId, view, reason) },
-        ).also { it.cameraTalk = cameraTalk }
+        ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls() }
 
         private val history = ArrayDeque<String>()
 

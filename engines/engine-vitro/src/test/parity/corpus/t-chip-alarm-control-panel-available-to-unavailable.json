@@ -1,0 +1,61 @@
+{
+ "title": "chip:alarm-control-panel: alarm_control_panel.alarm_control_panel_armed_away becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "alarm_control_panel.alarm_control_panel_armed_away": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_armed_away": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "alarm-control-panel",
+    "entity": "alarm_control_panel.alarm_control_panel_armed_away"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_armed_away": {
+    "state": "armed_away",
+    "last_changed": "-2h",
+    "attributes": {
+     "code_format": "number",
+     "code_arm_required": false,
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.alarm_control_panel_armed_away",
+    "pl": "manual",
+    "di": "dev-house",
+    "en": "Alarm",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

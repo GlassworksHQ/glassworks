@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.PageControls
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 
@@ -64,6 +65,9 @@ internal fun VitroView.bindSidebar(
     panelTitle = { client()?.panels()?.panelTitle(displayed()) }
     header.yamlDashboard = { client()?.panels()?.yamlDashboard(displayed()) == true }
 }
+
+/** What a card on this view can ask of its page: its own history, and the header's menu button. */
+internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) })
 
 internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -> Unit) {
     onWebView = { view, decision -> open(FrontendVisit(view, decision)) }

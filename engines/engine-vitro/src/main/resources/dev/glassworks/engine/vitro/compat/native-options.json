@@ -1243,9 +1243,41 @@
           }
         },
         "spacer": {"keys": {"type": "any"}},
-        "light": {"gap": "Vitro's light chip taps, holds and colors differently from Mushroom's"},
-        "back": {"gap": "Vitro's back chip does nothing on tap"},
-        "menu": {"gap": "Vitro's menu chip does nothing on tap"}
+        "light": {
+          "keys": {
+            "type": "any",
+            "entity": {"entity": ["light"]},
+            "name": "text",
+            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "icon": "text",
+            "use_light_color": {"values": [true, false]},
+            "card_mod": "@mushroomChipCardMod",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "alarm-control-panel": {
+          "keys": {
+            "type": "any",
+            "entity": {"entity": ["alarm_control_panel"]},
+            "name": "text",
+            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "icon": "text",
+            "card_mod": "@mushroomChipCardMod",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "back": {
+          "why": "back-chip.ts binds its own tap and reads no action from the config",
+          "keys": {"type": "any", "icon": "text", "card_mod": "@mushroomChipCardMod", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"}
+        },
+        "menu": {
+          "why": "menu-chip.ts binds its own tap and reads no action from the config",
+          "keys": {"type": "any", "icon": "text", "card_mod": "@mushroomChipCardMod", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"}
+        }
       }
     },
     "mushroomChipCardMod": {
@@ -1264,37 +1296,13 @@
         "icon": "text",
         "layout": "any",
         "hide_state": {"values": [true, false]},
-        "hide_name": {"values": [false], "why": "the tile path (no controls) doesn't read it"},
-        "hide_icon": {"values": [false], "why": "the tile path doesn't read it"},
+        "hide_name": {"values": [true, false]},
+        "hide_icon": {"values": [true, false]},
         "primary_info": {"values": ["name"]},
         "secondary_info": {"values": ["state"]},
         "icon_type": {"values": ["icon"]},
         "fill_container": {"values": [false]},
         "show_brightness_control": {"values": [true, false]},
-        "show_color_temp_control": {"values": [false]},
-        "show_color_control": {"values": [false]},
-        "use_light_color": {"values": [true, false]},
-        "collapsible_controls": {"values": [true, false]},
-        "tap_action": "@action",
-        "hold_action": "@action",
-        "double_tap_action": "@action"
-      }
-    },
-    "mushroomLightCardVertical": {
-      "why": "only the tile path draws layout: vertical; the controls card draws it as default",
-      "keys": {
-        "entity": {"entity": ["light"]},
-        "name": "text",
-        "icon": "text",
-        "layout": "any",
-        "hide_state": {"values": [true, false]},
-        "hide_name": {"values": [false]},
-        "hide_icon": {"values": [false]},
-        "primary_info": {"values": ["name"]},
-        "secondary_info": {"values": ["state"]},
-        "icon_type": {"values": ["icon"]},
-        "fill_container": {"values": [false]},
-        "show_brightness_control": {"values": [false]},
         "show_color_temp_control": {"values": [false]},
         "show_color_control": {"values": [false]},
         "use_light_color": {"values": [true, false]},
@@ -2242,11 +2250,7 @@
         "double_tap_action": "@action"
       }
     },
-    "custom:mushroom-light-card": {
-      "by": "layout",
-      "default": "default",
-      "cases": {"default": "@mushroomLightCard", "horizontal": "@mushroomLightCard", "vertical": "@mushroomLightCardVertical"}
-    },
+    "custom:mushroom-light-card": "@mushroomLightCard",
     "custom:mushroom-fan-card": {
       "by": "layout",
       "default": "default",
@@ -2399,7 +2403,7 @@
         "icon_animation": {"values": [false]},
         "commands": {
           "list": {"values": ["on_off", "start_pause", "stop", "locate", "clean_spot", "return_home"]},
-          "why": "same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure"
+          "why": "vacuum-commands-control.ts draws its own list of commands, in its own order"
         },
         "tap_action": "@action",
         "hold_action": "@action",

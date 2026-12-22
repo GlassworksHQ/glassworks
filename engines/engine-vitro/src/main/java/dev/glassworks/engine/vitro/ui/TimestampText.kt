@@ -101,6 +101,13 @@ internal object TimestampText {
             null
         }
     }
+
+    /** Mushroom's `last-changed` and `last-updated` infos: `<ha-relative-time capitalize>` of either, for any entity. */
+    val LAST_CHANGED: (EntityState, Long) -> String? = { s, now -> s.relativeLastChanged(now / 1000.0) }
+    val LAST_UPDATED: (EntityState, Long) -> String? = { s, now ->
+        (if (s.lastUpdated > 0.0) s.copy(lastChanged = s.lastUpdated) else s).relativeLastChanged(now / 1000.0)
+    }
+
     private val MUSHROOM_DOMAINS = setOf("button", "input_button", "scene")
 
     /** Whether [view] keeps a relative time current (for tests). */

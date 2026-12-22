@@ -1,0 +1,38 @@
+{
+ "title": "A pale light in its own color, with Mushroom's contrast",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.rose",
+  "use_light_color": true,
+  "show_brightness_control": true
+ },
+ "fixture": {
+  "states": {
+   "light.rose": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Rose Lamp",
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs",
+     "brightness": 166,
+     "hs_color": [
+      0,
+      20
+     ],
+     "rgb_color": [
+      255,
+      204,
+      204
+     ],
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": []
+ }
+}

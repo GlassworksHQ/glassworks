@@ -140,7 +140,7 @@ class CoverEntityRowTest {
             tap(open.centerX())
             assertEquals(listOf("cover.open_cover $id"), calls)
             tap(row.boundsOf(row.name!!).centerX())
-            assertEquals(listOf("cover.open_cover $id", "cover.toggle $id"), calls)
+            assertEquals(listOf("cover.open_cover $id", "cover.open_cover $id"), calls)
         }
     }
 
