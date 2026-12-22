@@ -54,7 +54,8 @@ internal class HandoffTrip(
 
     /** The native view, when [nativeShown], covers HA's page at [url] until it's ready; [HandoffCurtain.forward] has the rest. */
     fun begin(
-        url: String, title: String?, nativeShown: Boolean, cancel: (() -> Unit)?, beforeFade: () -> Unit, fadeCancelled: () -> Unit, settle: () -> Unit,
+        url: String, title: String?, nativeShown: Boolean, cancel: (() -> Unit)?, beforeFade: () -> Unit, fadeCancelled: () -> Unit, rest: () -> Unit,
+        settle: () -> Unit,
     ) {
         leaveDocument()
         urls += url
@@ -62,7 +63,7 @@ internal class HandoffTrip(
         startedAt = now()
         paintedAt = 0L
         readyAt = 0L
-        curtain.forward(nativeShown, title, cancel, beforeFade, fadeCancelled) {
+        curtain.forward(nativeShown, title, cancel, beforeFade, fadeCancelled, rest) {
             settle()
             if (nativeShown) log("Hand-off: first paint ${since(paintedAt)}, ready ${since(readyAt)}, revealed ${since(now())}")
         }

@@ -1410,10 +1410,11 @@ class VitroEngine(
             // A More-Info sheet doesn't wait behind Home Assistant's page to show again over the dashboard.
             vitroView.closeMoreInfo()
             fallbackFront = true
-            // The native view stays over the page until it's ready; then it goes, its islands stop painting under the
-            // fallback's page, and Android 6 stops showing their surfaces.
-            trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), vitroView.visibility == View.VISIBLE && vitroView.dashboardShown,
-                cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) }, fadeCancelled = { islandSurfaces.show() }) {
+            // The native view stays over the page until it's ready; then it goes. Its islands, cameras and cards stop as soon
+            // as the veil hides them ([HandoffCurtain]), and Android 6 stops showing its islands' surfaces.
+            trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), curtain.covering || vitroView.visibility == View.VISIBLE && vitroView.dashboardShown,
+                cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) }, fadeCancelled = { if (vitroView.dashboardShown) islandSurfaces.show() },
+                rest = { vitroView.dashboardShown = false; islandSurfaces.hide(vitroView) }) {
                 vitroView.visibility = View.GONE
                 vitroView.dashboardShown = false
                 islandSurfaces.hide(vitroView)

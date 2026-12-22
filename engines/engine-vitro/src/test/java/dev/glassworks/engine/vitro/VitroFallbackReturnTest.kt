@@ -93,6 +93,9 @@ class VitroFallbackReturnTest {
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+    /** To where the veil hides the native view whole. */
+    private fun solidVeil() = after(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
     private fun engine(fb: RecordingEngine, cfg: EngineSettings = settings, testDashboard: String? = null) = VitroEngine(
@@ -616,53 +619,128 @@ class VitroFallbackReturnTest {
         fpHost.onPageStart("$base/energy")
         fpHost.onPageStop(true)
         settleHandoff()
-        assertEquals("still covering its unpainted page", View.VISIBLE, vitroView(page).visibility)
+        assertTrue("still covering its unpainted page", page.keepsPageThroughLoad)
+        assertEquals("the veil isn't solid yet", View.VISIBLE, vitroView(page).visibility)
         fpHost.onPageStop(false)
         settleHandoff()
         assertFallback(page, fp)
     }
 
     /**
-     * The islands' surfaces can't fade with the native view: they go as it starts to fade out over HA's page, and show
-     * again only once it has faded back in.
+     * Under the solid veil the dashboard stops: it isn't drawn, its cards wait with their updates and its islands stop, so
+     * HA's page has the panel's CPU and GPU to itself. Cancel and Back show it at once, with the states as they are then.
      */
-    @Test fun islandSurfacesGoAsTheFadeStartsAndComeBackOnceTheReturnIsIn() {
+    @Test fun theDashboardRestsUnderTheVeilAndComesBackCurrent() {
         val fb = RecordingEngine(surfaces = true, paints = false)
-        val page = readyPage(fb, wall)
-        awaitMain("an island") { fb.islandPages().isNotEmpty() }
-        val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
+        val page = readyPage(fb)
+        val view = vitroView(page)
+        val temp = "sensor.kitchen_temp"
+        fun texts() = ParityViews.all(view).flatMap(::drawnWords)
+        fun temperature(value: String) {
+            server.pushEvent(server.lastId("subscribe_entities")!!, JSONObject("""{"c": {"$temp": {"+": {"s": "$value"}}}}"""))
+            awaitMain("$value in the store") { view.store.get(temp)?.state == value }
+            after(500)
+        }
+        fun shows(value: String) = texts().any { value in it }
+        assertTrue("on the dashboard", shows("21.5"))
+
+        for ((n, leave) in listOf<(HandoffVeil) -> Unit>({ it.cancel.performClick() }, { page.goBack() }).withIndex()) {
+            val before = if (n == 0) "21.5" else "30.5"
+            page.load("$base/energy")
+            solidVeil()
+            assertEquals("not drawn", View.INVISIBLE, view.visibility)
+            assertFalse("at rest", view.dashboardShown)
+            assertTrue("still the native side's", page.keepsPageThroughLoad)
+            after(HandoffCurtain.CANCEL_AFTER_MS)
+            val now = if (n == 0) "30.5" else "40.5"
+            temperature(now)
+            assertTrue("its cards wait", shows(before) && !shows(now))
+
+            val container = page.view as ViewGroup
+            leave((0 until container.childCount).map { container.getChildAt(it) }.filterIsInstance<HandoffVeil>().single())
+            idle()
+            assertEquals("back at once", View.VISIBLE, view.visibility)
+            assertEquals(1f, view.alpha)
+            assertTrue(view.dashboardShown)
+            assertTrue("as things are now: ${texts()}", shows(now) && !shows(before))
+            assertNative(page, fb.fallbackPage())
+        }
+
         page.load("$base/energy")
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.VEIL_DELAY_MS + 50))
-        assertEquals("covering: the island still shows on the native view", View.VISIBLE, surface.visibility)
+        solidVeil()
+        assertFalse(view.dashboardShown)
         fb.fallbackOpen().host.run { onFirstPaint(); readyPage(fb.fallbackPage().loads.last()) }
         idle()
-        assertEquals("the native view is fading out", View.VISIBLE, vitroView(page).visibility)
-        assertEquals("its island already gone", View.INVISIBLE, surface.visibility)
-        val fp = fb.fallbackPage()
-        assertFallback(page, fp)
-
+        assertEquals("the reveal fades the veil, not the dashboard", View.INVISIBLE, view.visibility)
+        assertFallback(page, fb.fallbackPage())
+        temperature("50.5")
         page.goBack()
-        idle()
-        assertEquals("fading in over HA's page: the island waits", View.INVISIBLE, surface.visibility)
-        assertNative(page, fp)
-        assertEquals(View.VISIBLE, surface.visibility)
+        assertNative(page, fb.fallbackPage())
+        assertTrue("and Back from HA's page too: ${texts()}", shows("50.5"))
     }
 
-    /** Another page while the native view fades out: it covers again, and its islands show on it again. */
-    @Test fun anotherPageDuringTheFadeBringsTheIslandsBackWithTheCover() {
+    /**
+     * The islands' surfaces can't fade with the native view: they go as the veil hides it, or as it starts to fade out over
+     * HA's page, and show again only once it has faded back in.
+     */
+    @Test fun islandSurfacesGoUnderTheVeilOrAsTheFadeStartsAndComeBackOnceTheReturnIsIn() {
         val fb = RecordingEngine(surfaces = true, paints = false)
         val page = readyPage(fb, wall)
         awaitMain("an island") { fb.islandPages().isNotEmpty() }
         val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
+        // Ready while the veil still comes up, then ready under the solid one.
+        for (solid in listOf(false, true)) {
+            page.load("$base/energy")
+            after(HandoffCurtain.VEIL_DELAY_MS + 50)
+            assertEquals("the veil comes up: the island still shows on the native view", View.VISIBLE, surface.visibility)
+            if (solid) {
+                solidVeil()
+                assertEquals("under the solid veil: stopped", View.INVISIBLE, surface.visibility)
+            }
+            fb.fallbackOpen().host.run { onFirstPaint(); readyPage(fb.fallbackPage().loads.last()) }
+            idle()
+            assertEquals("the native view, fading out unless the veil hid it", if (solid) View.INVISIBLE else View.VISIBLE, vitroView(page).visibility)
+            assertEquals("its island already gone", View.INVISIBLE, surface.visibility)
+            val fp = fb.fallbackPage()
+            assertFallback(page, fp)
+
+            page.goBack()
+            idle()
+            assertEquals("fading in over HA's page: the island waits", View.INVISIBLE, surface.visibility)
+            assertNative(page, fp)
+            assertEquals(View.VISIBLE, surface.visibility)
+        }
+        // Cancelled under the solid veil: nothing fades, so it shows with the native view.
         page.load("$base/energy")
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HandoffCurtain.VEIL_DELAY_MS + 50))
-        fb.fallbackOpen().host.run { onFirstPaint(); readyPage(fb.fallbackPage().loads.last()) }
+        solidVeil()
+        assertEquals(View.INVISIBLE, surface.visibility)
+        page.goBack()
         idle()
-        assertEquals("fading out: the island's surface gone", View.INVISIBLE, surface.visibility)
-        page.load("$base/logbook?area_id=kitchen")
-        idle()
-        assertEquals("covering again", View.VISIBLE, vitroView(page).visibility)
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
         assertEquals("with its island", View.VISIBLE, surface.visibility)
+    }
+
+    /** Another page while the native view fades out: the veil covers again, whole, and its islands stay stopped until Back. */
+    @Test fun anotherPageDuringTheFadeCoversAgainAndBackBringsTheIslands() {
+        val fb = RecordingEngine(surfaces = true, paints = false)
+        val page = readyPage(fb, wall)
+        awaitMain("an island") { fb.islandPages().isNotEmpty() }
+        val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
+        for (solid in listOf(false, true)) {
+            page.load("$base/energy")
+            if (solid) solidVeil() else after(HandoffCurtain.VEIL_DELAY_MS + 50)
+            fb.fallbackOpen().host.run { onFirstPaint(); readyPage(fb.fallbackPage().loads.last()) }
+            idle()
+            assertEquals("fading out: the island's surface gone", View.INVISIBLE, surface.visibility)
+            page.load("$base/logbook?area_id=kitchen")
+            idle()
+            assertTrue("covering again", page.keepsPageThroughLoad)
+            assertEquals("under the whole veil", View.INVISIBLE, vitroView(page).visibility)
+            assertEquals("its island stopped", View.INVISIBLE, surface.visibility)
+            page.goBack()
+            assertNative(page, fb.fallbackPage())
+            assertEquals("and back with it", View.VISIBLE, surface.visibility)
+        }
     }
 
     /**

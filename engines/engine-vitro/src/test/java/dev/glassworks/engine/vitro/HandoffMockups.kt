@@ -10,7 +10,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
-import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -29,7 +28,7 @@ import java.io.File
 
 /**
  * The hand-off's frames for a PR's screenshots (#1892, #3454), at the S1's size over a native dashboard, dark and light: the
- * native view, the veil fading in at 150 ms, the veil with the mark's light at three points of its flow, and the native
+ * native view, the veil fading in at 150 ms, the veil once it is there, and the native
  * view half faded over HA's page once it's ready, and half faded back in over it on the way back. Then the veil's wait on a
  * small panel and a tablet: at first, with its Cancel, and slow. Only with `-PvitroMockupDir=<dir>`
  * (`./gradlew :engine-vitro:testDebugUnitTest --tests '*HandoffMockups*' -PvitroMockupDir=<dir>`).
@@ -75,11 +74,10 @@ class HandoffMockups {
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.eraseColor(bg); v.draw(Canvas(it)) }
     }
 
-    /** The veil at [alpha] over [under], its mark still at [phase] of the flow. */
-    private fun veiled(under: Bitmap, dark: Boolean, alpha: Float, phase: Float, wait: HandoffVeil.() -> Unit = {}): Bitmap {
-        val veil = HandoffVeil(activity, HandoffLook.of(testTheme(dark)), flowing = true).apply { say("Energy"); wait() }
-        fun mark(v: View): GlassMarkView? = v as? GlassMarkView ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { mark(g.getChildAt(it)) } }
-        val layer = render(veil.also { mark(it)?.phase = phase }, 0)
+    /** The veil at [alpha] over [under]. */
+    private fun veiled(under: Bitmap, dark: Boolean, alpha: Float, wait: HandoffVeil.() -> Unit = {}): Bitmap {
+        val veil = HandoffVeil(activity, HandoffLook.of(testTheme(dark))).apply { say("Energy"); wait() }
+        val layer = render(veil, 0)
         return under.copy(Bitmap.Config.ARGB_8888, true).also { out ->
             Canvas(out).drawBitmap(layer, 0f, 0f, Paint().apply { this.alpha = (255 * alpha).toInt() })
         }
@@ -106,13 +104,11 @@ class HandoffMockups {
             val theme = if (dark) "dark" else "light"
             val native = dashboard(dark)
             save("handoff-$theme-0-native", native)
-            save("handoff-$theme-1-veil-fading-in", veiled(native, dark, 0.5f, 0f))
-            save("handoff-$theme-2-veil-light-bottom", veiled(native, dark, 1f, 0f))
-            save("handoff-$theme-3-veil-light-middle", veiled(native, dark, 1f, 0.375f))
-            save("handoff-$theme-4-veil-light-top", veiled(native, dark, 1f, 0.9f))
-            save("handoff-$theme-5-reveal-half", over(haPage(dark), veiled(native, dark, 1f, 0.9f), 0.5f))
+            save("handoff-$theme-1-veil-fading-in", veiled(native, dark, 0.5f))
+            save("handoff-$theme-2-veil", veiled(native, dark, 1f))
+            save("handoff-$theme-3-reveal-half", over(haPage(dark), veiled(native, dark, 1f), 0.5f))
             // The way back: the native view half faded in over HA's page, which goes once it's in.
-            save("handoff-$theme-6-return-half", over(haPage(dark), native, 0.5f))
+            save("handoff-$theme-4-return-half", over(haPage(dark), native, 0.5f))
         }
     }
 
@@ -123,9 +119,9 @@ class HandoffMockups {
         for (dark in listOf(true, false)) {
             val native = dashboard(dark)
             val theme = if (dark) "dark" else "light"
-            save("handoff-$size-$theme-1-at-first", veiled(native, dark, 1f, 0.9f))
-            save("handoff-$size-$theme-2-cancel", veiled(native, dark, 1f, 0.9f) { offerCancel(false) })
-            save("handoff-$size-$theme-3-slow", veiled(native, dark, 1f, 0.9f) { offerCancel(false); saySlow(false) })
+            save("handoff-$size-$theme-1-at-first", veiled(native, dark, 1f))
+            save("handoff-$size-$theme-2-cancel", veiled(native, dark, 1f) { offerCancel() })
+            save("handoff-$size-$theme-3-slow", veiled(native, dark, 1f) { offerCancel(); saySlow() })
         }
     }
 

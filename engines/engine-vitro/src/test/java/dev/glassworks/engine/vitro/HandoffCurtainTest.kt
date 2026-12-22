@@ -29,7 +29,8 @@ import java.time.Duration
 /**
  * The hand-off between the native view and HA's frontend (#1892): the native view stays over HA's page until it paints,
  * a veil says why after 150 ms, a quick page cuts straight in, and the way back fades the native view in over the page.
- * Under reduced motion nothing animates, and nothing ever leaves a blank frame.
+ * Under the solid veil the native view rests and nothing draws: HA's page has the panel to itself while it loads. Under
+ * reduced motion nothing animates, and nothing ever leaves a blank frame.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -79,6 +80,121 @@ class HandoffCurtainTest {
         assertNull(c.veil)
         assertEquals("the engine hides it; its alpha is back for next time", 1f, native.alpha)
         assertEquals(1, container.childCount)
+    }
+
+    /** The native view's stand-in, with something always moving on it, in a container that counts what asks to be drawn. */
+    private inner class Frames {
+        val clock = Handler(Looper.getMainLooper())
+        var asked = 0
+        var nativeDraws = 0
+        private val canvas = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(480, 480, android.graphics.Bitmap.Config.ARGB_8888))
+        val box = object : FrameLayout(activity) {
+            @Deprecated("the software path's")
+            override fun invalidateChildInParent(location: IntArray?, dirty: android.graphics.Rect?): android.view.ViewParent? { asked++; return null }
+            override fun onDescendantInvalidated(child: View, target: View) { asked++ }
+        }
+        val native = object : View(activity) {
+            override fun onDraw(canvas: android.graphics.Canvas) { nativeDraws++ }
+        }.also { box.addView(it) }
+        private val tick = object : Runnable { override fun run() { native.invalidate(); clock.postDelayed(this, HandoffCurtain.FRAME_MS) } }
+        val curtain: HandoffCurtain
+
+        init {
+            activity.setContentView(box)
+            curtain = HandoffCurtain(box, native, clock, look = { HandoffLook.of(testTheme()) }, animating = { animations })
+            tick.run()
+        }
+
+        /** Frames asked for over [ms], each display frame drawn as the panel would when one is. */
+        fun over(ms: Long): Int {
+            var frames = 0
+            for (i in 0 until ms / HandoffCurtain.FRAME_MS) {
+                asked = 0
+                after(HandoffCurtain.FRAME_MS)
+                if (asked == 0 && !box.isLayoutRequested) continue
+                frames++
+                box.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
+                box.layout(0, 0, 480, 480)
+                box.draw(canvas)
+            }
+            return frames
+        }
+    }
+
+    @Test
+    fun nothingDrawsWhileHomeAssistantsPageLoadsUnderTheSolidVeil() {
+        for (moving in listOf(true, false)) {
+            animations = moving
+            val f = Frames()
+            f.curtain.forward(nativeShown = true, title = "Energy", cancel = {}) { f.native.visibility = View.GONE }
+            f.curtain.loading()
+            assertTrue("the counting works: the dashboard moves until the veil is there", f.over(HandoffCurtain.VEIL_DELAY_MS) >= 8)
+            f.over(HandoffCurtain.VEIL_FADE_IN_MS + 100)
+            val drawn = f.nativeDraws
+            assertEquals("from the solid veil to the Cancel", 0, f.over(HandoffCurtain.CANCEL_AFTER_MS - 550))
+            assertTrue("the Cancel, a frame or two", f.over(1_000) in 1..3)
+            assertEquals("on to the slow word", 0, f.over(HandoffCurtain.SLOW_AFTER_MS - HandoffCurtain.CANCEL_AFTER_MS - 1_000))
+            assertTrue("the slow word, too", f.over(1_000) in 1..3)
+            assertEquals("and to the end of a long start", 0, f.over(20_000))
+            assertEquals("the dashboard under the veil: never", drawn, f.nativeDraws)
+            f.curtain.reveal()
+            assertEquals("a reveal fades the veil", moving, f.over(HandoffCurtain.FADE_MS + 50) > 5)
+            assertEquals("and never the dashboard again", drawn, f.nativeDraws)
+            assertEquals(View.GONE, f.native.visibility)
+            assertEquals(1f, f.native.alpha)
+            assertNull(f.curtain.veil)
+        }
+    }
+
+    @Test
+    fun theNativeViewRestsOnceTheVeilHidesItAndCancelBringsItBack() {
+        for (moving in listOf(true, false)) {
+            animations = moving
+            settled.clear()
+            val c = curtain()
+            c.forward(nativeShown = true, cancel = {}, rest = { settled += "rest" }) { settled += "gone" }
+            after(HandoffCurtain.VEIL_DELAY_MS - 10)
+            assertEquals("a quick page never stops it", emptyList<String>(), settled)
+            if (moving) {
+                after(HandoffCurtain.VEIL_FADE_IN_MS / 2)
+                assertEquals("it still shows through the veil", View.VISIBLE, native.visibility)
+                assertEquals(emptyList<String>(), settled)
+            }
+            after(HandoffCurtain.VEIL_FADE_IN_MS + 50)
+            assertEquals(1f, c.veil!!.alpha)
+            assertEquals("not drawn, still laid out", View.INVISIBLE, native.visibility)
+            assertEquals(listOf("rest"), settled)
+            // Another page while it rests: it rests on, and isn't stopped twice.
+            c.forward(nativeShown = true, cancel = {}, rest = { settled += "rest again" }) { settled += "second gone" }
+            after(HandoffCurtain.CANCEL_AFTER_MS)
+            assertEquals(View.INVISIBLE, native.visibility)
+            assertEquals(listOf("rest"), settled)
+
+            c.back(fallbackShown = true) { settled += "page gone" }
+            assertEquals("back at once, whole", View.VISIBLE, native.visibility)
+            assertEquals(1f, native.alpha)
+            assertNull(c.veil)
+            assertEquals(listOf("rest", "page gone"), settled)
+
+            // And the next trip stops it again.
+            c.forward(nativeShown = true, rest = { settled += "rest" }) { settled += "gone" }
+            after(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+            assertEquals(View.INVISIBLE, native.visibility)
+            assertEquals(listOf("rest", "page gone", "rest"), settled)
+            c.back(fallbackShown = true) {}
+        }
+    }
+
+    @Test
+    fun aPageReadyWhileTheVeilComesUpNeverRestsTheNativeView() {
+        val c = curtain()
+        c.forward(nativeShown = true, rest = { settled += "rest" }) { settled += "gone" }
+        after(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS / 2)
+        c.reveal()
+        after(HandoffCurtain.VEIL_FADE_IN_MS / 2 + 10)
+        assertEquals("fading out with the veil", View.VISIBLE, native.visibility)
+        after(HandoffCurtain.FADE_MS)
+        assertEquals(listOf("gone"), settled)
     }
 
     @Test
@@ -249,32 +365,6 @@ class HandoffCurtainTest {
         c.reveal()
         assertEquals(listOf("second gone"), settled)
         assertEquals(Step.IDLE, c.step)
-    }
-
-    @Test
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    fun theMarksLoopDrawsItsEndAsItsStart() {
-        for (ink in listOf(Color.WHITE, Color.BLACK)) {
-            fun drawn(flowing: Boolean, phase: Float?): android.graphics.Bitmap {
-                val mark = GlassMarkView(activity, ink, flowing).apply { this.phase = phase }
-                mark.layout(0, 0, 120, 120)
-                return android.graphics.Bitmap.createBitmap(120, 120, android.graphics.Bitmap.Config.ARGB_8888).also { mark.draw(android.graphics.Canvas(it)) }
-            }
-            assertTrue("the last frame is the first", drawn(true, 1f).sameAs(drawn(true, 0f)))
-            assertFalse("the light moves", drawn(true, 0.4f).sameAs(drawn(true, 0f)))
-            // Without animations: the mark as supplied, which the flow rests on.
-            assertTrue("the still mark", drawn(false, null).sameAs(drawn(true, 0.78f)))
-        }
-    }
-
-    @Test
-    fun theMarksLightNeverJumpsNotEvenWhereItLoops() {
-        val frames = (GlassMarkView.FLOW_MS / HandoffCurtain.FRAME_MS).toInt()
-        for (pane in 0..2) for (frame in 0 until frames) {
-            val from = GlassMarkView.glow(frame / frames.toFloat(), pane)
-            val to = GlassMarkView.glow((frame + 1) % frames / frames.toFloat(), pane)
-            assertEquals("pane $pane, frame $frame", from, to, 0.06f)
-        }
     }
 
     @Test
@@ -467,19 +557,9 @@ class HandoffCurtainTest {
         // White text made for a dark picture, in a light theme: lost on the solid ground in its place.
         val wall = look(false, "primary-background-color" to "url(/local/night.jpg)", "primary-text-color" to "#ffffff", "secondary-text-color" to "rgba(255, 255, 255, 0.7)")
         assertEquals(HandoffLook(0xFFFAFAFA.toInt(), 0xFF000000.toInt(), 0xFF000000.toInt()), wall)
-        val veil = HandoffVeil(activity, sepia, flowing = false)
+        val veil = HandoffVeil(activity, sepia)
         assertEquals(sepia.ground, (veil.background as android.graphics.drawable.ColorDrawable).color)
         assertEquals(listOf(sepia.muted, sepia.muted, sepia.ink), listOf(veil.label, veil.slow, veil.cancel).map { it.currentTextColor })
-    }
-
-    @Test
-    fun theMarksLightClimbsTheStackAndRestsOnTop() {
-        assertEquals(1f, GlassMarkView.glow(0f, 0), 0.001f)
-        assertEquals(1f, GlassMarkView.glow(0.375f, 1), 0.001f)
-        assertEquals(1f, GlassMarkView.glow(0.75f, 2), 0.001f)
-        assertEquals(1f, GlassMarkView.glow(0.8f, 2), 0.001f)
-        assertEquals(0f, GlassMarkView.glow(0.8f, 0), 0.001f)
-        assertEquals("the top pane keeps some light", 0.35f, GlassMarkView.glow(0f, 2), 0.001f)
     }
 
     @Test

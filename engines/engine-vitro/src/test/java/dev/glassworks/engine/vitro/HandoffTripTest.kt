@@ -127,7 +127,9 @@ class HandoffTripTest {
     }
 
     private fun open(url: String) { page.load(url); idle() }
-    private fun covered(why: String) { settleHandoff(); assertEquals(why, View.VISIBLE, native.visibility) }
+    private fun veil() = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().singleOrNull() }
+    /** The native side has the panel: the dashboard, or the veil once it's solid, with the dashboard not drawn under it. */
+    private fun covered(why: String) { settleHandoff(); assertEquals(why, if (veil()?.alpha == 1f) View.INVISIBLE else View.VISIBLE, native.visibility) }
     private fun uncovered(why: String) { settleHandoff(); assertEquals(why, View.GONE, native.visibility); assertEquals(why, View.VISIBLE, fp.view.visibility) }
 
     @Test fun theNativeViewStaysUntilHomeAssistantsPageIsReadyNotJustPainted() {
@@ -549,7 +551,7 @@ class HandoffTripTest {
         awaitCondition("home again", tick = { idle() }) { shown().loads.last() == configured }
         assertEquals("the native view covers it", View.VISIBLE, native.visibility)
         after(HandoffCurtain.CANCEL_AFTER_MS + 500)
-        val veil = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().single() }
+        val veil = veil()!!
         assertEquals("nowhere to cancel to", View.INVISIBLE, veil.cancel.visibility)
         page.goBack(); settleHandoff()
         assertEquals("Back shows HA's page", View.GONE, native.visibility)
@@ -606,7 +608,6 @@ class HandoffTripTest {
         try {
             for ((url, name) in listOf("$base/energy" to "Energie", "$base/config/areas" to "Einstellungen", "$base/web-test/home" to "Upstairs", "https://example.com/energy" to null)) {
                 open(url)
-                fun veil() = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().singleOrNull() }
                 awaitCondition("the veil for $url", tick = { after(50) }) { veil() != null }
                 val veil = veil()!!
                 assertEquals(url, if (name == null) "Opening page" else "Opening $name", veil.label.text.toString())
