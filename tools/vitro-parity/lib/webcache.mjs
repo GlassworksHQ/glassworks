@@ -125,19 +125,39 @@ export function isCacheableWebResult(batch, webJson) {
   return true;
 }
 
+/** View without the synthetic batch id (`b000`, `b001`, ...) that `batchView` writes into `title`/`path`. */
+function normalizedView(batch) {
+  const v = batch.view;
+  if (!v || typeof v !== 'object' || !batch.id) return v ?? null;
+  const sameTitle = v.title === batch.id;
+  const samePath = v.path === batch.id;
+  if (!sameTitle && !samePath) return v;
+  return { ...v, ...(sameTitle ? { title: '<batch>' } : {}), ...(samePath ? { path: '<batch>' } : {}) };
+}
+
+/** Chrome dashboard without the synthetic batch id (`b000`, ...) that `planBatches` writes into `views[0].path`. */
+function normalizedChromeDashboard(batch) {
+  const cd = batch.chrome_dashboard;
+  if (!cd || typeof cd !== 'object' || !batch.id || !Array.isArray(cd.views)) return cd ?? null;
+  const v0 = cd.views[0];
+  if (!v0 || v0.path !== batch.id) return cd;
+  return { ...cd, views: [{ ...v0, path: '<batch>' }, ...cd.views.slice(1)] };
+}
+
 /** Content-addressed key for one screen's `web` render. Never includes `batch.id`. */
 export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemplates, home, globalHash }) {
   const c0 = batch.cases?.length ? casesById.get(batch.cases[0]) : null;
+  const view = normalizedView(batch);
   const payload = {
     schema: WEB_CACHE_SCHEMA,
     globalHash,
     release: release ?? null,
     fakeApp: fakeApp ?? null,
-    view: batch.view ?? null,
+    view,
     warmup_card: c0?.warmup_card ?? null,
     fixture: fixtureForEngine(batch, 'web') ?? null,
     resources: batch.resources || [],
-    chrome_dashboard: batch.chrome_dashboard ?? null,
+    chrome_dashboard: normalizedChromeDashboard(batch),
     chrome: batch.chrome ?? null,
     panel: batch.panel ?? null,
     panel_action: batch.panel_action ?? null,
