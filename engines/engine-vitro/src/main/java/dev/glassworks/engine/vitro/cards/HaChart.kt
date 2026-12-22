@@ -384,12 +384,12 @@ object HaChartFormat {
     fun month(t: Long): String = HaFormat.formatDateMonth(t)
     fun monthYear(t: Long): String = HaFormat.formatDateMonthYear(t)
 
-    /** `formatTimeLabel`: the label of a time tick, and whether it's bold (`{bold|…}`), for an axis [minutes] wide. */
-    fun timeLabel(t: Long, minutes: Double): Pair<String, Boolean> {
+    /** `formatTimeLabel` / `getAxisLabel("month")`: the label of a time tick, and whether it's bold (`{bold|…}`). */
+    fun timeLabel(t: Long, minutes: Double, period: String? = null): Pair<String, Boolean> {
         val days = minutes / 60 / 24
         val cal = Calendar.getInstance(HaLocale.timeZone()).apply { timeInMillis = t }
         return when {
-            days > 88 -> if (cal.get(Calendar.MONTH) == 0) monthYear(t) to true else month(t) to false
+            period == "month" || days > 88 -> if (cal.get(Calendar.MONTH) == 0) monthYear(t) to true else month(t) to false
             days > 35 -> dateVeryShort(t) to (cal.get(Calendar.DAY_OF_MONTH) == 1)
             days > 7 -> dateVeryShort(t) to (cal.get(Calendar.DAY_OF_MONTH) == 1)
             days > 2 -> weekdayShort(t) to false

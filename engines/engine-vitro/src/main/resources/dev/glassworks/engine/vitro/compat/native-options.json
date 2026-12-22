@@ -1788,7 +1788,7 @@
         },
         "title": "text",
         "days_to_show": {"range": [0, null]},
-        "period": {"values": ["5minute", "hour", "day", "week", "auto"], "why": "the month axis isn't drawn"},
+        "period": {"values": ["5minute", "hour", "day", "week", "month", "auto"]},
         "stat_types": {"list": {"values": ["change", "state", "sum", "min", "max", "mean"]}},
         "chart_type": {"values": ["line"]},
         "unit": "text",

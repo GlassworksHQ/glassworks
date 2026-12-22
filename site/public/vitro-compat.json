@@ -5213,9 +5213,9 @@
               "hour",
               "day",
               "week",
+              "month",
               "auto"
-            ],
-            "why": "the month axis isn't drawn"
+            ]
           },
           "stat_types": {
             "list": {

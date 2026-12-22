@@ -1120,7 +1120,11 @@
         { "type": "picture-glance", "image": "/local/room.png", "entities": ["light.lamp"], "fit_mode": "fill" }
       ] } },
     { "what": "#3356: picture-entity unknown fit_mode falls back to HA's frontend", "route": "frontend",
-      "card": { "type": "picture-entity", "entity": "light.lamp", "image": "/local/room.png", "fit_mode": "scale-down" } }
+      "card": { "type": "picture-entity", "entity": "light.lamp", "image": "/local/room.png", "fit_mode": "scale-down" } },
+    { "what": "#3358: statistics-graph period month stays native", "route": "native",
+      "card": { "type": "statistics-graph", "entities": ["sensor.temp"], "period": "month", "days_to_show": 180 } },
+    { "what": "#3358: statistics-graph unknown period falls back to HA's frontend", "route": "frontend",
+      "card": { "type": "statistics-graph", "entities": ["sensor.temp"], "period": "year" } }
   ],
   "views": [
     { "what": "sections with a large maximum", "route": "native",

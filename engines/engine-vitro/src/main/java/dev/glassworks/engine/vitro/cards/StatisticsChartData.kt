@@ -76,6 +76,8 @@ object StatisticsChartData {
         val fitYData: Boolean,
         /** Down-sample as HA 2026.12's frontend does ([HaGraph.downSample]'s `holdLast`). */
         val since202612: Boolean = true,
+        /** The card's recorder `period` (e.g. `"month"` forces a month x-axis as `statistics-chart` does). */
+        val period: String? = null,
     )
 
     /** One series before sampling: its points, and for a band's top edge the band's bottom edge at the same rows. */
@@ -101,9 +103,11 @@ object StatisticsChartData {
             // ha-chart-base: differenceInMinutes(axis.max || new Date(), axis.min); the statistics chart sets no max.
             val minutes = floor((input.nowMs - minX) / 60000.0)
             val dayDiff = minutes / 60 / 24
-            val minInterval = if (dayDiff >= 89) 28 * ECharts.DAY else if (dayDiff > 2) ECharts.DAY else null
+            val monthPeriod = input.period == "month"
+            val minInterval = if (monthPeriod || dayDiff >= 89) 28 * ECharts.DAY else if (dayDiff > 2) ECharts.DAY else null
             return LineChartSpec(lines, minX, maxX, input.unit, heightCss, true, input.minYAxis, input.maxYAxis,
-                minInterval = minInterval, labelMinutes = minutes, fitYData = input.fitYData)
+                minInterval = minInterval, labelMinutes = minutes, fitYData = input.fitYData,
+                timeAxisPeriod = if (monthPeriod) "month" else null)
         }
     }
 
