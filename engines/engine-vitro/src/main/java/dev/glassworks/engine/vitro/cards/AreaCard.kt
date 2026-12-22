@@ -52,6 +52,9 @@ import dev.glassworks.engine.vitro.model.truthyText
  * temperature and humidity sensors) and its entities come from HA's registries ([HaDisplay]). [AreaControls] shares the tile's feature slots.
  */
 class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
+    /** How far inside the card's painted border its container starts, less than 0 past it: its margin is the CSS border's. */
+    internal val containerOverPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+
     private val raw = config.raw
     private val areaId = raw.optString("area", "")
     private val displayType = AreaCardConfig.displayType(raw)
@@ -185,7 +188,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if (displayType == "compact" && controls.hasFeatures) {
             // The compact tile's negative margins extend its controls to the outer card edges.
             // They pass the snapped border by a fraction of a px: snapped at each end, as the tile's container is.
-            val over = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+            val over = containerOverPx
             (col.layoutParams as LayoutParams).apply {
                 topMargin = side + kotlin.math.floor(over + 0.5f).toInt()
                 bottomMargin = side - kotlin.math.floor(-over + 0.5f).toInt()

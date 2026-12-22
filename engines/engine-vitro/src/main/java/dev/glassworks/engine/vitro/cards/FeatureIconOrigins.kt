@@ -30,12 +30,14 @@ private fun View.laidTopIn(card: View): Int {
  * The exact top of the feature row this view fills, device px under [card]'s, or NaN on a card not measured in Gecko (a
  * Mushroom template card). A tile's container reaches [TileCardView.containerMarginPx] past the card, so its rows below the
  * info start that far off a whole px, half a px at 1.5x, in a slot, in a stack or at `rows: auto`; they're laid out at the
- * nearest. Its inline row and the thermostat's and humidifier's rows ([CardFeaturesBox]) start where they're laid out.
+ * nearest. Its inline row and the thermostat's and humidifier's rows ([CardFeaturesBox]) start where they're laid out. An
+ * area card's container starts [AreaCardView.containerOverPx] into the card, beside its name as under it.
  */
 private fun View.exactRowTop(card: View): Double {
     val laid = laidTopIn(card).toDouble()
     return when {
         card is ThermostatCardView -> laid
+        card is AreaCardView -> laid + ExactOrigin.fraction(card.containerOverPx.toDouble())
         card !is TileCardView || !card.isTile -> Double.NaN
         featureRowsToBottom(card) == 0 -> laid
         else -> laid + ExactOrigin.fraction(-card.containerMarginPx.toDouble())
