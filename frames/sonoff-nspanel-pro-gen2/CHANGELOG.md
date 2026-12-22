@@ -34,6 +34,8 @@ What's new since 1.1.10. That release already had the draft translations, custom
     with Home Assistant's own controls. (#3541)
   - **Floorplans** made with picture-elements cards: images, including per-state, dark mode and camera ones, with
     their sizes and transforms, and `state-icon` colors. (#3492)
+  - **View backgrounds:** pictures from your media library, `/local/`, the web or an `image` entity, with Home Assistant's
+    size, alignment and scrolling options. They also load once the connection is back. (#3548)
   - **Stacks:** `stack-in-card` and `vertical-stack-in-card` with dividers, conditional or filtered cards, fixed rows,
     and more `keep` combinations. (#3494, #3538)
 

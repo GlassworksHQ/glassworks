@@ -48,6 +48,8 @@ under 1.2.0-beta.1.
     with Home Assistant's own controls. (#3541)
   - **Floorplans** made with picture-elements cards: images, state badges, service buttons and conditional elements,
     with their sizes, colors and transforms. (#3401, #3414, #3492)
+  - **View backgrounds:** pictures from your media library, `/local/`, the web or an `image` entity, with Home Assistant's
+    size, alignment and scrolling options. They also load once the connection is back. (#3548)
   - **Tiles and areas:** climate fan, preset and swing modes on tiles, and light, fan, cover and switch controls on
     area cards. (#3400, #3382)
   - **Stacks:** `stack-in-card` and `vertical-stack-in-card` with dividers, conditional or filtered cards, fixed rows,
