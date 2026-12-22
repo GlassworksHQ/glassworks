@@ -74,7 +74,7 @@ class TileStepIconOriginYTest {
 
     private fun laid(top: Float, json: String, rows: Int = 2): Laid {
         val config = LovelaceParser.parseCard(JSONObject(json))
-        val tile = TileCardView(testContext(activity, store, cardLayout = "grid"), config)
+        val tile = TileCardView(testContext(activity, store, cardLayout = "grid"), config).apply { applyCardMod(config) }
         val above = Above(activity, top)
         val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
             addView(above, HaGridLayout.LayoutParams(1))
@@ -125,6 +125,19 @@ class TileStepIconOriginYTest {
         val whole = icons(laid(5800f, modes), names)
         assertEquals(2, whole.size)
         for (f in listOf(0.2f, 0.35f, 0.49f, -0.3f)) assertEquals("$f", whole, icons(laid(5800f + f, modes), names))
+    }
+
+    @Test fun fractionalCardModPaddingBottomKeepsExactCssOffsetAt15x() {
+        // #3466 review: at 1.5x, `padding-bottom: 5px` is 7.5 device px in GeckoView (truncated to 7 in cssPaddingBottomPx).
+        // For a 2-row tile (slot 180 px, containerMarginPx -0.5, feature 81 px, inset 20.85 px), exact icon top is
+        // 180 + 0.5 - 7.5 - 81 + 20.85 = 112.85 (not 113.35), so f = +0.35 stays put and f = -0.4 moves up 1 px.
+        val padded = NUMBER.replace(
+            "\"type\":\"tile\"",
+            "\"type\":\"tile\",\"card_mod\":{\"style\":\"ha-card { padding-bottom: 5px; }\"}",
+        )
+        val whole = icons(laid(5800f, padded))
+        assertEquals("f = +0.35 stays at whole offset", whole, icons(laid(5800.35f, padded)))
+        assertEquals("f = -0.4 rounds down 1 px", whole.map { it - 1f }, icons(laid(5799.6f, padded)))
     }
 
     @Test fun whereTheOffsetIsntKnownTheyStayAsTheyWere() {
