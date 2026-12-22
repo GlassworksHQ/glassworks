@@ -272,7 +272,9 @@ class CalendarDayListTest {
         assertEquals("+7 more", more.value)
         more.key.performClick()
         repeat(2) { shadowOf(Looper.getMainLooper()).idle() }
-        assertTrue("the list shows them all", "Event 21" in texts(c).values)
+        val popup = shadowOf(activity.application).latestPopupWindow
+        assertTrue("the popover opens with all events", popup != null && popup.isShowing && "Event 21" in texts(popup.contentView).values)
+        popup?.dismiss()
     }
 
     @Test

@@ -81,6 +81,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private var warning: View? = null
     private lateinit var column: LinearLayout
     private var details: CalendarEventDialog? = null
+    private var popover: CalendarMorePopover? = null
 
     private val titleView = label(24f, ctx.theme.primaryTextColor)
     /** ha-full-calendar's header, narrow or wide as HA draws it at the card's width ([desktop]). */
@@ -276,18 +277,14 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (isShown) subscribe() else stop()
     }
 
-    private fun stop() {
-        feed.stop()
-        midnight.cancel()
-        details?.close()
-        details = null
-    }
+    private fun stop() { feed.stop(); midnight.cancel(); closeOverlays() }
+    private fun closeOverlays() { details?.close(); details = null; popover?.dismiss(); popover = null }
 
     /** Hidden, the card waits: midnight comes when it's back, and its event's details go with it. */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         midnight.setPaused(paused)
-        if (paused) { details?.close(); details = null } else if (midnight.isScheduled) followToday()
+        if (paused) closeOverlays() else if (midnight.isScheduled) followToday()
     }
 
     /** Whether midnight is posted (tests: nothing is while the card waits). */
@@ -316,6 +313,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     override fun onCardFailed() = stop()
 
     private fun refresh() {
+        popover?.dismiss(); popover = null
         refreshChrome()
         if (isAttachedToWindow) subscribe() else renderBody()
     }
@@ -645,8 +643,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     transformationMethod = PageParagraph
                     if (next <= today) alpha = 0.5f
                     isClickable = true
-                    // HA opens a popover with the day's events. Vitro shows the day, and from there the list, which has them all.
-                    setGuardedClickListener { anchor = day; view = if (cols == 1) LIST else DAY; refresh() }
+                    setGuardedClickListener { popover?.dismiss(); popover = CalendarMorePopover.openForCell(ctx, this, weeks, this@MonthGrid, cols > 1, i, day, tz, all.filter { overlaps(it, day, next) }, ::colorOf, ::open) }
                 }
             }
             // HA's page paints the weeks in order, each day's number, events and "+N" link (FullCalendar's DOM), so a
@@ -1344,7 +1341,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             compareBy<CalendarEvent> { it.startMs }.thenByDescending { it.endMs - it.startMs }.thenBy { !it.allDay }.thenBy { it.summary },
         )
 
-        private fun overlaps(e: CalendarEvent, dayStart: Long, dayEnd: Long): Boolean =
+        internal fun overlaps(e: CalendarEvent, dayStart: Long, dayEnd: Long): Boolean =
             e.startMs < dayEnd && (e.endMs > dayStart || (e.endMs == e.startMs && e.startMs >= dayStart))
 
         /**
@@ -1378,17 +1375,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * with the browser's `Intl`, whose English puts a plain space before AM / PM (ha-full-calendar.ts, `_formatEventTime`),
          * where Vitro's tables hold U+202F.
          */
-        private fun timeText(ms: Long, tz: TimeZone): String {
+        internal fun timeText(ms: Long, tz: TimeZone): String {
             val name = if (HaFormat.useAmPm()) "eventTime.h12" else "eventTime.h23"
             val t = HaIntl.of(HaLocale.current.language).dateFormat(name) ?: HaIntl.of("en").dateFormat(name)!!
             return t.format(ms, tz).replace('\u202F', ' ')
         }
 
-        private fun startOfDay(ms: Long, tz: TimeZone): Long =
+        internal fun startOfDay(ms: Long, tz: TimeZone): Long =
             Calendar.getInstance(tz).apply { timeInMillis = ms; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
 
         /** The start of the day [days] after [ms]'s: not its hour, as a day whose clocks skip midnight starts at 01:00. */
-        private fun addDays(ms: Long, days: Int, tz: TimeZone): Long =
+        internal fun addDays(ms: Long, days: Int, tz: TimeZone): Long =
             startOfDay(Calendar.getInstance(tz).apply { timeInMillis = ms; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis, tz)
     }
 }
