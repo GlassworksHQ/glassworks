@@ -55,6 +55,8 @@ What's new since 1.1.10. That release already had the draft translations, custom
 
 ### Fixed
 
+- **The first Home Assistant page after an app update no longer says "Unable to connect".** The app loads that page again
+  once its updated helper is ready. (#3572)
 - **Cards line up with Home Assistant in more places.** Card titles, chart legends, vertical tiles and button-cards
   were often a pixel off, and so were cards under pictures, media players, graphs and gauges. (#3501, #3535)
 - **Cards under a row or a grid card line up, and older Bubble Card pop-ups no longer spill onto the dashboard.** A view with

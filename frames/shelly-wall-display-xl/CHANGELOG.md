@@ -85,6 +85,8 @@ under 1.2.0-beta.1.
 
 ### Fixed
 
+- **The first Home Assistant page after an app update no longer says "Unable to connect".** The app loads that page again
+  once its updated helper is ready. (#3572)
 - **Cards line up with Home Assistant in many more places.** Titles, icons, labels, switches and buttons were often a
   pixel or two off, and so were cards further down a dashboard. This covers tiles, stacks, Mushroom, Bubble Card,
   button-card, Markdown, graphs, media players, weather and the alarm panel. (#2751, #2765, #2841, #3066, #3178,
