@@ -218,6 +218,44 @@ interface ExactHeight {
 }
 
 /**
+ * A card's height as its row last measured it before stretching it: [px], main's ([ExactHeight.mainOf]) and the exact one
+ * ([ExactHeight.of], NaN when it reports none). Kept, because View answers a measure at the same size from its cache, and
+ * what's in the card is then still as the stretch left it.
+ */
+internal class OwnHeight {
+    private var width = -1
+    var px = 0
+        private set
+    var main = 0
+        private set
+    var exact = Double.NaN
+        private set
+
+    /** Whether a measure of [card] at its own height, [w] px wide, changes anything: [read] it after that one only. */
+    fun stale(card: View, w: Int): Boolean = card.isLayoutRequested || w != width
+
+    fun read(card: View, w: Int) {
+        width = w
+        px = card.measuredHeight
+        main = ExactHeight.mainOf(card, px)
+        exact = ExactHeight.of(card, px)
+    }
+
+    companion object {
+        /**
+         * The exact height of a row of [cards]: its tallest one's, and at least [least]. NaN when one that reports none, or
+         * a [least] that's only known to be about [leastPx], could be the tallest: none of the others is a px more.
+         */
+        fun tallest(cards: List<OwnHeight>, least: Double = 0.0, leastPx: Double = 0.0): Double {
+            var tallest = if (least.isNaN()) 0.0 else least
+            for (c in cards) if (!c.exact.isNaN() && c.exact > tallest) tallest = c.exact
+            if (least.isNaN() && tallest < leastPx + 1) return Double.NaN
+            return if (cards.any { it.exact.isNaN() && tallest < it.px + 1 }) Double.NaN else tallest
+        }
+    }
+}
+
+/**
  * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it measures, not only as it lays out: a Markdown card,
  * whose lines snap from it (#3235), and a grid or a stack ([HandsOnOriginY]). A parent that gives a cell a new fraction
  * after measuring it measures it again when one is in it ([readsFractionInMeasure]); others it leaves to their layout,

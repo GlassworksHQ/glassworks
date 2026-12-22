@@ -1,5 +1,5 @@
 {
- "_from": "the boxes HA's cards had on the comparison screens of CI run 50946482870 (Markdown and button-card: runs 50956181446 and later)",
+ "_from": "the boxes HA's cards had on the comparison screens of CI run 50946482870 (Markdown and button-card: runs 50956181446 and later; horizontal stacks and grids: 51010835041)",
  "s-alarm-panel-base": {"672": 752.0, "498": 752.0, "324": 752.0, "150": 850.4},
  "m-alarm-panel-alarm-control-panel-unavailable": {"672": 200.0, "498": 200.0, "324": 200.0, "150": 238.4},
  "bar-card": {"672": 399.2, "498": 399.2, "324": 399.2, "150": 399.2},
@@ -63,5 +63,25 @@
  "x-census-button-card-states-size": {"672": 153.1, "498": 132.2, "324": 111.35, "150": 90.5},
  "x-census-button-card-template-header": {"672": 82.6, "498": 61.7, "324": 40.85, "150": 36.0},
  "x-census-button-card-template-name-state": {"672": 39.0, "498": 39.0, "324": 39.0, "150": 39.0},
- "x-census-button-card-template-name-state-states": {"672": 39.0, "498": 39.0, "324": 39.0, "150": 39.0}
+ "x-census-button-card-template-name-state-states": {"672": 39.0, "498": 39.0, "324": 39.0, "150": 39.0},
+ "stack-title-long-word": {"672": 229.4, "498": 229.4, "324": 229.4, "150": 229.4},
+ "t-grid-added-to-removed": {"672": 328.0, "498": 240.9, "324": 154.0, "150": 84.25},
+ "t-grid-available-to-unavailable": {"672": 328.0, "498": 240.9, "324": 154.0, "150": 83.0},
+ "t-grid-removed-to-added": {"672": 328.0, "498": 240.9, "324": 154.0, "150": 83.0},
+ "t-grid-state-on-dimmed-to-off": {"672": 328.0, "498": 240.9, "324": 154.0, "150": 83.0},
+ "t-grid-state-on-dimmed-to-on-low": {"672": 328.0, "498": 240.9, "324": 154.0, "150": 83.0},
+ "t-grid-unavailable-to-available": {"672": 328.0, "498": 240.9, "324": 154.0, "150": 83.0},
+ "t-horizontal-stack-added-to-removed": {"672": 84.25, "498": 84.25, "324": 84.25, "150": 84.25},
+ "t-horizontal-stack-state-on-dimmed-to-off": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "t-horizontal-stack-state-on-dimmed-to-on-low": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "t-horizontal-stack-unavailable-to-available": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "x-census-button-card-blank": {"672": 273.2, "498": 210.475, "324": 147.95, "150": 85.3},
+ "x-grid-tile-cardmod-glass": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "x-grid-tile-cardmod-light": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "x-grid-tile-plain-glass": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "x-grid-tile-plain-light": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "x-horizontal-stack-tile-cardmod-glass": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "x-horizontal-stack-tile-cardmod-light": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "x-horizontal-stack-tile-plain-glass": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0},
+ "x-horizontal-stack-tile-plain-light": {"672": 83.0, "498": 83.0, "324": 83.0, "150": 83.0}
 }
