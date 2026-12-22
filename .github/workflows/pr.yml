@@ -181,11 +181,15 @@ jobs:
           echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/changes.py "$@" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
 
-      # Draft PRs skip the Vitro device parity run (vitro-parity-select, vitro-parity-apk, vitro-parity).
+      # Draft PRs and pushes to main skip the Vitro device parity run (PRs and the nightly run cover it).
       - name: Device parity skipped on draft PR
         if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == true && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
         run: |
           printf '\nDevice parity skipped: draft PR. Mark it ready for review to run it.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Device parity skipped on push to main
+        if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
+        run: |
+          printf '\nDevice parity skipped: push to main (PRs and the nightly run cover it).\n' >> "$GITHUB_STEP_SUMMARY"
 
       # The size job's artifact, for the PR its numbers would have gone to: size-comment.yml replaces an earlier
       # size comment with a note, since this PR no longer changes anything that goes into the APKs.
@@ -1332,7 +1336,7 @@ jobs:
   # base runs the full corpus with the same planner. A push compares with the last completed push where possible.
   vitro-parity-select:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # pull-requests: read for the PR's labels as they are now; actions: read for the last finished push run on main.
@@ -1377,7 +1381,7 @@ jobs:
   # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.
   vitro-parity-apk:
     needs: [changes, vitro-parity-select]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -1435,7 +1439,7 @@ jobs:
   # cards per screenshot, then compared with the strict gates. Downloads the APK built once by vitro-parity-apk.
   vitro-parity:
     needs: [changes, vitro-parity-select, vitro-parity-apk]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     # 60: a batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a shard, #1318), and
     # a shard can hold a dozen such screens at about 90 s each.
