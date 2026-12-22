@@ -1100,7 +1100,15 @@
     { "what": "#3353: picture card with unsupported data: URI inside media object falls back to HA's frontend", "route": "frontend",
       "card": { "type": "picture", "image": { "media_content_id": "data:image/bmp;base64,Qk0=" } } },
     { "what": "#3353: entities picture header keeps @imageUrl and sends media-source:// to HA's frontend", "route": "frontend",
-      "card": { "type": "entities", "entities": ["light.lamp"], "header": { "type": "picture", "image": "media-source://media_source/local/header.png" } } }
+      "card": { "type": "entities", "entities": ["light.lamp"], "header": { "type": "picture", "image": "media-source://media_source/local/header.png" } } },
+    { "what": "#3355: picture-glance card-level show_state stays native", "route": "native",
+      "card": { "type": "picture-glance", "title": "Living Room", "image": "/local/room.png", "show_state": true, "entities": ["light.lamp", "sensor.temp"] } },
+    { "what": "#3355: picture-glance per-entity show_state with attribute, prefix and suffix stays native", "route": "native",
+      "card": { "type": "picture-glance", "title": "Living Room", "image": "/local/room.png", "entities": [{ "entity": "sensor.temp", "show_state": true, "attribute": "temperature", "prefix": "~", "suffix": "°" }, "light.lamp"] } },
+    { "what": "#3355: picture-glance non-boolean show_state falls back to HA's frontend", "route": "frontend",
+      "card": { "type": "picture-glance", "image": "/local/room.png", "show_state": "true", "entities": ["light.lamp"] } },
+    { "what": "#3355: picture-glance per-entity non-boolean show_state falls back to HA's frontend", "route": "frontend",
+      "card": { "type": "picture-glance", "image": "/local/room.png", "entities": [{ "entity": "light.lamp", "show_state": "yes" }] } }
   ],
   "views": [
     { "what": "sections with a large maximum", "route": "native",

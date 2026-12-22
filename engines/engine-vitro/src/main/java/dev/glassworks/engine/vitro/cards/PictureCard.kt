@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
@@ -231,21 +230,22 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             bar.setBackgroundColor(0x4D000000)
             bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
-        } else if (config.type != "picture" && (showName || showState || glanceEntities.isNotEmpty())) {
+        } else if (config.type == "picture-glance") {
             // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, 48 px tall; the title 16 px / 500 on
             // a 32 px line 8 px in; then the entities' 40 px icon buttons in two rows, the ones that open More Info and
             // the ones that toggle, spread out as the box's `justify-content: space-between` does.
             caption.textSize = ctx.scaledSp(16f)
             caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
+            val cardShowState = config.raw.opt("show_state") == true
             val (toggles, dialogs) = glanceEntities.partition { !forceDialog && it.entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE }
             val bar = GlanceBar(ctx.context).apply {
                 setBackgroundColor(0x4D000000)
                 setPadding(ctx.px(16f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
                 minimumHeight = ctx.px(48f)
                 addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-                addView(buildGlanceIcons(dialogs, dialog = true), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-                addView(buildGlanceIcons(toggles, dialog = false), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
             addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
@@ -383,12 +383,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /**
-     * One of HA picture-glance's two icon rows: 24 dp icons in 40 dp touch targets, each with its own actions. A
-     * [dialog] row's icons open More Info by default, the other row's toggle.
+     * One of HA picture-glance's two icon rows: 24 dp icons in 40 dp touch targets, each with its own actions and
+     * optional 12 px state line beneath it (`this._config.show_state === true || entityConf.show_state === true`,
+     * hui-picture-glance-card.ts:290-303). A [dialog] row's icons open More Info by default, the other row's toggle.
      */
-    private fun buildGlanceIcons(entries: List<EntityRowConfig>, dialog: Boolean): LinearLayout = LinearLayout(ctx.context).apply {
+    private fun buildGlanceIcons(entries: List<EntityRowConfig>, dialog: Boolean, cardShowState: Boolean): LinearLayout = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        gravity = Gravity.TOP or Gravity.END
         entries.forEach { entry ->
             val icon = MdiIconView(ctx.context)
             // hui-warning-element, which `_renderEntity` draws for an entity HA doesn't have, has no action handler:
@@ -403,7 +404,30 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 bindHoldAction(ctx, entry.holdAction ?: ActionConfig("more-info"), entry.entity) { !missing() }
                 bindDoubleTapAction(ctx, entry.doubleTapAction, entry.entity) { !missing() }
             }
-            addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
+            val showsEntityState = cardShowState || entry.showsState
+            val stateText = if (showsEntityState) {
+                GeckoCutText(ctx.context).apply {
+                    val scaled = ctx.scaledSp(12f)
+                    textSize = scaled
+                    setTextColor(Color.WHITE)
+                    cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
+                    includeFontPadding = false
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    visibility = GONE
+                }
+            } else null
+            if (stateText != null) {
+                val wrapper = LinearLayout(ctx.context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
+                    addView(stateText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }
+                addView(wrapper, LinearLayout.LayoutParams(ctx.px(40f), WRAP_CONTENT))
+            } else {
+                addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
+            }
             observe(entry.entity) { s ->
                 if (s == null && ctx.store.isMissing(entry.entity)) {
                     // `mdi:alert-outline` in `--warning-color`: the element is the icon's 24 px box with 8 px either
@@ -414,6 +438,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     target.isFocusable = false
                     target.contentDescription = HaText.ui("ui.card.common.entity_not_found")
                     icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
+                    stateText?.visibility = GONE
                     return@observe
                 }
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
@@ -425,6 +450,17 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
                 val tint = if (s != null && HaStateActive.of(s)) GLANCE_ACTIVE else GLANCE_INACTIVE
                 icon.setIcon(MdiIcons.resolveIconName(entry.icon, s), tint)
+                if (stateText != null) {
+                    val label = if (s != null) glanceEntityStateText(entry, s) else ""
+                    if (label.isNotEmpty()) {
+                        stateText.text = label
+                        lineBox(ctx, stateText, 12f / ctx.theme.fontScale, 1f, gecko = true)
+                        stateText.visibility = VISIBLE
+                    } else {
+                        stateText.text = ""
+                        stateText.visibility = GONE
+                    }
+                }
             }
         }
     }
@@ -611,95 +647,24 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val tok = (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
             return "/api/image_proxy/$entityId?token=$tok&state=${st.state}"
         }
-    }
-}
 
-/**
- * hui-picture-entity-card's footer with both the name and the state (`.footer.both`, hui-picture-entity-card.ts:142-146
- * and 251-274, frontend 20261125.1): `display: flex; justify-content: space-between`, `nowrap; overflow: hidden`, 16 px
- * padding, `position: absolute; left: 0; right: 0`. Its `text-overflow: ellipsis` is on the flex container, whose items
- * are blocks of their own, so no "…" is ever drawn (TextOverflow.cpp:809-814 and 839-850, FIREFOX_159_0_RELEASE). Each
- * item keeps its whole text (`min-width: auto` is its nowrap line), so the name sits at the start and the state at the
- * end while both fit; past that, the free space is negative, `space-between` packs them from the start, and the state
- * follows the name straight on. The footer clips them at its padding box (Gecko's scroll port, inside the border:
- * [dev.glassworks.engine.vitro.ui.GeckoTextCut.clipEdge]), that is the card's edge and not its 16 px padding: hence
- * `clipToPadding = false`.
- */
-internal class PictureFooterBoth(context: android.content.Context) : ViewGroup(context) {
-    init {
-        clipToPadding = false
-    }
-
-    private fun items(): List<View> = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = MeasureSpec.getSize(heightMeasureSpec)
-        val inner = MeasureSpec.makeMeasureSpec((height - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.EXACTLY)
-        // Each item at its whole one-line width: a flex item's `min-width: auto` keeps it from shrinking below that.
-        for (v in items()) v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), inner)
-        setMeasuredDimension(width, height)
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val kids = items()
-        val room = (r - l) - paddingLeft - paddingRight
-        val free = room - kids.sumOf { it.measuredWidth }
-        // `space-between`: the free space between the items; none (packed from the start) once it's negative.
-        val gap = if (free > 0 && kids.size > 1) free.toFloat() / (kids.size - 1) else 0f
-        var x = paddingLeft.toFloat()
-        for (v in kids) {
-            val left = kotlin.math.round(x).toInt()
-            v.layout(left, paddingTop, left + v.measuredWidth, paddingTop + v.measuredHeight)
-            x += v.measuredWidth + gap
-        }
-    }
-}
-
-/**
- * hui-picture-glance-card's `.box`: a flex row with `justify-content: space-between` holding the title (when it has
- * one) and the two icon rows. The icon rows take their width first and the title what is left (it ellipsizes); the
- * free space goes evenly between the items, each centered vertically. An empty title takes no slot, as HA renders no
- * title element then; an empty icon row keeps its (zero-width) slot, as HA's empty `.row` does.
- */
-internal class GlanceBar(context: android.content.Context) : ViewGroup(context) {
-    private fun present(v: View): Boolean = v.visibility != GONE && !(v is TextView && v.text.isNullOrEmpty())
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
-        val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        var used = 0
-        var tallest = 0
-        val texts = ArrayList<View>()
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (c.visibility == GONE) continue
-            if (c is TextView) { texts += c; continue }
-            c.measure(unbounded, unbounded)
-            used += c.measuredWidth
-            tallest = maxOf(tallest, c.measuredHeight)
-        }
-        for (c in texts) {
-            c.measure(MeasureSpec.makeMeasureSpec((avail - used).coerceAtLeast(0), MeasureSpec.AT_MOST), unbounded)
-            if (present(c)) tallest = maxOf(tallest, c.measuredHeight)
-        }
-        val height = maxOf(tallest + paddingTop + paddingBottom, minimumHeight)
-        setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val items = (0 until childCount).map(::getChildAt).filter(::present).ifEmpty { return }
-        val avail = (r - l - paddingLeft - paddingRight).coerceAtLeast(0)
-        val free = (avail - items.sumOf { it.measuredWidth }).coerceAtLeast(0)
-        val gaps = items.size - 1
-        val inner = b - t - paddingTop - paddingBottom
-        var x = paddingLeft.toFloat()
-        items.forEachIndexed { i, c ->
-            val top = paddingTop + (inner - c.measuredHeight) / 2
-            val left = Math.round(x)
-            c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
-            x += c.measuredWidth + if (gaps > 0 && i < gaps) free.toFloat() / gaps else 0f
+        /**
+         * hui-picture-glance-card's `.state` text (hui-picture-glance-card.ts:294-301): when `attribute` is set,
+         * `prefix + attributes[attribute] + suffix` (missing/null attributes render empty); else `formatEntityState`.
+         */
+        internal fun glanceEntityStateText(entry: EntityRowConfig, s: EntityState): String {
+            val attr = entry.attribute
+            if (attr != null) {
+                val raw = s.attributes[attr]
+                val value = when {
+                    raw == null || raw === JSONObject.NULL -> ""
+                    raw is Double && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e15 -> raw.toLong().toString()
+                    raw is Float && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e7 -> raw.toLong().toString()
+                    else -> raw.toString()
+                }
+                return "${entry.prefix.orEmpty()}$value${entry.suffix.orEmpty()}"
+            }
+            return s.plainState()
         }
     }
 }

@@ -2797,9 +2797,9 @@
               "icon": "any",
               "show_state": {
                 "values": [
+                  true,
                   false
-                ],
-                "why": "Vitro draws no state under the icons"
+                ]
               },
               "attribute": "text",
               "prefix": "text",
@@ -5850,9 +5850,9 @@
           },
           "show_state": {
             "values": [
+              true,
               false
-            ],
-            "why": "Vitro draws no state under the icons"
+            ]
           },
           "force_dialog": "@displayFlag",
           "tap_action": "@action",
