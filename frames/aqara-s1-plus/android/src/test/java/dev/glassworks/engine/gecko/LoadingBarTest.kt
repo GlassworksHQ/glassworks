@@ -63,6 +63,50 @@ class LoadingBarTest {
         assertFalse("no bar over the connecting screen", h.loadingBar.isShowing)
     }
 
+    /** `ready` leaves the page's frame 150 ms to reach the glass, counted by the app. */
+    private fun GeckoPinHarness.readySoon(settleMs: Long = 150) =
+        send(connect(dash), JSONObject().put("type", "ready").put("why", "frontend/loaded").put("settleMs", settleMs), replies = 0)
+
+    @Test
+    fun `the connecting screen stays when the page starts over, fails or goes right after its ready`() {
+        val ends = mapOf<String, (GeckoPinHarness) -> Unit>(
+            "reloads" to { it.progress.onPageStart(it.session, dash) },
+            "fails" to { it.progress.onPageStop(it.session, false) },
+            "loses its process" to { it.content.onCrash(it.session) },
+        )
+        for ((what, end) in ends) harness().use { h ->
+            h.progress.onPageStart(h.session, dash)
+            h.readySoon()
+            h.advance(100)
+            assertTrue("$what: its frame isn't there yet", h.loading.isShowing)
+            end(h)
+            h.advance(3_000)
+            assertTrue(what, h.loading.isShowing)
+        }
+    }
+
+    @Test
+    fun `the connecting screen goes once the page's frame is there, within a second whatever the page asks`() = harness().use { h ->
+        h.progress.onPageStart(h.session, dash)
+        h.readySoon()
+        h.advance(149)
+        assertFalse(h.logs("Glassworks").any { it.startsWith("Connecting screen hidden") })
+        h.advance(1)
+        assertTrue(h.logs("Glassworks").any { it.startsWith("Connecting screen hidden: ready, frontend/loaded") })
+        h.newLoad()
+        h.readySoon(settleMs = 600_000)
+        h.advance(1_000)
+        assertEquals(2, h.logs("Glassworks").count { it.startsWith("Connecting screen hidden: ready") })
+    }
+
+    /** The content process went: the connecting screen is back over a new session's page. */
+    private fun GeckoPinHarness.newLoad() {
+        content.onCrash(session)
+        idle()
+        progress.onPageStart(session, dash)
+        assertTrue(loading.isShowing)
+    }
+
     @Test
     fun `a later page change keeps the page and shows the bar after the delay, until the page is ready`() = harness().use { h ->
         h.shown()

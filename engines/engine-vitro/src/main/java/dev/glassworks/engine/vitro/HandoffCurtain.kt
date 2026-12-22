@@ -125,6 +125,9 @@ internal class HandoffCurtain(
 
     private fun stopWait() = listOf(showVeil, offerCancel, saySlow, cap, settled).forEach(main::removeCallbacks)
 
+    /** A page that said it can be used starts over before [reveal]'s `settleMs` were up: the next one is waited for. */
+    fun startsOver() = main.removeCallbacks(settled)
+
     /** HA is starting in the page: it's on its way, and may take up to [LAUNCH_CAP_MS]. */
     fun loading() {
         if (step != Step.OPENING) return
@@ -186,7 +189,7 @@ internal class HandoffCurtain(
         if (step != Step.OPENING) return
         if (settleMs > 0L) {
             main.removeCallbacks(settled)
-            main.postDelayed(settled, settleMs)
+            main.postDelayed(settled, settleMs.coerceAtMost(SETTLE_MAX_MS))
             return
         }
         stopWait()
@@ -304,6 +307,8 @@ internal class HandoffCurtain(
         const val CANCEL_AFTER_MS = 2_000L
         /** A wait this long says so. */
         const val SLOW_AFTER_MS = 8_000L
+        /** The most a page may ask for after its `ready`, until its frame is on the glass (content.js asks 150 ms). */
+        const val SETTLE_MAX_MS = 1_000L
         /** A fade's step: one display frame. */
         const val FRAME_MS = 16L
         /** The native view's Z over the fallback page (px; no outline, so no shadow). */

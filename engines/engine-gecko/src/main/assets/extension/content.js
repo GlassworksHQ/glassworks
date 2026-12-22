@@ -852,7 +852,7 @@
     };
     try { requestAnimationFrame(frame); } catch (e) { sendReady(why); }
   }
-  // A panel says when its first render is done (panel-ready.ts, frontend 20261125).
+  // A panel says when its first render is done (panel-ready.ts; not every older frontend does).
   let panelSaidReady = false;
   document.addEventListener("hass-panel-ready", () => { panelSaidReady = true; }, true);
   /** Whether Home Assistant's page has nothing to show yet: no panel, its spinner, or a dashboard without its cards. */
@@ -872,12 +872,20 @@
       // it's drawn once it's defined. One its conditions hide isn't waited for.
       const cards = view ? cardsIn(view, []).filter((card) => card.getClientRects().length) : [];
       if (!cards.length) return !panelSaidReady; // a view may have none
-      return cards.filter(drawn).length * 2 < cards.length;
+      const visible = cards.filter(drawn).length;
+      if (!visible) return true;
+      // Once the panel is ready, a card without a height has none to show (one that only styles the view, say): only
+      // code still to come is waited for. HA's error card takes a custom card's place, unseen for its first 2 s.
+      return panelSaidReady ? cards.filter(codeToCome).length * 2 > cards.length : visible * 2 < cards.length;
     } catch (e) { return false; }
   }
   function drawn(card) {
     const own = card.firstElementChild;
     return !!own && own.matches(":defined") && own.offsetHeight > 0;
+  }
+  function codeToCome(card) {
+    const own = card.firstElementChild;
+    return !own || !own.matches(":defined") || (own.localName === "hui-error-card" && !own.offsetHeight);
   }
   /** The dashboard's cards under [node], through the shadow roots of its view and sections. */
   function cardsIn(node, found) {
