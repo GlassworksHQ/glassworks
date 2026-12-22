@@ -3,7 +3,7 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { applySettings, apkHome, apkInfo, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
+import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
@@ -229,6 +229,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     throw new Error('Glassworks did not stay HOME. eWeLink is back. Use Undo to remove the app.');
   }
   await read(p, `rm -f ${HOME_HOLD}`);
+  await compileInBackground(steps, app);
   return {};
 }
 

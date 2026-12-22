@@ -3,7 +3,7 @@
 // their license (CC BY-NC-SA) keeps them out of our hosting and GitHub sends no CORS headers, so the
 // kiosk app downloads them on the panel itself.
 import type { PanelShell } from '@glassworks/adb';
-import { RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, deviceInfo, dropAdmin, grantPermissions, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
+import { RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, compileInBackground, deviceInfo, dropAdmin, grantPermissions, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
 import { ACT, PKG, S1_KIOSK } from './app';
 import {
   type Carried, type SwitchOutcome, type SwitchPlan, handBackSecrets, isDowngrade, isKeyMismatch, openApiPort, panelWifi, planSwitch, resendWifi, switchSigningKey, wifiAtRisk,
@@ -249,6 +249,8 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
     }
     switched = { dataKept: sw.dataKept, signIn: settled(carried.signIn), apiKey: settled(carried.apiKey), wifi, ssid: sw.ssid, notes: sw.notes };
   }
+
+  await compileInBackground(r, S1_KIOSK);
 
   // A factory-fresh panel has no Wi-Fi yet (no wlan0): not an error.
   const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(await r.try('ip -4 -o addr show wlan0 2>/dev/null'));
