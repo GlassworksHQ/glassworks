@@ -340,7 +340,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonCard.why` | show_state takes true or false |
 | `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `defs.stateContent.why` | Vitro doesn't show a device's or a floor's name as a state |
+| `defs.stateContent.why` | an empty state_content entry |
 | `defs.humidifierFeature.why` | a card feature Vitro doesn't draw as HA does |
 | `defs.humidifierFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.thermostatFeature.why` | a card feature Vitro doesn't draw as HA does |

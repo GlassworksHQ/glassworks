@@ -1863,9 +1863,9 @@
         }
       },
       "stateContent": {
-        "pattern": "^(?!(device_name|parent_device_name|floor_name)$)[\\s\\S]+$",
-        "why": "Vitro doesn't show a device's or a floor's name as a state",
-        "note": "HA's state-display (frontend 20261125.1): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), or any attribute formatted by formatEntityAttributeValue. The area's name (`area_name`: HaEntityName's area, the entity's own, else its device's, else its parent device's) is drawn, and device_class as the integration's name for the class; the other name contents aren't"
+        "pattern": "^[\\s\\S]+$",
+        "why": "an empty state_content entry",
+        "note": "HA's state-display (frontend 20261125.6): state, entity-id, last_changed/last-changed, last_updated/last-updated, last_triggered, remaining_time (timer), install_status (update), a domain's timestamp attributes as a relative time (a timer's finishes_at as a date and time from HA 2026.12), name parts (`area_name`, `device_name`, `parent_device_name`, `floor_name`, resolved through HaEntityName from the entity/device/area/floor registries), or any attribute formatted by formatEntityAttributeValue (including device_class as the integration's name for the class)"
       },
       "humidifierFeature": {
         "by": "type",
