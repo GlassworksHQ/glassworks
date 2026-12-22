@@ -58,7 +58,7 @@
    "calendar.family": [
     {
      "summary": "Autumn break",
-     "start": "@D-1",
+     "start": "@D+0",
      "end": "@D+3"
     },
     {

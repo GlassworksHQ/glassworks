@@ -2,7 +2,7 @@
  "case": "calendar-month-failed",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "2d5cbf53fd47df75454842adb26995378755304d8474584459c374a94b127b4c",
+ "pngSha256": "19cec1e048452dd2b83fd1df921a97b8b21b1235c9bf96f6292a2f6280bbbd11",
  "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -315,19 +315,6 @@
    "w": 13.48,
    "h": 14,
    "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "+1 more",
-   "x": 229.77,
-   "y": 311.95,
-   "w": 40.5,
-   "h": 13,
-   "size": 11,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
@@ -889,7 +876,7 @@
        "location": null,
        "all_day": true,
        "summary": "Autumn break",
-       "start": "2026-11-11",
+       "start": "2026-11-12",
        "end": "2026-11-15"
       },
       {
