@@ -370,9 +370,15 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                     )
                     self.assertEqual(job_if, expected, job)
                     continue
-                # The device parity run also skips on draft PRs and when its case selection finds nothing drawn changed (affected.py).
-                more = " && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
+                # The device parity run also skips on draft PRs, pushes to main (PRs and nightly cover it), and when its case selection finds nothing drawn changed (affected.py).
+                more = " && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
                 self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
+
+    def test_push_to_main_skips_device_parity(self):
+        for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
+            job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+            self.assertIn("(github.event_name != 'push' || github.ref != 'refs/heads/main')", job_if, job)
+        self.assertIn('Device parity skipped: push to main', self.jobs['changes'])
 
     def test_draft_prs_skip_device_parity_and_ready_for_review_runs_it(self):
         on = self.yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]

@@ -2,8 +2,7 @@
 
 `.github/workflows/pr.yml` checks every pull request, every push to `main` and to `exp/vitro` (Vitro's
 branch) and, once a night, the whole repo. It needs no secrets, so it runs the same on forks. This page
-says which jobs run for which change, and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run
-([Emulator tests](#emulator-tests)).
+says which jobs run for which change, and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run, which runs on pull requests, pushes to `exp/vitro`, manual runs and nightly — never on pushes to `main`, since PRs already run it and the nightly run covers the full corpus ([Emulator tests](#emulator-tests)).
 
 ## Only what a change needs
 
