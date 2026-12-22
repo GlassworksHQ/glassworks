@@ -29,6 +29,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -321,6 +322,69 @@ class CalendarMorePopoverTest {
         // Push a feed answer with only one event so the day no longer has "+N more": popover closes.
         pushEvents!!.invoke("""[{"summary": "Alpha", "start": "2026-11-12T08:00:00-06:00", "end": "2026-11-12T09:00:00-06:00"}]""")
         assertFalse("popover closes when day no longer has +N more", popup.isShowing)
+    }
+
+    @Test
+    fun unchangedLayoutAndOtherDayUpdateKeepCardAndScrollWhileSameDayUpdateKeepsScroll() {
+        fun nov12Events(count: Int, extra: String = ""): String {
+            val items = (0 until count).map { i ->
+                val totalMin = i * 15
+                val h = totalMin / 60
+                val m = totalMin % 60
+                val endMin = totalMin + 10
+                val eh = endMin / 60
+                val em = endMin % 60
+                """{"summary": "Item $i", "start": "2026-11-12T%02d:%02d:00-06:00", "end": "2026-11-12T%02d:%02d:00-06:00"}""".format(h, m, eh, em)
+            }.toMutableList()
+            if (extra.isNotEmpty()) items += extra
+            return items.joinToString(",", "[", "]")
+        }
+
+        val c = card("dayGridMonth", 896, nov12Events(45), cssHeight = 590)
+        moreLink(c).performClick()
+        idle()
+        val popup = latestPopup()!!
+        val backdrop = popup.contentView as ViewGroup
+        val initialCard = backdrop.getChildAt(0)
+        val initialScroll = all(initialCard).filterIsInstance<android.widget.ScrollView>().single()
+        assertTrue(
+            "45 events overflow the popover so it can scroll (child=${initialScroll.getChildAt(0).height}, view=${initialScroll.height})",
+            initialScroll.getChildAt(0).height > initialScroll.height + 100,
+        )
+        val targetScroll = 150
+        initialScroll.scrollTo(0, targetScroll)
+        assertEquals("scroll applied before updates", targetScroll, initialScroll.scrollY)
+
+        // (a) A layout pass plus a feed update touching only another day leaves the popover card and scroll untouched.
+        c.requestLayout()
+        idle()
+        pushEvents!!.invoke(
+            nov12Events(
+                45,
+                """{"summary": "Other Day", "start": "2026-11-15T09:00:00-06:00", "end": "2026-11-15T10:00:00-06:00"}""",
+            ),
+        )
+        assertTrue("popover remains open", popup.isShowing)
+        assertSame("unchanged day keeps the exact same card view instance", initialCard, backdrop.getChildAt(0))
+        assertEquals("unchanged day keeps scrollY", targetScroll, initialScroll.scrollY)
+
+        // (b) A feed update adding an event to the shown day lists the new event and preserves scrollY.
+        pushEvents!!.invoke(
+            nov12Events(
+                45,
+                """{"summary": "Late Addition", "start": "2026-11-12T20:00:00-06:00", "end": "2026-11-12T20:30:00-06:00"}""",
+            ),
+        )
+        assertTrue("popover stays open on same-day addition", popup.isShowing)
+        assertTrue("popover lists added event", "Late Addition" in texts(popup.contentView))
+        val afterAddScroll = all(popup.contentView).filterIsInstance<android.widget.ScrollView>().single()
+        assertEquals("same-day addition keeps scrollY", targetScroll, afterAddScroll.scrollY)
+
+        // (c) Shrinking the day's events (still overflowing "+N more") clamps scrollY to the new height.
+        pushEvents!!.invoke(nov12Events(4))
+        assertTrue("popover stays open when day still overflows", popup.isShowing)
+        val afterShrinkScroll = all(popup.contentView).filterIsInstance<android.widget.ScrollView>().single()
+        assertEquals("shrinking list clamps scrollY", 0, afterShrinkScroll.scrollY)
     }
 
     @Test

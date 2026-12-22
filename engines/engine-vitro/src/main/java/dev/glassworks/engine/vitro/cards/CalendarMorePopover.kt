@@ -60,6 +60,11 @@ internal class CalendarMorePopover(
     private var open: PopupWindow? = null
     private var host: View? = null
     private var backdrop: FrameLayout? = null
+    private var scrollView: ScrollView? = null
+    private var pendingScrollY = -1
+    private var shownColors: List<Int> = emptyList()
+    private var shownCell: Rect? = null
+    private var shownAlignTop = 0
 
     val isShowing: Boolean get() = open?.isShowing == true
 
@@ -95,6 +100,10 @@ internal class CalendarMorePopover(
             host?.removeOnAttachStateChangeListener(this)
             host = null
             backdrop = null
+            scrollView = null
+            pendingScrollY = -1
+            shownColors = emptyList()
+            shownCell = null
             open = null
         }
         window.showAtLocation(cardHost, Gravity.NO_GRAVITY, 0, 0)
@@ -107,9 +116,12 @@ internal class CalendarMorePopover(
         val container = backdrop ?: return
         val cardHost = host ?: return
         if (!window.isShowing) return
+        val newColors = newEvents.map { colorOf(it.calendarId) }
+        if (newEvents == events && newColors == shownColors && shownCell == cellRect && shownAlignTop == alignTop) return
+        val keepScrollY = if (pendingScrollY >= 0) pendingScrollY else (scrollView?.scrollY ?: 0)
         events = newEvents
         container.removeAllViews()
-        mountCard(container, window, cardHost, cellRect, alignTop)
+        mountCard(container, window, cardHost, cellRect, alignTop, newColors, keepScrollY)
     }
 
     fun dismiss() {
@@ -119,12 +131,23 @@ internal class CalendarMorePopover(
     override fun onViewAttachedToWindow(v: View) = Unit
     override fun onViewDetachedFromWindow(v: View) = dismiss()
 
-    private fun mountCard(container: FrameLayout, window: PopupWindow, cardHost: View, cellRect: Rect, alignTop: Int) {
+    private fun mountCard(
+        container: FrameLayout,
+        window: PopupWindow,
+        cardHost: View,
+        cellRect: Rect,
+        alignTop: Int,
+        colors: List<Int> = events.map { colorOf(it.calendarId) },
+        restoreScrollY: Int = 0,
+    ) {
         val rtl = pageRtl(cardHost)
         val dp = ctx.dp
         val screenW = cardHost.rootView.width.takeIf { it > 0 } ?: ctx.context.resources.displayMetrics.widthPixels
         val screenH = cardHost.rootView.height.takeIf { it > 0 } ?: ctx.context.resources.displayMetrics.heightPixels
-        val (card, naturalW) = buildCard(rtl, window, cardHost)
+        shownColors = colors
+        shownCell = Rect(cellRect)
+        shownAlignTop = alignTop
+        val (card, naturalW) = buildCard(rtl, window, cardHost, restoreScrollY)
         val margin = (EDGE_MARGIN_DP * dp).roundToInt()
         val maxW = (screenW - 2 * margin).coerceAtLeast(1)
         val minW = minOf((MIN_WIDTH_DP * dp).roundToInt(), maxW)
@@ -143,7 +166,7 @@ internal class CalendarMorePopover(
         )
     }
 
-    private fun buildCard(rtl: Boolean, window: PopupWindow, cardHost: View): Pair<LinearLayout, Int> {
+    private fun buildCard(rtl: Boolean, window: PopupWindow, cardHost: View, restoreScrollY: Int): Pair<LinearLayout, Int> {
         val dp = ctx.dp
         val border = ctx.px(1f).coerceAtLeast(1)
         val theme = ctx.theme
@@ -214,10 +237,22 @@ internal class CalendarMorePopover(
             }
             list.addView(row, lp)
         }
-        val scroll = ScrollView(ctx.context).apply {
+        pendingScrollY = if (restoreScrollY > 0) restoreScrollY else -1
+        val scroll = object : ScrollView(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                if (pendingScrollY >= 0) {
+                    val y = pendingScrollY
+                    pendingScrollY = -1
+                    val max = (getChildAt(0)?.height?.minus(height - paddingTop - paddingBottom) ?: 0).coerceAtLeast(0)
+                    scrollTo(0, y.coerceIn(0, max))
+                }
+            }
+        }.apply {
             isVerticalScrollBarEnabled = true
             addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
+        scrollView = scroll
         card.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         val naturalW = maxOf(headerW, maxRowW + ctx.px(16f) + 2 * border)
         return card to naturalW
