@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.runGuarded
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
@@ -183,7 +184,7 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
 
     fun open(day: LocalDate?, onPick: (LocalDate) -> Unit) {
         if (dialog != null) return
-        dialog = DatePickerDialog(ctx, day, onPick) { dialog = null }.takeIf { it.show() }
+        dialog = DatePickerDialog(ctx, day, { picked -> runGuarded("change") { onPick(picked) } }) { dialog = null }.takeIf { it.show() }
     }
 
     override fun onAttachedToWindow() {

@@ -26,8 +26,10 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
@@ -128,6 +130,34 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
 }
 
 /**
+ * Tells a field its user has left (another field took the focus) from a field that lost its focus because it went:
+ * Android takes the focus off a view it removes, hides or turns off before the view hears of it, and a browser fires no
+ * `change` for an input that leaves the page. So a lost focus waits for the event it came with to end, and is the
+ * user's when [field] is still on screen and enabled then: [left]. Otherwise what was typed goes: [dropped].
+ */
+internal class FieldLeave(private val field: View, private val left: () -> Unit, private val dropped: () -> Unit) {
+    private var pending = false
+    private val settle = field.guardedRunnable("change") {
+        if (!pending) return@guardedRunnable
+        pending = false
+        if (field.isAttachedToWindow && field.isShown && field.isEnabled) left() else dropped()
+    }
+
+    fun lostFocus() {
+        pending = true
+        field.removeCallbacks(settle)
+        field.post(settle)
+    }
+
+    /** From the field's `onDetachedFromWindow`. */
+    fun detached() {
+        pending = false
+        field.removeCallbacks(settle)
+        field.runGuarded("change") { dropped() }
+    }
+}
+
+/**
  * One `ha-input` in a row, 56 px tall with 8 px under it: a value under its [setLabel] label, or in the field's middle
  * without one. To type in ([onChange]: HA's `change`, on Done or as the field is left), or, with an [icon] at its end,
  * read only: a tap anywhere is [onTap] (`ha-date-input`). [fieldWidth]: the field's own width in a row, px, from the width
@@ -153,6 +183,8 @@ internal class HaInputField(
     private var bound = ""
     var onChange: ((String) -> Unit)? = null
     var onTap: (() -> Unit)? = null
+
+    private val leave = FieldLeave(this, left = { commit(); refresh() }, dropped = ::drop)
 
     /** What a text entity allows: [pattern] is checked as the field is left (`autoValidate`), and [max] while typing. */
     class Rules(val min: Int = 0, val max: Int? = null, pattern: String? = null, val password: Boolean = false) {
@@ -181,11 +213,11 @@ internal class HaInputField(
             typed.setHintTextColor(ctx.theme.color("ha-color-neutral-60"))
             typed.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             typed.setOnFocusChangeListener { _, focused ->
-                if (!focused) commit()
-                refresh()
+                if (!focused) leave.lostFocus()
+                runGuarded("change") { refresh() }
             }
             typed.setOnEditorActionListener { _, _, _ ->
-                HaInputLook.blur(typed, this)
+                runGuarded("change") { commit(); HaInputLook.blur(typed, this) }
                 true
             }
         }
@@ -225,6 +257,7 @@ internal class HaInputField(
     /** `_valueChanged`: what was typed goes out once; "unavailable" and "unknown" are no values, and go back. */
     private fun commit() {
         val text = typed?.text?.toString() ?: return
+        if (disabled) return drop()
         invalid = !rules.allows(text)
         if (text == bound) return
         if (text == "unavailable" || text == "unknown") {
@@ -233,6 +266,19 @@ internal class HaInputField(
         }
         bound = text
         onChange?.invoke(text)
+    }
+
+    /** What was typed goes with a field that goes: it shows the entity's value again if it comes back. */
+    private fun drop() {
+        invalid = false
+        if (typed == null || shown.text.toString() == bound) return
+        shown.text = bound
+        refresh()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        leave.detached()
     }
 
     private fun refresh() {
@@ -297,7 +343,8 @@ internal class HaInputField(
     /** The field's width where nothing sets one, px: its input's, the sides' and the icon's. */
     val naturalWidth: Int get() = HaInputLook.naturalPx(ctx, shown) + shown.paddingLeft + shown.paddingRight
 
-    /** What the field shows (tests). */
+    /** The input typed in, and what the field shows (tests). */
+    internal val editor: EditText get() = typed!!
     internal val text: String get() = shown.text.toString()
 
     /** Types [text] and leaves the field (tests). */

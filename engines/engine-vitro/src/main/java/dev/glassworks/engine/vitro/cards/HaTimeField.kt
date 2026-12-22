@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -39,12 +40,14 @@ internal object HaTimeInput {
 
     /**
      * `_timeChanged`: the time [parts] stand for, with the seconds [previous] had. Null when there's none: nothing typed
-     * and nothing before. An hour past 12 on a 12-hour clock is the 24-hour one it says.
+     * and nothing before, or no time of a day (an hour past 23, a minute past 59). An hour past 12 on a 12-hour clock is
+     * the 24-hour one it says.
      */
     fun value(parts: Parts, twelve: Boolean, previous: String?): String? {
         val typed = parts.hour.toIntOrNull()
         val m = parts.minute.toIntOrNull()
         if (typed == null && m == null && previous.isNullOrEmpty()) return null
+        if ((typed ?: 0) !in 0..23 || (m ?: 0) !in 0..59) return null
         var h = typed ?: 0
         if (twelve) {
             if (parts.half == "PM" && h < 12) h += 12
@@ -74,6 +77,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     private var value: String? = null
     private var disabled = false
     private var binding = false
+    private val leave = FieldLeave(this, left = { changed() }, dropped = ::show)
     var onChange: ((String) -> Unit)? = null
 
     init {
@@ -94,7 +98,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         filters = arrayOf(InputFilter.LengthFilter(2))
         tag = name
         setOnFocusChangeListener { _, focused ->
-            if (!focused) changed()
+            if (!focused) leave.lostFocus()
             this@HaTimeField.invalidate()
         }
         setOnEditorActionListener { v, act, _ ->
@@ -108,6 +112,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     fun bind(value: String?, name: String, disabled: Boolean) {
         this.value = value
         this.disabled = disabled
+        isEnabled = !disabled
         // One being typed in keeps what's typed.
         if (inputs.none { it.isFocused }) show()
         inputs.forEach {
@@ -124,16 +129,25 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         val p = HaTimeInput.parts(value, twelve)
         binding = true
         try {
-            inputs[0].setText(p.hour)
-            inputs[1].setText(p.minute)
+            // Only what differs: the minute, tapped as the hour is left, keeps its number selected.
+            for ((input, text) in inputs.zip(listOf(p.hour, p.minute))) if (input.text.toString() != text) input.setText(text)
         } finally {
             binding = false
         }
         half?.show(p.half)
     }
 
+    /** One of the parts changed: the time goes out once, guarded as a click is; one that's no time of a day goes back. */
     private fun changed(picked: String? = null) {
-        if (binding) return
+        if (!binding) runGuarded("change") { if (disabled) show() else commit(picked) }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        leave.detached()
+    }
+
+    private fun commit(picked: String?) {
         val before = HaTimeInput.parts(value, twelve)
         val now = HaTimeInput.Parts(inputs[0].text.toString(), inputs[1].text.toString(), picked ?: half?.shown ?: "AM")
         if (now.hour == before.hour && now.minute == before.minute && now.half == before.half) return
@@ -242,6 +256,8 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         look.disabled = false
     }
 
+    /** The hour's input and the minute's, and what they and the select show (tests). */
+    internal val editors: List<EditText> get() = inputs
     internal val texts: List<String> get() = inputs.map { it.text.toString() } + listOfNotNull(half?.shown)
 
     /** Types [text] in the hour (0) or the minute (1) and leaves it, or picks [text] of AM and PM (2) (tests). */

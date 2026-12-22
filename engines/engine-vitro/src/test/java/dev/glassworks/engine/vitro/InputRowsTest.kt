@@ -9,6 +9,7 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.DateTimeFields
@@ -287,6 +288,141 @@ class InputRowsTest {
         put("input_datetime.day", "2026-07-09 10:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 7, "day" to 9)
         assertEquals("the date's label now, and not the row's name", 1, names())
         assertTrue(fields.time.isShown)
+    }
+
+    @Test fun aNumberThatIsNoTimeOfADayGoesBack() {
+        val both = arrayOf<Pair<String, Any?>>("has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to 30)
+        for ((id, state, attrs) in listOf(
+            Triple("time.alarm", "06:45:30", emptyArray()),
+            Triple("datetime.party", "2026-03-14T12:45:00+00:00", emptyArray()),
+            Triple("input_datetime.meeting", "2026-11-30 06:45:00", both),
+            Triple("input_datetime.bed", "06:45:00", arrayOf("has_date" to false, "has_time" to true)),
+        )) {
+            put(id, state, *attrs)
+            val fields = one<DateTimeFields>(card(id))
+            val shown = listOf(if (id.startsWith("datetime")) "7" else "6", "45", "AM")
+            assertEquals(id, shown, fields.time.texts)
+            fields.time.type(0, "45")
+            assertEquals("$id: no hour 45", shown, fields.time.texts)
+            fields.time.type(1, "75")
+            assertEquals("$id: no minute 75", shown, fields.time.texts)
+            assertEquals(id, emptyList<String>(), calls)
+            assertTrue("$id: the card stands", fields.isShown)
+        }
+        assertNull(HaTimeInput.value(HaTimeInput.Parts("24", "0", "AM"), false, null))
+        assertEquals("23:59:00", HaTimeInput.value(HaTimeInput.Parts("23", "59", "AM"), false, null))
+    }
+
+    // ---- leaving a field, and a field that goes ----
+
+    /** Types [text] in [input] without leaving it, as a finger and the keyboard do. */
+    private fun typeIn(input: EditText, text: String) {
+        assertTrue(input.requestFocus())
+        input.setText(text)
+        idle()
+        assertEquals("nothing goes out while it's typed", emptyList<String>(), calls)
+    }
+
+    private fun textAndTime(): Pair<View, View> {
+        put("input_text.note", "Back at six", "min" to 0, "max" to 100)
+        put("time.alarm", "06:45:30")
+        val card = card("", row = "\"input_text.note\", \"time.alarm\"")
+        return card to card.parent as View
+    }
+
+    @Test fun aFieldTheUserLeavesSendsWhatWasTyped() {
+        val (card) = textAndTime()
+        val text = one<HaInputField>(card)
+        val time = one<DateTimeFields>(card).time
+        typeIn(text.editor, "Back at nine")
+        time.editors[0].requestFocus()
+        idle()
+        assertEquals(listOf("input_text.set_value(value=Back at nine)"), calls)
+        calls.clear()
+        typeIn(time.editors[0], "7")
+        time.editors[1].requestFocus()
+        idle()
+        assertEquals(listOf("time.set_value(time=07:45:30)"), calls)
+        assertEquals("the minute's number stays selected", 0 to 2, time.editors[1].let { it.selectionStart to it.selectionEnd })
+    }
+
+    @Test fun doneSendsOnceAndLeaves() {
+        val (card) = textAndTime()
+        val text = one<HaInputField>(card)
+        typeIn(text.editor, "Back at nine")
+        text.editor.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        idle()
+        assertFalse(text.editor.isFocused)
+        val time = one<DateTimeFields>(card).time
+        time.editors[1].run { requestFocus(); setText("50"); onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE) }
+        idle()
+        assertFalse(time.editors[1].isFocused)
+        assertEquals(listOf("input_text.set_value(value=Back at nine)", "time.set_value(time=06:50:30)"), calls)
+    }
+
+    /** Half a text and half a time, then [go]: neither is sent, and the fields show HA's values if they come back. */
+    private fun goes(go: (card: View, root: ViewGroup) -> Unit, back: (card: View, root: ViewGroup) -> Unit) {
+        for (time in listOf(false, true)) {
+            val (card, root) = textAndTime()
+            val text = one<HaInputField>(card)
+            val clock = one<DateTimeFields>(card).time
+            if (time) typeIn(clock.editors[0], "1") else typeIn(text.editor, "Back at")
+            go(card, root as ViewGroup)
+            idle()
+            back(card, root)
+            idle()
+            assertEquals("time: $time", emptyList<String>(), calls)
+            assertEquals("Back at six" to listOf("6", "45", "AM"), text.text to clock.texts)
+        }
+    }
+
+    @Test fun aPageLeftWhileTypingSendsNothing() =
+        goes({ card, root -> root.removeView(card) }, { card, root -> root.addView(card) })
+
+    @Test fun aHiddenPageSendsNothingOfWhatWasTyped() =
+        goes({ _, root -> root.visibility = View.GONE }, { _, root -> root.visibility = View.VISIBLE })
+
+    @Test fun aRebuiltCardSendsNothingOfWhatWasTyped() =
+        goes({ _, root -> root.removeAllViews(); root.addView(EditText(activity)) }, { _, _ -> })
+
+    @Test fun anEntityThatGoesUnavailableTakesNothing() {
+        val (card) = textAndTime()
+        val text = one<HaInputField>(card)
+        typeIn(text.editor, "Back at")
+        put("input_text.note", "unavailable", "min" to 0, "max" to 100)
+        text.editor.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        idle()
+        assertEquals(emptyList<String>(), calls)
+        assertEquals("unavailable", text.text)
+    }
+
+    /**
+     * The app's window gets shorter for the keyboard (`adjustResize`), and Android's own scroller keeps the focused field in
+     * it, at once here instead of over a moment: a number's box, a text and a time alike.
+     */
+    @Test fun aFieldLowOnThePageStaysAboveTheKeyboard() {
+        for (i in 0 until 12) put("sensor.s$i", "$i")
+        put("input_number.low", "5", "min" to 0, "max" to 10, "step" to 1, "mode" to "box")
+        put("input_text.low", "Low", "min" to 0, "max" to 100)
+        put("time.low", "06:45:00")
+        for (id in listOf("input_number.low", "input_text.low", "time.low")) {
+            val card = card("", row = (0 until 12).joinToString { "\"sensor.s$it\"" } + ", \"$id\"")
+            (card.parent as ViewGroup).removeView(card)
+            val scroll = dev.glassworks.engine.vitro.ui.ViewportCull.Scroller(activity).apply { addView(card); isSmoothScrollingEnabled = false }
+            activity.setContentView(FrameLayout(activity).apply { addView(scroll) })
+            idle()
+            fun window(height: Int) {
+                scroll.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                scroll.layout(0, 0, 720, height)
+            }
+            window(720)
+            scroll.scrollTo(0, 100_000)
+            val input = all(card).filterIsInstance<EditText>().first { it.isShown }
+            assertTrue(input.requestFocus())
+            window(300)
+            val at = android.graphics.Rect(0, 0, input.width, input.height).also { scroll.offsetDescendantRectToMyCoords(input, it) }
+            assertTrue("$id: ${at.top}..${at.bottom} in ${scroll.scrollY}..${scroll.scrollY + 300}", at.top >= scroll.scrollY && at.bottom <= scroll.scrollY + 300)
+        }
     }
 
     // ---- media players ----
