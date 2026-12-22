@@ -46,13 +46,19 @@ internal fun View.featureRowsToBottom(card: View): Int {
 
 /**
  * The exact height, device px, of the sections slot [card] fills ([HaGridLayout.LayoutParams.fixedExact]), which its
- * features sit at the bottom of. NaN for a card of its own height (`rows: auto`, a stack), or one card_mod pins or sizes
- * itself: `height` (`auto` too, its content's height, not the slot's), `min-height`, `max-height`.
+ * features sit at the bottom of. NaN for a card of its own height (`rows: auto`, a stack), or one card_mod pins,
+ * sizes (`height`, including `auto`), or constrains (`min-height` exceeding the slot, `max-height` below it, or a
+ * non-literal px limit, #3482).
  */
 internal fun exactFeatureSlot(card: View): Double {
     val height = (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedExact ?: return Double.NaN
-    val mod = (card as? CardSurface)?.activeCardMod
-    return if (mod != null && (mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null)) Double.NaN else height.toDouble()
+    val mod = (card as? CardSurface)?.activeCardMod ?: return height.toDouble()
+    val slotCss = height.toDouble() / card.resources.displayMetrics.density
+    return if (mod.positionFixed || mod.fixedHeight != null || minHeightExceeds(mod, slotCss) || maxHeightCaps(mod, slotCss)) {
+        Double.NaN
+    } else {
+        height.toDouble()
+    }
 }
 
 /**

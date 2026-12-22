@@ -47,8 +47,8 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 
 /**
- * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, action, menu, back
- * and spacer chips. Template chips render `content`, `icon` and `icon_color` live through `render_template`;
+ * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, alarm-control-panel, action,
+ * menu, back and spacer chips. Template chips render `content`, `icon` and `icon_color` live through `render_template`;
  * `conditional` chips (`conditions` + `chip`) show and hide with the entities they reference. Like Mushroom, a
  * chip's own `visibility` is ignored; its `card_mod` sets its own `--chip-*` variables ([chipStyle]). The card is Mushroom's bare `ha-card` around a wrapping flex
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
@@ -80,6 +80,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     /** Whether the next timed check is posted (tests: nothing is while the card isn't shown). */
     internal val timedTickPosted: Boolean get() = timedTick.isPosted
+
+    internal fun pulseForTests(chip: View): MushroomPulse? = (chip as? ChipView)?.pulse
 
     private fun nextTimedCheck(): Long =
         minOf(TIMED_CHECK_MS, VisibilityCondition.msUntilNextTimeBound(timedConditions) ?: TIMED_CHECK_MS)
@@ -304,10 +306,19 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         }
     }
 
-    /** An icon-only chip's name: its entity's, else its type's ("Back", "Menu"). */
+    /** The entity, light and alarm chips' `computeEntityName`: the chip's own `name`, else the entity's. */
+    private fun chipEntityName(c: JSONObject, s: EntityState): String =
+        HaEntityName.format(c.opt("name"), s.entityId, s.friendlyName) ?: s.displayName
+
+    /** An icon-only chip's name: its own or its entity's, else what HA calls its back and menu buttons, else its type. */
     private fun chipName(c: JSONObject, type: String, eid: String?): String =
-        eid?.let { ctx.store[it]?.displayName ?: it }
+        eid?.let { ctx.store[it]?.let { s -> chipEntityName(c, s).ifBlank { s.displayName } } ?: it }
             ?: c.text("name")
+            ?: when (type) {
+                "back" -> HaText.ui("ui.common.back").ifBlank { null }
+                "menu" -> HaText.ui("ui.sidebar.sidebar_toggle").ifBlank { null }
+                else -> null
+            }
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
 
     /**
@@ -324,6 +335,9 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      */
     private inner class ChipView(val border: Int, radiusPx: Float, private val st: ChipStyle) : MirrorLinearLayout(ctx.context) {
         val icon = MdiIconView(ctx.context)
+
+        /** The alarm chip's; made with the first state that has it pulse. */
+        var pulse: MushroomPulse? = null
         val label = TextView(ctx.context)
 
         /** The chip's width in fractional device px, as the row lays it out (after any shrink). Set by the row. */
@@ -453,6 +467,16 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             super.measureChildWithMargins(child, widthSpec, widthUsed, h, heightUsed)
         }
 
+        override fun onVisibilityChanged(changedView: View, visibility: Int) {
+            super.onVisibilityChanged(changedView, visibility)
+            pulse?.sync()
+        }
+
+        override fun onWindowVisibilityChanged(visibility: Int) {
+            super.onWindowVisibilityChanged(visibility)
+            pulse?.sync()
+        }
+
         /** A chip that leaves the window no longer spills: its card keeps a list of the views that do. */
         override fun onDetachedFromWindow() {
             spill.unspill()
@@ -501,15 +525,15 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             syncGap()
         }
 
-        val defaultTap = when {
-            type == "back" || type == "menu" || type == "action" -> "none"
-            eid != null -> "more-info"
-            else -> "none"
+        val actions = MushroomActions.ofChip(type, c)
+        if (type == "back" || type == "menu") {
+            // back-chip.ts and menu-chip.ts bind a tap of their own and read no action; a long press is a tap.
+            chip.setGuardedClickListener { ctx.session.page?.let { if (type == "back") it.back() else it.toggleMenu() } }
+        } else {
+            chip.setGuardedClickListener { ctx.performAction(actions.tap, eid) }
+            chip.bindHoldAction(ctx, actions.hold, eid)
+            chip.bindDoubleTapAction(ctx, actions.doubleTap, eid)
         }
-        val tap = ActionConfig.parse(c.optJSONObject("tap_action"), defaultTap)
-        chip.setGuardedClickListener { ctx.performAction(tap, eid) }
-        chip.bindHoldAction(ctx, ActionConfig.parse(c.optJSONObject("hold_action"), "none"), eid)
-        chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(c), eid)
         val staticColor = MushroomColors.parse(c.optString("icon_color", "").takeUnless(::isTemplate), ctx.theme)
 
         when (type) {
@@ -563,22 +587,34 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                         // Mushroom's entity chip: `ha-state-icon.active { color: var(--color) }`, where `--color` is
                         // only its `icon_color`; otherwise the icon takes the chip's text color (--primary-text-color),
                         // whatever the state (a person at home, a light that is on: parity case mushroom-chips-person).
-                        val tint = staticColor?.takeIf { mushroomActive(s) } ?: ctx.theme.primaryTextColor
+                        // The light and alarm chips have colors of their own (light-chip.ts, alarm-control-panel-chip.ts).
+                        val tint = when (type) {
+                            "light" -> if (!mushroomActive(s)) null else
+                                s.mushroomOwnColor()?.takeIf { c.optBoolean("use_light_color") } ?: mushroomLightColor(ctx)
+                            "alarm-control-panel" -> {
+                                val pulses = mushroomAlarmPulses(s.state)
+                                if (pulses && chip.pulse == null) chip.pulse = MushroomPulse(icon)
+                                chip.pulse?.on = pulses
+                                mushroomAlarmColor(ctx, s.state)
+                            }
+                            else -> staticColor?.takeIf { mushroomActive(s) }
+                        } ?: ctx.theme.primaryTextColor
                         icon.setIcon(MdiIcons.resolveIconName(c.text("icon"), s), tint)
+                        // Its `state` info draws a timestamp sensor's, a scene's or a button's state relative.
+                        val relative = when (info) {
+                            "state" -> TimestampText.MUSHROOM
+                            "last-changed" -> TimestampText.LAST_CHANGED
+                            "last-updated" -> TimestampText.LAST_UPDATED
+                            else -> null
+                        }
                         setLabel(
-                            when (info) {
-                                "name" -> HaEntityName.format(c.opt("name"), eid, s.friendlyName) ?: s.displayName
-                                "last-changed" -> s.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
-                                "last-updated" -> s.copy(lastChanged = s.lastUpdated.takeIf { it > 0.0 } ?: s.lastChanged)
-                                    .relativeLastChanged(ctx.now() / 1000.0).orEmpty()
+                            relative?.invoke(s, ctx.now()) ?: when (info) {
+                                "name" -> chipEntityName(c, s)
                                 "state" -> s.plainState()
                                 else -> ""
                             },
                         )
-                        // Its `state` info draws a timestamp sensor's, a scene's or a button's state relative.
-                        if (info == "state") {
-                            ctx.showRelativeOr(label, s, label.text.toString(), TimestampText.MUSHROOM)
-                        }
+                        if (relative != null) ctx.showRelativeOr(label, s, label.text.toString(), relative)
                     }
                 }
                 bind {

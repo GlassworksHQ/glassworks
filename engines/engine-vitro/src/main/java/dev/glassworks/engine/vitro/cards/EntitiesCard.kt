@@ -340,7 +340,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         fun resolveRowTint(rowCfg: EntityRowConfig, s: EntityState?, control: EntityRowControls.Control?, mode: EntityRowSupport.RowMode, hasAttrAffix: Boolean): Int {
             return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: cardStateColor) {
-                if (control != null && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
+                if (control != null && !mode.twoLines && !hasAttrAffix) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
             }
         }
 
@@ -377,9 +377,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
          */
         fun flatEntityRow(rowCfg: EntityRowConfig, mode: EntityRowSupport.RowMode): View {
             val idx = rowViews.size
-            val hasSwitch = mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
-            val dynamicSwitch = mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP
-            val switchView = if (hasSwitch) HaSwitchView(ctx, this@EntitiesCardView) else null
+            val dynamicSwitch = mode.comesAndGoes
+            val switchView = if (mode.switches) HaSwitchView(ctx, this@EntitiesCardView) else null
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
             val row = EntityRowView(
                 ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart, badgeInsetAu = badgeInset,
@@ -426,12 +425,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     try {
                         row.spokenName = s?.displayName ?: rowCfg.entity
                         row.setName(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
-                        val showSwitch = when (mode) {
-                            EntityRowSupport.RowMode.STATIC_TOGGLE -> true
-                            EntityRowSupport.RowMode.DYNAMIC_TOGGLE -> EntityRowSupport.isToggleStateShown(s)
-                            EntityRowSupport.RowMode.GROUP -> EntityRowSupport.groupCanToggle(ctx.store, s)
-                            else -> false
-                        }
+                        val showSwitch = EntityRowSupport.showsSwitch(ctx.store, mode, s)
                         if (dynamicSwitch) row.setSwitchVisible(showSwitch)
                         if (showSwitch && switchView != null) {
                             switchView.contentDescription = "Toggle ${row.accessibleName}"
@@ -462,7 +456,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val hasDomainControl = rowCfg.rowType == "entity" && EntityRowControls.hasControl(rowCfg.entity)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
-            if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && mode != EntityRowSupport.RowMode.EVENT && !hasAttrAffix) {
+            if (EntityRowView.enabled && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
@@ -474,23 +468,26 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 isClickable = true
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
-            rowViews += row
-            rowVisible += (rowFilter == null)
             val iconView = MdiIconView(ctx.context)
             val nameView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
             val control = when {
                 mode == EntityRowSupport.RowMode.EVENT -> EntityRowSupport.buildEventControl(ctx, rowCfg)
+                mode.twoLines -> ClimateRowState.build(ctx, humidifier = mode == EntityRowSupport.RowMode.HUMIDIFIER)
                 hasAttrAffix -> EntityRowSupport.buildAttributeControl(ctx, rowCfg)
                 hasDomainControl -> EntityRowControls.build(ctx, rowCfg, { nameView.text.toString().ifEmpty { spokenName } }, { row.contentWidth })
                 else -> null
             }
-            val hasSwitch = control == null && (mode == EntityRowSupport.RowMode.STATIC_TOGGLE || mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
-            val dynamicSwitch = control == null && (mode == EntityRowSupport.RowMode.DYNAMIC_TOGGLE || mode == EntityRowSupport.RowMode.GROUP)
+            val hasSwitch = control == null && mode.switches
+            val dynamicSwitch = control == null && mode.comesAndGoes
             val switchView = if (hasSwitch) HaSwitchView(ctx, this@EntitiesCardView) else null
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
             val valueView = if (control == null && !isCover && (!hasSwitch || dynamicSwitch)) EntityRowSupport.buildRowValueView(ctx, alignStart) else null
-            val secondaryView = if (control?.hideName != true && hasSecondary) {
+            // The row, with the line a control has under it: what the card shows, hides and spaces.
+            val shell = control?.below?.let { RowWithLine(row, it) } ?: row
+            rowViews += shell
+            rowVisible += (rowFilter == null)
+            val secondaryView = if (control?.hideName != true && (hasSecondary || control?.secondary != null)) {
                 cutTextView(ctx, 14f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
@@ -520,12 +517,13 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
                 row.name = nameView
             }
+            val nameBox = row.getChildAt(1)
             val cover = if (isCover) CoverRowButtons(ctx, rowCfg.entity, row, nameView.paint.measureText(" ")) else null
             when {
                 control != null -> if (!control.hideName) {
                     row.addView(control.view, (control.view.layoutParams as? LinearLayout.LayoutParams)
                         ?: LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-                    if (mode == EntityRowSupport.RowMode.EVENT) row.wrapEnd = control.view
+                    if (mode.twoLines) row.wrapEnd = control.view
                 }
                 cover == null -> {
                     switchView?.let { row.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
@@ -545,7 +543,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val stopTickers = {
                 secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
                 valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
-                if (mode == EntityRowSupport.RowMode.EVENT || hasAttrAffix) control?.update?.invoke(null)
+                if (mode.twoLines || hasAttrAffix) control?.update?.invoke(null)
             }
 
             fun renderRow(s: EntityState?) {
@@ -558,7 +556,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
                 switchView?.contentDescription = "Toggle $spokenName"
                 if (control?.hideName == true) row.contentDescription = spokenName
-                if (secondaryView != null) {
+                if (control != null && !control.hideName) row.hideName(control.hidesName(s), nameBox, control.view)
+                if (secondaryView != null && control?.secondary != null) secondaryView.text = control.secondary.invoke(s)
+                else if (secondaryView != null) {
                     val disp = EntityRowSupport.secondaryDisplay(s, secSpec, ctx.now(), ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
                     ctx.showRelativeOr(secondaryView, s, disp?.text.orEmpty(), secondaryTicker)
                 }
@@ -566,12 +566,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     control != null -> control.update(s)
                     cover != null -> cover.update(s)
                     else -> {
-                        val showSwitch = when (mode) {
-                            EntityRowSupport.RowMode.STATIC_TOGGLE -> true
-                            EntityRowSupport.RowMode.DYNAMIC_TOGGLE -> EntityRowSupport.isToggleStateShown(s)
-                            EntityRowSupport.RowMode.GROUP -> EntityRowSupport.groupCanToggle(ctx.store, s)
-                            else -> false
-                        }
+                        val showSwitch = EntityRowSupport.showsSwitch(ctx.store, mode, s)
                         switchView?.visibility = if (showSwitch) VISIBLE else GONE
                         valueView?.visibility = if (showSwitch) GONE else VISIBLE
                         if (showSwitch && switchView != null) {
@@ -597,7 +592,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         syncNested?.invoke(null)
                     }
                 }
-                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
+                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(shell, rowCfg.entity)) {
                     syncNested?.invoke(s)
                     row.updateContent { renderRow(s) }
                 } else if (rowFilter == null) {
@@ -606,8 +601,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 }
             }
             observe(rowCfg.entity, onEntity)
-            gapRows += row
-            return row
+            gapRows += shell
+            return shell
         }
 
         /** A special row ([SpecialRows]), or a conditional row around one (or around an entity row). */
@@ -714,13 +709,13 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         /**
          * state-badge's icon color on a row with a control: `--state-unavailable-color` when unavailable, else HA's
          * `stateColorCss` for the state-colored domains among them (a lock's locked, unlocked and jammed colors, a
-         * running script's active color), where an inactive state (`--state-inactive-color: initial` in the badge)
+         * running script's and an active media player's color), where an inactive state (`--state-inactive-color: initial` in the badge)
          * keeps `--state-icon-color`.
          */
         fun controlRowTint(ctx: VitroCardContext, s: EntityState?): Int {
             if (s == null) return ctx.theme.stateIconColor
             if (s.state == "unavailable") return HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
-            if (s.domain != "lock" && s.domain != "script") return ctx.theme.stateIconColor
+            if (s.domain != "lock" && s.domain != "script" && s.domain != "media_player") return ctx.theme.stateIconColor
             val key = s.state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
             val activeKey = if (s.isActive) "active" else "inactive"
             val props = buildList {

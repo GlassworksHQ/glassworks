@@ -10,8 +10,13 @@ boot_timeout=${EMULATOR_BOOT_TIMEOUT:-600}
 (( boot_timeout <= 600 ))
 
 image='system-images;android-29;default;x86_64'
-# A truncated download is tried again, a bounded number of times; nothing after it is (#2836).
-bash tools/vitro-parity/sdk-install.sh emulator "$image"
+image_dir="$ANDROID_HOME/${image//;//}"
+if [[ -f "$ANDROID_HOME/emulator/package.xml" && -f "$image_dir/package.xml" ]]; then
+  echo "Emulator and $image restored from cache."
+else
+  # A truncated download is tried again, a bounded number of times; nothing after it is (#2836).
+  bash tools/vitro-parity/sdk-install.sh emulator "$image"
+fi
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/parity-avd.XXXXXXXX")
 export ANDROID_AVD_HOME
 echo "Creating AVD. Cold boot, no AVD cache, snapshots disabled."
@@ -73,6 +78,9 @@ done
 args=(--shard "$1/$SHARDS" --out "$out")
 if [[ -n "${DEVICE_CASES_FILE:-}" ]]; then
   args+=(--cases-file "$DEVICE_CASES_FILE")
+fi
+if [[ -n "${WEB_CACHE_DIR:-}" ]]; then
+  args+=(--web-cache "$WEB_CACHE_DIR" --web-cache-mode "${WEB_CACHE_MODE:-read}")
 fi
 node tools/vitro-parity/device.mjs \
   --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \

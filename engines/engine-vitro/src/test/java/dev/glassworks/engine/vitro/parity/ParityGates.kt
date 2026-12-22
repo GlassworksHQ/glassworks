@@ -671,6 +671,13 @@ object ParityGates {
         return inOrder(vi, ws) && inOrder(wi, vs) && inOrder(vs, wo) && inOrder(ws, vo)
     }
 
+    /**
+     * Whether all [run] shows past what the other side has ([matched]) is on the clip's edge, none of it for sure: a line
+     * the clip's bottom cuts through the middle ("Novem" at a calendar list's end, #3495). The other side may leave it
+     * out, as it may a single character there ([sameButEdge]). What shows for sure on one side only still fails.
+     */
+    private fun onEdge(run: Run, matched: String): Boolean = run.inner != null && inOrder(norm(run.inner), norm(matched))
+
     /** Whether every char of [a] is in [b], in the same order (a subsequence of it). */
     internal fun inOrder(a: String, b: String): Boolean {
         var j = 0
@@ -800,7 +807,7 @@ object ParityGates {
                 }
                 return TextPair(wr, v, listOfNotNull(why))
             }
-            return TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
+            return TextPair(wr, null, if (onEdge(wr, "")) emptyList() else listOf("not in Vitro: “${wv.take(60)}”"))
         }
         val webX0 = web.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
         val webY0 = web.mapNotNull { it.box?.get(1) }.minOrNull() ?: 0
@@ -854,7 +861,7 @@ object ParityGates {
         // Text Vitro shows that no web run accounts for (a word or a number; separators and lone symbols aside).
         for ((k, rest) in left.withIndex()) {
             val extra = rest.replace(Regex("[\\s\\u00A0]+"), " ").trim()
-            if (extra.count { it.isLetterOrDigit() } < 2) continue
+            if (extra.count { it.isLetterOrDigit() } < 2 || onEdge(vitro[k], shown[k].filterIndexed { i, _ -> rest[i] == ' ' })) continue
             val ranges = Regex("\\S+").findAll(rest).map { it.range }.toList()
             pairs += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"), ranges)
         }

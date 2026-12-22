@@ -16,13 +16,14 @@ import android.os.Looper
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.RelativeSizeSpan
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.text.Layout
 import android.text.TextPaint
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.HaStateControlToggle
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
@@ -182,8 +183,8 @@ class VitroRender(
     }
 
     /**
-     * The texts under slot [i]: every visible TextView with text, and the name and state of each entities row that draws
-     * its own ([EntityRowView]). Other canvas-drawn text is in [describedTexts].
+     * The texts under slot [i]: every visible TextView with text, and each canvas-drawn text source ([DrawnTextSource],
+     * shared with device `VitroDump`, #3441). Other canvas-drawn text is in [describedTexts].
      */
     fun texts(i: Int): List<VitroText> = ParityViews.drawnTexts(slotViews[i]).map { (view, d) ->
         val raw = d.text.toString()
@@ -497,15 +498,16 @@ object ParityViews {
     data class Drawn(val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint)
 
     /**
-     * The texts shown under [slot], in tree order: each visible TextView's ([textViews]), and the name and state of each
-     * visible entities row that draws its own ([EntityRowView]).
+     * The texts shown under [slot], in tree order: each visible TextView's ([textViews]), and every visible view that
+     * draws its own text via [DrawnTextSource] (the same contract device `VitroDump` reads, #3441).
      */
     fun drawnTexts(slot: View): List<Pair<View, Drawn>> = all(slot)
-        .filter { (it is TextView || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
+        .filter { (it is TextView || it is DrawnTextSource) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
-                is TextView -> if (v.text.isBlank()) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
-                is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
+                // A password's box draws dots, not its text, and the capture reads none there (lib/texts.mjs).
+                is TextView -> if (v.text.isBlank() || v.transformationMethod is PasswordTransformationMethod) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
+                is DrawnTextSource -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { v to Drawn(it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint) }
                 else -> emptyList()
             }
@@ -716,6 +718,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         @Volatile internal var lostImageLoads = 0
     }
 
+    /** Runs after each layout pass of the view, as a global layout listener does on the device. */
+    internal var afterLayout: ((View) -> Unit)? = null
+
     fun render(
         case: ParityCase,
         ref: ParityReference?,
@@ -917,6 +922,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             // held, the reference's (HA's page keeps them from `subscribe_entities`, never asking).
                             case.panel != null && msg.optString("type") == "get_states" ->
                                 main.post { done(true, statesAnswer(ref?.states), null) }
+                            // The registry entries a calendar card reads its colors from (HA's page reads the whole registry,
+                            // which a reference doesn't keep): the case's own, as the fake HA has them.
+                            msg.optString("type") == "config/entity_registry/get_entries" ->
+                                main.post { done(true, registryOptions(root, case.id), null) }
                             // HA's icon data, which an island's card asks for itself (Bubble Card resolves an entity's
                             // icon from `frontend/get_icons`): what HA gave the page for the case's domains and
                             // integrations (the reference's display icons), as HA answers the card on a panel.
@@ -1197,6 +1206,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val panelH = minOf(h, frame.pxHeight)
         overlay.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(panelH, View.MeasureSpec.EXACTLY))
         overlay.layout(0, 0, w, panelH)
+        afterLayout?.invoke(v)
     }
 
     /**
@@ -1380,4 +1390,13 @@ private object ParityTalkHost : dev.glassworks.engine.PageHost {
     override fun trusts(url: String): Boolean = false
     override fun onConnect(port: dev.glassworks.engine.PagePort) {}
     override fun onPortMessage(port: dev.glassworks.engine.PagePort, message: org.json.JSONObject) {}
+}
+
+/** Each entity's registry options in case [id]'s fixture (`entities[].op`), as `config/entity_registry/get_entries` gives them. */
+private fun registryOptions(root: java.io.File, id: String): JSONObject {
+    val out = JSONObject()
+    val file = java.io.File(root, "corpus/$id.json").takeIf { it.isFile } ?: return out
+    val entities = JSONObject(file.readText()).optJSONObject("fixture")?.optJSONArray("entities") ?: return out
+    for (i in 0 until entities.length()) entities.getJSONObject(i).let { e -> out.put(e.getString("ei"), JSONObject().put("options", e.optJSONObject("op") ?: JSONObject())) }
+    return out
 }

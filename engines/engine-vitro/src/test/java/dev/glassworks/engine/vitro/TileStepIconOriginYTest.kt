@@ -146,6 +146,20 @@ class TileStepIconOriginYTest {
         assertEquals("f = -0.4 rounds down 1 px", whole.map { it - 1f }, icons(laid(5799.6f, padded)))
     }
 
+    @Test fun nonCappingMaxHeightAndNonExceedingMinHeightKeepExactStepIconOffset() {
+        // #3482: a 2-row tile is 120 CSS px at 1.5x. Limits that cannot affect it (max-height: 300px, min-height: 80px)
+        // keep the exact fractional shift at f = 0.2; limits that apply or aren't plain px fall back to the whole-top place.
+        fun withStyle(style: String) = NUMBER.replace("\"type\":\"tile\"", "\"type\":\"tile\",\"card_mod\":{\"style\":\"ha-card { $style }\"}")
+        val base = icons(laid(5800.2f, NUMBER))
+        val whole = icons(laid(5800f, NUMBER))
+        assertEquals("max-height: 300px on 120px tile keeps fractional shift", base, icons(laid(5800.2f, withStyle("max-height: 300px;"))))
+        assertEquals("min-height: 80px on 120px tile keeps fractional shift", base, icons(laid(5800.2f, withStyle("min-height: 80px;"))))
+        assertEquals("max-height: 100px caps 120px tile -> fallback", whole, icons(laid(5800.2f, withStyle("max-height: 100px;"))))
+        assertEquals("non-literal max-height: 50% -> fallback", whole, icons(laid(5800.2f, withStyle("max-height: 50%;"))))
+        assertEquals("min-height: 200px exceeds 120px tile -> fallback", whole, icons(laid(5800.2f, withStyle("min-height: 200px;"))))
+        assertEquals("non-literal min-height: 50% -> fallback", whole, icons(laid(5800.2f, withStyle("min-height: 50%;"))))
+    }
+
     @Test fun whereTheOffsetIsntKnownTheyStayAsTheyWere() {
         // At its content's height, beside the info, and in a Mushroom template card: no reading of GeckoView's to go by.
         for ((card, rows) in listOf(

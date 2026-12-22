@@ -86,6 +86,34 @@ class CalendarWeeksTest {
 
     private class Weeks(val tops: FloatArray, val heights: FloatArray, val scroll: Float, val gridCss: Float, val headerCss: Float)
 
+    /** The texts of the card [cssWidth] by 632 px (ten rows of a section), as `calendar-month-bars` shows it. */
+    private fun tenRows(cssWidth: Int): List<String> {
+        val c = card()
+        activity.setContentView(c)
+        repeat(2) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * 1.5f).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(948, View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            if (it == 0) shadowOf(Looper.getMainLooper()).idle()
+        }
+        return all(c).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+    }
+
+    /**
+     * A week's events have its height less its day top, 1 px and its own bottom line (FullCalendar's `computeFgDims`: the
+     * shortest day's `main` box). At 672 px a week of `calendar-month-bars` is 82.85 px with its events 34.2 px down:
+     * 46.98 px, and Thursday's two take 47.07, so HA hides both behind "+2 more". With the line counted in (47.65) they
+     * fit. At 324 px they take 43.87 of 47.53.
+     */
+    @Test
+    fun aWeeksBottomLineIsntRoomForItsEvents() {
+        val wide = tenRows(672)
+        assertEquals(wide.toString(), listOf("+2 more"), wide.filter { it.startsWith("+") })
+        assertEquals("November 12's only", 1, wide.count { it == "Recycling pickup" })
+        val narrow = tenRows(324)
+        assertEquals(narrow.toString(), emptyList<String>(), narrow.filter { it.startsWith("+") })
+        assertEquals(2, narrow.count { it == "Recycling pickup" })
+    }
+
     /** The card [cssWidth] wide, its month grid measured [gridPx] device px tall (HA's grid at that width). */
     private fun weeks(cssWidth: Int, gridPx: Int): Weeks {
         val c = card()

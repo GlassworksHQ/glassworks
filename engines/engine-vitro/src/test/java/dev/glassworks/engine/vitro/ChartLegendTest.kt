@@ -52,6 +52,35 @@ class ChartLegendTest {
         assertEquals(1, ChartLegendView.fitInRows(floatArrayOf(400f, 400f, 400f), 80f, 300f, 8f, 2))
     }
 
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun itsIconsAndChipAreCenteredFromItsExactTop() {
+        // #3508: a 27 px icon is 4.5 px down a 36 px row (and 16.5 down a 60 px one on touch), under 18 px of padding.
+        for (touch in listOf(false, true)) {
+            val ctx = ctx(touch)
+            val legend = ChartLegendView(ctx).apply { setItems((1..6).map { LegendItem("sensor.room_$it", "Room $it temperature sensor with a long name", 0xFF4269D0.toInt(), "21.$it °C") }) }
+            for (tenth in -4..4) {
+                legend.origin = { tenth / 10f }
+                legend.forceLayout()
+                legend.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                legend.layout(0, 0, 486, legend.measuredHeight)
+                fun top(v: View): Int = generateSequence(v) { it.parent as? View }.takeWhile { it !== legend }.sumOf { it.top }
+                fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+                val shown = all(legend).filter { v -> generateSequence(v) { it.parent as? View }.takeWhile { it !== legend }.all { it.visibility == View.VISIBLE } }
+                val icons = shown.filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+                val first = 18 + (if (touch) 16.5 else 4.5) + tenth / 10.0
+                assertEquals("the first icon at $tenth, touch $touch", Math.floor(first + 0.5 + 1e-6).toInt(), top(icons.first()))
+                // The chip's label is centered in the chip's 36 px, its chevron 4.5 px down.
+                val label = shown.filterIsInstance<TextView>().last()
+                // Two rows of items over it: 48 px each on HA's page (history-graph.json's icons), 60 on touch.
+                val exactChip = 18 + 2 * (if (touch) 60 else 48) + tenth / 10.0
+                assertEquals("the chip's label at $tenth, touch $touch", Math.floor(exactChip + (36 - label.height) / 2.0 + 0.5 + 1e-6).toInt(), top(label))
+                assertEquals("its chevron at $tenth, touch $touch", Math.floor(exactChip + 5.0 + 1e-6).toInt(), top(icons.last()))
+            }
+        }
+    }
+
     /** The texts the legend shows (laid out and visible), in order. */
     private fun shownTexts(v: ViewGroup): List<String> {
         val out = ArrayList<String>()

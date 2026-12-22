@@ -32,7 +32,7 @@ internal fun VitroRender.horizontalBounds(vt: VitroText, start: Int, end: Int): 
     return (origin + left) / density.toDouble() to (origin + right) / density.toDouble()
 }
 
-internal data class TextMatch(val run: VitroText, val start: Int, val elided: Boolean)
+internal data class TextMatch(val run: VitroText, val start: Int, val elided: Boolean, val length: Int)
 
 /** Compare the aligned edge of a whole label, or remove just the advance difference of an inline
  * prefix. Its translation still counts against the suffix. A clipped or wrapped range has no such anchor. */
@@ -181,7 +181,7 @@ internal fun matchTexts(
                 // A text only the canvas can hold uses its copy up too, so a later label can't borrow it.
                 if ((match == null || elsewhere(i, match)) && canvas.take(slot, needles[i])) continue
                 if (match == null) continue
-                used[match.run] = match.start + needles[i].length
+                used[match.run] = match.start + match.length
                 put(i, match)
             }
         }
@@ -214,7 +214,7 @@ private fun firstMatch(
     val slot = text.slot
     fun match(vt: VitroText, idx: Int): TextMatch {
         val cut = !haClamps && ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1)
-        return TextMatch(vt, idx, cut)
+        return TextMatch(vt, idx, cut, needle.length)
     }
     var elided: TextMatch? = null
     for (exact in listOf(true, false)) {
@@ -227,6 +227,21 @@ private fun firstMatch(
         }
     }
     if (elided != null) return elided
+
+    // A canvas-drawn view cut with TextUtils.ellipsize (PictureStateBadge: "Temperat…") holds the literal ellipsis
+    // instead of the uncut needle, so match it against a clipped HA text by its prefix (#3441).
+    if (haClamps) {
+        for (exact in listOf(true, false)) {
+            for (vt in candidates) {
+                if ((used[vt] ?: 0) != 0 || !vt.normalized.endsWith('…')) continue
+                val stem = vt.normalized.removeSuffix("…").trimEnd()
+                if (stem.isEmpty() || !needle.startsWith(stem, ignoreCase = !exact)) continue
+                if (ParityCompare.shows(render, vt, vt.offsets[0], vt.offsets[vt.normalized.lastIndex] + 1, render.slots[slot], render.slotViews[slot])) {
+                    return TextMatch(vt, 0, elided = false, length = vt.normalized.length)
+                }
+            }
+        }
+    }
 
     for (vt in candidates) {
         val idx = belowViewport(render, text, vt, needle, used[vt] ?: 0)

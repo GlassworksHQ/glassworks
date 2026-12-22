@@ -1,0 +1,143 @@
+{
+ "title": "Entities: climates, a water heater and a humidifier, each with its state and target over what it's at",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "climate.living_room",
+   "climate.bedroom",
+   {
+    "entity": "climate.hall",
+    "secondary_info": "last_changed"
+   },
+   "climate.loft",
+   "water_heater.boiler",
+   "humidifier.nursery"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.living_room": {
+    "state": "heat",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "preset_mode": "eco",
+     "preset_modes": [
+      "none",
+      "eco"
+     ],
+     "hvac_action": "heating",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "supported_features": 401,
+     "friendly_name": "Living room"
+    }
+   },
+   "climate.bedroom": {
+    "state": "heat_cool",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 22,
+     "current_humidity": 45,
+     "target_temp_low": 19,
+     "target_temp_high": 24,
+     "temperature": null,
+     "preset_mode": "none",
+     "hvac_action": "idle",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "supported_features": 401,
+     "friendly_name": "Bedroom"
+    }
+   },
+   "climate.hall": {
+    "state": "off",
+    "last_changed": "-3h",
+    "attributes": {
+     "current_temperature": 18,
+     "temperature": null,
+     "hvac_action": "off",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "supported_features": 401,
+     "friendly_name": "Hall"
+    }
+   },
+   "climate.loft": {
+    "state": "unavailable",
+    "last_changed": "-2h",
+    "attributes": {
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "supported_features": 401,
+     "friendly_name": "Loft"
+    }
+   },
+   "water_heater.boiler": {
+    "state": "eco",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 48,
+     "temperature": 55,
+     "min_temp": 30,
+     "max_temp": 70,
+     "operation_list": [
+      "eco",
+      "off"
+     ],
+     "operation_mode": "eco",
+     "supported_features": 3,
+     "friendly_name": "Boiler"
+    }
+   },
+   "humidifier.nursery": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "humidity": 50,
+     "current_humidity": 42,
+     "mode": "sleep",
+     "available_modes": [
+      "normal",
+      "sleep"
+     ],
+     "action": "humidifying",
+     "min_humidity": 20,
+     "max_humidity": 80,
+     "supported_features": 1,
+     "device_class": "humidifier",
+     "friendly_name": "Nursery"
+    }
+   }
+  }
+ }
+}

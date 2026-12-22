@@ -1,0 +1,66 @@
+{
+ "title": "chip:alarm-control-panel: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "content_info",
+   "arm": "unset"
+  },
+  {
+   "field": "entity",
+   "arm": "alarm-control-panel-alarm-control-panel-"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  }
+ ],
+ "expect": {
+  "alarm_control_panel.alarm_control_panel_armed_away": "armed_away"
+ },
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "alarm-control-panel",
+    "entity": "alarm_control_panel.alarm_control_panel_armed_away"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_armed_away": {
+    "state": "armed_away",
+    "last_changed": "-2h",
+    "attributes": {
+     "code_format": "number",
+     "code_arm_required": false,
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.alarm_control_panel_armed_away",
+    "pl": "manual",
+    "di": "dev-house",
+    "en": "Alarm",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

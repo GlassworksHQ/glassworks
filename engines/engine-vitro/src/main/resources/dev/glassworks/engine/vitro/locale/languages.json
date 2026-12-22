@@ -5,6 +5,10 @@
   "icu": "78.3",
   "cldr": "48.0"
  },
+ "shortNode": {
+  "icu": "78.3",
+  "cldr": "48.0"
+ },
  "relativeFromNode": [
   "he"
  ],

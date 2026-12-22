@@ -19,11 +19,11 @@ Two cases need extra care.
 
 `custom:auto-entities`, `custom:bar-card`, `custom:bubble-card`, `custom:clock-weather-card`, `custom:layout-card`, `custom:mini-graph-card`, `custom:mini-media-player`, `custom:mod-card`, `custom:modern-circular-gauge`, `custom:mushroom-alarm-control-panel-card`, `custom:mushroom-chips-card`, `custom:mushroom-climate-card`, `custom:mushroom-cover-card`, `custom:mushroom-empty-card`, `custom:mushroom-entity-card`, `custom:mushroom-fan-card`, `custom:mushroom-humidifier-card`, `custom:mushroom-light-card`, `custom:mushroom-lock-card`, `custom:mushroom-media-player-card`, `custom:mushroom-number-card`, `custom:mushroom-person-card`, `custom:mushroom-select-card`, `custom:mushroom-template-card`, `custom:mushroom-title-card`, `custom:mushroom-vacuum-card`, `custom:stack-in-card`, `custom:swipe-card`, `custom:vertical-stack-in-card`, `custom:weather-card`
 
-**Mushroom chips** — `action`, `conditional`, `entity`, `spacer`, `template`, `weather`
+**Mushroom chips** — `action`, `alarm-control-panel`, `back`, `conditional`, `entity`, `light`, `menu`, `spacer`, `template`, `weather`
 
 ## Tile features
 
-**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `fan`, `group`, `humidifier`, `input_boolean`, `input_button`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `water_heater`, `weather`, `zone`
+**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
 
 **`features_position`** — `bottom`, `inline`
 
@@ -53,7 +53,7 @@ Two cases need extra care.
 
 ## Entities rows and picture elements
 
-**Plain row domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `counter`, `cover`, `device_tracker`, `event`, `fan`, `group`, `input_boolean`, `input_button`, `input_number`, `input_select`, `light`, `lock`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `timer`, `todo`, `update`, `vacuum`, `zone`
+**Plain row domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `light`, `lock`, `media_player`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `time`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `zone`
 
 **Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`
 
@@ -80,7 +80,7 @@ Two cases need extra care.
 - Prefer `sections` with `type: grid` sections. Use `subview: true` and `back_path` for detail pages. Check view badges separately from rows. For example, set `show_name` explicitly when supplying a badge `name`.
 - For `shortcut`, give a navigation or action button its own `label` and `icon`. An Assist shortcut can open HA's dialog temporarily if the panel can't handle the request.
 - For `todo-list` or `shopping-list`, set `item_tap_action: toggle`. HA's default opens an edit dialog. For `entity-filter`, put the title under `card:`. Check each row against the row domains above, even if its domain works on a tile.
-- Pick a digital clock, `initial_view: dayGridMonth` for a calendar and a line chart for `statistics-graph`. Keep `area` and `thermostat` free of card features.
+- Pick a digital clock and a line chart for `statistics-graph`. Keep `area` free of card features.
 - In `markdown`, use headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`. HA renders Jinja2 templates via `render_template`. Checkboxes, embedded audio or video and `<details>` send the view to HA's frontend.
 - For `data:` pictures use PNG, JPEG, GIF or WebP up to 2 MB, or a simple SVG with shapes, groups and Roboto text.
 
@@ -221,7 +221,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `alert` — `alert_color`, `clear_color`, `double_tap_action`, `entity`, `hide_state: true | false | "true" | "" | 0`, `hold_action`, `icon`, `name`, `pulse: true | false`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact | camera`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: true | false`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
-- `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth`, `show_add_event: false`, `title`
+- `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth | dayGridDay | listWeek`, `show_add_event: false`, `title`
 - `clock` — `border`, `clock_size: small | medium | large`, `clock_style: digital`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
 - `conditional` — `card`, `conditions`
 - `custom:auto-entities` — `card`, `card_param`, `entities`, `filter`, `show_empty: true | false`, `sort`, `unique: true | false`
@@ -244,8 +244,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:mushroom-fan-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: false`, `show_oscillate_control: false`, `show_percentage_control: true | false`, `tap_action`
 - `custom:mushroom-fan-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: false`, `show_oscillate_control: false`, `show_percentage_control: false`, `tap_action`
 - `custom:mushroom-humidifier-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `show_target_humidity_control: true | false`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
-- `custom:mushroom-light-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_brightness_control: true | false`, `show_color_control: false`, `show_color_temp_control: false`, `tap_action`, `use_light_color: true | false`
-- `custom:mushroom-light-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_brightness_control: false`, `show_color_control: false`, `show_color_temp_control: false`, `tap_action`, `use_light_color: true | false`
+- `custom:mushroom-light-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout`, `name`, `primary_info: name`, `secondary_info: state`, `show_brightness_control: true | false`, `show_color_control: false`, `show_color_temp_control: false`, `tap_action`, `use_light_color: true | false`
 - `custom:mushroom-lock-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
 - `custom:mushroom-media-player-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `media_controls`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `show_volume_level: true | false`, `tap_action`, `use_entity_picture: true | false`, `use_media_info: true | false`, `vertical: true | false`, `volume_controls`
 - `custom:mushroom-number-card` — `display_mode: slider`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_color`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
@@ -256,18 +255,18 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:mushroom-vacuum-card` — `commands`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
 - `custom:stack-in-card` — `cards`, `keep`, `mode: vertical | horizontal`
 - `custom:swipe-card` — `cards`, `parameters`, `reset_after`, `start_card`
-- `custom:vertical-stack-in-card` when `horizontal: false` — `cards`, `grid_options`, `layout_options`, `title`
-- `custom:vertical-stack-in-card` when `horizontal: true` — `cards`, `grid_options`, `layout_options`, `title` (falls back)
+- `custom:vertical-stack-in-card` when `horizontal: false` — `cards`, `title`
+- `custom:vertical-stack-in-card` when `horizontal: true` — `cards`, `title` (falls back)
 - `custom:weather-card` — `current`, `details`, `entity`, `forecast`, `hide_precipitation`, `hourly_forecast`, `icons`, `name`, `number_of_forecasts`
 - `date` — `date_format`, `date_size: small | medium | large`, `no_background: true | false`, `time_zone`, `title`
 - `discovered-devices` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `empty-state` — `buttons`, `content`, `content_only: true | false | "true" | "" | 0`, `icon`, `icon_color`, `title`
-- `entities` — `color: state`, `entities`, `footer`, `header`, `show_header_toggle: false`, `state_color: true`, `title`
+- `entities` — `color`, `entities`, `footer`, `header`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
 - `entity` — `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true`, `state_filter`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
-- `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true`, `title`
+- `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true | false`, `title`
 - `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
@@ -292,7 +291,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `statistic` — `energy_date_selection: false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
 - `statistics-graph` — `chart_type: line`, `days_to_show`, `energy_date_selection: false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | auto`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: false`
-- `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format: relative | total | date | time | datetime`, `vertical: true | false`
+- `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
 - `todo-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
 - `updates` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
@@ -319,24 +318,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.rowEntity.why` | HA draws this domain's row with its own control or picture |
-| `defs.rowTimeFormat.why` | a timestamp format Vitro doesn't draw as HA does |
-| `defs.plainRow.keys.state_color.why` | Vitro always colors an active row's icon |
-| `defs.plainRow.keys.color.why` | Vitro always colors an active row's icon by its state |
+| `defs.timeFormat.why` | a timestamp format Home Assistant doesn't have |
+| `defs.rowTimeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row) |
-| `defs.rowConfig.cases.attribute.keys.state_color.why` | Vitro always colors an active row's icon |
-| `defs.rowConfig.cases.attribute.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `defs.rowConfig.cases.simple-entity.keys.state_color.why` | Vitro always colors an active row's icon |
-| `defs.rowConfig.cases.simple-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `defs.rowConfig.cases.toggle-entity.keys.state_color.why` | Vitro always colors an active row's icon |
-| `defs.rowConfig.cases.toggle-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type |
+| `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |
 | `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
-| `defs.glanceEntityId.why` | HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon |
-| `defs.glanceColor.why` | Glance supports HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
-| `defs.glanceEntity.anyOf[1].keys.show_state.why` | Vitro reads the card's show_state, not an entity's |
-| `defs.glanceEntity.anyOf[1].keys.show_last_changed.why` | Vitro always shows the state |
+| `defs.glanceEntityId.why` | HA shows this domain's state as a formatted date, or the entity's picture instead of its icon |
+| `defs.badgeColor.why` | a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
 | `defs.stateTextEntity.why` | HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value |
 | `defs.buttonColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
 | `defs.buttonIconHeight.why` | Vitro reads icon_height in px only |
@@ -372,7 +362,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.badgeCondition.why` | a heading badge's time or user condition, which a badge doesn't follow yet |
 | `defs.hexColor.why` | only a plain hex color is read the same as HA's theme2hex |
 | `defs.cssHexColor.why` | a CSS name, var() or theme color name is resolved differently from HA's raw CSS |
-| `defs.graphFooter.why` | only a graph footer is drawn |
 | `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
 | `defs.clockDatePart.why` | HA 2026.12's presets and separator-comma aren't drawn yet |
 | `defs.todoOptions.keys.display_order.why` | Vitro doesn't sort the items |
@@ -423,13 +412,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.mushroomRgbColor.why` | Vitro reads Mushroom's color names and #hex only |
 | `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name or any CSS color |
 | `defs.mushroomChipInner.why` | a chip type Vitro doesn't draw as Mushroom does (a chip without `type` is an error in Mushroom) |
-| `defs.mushroomChipInner.cases.light.gap` | Vitro's light chip taps, holds and colors differently from Mushroom's |
-| `defs.mushroomChipInner.cases.back.gap` | Vitro's back chip does nothing on tap |
-| `defs.mushroomChipInner.cases.menu.gap` | Vitro's menu chip does nothing on tap |
+| `defs.mushroomChipInner.cases.back.why` | back-chip.ts binds its own tap and reads no action from the config |
+| `defs.mushroomChipInner.cases.menu.why` | menu-chip.ts binds its own tap and reads no action from the config |
 | `defs.mushroomChipCardMod.keys.style.why` | a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro) |
-| `defs.mushroomLightCard.keys.hide_name.why` | the tile path (no controls) doesn't read it |
-| `defs.mushroomLightCard.keys.hide_icon.why` | the tile path doesn't read it |
-| `defs.mushroomLightCardVertical.why` | only the tile path draws layout: vertical; the controls card draws it as default |
 | `defs.autoEntitiesValue.why` | a match Vitro doesn't evaluate as auto-entities does |
 | `defs.autoEntitiesState.why` | auto-entities also matches the translated state; Vitro matches the raw state only |
 | `defs.autoEntitiesSort.cases.(unset).keys.reverse.why` | without a method auto-entities sorts nothing, so reverse does nothing; Vitro reverses the list |
@@ -449,24 +434,19 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.barCardEntity.anyOf[1].keys.direction.why` | Vitro draws bar-card's horizontal bars only (`direction: up` stands them up) |
 | `defs.barCardEntity.anyOf[1].keys.animation.keys.state.why` | Vitro doesn't run bar-card's change animation |
 | `defs.modCardChild.keys.visibility.gap` | mod-card builds its card without hui-card, so HA shows it whatever its visibility says |
-| `defs.vsicCard.keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
-| `defs.vsicRowCard.keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
-| `defs.vsicRowCard.keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
+| `defs.vsicCard.anyOf[1].keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
+| `defs.vsicRowCard.anyOf[0].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
+| `defs.vsicRowCard.anyOf[1].keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
+| `defs.vsicRowCard.anyOf[1].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
 | `defs.vsicCardType.why` | vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet |
-| `defs.vsicOwnGrid.keys.rows.why` | vertical-stack-in-card is drawn at its own height |
-| `defs.vsicOwnLayout.keys.grid_rows.why` | vertical-stack-in-card is drawn at its own height |
-| `defs.stackInCardKeep.why` | Vitro draws only these combinations of stack-in-card's keep options as it does |
+| `defs.stackInCardKeep.why` | stack-in-card reads each flag of keep as true or false |
 | `defs.cssBox.why` | paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does |
 | `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
 | `defs.layoutCardGrid.keys.grid-gap.why` | one px value; Vitro uses the first number for both row and column gap |
 | `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | 0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1 |
 | `defs.layoutCardColumns.keys.min_height.why` | 0 is falsy in layout-card (default 5); Vitro uses 0 |
-| `cards.tile.keys.entity.why` | HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain |
-| `cards.tile.keys.time_format.why` | an object time format (a type and a style) isn't drawn |
-| `cards.entities.keys.show_header_toggle.why` | Vitro shows the header toggle only under a title |
-| `cards.entities.keys.state_color.why` | Vitro always colors an active row's icon |
-| `cards.entities.keys.color.why` | Vitro always colors an active row's icon by its state |
+| `cards.tile.keys.entity.why` | not compared with HA's tile of this domain yet |
 | `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
 | `cards.statistics-graph.keys.period.why` | the month axis isn't drawn |
@@ -478,7 +458,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.media-control.keys.entity.why` | HA shows an error for another domain |
 | `cards.clock.keys.clock_style.why` | the analog clock isn't drawn |
 | `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
-| `cards.calendar.keys.initial_view.why` | the day and list views aren't drawn as HA does |
 | `cards.logbook.keys.target.why` | a target's devices, areas, floors and labels aren't resolved to entities natively |
 | `cards.logbook.keys.state_filter.list.gap` | the state filter isn't applied |
 | `cards.picture-entity.keys.fit_mode.why` | stills are always cropped to cover |
@@ -486,14 +465,12 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.picture-glance.keys.show_state.why` | Vitro draws no state under the icons |
 | `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `cards.empty-state.keys.icon_color.why` | an empty color is none, the icon in --secondary-text-color |
-| `cards.empty-state.keys.buttons.list.keys.appearance.why` | Vitro draws HA's accent (the default), filled and plain buttons |
-| `cards.empty-state.keys.buttons.list.keys.variant.why` | Vitro draws HA's brand buttons |
+| `cards.empty-state.keys.icon_color.why` | HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color |
 | `cards.empty-state.keys.buttons.list.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
 | `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |
 | `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |
-| `cards.custom:mushroom-vacuum-card.keys.commands.why` | same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure |
+| `cards.custom:mushroom-vacuum-card.keys.commands.why` | vacuum-commands-control.ts draws its own list of commands, in its own order |
 | `cards.custom:bubble-card.why` | a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does |
 | `cards.custom:bubble-card.cases.button.why` | Vitro draws Bubble's switch, state and name buttons, not its slider |
 | `cards.custom:mini-graph-card.keys.entities.list.anyOf[0].why` | the card graphs numeric states only |

@@ -19,6 +19,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -447,7 +448,13 @@ internal class LogbookListLines(
  * starts its list 0.4 px lower than the px it sits on (`s-logbook-title-living-room`). A listed row includes the border in its
  * height but centers the chevron above it (#3122).
  */
-internal class LogbookList(context: Context) : FractionalColumn(context)
+internal class LogbookList(context: Context) : FractionalColumn(context), MeasuresFromOriginY {
+    /** The title over it is measured by now, and the card's fraction known: its rows are as tall as from there in this pass. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        settleOrigin()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
 
 /**
  * One `ha-logbook-entry`'s row takes its unrounded height from [LogbookInlineLine] or [LogbookListLines].

@@ -870,7 +870,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // The title last set is kept here: View's getter is API 28, and the setter runs only where it exists.
         if (full != paneTitle) {
             paneTitle = full
-            if (dev.glassworks.platform.Platform.hasAccessibilityPaneTitle) panel.accessibilityPaneTitle = full
+            panel.setPaneTitle(full)
         }
     }
 
@@ -1483,4 +1483,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return HaFormat.capitalize(HaFormat.relativeTime((lastChangedSec * 1000).toLong(), nowMs))
         }
     }
+}
+
+/**
+ * Names this view for TalkBack as a pane of its own, said as it shows and as the name changes. False before Android 9,
+ * which has no pane titles: the caller says it another way, or not. The one place that sets it.
+ */
+internal fun View.setPaneTitle(text: CharSequence): Boolean {
+    if (!dev.glassworks.platform.Platform.hasAccessibilityPaneTitle) return false
+    accessibilityPaneTitle = text
+    return true
 }

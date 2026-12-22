@@ -24166,6 +24166,251 @@
     "src/cards/chips-card/chips/action-chip.ts:51 handleAction(config)"
    ]
   },
+  "chip:alarm-control-panel": {
+   "source": "mushroom",
+   "type": "EntityChipConfig",
+   "files": [
+    "src/cards/chips-card/chips/alarm-control-panel-chip.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "content_info": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:94"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:94 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:94 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "EntityChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "EntityChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "EntityChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "EntityChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "EntityChipConfig.content_info: type",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:94 default"
+       ]
+      }
+     ]
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "reads": [
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:109"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:109 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:109 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:69",
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:73",
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:74"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:69 truthiness",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:73 read",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:74 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:69 truthiness",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:73 read",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:74 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:69 truthiness",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:73 read",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:74 read"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "reads": [
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:108"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:108 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:108 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:81",
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:115"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:81 read",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:115 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:81 read",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:115 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:81 read",
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:115 read"
+       ]
+      }
+     ]
+    },
+    "icon_color": {
+     "kind": "string",
+     "reads": [],
+     "arms": []
+    },
+    "name": {
+     "kind": "array|object|string",
+     "reads": [
+      "src/cards/chips-card/chips/alarm-control-panel-chip.ts:80"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:80 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:80 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:80 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/chips-card/chips/alarm-control-panel-chip.ts:80 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "reads": [],
+     "arms": []
+    },
+    "use_entity_picture": {
+     "kind": "boolean",
+     "reads": [],
+     "arms": []
+    }
+   },
+   "escapes": [
+    "src/cards/chips-card/chips/alarm-control-panel-chip.ts:65 handleAction(config)"
+   ]
+  },
+  "chip:back": {
+   "source": "mushroom",
+   "type": "BackChipConfig",
+   "files": [
+    "src/cards/chips-card/chips/back-chip.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "icon": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/back-chip.ts:50"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/back-chip.ts:50 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/back-chip.ts:50 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "chip:entity": {
    "source": "mushroom",
    "type": "EntityChipConfig",
@@ -24430,6 +24675,271 @@
    "escapes": [
     "src/cards/chips-card/chips/entity-chip.ts:64 handleAction(config)"
    ]
+  },
+  "chip:light": {
+   "source": "mushroom",
+   "type": "LightChipConfig",
+   "files": [
+    "src/cards/chips-card/chips/light-chip.ts"
+   ],
+   "availability": [
+    "src/cards/chips-card/chips/light-chip.ts:85 isActive"
+   ],
+   "fields": {
+    "content_info": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/light-chip.ts:95"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:95 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:95 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "LightChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "LightChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "LightChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "LightChipConfig.content_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "LightChipConfig.content_info: type",
+        "src/cards/chips-card/chips/light-chip.ts:95 default"
+       ]
+      }
+     ]
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "reads": [
+      "src/cards/chips-card/chips/light-chip.ts:110"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:110 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:110 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/light-chip.ts:69",
+      "src/cards/chips-card/chips/light-chip.ts:73",
+      "src/cards/chips-card/chips/light-chip.ts:74"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:69 truthiness",
+        "src/cards/chips-card/chips/light-chip.ts:73 read",
+        "src/cards/chips-card/chips/light-chip.ts:74 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:69 truthiness",
+        "src/cards/chips-card/chips/light-chip.ts:73 read",
+        "src/cards/chips-card/chips/light-chip.ts:74 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:69 truthiness",
+        "src/cards/chips-card/chips/light-chip.ts:73 read",
+        "src/cards/chips-card/chips/light-chip.ts:74 read"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "reads": [
+      "src/cards/chips-card/chips/light-chip.ts:109"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:109 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:109 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/light-chip.ts:81",
+      "src/cards/chips-card/chips/light-chip.ts:116"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:81 read",
+        "src/cards/chips-card/chips/light-chip.ts:116 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:81 read",
+        "src/cards/chips-card/chips/light-chip.ts:116 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:81 read",
+        "src/cards/chips-card/chips/light-chip.ts:116 read"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "reads": [
+      "src/cards/chips-card/chips/light-chip.ts:80"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:80 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:80 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:80 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:80 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "reads": [],
+     "arms": []
+    },
+    "use_light_color": {
+     "kind": "boolean",
+     "reads": [
+      "src/cards/chips-card/chips/light-chip.ts:89"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/light-chip.ts:89 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/chips-card/chips/light-chip-editor.ts:42 editor-option",
+        "src/cards/chips-card/chips/light-chip.ts:89 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/chips-card/chips/light-chip-editor.ts:42 editor-option",
+        "src/cards/chips-card/chips/light-chip.ts:89 truthiness"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/cards/chips-card/chips/light-chip.ts:65 handleAction(config)"
+   ]
+  },
+  "chip:menu": {
+   "source": "mushroom",
+   "type": "MenuChipConfig",
+   "files": [
+    "src/cards/chips-card/chips/menu-chip.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "icon": {
+     "kind": "string",
+     "reads": [
+      "src/cards/chips-card/chips/menu-chip.ts:62"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/chips-card/chips/menu-chip.ts:62 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/chips-card/chips/menu-chip.ts:62 default"
+       ]
+      }
+     ]
+    }
+   }
   },
   "chip:spacer": {
    "source": "mushroom",

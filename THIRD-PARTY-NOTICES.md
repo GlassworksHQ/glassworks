@@ -251,6 +251,13 @@ carry it.
   Apache-2.0 and says what it leaves out (extended and token search, string lists, match indices). Fuse.js ships no
   NOTICE file. `tools/vitro-parity/fuse-oracle.mjs` runs the original on the real Fuse.js to check the port; Fuse.js is
   a development dependency of that tool, not in the APK.
+- **rrule.js** (its `RRule.toText`, a recurrence rule in words, for the event details of Vitro's calendar card).
+  BSD-3-Clause, Copyright 2010, Jakub Roztocil <jakub@roztocil.name> and Lars Schöning
+  (`LICENSES/BSD-3-Clause.txt`). Ported from rrule.js 2.8.1 (https://github.com/jkbrzt/rrule, the version
+  Home Assistant's frontend bundles; `src/nlp/totext.ts`), with the words Home Assistant gives it
+  (`src/panels/calendar/recurrence.ts`), to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/CalendarRecurrence.kt`, which stays under
+  BSD-3-Clause and says so. rrule.js itself isn't in the app.
 - **Apple's ALAC decoder** (`codec/ALACDecoder.cpp`, `ag_dec.c`, `dp_dec.c`, `matrix_dec.c`,
   `ALACBitUtilities.c`). Apache-2.0, Copyright (c) 2011 Apple Inc. Ported to Kotlin for 16-bit output in
   `libs/raop/src/main/java/dev/glassworks/raop/Alac.kt`, which stays under Apache-2.0 and says what changed.

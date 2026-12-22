@@ -74,7 +74,7 @@ jobs:
             -q '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- glassworks-apk-size -->"))) | .id')
           id=$(printf '%s\n' "$ids" | head -n 1)
           if [ "${#reports[@]}" -gt 0 ]; then
-            python3 tools/size/apksize.py render "${reports[@]}" > "$RUNNER_TEMP/body.md"
+            python3 tools/size/apksize.py render --compact "${reports[@]}" > "$RUNNER_TEMP/body.md"
           else
             [ -n "$id" ] || { echo "No size comment on PR #$pr to mark."; exit 0; }
             printf '<!-- glassworks-apk-size -->\n**APK size:** not measured at %s. This PR no longer changes anything that goes into the APKs ([docs/ci.md](https://github.com/%s/blob/main/docs/ci.md)).\n' \

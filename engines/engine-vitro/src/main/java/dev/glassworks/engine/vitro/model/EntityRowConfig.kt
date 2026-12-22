@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.model
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaTimestamp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -60,6 +61,10 @@ data class EntityRowConfig(
     val timeFormat: String? = null,
     /** Explicit row-level `color`/`state_color` mode, or null to inherit the parent/card default. */
     val stateColor: RowStateColor? = null,
+    /** A glance entity's own `show_state: false`. */
+    val hidesState: Boolean = false,
+    /** A glance entity's `show_last_changed`: how long ago its state changed, for the state. */
+    val lastChanged: Boolean = false,
 ) {
     val isEntity: Boolean
         get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
@@ -118,7 +123,7 @@ data class EntityRowConfig(
             }
         }
 
-        private fun JSONObject.rowTimeFormat(): String? = str("time_format") ?: str("format")
+        private fun JSONObject.rowTimeFormat(): String? = HaTimestamp.format(opt("time_format")) ?: HaTimestamp.format(opt("format"))
 
         /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
         private fun JSONObject.emptyName(): Boolean = opt("name") == ""
@@ -250,6 +255,7 @@ data class EntityRowConfig(
                 holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
                 doubleTapAction = ActionConfig.doubleTap(item),
                 rowType = rowType, raw = if (keepRaw) item else null,
+                hidesState = item.opt("show_state") == false, lastChanged = truthy(item.opt("show_last_changed")),
             )
         }
 

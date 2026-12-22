@@ -13,13 +13,15 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * `hui-event-entity-row`'s end: `.when` over `.what`, right-aligned, each on its 22.4 px line
- * ([EntityRowSupport.buildEventControl]). The row puts their baselines where GeckoView does ([EntityRowLayout]).
+ * A row's end of two lines: `hui-event-entity-row`'s `.when` over `.what` ([EntityRowSupport.buildEventControl]) or a
+ * climate's state over what it's at ([ClimateRowState]), right-aligned, each on its 22.4 px line. The row puts their baselines where GeckoView does ([EntityRowLayout]).
  */
 internal class EventEndBox(
     private val ctx: VitroCardContext,
     private val whenView: TextView,
     private val whatView: TextView,
+    /** Whether the lines wrap where the row is narrow, as an event's do. */
+    private val wraps: Boolean = true,
 ) : LinearLayout(ctx.context) {
     /** The lines shown, top to bottom: `.when`, then `.what` when the event has a type. */
     val shownLines: List<TextView> get() = listOf(whenView, whatView).filter { it.visibility != GONE }
@@ -32,6 +34,7 @@ internal class EventEndBox(
     }
 
     fun applyWrap(content: Int, dp: Float) {
+        if (!wraps) return
         val (wFull, wWidest) = EntityRowSupport.textWrapWidths(whenView)
         val (tFull, tWidest) = if (whatView.visibility != GONE) EntityRowSupport.textWrapWidths(whatView) else 0 to 0
         val full = max(wFull, tFull)

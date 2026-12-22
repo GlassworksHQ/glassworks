@@ -1377,6 +1377,8 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
     if ctype in CONTAINER_TYPES and ctype not in ("conditional", "custom:mod-card"):
         # Each child keeps its index among the parsed cards, also when a layout-break before it isn't built.
         kids = list(enumerate(c for c in as_list(card.get("cards")) if isinstance(c, dict)))
+        if ctype == "custom:vertical-stack-in-card":
+            kids = [(i, c) for i, c in kids if card_type_of(c) != "divider"]
         if ctype == "custom:layout-card" and str(card.get("layout_type") or "").removeprefix("custom:") in ("vertical-layout", "vertical"):
             kids = [(i, c) for i, c in kids if card_type_of(c) != "custom:layout-break"]
         out = [(f"{ctype}[{i}]", i, c) for i, c in kids]
@@ -1462,6 +1464,7 @@ def needs_ha_frontend(card: dict) -> bool:
     """A built-in card, or a card that builds one at any depth: the island would draw those as plain summaries."""
     ctype = card_type_of(card)
     return (not ctype.startswith("custom:") or ctype == "custom:stack-in-card"
+            or (ctype == "custom:vertical-stack-in-card" and any(isinstance(c, dict) and card_type_of(c) == "divider" for c in as_list(card.get("cards"))))
             or (ctype not in NATIVE_HACS_TYPES and wrapped_built_in(card) is not None)
             or any(needs_ha_frontend(c) for _, _, c in produced_cards(card, ctype, True)))
 

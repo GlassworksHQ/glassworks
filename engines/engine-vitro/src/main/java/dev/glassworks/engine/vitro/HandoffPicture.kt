@@ -6,7 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Handler
 import android.view.View
+import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.ui.VitroView
 
 /**
@@ -23,6 +25,20 @@ internal class HandoffPicture(
     private val native: VitroView,
     private val log: (String) -> Unit,
 ) {
+    /**
+     * What the panel shows now, for the core to hold on screen: [frontend]'s own picture (HA's page, null while the native
+     * view has the panel) once it has painted and nothing covers it, else the native view's.
+     */
+    fun capture(frontend: Page?, trip: HandoffTrip, main: Handler, done: (Bitmap?) -> Unit) {
+        when {
+            // HA's page is on screen only while the native view doesn't cover it. Before its first paint it's empty.
+            frontend != null && !trip.curtain.covering -> if (trip.painted) frontend.capture(done) else main.post { done(null) }
+            // Coming back, the native view fades in over HA's page: a drawing leaves the page's surface out.
+            trip.curtain.step == HandoffCurtain.Step.RETURNING -> main.post { done(null) }
+            else -> main.post { done(draw()) }
+        }
+    }
+
     /** The native dashboard as it is drawn now, or null with no size yet (or no memory for one). */
     fun draw(): Bitmap? {
         val w = container.width

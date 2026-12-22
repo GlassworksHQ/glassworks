@@ -61,8 +61,9 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     }
     private val footerConfig: JSONObject? =
         if (config.type == "sensor") GraphFooterView.sensorFooter(config.raw)
-        else config.raw.optJSONObject("footer")?.takeIf { it.optString("type") == "graph" }
-    private val footer: GraphFooterView? = footerConfig?.let { GraphFooterView(ctx, it) }
+        else config.raw.optJSONObject("footer")
+    private val footer: View? = footerConfig?.let { EntitiesHeaderFooter.entityFooter(ctx, it) { id, cb -> observe(id, cb) } }
+    private val graph: GraphFooterView? = footer as? GraphFooterView
 
     /** HA pins the footer to the bottom only in a sections grid (`layout === "grid"`), where the card fills its slot. */
     private val fixedFooter = footer != null && ctx.cardLayout == "grid"
@@ -70,7 +71,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     /** The graph footer's redraw waits while the card does ([paused]). */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
-        footer?.setPaused(paused)
+        graph?.setPaused(paused)
     }
 
     /**
@@ -151,6 +152,11 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (footer != null && !fixedFooter) col.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, if (spaced) MATCH_PARENT else WRAP_CONTENT))
         if (footer != null && fixedFooter) addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        // `.with-fixed-footer .footer { position: absolute; bottom: 0 }`: a picture taller than the card runs out over its top.
+        if (footer is PictureHeaderFooterView && fixedFooter) {
+            clipChildren = false
+            clipToPadding = false
+        }
 
         val eid = config.entity
         isClickable = true
@@ -227,7 +233,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
-        footer?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
+        graph?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
     }
 
     companion object {

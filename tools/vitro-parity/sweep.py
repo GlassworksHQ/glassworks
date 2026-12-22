@@ -255,6 +255,10 @@ def bases():
         "chip:weather": ({"type": "weather", "entity": E("weather", "sunny")}, [("weather", "sunny")]),
         "chip:action": ({"type": "action"}, []),
         "chip:spacer": ({"type": "spacer"}, []),
+        "chip:light": ({"type": "light", "entity": E("light", "on-color")}, [("light", "on-color")]),
+        "chip:alarm-control-panel": ({"type": "alarm-control-panel", "entity": E("alarm_control_panel", "armed-away")}, [("alarm_control_panel", "armed-away")]),
+        "chip:back": ({"type": "back"}, []),
+        "chip:menu": ({"type": "menu"}, []),
     }
     for target, (chip, pairs) in chips.items():
         b[target] = mat({"type": "custom:mushroom-chips-card", "chips": [chip]}, *pairs)
@@ -443,6 +447,10 @@ SUB_SAMPLES = {
     ("card:picture-elements", "dark_mode_image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
 }
 
+# Two tiles with a colored `box-shadow` of their own.
+SHADOWED_TILES = [{"type": "tile", "entity": e, "card_mod": {"style": "ha-card { box-shadow: 0 0 6px 2px rgba(255,120,0,0.6); }"}}
+                  for e in (E("light", "on-dimmed"), E("switch", "on"))]
+
 # Other fields an arm's path needs besides its own, by (target, field, key) (key None for the whole field): `"unset"`
 # drops one. A field of its own here is the base its key joins instead of the base config's value.
 MASONRY = {"layout_type": "masonry", "layout": {}}
@@ -464,6 +472,8 @@ FIELD_WITH = {
     ("card:logbook", "target", None): {"entities": "unset"},
     ("card:logbook", "target", "entity_id"): {"entities": "unset"},
     ("card:entity-filter", "conditions", None): {"state_filter": "unset"},
+    # stack-in-card.ts _updateStyle: a kept box-shadow is the cards' own, and HA's default theme has none
+    ("card:custom:stack-in-card", "keep", "box_shadow"): {"cards": SHADOWED_TILES},
     # hui-area-card.ts: exclude_entities is read only for the alert and sensor classes asked for, so it leaves out the
     # area's motion sensor (FIELD_ENTITIES) from the motion alert the alert_classes case draws
     ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},
@@ -474,6 +484,8 @@ FIELD_WITH = {
 FIELD_CONTEXT = {
     # entity-chip.ts only displays the configured name when computeInfoDisplay selects it (#2389).
     ("chip:entity", "name"): {"content_info": "name"},
+    ("chip:light", "name"): {"content_info": "name"},
+    ("chip:alarm-control-panel", "name"): {"content_info": "name"},
     # state-content.js legacyStateContent: show_attribute shows `attribute`, and nothing without one
     ("card:custom:bubble-card", "show_attribute"): {"attribute": "brightness"},
     # text-scrolling.js: the same name must overflow even on the widest device card to exercise both layouts.
@@ -535,7 +547,7 @@ BEHAVIOR_FIELDS = {
     ("card:custom:bubble-card", "button_action"),
 }
 
-# A chip that draws, next to a chip that draws nothing (an entity or weather chip with no entity), so the chips card has
+# A chip that draws, next to a chip that draws nothing (a chip of an entity with no entity), so the chips card has
 # something to compare: the case checks that the empty chip leaves no trace.
 CHIP_NEIGHBOR = {"type": "action"}
 
@@ -656,7 +668,7 @@ def join_fixture(fx, expect, pairs, area=None):
 def draws_nothing(target, card):
     """A config HA (and Vitro) draws as nothing at all, so the capture has no card to crop: a chips card with no
     chips, a mod-card without `card:` (empty transparent `<ha-card modcard>`), or a chip whose one chip is a spacer or
-    an entity or weather chip with no entity (Mushroom renders no chip). Found by the capture of 2026-11-28."""
+    an entity, weather, light or alarm chip with no entity (Mushroom renders no chip). Found by the capture of 2026-11-28."""
     if target == "card:custom:mushroom-chips-card":
         return not card.get("chips")
     if target == "card:custom:mod-card":
@@ -667,7 +679,8 @@ def draws_nothing(target, card):
 
 
 def chip_draws_nothing(chip):
-    return chip.get("type") == "spacer" or (chip.get("type") in ("entity", "weather") and not chip.get("entity"))
+    return chip.get("type") == "spacer" or (
+        chip.get("type") in ("entity", "weather", "light", "alarm-control-panel") and not chip.get("entity"))
 
 
 def plan(native=None):

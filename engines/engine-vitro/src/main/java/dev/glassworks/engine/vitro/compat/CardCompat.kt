@@ -176,6 +176,7 @@ object CardCompat {
      */
     private fun needsHaFrontend(card: CardConfig): Boolean =
         !card.type.startsWith("custom:") || card.type == "custom:stack-in-card" ||
+            (card.type == "custom:vertical-stack-in-card" && card.childCards.any { it.type == CardRouter.DIVIDER_ROW }) ||
             (card.type !in VitroSupport.HACS_CARD_TYPES && WebFallback.wrappedBuiltIn(card.raw) != null) ||
             CardRouter.producedCards(card).any { needsHaFrontend(it.value) }
 

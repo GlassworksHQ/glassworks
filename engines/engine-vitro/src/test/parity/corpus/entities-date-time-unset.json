@@ -1,0 +1,66 @@
+{
+ "title": "Entities: date and time rows without a value, and unavailable",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "date.trip",
+   "time.alarm",
+   "datetime.party",
+   "date.gone",
+   "input_datetime.meeting",
+   "input_datetime.bedtime"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "date.trip": {
+    "state": "unknown",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Trip"
+    }
+   },
+   "time.alarm": {
+    "state": "unknown",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Wake-up alarm"
+    }
+   },
+   "datetime.party": {
+    "state": "unknown",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Party"
+    }
+   },
+   "date.gone": {
+    "state": "unavailable",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Bin day"
+    }
+   },
+   "input_datetime.meeting": {
+    "state": "unavailable",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": true,
+     "has_time": true,
+     "editable": true,
+     "friendly_name": "Team meeting"
+    }
+   },
+   "input_datetime.bedtime": {
+    "state": "unknown",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": false,
+     "has_time": true,
+     "editable": true,
+     "friendly_name": "Bedtime"
+    }
+   }
+  }
+ }
+}

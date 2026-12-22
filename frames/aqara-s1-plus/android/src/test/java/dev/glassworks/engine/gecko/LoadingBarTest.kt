@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.engine.Page
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,6 +101,62 @@ class LoadingBarTest {
         assertFalse(h.loadingBar.isShowing)
         assertFalse(h.loading.isShowing)
         assertFalse(h.logs("Glassworks").any { it.startsWith("Loading bar shown") })
+    }
+
+    /** The activity's page, saying itself that something is loading while [saysSo] does (Vitro's "Opening Energy", #3454). */
+    private fun GeckoPinHarness.pageSaysLoading(saysSo: () -> Boolean) {
+        val field = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }
+        val own = field.get(activity) as Page
+        field.set(activity, object : Page by own { override val showsLoading get() = saysSo() })
+    }
+
+    @Test
+    fun `a page that says itself it's loading gets no bar, until it no longer says so`() = harness().use { h ->
+        h.shown()
+        var says = true
+        h.pageSaysLoading { says }
+        h.progress.onPageStart(h.session, other)
+        h.advance(delay * 10)
+        assertFalse("one sign of loading", h.loadingBar.isShowing)
+        // Its own sign has gone (cancelled, or a page that says nothing) and the page is still loading.
+        says = false
+        h.advance(delay)
+        assertTrue(h.loadingBar.isShowing)
+        // The bar is up as another such page starts: it gives way, and comes back the same.
+        says = true
+        h.progress.onPageStart(h.session, dash)
+        h.advance(delay * 10)
+        assertFalse(h.loadingBar.isShowing)
+        says = false
+        h.advance(delay)
+        assertTrue(h.loadingBar.isShowing)
+        h.ready(dash)
+        h.advance(1_000)
+        assertFalse(h.loadingBar.isShowing)
+        h.advance(delay * 10)
+        assertFalse("nothing left waiting", h.loadingBar.isShowing)
+    }
+
+    @Test
+    fun `a bar already up gives way as soon as the page says it itself, before another page starts`() = harness().use { h ->
+        h.shown()
+        var says = false
+        h.pageSaysLoading { says }
+        h.progress.onPageStart(h.session, other)
+        h.advance(delay)
+        assertTrue(h.loadingBar.isShowing)
+        // Vitro's "Opening Energy" comes up at the tap: its page starts only once the browser gets to it.
+        says = true
+        h.advance(delay)
+        assertFalse("one sign of loading", h.loadingBar.isShowing)
+        h.advance(delay * 10)
+        assertFalse(h.loadingBar.isShowing)
+        says = false
+        h.advance(delay)
+        assertTrue("still loading", h.loadingBar.isShowing)
+        h.ready(other)
+        h.advance(delay * 10)
+        assertFalse("nothing left waiting", h.loadingBar.isShowing)
     }
 
     @Test

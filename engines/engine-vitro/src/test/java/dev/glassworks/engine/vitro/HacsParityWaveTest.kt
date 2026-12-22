@@ -159,7 +159,9 @@ class HacsParityWaveTest {
 
     @Test
     fun mushroomVacuumRunsItsCommands() {
-        val st = store(entity("vacuum.robo", "docked", "battery_level" to 85))
+        // START, PAUSE, STOP, RETURN_HOME, LOCATE and CLEAN_SPOT: Mushroom shows a button only for what the vacuum can do.
+        val features = 8192 or 4 or 8 or 16 or 512 or 1024
+        val st = store(entity("vacuum.robo", "docked", "battery_level" to 85, "supported_features" to features))
         val card = MushroomVacuumCardView(
             context(st),
             card("""{"type": "custom:mushroom-vacuum-card", "entity": "vacuum.robo", "commands": ["start_pause", "stop", "locate", "clean_spot", "return_home"]}"""),
@@ -169,7 +171,7 @@ class HacsParityWaveTest {
         assertTrue(card.texts().toString(), card.texts().any { it == "Docked" })
         card.click("Start")
         assertEquals("vacuum.start", calls.last().service)
-        st.putLocal(entity("vacuum.robo", "cleaning", "battery_level" to 80))
+        st.putLocal(entity("vacuum.robo", "cleaning", "battery_level" to 80, "supported_features" to features))
         idle()
         card.click("Pause")
         assertEquals("vacuum.pause", calls.last().service)

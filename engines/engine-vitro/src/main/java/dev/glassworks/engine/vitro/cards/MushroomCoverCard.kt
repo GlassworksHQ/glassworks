@@ -124,7 +124,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         // Mushroom: blue while open or opening, the disabled color otherwise; the controls collapse unless active.
         val open = s != null && mushroomActive(s)
         val icon = MdiIcons.resolveIconName(null, s)
-        if (mushroomIconColor(config.type, config.raw, s, ctx.theme) != null) setShape(icon, BLUE, true) else setShapeDisabled(icon)
+        if (mushroomIconColor(config.type, config.raw, s, ctx) != null) setShape(icon, BLUE, true) else setShapeDisabled(icon)
         val pos = (s?.attributes?.get("current_position") as? Number)?.toInt()
         // Mushroom: HA's state label, then a position that isn't 0 ("Open ⸱ 100%").
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")

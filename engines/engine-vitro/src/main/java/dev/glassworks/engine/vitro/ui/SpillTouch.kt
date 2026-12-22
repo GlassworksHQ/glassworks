@@ -14,7 +14,8 @@ import android.view.ViewGroup
  * Taps on [group]'s children where they run past it ([CardSpill] draws them there). A browser hits what it draws, but
  * Android only offers a view the touches inside each of its parents' bounds. So while the group spills, every box from
  * its parent up to the [VitroView] hands on a touch none of its own children took, if one of the group's children is
- * there and nothing drawn later covers it. A scroll that takes the gesture over cancels it as usual.
+ * there and nothing drawn later covers it: a later card does, and what spills from one, but not a stack's title, nor the
+ * room between its cards (#3489). A scroll that takes the gesture over cancels it as usual.
  */
 internal class SpillTouch(private val group: ViewGroup) {
     private val hosts = ArrayList<ViewGroup>(0)
@@ -70,15 +71,16 @@ internal class SpillTouch(private val group: ViewGroup) {
             host.offsetDescendantRectToMyCoords(v, box)
         }
 
-        private fun childAt(group: ViewGroup, x: Int, y: Int): View? {
-            if (!group.isShown) return null
-            for (i in group.childCount - 1 downTo 0) {
-                val child = group.getChildAt(i)
-                boxOf(child)
-                if (box.contains(x, y)) return child.takeUnless { covered(it, x, y) }
-            }
-            return null
+        private fun hit(v: View, x: Int, y: Int): Boolean {
+            boxOf(v)
+            return box.contains(x, y)
         }
+
+        private fun childAt(group: ViewGroup, x: Int, y: Int): View? = spilledAt(group, x, y)?.takeUnless { covered(it, x, y) }
+
+        /** One that's hidden takes none: it keeps the bounds of its last layout. */
+        private fun spilledAt(group: ViewGroup, x: Int, y: Int): View? = if (!group.isShown) null else
+            (group.childCount - 1 downTo 0).firstNotNullOfOrNull { i -> group.getChildAt(i).takeIf { it.visibility == View.VISIBLE && hit(it, x, y) } }
 
         /** Whether a view drawn after [v], at any level up to [host], is at ([x], [y]) too. */
         private fun covered(v: View, x: Int, y: Int): Boolean {
@@ -87,11 +89,29 @@ internal class SpillTouch(private val group: ViewGroup) {
                 val parent = below.parent as? ViewGroup ?: return true
                 for (i in parent.indexOfChild(below) + 1 until parent.childCount) {
                     val later = parent.getChildAt(i)
-                    if (later.visibility != View.VISIBLE) continue
-                    boxOf(later)
-                    if (box.contains(x, y)) return true
+                    if (covers(later, x, y) || groups.any { it.isIn(later) && spilledAt(it, x, y) != null }) return true
                 }
                 below = parent
+            }
+            return false
+        }
+
+        /** Whether [v] is drawn over what's under it at ([x], [y]): of a stack, a grid or a card's frame, only the cards in it. */
+        private fun covers(v: View, x: Int, y: Int): Boolean = when {
+            v.visibility != View.VISIBLE || !hit(v, x, y) -> false
+            v !is ViewGroup || !v.onlyPlacesCards() -> true
+            // The title is painted before every card.
+            else -> ((if (v is TitledStack) 1 else 0) until v.childCount).any { covers(v.getChildAt(it), x, y) }
+        }
+
+        private fun ViewGroup.onlyPlacesCards() = background == null && (this is TitledStack || this is ExactStackColumn ||
+            this is HorizontalStackRow || this is HaGridLayout || this is MarginCardFrame || this is ContainedCard)
+
+        private fun View.isIn(group: View): Boolean {
+            var v: View? = this
+            while (v != null && v !== host) {
+                if (v === group) return true
+                v = v.parent as? View
             }
             return false
         }

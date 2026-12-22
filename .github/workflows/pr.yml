@@ -4,8 +4,8 @@
 # is in docs/ci.md), and the nightly run runs them all.
 #
 #   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
-#            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro,
-#            Vitro's other tests; others, every other module)
+#            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro-0 and
+#            engine-vitro-1, Vitro's other tests split by class hash; others, every other module)
 #   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
 #            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
 #            aioesphomeapi client
@@ -181,11 +181,15 @@ jobs:
           echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/changes.py "$@" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
 
-      # Draft PRs skip the Vitro device parity run (vitro-parity-select, vitro-parity-apk, vitro-parity).
+      # Draft PRs and pushes to main skip the Vitro device parity run (PRs and the nightly run cover it).
       - name: Device parity skipped on draft PR
         if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == true && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
         run: |
           printf '\nDevice parity skipped: draft PR. Mark it ready for review to run it.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Device parity skipped on push to main
+        if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
+        run: |
+          printf '\nDevice parity skipped: push to main (PRs and the nightly run cover it).\n' >> "$GITHUB_STEP_SUMMARY"
 
       # The size job's artifact, for the PR its numbers would have gone to: size-comment.yml replaces an earlier
       # size comment with a note, since this PR no longer changes anything that goes into the APKs.
@@ -223,6 +227,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
@@ -279,6 +285,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
@@ -340,8 +348,10 @@ jobs:
           # Every transition case drawn through its change and drawn fresh, both ways: native cards only (no Chromium).
           - shard: engine-vitro-transitions
             tasks: ':engine-vitro:testDebugUnitTest --tests *.TransitionConsistencyTest'
-          - shard: engine-vitro
-            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest'
+          - shard: engine-vitro-0
+            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest -PvitroTestsShard=0/2'
+          - shard: engine-vitro-1
+            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest -PvitroTestsShard=1/2'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -351,7 +361,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Only engine-vitro-0 on non-PR runs saves the Gradle cache; PRs and other shards only read it so they don't duplicate entries.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ matrix.shard != 'engine-vitro-0' || github.event_name == 'pull_request' }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -379,27 +392,31 @@ jobs:
           key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
           restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
 
-      # The island end to end (IslandEndToEndTest, in engine-vitro) and the parity harness's islands (ParityIslands, in
-      # engine-vitro-parity): community cards drawn in island pages by headless Chromium. TransitionConsistencyTest skips
-      # non-native cards and needs neither Chromium nor cards.
+      # The island end to end (IslandEndToEndTest, pinned to engine-vitro-0) and the parity harness's islands
+      # (ParityIslands, in engine-vitro-parity): community cards drawn in island pages by headless Chromium.
+      # TransitionConsistencyTest and engine-vitro-1 need neither Chromium nor cards.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: vitro-islands
-        if: matrix.shard != 'engine-vitro-transitions'
+        if: matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0'
         with:
           path: |
             ~/.cache/ms-playwright
             ~/.cache/glassworks-perf/cards
           key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
       - name: libgbm1
-        if: matrix.shard != 'engine-vitro-transitions'
+        if: matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0'
         uses: ./.github/actions/apt-install
         with:
           packages: libgbm1
       - name: The island end to end's browser and cards
-        if: matrix.shard != 'engine-vitro-transitions'
+        if: matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0'
+        env:
+          ISLANDS_HIT: ${{ steps.vitro-islands.outputs.cache-hit }}
         run: |
           npm ci --prefix tools/vitro-parity
-          node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          if [ "$ISLANDS_HIT" != 'true' ] || ! find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f 2>/dev/null | grep -q .; then
+            node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          fi
           python3 tools/vitro-parity/cards.py fetch
       # The capture's text reader in that Chromium (#1814): what it records of a page, input values included, against
       # what the page draws. Seconds; the scripts job's Node step has no browser and skips it.
@@ -419,7 +436,7 @@ jobs:
 
       - name: Unit tests
         env:
-          GW_VITRO_ISLAND_E2E: ${{ matrix.shard != 'engine-vitro-transitions' && '1' || '' }}
+          GW_VITRO_ISLAND_E2E: ${{ (matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0') && '1' || '' }}
           TASKS: ${{ matrix.tasks }}
         run: |
           read -ra tasks <<< "$TASKS"
@@ -513,12 +530,12 @@ jobs:
           key="robolectric-$VERSION-$(cd "$dir" && find . -name '*.jar' | sort | sha256sum | cut -c1-16)"
           if [ "$key" = "$RESTORED" ]; then echo "The same jars as $RESTORED."; else echo "New: $key (restored: ${RESTORED:-none})."; echo "key=$key" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: steps.robolectric-new.outputs.key != '' && github.event_name != 'pull_request'
+        if: matrix.shard == 'engine-vitro-0' && steps.robolectric-new.outputs.key != '' && github.event_name != 'pull_request'
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-new.outputs.key }}
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: matrix.shard != 'engine-vitro-transitions' && steps.vitro-islands.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        if: matrix.shard == 'engine-vitro-parity' && steps.vitro-islands.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         with:
           path: |
             ~/.cache/ms-playwright
@@ -548,6 +565,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -690,7 +709,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Only shard 0 on non-PR runs saves the Gradle cache; PRs and other shards only read it so they don't duplicate entries.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ matrix.shard != 0 || github.event_name == 'pull_request' }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -729,9 +751,13 @@ jobs:
         with:
           packages: libgbm1
       - name: The island end to end's browser and cards
+        env:
+          ISLANDS_HIT: ${{ steps.vitro-islands.outputs.cache-hit }}
         run: |
           npm ci --prefix tools/vitro-parity
-          node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          if [ "$ISLANDS_HIT" != 'true' ] || ! find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f 2>/dev/null | grep -q .; then
+            node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          fi
           python3 tools/vitro-parity/cards.py fetch
 
       - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of ${{ env.VITRO_GENERATED_SHARDS }})
@@ -815,6 +841,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
@@ -847,6 +875,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
@@ -957,6 +987,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
@@ -1016,6 +1048,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
@@ -1075,6 +1109,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -1142,10 +1178,17 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - name: e2fsprogs, which checks the ext4 images @glassworks/ext4 writes
+      - name: Check preinstalled tools
+        id: tools
         run: |
-          command -v e2fsck debugfs mke2fs || { sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends e2fsprogs > /dev/null; }
-          e2fsck -V
+          if command -v e2fsck debugfs mke2fs >/dev/null 2>&1; then echo "e2fsprogs=false" >> "$GITHUB_OUTPUT"; else echo "e2fsprogs=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -x /usr/lib/llvm-18/bin/clang ] && [ -x /usr/lib/llvm-18/bin/llvm-objdump ]; then echo "llvm=false" >> "$GITHUB_OUTPUT"; else echo "llvm=true" >> "$GITHUB_OUTPUT"; fi
+      - name: e2fsprogs, which checks the ext4 images @glassworks/ext4 writes
+        if: steps.tools.outputs.e2fsprogs == 'true'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: e2fsprogs
+      - run: e2fsck -V
       - run: npm run typecheck
       # Run @glassworks/kiln-app (~100 s) in parallel with all other non-site workspaces (~65 s total);
       # site runs its own tests in the site job.
@@ -1173,18 +1216,36 @@ jobs:
           cat "$RUNNER_TEMP/kiln-app-test.log"
           echo "::endgroup::"
           [ "$other_rc" -eq 0 ] && [ "$kiln_rc" -eq 0 ]
+      - name: clang-18 and llvm-18 for FEL routine checks
+        if: steps.tools.outputs.llvm == 'true'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: clang-18 llvm-18
       - name: The FEL routines match their assembly source
         run: |
           llvm=/usr/lib/llvm-18/bin
-          [ -x "$llvm/clang" ] && [ -x "$llvm/llvm-objdump" ] || { sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends clang-18 llvm-18 > /dev/null; }
           "$llvm/clang" --version | head -1
           LLVM=$llvm kiln/packages/fel/scripts/check-routines.sh
       - name: The npm packages, as a consumer gets them (npm-release.yml's dry run)
         run: node tools/release/npm-consumer-check.mjs
       - name: The page s1.edm.sh serves builds
         run: npm run build -w kiln
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: kiln-next-cache
+        with:
+          path: kiln/apps/kiln/.next/cache
+          key: nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('kiln/apps/kiln/src/**', 'kiln/apps/kiln/next.config.*', 'packages/**') }}
+          restore-keys: |
+            nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            nextjs-kiln-${{ runner.os }}-
       - name: Kiln (Next.js) builds
         run: npm run build -w @glassworks/kiln-app
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.kiln-next-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: kiln/apps/kiln/.next/cache
+          key: nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('kiln/apps/kiln/src/**', 'kiln/apps/kiln/next.config.*', 'packages/**') }}
       - name: The panel's setup page in core's assets matches its sources (#34)
         run: |
           npm run build:lan -w @glassworks/kiln-app
@@ -1289,7 +1350,8 @@ jobs:
           node --test tools/vitro-parity/test/*.test.mjs
       # The test locale strings are what tools/vitro-parity/locale-data.mjs makes from the pinned frontend (#1966): its
       # --check, without a browser. The frontend wheel is fetched once (SHA-256 checked, stdlib only) and cached.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: locale-frontend
         with:
           path: ~/.cache/glassworks-perf
           key: vitro-locale-frontend-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py') }}
@@ -1297,6 +1359,11 @@ jobs:
         run: |
           python3 tools/vitro-parity/frontend_pin.py > /dev/null
           node tools/vitro-parity/locale-data.mjs --check
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.locale-frontend.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-locale-frontend-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py') }}
       # The engine's refactoring scripts (specs.py, split.py, classdiff.py) and the parity showcase's server: stdlib
       # only, no network, seconds.
       - name: Vitro refactoring tools and the parity showcase
@@ -1332,7 +1399,7 @@ jobs:
   # base runs the full corpus with the same planner. A push compares with the last completed push where possible.
   vitro-parity-select:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # pull-requests: read for the PR's labels as they are now; actions: read for the last finished push run on main.
@@ -1348,6 +1415,7 @@ jobs:
       affected: ${{ steps.pick.outputs.affected }}
       smoke: ${{ steps.pick.outputs.smoke }}
       affected_cases: ${{ steps.pick.outputs.affected_cases }}
+      web_cache_key: ${{ steps.webcache.outputs.key }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -1357,6 +1425,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+      - name: Web render cache key
+        id: webcache
+        run: echo "key=$(node tools/vitro-parity/lib/webcache.mjs --global-hash)" >> "$GITHUB_OUTPUT"
       - name: Pick the cases
         id: pick
         env:
@@ -1373,7 +1444,7 @@ jobs:
   # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.
   vitro-parity-apk:
     needs: [changes, vitro-parity-select]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -1385,17 +1456,44 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
-      - name: The device parity APK
-        run: ./gradlew --no-daemon :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=x86_64
+      - name: The device parity APK and unit-test compile cache
+        id: compile-cache
+        run: |
+          touch "$RUNNER_TEMP/vitro-cache-marker"
+          ./gradlew --no-daemon :engine-vitro:assembleDebugAndroidTest \
+            :engine-vitro:compileDebugUnitTestKotlin :engine-vitro:compileDebugUnitTestJavaWithJavac \
+            -PvitroDeviceAbi=x86_64
+          cache_dir="$HOME/.gradle/caches/build-cache-1"
+          mkdir -p "$RUNNER_TEMP/vitro-compile-cache"
+          if [ -d "$cache_dir" ]; then
+            count=$(find "$cache_dir" -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" | wc -l | tr -d ' ')
+            if [ "$count" -gt 0 ]; then
+              (cd "$cache_dir" && find . -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" -print0 \
+                | tar -cf "$RUNNER_TEMP/vitro-compile-cache/entries.tar" --null -T -)
+              echo "Packaged $count build-cache entries ($(du -sh "$RUNNER_TEMP/vitro-compile-cache/entries.tar" | cut -f1))."
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "No new build-cache entries (all hits from main's cache)."
+            fi
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: vitro-parity-androidtest-apk
           path: engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+          retention-days: 1
+      # Prefix `compile-cache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips this.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.compile-cache.outputs.ready == 'true'
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache/entries.tar
           retention-days: 1
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -1406,7 +1504,7 @@ jobs:
   # cards per screenshot, then compared with the strict gates. Downloads the APK built once by vitro-parity-apk.
   vitro-parity:
     needs: [changes, vitro-parity-select, vitro-parity-apk]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     # 60: a batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a shard, #1318), and
     # a shard can hold a dozen such screens at about 90 s each.
@@ -1419,7 +1517,7 @@ jobs:
       fail-fast: false
       matrix:
         # Emergency full run only if the planner itself failed. Derive the denominator from the matrix too.
-        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21]') }}
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29]') }}
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
     env:
       SHARDS: ${{ strategy.job-total }}
@@ -1432,7 +1530,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # All shards read Gradle's cache (and vitro-parity-apk's compile cache); saving on 22 shards thrashes the 10 GB cap.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
@@ -1445,9 +1546,31 @@ jobs:
         with:
           name: vitro-parity-androidtest-apk
           path: engines/engine-vitro/build/outputs/apk/androidTest/debug
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache
+      - name: Seed Gradle build cache with compiled :engine-vitro classes
+        run: |
+          tar_file="$RUNNER_TEMP/vitro-compile-cache/entries.tar"
+          if [ -s "$tar_file" ]; then
+            mkdir -p "$HOME/.gradle/caches/build-cache-1"
+            tar -xf "$tar_file" -C "$HOME/.gradle/caches/build-cache-1"
+            echo "Seeded build cache from $tar_file ($(du -sh "$tar_file" | cut -f1))."
+          fi
+      # Emulator and API 29 system image, saved once by shard 0 on non-PR runs so shards skip the ~40 s download.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: parity-sdk-cache
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
       # HA's pinned frontends and the pinned community cards, fetched once (SHA-256 checked) and cached: Clarity's
       # (hafrontend.py) and the harness's own, which the fake HA serves (frontend_pin.py), so a moved pin misses.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: parity-fake
         with:
           path: ~/.cache/glassworks-perf
           key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py', 'tools/vitro-parity/cards.json') }}
@@ -1462,6 +1585,11 @@ jobs:
           python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
           python3 tools/vitro-parity/frontend_pin.py
           python3 tools/vitro-parity/cards.py fetch
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.parity-fake.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py', 'tools/vitro-parity/cards.json') }}
       # A pull request's selection (vitro-parity-select): the cases this shard's run picks its screens from.
       - name: The selected cases
         if: needs.vitro-parity-select.outputs.mode == 'selected'
@@ -1483,10 +1611,42 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # Nightly and full manual runs redraw web fresh and publish shard entries for vitro-parity-web-cache to merge;
+      # PR and push runs restore the merged content-addressed cache and skip GeckoView on identical screens.
+      - name: Web render cache mode
+        id: webcache-mode
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ inputs.base }}
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "mode=off" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ -z "$BASE" ]; }; then
+            echo "mode=write" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=read" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.webcache-mode.outputs.mode == 'read'
+        with:
+          path: ${{ runner.temp }}/web-cache
+          key: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-${{ github.run_id }}
+          restore-keys: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-
       - name: Draw the shard
         env:
           ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
+          WEB_CACHE_DIR: ${{ steps.webcache-mode.outputs.mode != 'off' && format('{0}/web-cache', runner.temp) || '' }}
+          WEB_CACHE_MODE: ${{ steps.webcache-mode.outputs.mode }}
         run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.parity-sdk-cache.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
@@ -1504,7 +1664,9 @@ jobs:
               d = json.load(open(path))
               p = d.get("partial")
               of = " (a pull request's selection: %d of the corpus's %d cases)" % (p["cases"], p["corpus"]) if p else ""
-              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of))
+              wc = d.get("webCache")
+              wcn = " (web cache: %d hit(s), %d miss(es), %d s saved, %d written)" % (wc["hits"], wc["misses"], wc["savedMs"] // 1000, wc["written"]) if wc else ""
+              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of, wcn))
           PY
           d=engines/engine-vitro/build/reports/vitro-parity-device
           if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
@@ -1520,6 +1682,14 @@ jobs:
             echo "The dry run below covers this shard's share of the pull request's selected cases, not the whole corpus." >> "$GITHUB_STEP_SUMMARY"
           fi
           python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"
+      # Prefix `webcache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips these.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && steps.webcache-mode.outputs.mode == 'write'
+        with:
+          name: webcache-vitro-parity-${{ matrix.shard }}
+          path: ${{ runner.temp }}/web-cache
+          retention-days: 1
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -1532,6 +1702,34 @@ jobs:
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # Merges the per-shard web render caches written by nightly and full manual runs into one Actions cache entry.
+  # If only this job fails, vitro-web-cache.yml does it again from the run's artifacts, without drawing anything.
+  vitro-parity-web-cache:
+    needs: [changes, vitro-parity-select, vitro-parity]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.base == '')) && needs.vitro-parity-select.outputs.web_cache_key != '' && needs.vitro-parity.result != 'cancelled' && needs.vitro-parity.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: webcache-vitro-parity-*
+          path: ${{ runner.temp }}/web-cache-parts
+      - name: Merge shard caches
+        id: merge
+        env:
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+        run: |
+          merged=$(bash tools/vitro-parity/webcache-merge.sh "$RUNNER_TEMP/web-cache-parts" "$RUNNER_TEMP/web-cache")
+          echo "$merged Key: \`$KEY\`." | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.merge.outputs.count != '0'
+        with:
+          path: ${{ runner.temp }}/web-cache
+          key: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-${{ github.run_id }}
 
   perf-webrtc:
     needs: changes
@@ -1840,6 +2038,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -2025,6 +2225,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -2294,6 +2496,14 @@ jobs:
       # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed: other side closed")
       # failed about one site run in seven on 2026-11-18 and 19, and GitHub answers a 5xx now and then (HTTP 502 on
       # 2026-11-29). Then it builds once more; any other failure, a 403 or 404 included, fails.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: site-next-cache
+        with:
+          path: site/.next/cache
+          key: nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('site/src/**', 'site/next.config.*', 'packages/**') }}
+          restore-keys: |
+            nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            nextjs-site-${{ runner.os }}-
       - name: Builds as Vercel builds it
         run: |
           set -o pipefail
@@ -2306,6 +2516,12 @@ jobs:
           # The blueprints and the latest release read GitHub's Releases API. Unauthenticated, a shared runner
           # IP runs out of its 60 calls an hour (HTTP 403). The workflow's read-only token gets the higher limit.
           GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.site-next-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: site/.next/cache
+          key: nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('site/src/**', 'site/next.config.*', 'packages/**') }}
       - name: Each docs route carries the Markdown and images it renders
         run: npm run check:trace -w site
       - name: SEO check (sitemap, titles, descriptions, canonicals, preview images)

@@ -254,33 +254,10 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             else -> setOf("on")
         }
 
-        /**
-         * `ha-relative-time format="short"`: `Intl.RelativeTimeFormat` with `numeric: auto, style: short`. Vitro's locale
-         * tables hold the long style only, so English is written here ("5 min. ago"), and other languages take
-         * HA's long form from the tables until the short one is captured.
-         */
-        fun shortRelative(fromMs: Long, nowMs: Long): String {
-            val locale = dev.glassworks.engine.vitro.data.HaLocale.current
-            val zone = dev.glassworks.engine.vitro.data.HaLocale.timeZone()
-            if (!locale.language.startsWith("en")) {
-                return dev.glassworks.engine.vitro.data.HaFormat.relativeTime(fromMs, nowMs, locale, style = "short", zone = zone)
-            }
-            val (value, unit) = dev.glassworks.engine.vitro.data.HaFormat.selectUnit(fromMs, nowMs, locale, zone)
-            val abbr = mapOf("second" to "sec.", "minute" to "min.", "hour" to "hr.", "week" to "wk.", "month" to "mo.", "year" to "yr.")
-            when (unit) {
-                "second" -> if (value == 0L) return "now"
-                "minute", "hour" -> if (value == 0L) return "this ${abbr[unit]}"
-                "day" -> when (value) { 0L -> return "today"; 1L -> return "tomorrow"; -1L -> return "yesterday" }
-                else -> when (value) {
-                    0L -> return "this ${abbr[unit]}"
-                    1L -> return "next ${abbr[unit]}"
-                    -1L -> return "last ${abbr[unit]}"
-                }
-            }
-            val n = kotlin.math.abs(value)
-            val word = if (unit == "day") (if (n == 1L) "day" else "days") else abbr.getValue(unit)
-            return if (value > 0) "in $n $word" else "$n $word ago"
-        }
+        /** `ha-relative-time format="short"`: "5 min. ago". */
+        fun shortRelative(fromMs: Long, nowMs: Long): String = dev.glassworks.engine.vitro.data.HaFormat.relativeTime(
+            fromMs, nowMs, style = "short", zone = dev.glassworks.engine.vitro.data.HaLocale.timeZone(),
+        )
     }
 }
 

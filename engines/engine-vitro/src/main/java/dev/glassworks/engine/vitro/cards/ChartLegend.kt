@@ -11,6 +11,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -32,13 +34,19 @@ class LegendItem(val id: String, val name: String, val color: Int, val value: St
  * entry and a "Less" chip. [expanded] starts from the card's `expand_legend`. Expanding or collapsing only lays the
  * legend out again: the chart keeps its paths, unless a fixed slot gives it a new height.
  */
-class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context), LaysOutFromOriginY {
     private val gap = 8f * ctx.dp
     private val touch = ctx.touch
 
     /** `row-gap`: none on a touch screen, else the 8 px gap. */
     private val rowGap = if (touch) 0f else gap
     var onLabel: ((String) -> Unit)? = null
+
+    /**
+     * How far the legend's exact top is from where the view is, device px, read as it lays out: a chart above it is
+     * 348.35 px tall, say. Its rows, their check icons and the chip snap from there (#3508).
+     */
+    var origin: () -> Float = { 0f }
 
     /** Whether every entry shows (`expandLegend`). */
     var expanded: Boolean = false
@@ -253,6 +261,8 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else natural)
     }
 
+    override fun layOutFromOriginY() = onLayout(false, left, top, right, bottom)
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val shown = shown().toSet()
         // Entries past the fit stay children (they're measured for it), out of the flow and hidden, as HA's
@@ -271,16 +281,34 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         // The `ul` wraps from the inline start: from the right in a right-to-left page (#3027). The rows are placed by hand,
         // which Android's own direction doesn't flip, so a page laid out right to left by Android reads so too (#3222 review).
         val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
+        val from = origin()
         for (row in rows(w)) {
             val total = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
             val rowH = row.maxOf { it.measuredHeight }
             var x = (w - total) / 2f
             for (c in if (rtl) row.asReversed() else row) {
-                val top = Math.round(y + (rowH - c.measuredHeight) / 2f)
+                val exact = from + y + (rowH - c.measuredHeight) / 2f
+                val top = ExactOrigin.roundHalfUp(exact.toDouble())
                 c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
+                centerIn(c as ViewGroup, exact, top)
                 x += c.measuredWidth + gap
             }
             y += rowH + rowGap
+        }
+    }
+
+    /**
+     * The icons and the chip's label in [item], centered in it from its [exact] top, not the [top] it's laid out at: a
+     * 27 px icon is 4.5 px down a 36 px row, where a view's gravity drops the half.
+     */
+    private fun centerIn(item: ViewGroup, exact: Float, top: Int) {
+        for (i in 0 until item.childCount) {
+            val v = item.getChildAt(i)
+            if (v is ViewGroup) {
+                centerIn(v, exact, top)
+            } else if (v is MdiIconView || v === chipLabel) {
+                v.offsetTopAndBottom(ExactOrigin.roundHalfUp((exact + (item.height - v.height) / 2f).toDouble()) - top - v.top)
+            }
         }
     }
 

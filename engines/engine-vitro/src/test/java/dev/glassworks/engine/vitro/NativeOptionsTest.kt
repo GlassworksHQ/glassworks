@@ -138,7 +138,7 @@ class NativeOptionsTest {
         assertEquals(emptyList<String>(), card("glance", """{"entities": ["sensor.a"], "column_width": "25%"}"""))
         assertEquals(emptyList<String>(), NativeOptions.viewReasons(JSONObject("""{"id": "home", "title": "Home", "cards": []}""")))
         // HA reads these, and Vitro doesn't draw them: they fall back as before.
-        assertEquals(listOf("`entities` `footer.type: custom:banner` isn't drawn natively: Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type"), card("entities", """{"entities": ["light.a"], "footer": {"type": "custom:banner"}}"""))
+        assertEquals(listOf("`entities` `footer.type: custom:banner` isn't drawn natively: Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type"), card("entities", """{"entities": ["light.a"], "footer": {"type": "custom:banner"}}"""))
         assertEquals(listOf("`picture-entity` `state_image` isn't drawn natively"), card("picture-entity", """{"entity": "light.a", "state_image": {"on": "/local/on.png"}}"""))
         // Legacy card-mod read `style:`: it counts as read until that's decided.
         assertEquals(listOf("`tile` `style` isn't drawn natively"), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
@@ -325,18 +325,21 @@ class NativeOptionsTest {
         val reasons = NativeOptions.cardReasons("tile", card)
         assertTrue(reasons.toString(), reasons.size >= 3)
         for (r in reasons) for (secret in listOf("secret", "example.test", "token", "{{")) assertFalse(r, secret in r)
-        val rows = NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": ["valve.secret_valve"]}"""))
-        assertTrue(rows.toString(), rows.single().contains("`valve` entity") && "secret" !in rows.single())
+        val rows = NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": ["weather.secret_place"]}"""))
+        assertTrue(rows.toString(), rows.single().contains("`weather` entity") && "secret" !in rows.single())
     }
 
     @Test
     fun aRangeTakesFiniteNumbersOnlyAndARequiredKeyMustBeThere() {
         assertTrue(NativeOptions.cardReasons("logbook", JSONObject("""{"type": "logbook", "hours_to_show": "NaN"}""")).isNotEmpty())
         assertTrue(NativeOptions.cardReasons("logbook", JSONObject("""{"type": "logbook", "hours_to_show": 24}""")).isEmpty())
-        // stack-in-card keeps a child's rounded border only with its background: an omitted background is `false`.
+        // stack-in-card's flags don't depend on each other.
         fun keep(k: String) = NativeOptions.cardReasons("custom:stack-in-card", JSONObject("""{"type": "custom:stack-in-card", "cards": [], "keep": $k}"""))
-        assertEquals(keep("""{"border_radius": true}""").isEmpty(), keep("""{"background": false, "border_radius": true}""").isEmpty())
-        assertTrue(keep("""{"background": true, "border_radius": true}""").isEmpty())
+        assertTrue(keep("""{"box_shadow": true}""").isEmpty())
+        assertTrue(keep("""{"background": false, "box_shadow": true}""").isEmpty())
+        assertFalse(keep("""{"box_shadow": "yes"}""").isEmpty())
+        assertTrue(keep("""{"background": true, "box_shadow": true}""").isEmpty())
+        assertTrue(keep("""{"border_radius": true}""").isEmpty())
         // An auto-entities entry without `entity` (a divider row) is one Vitro drops.
         val entry = NativeOptions.cardReasons("custom:auto-entities", JSONObject("""{"type": "custom:auto-entities", "entities": [{"type": "divider"}]}"""))
         assertTrue(entry.toString(), entry.any { "entities[0].entity` (missing)" in it })

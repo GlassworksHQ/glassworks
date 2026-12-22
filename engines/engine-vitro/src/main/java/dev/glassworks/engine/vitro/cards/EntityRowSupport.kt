@@ -46,20 +46,28 @@ import kotlin.math.roundToInt
  */
 internal object EntityRowSupport {
     /** How an entity row's right-hand end is drawn. */
-    enum class RowMode {
-        STATIC_TOGGLE,
-        DYNAMIC_TOGGLE,
-        GROUP,
+    enum class RowMode(
+        /** A toggle at its end; with [comesAndGoes], only in some states, and the state's text in the others. */
+        val switches: Boolean = false, val comesAndGoes: Boolean = false,
+        /** Two lines of text at its end ([EventEndBox]). */
+        val twoLines: Boolean = false,
+    ) {
+        STATIC_TOGGLE(switches = true),
+        DYNAMIC_TOGGLE(switches = true, comesAndGoes = true),
+        GROUP(switches = true, comesAndGoes = true),
+        VALVE(switches = true, comesAndGoes = true),
         PLAIN_STATE,
         SIMPLE_ENTITY,
         TIMER,
         UPDATE,
-        EVENT,
+        EVENT(twoLines = true),
+        CLIMATE(twoLines = true),
+        HUMIDIFIER(twoLines = true),
         ATTRIBUTE,
     }
 
     private val STATIC_TOGGLE_DOMAINS = setOf(
-        "light", "switch", "input_boolean", "fan", "automation", "humidifier", "siren",
+        "light", "switch", "input_boolean", "fan", "automation", "siren",
     )
     private val DYNAMIC_TOGGLE_DOMAINS = setOf("remote", "vacuum", "alert")
     private val STATES_OFF = setOf("closed", "locked", "off")
@@ -87,6 +95,10 @@ internal object EntityRowSupport {
             "timer" -> RowMode.TIMER
             "update" -> RowMode.UPDATE
             "event" -> RowMode.EVENT
+            "valve" -> RowMode.VALVE
+            // "Temporary. Once climate is rewritten, water heater should get its own row." (create-row-element.ts)
+            "climate", "water_heater" -> RowMode.CLIMATE
+            "humidifier" -> RowMode.HUMIDIFIER
             else -> RowMode.PLAIN_STATE
         }
     }
@@ -144,6 +156,15 @@ internal object EntityRowSupport {
     /** `hui-toggle-entity-row.ts:40`: toggle shown only for `on`, `off`, `unavailable`, `unknown`; state text otherwise. */
     fun isToggleStateShown(s: EntityState?): Boolean = s == null || s.state in TOGGLE_SHOWN_STATES
 
+    /** Whether [mode]'s row shows its toggle while the entity is [s]: a valve's while it's open or closed, not on its way (`hui-valve-entity-row.ts`). */
+    fun showsSwitch(store: EntityStore, mode: RowMode, s: EntityState?): Boolean = when (mode) {
+        RowMode.STATIC_TOGGLE -> true
+        RowMode.DYNAMIC_TOGGLE -> isToggleStateShown(s)
+        RowMode.GROUP -> groupCanToggle(store, s)
+        RowMode.VALVE -> s == null || s.state == "open" || s.state == "closed" || s.isUnavailable
+        else -> false
+    }
+
     /** `ha-entity-toggle.ts:18`: checked when defined and not in `STATES_OFF`, `unavailable`, or `unknown`. */
     fun isToggleChecked(s: EntityState?): Boolean =
         s != null && s.state !in STATES_OFF && s.state != "unavailable" && s.state != "unknown"
@@ -195,6 +216,11 @@ internal object EntityRowSupport {
      */
     fun toggleRowEntity(ctx: VitroCardContext, entityId: String, current: EntityState?) {
         val domain = entityId.substringBefore('.')
+        if (domain == "valve") {
+            // `getToggleAction`: not `valve.toggle`, which a valve that only opens or only closes doesn't have.
+            ctx.callOptimistic(null, domain, if (isToggleChecked(current)) "close_valve" else "open_valve", JSONObject().put("entity_id", entityId))
+            return
+        }
         if (domain in VitroCardContext.TOGGLE_DOMAINS) {
             ctx.performAction(ActionConfig("toggle"), entityId)
             return
@@ -238,7 +264,7 @@ internal object EntityRowSupport {
                     HaStateDisplay.Display(s.plainState(), null)
                 }
             }
-            RowMode.DYNAMIC_TOGGLE, RowMode.GROUP -> HaStateDisplay.Display(s.plainState(), null)
+            RowMode.DYNAMIC_TOGGLE, RowMode.GROUP, RowMode.VALVE, RowMode.CLIMATE, RowMode.HUMIDIFIER -> HaStateDisplay.Display(s.plainState(), null)
             RowMode.ATTRIBUTE -> attributeRowDisplay(rowCfg, s, nowMs, haConfig)
             RowMode.PLAIN_STATE, RowMode.STATIC_TOGGLE, RowMode.EVENT -> {
                 val isSensorTs = s.domain == "sensor" && s.deviceClass in setOf("timestamp", "uptime")

@@ -7,14 +7,22 @@ package dev.glassworks.engine.vitro.cards
 import android.app.Activity
 import android.app.Application
 import android.view.View
+import android.view.ViewGroup
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.testContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,6 +106,55 @@ class TileExactHeightTest {
         assertEquals(268.6f, t.exactHeightPx, 1e-3f)
     }
 
+    @After
+    fun close() = HaDisplay.reset()
+
+    @Test
+    fun aVerticalTilesStateHasALineOfItsOwnWhileItsNameIsEmpty() {
+        val store = EntityStore()
+        var reading = 20
+        HaDisplay.applyAreas(JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]"""))
+        // The name is the area's: empty while the entity is in none.
+        fun name(text: String) {
+            val area = if (text.isEmpty()) "" else """, "ai": "lounge""""
+            HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.lounge"$area}]}"""))
+            store.putLocal(EntityState("sensor.lounge", "${reading++}", mapOf("friendly_name" to "Sensor")))
+        }
+        name("")
+        val tile = TileCardView(testContext(activity, store, cardLayout = null), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.lounge", "name": [{"type": "area"}], "vertical": true}""")))
+        class Block(override val exactHeightPx: Float) : View(activity), ExactHeight {
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), Math.round(exactHeightPx))
+        }
+        fun top(v: View, grid: View): Int = generateSequence(v) { it.parent as? View }.takeWhile { it !== grid }.sumOf { it.top }
+        fun rhu(y: Double) = ExactOrigin.roundHalfUp(y)
+        for ((step, text) in listOf("", "Lounge", "").withIndex()) {
+            name(text)
+            ShadowLooper.idleMainLooper()
+            // HA's 153.2 px with both lines (its name's baseline 107.3, its state's 133.9): 33.6 less without the name.
+            val gone = if (text.isEmpty()) 33.6 else 0.0
+            assertEquals("step $step", text, tile.titleView.text.toString())
+            for (tenth in 0..9) {
+                (tile.parent as? ViewGroup)?.removeView(tile)
+                val under = Block(20f)
+                val grid = HaGridLayout(activity, 1, 0, 0, false)
+                for (v in listOf(Block(100 + tenth / 10f), tile, under)) grid.addView(v, HaGridLayout.LayoutParams(1))
+                activity.setContentView(grid, ViewGroup.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT))
+                repeat(2) {
+                    grid.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    grid.layout(0, 0, 300, grid.measuredHeight)
+                }
+                val at = "step $step at .$tenth"
+                val from = 100 + tenth / 10.0
+                assertEquals(at, 153.2 - gone, tile.exactHeightPx.toDouble(), 1e-3)
+                assertEquals("$at, its height", rhu(153.2 - gone), tile.measuredHeight)
+                assertEquals("$at, what's under it", rhu(from + 153.2 - gone), under.top)
+                val state = tile.stateView
+                assertEquals("$at, its state's line", rhu(from + 133.9 - gone), top(state, grid) + state.baseline + state.translationY.toInt())
+                if (gone == 0.0) assertEquals("$at, its name's line", rhu(from + 107.3), top(tile.titleView, grid) + tile.titleView.baseline + tile.titleView.translationY.toInt())
+            }
+        }
+    }
+
     @Test
     fun aRowTallerThanItsPartsReportsNothing() {
         // Stretched past its natural content height, the info row's measured height no longer matches its CSS parts.
@@ -119,5 +176,68 @@ class TileExactHeightTest {
         assertTrue(low.exactHeightPx.isNaN())
         val pct = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true, "card_mod": {"style": "ha-card { max-height: 50%; }"}}""")
         assertTrue(pct.exactHeightPx.isNaN())
+    }
+
+    @Test
+    fun cardModTemplateHeightOnlyChangeRequestsLayoutAndResizesTile() {
+        // #3481: when a card_mod template changes only height / min-height / max-height / position after the first
+        // layout (with font-size unchanged), the tile must request a new layout so it resizes right away.
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
+        }
+        var deliver: ((String) -> Unit)? = null
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, onRendered -> deliver = onRendered; ({}) },
+        )
+        val cfg = LovelaceParser.parseCard(JSONObject(
+            """{"type": "tile", "entity": "light.lamp", "card_mod": {"style": "ha-card { height: {{ states('light.lamp') }}; }"}}""",
+        ))
+        var layoutRequests = 0
+        val host = object : android.widget.LinearLayout(activity) {
+            override fun requestLayout() {
+                layoutRequests++
+                super.requestLayout()
+            }
+        }
+        val tile = TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        host.addView(tile, android.widget.LinearLayout.LayoutParams(300, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(host)
+        val render = requireNotNull(deliver)
+        fun send(css: String) {
+            render(css)
+            ShadowLooper.idleMainLooper()
+        }
+        send("ha-card { height: 120px; }")
+        assertEquals("initial 120px height at 1.5x", 180, tile.height)
+
+        // Height-only change: font-size is unchanged, yet layout must be requested and resize to 150px (225 dev px).
+        layoutRequests = 0
+        send("ha-card { height: 150px; }")
+        assertTrue("height-only card_mod change requests layout", layoutRequests > 0)
+        assertEquals("resized to 150px at 1.5x without manual relayout", 225, tile.height)
+
+        // Identical style redelivery must not request another layout.
+        layoutRequests = 0
+        send("ha-card { height: 150px; }")
+        assertEquals("unchanged card_mod height does not request layout", 0, layoutRequests)
+
+        for (css in listOf(
+            "ha-card { height: 150px; min-height: 200px; }",
+            "ha-card { height: 150px; min-height: 200px; max-height: 180px; }",
+            "ha-card { height: 150px; min-height: 200px; max-height: 180px; position: fixed; }",
+        )) {
+            layoutRequests = 0
+            send(css)
+            assertTrue("layout requested for $css", layoutRequests > 0)
+        }
+
+        // Dropping the height restores natural sizing.
+        layoutRequests = 0
+        send("")
+        assertTrue("dropping card_mod height requests layout", layoutRequests > 0)
+        assertTrue("tile shrinks back to natural height (${tile.height})", tile.height < 180)
     }
 }

@@ -30,15 +30,25 @@ internal fun tileModHeightCss(mod: CardModStyle): Float? {
     return if (maxHeightCaps(mod, px.toDouble())) null else px
 }
 
+/** Layout-affecting card_mod sizing fields tracked by [TileCardView.onCardModApplied] (#3481). */
+internal data class TileModSizing(
+    val fixedHeight: String? = null,
+    val minHeight: String? = null,
+    val maxHeight: String? = null,
+    val positionFixed: Boolean = false,
+)
+
+internal fun CardModStyle.tileSizing() = TileModSizing(fixedHeight, minHeight, maxHeight, positionFixed)
+
 /** True when card_mod `min-height` is non-literal or exceeds [cardCss] (CSS px), so it can grow the card. */
-private fun minHeightExceeds(mod: CardModStyle, cardCss: Double): Boolean {
+internal fun minHeightExceeds(mod: CardModStyle, cardCss: Double): Boolean {
     val raw = mod.minHeight ?: return false
     val px = tileModPx(raw) ?: return true
     return px.toDouble() > cardCss
 }
 
 /** True when card_mod `max-height` is non-literal or below [cardCss] (CSS px), so it can shrink the card. */
-private fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
+internal fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
     val raw = mod.maxHeight ?: return false
     val px = tileModPx(raw) ?: return true
     return px.toDouble() < cardCss
@@ -209,6 +219,26 @@ internal fun tileLinePx(ctx: VitroCardContext, modSp: Float?): Pair<Float, Float
     val primary = ctx.scaledSp(modSp ?: 14f)
     val secondary = ctx.scaledSp(modSp?.let { (it * 0.75f).coerceAtLeast(12f) } ?: 12f)
     return primary * 1.6f * ctx.dp to secondary * 1.2f * ctx.dp
+}
+
+/**
+ * The secondary line's box, whole px. [underPrimary], in a vertical tile at its own height, it ends where the two lines do
+ * together: 33.6 and 21.6 px at 1.5x are 55.2, 55 and not 34 + 22. The tile over them is 153.2 px in a stack, where 154
+ * put both lines a px low (#3502). In a fixed info height each line is centred in a box of its own.
+ */
+internal fun tileSecondaryBoxPx(ctx: VitroCardContext, underPrimary: Boolean): Int {
+    val (first, second) = tileLinePx(ctx, null)
+    return if (underPrimary) (first + second).roundToInt() - first.roundToInt() else second.roundToInt()
+}
+
+/** A vertical tile's state line as tall as its name leaves it ([tileSecondaryBoxPx]): an empty name takes no line. */
+internal fun TileCardView.fitStateLine() {
+    if (!isTile || !verticalInfo || fixedInfoTitle) return
+    val lp = stateView.layoutParams ?: return
+    val px = tileSecondaryBoxPx(cardContext, underPrimary = titleView.visibility != View.GONE)
+    if (lp.height == px) return
+    lp.height = px
+    stateView.layoutParams = lp
 }
 
 /** The primary's line box, whole px as the view lays it out: with a fixed info height, at least its 32 px. */

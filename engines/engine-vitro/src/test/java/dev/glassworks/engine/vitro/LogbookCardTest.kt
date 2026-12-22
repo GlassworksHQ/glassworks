@@ -164,6 +164,39 @@ class LogbookCardTest {
     }
 
     @Test
+    @Config(qualifiers = "w1400dp-h900dp-hdpi")
+    fun aDragInItsListScrollsTheListNotTheDashboard() {
+        val c = card(JSONArray().apply { for (i in 1..30) put(row(if (i % 2 == 0) "on" else "off", 60.0 * i)) })
+        val outer = android.widget.ScrollView(activity).apply {
+            addView(android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(c, android.widget.LinearLayout.LayoutParams(486, 564))
+                addView(View(activity), android.widget.LinearLayout.LayoutParams(486, 3000))
+            })
+        }
+        activity.setContentView(outer)
+        fun idle() = repeat(8) { shadowOf(Looper.getMainLooper()).idle() }
+        idle()
+        val list = all(c).filterIsInstance<android.widget.ScrollView>().single()
+        assertTrue("there's something to scroll", list.getChildAt(0).height > list.height)
+        fun drag(by: Float) {
+            val t = android.os.SystemClock.uptimeMillis()
+            fun send(action: Int, y: Float, dt: Long) = android.view.MotionEvent.obtain(t, t + dt, action, 200f, y, 0).let { outer.dispatchTouchEvent(it); it.recycle() }
+            send(android.view.MotionEvent.ACTION_DOWN, 500f, 0)
+            for (i in 1..20) send(android.view.MotionEvent.ACTION_MOVE, 500f - by * i / 20, 10L * i)
+            send(android.view.MotionEvent.ACTION_UP, 500f - by, 400)
+            idle()
+        }
+        drag(150f)
+        assertTrue("the list scrolled: ${list.scrollY}", list.scrollY > 50)
+        assertEquals("the dashboard stayed", 0, outer.scrollY)
+        // At its end the dashboard takes over.
+        list.scrollTo(0, 100_000)
+        drag(300f)
+        assertTrue("then the dashboard: ${outer.scrollY}", outer.scrollY > 50)
+    }
+
+    @Test
     fun aChangeAPersonMadeShowsTheirInitialsWhereTheIntegrationsIconWas() {
         val c = card(JSONArray().put(row("on", 600.0, "context_user_id" to "user-alex", "context_event_type" to "call_service",
             "context_domain" to "light", "context_service" to "turn_on")))

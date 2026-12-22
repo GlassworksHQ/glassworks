@@ -241,14 +241,15 @@ object ParityCompare {
                 texts += TextCheck(t.text, t.size, null, null, null, described = drawn)
                 continue
             }
-            val (vt, idx, elided) = hit
-            claim(vt, idx, needle.length)
+            val (vt, idx, elided, matchLen) = hit
+            claim(vt, idx, matchLen)
             if (elided) {
                 texts += TextCheck(t.text, t.size, null, null, null, elided = true)
                 continue
             }
             val start = vt.offsets[idx]
-            val (x, center, size) = render.rangeMetrics(vt, start, vt.offsets[idx + needle.length - 1])
+            val endOffset = vt.offsets[idx + matchLen - 1]
+            val (x, center, size) = render.rangeMetrics(vt, start, endOffset)
             val slotAt = render.slots[t.slot]
             // HA records the full range even behind an overflow clip. Its visible left edge is unknown.
             val rawDx = if (haCut) null else (x - slotAt.x) - t.box.x
@@ -276,7 +277,7 @@ object ParityCompare {
             // centre is then its first [RefText.shown] lines', a glyph height and a line height each after, as [haLines]
             // counts them (#2987).
             val haLh = t.lh
-            val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, vt.offsets[idx + needle.length - 1] + 1)) {
+            val haMid = if (t.shown != null && haLh != null && ParityViews.elided(vt, start, endOffset + 1)) {
                 t.box.y + (contentHeight(references, t) + (t.shown - 1) * haLh) / 2
             } else t.box.y + t.box.h / 2
             val anchor = if (fieldDx == null && rawDx != null) {
@@ -402,6 +403,8 @@ object ParityCompare {
             var k = idx
             while (k < end && vt.offsets[k] < at) k++
             k - idx
+        } else if (ha != null && idx == 0 && vt.normalized.endsWith('…')) {
+            vt.normalized.length - 1
         } else null
         if (vitro == ha || (vitro != null && ha != null && abs(vitro - ha) <= CUT_TOLERANCE)) return null
         // A reference written wrong: a cut past its text fails the case with that, never the run.
@@ -470,7 +473,7 @@ object ParityCompare {
      * Whether any laid-out line of [vt]'s chars [start, end) shows ([VitroRender.showsIn] reads one line: a wrapped
      * text's first line can be clipped while a later one shows).
      */
-    private fun shows(render: VitroRender, vt: VitroText, start: Int, end: Int, slot: CssRect, clipTo: android.view.View?): Boolean {
+    internal fun shows(render: VitroRender, vt: VitroText, start: Int, end: Int, slot: CssRect, clipTo: android.view.View?): Boolean {
         val layout = vt.layout ?: return render.showsIn(vt, start, end, slot, clipTo)
         val first = layout.getLineForOffset(start)
         val last = layout.getLineForOffset(end - 1)

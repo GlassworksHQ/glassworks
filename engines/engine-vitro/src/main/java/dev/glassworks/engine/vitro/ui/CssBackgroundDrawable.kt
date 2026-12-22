@@ -26,7 +26,7 @@ import dev.glassworks.engine.vitro.theme.CssBackground
 class CssBackgroundDrawable(
     private val bg: CssBackground,
     private val scale: Float,
-    private val cornerRadiusPx: Float = 0f,
+    private var cornerRadiusPx: Float = 0f,
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private var shaders: List<Shader> = emptyList()
@@ -81,6 +81,16 @@ class CssBackgroundDrawable(
         paint.shader = null
         if (save >= 0) canvas.restoreToCount(save)
     }
+
+    /** Zeroes corner rounding when a seamless container (`stack-in-card`) strips border-radius. */
+    internal fun clearCornerRadius() {
+        if (cornerRadiusPx == 0f) return
+        cornerRadiusPx = 0f
+        clip.reset()
+        invalidateSelf()
+    }
+
+    internal val cornerRadiusForTests: Float get() = cornerRadiusPx
 
     /** A rounded outline, so a card clipping to it keeps its corners. */
     override fun getOutline(outline: android.graphics.Outline) {

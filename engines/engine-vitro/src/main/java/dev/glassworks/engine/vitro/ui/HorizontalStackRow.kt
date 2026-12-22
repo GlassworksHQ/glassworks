@@ -61,7 +61,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 val left = origin + if (rtl) innerU * n - (k * step + share) else k * step
                 lp.width = px(left + share, den) - px(left, den)
                 lp.weight = 0f
-                ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den, share.toFloat() / den)
+                ExactOrigin.give(v, (left - px(left, den).toLong() * den).toFloat() / den, share.toFloat() / den, innerKnown)
             }
             k++
         }
@@ -85,15 +85,36 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     /**
      * Who draws the title of each stack in [group]: the outermost row round it that a card spills in, before its cards
      * ([TitledStack]); with none, the stack. A card's own background is over what a row draws first, so a title inside a
-     * card stays with it.
+     * card stays with it. So does one in a view with an opacity, which CSS paints as one group: they fade together (#3490).
      */
     private fun giveTitles(group: android.view.ViewGroup, around: HorizontalStackRow?) {
         val drawer = around ?: (group as? HorizontalStackRow)?.takeUnless { it.clipChildren }
         for (i in 0 until group.childCount) {
             val v = group.getChildAt(i)
-            if (v is TitledStack) v.titleDrawer = drawer
-            if (v is android.view.ViewGroup && v !is CardSurface) giveTitles(v, drawer)
+            val outside = drawer.takeUnless { v.alpha < 1f || v in fading }
+            if (v is TitledStack) v.titleDrawer = outside
+            if (v is android.view.ViewGroup && v !is CardSurface) giveTitles(v, outside)
         }
+    }
+
+    /** What fades in or out in this row now, from before its first frame. */
+    private val fading = ArrayList<View>(0)
+
+    companion object {
+        /** [view]'s opacity starts to change, or is where it stays: the titles in it go to who draws them now. */
+        fun fades(view: View, fading: Boolean) {
+            val row = generateSequence(view.parent) { it.parent }.takeWhile { it !is VitroView }.filterIsInstance<HorizontalStackRow>()
+                .firstOrNull { !it.inARow() } ?: return
+            row.fading -= view
+            if (fading) row.fading += view
+            row.giveTitles(row, null)
+        }
+
+        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
+        private const val UNIT = 9600L
+
+        /** [num] / [den] rounded to the nearest whole, ties up. */
+        private fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
@@ -119,7 +140,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
      */
     private fun cardSpills(group: android.view.ViewGroup): Boolean = (0 until group.childCount).any { i ->
         when (val v = group.getChildAt(i)) {
-            is CardSurface -> v.visibility != GONE && v.contentSpills
+            is CardSurface -> v.visibility != GONE && v.paintsPastEdges
             is android.view.ViewGroup -> v.visibility != GONE && cardSpills(v)
             else -> v.visibility != GONE && v.measuredWidth > group.measuredWidth
         }
@@ -134,6 +155,9 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         if (!clipChildren) invalidate()
     }
 
+    /** Whether [exactInner] last found an exact width to share, not the row's whole px. */
+    private var innerKnown = false
+
     /**
      * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]), or
      * the share of the horizontal stack it's a card of ([CarrierParams.exactWidthPx]), less
@@ -142,6 +166,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
      */
     private fun exactInner(rowWidth: Int, inner: Int): Long {
         val whole = inner * UNIT
+        innerKnown = false
         var insets = (rowWidth - inner).toLong()
         var v: View = this
         while (true) {
@@ -152,27 +177,22 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 // The cell is laid out from both its edges where they fall on the page (its fraction, [ExactOrigin]): at
                 // f = -0.5 a 588.9 px cell is 588 px wide, not round_half_up(588.9) (#2921 review).
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)
-                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
+                innerKnown = inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()
+                return if (innerKnown) exact - insets * UNIT else whole
             }
             // A horizontal stack's card (a stack nested in a stack's card, #2921 review): the outer stack's exact share.
             if (lp is CarrierParams && !lp.exactWidthPx.isNaN()) {
                 val exact = Math.round(lp.exactWidthPx.toDouble() * UNIT)
                 // From both its edges where they fall on the page, as a section cell's above.
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)
-                return if (inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()) exact - insets * UNIT else whole
+                val spans = inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()
+                innerKnown = spans && lp.widthKnown
+                return if (spans) exact - insets * UNIT else whole
             }
             if (lp is MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
             val parent = v.parent as? View ?: return whole
             insets += parent.paddingLeft + parent.paddingRight
             v = parent
         }
-    }
-
-    private companion object {
-        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
-        const val UNIT = 9600L
-
-        /** [num] / [den] rounded to the nearest whole, ties up. */
-        fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
     }
 }

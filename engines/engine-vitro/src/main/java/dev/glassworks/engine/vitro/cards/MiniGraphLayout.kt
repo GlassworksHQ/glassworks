@@ -57,6 +57,12 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             lineHeights[this] = size to lineHeight
         }
 
+    /** A text in the header's own font, only read for its metrics: the icon's line is made of them. */
+    private val headerFont by lazy(LazyThreadSafetyMode.NONE) {
+        // Upstream's size is a plain `font-size` in px, whatever the theme's font scale.
+        text(fh, 0, Inter.REGULAR, 1.6f).apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, fh) }
+    }
+
     /** Texts that wrap ([infoItem]'s): their lines stack, each one CSS line box. */
     private val wrapping = HashSet<TextView>()
 
@@ -112,6 +118,21 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         boxes.getOrPut(v) { RectF() }.set(x, y, x + w, y + h)
     }
 
+    /** The graph fills the card to its bottom edge, in one laid out [extra] px taller than it measured too ([reachDown]). */
+    fun graphReachesDown(extra: Int) {
+        if (extra <= 0) return
+        layout(left, top, right, bottom + extra)
+        chart.reachDown(extra)
+        // Their columns end where the graph does (`top: 0; bottom: 0`, style.js:322-334), the lower label at its foot.
+        for (l in listOfNotNull(labels, labelsSecondary)) if (l.parent === this) l.layout(l.left, l.top, l.right, l.bottom + extra)
+    }
+
+    /** Everything over the graph, CSS px, as the last measure placed it. */
+    private var rowsCss = 0f
+
+    /** The card's content in a cell [widthPx] wide, before rounding. */
+    fun exactHeightPx(widthPx: Float): Float = rowsCss * dp + chart.exactHeightFor(widthPx)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec)
         val w = wPx / dp
@@ -132,6 +153,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         if (legend.isNotEmpty()) y += measureLegend(w, y)
         chart.measure(MeasureSpec.makeMeasureSpec(wPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val chartH = chart.measuredHeight / dp
+        rowsCss = y
         place(chart, 0f, y, w, chartH)
         labels?.let { measureLabels(it, y, chartH, w, right = false) }
         labelsSecondary?.let { measureLabels(it, y, chartH, w, right = true) }
@@ -146,14 +168,11 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
      */
     private fun measureHeader(h: Header, w: Float, y: Float): Float {
         val nameH = 1.68f * fh
-        // Blink's line box: its ascent and descent rounded, half the 1.6 line-height's leading each side; the 24 px
-        // icon's middle on the baseline's x-height middle (measured: 0.275em above it, Roboto).
-        val asc = Math.round(0.927734375f * fh).toFloat()
-        val desc = Math.round(0.244140625f * fh).toFloat()
-        val half = (1.6f * fh - asc - desc) / 2
-        val iconAbove = 12f + 0.275f * fh
-        val lineAbove = max(asc + half, iconAbove)
-        val lineH = lineAbove + max(desc + half, 24f - iconAbove)
+        // The icon's line: the header's own 1.6 line, and the 24 px glyph's middle half an x-height over its baseline.
+        val fm = headerFont.paint.fontMetrics
+        val lineAbove = max(CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, headerFont.textSize, 1.6f * headerFont.textSize), 12f * dp + xHeightPx(headerFont) / 2f) / dp
+        val iconAbove = 12f + xHeightPx(headerFont) / 2f / dp
+        val lineH = iconLinePx(headerFont, 1.6f * headerFont.textSize, 24f * dp) / dp
         val rowH = max(if (h.name != null) nameH else 0f, if (h.icon != null) lineH else 0f)
         val iconBox = max(24f, 1.7f * fh)
         h.name?.let { n ->

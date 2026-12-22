@@ -1,0 +1,63 @@
+{
+ "title": "Entities: date and time rows on a 24-hour clock, with the day first",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "date.trip",
+   "time.alarm",
+   "datetime.party",
+   "input_datetime.meeting"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "en",
+    "number_format": "language",
+    "time_format": "24",
+    "date_format": "DMY"
+   }
+  },
+  "states": {
+   "date.trip": {
+    "state": "2026-01-05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Trip"
+    }
+   },
+   "time.alarm": {
+    "state": "06:45:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Wake-up alarm"
+    }
+   },
+   "datetime.party": {
+    "state": "2026-03-14T19:30:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Party"
+    }
+   },
+   "input_datetime.meeting": {
+    "state": "2026-11-30 13:05:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": true,
+     "has_time": true,
+     "year": 2026,
+     "month": 11,
+     "day": 30,
+     "hour": 13,
+     "minute": 5,
+     "second": 0,
+     "timestamp": 1796043900,
+     "editable": true,
+     "friendly_name": "Team meeting"
+    }
+   }
+  }
+ }
+}

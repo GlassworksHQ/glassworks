@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -46,7 +47,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
  * [BarCardModel]'s. `animation`, `target`, `minmax`, `width`, `entity_row` and `direction: up` aren't drawn (the compat
  * rule sends them to the island).
  */
-class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val model = BarCardModel(config.raw)
 
     /** One bar's views, for live updates (and tests). */
@@ -79,10 +80,24 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     internal var readState: (String) -> EntityState? = { ctx.store[it] }
     private var drawn = false
 
+    // Nothing between a bar and the card clips (`#states` and its rows set no `overflow`): a name wrapped taller
+    // than its bar runs out of it, above and below, as HA's does ("Li…", "R…", "T…" on a 24 px bar at w150).
+    private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+
+    /** The title's 28.8 CSS px lines and the bars' 22.4 ones, where a bar is as tall as its text (#3469). */
+    override val exactHeightPx: Float
+        get() {
+            val line = 1.6f * 14f * ctx.dp * ctx.theme.fontScale
+            return paddingTop + paddingBottom + col.exactColumnPx { c ->
+                when (c) {
+                    is TextView -> c.exactTextPx(1.2f * c.textSize)
+                    is LinearLayout -> c.exactColumnPx { (it as? BarCardFlex)?.exactLinePx(line) }
+                    else -> null
+                }
+            }
+        }
+
     init {
-        // Nothing between a bar and the card clips (`#states` and its rows set no `overflow`): a name wrapped taller
-        // than its bar runs out of it, above and below, as HA's does ("Li…", "R…", "T…" on a 24 px bar at w150).
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         val title = config.raw.opt("title")
         val header = BarCardModel.Js.truthy(title)
         if (header) col.addView(header(BarCardModel.Js.text(BarCardModel.Js.lit(title))), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -115,6 +130,33 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         render()
     }
 
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        if (snapBars()) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * Bars a fraction of a px tall (25 CSS px at 1.5x) each end where their exact edge rounds down the card, as GeckoView
+     * draws them: 38, 37, 38 and 37 px, where each rounded by itself is 38. Whether one changed.
+     */
+    private fun snapBars(): Boolean {
+        var changed = false
+        val title = col.getChildAt(0) as? TextView
+        var top = paddingTop + if (title == null) 16f * ctx.dp else title.exactTextPx(1.2f * title.textSize) - 8f * ctx.dp
+        for ((row, bars) in rowViews) {
+            if (row.visibility == GONE) continue
+            val line = (row as BarCardFlex).exactLinePx(1.6f * 14f * ctx.dp * ctx.theme.fontScale)
+            for (bar in bars) {
+                val lp = (bar.fill.parent as View).layoutParams as BarCardFlex.Lp
+                // In a row its text or its icon makes taller, a bar starts at that row's whole top.
+                val px = if (lp.exactHeight < line - 0.01f) Math.round(lp.exactHeight) else Math.round(top + lp.exactHeight) - Math.round(top)
+                if (lp.height != px) { lp.height = px; changed = true }
+            }
+            top += line + 8f * ctx.dp
+        }
+        return changed
+    }
+
     /** ha-card's `h1.card-header`: 24 px on 28.8 px lines, 20 / 16 / 24 px around it. A blank title has no line. */
     private fun header(title: String): View {
         if (title.isEmpty()) return View(ctx.context).apply { minimumHeight = ((20f + 24f) * ctx.dp).roundToInt() }
@@ -122,7 +164,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             text = title
             setCssLetterSpacing(-0.012f)
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-            lineBox(ctx, this, 24f, 1.2f)
+            lineBox(ctx, this, 24f, 1.2f, gecko = true)
         }
     }
 
@@ -237,6 +279,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         card.addView(background, flexLp(BarCardFlex.Basis.FIXED, 0f, BarCardFlex.Min.ZERO, BarCardFlex.Align.START, heightPx).apply {
             grow = 1f
             leftMargin = margin
+            exactHeight = barHeightCss(bar.opt("height")) * ctx.dp
         })
         if (pos("value") == "outside") card.addView(value!!, valueLp())
         val warning = cssBlockText(ctx, 14f, Color.BLACK).apply {

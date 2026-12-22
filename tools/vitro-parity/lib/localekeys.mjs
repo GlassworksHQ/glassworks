@@ -52,6 +52,19 @@ export const BUILT_KEYS = [
     source: MEDIA,
     literals: ['"ui.card.media_player.$label"', `"${label}"`],
   })),
+  // A calendar event's recurrence in words: rrule.js's ids, each after `"ui.components.calendar.event.rrule."`.
+  ...['every', 'years', 'year', 'months', 'month', 'weeks', 'week', 'weekdays', 'weekday', 'days', 'day', 'until', 'for', 'in', 'on',
+    'on the', 'and', 'or', 'at', 'last', 'time', 'times'].map((id) => ({
+    key: `ui.components.calendar.event.rrule.${id}`,
+    source: 'dev/glassworks/engine/vitro/cards/CalendarRecurrence.kt',
+    literals: ['"ui.components.calendar.event.rrule."', `"${id}"`],
+  })),
+  // A media player's row in an entities card: a player that's only on offers both.
+  {
+    key: 'ui.card.media_player.media_play_pause',
+    source: 'dev/glassworks/engine/vitro/cards/MediaPlayerRow.kt',
+    literals: ['"ui.card.media_player.$label"', '"media_play_pause"'],
+  },
   // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
   { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },
   { key: 'ui.panel.lovelace.strategy.light.off', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', OFF] },
