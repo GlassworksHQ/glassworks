@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  GLOBAL_INPUTS,
+  GLOBAL_INPUT_DIRS,
   canonicalJson,
   isCacheableWebResult,
   isWebCacheEligible,
@@ -12,6 +14,7 @@ import {
   webCacheGlobalHash,
   webCalendarScrollsFromDump,
   webScreenKey,
+  webWholeTopsFromDump,
   writeWebCache,
 } from '../lib/webcache.mjs';
 
@@ -39,6 +42,36 @@ test('webCacheGlobalHash is stable and returns 32 hex chars', () => {
   const h2 = webCacheGlobalHash(ROOT);
   assert.match(h1, /^[0-9a-f]{32}$/);
   assert.equal(h1, h2);
+});
+
+test('every global input is there: a missing one never changes the hash', () => {
+  assert.deepEqual([...GLOBAL_INPUTS, ...GLOBAL_INPUT_DIRS].filter((f) => !existsSync(join(ROOT, f))), []);
+  const committed = readdirSync(join(ROOT, 'tools/vitro-parity')).filter((f) => /^hacore-.*\.json$/.test(f)).map((f) => `tools/vitro-parity/${f}`);
+  assert.deepEqual(committed.filter((f) => !GLOBAL_INPUTS.includes(f)), []);
+});
+
+test('webCacheGlobalHash follows every input file, and every file of an input directory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gw-webhash-'));
+  try {
+    const put = (rel, text) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
+    for (const f of GLOBAL_INPUTS) put(f, 'one');
+    const fixture = 'engines/engine-vitro/src/test/parity/fixtures/images/picture.png';
+    put(fixture, 'one');
+    let last = webCacheGlobalHash(root);
+    for (const f of [...GLOBAL_INPUTS, fixture, 'engines/engine-vitro/src/test/parity/fixtures/fonts/new.css']) {
+      put(f, 'two');
+      const now = webCacheGlobalHash(root);
+      assert.notEqual(now, last, f);
+      last = now;
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('webWholeTopsFromDump says which slots were at a whole pixel, in order', () => {
+  assert.deepEqual(webWholeTopsFromDump({ slots: [{ wholeTop: true }, {}, { wholeTop: false }, { wholeTop: true }] }), [true, false, false, true]);
+  assert.deepEqual([webWholeTopsFromDump({}), webWholeTopsFromDump(null)], [[], []]);
 });
 
 test('webScreenKey ignores batch.id but changes on render inputs', () => {

@@ -41,7 +41,7 @@ import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
+import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
@@ -53,7 +53,7 @@ import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleD
 import { cameraRecord } from './lib/camerarecord.mjs';
 import { controlServer } from './lib/control.mjs';
 import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
-import { isCacheableWebResult, isWebCacheEligible, readWebCache, webCacheGlobalHash, webCalendarScrollsFromDump, webScreenKey, writeWebCache } from './lib/webcache.mjs';
+import { isCacheableWebResult, isWebCacheEligible, readWebCache, webCacheGlobalHash, webCalendarScrollsFromDump, webScreenKey, webWholeTopsFromDump, writeWebCache } from './lib/webcache.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -500,7 +500,7 @@ async function main() {
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -591,6 +591,7 @@ async function main() {
         let skipWeb = false;
         let cachedWebSlots = 0;
         let webCalendarScrolls = null;
+        let webWholeTops = [];
         if (webCacheDir && isWebCacheEligible(current)) {
           const cacheKey = webScreenKey({
             batch: current, casesById: byId, release: releaseOf(current), fakeApp,
@@ -621,6 +622,7 @@ async function main() {
               }
               skipWeb = true;
               cachedWebSlots = restored.dump.slots.length;
+              webWholeTops = webWholeTopsFromDump(restored.dump);
               webCalendarScrolls = (!current.more_info && !current.toast && !current.dialog) ? webCalendarScrollsFromDump(restored.dump) : {};
               webCacheStats.hits++;
               webCacheStats.savedMs += Number(restored.ms) || 0;
@@ -637,7 +639,7 @@ async function main() {
           id: current.id,
           url: fake.origin + (current.panel || navigation?.from || target),
           harnessUrl: fake.origin + target,
-          ...(skipWeb ? { skipWeb: true, cachedWebSlots, webCalendarScrolls } : {}),
+          ...(skipWeb ? { skipWeb: true, cachedWebSlots, webCalendarScrolls, webWholeTops } : {}),
           // Vitro's strings must be this build's before its screen counts (DeviceParityRun, #2882): after a switch, and
           // on a reused emulator, whose app kept the strings it cached from another release's build on this origin.
           frontendApp: fakeApp,

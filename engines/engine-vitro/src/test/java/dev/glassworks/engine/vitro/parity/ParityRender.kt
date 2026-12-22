@@ -716,6 +716,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         @Volatile internal var lostImageLoads = 0
     }
 
+    /** Runs after each layout pass of the view, as a global layout listener does on the device. */
+    internal var afterLayout: ((View) -> Unit)? = null
+
     fun render(
         case: ParityCase,
         ref: ParityReference?,
@@ -1197,6 +1200,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val panelH = minOf(h, frame.pxHeight)
         overlay.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(panelH, View.MeasureSpec.EXACTLY))
         overlay.layout(0, 0, w, panelH)
+        afterLayout?.invoke(v)
     }
 
     /**

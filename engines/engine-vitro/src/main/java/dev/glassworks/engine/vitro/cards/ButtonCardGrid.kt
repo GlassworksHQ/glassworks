@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ContainedCard
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import kotlin.math.max
 import kotlin.math.min
@@ -134,7 +135,7 @@ internal object ButtonCardSheet {
  * (every `fr` row grows to the largest share its items need, spanning items included), and each item's
  * `align-self` and `justify-self` in its area.
  */
-internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context) {
+internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context), ExactHeight {
     class Params(var area: String, val isField: Boolean = false) : ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
         var alignSelf: String? = null
         var justifySelf: String? = null
@@ -169,6 +170,28 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private var rowSizes = IntArray(0)
     private var contentTop = 0
     private var paddingCorrection = 0f
+    /** What the card's exact top and bottom paddings add to the whole px it has ([verticalPadding]). */
+    private var paddingRemainder = 0f
+
+    /**
+     * Its height before rounding, with the fraction its card's paddings lose, when an icon cell of a fixed height is all
+     * there is (#3496): 48 CSS px for a navigation button's. NaN with a text, whose rows are measured whole, and at a
+     * height the card is given.
+     */
+    override var exactHeightPx: Float = Float.NaN
+        private set
+
+    private fun exactHeight(open: Boolean, items: List<View>): Float {
+        val p = items.singleOrNull()?.layoutParams as? Params ?: return Float.NaN
+        val h = p.cssHeight?.takeIf { it.unit != "%" && !it.isAuto } ?: return Float.NaN
+        val alone = !p.isText && !p.isField && p.r1 - p.r0 == 1 && rowGap == null && marginsPx(p, 0f).let { it[0] + it[2] == 0 }
+        // A row of its own height is that tall whatever is in it.
+        return if (open && alone && rows.none { it.fixed != null }) h.px(0f, p.fontPx) * dp + paddingRemainder else Float.NaN
+    }
+
+    /** The card's top and bottom paddings as whole px ([CustomButtonCardView.snapSides]), keeping what that adds. */
+    fun verticalPadding(top: Float, bottom: Float): Pair<Int, Int> =
+        CustomButtonCardView.snapSides(top, bottom).also { paddingRemainder = top + bottom - (it.first + it.second) }
 
     /** The surface needs whole pixels, but a centered child depends on the difference
      * between the exact left and right insets. Preserve the part lost by snapSides. */
@@ -356,6 +379,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
                 else -> 0
             }
         }
+        exactHeightPx = exactHeight(definiteH == null, items)
         setMeasuredDimension(w, h)
     }
 
