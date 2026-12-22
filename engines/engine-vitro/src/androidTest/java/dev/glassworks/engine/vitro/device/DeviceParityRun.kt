@@ -175,13 +175,34 @@ class DeviceParityRun {
                 if (batch.optBoolean("wait")) { SystemClock.sleep(batch.optLong("retryMs", 1_000L)); continue }
                 if (batch.optBoolean("done")) break
                 // The web side first: an empty Vitro screen is ready at once when the web's was empty too.
-                val webSlots = runOne(control, activity, batch, "web", gecko, otherSlots = null)
+                // When the driver restored a cached web render (same frontend, cards and fixture), skip GeckoView.
+                val webSlots = if (batch.optBoolean("skipWeb")) {
+                    webCalendarScrolls = parseWebCalendarScrolls(batch.optJSONObject("webCalendarScrolls"))
+                    val slots = batch.optInt("cachedWebSlots", 0)
+                    Log.i(TAG, "${batch.getString("id")} web: cached ($slots slots)")
+                    slots
+                } else {
+                    runOne(control, activity, batch, "web", gecko, otherSlots = null)
+                }
                 runOne(control, activity, batch, "vitro", vitro, otherSlots = webSlots)
             }
         } finally {
             onMain { activity.root.removeAllViews() }
             activity.finish()
         }
+    }
+
+    private fun parseWebCalendarScrolls(obj: JSONObject?): Map<Int, List<Double>> {
+        if (obj == null) return emptyMap()
+        val out = LinkedHashMap<Int, List<Double>>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val sec = k.toIntOrNull() ?: continue
+            val arr = obj.optJSONArray(k) ?: continue
+            out[sec] = (0 until arr.length()).map { arr.optDouble(it, 0.0) }
+        }
+        return out
     }
 
     /** Drive the same Sources controls as the web probe. A closed filter must never count as ready. */

@@ -74,6 +74,9 @@ args=(--shard "$1/$SHARDS" --out "$out")
 if [[ -n "${DEVICE_CASES_FILE:-}" ]]; then
   args+=(--cases-file "$DEVICE_CASES_FILE")
 fi
+if [[ -n "${WEB_CACHE_DIR:-}" ]]; then
+  args+=(--web-cache "$WEB_CACHE_DIR" --web-cache-mode "${WEB_CACHE_MODE:-read}")
+fi
 node tools/vitro-parity/device.mjs \
   --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \
   "${args[@]}"
