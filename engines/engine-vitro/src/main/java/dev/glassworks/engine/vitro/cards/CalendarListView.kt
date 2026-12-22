@@ -222,6 +222,9 @@ internal class CalendarListView(
         init {
             setWillNotDraw(false)
             setBackgroundColor(ctx.theme.cardBackgroundColor)
+            // Stuck over a row, it takes the tap that would open the event under it.
+            isClickable = true
+            VitroAccess.notAControl(this)
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

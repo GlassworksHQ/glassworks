@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.errorCardContent
@@ -395,6 +396,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     private fun renderBody() {
+        // Nothing is drawn under the spinner but the first empty calendar of a card as tall as its events, for its height.
+        if (!feed.loaded && !(autoHeight && body.childCount == 0)) return
         // The same days again (an event came or went) stay scrolled where they were.
         val scrolled = (body.getChildAt(0) as? CalendarListView)?.scrolledTo?.takeIf { drawnAnchor == anchor } ?: 0
         drawnAnchor = anchor
@@ -1258,8 +1261,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val o = arr.optJSONObject(i) ?: continue
                 val (start, allDay) = parseWhen(o.opt("start"), tz) ?: continue
                 val end = parseWhen(o.opt("end"), tz)?.first ?: start
-                out += CalendarEvent(o.optString("summary", "").ifEmpty { "Untitled" }, start, end, allDay, calendarId, o.opt("status") == "tentative",
-                    o.text("location"), o.text("description"), o.text("rrule"))
+                // A title's and a location's line breaks are spaces wherever HA writes them; only the description keeps its own.
+                out += CalendarEvent(GeckoWrap.collapse(o.optString("summary", ""), preLine = false).ifEmpty { "Untitled" }, start, end, allDay, calendarId,
+                    o.opt("status") == "tentative", o.text("location")?.let { GeckoWrap.collapse(it, preLine = false) }, o.text("description"), o.text("rrule"))
             }
             return out
         }

@@ -170,14 +170,18 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
                 (this as? GeckoCutText)?.clip = true
                 gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
                 lineBox(ctx, this, 20f, 1.2f, gecko = true)
-            }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = ctx.px(4f); rightMargin = ctx.px(12f) })
+            }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                // The box that cuts it ends 8 px before the header's padding; the text's own ends 4 px sooner.
+                leftMargin = ctx.px(4f)
+                rightMargin = ctx.px(8f)
+            })
         }
 
         /** `.field`: the icon, 40 px with 8 after it, and beside it each line HA breaks (`<br>`) or puts in a block. */
         private fun details(e: CalendarEvent): View = Row().apply {
             addView(FrameLayout(ctx.context).apply {
                 addView(MdiIconView(ctx.context).apply { setIcon("mdi:calendar-clock", theme.primaryTextColor) }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER_HORIZONTAL))
-            }, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(24f)).apply { if (pageRtl(this@Details)) leftMargin = ctx.px(8f) else rightMargin = ctx.px(8f) })
+            }, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(24f)).apply { rightMargin = ctx.px(8f) })
             val lines = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
             lines.addView(line(dates(e)))
             e.rrule?.let { lines.addView(line(CalendarRecurrence.text(it))) }

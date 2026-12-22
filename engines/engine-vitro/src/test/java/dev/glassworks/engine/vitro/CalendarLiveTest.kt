@@ -74,6 +74,14 @@ class CalendarLiveTest {
 
     private val subs = ArrayList<Sub>()
     private var registry: JSONObject = JSONObject()
+
+    /** How Home Assistant answers a request for the calendars' colors: with [registry], a refusal, or when [heldColors] is run. */
+    private enum class Colors { ANSWER, REFUSE, HOLD }
+    private var colorAnswers = Colors.ANSWER
+    private var colorRequests = 0
+    private val heldColors = ArrayList<() -> Unit>()
+    private val registryEvents = ArrayList<(JSONObject) -> Unit>()
+    private val connections = ArrayList<(Boolean) -> Unit>()
     private val store = EntityStore()
 
     private fun card(config: String, layout: String? = null): CalendarCardView {
@@ -84,9 +92,23 @@ class CalendarLiveTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haUser = { JSONObject().put("is_admin", true) },
-            callWs = { msg, done -> if (msg.getString("type") == "config/entity_registry/get_entries") done(true, registry, null) else done(false, null, null) },
+            callWs = { msg, done ->
+                if (msg.getString("type") != "config/entity_registry/get_entries") done(false, null, null) else {
+                    colorRequests++
+                    val now = registry
+                    when (colorAnswers) {
+                        Colors.ANSWER -> done(true, now, null)
+                        Colors.REFUSE -> done(false, null, JSONObject().put("code", "unknown_error"))
+                        Colors.HOLD -> heldColors += { done(true, now, null) }
+                    }
+                }
+            },
+            watchConnection = { onChange -> connections += onChange; ({ connections -= onChange }) },
             subscribeWs = { msg, onEvent, onError ->
-                if (msg.getString("type") != "calendar/event/subscribe") ({ }) else {
+                if (msg.optString("event_type") == "entity_registry_updated") {
+                    registryEvents += onEvent
+                    ({ registryEvents -= onEvent })
+                } else if (msg.getString("type") != "calendar/event/subscribe") ({ }) else {
                     val s = Sub(msg.getString("entity_id"), msg, onEvent, onError)
                     subs += s
                     ({ subs -= s })
@@ -224,6 +246,91 @@ class CalendarLiveTest {
         assertEquals(84f, w.height.toFloat(), 1f)
     }
 
+    private fun refuse(id: String) {
+        subs.last { it.id == id }.error(JSONObject().put("code", "not_found"))
+        idle()
+    }
+
+    private fun pass(seconds: Long) {
+        now += seconds * 1000
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+    }
+
+    @Test
+    fun aRefusedCalendarIsAskedForAgainByItself() {
+        val c = card(twoList)
+        show(c)
+        answer("calendar.a", day("Dentist", "2026-11-12", "2026-11-13"))
+        refuse("calendar.b")
+        val first = subs.last { it.id == "calendar.b" }
+        val warning = "Could not retrieve events for calendars"
+        assertTrue("${texts(c)}", warning in texts(c))
+        pass(31)
+        val second = subs.last { it.id == "calendar.b" }
+        assertTrue("asked again, for the same days", second !== first && second.msg.toString() == first.msg.toString())
+        assertEquals("the other calendar's subscription stays", 1, subs.count { it.id == "calendar.a" })
+        // Refused twice, then taken: nobody touched the card.
+        refuse("calendar.b")
+        pass(31)
+        assertTrue(subs.last { it.id == "calendar.b" } !== second)
+        answer("calendar.b", day("Planning", "2026-11-12", "2026-11-13"))
+        assertTrue("${texts(c)}", warning !in texts(c) && texts(c).containsAll(listOf("Dentist", "Planning")))
+        // And with its answer it stops asking.
+        val count = subs.size
+        pass(120)
+        assertEquals(count, subs.size)
+    }
+
+    @Test
+    fun aHiddenCardDoesntAskARefusedCalendarAgainUntilItsBack() {
+        val c = card(oneList)
+        show(c)
+        refuse("calendar.a")
+        val refused = subs.single()
+        (c.parent as View).visibility = View.GONE
+        idle()
+        pass(120)
+        assertTrue("nothing is asked while it's away", subs.isEmpty())
+        // A refusal that comes late lands on nothing.
+        refused.error(null)
+        idle()
+        pass(31)
+        assertTrue(subs.isEmpty())
+        (c.parent as View).visibility = View.VISIBLE
+        idle()
+        assertEquals(1, subs.size)
+        // The old one's refusal mustn't start a second one beside the live one.
+        refused.error(null)
+        idle()
+        pass(31)
+        assertEquals(1, subs.size)
+        answer("calendar.a", day("Dentist", "2026-11-12", "2026-11-13"))
+        assertTrue("${texts(c)}", "Dentist" in texts(c) && "Could not retrieve events for calendars" !in texts(c))
+    }
+
+    @Test
+    fun nothingIsDrawnUnderTheSpinner() {
+        for (view in listOf("listWeek", "dayGridDay", "dayGridMonth")) {
+            subs.clear()
+            val c = card("""{"type": "calendar", "entities": ["calendar.a", "calendar.b"], "initial_view": "$view"}""")
+            show(c)
+            // The calendar's own views: everything but its header's.
+            fun drawn() = all(c).filter { it.javaClass.simpleName in setOf("CalendarListView", "CalendarEmptyList", "MonthGrid") }
+            assertEquals("$view: before an answer", emptyList<View>(), drawn())
+            answer("calendar.a", day("Dentist", "2026-11-12", "2026-11-13"))
+            assertEquals("$view: after one of two", emptyList<View>(), drawn())
+            answer("calendar.b")
+            assertEquals("$view: after both", 1, drawn().size)
+            val shown = drawn().single()
+            all(c).first { it.contentDescription == "Next" }.performClick()
+            idle()
+            answer("calendar.a")
+            assertTrue("$view: the next days wait for both", drawn().single() === shown)
+            answer("calendar.b")
+            assertTrue("$view: then they're drawn", drawn().single() !== shown)
+        }
+    }
+
     // ------------------------------------------------------------------ scrolling
 
     private val week = (12..18).map { day("Event $it", "2026-11-$it", "2026-11-${it + 1}") }.toTypedArray()
@@ -257,6 +364,30 @@ class CalendarLiveTest {
         list(c).scrollTo(0, 10_000)
         drag(outer, 200f, 500f, 300f)
         assertTrue("then the dashboard: ${outer.scrollY}", outer.scrollY > 50)
+    }
+
+    private fun tap(root: View, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for ((action, dt) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L)) MotionEvent.obtain(t, t + dt, action, x, y, 0).let { root.dispatchTouchEvent(it); it.recycle() }
+        idle()
+    }
+
+    @Test
+    fun aTapOnADaysStuckHeaderDoesntOpenTheEventUnderIt() {
+        val c = card(oneList)
+        show(c)
+        answer("calendar.a", *(1..12).map { day("Event $it", "2026-11-12", "2026-11-13") }.toTypedArray())
+        val l = list(c)
+        l.scrollTo(0, 200)
+        idle()
+        tap(l, 200f, 20f)
+        assertTrue("the header is there, not the event", ShadowDialog.getLatestDialog() == null)
+        // Under it a tap still opens one.
+        tap(l, 200f, 150f)
+        assertTrue(ShadowDialog.getLatestDialog().isShowing)
+        // And a drag that starts on it still scrolls.
+        drag(l, 200f, 40f, 35f)
+        assertTrue("${l.scrollY}", l.scrollY > 200)
     }
 
     @Test
@@ -312,6 +443,19 @@ class CalendarLiveTest {
         }
     }
 
+    @Test
+    fun withAutomaticRowsAnEmptyListIsAsTallAsItsWords() {
+        // HA at 150 and 324 px: 352.3 and 257.7 px, the words' line and 60 px over and under it (Firefox at 1.5).
+        for ((width, height) in listOf(150 to 352.3f, 324 to 257.7f)) {
+            subs.clear()
+            val c = card("""{"type": "calendar", "entities": ["calendar.a"], "initial_view": "listWeek", "grid_options": {"rows": "auto"}}""", layout = "grid")
+            measured(c, width * 3 / 2)
+            answer("calendar.a")
+            assertTrue("${texts(c)}", "No events to display" in texts(c))
+            assertEquals("$width", height * 1.5f, c.height.toFloat(), 1.5f)
+        }
+    }
+
     // ------------------------------------------------------------------ days and zones
 
     @Test
@@ -341,6 +485,27 @@ class CalendarLiveTest {
         // 2026-11-13 01:08 in Tokyo, still the 12th at home.
         assertTrue("${texts(c)}", texts(c).containsAll(listOf("November 12, 2026", "9:30 AM - 10:15 AM")))
         assertEquals("2026-11-12T06:00:00.000Z", subs.single().msg.getString("start"))
+    }
+
+    @Test
+    fun midnightIsTheServersWhenTheProfileSaysSo() {
+        device("Asia/Tokyo")
+        HaLocale.set(FrontendLocale(timeZone = "server"), notify = false)
+        HaLocale.applyConfig(JSONObject().put("time_zone", "America/Chicago"))
+        // 14:59 on the 13th in Tokyo.
+        now = at("America/Chicago", 2026, 11, 12, 23, 59)
+        val c = card("""{"type": "calendar", "entities": ["calendar.a"], "initial_view": "dayGridDay"}""")
+        show(c)
+        answer("calendar.a")
+        assertTrue("${texts(c)}", "November 12, 2026" in texts(c))
+        pass(61)
+        answer("calendar.a")
+        assertTrue("${texts(c)}", "November 13, 2026" in texts(c))
+        assertEquals("2026-11-13T06:00:00.000Z", subs.single().msg.getString("start"))
+        // Tokyo's own midnight, nine hours later, changes nothing.
+        now = at("Asia/Tokyo", 2026, 11, 13, 23, 59)
+        pass(61)
+        assertTrue("${texts(c)}", "November 13, 2026" in texts(c))
     }
 
     @Test
@@ -384,6 +549,96 @@ class CalendarLiveTest {
         assertEquals("#FF725C", "#%06X".format(colorOf(d, "Planning")))
     }
 
+    private fun own(color: String) = JSONObject().put("calendar.a", JSONObject().put("options", JSONObject().put("calendar", JSONObject().put("color", color))))
+    private fun hex(c: View) = "#%06X".format(colorOf(c, "Dentist"))
+    private val oneDay = """{"type": "calendar", "entities": ["calendar.a"], "initial_view": "dayGridDay"}"""
+    private val dentist = day("Dentist", "2026-11-12", "2026-11-13")
+
+    @Test
+    fun colorsThatCantBeReadAreAskedForAgain() {
+        registry = own("#228844")
+        colorAnswers = Colors.REFUSE
+        val c = card(oneDay)
+        show(c)
+        answer("calendar.a", dentist)
+        assertEquals("shown all the same, in its place's color", "#4269D0", hex(c))
+        colorAnswers = Colors.ANSWER
+        pass(31)
+        assertEquals("#228844", hex(c))
+        val asked = colorRequests
+        pass(120)
+        assertEquals("then no more", asked, colorRequests)
+    }
+
+    @Test
+    fun aColorChangedInItsSettingsShowsRightAway() {
+        registry = own("#228844")
+        val c = card(oneDay)
+        show(c)
+        answer("calendar.a", dentist)
+        registry = own("#884422")
+        val asked = colorRequests
+        // Another entity's change is none of the card's.
+        fun change(id: String) { registryEvents.single()(JSONObject().put("data", JSONObject().put("action", "update").put("entity_id", id))); idle() }
+        change("light.accent")
+        assertEquals(asked, colorRequests)
+        change("calendar.a")
+        assertEquals("#884422", hex(c))
+        // A request that fails keeps the color it has.
+        colorAnswers = Colors.REFUSE
+        change("calendar.a")
+        assertEquals("#884422", hex(c))
+    }
+
+    @Test
+    fun aColorChangedWhileTheCardWasAwayShowsWhenItsBack() {
+        registry = own("#228844")
+        val c = card(oneDay)
+        show(c)
+        answer("calendar.a", dentist)
+        (c.parent as View).visibility = View.GONE
+        idle()
+        registry = own("#884422")
+        colorAnswers = Colors.HOLD
+        (c.parent as View).visibility = View.VISIBLE
+        idle()
+        answer("calendar.a", dentist)
+        assertEquals("the old color until the answer comes", "#228844", hex(c))
+        heldColors.single()()
+        idle()
+        assertEquals("#884422", hex(c))
+        // The same after a lost connection: what changed meanwhile sends no event.
+        colorAnswers = Colors.ANSWER
+        registry = own("#446688")
+        connections.single()(false)
+        idle()
+        assertEquals("#884422", hex(c))
+        connections.single()(true)
+        idle()
+        assertEquals("#446688", hex(c))
+    }
+
+    @Test
+    fun aColorChangeSurvivesTheNextDaysBeingShown() {
+        registry = own("#228844")
+        val c = card(oneDay)
+        show(c)
+        answer("calendar.a", dentist)
+        registry = own("#884422")
+        colorAnswers = Colors.HOLD
+        registryEvents.single()(JSONObject().put("data", JSONObject().put("entity_id", "calendar.a")))
+        idle()
+        // The range changes before the answer comes, whose own request is then the one that counts.
+        colorAnswers = Colors.ANSWER
+        all(c).first { it.contentDescription == "Next" }.performClick()
+        idle()
+        answer("calendar.a", day("Dentist", "2026-11-13", "2026-11-14"))
+        assertEquals("#884422", hex(c))
+        heldColors.single()()
+        idle()
+        assertEquals("#884422", hex(c))
+    }
+
     // ------------------------------------------------------------------ an event's details
 
     private val trip = """{"summary": "Museum trip", "start": "2026-11-12T10:00:00-06:00", "end": "2026-11-12T14:30:00-06:00", "status": "tentative",
@@ -411,6 +666,40 @@ class CalendarLiveTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
             assertFalse("$view: closed", dialog.isShowing)
         }
+    }
+
+    private fun details(c: View, event: String): View {
+        show(c, w = 1500, h = 1300)
+        answer("calendar.a", event)
+        all(c).first { it.isShown && it.isClickable && it.contentDescription?.contains("Museum") == true }.performClick()
+        idle()
+        return ShadowDialog.getLatestDialog().window!!.decorView
+    }
+
+    @Test
+    fun onlyTheDescriptionKeepsItsLineBreaks() {
+        val v = details(card(oneList), """{"summary": "Museum\ntrip  today", "start": "2026-11-12", "end": "2026-11-13", "location": "North\nEntrance", "description": "Two forms:\nblue"}""")
+        val said = all(v).filterIsInstance<TextView>().map { it.text.toString() }
+        assertTrue("$said", said.containsAll(listOf("Museum trip today", "North Entrance", "Two forms:\nblue")))
+    }
+
+    @Test
+    fun rightToLeftTheDetailsAreMirrored() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        val v = details(card(oneList), trip.replace("Museum trip", "Museum trip, with the signed permission slip and a packed lunch for the whole class"))
+        val at = IntArray(2)
+        fun left(x: View): Int { x.getLocationInWindow(at); return at[0] }
+        val icon = all(v).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()[1].parent as View
+        val lines = all(v).filterIsInstance<TextView>().first { it.text.toString() == "North Entrance" }
+        // HA's 580 px dialog: the 40 px icon 24 px from the right edge, then 8 px, then the lines.
+        val panel = generateSequence(icon) { it.parent as? View }.first { it.width == 870 }
+        assertEquals("the icon", 24f * 1.5f, (left(panel) + panel.width - left(icon) - icon.width).toFloat(), 1f)
+        assertEquals("the gap", 8f * 1.5f, (left(icon) - left(lines) - lines.width).toFloat(), 1f)
+        // The title's box runs from 16 px inside the dialog's left edge to 60 from its right, and is cut there with no "…".
+        val title = all(v).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().first { it.text.startsWith("Museum") }
+        assertEquals("the title's left", 16f * 1.5f, (left(title) - left(panel)).toFloat(), 1f)
+        assertEquals("the title's right", 60f * 1.5f, (left(panel) + panel.width - left(title) - title.width).toFloat(), 1f)
+        assertTrue(title.clip && title.ellipsize == null && title.layout.getEllipsisCount(0) == 0)
     }
 
     @Test
@@ -446,6 +735,11 @@ class CalendarLiveTest {
             "FREQ=DAILY;UNTIL=20281201T000000Z;COUNT=3" to "Repeat",
             "FREQ=FOO" to "Repeat",
             "FREQ=SECONDLY" to "Repeat",
+            "FREQ=DAILY;BYHOUR=0" to "Every day",
+            "FREQ=DAILY;BYHOUR=9" to "Every day at 9",
+            "FREQ=DAILY;BYHOUR=0,12" to "Every day at 0 and 12",
+            "FREQ=WEEKLY;BYDAY=MO;BYHOUR=0" to "Every week on Monday",
+            "FREQ=YEARLY;BYMONTH=0" to "Every year",
             "NONSENSE" to "Repeat",
         )
         for ((rule, want) in said) assertEquals(rule, want, dev.glassworks.engine.vitro.cards.CalendarRecurrence.text(rule))

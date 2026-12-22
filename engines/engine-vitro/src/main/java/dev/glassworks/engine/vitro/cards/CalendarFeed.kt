@@ -26,9 +26,10 @@ data class CalendarEvent(
 /**
  * The calendar card's events, as HA's `CalendarEventsController` keeps them (src/data/calendar-events-controller.ts): a
  * `calendar/event/subscribe` per calendar over the shown range, each calendar's events replaced by its next answer, and
- * the calendars whose answer was null or refused ([failed]). The card shows its events once every calendar has answered
- * ([loaded]); until then HA shows a spinner. [calendars] is the card's list as written, a calendar named twice twice.
- * [changed] runs on the main thread after each answer.
+ * the calendars whose answer was null or refused ([failed]). A refused one is asked for again every [RETRY_MS]: Home
+ * Assistant refuses a calendar it hasn't loaded yet, and says nothing when it has. The card shows its events once every
+ * calendar has answered ([loaded]); until then HA shows a spinner. [calendars] is the card's list as written, a calendar
+ * named twice twice. [changed] runs on the main thread after each answer.
  */
 internal class CalendarFeed(private val ctx: VitroCardContext, private val calendars: List<String>, private val changed: () -> Unit) {
     private val ids = calendars.distinct()
@@ -36,14 +37,27 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
     private val answered = HashSet<String>()
     private val refused = HashSet<String>()
 
-    /** Each calendar's own color from its entity settings; null until Home Assistant has said. */
-    private var colors: Map<String, String>? = null
+    /** Each calendar's own color from its entity settings, as last heard: kept while they're asked for again. */
+    private var colors: Map<String, String> = emptyMap()
+
+    /** Whether Home Assistant has answered for the colors at all, if only to say no. */
+    private var colorsAnswered = false
+
+    /** The newest request for colors: only its answer counts. */
+    private var colorRequest = 0
     private var range: Pair<Long, Long>? = null
-    private val handles = ArrayList<() -> Unit>()
+
+    /** What it follows now: each calendar's events by its id, the entity registry and the connection. */
+    private val handles = HashMap<String, () -> Unit>()
+
+    /** Counts what this follows: an answer or a retry from before the last [stop] lands on nothing. */
     private var generation = 0
 
-    /** Whether every calendar has answered for the range, and their colors are known. */
-    val loaded: Boolean get() = ids.isEmpty() || colors != null && answered.containsAll(ids)
+    /** The retries posted, to take back at [stop]. */
+    private val retries = HashSet<Runnable>()
+
+    /** Whether every calendar has answered for the range, and their colors are known or refused. */
+    val loaded: Boolean get() = ids.isEmpty() || colorsAnswered && answered.containsAll(ids)
 
     /** Whether a calendar's last answer had no events to give. */
     val failed: Boolean get() = refused.isNotEmpty()
@@ -52,7 +66,8 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
 
     /**
      * Follows the events from [start] to [end] (epoch ms). Another range starts over, as HA's does; the same one asked
-     * for again (the card is back on screen) keeps what it has until the new answers.
+     * for again (the card is back on screen) keeps what it has until the new answers. The colors are asked for each time:
+     * one may have changed while nothing was followed.
      */
     fun follow(start: Long, end: Long) {
         stop()
@@ -63,55 +78,97 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
             answered.clear()
             refused.clear()
         }
+        if (ids.isEmpty()) return
         askColors(gen)
-        if (ids.isNotEmpty()) {
-            val changes = JSONObject().put("type", "subscribe_events").put("event_type", "entity_registry_updated")
-            handles += ctx.subscribeWs(changes, { ev ->
-                val id = (ev.optJSONObject("data") ?: ev).opt("entity_id")
-                if (id in ids) ctx.main.post { if (gen == generation) askColors(gen, again = true) }
-            }, { _ -> })
-        }
-        for (id in ids) {
-            val msg = JSONObject().put("type", "calendar/event/subscribe").put("entity_id", id)
-                .put("start", LogbookCardView.isoMillis(start)).put("end", LogbookCardView.isoMillis(end))
-            fun answer(update: List<CalendarEvent>?) = ctx.main.post {
-                if (gen != generation) return@post
-                answered += id
-                if (update == null) refused += id else refused -= id
-                events[id] = update.orEmpty()
-                changed()
-            }
-            handles += ctx.subscribeWs(msg, { ev -> answer(ev.optJSONArray("events")?.let { CalendarCardView.parseEvents(it, id) }) }, { _ -> answer(null) })
-        }
+        followRegistry(gen)
+        for (id in ids) followEvents(gen, id, start, end)
     }
 
     fun stop() {
         generation++
-        handles.forEach { runCatching { it() } }
+        handles.values.forEach { runCatching { it() } }
         handles.clear()
+        retries.forEach(ctx.main::removeCallbacks)
+        retries.clear()
     }
 
-    /** `options.calendar.color` of each calendar's registry entry, read once and again when one of them changes. */
-    private fun askColors(gen: Int, again: Boolean = false) {
-        if (ids.isEmpty() || colors != null && !again) return
+    private fun followEvents(gen: Int, id: String, start: Long, end: Long) {
+        fun answer(update: List<CalendarEvent>?) {
+            // Refused again: what it draws is the same.
+            if (update == null && id in refused) return
+            answered += id
+            if (update == null) refused += id else refused -= id
+            events[id] = update.orEmpty()
+            changed()
+        }
+        val msg = JSONObject().put("type", "calendar/event/subscribe").put("entity_id", id)
+            .put("start", LogbookCardView.isoMillis(start)).put("end", LogbookCardView.isoMillis(end))
+        handles[id] = ctx.subscribeWs(msg, { ev ->
+            val update = ev.optJSONArray("events")?.let { CalendarCardView.parseEvents(it, id) }
+            ctx.main.post { if (gen == generation) answer(update) }
+        }, { _ ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                answer(null)
+                // The refused subscription has ended for good: a new one, later.
+                retry(gen) { followEvents(gen, id, start, end) }
+            }
+        })
+    }
+
+    private fun followRegistry(gen: Int) {
+        val msg = JSONObject().put("type", "subscribe_events").put("event_type", "entity_registry_updated")
+        handles["registry"] = ctx.subscribeWs(msg, { ev ->
+            val id = (ev.optJSONObject("data") ?: ev).opt("entity_id")
+            if (id in ids) ctx.main.post { if (gen == generation) askColors(gen) }
+        }, { _ -> })
+        // The subscription comes back by itself after a reconnect, but not what happened in between.
+        handles["connection"] = ctx.watchConnection { up -> if (up) ctx.main.post { if (gen == generation) askColors(gen) } }
+    }
+
+    /** Reads `options.calendar.color` of each calendar's registry entry; a request that fails is made again later. */
+    private fun askColors(gen: Int) {
+        val request = ++colorRequest
         val msg = JSONObject().put("type", "config/entity_registry/get_entries").put("entity_ids", org.json.JSONArray(ids))
         ctx.callWs(msg) { ok, result, _ ->
             ctx.main.post {
-                if (gen != generation) return@post
+                if (gen != generation || request != colorRequest) return@post
                 val entries = (result as? JSONObject).takeIf { ok }
-                colors = ids.mapNotNull { id ->
-                    (entries?.optJSONObject(id)?.optJSONObject("options")?.optJSONObject("calendar")?.opt("color") as? String)?.let { id to it }
+                val before = colors
+                if (entries != null) colors = ids.mapNotNull { id ->
+                    (entries.optJSONObject(id)?.optJSONObject("options")?.optJSONObject("calendar")?.opt("color") as? String)?.let { id to it }
                 }.toMap()
+                else retry(gen) { if (request == colorRequest) askColors(gen) }
+                // Nothing to draw again for the colors it already has.
+                if (colorsAnswered && colors == before) return@post
+                colorsAnswered = true
                 changed()
             }
         }
+    }
+
+    /** Runs [again] in [RETRY_MS] unless [stop] comes first. */
+    private fun retry(gen: Int, again: () -> Unit) {
+        val run = object : Runnable {
+            override fun run() {
+                retries -= this
+                if (gen == generation) again()
+            }
+        }
+        retries += run
+        ctx.main.postDelayed(run, RETRY_MS)
     }
 
     /**
      * `getCalendarColors`: the calendar's own color when it's one (a theme color's name, a hex or a CSS color), else the
      * graph color of its place in the card's list, the last one of a calendar named twice.
      */
-    fun color(id: String): Int = colors?.get(id)?.let(::parse) ?: HaGraphColors.byIndex(ctx.theme, calendars.lastIndexOf(id).coerceAtLeast(0))
+    fun color(id: String): Int = colors[id]?.let(::parse) ?: HaGraphColors.byIndex(ctx.theme, calendars.lastIndexOf(id).coerceAtLeast(0))
 
     private fun parse(color: String): Int? = ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: MushroomColors.parse(color, ctx.theme)
+
+    private companion object {
+        /** How long after a refusal it asks again, as the to-do list card does. */
+        const val RETRY_MS = 30_000L
+    }
 }

@@ -2,6 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * Ported from rrule.js v2.8.1 (https://github.com/jkbrzt/rrule), Copyright 2010, Jakub Roztocil and Lars Schöning, under
+ * the BSD 3-Clause License (LICENSES/BSD-3-Clause.txt): `src/nlp/totext.ts`, with the words Home Assistant's frontend
+ * gives it (`src/panels/calendar/recurrence.ts`, Apache License 2.0). Rewritten in Kotlin over the rule's text; the words
+ * Home Assistant leaves empty are left out.
+ */
+
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -61,6 +68,9 @@ internal object CalendarRecurrence {
 
         private val frequency = options["FREQ"]?.uppercase() ?: "YEARLY"
         private val interval = options["INTERVAL"]?.toInt() ?: 1
+
+        /** Whether the rule names [key], as rrule.js asks: a lone 0 is a number, which JavaScript takes for nothing. */
+        private fun has(key: String) = options[key].let { it != null && it.trim().toIntOrNull() != 0 }
 
         private fun numbers(key: String): List<Int> = options[key]?.split(',')?.map { it.trim().toInt() }.orEmpty()
 
@@ -125,11 +135,11 @@ internal object CalendarRecurrence {
         private fun daily() {
             if (interval != 1) add("$interval")
             say(if (isWeekdays) (if (plural(interval)) "weekdays" else "weekday") else if (plural(interval)) "days" else "day")
-            if ("BYMONTH" in options) { say("in"); months() }
+            if (has("BYMONTH")) { say("in"); months() }
             when {
                 monthDays.isNotEmpty() -> onMonthDays()
                 weekdays != null -> onWeekdays()
-                "BYHOUR" in options -> atHours()
+                has("BYHOUR") -> atHours()
             }
         }
 
@@ -140,15 +150,15 @@ internal object CalendarRecurrence {
                 isEveryDay -> say(if (plural(interval)) "days" else "day")
                 else -> {
                     if (interval == 1) say("week")
-                    if ("BYMONTH" in options) { say("in"); months() }
+                    if (has("BYMONTH")) { say("in"); months() }
                     if (monthDays.isNotEmpty()) onMonthDays() else if (weekdays != null) onWeekdays()
-                    if ("BYHOUR" in options) atHours()
+                    if (has("BYHOUR")) atHours()
                 }
             }
         }
 
         private fun monthly() {
-            if ("BYMONTH" in options) {
+            if (has("BYMONTH")) {
                 if (interval != 1) { add("$interval"); say("months"); if (plural(interval)) say("in") }
                 months()
             } else {
@@ -159,7 +169,7 @@ internal object CalendarRecurrence {
         }
 
         private fun yearly() {
-            if ("BYMONTH" in options) {
+            if (has("BYMONTH")) {
                 if (interval != 1) { add("$interval"); say("years") }
                 months()
             } else {
