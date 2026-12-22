@@ -11094,3 +11094,27 @@ It needs a Windows `python.exe` on WSL's PATH (or `GW_WINDOWS_PYTHON`). Checked 
 Two more things the app needs from the fake on such a run:
 - **A manifest named like HA's:** #2901.
 - **The settings extras** (`vitro`, `hide_header`, `hide_sidebar`) count only on an explicit `dev.glassworks.MainActivity` start, not through the launcher alias. **Verified** on #2893's run.
+
+## The screen can be seconds behind HA's page (#3504, 2026-12-22)
+
+### Question
+
+HA's camera dialog was sometimes captured with its "Live" badge and fullscreen button, although the probe had hidden both and read their opacity as 0. Three screenshots a second apart agreed. Is the probe wrong, or the screenshot?
+
+### What we tried
+
+All on the local parity emulator (API 29, `swangle_indirect`, the full 1620 x 8100 px canvas), held to four CPUs while other builds ran on the host. In one open dialog, a scratch copy of the run showed HA's controls, hid them with the capture's own frozen probe and took a screenshot, over and over.
+
+- **As it was:** in 10 of 20 screenshots taken straight after the probe, the controls were still there. In 3 of the 8 followed up they still were a second and another probe later, with their computed opacity 0, no animation left on them and animation frames arriving within a millisecond. **Verified.**
+- **Hiding them with `visibility: hidden` too, and waiting two animation frames:** no better. 13 of 20, and 7 of 13 a second later. So this isn't a repaint Gecko forgets, and the page's own frames don't say what's on the screen. **Verified.**
+- **A mark the page draws, looked for on the screenshots:** it took 6 to 12 s and 2 to 5 screenshots to appear (a screenshot takes one to two seconds of that itself), and about 2 s to go. The controls were still there before it in 3 of 9 rounds, and after it in none. **Verified.**
+
+### Result
+
+The screenshot is old, not the probe wrong: on a loaded emulator, what the screen shows can be seconds behind the page. Screenshots that agree only say that the screen held still.
+
+Before a camera dialog's capture, HA's page now puts a magenta mark over the middle of the dialog (`frameMark` in `tools/vitro-parity/lib/devicepage.mjs`), and the run waits until a screenshot shows it (`FrameMark.kt`). Then the page takes it away, and the run waits until it's gone. The controls were hidden before the mark came, so the frame without the mark is without them too. A screen that doesn't get there in 40 s fails the case with that reason, and nothing is compared. The picture that's kept is searched for the mark as well: one that still has it fails the same way.
+
+With the real run, held to four CPUs, both flaky cases at all four screen sizes: 16 pictures, none with the controls or the mark. The wait took 1.2 to 13.3 s a screen, 2.6 s in the middle, with 3 to 6 screenshots. **Verified.** Each result has it as `frameMark`.
+
+Only camera dialogs wait for it: no other screen has shown this so far. The same call would work for any dialog.

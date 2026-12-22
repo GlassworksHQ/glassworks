@@ -429,10 +429,10 @@ class DeviceParityRun {
             var islandWait: IslandWait? = null
 
             fun webSurface() = engine == "web" || (passive && dialogOpen)
-            fun dump(freeze: Boolean, deadline: Long = Long.MAX_VALUE): JSONObject? = when {
+            fun dump(freeze: Boolean, deadline: Long = Long.MAX_VALUE, frameMark: Boolean = false): JSONObject? = when {
                 webSurface() -> webProbe(
                     control, freeze, if (dialogOpen) moreInfo else null, if (dialogOpen) actionDialog else null,
-                    toast = toastOpen, popup = popupOpen, deadline = deadline,
+                    toast = toastOpen, popup = popupOpen, frameMark = frameMark, deadline = deadline,
                 )?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
@@ -868,6 +868,8 @@ class DeviceParityRun {
             var pairPending = false
             var focusPending = false
             var cameraWait: String? = null
+            // A camera dialog's wait for a frame drawn since HA hid its controls (#3504); null for any other screen.
+            var frameMark: FrameMark.Wait? = null
             // The camera stream around screenshot [s]: pending while its frame isn't decoded, or isn't painted on [s].
             fun streamPending(before: JSONObject?, after: JSONObject?, s: Bitmap) =
                 ScreenReadiness.streamPending(before, after, cssPage = engine == "web", width = s.width, height = s.height) { x, y, w, h ->
@@ -887,6 +889,20 @@ class DeviceParityRun {
                 SystemClock.sleep(1500)
                 // Only now, with the screen loaded and its change made: Vitro lays itself out until then as on a panel.
                 wholeTops?.let { onMain { it.start() } }
+                // HA hides its camera player's controls for the capture (the first frozen probe): the screenshots below
+                // count from when the screen shows a frame drawn since (#3504).
+                if (webSurface() && dialogOpen && moreInfo?.startsWith("camera.") == true) {
+                    val dpr = last?.optDouble("dpr", 1.0) ?: 1.0
+                    val wait = FrameMark.await(
+                        ask = { mark -> dump(freeze = true, frameMark = mark)?.let { screenSlots(it, engine, dpr).firstOrNull() } },
+                        pixel = { x, y -> screenshot().let { s -> (if (x in 0 until s.width && y in 0 until s.height) s.getPixel(x, y) else 0).also { s.recycle() } } },
+                        now = SystemClock::elapsedRealtime, sleep = SystemClock::sleep,
+                        until = minOf(since + timeoutMs, SystemClock.elapsedRealtime() + FrameMark.WAIT_MS),
+                    )
+                    frameMark = wait
+                    // No picture is worth taking then: the screen fails with this reason, and nothing is compared.
+                    if (wait.failure != null) ready = false
+                }
                 val need = if (webSurface()) 2 else 1
                 val gap = if (webSurface()) 1000L else 400L
                 var same = 0
@@ -895,7 +911,7 @@ class DeviceParityRun {
                 // goes to the unframed path below (its split then finds the card), instead of costing every round's wait.
                 var missed = 0
                 for (i in 0 until 16) {
-                    if (SystemClock.elapsedRealtime() - since > timeoutMs) break
+                    if (!ready || SystemClock.elapsedRealtime() - since > timeoutMs) break
                     val before = dump(freeze = true)
                     val drawn = fresh()
                     if (engine == "vitro") missed = if (drawn) 0 else missed + 1
@@ -999,6 +1015,12 @@ class DeviceParityRun {
             }
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
+            // The mark itself must never be in a picture that's compared.
+            frameMark?.problem(slotRects.firstOrNull(), cap.width, cap.height, cap::getPixel)?.let {
+                ready = false
+                dialogError = "$engine: camera dialog: $it"
+                Log.w(TAG, "$id $dialogError")
+            }
             // A capture of one flat fill in the color the page was opened with (pure black, or white for a light
             // screen: a surface not composited yet, as CI caught once) while the page holds cards is no capture: taken
             // again for up to 10 s, and said so if it stays blank. One flat fill of HA's own background is a drawn page
@@ -1079,6 +1101,7 @@ class DeviceParityRun {
                 .put("missedIslands", org.json.JSONArray(missed)).put("missedWhy", org.json.JSONArray(missedWhy))
                 .apply {
                     islandWait?.let { put("islands", it.json()) }
+                    frameMark?.let { put("frameMark", JSONObject().put("ms", it.ms).put("shots", it.shots)) }
                     dialogError?.let { put("dialogError", it) }
                     stringsError?.let { put("stringsError", it) }
                 }
@@ -1364,7 +1387,7 @@ class DeviceParityRun {
      */
     private fun webProbe(
         control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null,
-        toast: Boolean = false, popup: Boolean = false, deadline: Long = Long.MAX_VALUE,
+        toast: Boolean = false, popup: Boolean = false, frameMark: Boolean = false, deadline: Long = Long.MAX_VALUE,
     ): JSONObject? {
         if (SystemClock.elapsedRealtime() >= deadline) return null
         val ask = JSONObject().put("freeze", freeze).apply {
@@ -1372,6 +1395,7 @@ class DeviceParityRun {
             if (dialogKind != null) put("dialogKind", dialogKind)
             if (toast) put("toast", true)
             if (popup) put("popup", true)
+            if (frameMark) put("frameMark", true)
         }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val until = minOf(deadline, SystemClock.elapsedRealtime() + 10_000)

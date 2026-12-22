@@ -3171,6 +3171,29 @@ export function mediaArtPending(root, memo, newImage, sample) {
  * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
  * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
  */
+/**
+ * Puts a mark over the middle of [slot] (a dialog, the screen's one slot) while a probe asks for it (`frameMark: true`),
+ * and takes it away on any other: DeviceParityRun's FrameMark waits for both on its screenshots. On a loaded emulator the
+ * screen can be seconds behind the page (#3504: HA's camera controls read opacity 0 and stood on every screenshot of a
+ * capture), and nothing the page can ask tells it so. Once the mark has come and gone on the screen, so has everything
+ * the page changed before it. A `popover`, so that it's drawn over a modal dialog.
+ */
+export function frameMark(opts, slot) {
+  if (!opts?.frameMark || !slot) {
+    window.__gwFrameMark?.remove();
+    window.__gwFrameMark = null;
+    return false;
+  }
+  if (window.__gwFrameMark?.isConnected) return true;
+  const mark = document.createElement('div');
+  mark.setAttribute('popover', 'manual');
+  mark.style.cssText = `all: initial; position: fixed; inset: auto; margin: 0; background: #f0f; width: 40px; height: 40px; left: ${slot.x + slot.w / 2 - 20}px; top: ${slot.y + slot.h / 2 - 20}px`;
+  document.body.append(mark);
+  mark.showPopover();
+  window.__gwFrameMark = mark;
+  return true;
+}
+
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
     // DeviceParityRun opens a new GeckoPage per web batch. Never stamp an old module map as a new reference.
@@ -3213,6 +3236,7 @@ export function probeSource(topLevelViewCards) {
       };
     }
     r.configHold = window.__gwConfigHold || null;
+    r.frameMark = (${frameMark})(opts, r.slots[0]);
     if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;

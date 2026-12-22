@@ -1,0 +1,65 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.device
+
+/**
+ * Waits until the screen shows what HA's page has drawn (#3504). On a loaded emulator Gecko's compositor can be seconds
+ * behind the page: three screenshots a second apart agreed on camera controls the page had hidden before the first. The
+ * page puts a mark over the middle of its dialog (lib/devicepage.mjs `frameMark`) and takes it away again. A screenshot
+ * with it, then one without it, is of a frame drawn after everything before the mark, and has no trace of it.
+ */
+internal object FrameMark {
+    /** A screenshot of a whole canvas can take seconds itself there, and the mark was up to 12 s on its way. */
+    const val WAIT_MS = 40_000L
+
+    /** How far apart a picture is searched for the mark, px: well under its 40 CSS px. */
+    private const val SEARCH_PX = 8
+
+    /** How long the wait took and how many screenshots; [failure]: why the screen never caught up, or null when it did. */
+    class Wait(val ms: Long, val shots: Int, val failure: String?) {
+        /**
+         * Why the picture kept for this screen can't be compared, or null: the wait failed, or the mark is on it,
+         * anywhere in the dialog's [box] (x, y, w, h) of a picture [width] x [height] px.
+         */
+        fun problem(box: IntArray?, width: Int, height: Int, pixel: (Int, Int) -> Int): String? {
+            if (failure != null) return failure
+            val b = box ?: return null
+            for (y in maxOf(0, b[1]) until minOf(height, b[1] + b[3]) step SEARCH_PX) {
+                for (x in maxOf(0, b[0]) until minOf(width, b[0] + b[2]) step SEARCH_PX) if (shown(pixel(x, y))) return LEFT
+            }
+            return null
+        }
+    }
+
+    const val LEFT = "the run's own frame mark is on the picture"
+
+    /** The mark's #f0f, give or take the screen's rounding. */
+    fun shown(color: Int): Boolean = (color shr 16 and 0xFF) > 200 && (color shr 8 and 0xFF) < 60 && (color and 0xFF) > 200
+
+    /**
+     * Waits until the mark has come and gone on the screen; at [until] it fails, saying which of the two never happened.
+     * [ask] has the page show the mark or take it away, and gives the dialog's box there (screen px: x, y, w, h);
+     * [pixel] is a new screenshot's color at a point.
+     */
+    fun await(ask: (Boolean) -> IntArray?, pixel: (Int, Int) -> Int, now: () -> Long, sleep: (Long) -> Unit, until: Long, stepMs: Long = 150): Wait {
+        val from = now()
+        var shots = 0
+        var box: IntArray? = null
+        for (mark in listOf(true, false)) {
+            var asked = false
+            while (true) {
+                if (!asked) ask(mark)?.let { box = it; asked = true }
+                val at = box
+                if (asked && at != null && shown(run { shots++; pixel(at[0] + at[2] / 2, at[1] + at[3] / 2) }) == mark) break
+                if (now() >= until) {
+                    if (mark) ask(false)
+                    return Wait(now() - from, shots, if (mark) "the screen never showed the page's last frame" else "the screen never let go of an older frame of the page")
+                }
+                sleep(stepMs)
+            }
+        }
+        return Wait(now() - from, shots, null)
+    }
+}
