@@ -108,4 +108,16 @@ class TileExactHeightTest {
         )
         assertTrue(t.exactHeightPx.isNaN())
     }
+
+    @Test
+    fun maxHeightSkipsExactHeightOnlyWhenCappingOrNonLiteral() {
+        // #3466 review: a vertical tile is 102.8 CSS px (153.2 dev px at 1.5x); max-height above it keeps exact height,
+        // while a capping or non-literal max-height returns NaN.
+        val high = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true, "card_mod": {"style": "ha-card { max-height: 300px; }"}}""")
+        assertEquals(153.2f, high.exactHeightPx, 1e-3f)
+        val low = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true, "card_mod": {"style": "ha-card { max-height: 80px; }"}}""")
+        assertTrue(low.exactHeightPx.isNaN())
+        val pct = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true, "card_mod": {"style": "ha-card { max-height: 50%; }"}}""")
+        assertTrue(pct.exactHeightPx.isNaN())
+    }
 }

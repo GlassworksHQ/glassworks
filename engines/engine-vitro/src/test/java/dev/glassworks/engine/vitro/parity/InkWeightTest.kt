@@ -784,4 +784,22 @@ class InkWeightTest {
 
     @Test fun greenShadesUnderWhiteStemsStillExposeOnePixelOfExtraInk() =
         checkShadeSwap(0xff154824.toInt(), 0xff1b5030.toInt(), 0xff823941.toInt(), 0xffffffff.toInt(), 0xff91aa95.toInt())
+
+    @Test fun crossbarRestorationNeverLowersValidLocalCoverage() {
+        // #3466 review: local paper 28 beside stems (core 39, fringe 33) under a crop whose modal background is 31.
+        // Restoring the crossbar with the crop-wide paper must never lower the local-paper-28 coverage already measured.
+        fun gray(v: Int) = (0xff shl 24) or (v shl 16) or (v shl 8) or v
+        val pixels = IntArray(50 * 20) { gray(31) }
+        for (y in 2..6) {
+            for (x in 0..19) pixels[y * 50 + x] = gray(28)
+            for (x in listOf(4, 14)) pixels[y * 50 + x] = gray(39)
+            for (x in listOf(3, 5, 13, 15)) pixels[y * 50 + x] = gray(33)
+        }
+        for (y in 3..5) for (x in 6..12) pixels[y * 50 + x] = gray(if (x % 2 == 0) 34 else 37)
+        for (y in 15..19) for (x in 40..49) pixels[y * 50 + x] = gray(90)
+        val p = requireNotNull(ParityGates.inkProfile(pixels, 50, 20, intArrayOf(0, 0, 50, 20), gray(39)))
+        assertEquals(13, p.width)
+        // Local paper 28 gives mass 33.0 over effective width 11 + 2 * (5 / 11) = 131 / 11 -> weight 2.770992 (not 2.577608 from paper 30).
+        assertEquals(33.0 / (13 - 2 + 2.0 * (5.0 / 11.0)), requireNotNull(p.localWeight), 1e-6)
+    }
 }

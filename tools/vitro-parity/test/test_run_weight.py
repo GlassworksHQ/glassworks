@@ -550,3 +550,25 @@ class RunWeightTest(unittest.TestCase):
         self.assertAlmostEqual(mass, 2 + 192 / 255)
         self.assertAlmostEqual(weight, 1.0)
         self.assertEqual(summary["weight"], weight)
+
+    def test_crossbar_restoration_never_lowers_valid_local_coverage(self):
+        # #3466 review: local paper 28 beside stems (core 39, fringe 33) under a crop whose modal background is 31.
+        pixels = [(31,) * 3] * (50 * 20)
+        for y in range(2, 7):
+            for x in range(20):
+                pixels[y * 50 + x] = (28,) * 3
+            for x in (4, 14):
+                pixels[y * 50 + x] = (39,) * 3
+            for x in (3, 5, 13, 15):
+                pixels[y * 50 + x] = (33,) * 3
+        for y in range(3, 6):
+            for x in range(6, 13):
+                pixels[y * 50 + x] = (34 if x % 2 == 0 else 37,) * 3
+        for y in range(15, 20):
+            for x in range(40, 50):
+                pixels[y * 50 + x] = (90,) * 3
+        profile = reader["profile"](*self.crop(pixels, (39,) * 3))
+        self.assertEqual("local", profile["paper"])
+        self.assertEqual(13, profile["width"])
+        # Local paper 28 gives mass 33.0 over effective width 11 + 2 * (5 / 11) = 131 / 11 -> weight 2.770992 (not 2.577608 from paper 30).
+        self.assertAlmostEqual(33.0 / (13 - 2 + 2 * (5 / 11)), profile["weight"], places=6)

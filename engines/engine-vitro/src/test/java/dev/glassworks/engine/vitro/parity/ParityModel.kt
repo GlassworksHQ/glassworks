@@ -395,9 +395,19 @@ data class ParityCase(
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
                 frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
-                themeVars = o.optJSONObject("theme_vars")?.also {
+                themeVars = if (!o.has("theme_vars") || o.isNull("theme_vars")) {
+                    null
+                } else {
+                    val vars = o.opt("theme_vars") as? JSONObject
+                        ?: throw IllegalArgumentException("$id: `theme_vars` is an object of theme variables")
+                    require(vars.length() > 0) { "$id: `theme_vars` is an object of theme variables" }
                     require(o.optJSONObject("card") != null) { "$id: `theme_vars` is for a card case; a view, dashboard or panel picks its own theme" }
-                    require(it.length() > 0) { "$id: `theme_vars` is an object of theme variables" }
+                    for (k in vars.keys()) {
+                        require(!k.startsWith("--") && vars.opt(k) is String) {
+                            "$id: theme variable $k is written as HA's themes write it: no leading --, a string value"
+                        }
+                    }
+                    vars
                 },
                 compareRouteOnly = when (val c = o.optString("compare", "render")) {
                     "render" -> false

@@ -455,9 +455,12 @@ internal class HaGridLayout(
                             ?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                             ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
                         if (lp.fixedHeight == null) {
+                            lp.naturalWidthSpec = ws
                             lp.naturalHeight = child.measuredHeight
                             val whole = ExactHeight.mainOf(child, child.measuredHeight)
                             val exact = ExactHeight.of(child, child.measuredHeight)
+                            lp.naturalMainHeight = whole
+                            lp.naturalExact = exact
                             val item = items[k].copy(height = whole, exact = if (exact.isNaN()) whole.toDouble() else exact)
                             // Another whole height, exact height, or exactness (a number or none): the rows follow it.
                             if (item != items[k] || exact.isNaN() != (k in unreported)) {

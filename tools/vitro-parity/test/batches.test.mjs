@@ -192,6 +192,10 @@ test('every case is a section a width, three cases filling whole rows of six col
   const withOwn = withGridThemes(withCaseThemes([own, sensor('a')], { Glass: { 'primary-color': 'red' } }));
   assert.deepEqual(withOwn[gridTheme(`${CASE_THEME_PREFIX}r`).name], { ...themeRows, ...withOwn[GRID_THEME] });
   assert.equal(withOwn.Glass['primary-color'], 'red');
+  assert.throws(
+    () => withCaseThemes([own], { [`${CASE_THEME_PREFIX}r`]: { 'primary-color': 'red' } }),
+    /collides with a shared theme/,
+  );
   // A whole view is its own screen, as written, at the canvas's width.
   const view = { id: 'd-x', view_config: { type: 'masonry', cards: [] }, fixture: { states: {} } };
   assert.equal(batchView('b2', [view]).type, 'masonry');

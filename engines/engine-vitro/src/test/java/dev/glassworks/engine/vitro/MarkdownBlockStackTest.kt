@@ -564,6 +564,41 @@ class MarkdownBlockStackTest {
         }
     }
 
+    @Test fun aFractionRemeasuredCardKeepsItsSettledRowHeightOnLaterSameWidthPass() {
+        // #3466 review: after fraction settlement remeasures a Markdown card to a shorter height (1 px -> 0.6 px above),
+        // another child requesting a same-width pass must not read stale naturalMainHeight/naturalExact from the cache.
+        for (stretch in listOf(true, false)) {
+            val config = JSONObject().put("type", "markdown").put("content", "Kitchen\n\nHall\n\nPorch")
+                .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", "ha-markdown-element p { margin: 0 }")))
+            val above = Resizable(activity, 1f)
+            val card = MarkdownCardView(testContext(activity, theme = testTheme(true)), LovelaceParser.parseCard(config))
+            val below = Above(activity, 20f)
+            val grid = HaGridLayout(activity, 1, 0, 0, stretch).apply {
+                addView(above, HaGridLayout.LayoutParams(1))
+                addView(card, HaGridLayout.LayoutParams(1))
+                addView(below, HaGridLayout.LayoutParams(1))
+            }
+            fun pass() {
+                grid.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            }
+            pass()
+            val wholeHeight = card.height
+            above.exact = 0.6f
+            above.requestLayout()
+            pass()
+            val settledHeight = card.height
+            val settledBelowTop = below.top
+            assertTrue("stretch $stretch: settled shorter ($settledHeight vs $wholeHeight)", settledHeight < wholeHeight)
+            assertEquals("stretch $stretch: below starts at settled bottom", card.bottom, settledBelowTop)
+            // Another child triggers a same-width pass while the Markdown card itself is untouched.
+            below.requestLayout()
+            pass()
+            assertEquals("stretch $stretch: row height does not revert on same-width pass", settledHeight, card.height)
+            assertEquals("stretch $stretch: row under Markdown card does not move", settledBelowTop, below.top)
+        }
+    }
+
     @Test fun aMasonryColumnGivesACardItsFraction() {
         // A masonry or sidebar column carries its cards' exact-top fractions (#3444): under a 0.6 px card (drawn at 1,
         // fraction -0.4), the Markdown card's lines snap from that top to GeckoView's 23 (was 24 on main before

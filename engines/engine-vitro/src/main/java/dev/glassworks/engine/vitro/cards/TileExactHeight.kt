@@ -23,10 +23,11 @@ private val PERCENT_HEIGHT = Regex("""^\s*(\d+(?:\.\d+)?)\s*%\s*$""")
 private fun tileModPx(raw: String?): Float? =
     raw?.let { LITERAL_PX_HEIGHT.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull()?.takeIf { v -> v > 0f } }
 
-/** Positive literal CSS `px` height from an in-flow card_mod `height:` declaration (none when `max-height` is set). */
+/** Positive literal CSS `px` height from an in-flow card_mod `height:` declaration (none when `max-height` caps it or is non-literal). */
 internal fun tileModHeightCss(mod: CardModStyle): Float? {
-    if (mod.positionFixed || mod.maxHeight != null) return null
-    return tileModPx(mod.fixedHeight)
+    if (mod.positionFixed) return null
+    val px = tileModPx(mod.fixedHeight) ?: return null
+    return if (maxHeightCaps(mod, px.toDouble())) null else px
 }
 
 /** True when card_mod `min-height` is non-literal or exceeds [cardCss] (CSS px), so it can grow the card. */
@@ -36,17 +37,25 @@ private fun minHeightExceeds(mod: CardModStyle, cardCss: Double): Boolean {
     return px.toDouble() > cardCss
 }
 
+/** True when card_mod `max-height` is non-literal or below [cardCss] (CSS px), so it can shrink the card. */
+private fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
+    val raw = mod.maxHeight ?: return false
+    val px = tileModPx(raw) ?: return true
+    return px.toDouble() < cardCss
+}
+
 /**
  * Applies in-flow card_mod `height:` on a tile ([TileCardView.measureCard], #3444): literal `Npx` measures the tile at
  * `round_half_up(N * dp)` EXACTLY; `auto` unbounds the tile so it sizes to its content instead of stretching to a grid
- * slot. Leaves [heightMeasureSpec] unchanged when `max-height` is set or `min-height` can exceed the height.
+ * slot. Leaves [heightMeasureSpec] unchanged when `max-height` caps the height (or is non-literal) or `min-height` can
+ * exceed the height.
  */
 internal fun TileCardView.tileHeightSpec(heightMeasureSpec: Int): Int {
     if (!isTile) return heightMeasureSpec
     val mod = activeCardMod
-    if (mod.positionFixed || mod.maxHeight != null) return heightMeasureSpec
+    if (mod.positionFixed) return heightMeasureSpec
     if (mod.fixedHeight == "auto") {
-        if (mod.minHeight != null) return heightMeasureSpec
+        if (mod.minHeight != null || mod.maxHeight != null) return heightMeasureSpec
         return MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
     }
     val modCss = tileModHeightCss(mod) ?: return heightMeasureSpec
@@ -122,7 +131,8 @@ private fun TileCardView.verticalPaddingCss(mod: CardModStyle, dp: Float): Float
  * HA's tile's exact height, device px ([dev.glassworks.engine.vitro.ui.ExactHeight], #2475, #3444), for a tile at its
  * own height (in a stack, masonry column, `rows: auto`, or panel — with or without bottom features) or with an in-flow
  * literal card_mod `height: Npx`. Percentage heights act as `auto` under an auto-height parent; `min-height` skips only
- * when non-literal or exceeding the card's CSS height; `max-height` skips. NaN otherwise and for Mushroom cards.
+ * when non-literal or exceeding the card's CSS height; `max-height` skips only when non-literal or below it. NaN
+ * otherwise and for Mushroom cards.
  */
 internal fun TileCardView.tileExactHeightPx(
     ctx: VitroCardContext,
@@ -134,14 +144,15 @@ internal fun TileCardView.tileExactHeightPx(
 ): Float {
     if (!isTile || missingWarning?.visibility == View.VISIBLE) return Float.NaN
     val mod = activeCardMod
-    if (mod.positionFixed || mod.maxHeight != null) return Float.NaN
+    if (mod.positionFixed) return Float.NaN
     val dp = resources.displayMetrics.density
     tileModHeightCss(mod)?.let { h -> return if (minHeightExceeds(mod, h.toDouble())) Float.NaN else h * dp }
     val fixed = mod.fixedHeight
     if (fixed != null && fixed != "auto" && !PERCENT_HEIGHT.matches(fixed)) return Float.NaN
     val (contentCss, _) = tileContentCssAndLaid(ctx, container, vertical, fixedInfo, title, state) ?: return Float.NaN
     val padCss = verticalPaddingCss(mod, dp)
-    if (minHeightExceeds(mod, (padCss + contentCss).toDouble())) return Float.NaN
+    val cardCss = (padCss + contentCss).toDouble()
+    if (minHeightExceeds(mod, cardCss) || maxHeightCaps(mod, cardCss)) return Float.NaN
     // CSS height: snapped top + bottom borders less ha-tile-container's `-1 * var(--ha-card-border-width, 1px)`
     // margins on both ends, plus vertical padding and content (153.2 at 1.5x, 178.4 at 1.75x, 230.8 at 2.25x,
     // 268.6 at 2.625x; 54 * dp when borderless inside vertical-stack-in-card).
@@ -155,13 +166,13 @@ internal fun TileCardView.tileExactHeightPx(
  * - `height: auto` (or percentage height under an auto-height parent): content CSS height plus card_mod padding;
  * - sections fixed-row slot (or `height: 100%` inside one): [HaGridLayout.LayoutParams.fixedExact];
  * - content-sized tile (`rows: auto`, stack, masonry, unstretched panel): content CSS height plus card_mod padding.
- * NaN when card_mod pins (`fixed`/`absolute`), sets `max-height`, sets a `min-height` that exceeds the card's CSS
- * height (or is non-literal), or sets a non-literal `height` (e.g. `calc(...)`).
+ * NaN when card_mod pins (`fixed`/`absolute`), sets a `max-height` below the card's CSS height (or non-literal), sets
+ * a `min-height` that exceeds the card's CSS height (or is non-literal), or sets a non-literal `height` (e.g. `calc(...)`).
  */
 internal fun TileCardView.tileExactCardHeightPx(): Double {
     if (!isTile || missingWarning?.visibility == View.VISIBLE) return Double.NaN
     val mod = activeCardMod
-    if (mod.positionFixed || mod.maxHeight != null) return Double.NaN
+    if (mod.positionFixed) return Double.NaN
     val dp = cardContext.dp
     val slotExact = (layoutParams as? HaGridLayout.LayoutParams)?.fixedExact?.takeUnless { it.isNaN() }?.toDouble()
     val fixed = mod.fixedHeight
@@ -182,7 +193,7 @@ internal fun TileCardView.tileExactCardHeightPx(): Double {
         slotExact != null -> slotExact
         else -> contentHeightPx()
     }
-    if (cardHeightPx.isNaN() || minHeightExceeds(mod, cardHeightPx / dp)) return Double.NaN
+    if (cardHeightPx.isNaN() || minHeightExceeds(mod, cardHeightPx / dp) || maxHeightCaps(mod, cardHeightPx / dp)) return Double.NaN
     return cardHeightPx
 }
 

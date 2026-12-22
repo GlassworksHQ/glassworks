@@ -491,6 +491,27 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun themeVarsValidationMatchesBatchesJs() {
+        // #3466 review: absent theme_vars is valid, while a present non-object (such as []), non-string value, empty
+        // object or key starting with `--` must be rejected just as batches.mjs does.
+        val card = JSONObject().put("type", "tile").put("entity", "sensor.a")
+        assertEquals(null, ParityCase.parse("plain", JSONObject().put("card", card)).themeVars)
+        assertEquals(
+            "64px",
+            ParityCase.parse("ok", JSONObject().put("card", card).put("theme_vars", JSONObject().put("ha-section-grid-row-height", "64px")))
+                .themeVars?.getString("ha-section-grid-row-height"),
+        )
+        fun refused(o: JSONObject) = runCatching { ParityCase.parse("bad", o) }.isFailure
+        assertTrue("array", refused(JSONObject().put("card", card).put("theme_vars", org.json.JSONArray())))
+        assertTrue("string", refused(JSONObject().put("card", card).put("theme_vars", "red")))
+        assertTrue("empty object", refused(JSONObject().put("card", card).put("theme_vars", JSONObject())))
+        assertTrue("leading --", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("--primary-color", "red"))))
+        assertTrue("non-string value", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("primary-color", 42))))
+        assertTrue("boolean value", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("primary-color", true))))
+        assertTrue("non-card case", refused(JSONObject().put("view_config", JSONObject().put("cards", org.json.JSONArray())).put("theme_vars", JSONObject().put("primary-color", "red"))))
+    }
+
+    @Test
     fun anUnknownCaseOrFrameIsRejected() {
         assertTrue(ParityFiles.unknownSelections(setOf("clock"), setOf("clock", "tile-light"), setOf("s1"), setOf("s1", "tablet")).isEmpty())
         assertTrue(ParityFiles.unknownSelections(null, setOf("clock"), null, setOf("s1")).isEmpty())

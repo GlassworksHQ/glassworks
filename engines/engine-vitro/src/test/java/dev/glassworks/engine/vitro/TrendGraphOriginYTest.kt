@@ -618,6 +618,22 @@ class TrendGraphOriginYTest {
         val card = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { height: 200px; max-height: 120px; }"}}"""
         assertEquals("keeps 2-row 120 CSS px slot (210 dev px), not 200 px (350)", Math.round(120f * dp), laid(5800f, card, rows = 2).tile.height)
         assertEquals(listOf(0f, 0f, 0f), shifts(card, rows = 2))
+        // Non-constraining `max-height` above a literal `height` keeps the height and snaps the graph (#3466 review).
+        val uncapped = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { height: 150px; max-height: 300px; }"}}"""
+        assertEquals(263, laid(5800f, uncapped, rows = 2).tile.height)
+        assertEquals(listOf(0f, 0f, 1f), shifts(uncapped, rows = 2))
+    }
+
+    @Test
+    fun nonConstrainingMaxHeightKeepsGraphShiftWhileCappingOrNonLiteralSkips() {
+        // #3466 review: a 120 px 2-row graph tile with `max-height: 300px` at 1.5x keeps its -1 px shift at f = -0.3;
+        // a capping or non-literal `max-height` still skips.
+        val highMax = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { max-height: 300px; }"}}"""
+        assertEquals(listOf(0f, -1f, 0f), shifts(highMax, rows = 2))
+        val capMax = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { max-height: 80px; }"}}"""
+        assertEquals(listOf(0f, 0f, 0f), shifts(capMax, rows = 2))
+        val pctMax = """{"type": "tile", "entity": "sensor.lounge", "features": [{"type": "trend-graph"}], "card_mod": {"style": "ha-card { max-height: 50%; }"}}"""
+        assertEquals(listOf(0f, 0f, 0f), shifts(pctMax, rows = 2))
     }
 
     private companion object {

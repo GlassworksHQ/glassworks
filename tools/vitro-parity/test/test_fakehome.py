@@ -3,6 +3,7 @@
 The parity harness's home for the fake HA (fakehome.py): fixture times, history, statistics, templates, HA core's
 texts and icons, and the WebSocket answers the cards read, without a browser or a download. Also checks the committed
 corpus: every case has a fixture that covers the entities its card names, and nothing in it looks real."""
+import copy
 import datetime
 import fnmatch
 import json
@@ -545,7 +546,7 @@ class Home(unittest.TestCase):
         # #3438: capture.mjs reads the shared themes before any case, and posts a themed case's own with the case.
         shared = {"themes": {"Glass": {"primary-color": "red"}}, "default_theme": "default", "default_dark_theme": None}
         old = H.HOME["themes"]
-        H.set_home({"themes": shared})
+        H.set_home({"themes": copy.deepcopy(shared)})
         import fakeha
         hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
         try:

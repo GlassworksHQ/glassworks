@@ -218,7 +218,12 @@ export function withCaseThemes(cases, themes = {}) {
   const out = { ...themes };
   for (const c of cases) {
     const own = caseTheme(c, themes);
-    if (own) out[own.name] = own.vars;
+    if (own) {
+      if (Object.hasOwn(themes, own.name)) {
+        throw new Error(`${c.id}: case theme ${own.name} collides with a shared theme of the same name`);
+      }
+      out[own.name] = own.vars;
+    }
   }
   return out;
 }

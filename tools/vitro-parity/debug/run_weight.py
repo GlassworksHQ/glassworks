@@ -168,11 +168,12 @@ def restore_crossbars(sub, w, paper, core, con, excluded):
             if not (exposed(-w) and exposed(w)):
                 continue
             # A detached patch or a dip below the fringe is paper. In either case
-            # the unchanged edges still belong to their stems.
-            con[a], con[b] = first, last
+            # the unchanged edges still belong to their stems. Never lower valid local coverage.
+            con[a], con[b] = max(con[a], first), max(con[b], last)
             values = [coverage(paper, core, sub[k]) for k in range(a + 1, b)]
             if all(v >= edge or dist(sub[i], fringe) <= FLAT for i, v in enumerate(values, a + 1)):
-                con[a + 1:b] = values
+                for i, v in enumerate(values, a + 1):
+                    con[i] = max(con[i], v)
 
 
 def local_ink(sub, w, color, excluded=None):

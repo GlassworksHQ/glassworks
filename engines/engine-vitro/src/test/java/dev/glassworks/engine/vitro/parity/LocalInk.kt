@@ -242,11 +242,11 @@ internal object LocalInk {
             }
             if (!exposed(-w) || !exposed(w)) continue
             // A detached patch or a dip below the fringe is paper. In either case
-            // the unchanged edges still belong to their stems.
-            result[a] = first
-            result[b] = last
+            // the unchanged edges still belong to their stems. Never lower valid local coverage.
+            result[a] = maxOf(result[a], first)
+            result[b] = maxOf(result[b], last)
             if ((a + 1 until b).all { coverage(paper, core, px[it]) >= edge || distance(px[it], fringe) <= FLAT }) {
-                for (i in a + 1 until b) result[i] = coverage(paper, core, px[i])
+                for (i in a + 1 until b) result[i] = maxOf(result[i], coverage(paper, core, px[i]))
             }
         }
     }
