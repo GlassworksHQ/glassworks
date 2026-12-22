@@ -193,7 +193,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 group.addView(b)
             }
         val bar = CalendarHeader(ctx, titleView, iconButton(if (pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left", HaText.ui("ui.common.previous")) { step(-1) },
-            iconButton(nextChevron(this), HaText.ui("ui.common.next")) { step(1) }, today, group)
+            iconButton(nextChevron(this), HaText.ui("ui.common.next")) { step(1) }, today, group, ::headerShift)
         toolbar = bar
         header.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.clipChildren = false
@@ -381,10 +381,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val dp = ctx.dp
         // The header at the grid's width first ([CalendarHeader.heightCssAt]), as the scroll reads it.
         bar.heightCssAt(innerCss)
+        return headerShift() + bar.exactHeight + 8f * dp - (header.paddingTop + bar.measuredHeight + header.paddingBottom)
+    }
+
+    /**
+     * How far the header's exact top (device px) sits from where its view starts: under the title (67.2 px at 1.5x, a
+     * view of 67) and the warning (84.25, one of 84), GeckoView draws what's in it from 151.45 px, not from 151.
+     */
+    private fun headerShift(): Float {
         val line = titleLine
-        val exact = (if (line != null) 16f * dp + 24f * 1.2f * dp * ctx.theme.fontScale else 0f) + (if (warning != null) WARNING * dp else 0f) + bar.exactHeight + 8f * dp
-        val whole = (line?.measuredHeight ?: 0) + (warning?.measuredHeight ?: 0) + header.paddingTop + bar.measuredHeight + header.paddingBottom
-        return exact - whole
+        val exact = (if (line != null) 16f + 24f * 1.2f * ctx.theme.fontScale else 0f) + (if (warning != null) WARNING else 0f)
+        return exact * ctx.dp - (line?.measuredHeight ?: 0) - (warning?.measuredHeight ?: 0)
     }
 
     private fun colorOf(calendarId: String): Int = feed.colorOf(calendarId)
@@ -882,7 +889,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val r = i / cols
                 val c = i % cols
                 val levels = levelsOf(i)
-                val room = rowHs[r] - rowDayTops[r] - 1f
+                // `computeFgDims`: the shortest day's `main` box, a pixel and the week's own line (the box's, in the last) short of it.
+                val room = rowHs[r] - (if (r == rows - 1) 0f else lineCss) - rowDayTops[r] - 1f
                 // FullCalendar fits what it measures (buildPixelLimitedLayout, a7fc0962.js:1330): each event's harness.
                 // HA's narrow month sets a dot's harness 3 px tall and the day's last one 9 px (ha-full-calendar.ts, the
                 // `:has(> .ha-fc-dot-event)` rules), so a day's dots take 3 px each and 6 more, however they wrap.
@@ -990,10 +998,11 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // What's in [weeks] is placed in the grid's coordinates, less the box's top (a whole px).
             val wy = weeksTop
             weeks.layout(0, wy, width, kotlin.math.max(wy, height))
-            fun put(v: View, x: Float, y: Float) {
+            // A box with its [bottom] is that edge snapped too, not its height rounded: 33 or 34 px for 33.8, as GeckoView's.
+            fun put(v: View, x: Float, y: Float, bottom: Float? = null) {
                 val left = x.roundToInt()
                 val top = y.roundToInt() - wy
-                v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+                v.layout(left, top, left + v.measuredWidth, bottom?.let { it.roundToInt() - wy } ?: (top + v.measuredHeight))
             }
             val rtl = pageRtl(this)
             fun cellX(c: Int) = if (rtl) width - cellLeft(c, cell) - cw else cellLeft(c, cell)
@@ -1039,7 +1048,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     val x = if (rtl) width - ltrLeft - barWidth(run, cell) * dp else ltrLeft
                     val y = rowY(bar.row) + (rowDayTops[bar.row] + levelTop(bar.level)) * dp
                     (bar.pieces[k] as? CalendarBar)?.lineTop = y - y.roundToInt() + (lineCss + 1f) * dp
-                    put(bar.pieces[k], x, y)
+                    put(bar.pieces[k], x, y, y + (if (cols == 1) dayEventCss(true) else barCss) * dp)
                 }
             }
             for (d in dots) {

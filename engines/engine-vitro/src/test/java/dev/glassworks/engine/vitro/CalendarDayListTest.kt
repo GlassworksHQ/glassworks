@@ -165,6 +165,14 @@ class CalendarDayListTest {
     }
 
     @Test
+    fun aTitleWrapsAtTheWidthOfItsLettersApart() {
+        // The title has 268.0 px at 324 px. "Museumsausflug mitbringen" is 267.6 px with Roboto's "fl" joined and 268.1
+        // with its letters apart, as GeckoView sets them (#2809), so HA's page has four lines (device run of #3495).
+        val events = """[{"summary": "Unterschriebenes Formular und Lunchpaket für den Museumsausflug mitbringen", "start": "2026-11-12T13:00:00-06:00", "end": "2026-11-13T00:00:00-06:00"}]"""
+        text(card("listWeek", 324, events), "Unterschriebenes Formular|und Lunchpaket für den|Museumsausflug|mitbringen")
+    }
+
+    @Test
     fun aWideListKeepsEachEventOnOneLine() {
         val c = card("listWeek", 1020, list)
         assertAt(c, "8:30 AM - 9:15 AM", 20.667f, 209.15f, 20f)
@@ -232,6 +240,28 @@ class CalendarDayListTest {
         assertAt(c, "9:30 PM - 7:15 AM", 13f, 275.117f, 19.2f)
         assertAt(c, "Night train to the coast", 118.483f, 275.117f, 19.2f)
         assertTrue("the bar's time is bold", text(c, "9:30 PM - 7:15 AM").paint.typeface.weight >= 600)
+    }
+
+    @Test
+    fun aDaysBarsEndWhereTheirExactBottomsRound() {
+        // 33.8 px tall each at 1.5x, 35.3 apart: 33 or 34 px by where both edges fall (GeckoView's own pixels, #3495).
+        val events = """[
+            {"summary": "Autumn break", "start": "2026-11-11", "end": "2026-11-15"},
+            {"summary": "Recycling pickup", "start": "2026-11-12", "end": "2026-11-13"},
+            {"summary": "Release window", "start": "2026-11-12", "end": "2026-11-13"}
+        ]"""
+        fun bars(width: Int): List<Pair<Int, Int>> {
+            val c = card("dayGridDay", width, events)
+            return listOf("Autumn break", "Recycling pickup", "Release window").map { name ->
+                var bar = text(c, name).parent as View
+                var top = 0
+                val height = bar.height
+                while (bar !== c) { top += bar.top; bar = bar.parent as View }
+                top to top + height
+            }
+        }
+        assertEquals(listOf(195 to 229, 231 to 264, 266 to 300), bars(672))
+        assertEquals(listOf(294 to 328, 329 to 363, 365 to 398), bars(150))
     }
 
     @Test

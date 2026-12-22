@@ -31,8 +31,10 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.optionalLigaturesMatter
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import java.util.Calendar
@@ -205,6 +207,8 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             cssWrap()
             transformationMethod = PageParagraph
             gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+            // Its lines break where GeckoView's do, which keeps the letters of "fl" and "fi" apart (#2809).
+            if (optionalLigaturesMatter(s, typeface)) cssNoOptionalLigatures()
             text = s
             val fm = paint.fontMetrics
             lineBox(ctx, this, 14f, CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0] / textSize, gecko = true)

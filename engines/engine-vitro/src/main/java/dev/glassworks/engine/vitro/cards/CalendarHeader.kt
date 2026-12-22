@@ -32,6 +32,8 @@ internal class CalendarHeader(
     private val next: View,
     private val today: TextView,
     private val group: View,
+    /** How far its exact top sits from its view's, device px: everything in it is placed from there. Read as it lays out. */
+    private val shift: () -> Float = { 0f },
 ) : ViewGroup(ctx.context) {
     private val dp = ctx.dp
     private val btn = ctx.px(32f)
@@ -97,8 +99,9 @@ internal class CalendarHeader(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val a = MeasureSpec.getSize(widthMeasureSpec).toFloat()
         val text = title.text.toString()
-        val maxContent = title.paint.measureText(text)
-        val minContent = text.split(' ').maxOfOrNull { title.paint.measureText(it) } ?: 0f
+        // Its exact widths, 165.35 px for "November" at 1.5x: the buttons start there, and `Paint.measureText` rounds it to 166.
+        val maxContent = CssFlex.width(title)
+        val minContent = text.split(' ').maxOfOrNull { CssFlex.width(title, it) } ?: 0f
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val b = MeasureSpec.makeMeasureSpec(btn, MeasureSpec.EXACTLY)
         prev.measure(b, b)
@@ -183,9 +186,10 @@ internal class CalendarHeader(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val rtl = pageRtl(this)
+        val from = shift()
         fun place(v: View, x: Float, y: Float) {
             val left = (if (rtl) w - x - v.measuredWidth else x).roundToInt()
-            val top = y.roundToInt()
+            val top = (from + y).roundToInt()
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         // The title's first line at its exact top (the h1's margin, when the title is the row's tallest): its baseline
