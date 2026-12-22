@@ -1,6 +1,6 @@
 // Glassworks on the SONOFF NSPanel Pro (Gen 2) over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
-import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, dropAdmin, grantPermissions, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
+import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { GEN2_APP, HOME, HOME_HOLD, VENDOR_APPS } from './app';
 
@@ -70,6 +70,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'prefs' });
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, GEN2_APP);
+  await compileInBackground(r, GEN2_APP);
   return {};
 }
 

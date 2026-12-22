@@ -114,6 +114,33 @@ export async function startApp(r: Steps, opts: { haUrl?: string; locale?: string
   await r.run(`am start -n ${app.activity}${extras.length ? ` ${extras.join(' ')}` : ''}`);
 }
 
+/** What the compile needs free to start, in kB: the update service's own limit (frame-agent/glassworks_update.sh). */
+const COMPILE_MIN_KB = 300 * 1024;
+
+/**
+ * Compiles the app's start path on the device, as the frame agent does after an update: a plain `pm install` compiles
+ * nothing, and Android's own optimizer waits for an idle night that a wall panel rarely has
+ * (docs/research/art-start-path.md). The app's baseline profile is written first, since that is what it compiles.
+ *
+ * Runs on the device by itself, after this returns: nothing waits for it, and it goes on once Kiln lets go of adb. It
+ * starts after the app's first seconds and once there is memory for it (up to about 3 minutes), and Android runs it at
+ * background priority. A device that loses power first just stays as it was, until its next update. Never fails.
+ * Android 6 compiles the whole app as it installs it, so it is skipped there. The result is in logcat, tag `Kiln`.
+ */
+export async function compileInBackground(r: Steps, app: AppId): Promise<void> {
+  const sdk = Number((await r.try('getprop ro.build.version.sdk')).trim());
+  if (!(sdk >= 24)) return;
+  const job = [
+    'i=0',
+    `while sleep 20; m=$(sed -n "s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p" /proc/meminfo); [ "\${m:-0}" -lt ${COMPILE_MIN_KB} ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln "compile: skipped, low memory"; exit; }; done`,
+    `am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n ${app.package}/androidx.profileinstaller.ProfileInstallReceiver`,
+    `log -t Kiln "compile: $(cmd package compile -m speed-profile -f ${app.package} 2>&1)"`,
+  ].join('; ');
+  r.step('Compile the app in the background');
+  const res = await r.p.run(`nohup sh -c ${q(job)} </dev/null >/dev/null 2>&1 &`);
+  r.detail(res.code === 0 ? 'started on the device; it takes a minute or two' : `not started (exit ${res.code})`);
+}
+
 /**
  * The Wi-Fi network the device is on, read-only, from `dumpsys wifi`'s `mWifiInfo` (Android 6 to 14 print it, quoted
  * from 10 on). Undefined when it isn't on one, or Android doesn't say: a frame with a reader of its own uses that.

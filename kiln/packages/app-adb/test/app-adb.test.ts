@@ -1,6 +1,9 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
+import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
 import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, zip, type FakeEl } from './fakes';
 
 /** An app with the S1 app's ids, as the S1's provisioning passes it (its commands are pinned there too). */
@@ -473,5 +476,49 @@ describe('wifiSsid', () => {
     // as printed: spaces at its ends, and a comma in an unquoted name
     expect(await wifiSsid(on('mWifiInfo SSID: " Home Net ", BSSID: 02:00:00:00:00:01'))).toEqual({ ssid: ' Home Net ' });
     expect(await wifiSsid(on('mWifiInfo SSID: Home, Net, BSSID: 02:00:00:00:00:01, Supplicant state: COMPLETED'))).toEqual({ ssid: 'Home, Net' });
+  });
+});
+
+describe('compileInBackground', () => {
+  const on = (sdk: string, code = 0) => new Shell((c) => (c.startsWith('getprop') ? { out: `${sdk}\n`, code: 0 } : { out: '', code }));
+
+  it('starts one detached job that writes the baseline profile, then compiles from it', async () => {
+    const s = on('29');
+    await compileInBackground(new Steps(s), S1);
+    expect(s.cmds).toHaveLength(2);
+    const job = s.cmds[1]!;
+    expect(job).toMatch(/^nohup sh -c '.*' <\/dev\/null >\/dev\/null 2>&1 &$/); // the shell returns at once, and nothing holds adb's stream
+    const at = (x: string) => { expect(job).toContain(x); return job.indexOf(x); };
+    expect(at('INSTALL_PROFILE -n sh.edm.s1kiosk/')).toBeLessThan(at('cmd package compile -m speed-profile -f sh.edm.s1kiosk'));
+    expect(at('MemAvailable')).toBeLessThan(at('INSTALL_PROFILE'));
+  });
+
+  it('leaves Android 6, which compiles at install, and a device that names no version alone', async () => {
+    for (const sdk of ['23', '']) {
+      const s = on(sdk);
+      await compileInBackground(new Steps(s), S1);
+      expect(s.cmds).toEqual(['getprop ro.build.version.sdk']);
+    }
+  });
+
+  it('never fails an install', async () => {
+    const details: string[] = [];
+    await compileInBackground(new Steps(on('30', 127), (_s, d) => { if (d) details.push(d); }), S1);
+    expect(details).toEqual(['not started (exit 127)']);
+  });
+});
+
+/** Every frame whose install puts the app on an Android that compiles nothing at install. */
+describe('a new install', () => {
+  const frames = fileURLToPath(new URL('../../../../frames/', import.meta.url));
+  const ATONCE = ['lululemon-mirror']; // Android 6
+  const installers = readdirSync(frames).flatMap((id) => ['provision.ts', 'recipe.ts']
+    .map((f) => join(frames, id, 'installer/src', f)).filter((f) => existsSync(f))
+    .map((f) => ({ id, src: readFileSync(f, 'utf8') })))
+    .filter(({ src }) => /\.(tryInstall|install)\('glassworks|\.(tryInstall|install)\('mirror-app/.test(src));
+
+  it('compiles the app in the background on every frame but Android 6\'s', () => {
+    expect(installers.length).toBeGreaterThanOrEqual(8);
+    expect(installers.filter(({ src }) => !src.includes('await compileInBackground(')).map((i) => i.id)).toEqual(ATONCE);
   });
 });
