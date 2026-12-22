@@ -1117,7 +1117,7 @@ internal object EntityRowControls {
             unit.text = s?.unit.orEmpty()
             val disabled = s == null || s.state == "unavailable"
             shown = jsNumberText(s?.state?.toDoubleOrNull() ?: Double.NaN)
-            if (!input.hasFocus()) show(shown)
+            if (!input.hasFocus() && !leave.waiting) show(shown)
             isEnabled = !disabled
             input.isEnabled = !disabled
             input.contentDescription = name()
