@@ -177,7 +177,7 @@ internal class HaGridLayout(
     override var fractionOnly = false
 
     /** The items (by index) that report no exact height, gathered as the grid measures them; kept to allocate once. */
-    private val unreported = ArrayList<Int>()
+    private val unreported = HashSet<Int>()
     private var contentLeft = 0
     private var colWidth = 0f
 
@@ -476,7 +476,7 @@ internal class HaGridLayout(
                             // Another whole height, exact height, or exactness (a number or none): the rows follow it.
                             if (item != items[k] || exact.isNaN() != (k in unreported)) {
                                 items[k] = item
-                                if (exact.isNaN()) { if (k !in unreported) unreported += k } else unreported.remove(k)
+                                if (exact.isNaN()) unreported += k else unreported.remove(k)
                                 resize = true
                             }
                         }

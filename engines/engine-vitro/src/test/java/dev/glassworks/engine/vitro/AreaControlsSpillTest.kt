@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.crossfade
+import dev.glassworks.engine.vitro.ui.wrapConditions
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -96,22 +98,126 @@ class AreaControlsSpillTest {
     private fun boxOf(v: View, host: ViewGroup) = Rect(0, 0, v.width, v.height).also { host.offsetDescendantRectToMyCoords(v, it) }
 
     /** An area card and a plain view side by side, 8 px apart, as the horizontal stack lays them out. */
-    private fun row(width: Int, prepare: (AreaCardView) -> Unit = {}): HorizontalStackRow {
+    private fun row(width: Int, prepare: (AreaCardView) -> Unit = {}): HorizontalStackRow =
+        rowOf(width, 60, areaCard().also(prepare), View(activity))
+
+    private fun areaCard(controls: String? = null): AreaCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { null },
             callService = { domain, service, _, _ -> calls += "$domain.$service" },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         ).apply { viewType = "sections" }
-        return HorizontalStackRow(activity, 8).apply {
+        val config = JSONObject(area)
+        controls?.let { config.getJSONArray("features").getJSONObject(0).put("controls", JSONArray(it)) }
+        return AreaCardView(ctx, LovelaceParser.parseCard(config))
+    }
+
+    private fun rowOf(width: Int, height: Int, vararg cards: View): HorizontalStackRow =
+        HorizontalStackRow(activity, 8).apply {
             dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(8, 0) }
             showDividers = android.widget.LinearLayout.SHOW_DIVIDER_MIDDLE
-            addView(AreaCardView(ctx, LovelaceParser.parseCard(JSONObject(area))).also(prepare))
-            addView(View(activity))
+            cards.forEach(::addView)
             activity.setContentView(this)
             ShadowLooper.idleMainLooper()
-            layOut(this, width)
+            layOut(this, width, height)
         }
+
+    /** A stack whose title is [titlePx] tall, over a card [cardPx] tall. */
+    private fun titled(titlePx: Int, cardPx: Int) = dev.glassworks.engine.vitro.ui.TitledColumn(activity).apply {
+        addView(android.widget.TextView(activity).apply { text = "Den" }, ViewGroup.LayoutParams.MATCH_PARENT, titlePx)
+        addView(View(activity), ViewGroup.LayoutParams.MATCH_PARENT, cardPx)
+    }
+
+    @Test
+    fun aButtonOverTheNextStacksTitleTakesTheTapAndOneUnderItsCardDoesNot() {
+        // #3489: HA paints the title, and the room between a stack's cards, under the button.
+        val overTitle = rowOf(400, 120, areaCard(), titled(titlePx = 100, cardPx = 20))
+        val last = boxOf(buttons(overTitle).last(), overTitle)
+        assertTrue("$last over the next column", last.centerX() >= overTitle.getChildAt(1).left && last.centerY() < 100)
+        assertEquals(listOf("switch.turn_off"), tap(overTitle, last.exactCenterX(), last.exactCenterY()))
+
+        val underCard = rowOf(400, 120, areaCard(), titled(titlePx = 20, cardPx = 100))
+        val covered = boxOf(buttons(underCard).last(), underCard)
+        assertEquals(emptyList<String>(), tap(underCard, covered.exactCenterX(), covered.exactCenterY()))
+    }
+
+    @Test
+    fun whereTwoCardsButtonsOverlapTheOneOnTopTakesTheTap() {
+        val row = rowOf(210, 120, areaCard("""["light","fan","cover-blind","switch"]"""), areaCard("""["switch","cover-blind","fan","light"]"""), titled(120, 0))
+        val (under, over) = listOf(0, 1).map { i -> buttons(row.getChildAt(i)).map { boxOf(it, row) } }
+        val from = row.getChildAt(2).left
+        val spots = under.flatMapIndexed { j, a -> over.mapIndexedNotNull { k, b ->
+            Rect(a).takeIf { it.intersect(b) && it.right > from + 4 }?.let { Triple(j, k, Rect(maxOf(it.left, from), it.top, it.right, it.bottom)) }
+        } }
+        assertTrue("buttons of both past both cards: $under $over from $from", spots.isNotEmpty())
+        val names = listOf("switch", "cover", "fan", "light")
+        for ((_, k, spot) in spots) {
+            assertEquals(listOf(names[k]), tap(row, spot.exactCenterX(), spot.exactCenterY()).map { it.substringBefore('.') })
+        }
+    }
+
+    @Test
+    fun aStackTakenAwayMidFadeLeavesNothingInItsRow() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        val ctx = testContext(activity, store)
+        val card = Spiller(ctx).apply { spills(true) }
+        val vitro = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession() }
+        val row = HorizontalStackRow(activity, 0).apply { addView(card) }
+        vitro.addView(row, 600, 100)
+        activity.setContentView(vitro)
+        val conditions = dev.glassworks.engine.vitro.model.VisibilityCondition.parseList(JSONArray("""[{"condition":"state","entity":"light.desk","state":"on"}]"""))
+        val stack = titled(20, 40)
+        row.addView(vitro.wrapConditions(conditions, stack, ctx))
+        fun after(ms: Long) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        fun fading() = HorizontalStackRow::class.java.getDeclaredField("fading").apply { isAccessible = true }.get(row) as List<*>
+        after(0)
+        // Its condition stops holding: it fades, and an update takes it out of the row on the way.
+        store.putLocal(EntityState("light.desk", "off", emptyMap()))
+        repeat(6) { after(16) }
+        assertEquals("fading", listOf<Any?>(stack), fading())
+        row.removeView(stack)
+        assertEquals(emptyList<Any?>(), fading())
+        after(1_000)
+        assertEquals(emptyList<Any?>(), fading())
+    }
+
+    @Test
+    fun aStackThatFadesDrawsItsOwnTitleSoTheyFadeTogether() {
+        // #3490: under one opacity a stack is painted as one group in HA too, its title no longer under its neighbours.
+        // Frame by frame: else the test's clock runs a whole fade at once.
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        val card = Spiller(testContext(activity, store)).apply { spills(true) }
+        val stack = titled(20, 40)
+        val vitro = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession() }
+        val row = HorizontalStackRow(activity, 0).apply { addView(card); addView(stack) }
+        vitro.addView(row, 600, 100)
+        activity.setContentView(vitro)
+        fun pass() { ShadowLooper.idleMainLooper(); row.forceLayout(); layOut(row, 600, 100) }
+        fun after(ms: Long) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        pass()
+        assertEquals(row, stack.titleDrawer)
+        for (show in listOf(false, true)) {
+            vitro.crossfade(stack, show, 300)
+            assertEquals("fading, shown $show: from the first frame", null, stack.titleDrawer)
+            // Its first frames, a few ms apart, as the display steps them.
+            repeat(6) { after(16) }
+            assertTrue("on its way: ${stack.alpha}", stack.alpha in 0.01f..0.99f)
+            pass()
+            assertEquals("measured half way", null, stack.titleDrawer)
+            after(400)
+            assertEquals(if (show) View.VISIBLE else View.GONE, stack.visibility)
+        }
+        assertEquals("the row's again", row, stack.titleDrawer)
+        // Turned round half way, then snapped.
+        vitro.crossfade(stack, false, 300)
+        repeat(6) { after(16) }
+        vitro.crossfade(stack, true, 0)
+        assertEquals(row, stack.titleDrawer)
+        after(500)
+        assertEquals(row, stack.titleDrawer)
     }
 
     private fun checkSpilledTaps(rtl: Boolean) {
