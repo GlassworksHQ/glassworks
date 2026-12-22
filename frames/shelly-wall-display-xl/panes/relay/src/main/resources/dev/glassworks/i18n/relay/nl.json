@@ -12,6 +12,7 @@
   "relay.button": "Knop {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relais",
+  "relay.relay_n": "Relais {n}",
   "relay.on": "Aan",
   "relay.off": "Uit",
   "relay.relay.unknown": "Onbekend: het relais kan niet worden gelezen",

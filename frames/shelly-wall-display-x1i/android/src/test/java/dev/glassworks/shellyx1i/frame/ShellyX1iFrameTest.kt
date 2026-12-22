@@ -84,8 +84,18 @@ class ShellyX1iFrameTest {
             build = AppBuild("0.1.0", 1, debug = true),
         )
         val pane = frame.panes(ctx, java.util.concurrent.Executors.newSingleThreadScheduledExecutor()).single() as RelayPane
-        val ids = pane.entities().map { it.objectId }
-        assertEquals(listOf(RelayPane.RELAY_1, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK), ids)
+        val entities = pane.entities()
+        assertEquals(
+            listOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            entities.map { it.objectId },
+        )
+        assertEquals("Relay 1", entities[0].name)
+        assertEquals("Relay 2", entities[1].name)
+        val section = defs.single().settings(pane).single()
+        assertEquals(
+            setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            section.covers,
+        )
     }
 
     @Test fun defaultVitroEnabledRespectsExplicitChoice() {
