@@ -229,8 +229,8 @@ internal object CalendarRecurrence {
     private val UTC: TimeZone = TimeZone.getTimeZone("UTC")
     private const val DAY_MS = 86_400_000L
 
-    /** 2023-01-01, a Sunday, at noon UTC. */
-    private val SUNDAY = utc(2023, 1, 1)
+    /** A Sunday, 1970-01-04 in UTC: the weekdays' names are written from it. */
+    private const val SUNDAY = 3 * DAY_MS
 
     private fun utc(y: Int, m: Int, d: Int): Long =
         java.util.GregorianCalendar(TimeZone.getTimeZone("UTC")).apply { clear(); set(y, m - 1, d, 12, 0) }.timeInMillis
