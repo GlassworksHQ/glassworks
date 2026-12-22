@@ -482,7 +482,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:mini-media-player.keys.tap_action.why` | the card runs its own tap actions (src/utils/handleClick.js) |
 | `cards.custom:vertical-stack-in-card.why` | vertical-stack-in-card stacks its cards horizontally only for `horizontal: true` |
 | `cards.custom:vertical-stack-in-card.cases.true.keys.title.gap` | a title over a horizontal vertical-stack-in-card spills its row past the card in HA |
-| `cards.custom:auto-entities.keys.entities.why` | an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through |
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw |
 | `view.keys.background.anyOf[1].why` | only a single url() background layer with standard position, size, repeat, attachment and color is drawn natively (multiple url() layers, gradients combined with url(), and var() stay on HA's frontend) |

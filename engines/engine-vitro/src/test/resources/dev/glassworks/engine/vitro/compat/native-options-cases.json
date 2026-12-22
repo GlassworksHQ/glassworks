@@ -507,7 +507,7 @@
       "card": { "type": "logbook", "entities": ["light.a"], "hours_to_show": "2_4" } },
     { "what": "a number as plain text is one", "route": "native",
       "card": { "type": "logbook", "entities": ["light.a"], "hours_to_show": "24" } },
-    { "what": "an auto-entities entry without an entity (Vitro drops it)", "route": "frontend",
+    { "what": "an auto-entities entry without an entity (divider row passed through)", "route": "native",
       "card": { "type": "custom:auto-entities", "card": { "type": "entities" }, "entities": ["light.a", { "type": "divider" }] } },
     { "what": "a built-in card Vitro has no renderer for", "route": "frontend", "reason": "the built-in `map` card",
       "card": { "type": "map", "entities": ["person.a"] } },

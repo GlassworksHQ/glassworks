@@ -90,4 +90,61 @@ class AutoEntitiesParityEdgeCasesTest {
         assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"domain":"light"}]},"sort":{"method":"last_changed","reverse":true}}"""))))
         assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"domain":"sensor"}]},"sort":{"method":"entity_id","numeric":true}}"""))))
     }
+
+    @Test
+    fun entitiesAndIncludePassThroughSectionAndDividerRows() {
+        val st = store(
+            EntityState("light.desk", "on", emptyMap()),
+            EntityState("light.hall", "off", emptyMap()),
+        )
+        val raw = JSONObject(
+            """{
+                "type": "custom:auto-entities",
+                "card": {"type": "entities"},
+                "entities": [
+                    {"type": "section", "label": "Manual"},
+                    "light.hall",
+                    {"type": "divider"}
+                ],
+                "filter": {
+                    "include": [{"domain": "light", "state": "on"}],
+                    "exclude": [{"entity_id": "light.never"}]
+                }
+            }""",
+        )
+        val matches = AutoEntitiesFilter.evaluate(raw, st.ordered(), st::get)
+        assertEquals(4, matches.size)
+        assertEquals("section", matches[0].passthrough?.getString("type"))
+        assertEquals("Manual", matches[0].passthrough?.getString("label"))
+        assertEquals("light.hall", matches[1].entityId)
+        assertEquals("divider", matches[2].passthrough?.getString("type"))
+        assertEquals("light.desk", matches[3].entityId)
+
+        val inner = AutoEntitiesFilter.innerCard(raw, matches)
+        val innerEntities = inner.raw.getJSONArray("entities")
+        assertEquals(4, innerEntities.length())
+        assertEquals("section", innerEntities.getJSONObject(0).getString("type"))
+        assertEquals("light.hall", innerEntities.getString(1))
+        assertEquals("divider", innerEntities.getJSONObject(2).getString("type"))
+        assertEquals("light.desk", innerEntities.getString(3))
+
+        // Only section/divider rows count as hidden/empty for show_empty: false (`main.ts:289-290`).
+        val onlyHeaders = AutoEntitiesFilter.evaluate(
+            JSONObject("""{"entities":[{"type":"section","label":"Empty"},{"type":"divider"}],"filter":{"include":[{"domain":"switch"}]}}"""),
+            st.ordered(),
+            st::get,
+        )
+        assertEquals(2, onlyHeaders.size)
+        org.junit.Assert.assertTrue(onlyHeaders.all { it.isHiddenRow() })
+
+        // Compat: native for divider/section in entities, still falls back on unsupported row types.
+        assertNull(WebFallback.cardReason(LovelaceParser.parseCard(raw)))
+        org.junit.Assert.assertNotNull(
+            WebFallback.cardReason(
+                LovelaceParser.parseCard(
+                    JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"entities":[{"type":"custom:unknown-row"}]}"""),
+                ),
+            ),
+        )
+    }
 }

@@ -3065,18 +3065,7 @@
       "keys": {
         "card": "any",
         "card_param": "text",
-        "entities": {
-          "list": {
-            "anyOf": [
-              {"pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$"},
-              {
-                "keys": {"entity": {"entity": ["*"]}, "type": "any", "name": "text", "icon": "any"},
-                "required": ["entity"]
-              }
-            ]
-          },
-          "why": "an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through"
-        },
+        "entities": {"list": "any"},
         "filter": {"keys": {"include": {"list": "@autoEntitiesRule"}, "exclude": {"list": "@autoEntitiesRule"}}},
         "sort": "@autoEntitiesSort",
         "show_empty": {"values": [true, false]},

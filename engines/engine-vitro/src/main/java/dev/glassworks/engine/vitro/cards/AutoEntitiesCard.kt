@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
@@ -36,8 +37,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  * order until a `sort` says otherwise; and an entity HA has no state for never matches a rule.
  */
 object AutoEntitiesFilter {
-    /** One matched entity and the `options` its include rule gives its row or card. */
-    data class Match(val entityId: String, val options: JSONObject?)
+    /** Row types auto-entities ignores when deciding `empty` (`main.ts:23,289-290`). */
+    private val HIDDEN_TYPES = setOf("section", "divider")
+
+    /**
+     * One matched entity and the `options` its include rule gives its row or card, or a pass-through row without an
+     * `entity` (a `section` or `divider` row in `entities:` or `filter.include`, [passthrough] non-null).
+     */
+    data class Match(val entityId: String, val options: JSONObject?, val passthrough: JSONObject? = null) {
+        val isEntity: Boolean get() = passthrough == null
+        fun isHiddenRow(): Boolean = passthrough?.text("type") in HIDDEN_TYPES
+    }
 
     /** The rule keys Vitro evaluates; the compatibility check reports the others. */
     internal val RULE_KEYS = setOf("domain", "entity_id", "state", "name", "attributes", "group", "not", "or", "and", "options", "sort")
@@ -45,12 +55,19 @@ object AutoEntitiesFilter {
     /** [states] in HA's `hass.states` order ([EntityStore.ordered]): unsorted matches keep it. */
     fun evaluate(raw: JSONObject, states: Collection<EntityState>, lookup: (String) -> EntityState?): List<Match> {
         val out = ArrayList<Match>()
-        // Plain `entities:` first, as auto-entities lists them.
+        // Plain `entities:` first, as auto-entities lists them — passing through entries without `entity` (section/divider).
         raw.optJSONArray("entities")?.let { arr ->
             for (i in 0 until arr.length()) {
                 when (val e = arr.opt(i)) {
-                    is String -> out += Match(e, null)
-                    is JSONObject -> e.optString("entity", "").ifEmpty { null }?.let { out += Match(it, JSONObject(e.toString()).apply { remove("entity") }) }
+                    is String -> e.trim().takeIf { it.isNotEmpty() }?.let { out += Match(it, null) }
+                    is JSONObject -> {
+                        val id = e.optString("entity", "").ifEmpty { null }
+                        if (id != null) {
+                            out += Match(id, JSONObject(e.toString()).apply { remove("entity") })
+                        } else {
+                            out += Match("", null, JSONObject(e.toString()))
+                        }
+                    }
                 }
             }
         }
@@ -60,6 +77,11 @@ object AutoEntitiesFilter {
         // Not sorted: auto-entities filters `Object.keys(hass.states)`, in the order HA added them.
         val ordered = states.toList()
         for (rule in include) {
+            // `main.ts:327`: an include entry carrying `type` (e.g. divider/section) is passed through verbatim.
+            if (rule.has("type") && !rule.isNull("type")) {
+                out += Match("", null, JSONObject(rule.toString()))
+                continue
+            }
             val opts = rule.optJSONObject("options")
             var ruleMatches = ordered.filter { matches(rule, it, lookup) }.map { Match(it.entityId, opts) }
             // A rule's own `sort` (and its `count`) applies to its matches before they join the others.
@@ -67,12 +89,34 @@ object AutoEntitiesFilter {
             out += ruleMatches
         }
         // Include -> Exclude -> Global sort -> Unique -> Global pagination (`main.ts:360-390`).
-        var result = out.filter { m -> val s = lookup(m.entityId); s == null || exclude.none { matches(it, s, lookup) } }
+        var result = out.filter { m ->
+            if (!m.isEntity) true
+            else {
+                val s = lookup(m.entityId)
+                s == null || exclude.none { matches(it, s, lookup) }
+            }
+        }
         val globalSort = raw.optJSONObject("sort")
         if (globalSort != null) result = sortOnly(result, globalSort, lookup)
-        if (raw.optBoolean("unique", false)) result = result.distinctBy { it.entityId }
+        if (raw.optBoolean("unique", false)) {
+            result = result.distinctBy { m ->
+                if (m.passthrough != null) "P|" + canonicalJson(m.passthrough)
+                else "E|${m.entityId}|" + (m.options?.let(::canonicalJson) ?: "")
+            }
+        }
         if (globalSort != null) result = paginate(result, globalSort)
         return result
+    }
+
+    /** Order-independent JSON string for structural `unique: true` (`compare_deep`) comparisons. */
+    private fun canonicalJson(v: Any?): String = when (v) {
+        null, JSONObject.NULL -> "null"
+        is JSONObject -> v.keys().asSequence().toList().sorted().joinToString(",", "{", "}") { k ->
+            JSONObject.quote(k) + ":" + canonicalJson(v.opt(k))
+        }
+        is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { i -> canonicalJson(v.opt(i)) }
+        is String -> JSONObject.quote(v)
+        else -> v.toString()
     }
 
     private fun rules(arr: JSONArray?): List<JSONObject> =
@@ -220,7 +264,9 @@ object AutoEntitiesFilter {
         val param = AutoEntitiesConfig.generatedParam(raw) ?: return LovelaceParser.parseCard(base)
         val items = JSONArray()
         for (m in matches) {
-            if (param == "cards") {
+            if (m.passthrough != null) {
+                items.put(JSONObject(m.passthrough.toString()))
+            } else if (param == "cards") {
                 val card = m.options?.let { JSONObject(it.toString()) } ?: JSONObject()
                 if (!card.has("type")) card.put("type", "tile")
                 items.put(card.put("entity", m.entityId))
@@ -270,6 +316,7 @@ object AutoEntitiesFilter {
         val lt = if (reverse) 1 else -1
         val gt = if (reverse) -1 else 1
         fun key(m: Match): Any? {
+            if (!m.isEntity) return null
             val s = lookup(m.entityId) ?: return null
             return when (method) {
                 "domain" -> s.entityId.substringBefore('.')
@@ -416,12 +463,15 @@ class AutoEntitiesCardView(
      */
     fun refresh() {
         val matches = AutoEntitiesFilter.evaluate(config.raw, ctx.store.ordered(), ctx.store::get)
-        matchedEntities = matches.map { it.entityId }
-        val hidden = matches.isEmpty() && !config.raw.optBoolean("show_empty", true)
+        matchedEntities = matches.filter { it.isEntity }.map { it.entityId }
+        val hidden = (matches.isEmpty() || matches.all { it.isHiddenRow() }) && !config.raw.optBoolean("show_empty", true)
         val sig = when {
             hidden -> "hidden"
             AutoEntitiesConfig.generatedParam(config.raw) == null -> "fixed"
-            else -> matches.joinToString("\n") { it.entityId + "|" + (it.options?.toString() ?: "") }
+            else -> matches.joinToString("\n") { m ->
+                if (m.passthrough != null) "P|" + m.passthrough.toString()
+                else m.entityId + "|" + (m.options?.toString() ?: "")
+            }
         }
         if (sig == signature) return
         signature = sig
