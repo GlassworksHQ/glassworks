@@ -30,27 +30,21 @@ import kotlin.math.roundToInt
  */
 class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, MeasuresFromOriginY {
     private val column: LinearLayout
+    private val header: TextView?
     private var hostInsetsPx = 0f
 
     /**
-     * The card's exact height, into the next card (#2912): one block's (a paragraph or a heading: a line, or a box of
-     * one line), as its root column stacks it ([MdColumn], #2647), and the card's paddings. None with a header, a
-     * failure, a slot that stretched the card past its content, or more than one block: a masonry column then lays its
-     * earlier cards out again for each chunk of a sliced build (MasonrySlicesTest), so a card of several blocks hands
-     * on whole px, as on main (#3244).
+     * The card's exact height, into the next card (#2912, #3244): its blocks' as its root column stacks them ([MdColumn],
+     * #2647), the header's (its 28.8 CSS px line and its paddings) and the card's paddings. None with a failure, or in a
+     * slot that stretched the card past its content.
      */
     override val exactHeightPx: Float
         get() {
-            if (hasHeader || body.childCount != 1 || failure != null || getChildAt(0) !== column) return Float.NaN
+            if (body.childCount != 1 || failure != null || getChildAt(0) !== column) return Float.NaN
             // A stretched slot owns its height. The content's fraction no longer applies.
             if (column.measuredHeight + paddingTop + paddingBottom != measuredHeight) return Float.NaN
-            val root = body.getChildAt(0) as? MdColumn ?: return Float.NaN
-            val block = root.getChildAt(0)?.takeIf { root.childCount == 1 } ?: return Float.NaN
-            // One block: its line, or a box of one line without a height of its own (a box can impose one, or nest blocks).
-            if (block !is TextView && (block !is MdBox || block.childCount != 1 || block.cssHeight != null || block.getChildAt(0) !is TextView)) return Float.NaN
-            val content = root.stack.exactHeight
-            if (content.isNaN()) return Float.NaN
-            return paddingTop + paddingBottom + hostInsetsPx + content
+            val content = (body.getChildAt(0) as? MdColumn)?.stack?.exactHeight ?: return Float.NaN
+            return paddingTop + paddingBottom + (header?.exactTextPx(1.2f * header.textSize) ?: 0f) + hostInsetsPx + content
         }
 
     /** The `ha-markdown-element` box the rendered content fills, rebuilt on each update. */
@@ -87,12 +81,15 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             // baseline 33 down, put the title a px high and everything under it 1.2 px high
             // (x-census-markdown-titled-sections-full-width, #1437). As the glance card's, a word wider than the card
             // stays whole ([CssBlockText], #1440).
-            column.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            header = cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
                 text = config.title
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
                 lineBox(ctx, this, 24f, 1.2f, gecko = true)
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            header = null
         }
         host.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         column.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

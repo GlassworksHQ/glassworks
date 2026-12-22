@@ -590,8 +590,26 @@ class MasonrySlicesTest {
     // in the columns keep their place and size, and nothing measures or lays them out again (on the S1 a frame had laid
     // the whole dashboard out). Their columns are the ones that grow.
     @Test
-    fun aChunkLaysOutOnlyTheCardsItPlaced() {
-        val vv = vitroView(dashboard("heavy" to 80), sliced = true)
+    fun aChunkLaysOutOnlyTheCardsItPlaced() = eachChunkLaysOutOnlyItsCards()
+
+    // With the fonts' own metrics two paragraphs are 92.8 px, so in a column of them every card from the third is drawn off
+    // the whole px the column's own layout puts it at, and moved there (#3244). Only its wrapper is: the card in it stays.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun aChunkLaysOutOnlyTheCardsItPlacedUnderCardsAFractionOfAPxTall() {
+        val same = JSONArray().apply { repeat(80) { put(JSONObject().put("type", "markdown").put("content", "same $it\n\nline")) } }
+        val heavy = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("title", "HEAVY").put("cards", same))).toString()
+        eachChunkLaysOutOnlyItsCards(heavy) { row ->
+            val column = (row.getChildAt(0) as ViewGroup).let { c -> (0 until c.childCount).map(c::getChildAt).filter { !isSlot(it) } }
+            val exact = column.map { dev.glassworks.engine.vitro.ui.ExactHeight.of(it, it.measuredHeight) }
+            assertEquals("each card's height", List(column.size) { 92.8 }, exact.map { Math.round(it * 1000) / 1000.0 })
+            val gap = column[1].top - column[0].bottom
+            assertEquals("the last one's top", Math.floor(column[0].top + (column.size - 1) * (92.8 + gap) + 0.5).toInt(), column.last().top)
+        }
+    }
+
+    private fun eachChunkLaysOutOnlyItsCards(dashboard: String = dashboard("heavy" to 80), atTheEnd: (MasonryColumnsLayout) -> Unit = {}) {
+        val vv = vitroView(dashboard, sliced = true)
         val row = columns(vv)
         layOut(vv)
         chunk()
@@ -607,6 +625,7 @@ class MasonrySlicesTest {
         }
         assertFalse(vv.buildInProgress)
         assertEquals(80, attached(row).sum())
+        atTheEnd(row)
     }
 
     // A card a chunk made is in its column at once, inside the view's tree: a build dropped then (a view switch)

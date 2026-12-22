@@ -36,6 +36,8 @@ BASE_MISSING = {"no-base-commit": "there is no base commit", "base-build-failed"
                 "not-built": "this check builds no base"}
 # The comment's limits: a report can't make it long, whatever it holds.
 MAX_ROWS, MAX_FINDINGS, MAX_REPORTS = 40, 20, 4
+# Compact PR comments hide unchanged rows and deltas smaller than 1 kB (the job summary keeps the full table).
+MIN_CHANGE_BYTES = 1024
 
 
 def die(msg):
@@ -380,9 +382,9 @@ def findings(items):
     return out
 
 
-def markdown(*reps):
+def markdown(*reps, compact=False):
     """The comment: the marker once, a section per report (one per frame, in the order given), the
-    footer once."""
+    footer once. With compact=True (used by size-comment.yml), unchanged and < 1 kB rows are hidden."""
     if not 0 < len(reps) <= MAX_REPORTS:
         raise ValueError(f"give 1 to {MAX_REPORTS} reports")
     for rep in reps:
@@ -392,29 +394,31 @@ def markdown(*reps):
         raise ValueError("a frame appears twice")
     out = [MARKER]
     for i, rep in enumerate(reps):
-        out += ([""] if i else []) + section(rep)
+        out += ([""] if i else []) + section(rep, compact=compact)
     out += ["", "Sizes are bytes as stored in the APK; the dex files are shared out by apkanalyzer's per-class "
                 "sizes. A pane's row has its own code and the libraries only it uses. "
                 "[How this is measured](https://github.com/GlassworksHQ/glassworks/blob/main/docs/size.md)."]
     return "\n".join(out) + "\n"
 
 
-def section(rep):
+def section(rep, compact=False):
     """One validated report's lines: its frame's heading, budget, and a table per ABI."""
     out = [f"### APK size: `{rep['frame']}`", ""]
     b = rep.get("budget") or {}
+    ok = b.get("ok", True)
     caps = b.get("apk_max_bytes") if isinstance(b.get("apk_max_bytes"), dict) else {}
     if b.get("changes"):
         # A PR that raises a budget says so first: that is the decision a reviewer is asked to make.
         out.append("**This PR raises the size budget.**" if b.get("raised") is True else "**This PR changes the size budget.**")
         out += findings(b.get("changes"))
         out.append("")
-    out.append("**Over budget or failing the assets lint:**" if not b.get("ok", True) else "Within budget.")
+    out.append("**Over budget or failing the assets lint:**" if not ok else "Within budget.")
     out += findings(b.get("fails"))
     out += findings(b.get("notes"))
     for abi, a in sorted(rep["abis"].items()):
         if a.get("base_missing"):
             out.append(f"- {abi}: no change column: {BASE_MISSING[a['base_missing']]}.")
+    use_compact = compact and ok
     for abi, a in sorted(rep["abis"].items()):
         base = a.get("base_rows")
         cap = caps.get(abi)
@@ -423,13 +427,28 @@ def section(rep):
             head += f" ({signed(a['bytes'] - a['base_bytes'])} against the base branch)"
         if isinstance(cap, int) and not isinstance(cap, bool):
             head += f", budget {mb(cap)}"
-        out += ["", head, "", "| Part | Dex | Native | Assets | Other | Total | Change |", "|---|---|---|---|---|---|---|"]
+        if use_compact and not base:
+            out += ["", head + " *(full breakdown in the job summary)*"]
+            continue
+        table_rows = []
+        hidden = 0
         for key, r in a["rows"].items():
-            ch = signed(r["total"] - base[key]["total"]) if base and key in base else ("new" if base else "")
-            out.append(f"| {label(key)} | {mb(r['dex'])} | {mb(r['native'])} | {mb(r['assets'])} | {mb(r['other'])} "
-                       f"| **{mb(r['total'])}** | {ch} |")
+            delta = (r["total"] - base[key]["total"]) if (base and key in base) else None
+            if use_compact and delta is not None and abs(delta) < MIN_CHANGE_BYTES:
+                hidden += 1
+                continue
+            ch = signed(delta) if delta is not None else ("new" if base else "")
+            table_rows.append(f"| {label(key)} | {mb(r['dex'])} | {mb(r['native'])} | {mb(r['assets'])} | {mb(r['other'])} "
+                              f"| **{mb(r['total'])}** | {ch} |")
         for key in sorted(set(base or {}) - set(a["rows"])):
-            out.append(f"| {label(key)} | | | | | gone | {signed(-base[key]['total'])} |")
+            table_rows.append(f"| {label(key)} | | | | | gone | {signed(-base[key]['total'])} |")
+        if use_compact and not table_rows:
+            out += ["", head + " — no part changed by ≥ 1 kB"]
+            continue
+        out += ["", head, "", "| Part | Dex | Native | Assets | Other | Total | Change |", "|---|---|---|---|---|---|---|"]
+        out += table_rows
+        if hidden:
+            out.append(f"\n*({hidden} unchanged or < 1 kB part(s) hidden; the job summary has the full breakdown.)*")
     return out
 
 
@@ -460,11 +479,12 @@ def main():
     r.add_argument("--json", required=True)
     r.add_argument("--md", required=True)
     v = sub.add_parser("render")
+    v.add_argument("--compact", action="store_true", help="hide unchanged and < 1 kB rows (PR comments)")
     v.add_argument("json", nargs="+", help="one report per frame; a section each, in this order")
     a = ap.parse_args()
     if a.cmd == "render":
         try:
-            sys.stdout.write(markdown(*(read_json(p) for p in a.json)))
+            sys.stdout.write(markdown(*(read_json(p) for p in a.json), compact=a.compact))
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             die(f"not rendered: {e}")
         return

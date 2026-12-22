@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import java.net.URI
+import java.util.zip.CRC32
 
 // Vitro: experimental native Android Lovelace rendering engine for Glassworks.
 // Runs directly on Android 6+ (minSdk 23, including the lululemon Studio Mirror) with zero GeckoView
@@ -81,6 +82,27 @@ tasks.withType<Test>().configureEach {
     systemProperty("user.country", "US")
     // CI's app-tests shards (pr.yml): the engine-vitro shard leaves out the classes engine-vitro-parity runs with --tests.
     (findProperty("vitroTestsExclude") as String?)?.split(',')?.forEach { filter.excludeTestsMatching(it) }
+    // CI's app-tests shards (pr.yml): split the remaining test classes across n runners by CRC-32 of the top-level
+    // class name (keeping nested classes with their outer class). IslandEndToEndTest is pinned to shard 0 so only
+    // shard 0 needs Playwright, Chromium, and community cards.
+    (findProperty("vitroTestsShard") as String?)?.takeIf { it.isNotBlank() }?.let { raw ->
+        val parts = raw.split('/').map { it.trim().toIntOrNull() ?: error("vitroTestsShard '$raw' must be i/n with 0 <= i < n") }
+        require(parts.size == 2 && parts[1] >= 1 && parts[0] in 0 until parts[1]) {
+            "vitroTestsShard '$raw' must be i/n with 0 <= i < n"
+        }
+        val (index, total) = parts
+        inputs.property("vitroTestsShard", "$index/$total")
+        exclude { element ->
+            if (element.isDirectory || !element.path.endsWith(".class")) return@exclude false
+            val name = element.path.replace('/', '.').removeSuffix(".class").substringBefore('$')
+            val shard = if (name.endsWith(".IslandEndToEndTest")) {
+                0
+            } else {
+                (CRC32().apply { update(name.toByteArray(Charsets.UTF_8)) }.value % total).toInt()
+            }
+            shard != index
+        }
+    }
     // A unit test never reaches the network: HTTP and HTTPS to any host but this computer go to a closed port on
     // loopback and fail at once. FakeHaServer.BASE (192.0.2.10, a documentation address) or a card's CDN would
     // otherwise hold an image-pool thread for its whole timeout, and the load would land in a later test (D28).

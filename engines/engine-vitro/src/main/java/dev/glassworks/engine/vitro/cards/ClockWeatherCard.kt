@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -50,7 +52,7 @@ import kotlin.math.roundToInt
  * Icons are the static Meteocons the card bundles ([MeteoconSvg]). The clock ticks on the minute while the card shows
  * ([tick]), stopped on detach, when hidden and while the card waits.
  */
-class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     internal val model = ClockWeatherCardModel(config.raw, HaLocale.current, ctx.haConfig())
     internal val text = ctx.theme.primaryTextColor
     internal val rem = 14f
@@ -164,6 +166,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     /** Each box's height before rounding ([ExactHeights]), for the list's rows. */
     internal val exacts = ExactHeights { it is SpaceBetween }
     private lateinit var column: LinearLayout
+    override val exactHeightPx: Float
+        get() = paddingTop + paddingBottom + exacts.of(column) + (header?.takeIf { entityError == null }?.heightPerPx ?: 0f) * ((ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()) - measuredWidth)
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
@@ -175,6 +179,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
                 lineBox(ctx, this, 24f, 1.2f)
+                exacts.setLines(this, 1.2f * textSize)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         content = LinearLayout(ctx.context).apply {
@@ -218,37 +223,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         exacts.set(tv, lineHeight * size * ctx.theme.fontScale * ctx.dp)
     }
 
-    /**
-     * An `ha-icon` of [name] at `--mdc-icon-size: 1em` in a 14 px line of [weight]: blockified, its `ha-svg-icon` is an
-     * inline box at `vertical-align: middle`, so its line is the 14 px strut (half-leading below zero) and the icon's
-     * box, its middle half an x-height over the baseline: taller than 14 px (about 15 at Roboto's metrics). The box is
-     * that line, the icon where it sits in it. The header's thermometer and calendar rows are that tall, as the
-     * strip's sunrise arrow is; the device run's w150 header was 2 px short with 14 px rows.
-     */
-    private fun iconLine(name: String, weight: Int): IconLine {
-        val probe = segment(rem, weight)
-        val fm = probe.paint.fontMetrics
-        // The x-height from the glyph's outline, in float px: getTextBounds rounds the ink to whole px, a third of a px
-        // off at 21 px, and the line (and the header's height at w150) with it.
-        val xHeight = android.graphics.Path().also { probe.paint.getTextPath("x", 0, 1, 0f, 0f, it) }
-            .let { path -> android.graphics.RectF().also { r -> @Suppress("DEPRECATION") path.computeBounds(r, true) } }.let { -it.top }
-        val size = probe.textSize
-        val iconTop = -(xHeight + size) / 2f
-        fun heightAt(top: Float) = size + kotlin.math.abs(top - iconTop)
-        // Android's header rows still need room for the actual font. The forecast below them
-        // uses Gecko's running sum, which splits the leading around whole-pixel font metrics.
-        val strutTop = fm.ascent - (size - (fm.descent - fm.ascent)) / 2f
-        val lineH = heightAt(strutTop)
-        return IconLine(lineH).apply {
-            exacts.set(this, heightAt(-CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, size)))
-            addView(MdiIconView(ctx.context).apply { setIcon(name, text) },
-                android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
-            // Its height rounded; in the header the rows' edges are rounded at their exact running sum (HeaderGrid).
-            layoutParams = LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
-        }
-    }
-
-    private inner class IconLine(val lineHeight: Float) : android.widget.FrameLayout(ctx.context)
+    private fun iconLine(name: String, weight: Int) = iconLine(ctx, segment(rem, weight), name, text, exacts)
 
     internal fun segment(size: Float, weight: Int = 400): TextView = cssText(ctx, size, text, weight).apply {
         maxLines = 1
@@ -598,6 +573,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         private var detailsX = 0
         private var iconX = 0
 
+        /** What a px more of width adds to its height: `cqi` is of the exact width, not of the whole one it's measured at. */
+        var heightPerPx = 0f
+            private set
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val cqi = w / ctx.dp / 100f
@@ -637,6 +616,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             detailsX = (2 * free + iconW + gap).roundToInt()
             setMeasuredDimension(w, max(iconH, details.measuredHeight))
             exacts.set(this, max(iconCss * 98f / 96f * ctx.dp, exacts.of(details)))
+            val byIcon = iconCss * 98f / 96f * ctx.dp >= exacts.of(details)
+            heightPerPx = if (byIcon && iconCss > 35 * cqi - 1e-3f) .35f * 98f / 96f else if (!byIcon && size < rem * 4) .24f * ctx.theme.fontScale else 0f
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

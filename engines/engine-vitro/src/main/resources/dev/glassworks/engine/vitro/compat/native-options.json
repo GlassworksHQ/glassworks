@@ -680,8 +680,8 @@
         {
           "values": [
             "primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue", "cyan",
-            "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange", "brown", "grey",
-            "blue-grey", "black", "white", "disabled"
+            "teal", "green", "light-green", "lime", "yellow", "amber", "orange", "deep-orange", "brown", "light-grey",
+            "grey", "dark-grey", "blue-grey", "black", "white", "primary-text", "secondary-text", "disabled"
           ]
         },
         {
@@ -2116,14 +2116,21 @@
     "empty-state": {
       "keys": {
         "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
-        "icon_color": {"anyOf": ["@cssColor", {"values": [""]}], "why": "an empty color is none, the icon in --secondary-text-color"},
+        "icon_color": {
+          "anyOf": [
+            "@cssColor",
+            {"values": [""]},
+            {"pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"}
+          ],
+          "why": "HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color"
+        },
         "title": "text",
         "content": "text",
         "content_only": "@displayFlag",
         "buttons": {"list": {"keys": {
           "text": "text",
-          "appearance": {"values": ["accent", "filled", "plain"], "why": "Vitro draws HA's accent (the default), filled and plain buttons"},
-          "variant": {"values": ["brand"], "why": "Vitro draws HA's brand buttons"},
+          "appearance": {"values": ["accent", "filled", "outlined", "plain"]},
+          "variant": {"values": ["brand", "neutral", "success", "warning", "danger"]},
           "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
           "tap_action": "@action"
         }}}

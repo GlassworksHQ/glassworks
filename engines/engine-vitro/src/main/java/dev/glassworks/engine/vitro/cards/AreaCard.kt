@@ -27,7 +27,6 @@ import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -65,7 +64,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val alertClasses = strings(raw.optJSONArray("alert_classes"))
     private val excluded = strings(raw.optJSONArray("exclude_entities")).toSet()
     private val tileColor: Int = raw.truthyText("color")?.let { c ->
-        ThemeResolver.parseColor(ctx.theme.vars["$c-color"]) ?: MushroomColors.parse(c, ctx.theme)
+        HaStateColor.cssColor(ctx, c)
     } ?: ctx.theme.stateIconColor
     private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio")?.toString())
 

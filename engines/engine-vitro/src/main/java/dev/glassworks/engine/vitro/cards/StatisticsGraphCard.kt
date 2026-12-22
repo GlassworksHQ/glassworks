@@ -14,6 +14,8 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -30,7 +32,7 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
  * line chart of them: per statistic its mean line, and its min and max as a band (both lines at half opacity, the
  * area between at a quarter), smoothed at 0.4, with the y axis' line and the legend under it.
  */
-class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val ids: List<String> = statisticIds(config)
     private val days: Double = config.raw.optDouble("days_to_show", 30.0).takeIf { !it.isNaN() && it != 0.0 } ?: 30.0
     // HA defaults a missing period or `auto` to `hour` here. An explicit JSON null goes to the recorder unchanged.
@@ -46,12 +48,27 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private var generation = 0
     private val refresh = Runnable { fetch() }
 
+    private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private var titleRow: CardHeaderRow? = null
+
+    /**
+     * The chart's default height from the cell's exact width, as the history graph's (#3469), and the title's exact line.
+     * NaN in a fixed slot or with no exact width.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val natural = paddingTop + paddingBottom + col.measuredHeight + (titleRow?.exactExtraPx ?: 0f)
+            if (fixedHeight) return Float.NaN
+            if (chart.visibility == GONE) return natural
+            val width = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
+            return natural - chart.measuredHeight + defaultChartHeight((width - drawnBorderAcrossPx) / ctx.dp - 32f) * ctx.dp
+        }
+
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         config.title?.let {
-            col.addView(cardHeader(ctx, it) {
+            titleRow = cardHeader(ctx, it) {
                 ctx.navigate(historyPath(ids, (ctx.now() - (24 * days + 1) * HaGraph.HOUR_MS).toLong()))
-            })
+            }.also(col::addView)
         }
         val content = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL

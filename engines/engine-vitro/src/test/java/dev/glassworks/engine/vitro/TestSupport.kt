@@ -810,7 +810,7 @@ class RecordingHost : PageHost {
         answer(androidAnswer)
     }
     override fun onConnect(port: PagePort) { ports += port }
-    override fun onPortMessage(port: PagePort, message: JSONObject) { portMessages += message }
+    override fun onPortMessage(port: PagePort, message: JSONObject) { if (port !is QuietDocument) portMessages += message }
 
     fun messages(type: String): List<JSONObject> = portMessages.filter { it.optString("type") == type }
 }
@@ -822,8 +822,8 @@ class RecordingEngine(
     /** Each page's view holds a [android.view.SurfaceView], as a GeckoView does. */
     private val surfaces: Boolean = false,
     /**
-     * Each page paints its first screen as soon as a load starts, as a quick page does (posted to the main looper):
-     * false for a page that hasn't painted until the test says so (its host's onFirstPaint).
+     * Each page paints its first screen and says it's ready as soon as a load starts, as a quick page does (posted to the
+     * main looper): false for a page that does neither until the test says so (its host's onFirstPaint, [readyPage]).
      */
     private val paints: Boolean = true,
     /**
@@ -871,7 +871,7 @@ class RecordingEngine(
         if (host is dev.glassworks.engine.vitro.panels.RecorderStorageHost) return recorderPage(activity, host)
         started = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false)
         opens += Opened(activity, host, background)
-        return RecordingPage(activity, host.takeIf { paints }).also { page ->
+        return RecordingPage(activity, host.takeIf { paints }, helper = background == android.graphics.Color.BLACK).also { page ->
             if (surfaces) (page.view as FrameLayout).addView(RecordingSurfaceView(activity, sized))
             if (sized) page.view.layout(0, 0, 1080, 1920)
             pages += page
@@ -879,6 +879,23 @@ class RecordingEngine(
     }
 
     override fun isContentProcess(processName: String): Boolean = processName.endsWith(":tab")
+}
+
+/**
+ * The helper in the top document of a fake page at [url] (content.js), which only says the page can be used. That isn't
+ * what a test counts, so [RecordingHost] leaves it out, and it never connects as a document: a test with something to ask
+ * a page connects one of its own.
+ */
+class QuietDocument(override val url: String) : PagePort {
+    override val topLevel = true
+    override fun post(message: JSONObject) {}
+}
+
+/** The page at [url] starts and loads, as GeckoView reports of every document, then says it can be used (#3454). */
+fun PageHost.readyPage(url: String) {
+    onPageStart(url)
+    onPageStop(true)
+    onPortMessage(QuietDocument(url), JSONObject().put("type", "ready"))
 }
 
 /**
@@ -905,7 +922,7 @@ class RecordingSurfaceView(activity: Activity, private val sized: Boolean) : and
     }
 }
 
-class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) : Page {
+class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, private val helper: Boolean = false) : Page {
     override val view: View = FrameLayout(activity)
     val loads = CopyOnWriteArrayList<String>()
     val posted = CopyOnWriteArrayList<JSONObject>()
@@ -927,7 +944,7 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) 
     override fun close() { closed = true }
     override fun load(url: String) {
         loads += url
-        paintsTo?.let { h -> android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) h.onFirstPaint() } }
+        paintsTo?.let { h -> android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) { h.onFirstPaint(); if (helper) h.readyPage(url) } } }
     }
     override fun reload() { reloads++ }
     override fun goBack() { backs++ }

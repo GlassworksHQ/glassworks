@@ -130,7 +130,9 @@ internal class AreaControls(
             // Until HA has answered for every entity (a new view, a reconnect), the store may hold only some of the
             // area's: a tap sends nothing then, rather than a command to part of the group. A member HA has no state
             // for (a disabled one) is left out, as in HA. Read at the tap, for the answer can come before its render.
-            if (ctx.store.answeredAll) members.filter { id -> ctx.store[id]?.let(::inGroup) == true } else emptyList()
+            // Nor when the group's state isn't the drawn one any more: the command is the drawn one's (#3488).
+            val now = if (ctx.store.answeredAll) members.mapNotNull { ctx.store[it] }.filter(::inGroup) else emptyList()
+            if (now.isNotEmpty() && groupState(now) == group.state) now.map { it.entityId } else emptyList()
         }
     }
 

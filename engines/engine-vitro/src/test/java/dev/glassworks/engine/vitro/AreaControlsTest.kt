@@ -198,6 +198,23 @@ class AreaControlsTest {
     fun explicitHeatingClimateTurnsOff() = checkActiveControl("climate.den", "heat")
 
     @Test
+    fun aGroupWhoseStateChangedSinceItWasDrawnSendsNothing() {
+        // #3488: an open cover offers Close. Moving by the time of the tap, it makes that Stop, which isn't drawn yet.
+        val card = show("""["cover-blind"]""")
+        val button = buttons(card).single()
+        store.putLocal(EntityState("cover.blind", "opening", mapOf("device_class" to "blind")))
+        button.performClick()
+        assertEquals("the drawn command isn't the group's any more", emptyList<String>(), calls)
+        shadowOf(Looper.getMainLooper()).idle()
+        buttons(card).single().performClick()
+        assertEquals(listOf("cover.stop_cover:cover.blind"), calls)
+        // Its state is what counts, not its entities' other news.
+        store.putLocal(EntityState("cover.blind", "opening", mapOf("device_class" to "blind", "current_position" to 40)))
+        buttons(card).single().performClick()
+        assertEquals(2, calls.size)
+    }
+
+    @Test
     fun aGroupWaitsForHomeAssistantsAnswerBeforeItSends() {
         val card = show("""["light",{"entity_id":"button.remote"}]""")
         val (group, single) = buttons(card)

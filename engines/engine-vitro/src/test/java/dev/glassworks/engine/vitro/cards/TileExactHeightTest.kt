@@ -120,4 +120,67 @@ class TileExactHeightTest {
         val pct = measuredTile("""{"type": "tile", "entity": "sensor.lounge", "vertical": true, "card_mod": {"style": "ha-card { max-height: 50%; }"}}""")
         assertTrue(pct.exactHeightPx.isNaN())
     }
+
+    @Test
+    fun cardModTemplateHeightOnlyChangeRequestsLayoutAndResizesTile() {
+        // #3481: when a card_mod template changes only height / min-height / max-height / position after the first
+        // layout (with font-size unchanged), the tile must request a new layout so it resizes right away.
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
+        }
+        var deliver: ((String) -> Unit)? = null
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, onRendered -> deliver = onRendered; ({}) },
+        )
+        val cfg = LovelaceParser.parseCard(JSONObject(
+            """{"type": "tile", "entity": "light.lamp", "card_mod": {"style": "ha-card { height: {{ states('light.lamp') }}; }"}}""",
+        ))
+        var layoutRequests = 0
+        val host = object : android.widget.LinearLayout(activity) {
+            override fun requestLayout() {
+                layoutRequests++
+                super.requestLayout()
+            }
+        }
+        val tile = TileCardView(ctx, cfg).apply { applyCardMod(cfg) }
+        host.addView(tile, android.widget.LinearLayout.LayoutParams(300, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(host)
+        val render = requireNotNull(deliver)
+        fun send(css: String) {
+            render(css)
+            ShadowLooper.idleMainLooper()
+        }
+        send("ha-card { height: 120px; }")
+        assertEquals("initial 120px height at 1.5x", 180, tile.height)
+
+        // Height-only change: font-size is unchanged, yet layout must be requested and resize to 150px (225 dev px).
+        layoutRequests = 0
+        send("ha-card { height: 150px; }")
+        assertTrue("height-only card_mod change requests layout", layoutRequests > 0)
+        assertEquals("resized to 150px at 1.5x without manual relayout", 225, tile.height)
+
+        // Identical style redelivery must not request another layout.
+        layoutRequests = 0
+        send("ha-card { height: 150px; }")
+        assertEquals("unchanged card_mod height does not request layout", 0, layoutRequests)
+
+        for (css in listOf(
+            "ha-card { height: 150px; min-height: 200px; }",
+            "ha-card { height: 150px; min-height: 200px; max-height: 180px; }",
+            "ha-card { height: 150px; min-height: 200px; max-height: 180px; position: fixed; }",
+        )) {
+            layoutRequests = 0
+            send(css)
+            assertTrue("layout requested for $css", layoutRequests > 0)
+        }
+
+        // Dropping the height restores natural sizing.
+        layoutRequests = 0
+        send("")
+        assertTrue("dropping card_mod height requests layout", layoutRequests > 0)
+        assertTrue("tile shrinks back to natural height (${tile.height})", tile.height < 180)
+    }
 }

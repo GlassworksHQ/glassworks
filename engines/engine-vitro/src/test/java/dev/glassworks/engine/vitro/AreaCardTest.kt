@@ -66,10 +66,18 @@ class AreaCardTest {
         return true
     }
 
-    private fun card(config: String, cardLayout: String? = null, haVersion: String? = null, fontScale: Float = 1f): AreaCardView {
+    private fun card(
+        config: String,
+        cardLayout: String? = null,
+        haVersion: String? = null,
+        fontScale: Float = 1f,
+        dark: Boolean = true,
+        vars: Map<String, String> = emptyMap(),
+    ): AreaCardView {
+        val base = ThemeResolver.resolve(ThemeCatalog(), dark)
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
+            theme = base.copy(fontScale = fontScale, vars = base.vars + vars), resources = emptyList(),
             haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -390,6 +398,35 @@ class AreaCardTest {
             assertEquals("$version horizontal compact right padding", p10, row.paddingRight)
             assertEquals("$version horizontal compact top padding", 0, row.paddingTop)
             assertEquals("$version horizontal compact bottom padding", 0, row.paddingBottom)
+        }
+    }
+
+    @Test
+    fun areaColorResolvesNewHaNamesAndThemeOverrides() {
+        // #3387 review: @cssColor is shared with the area card, so light-grey, dark-grey, primary-text and
+        // secondary-text (plus disabled in light/dark and theme overrides like red-color) resolve via HaStateColor.cssColor.
+        kitchen()
+        for (dark in listOf(false, true)) {
+            val theme = ThemeResolver.resolve(ThemeCatalog(), dark)
+            val cases = listOf(
+                "light-grey" to 0xFFBDBDBD.toInt(),
+                "dark-grey" to 0xFF606060.toInt(),
+                "primary-text" to theme.primaryTextColor,
+                "secondary-text" to theme.secondaryTextColor,
+                "disabled" to if (dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(),
+            )
+            for ((name, want) in cases) {
+                val c = card("""{"type": "area", "area": "kitchen", "color": "$name"}""", dark = dark)
+                val icons = shownIcons(c)
+                assertEquals("$name header icon (dark=$dark)", want, icons.first().tintColor)
+                assertEquals("$name tile icon (dark=$dark)", want, icons.last().tintColor)
+                val hdrBg = (header(c).background as android.graphics.drawable.ColorDrawable).color
+                assertEquals("$name header tint (dark=$dark)", dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(want, 0.12f), hdrBg)
+            }
+            val overridden = card("""{"type": "area", "area": "kitchen", "color": "red"}""", dark = dark, vars = mapOf("red-color" to "#123456"))
+            assertEquals("theme red-color override (dark=$dark)", 0xFF123456.toInt(), shownIcons(overridden).last().tintColor)
+            val fallback = card("""{"type": "area", "area": "kitchen", "color": "not-a-color"}""", dark = dark)
+            assertEquals("unknown color falls back to stateIconColor (dark=$dark)", theme.stateIconColor, shownIcons(fallback).last().tintColor)
         }
     }
 }
