@@ -52,8 +52,12 @@ class ControlSelectOverflowTest {
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
+    /** The icons load on a thread of their own, and [MdiIcons.catalogSize] waits for them: until then an icon draws a stand-in. */
     @Before
-    fun icons() = MdiIcons.init(activity)
+    fun icons() {
+        MdiIcons.init(activity)
+        assertTrue("the icons loaded", MdiIcons.catalogSize() > 0)
+    }
 
     @After
     fun english() = HaLocale.set(FrontendLocale(), notify = false)
