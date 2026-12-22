@@ -26,6 +26,9 @@ What's new since 1.1.10. That release already had the draft translations, custom
   - A Home Assistant administrator can also install a shard from someone they trust, in Manage, with a file or a link.
     That one starts turned off. Manage shows who published it and what it uses first. Developers can [write their
     own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
+- **Switch the panel's relays on screen while Home Assistant is unreachable.** A tab appears on the right edge when Home
+  Assistant stops answering. Pull it out, or tap it, for a switch per relay. It goes away when Home Assistant is back.
+  The relay settings now have working switches too. (#3532)
 - **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
   and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.

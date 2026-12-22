@@ -41,6 +41,9 @@ below lists its own one by one.
   relays on the X1i's optional 2-output base. (#3259, #3402, #3450, #3527)
 - **Undo in Kiln also puts the S1 Plus's original radio firmware back,** before it hands the panel back to Aqara's
   app. The NSPanel Pro 120 and NSPanel Pro (Gen 2) get this too. (#3450)
+- **Switch the wall base's relays on screen while Home Assistant is unreachable.** A tab appears on the right edge when Home
+  Assistant stops answering. Pull it out, or tap it, for a switch per relay. It goes away when Home Assistant is back.
+  (#3532)
 - **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
   and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
@@ -110,6 +113,7 @@ below lists its own one by one.
 - **A dashboard that stops redrawing after a resize recovers within a few seconds,** on Android 10 and later. (#2954)
 - **The Radio page closes outdated backup questions and shows switch errors right away.** Zigbee and Thread role names
   also show in full on narrow screens. (#2769)
+- **Copying settings between panels no longer switches the wall base's relays.** (#3532)
 - **The settings menu closes when a timer rings or Assist appears.** If you open it again, it stays open.
 - **Setup and Settings fit small screens better.** Pages use the full width, long names and values stay whole, the
   first-boot Wi-Fi card scrolls, and the setup steps no longer snap back while you swipe. (#3329)

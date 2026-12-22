@@ -40,6 +40,12 @@ under 1.2.0-beta.1.
   shows up in Home Assistant next to the four built-in ones. (#3217)
 - **The Screen, Camera and Notifications pages offer their Home Assistant blueprints,** as on the Aqara S1 Plus.
   (#2832)
+- **Switch the panel's relay on screen while Home Assistant is unreachable.** A tab appears on the right edge when Home
+  Assistant stops answering. Pull it out, or tap it, for a switch per relay. It goes away when Home Assistant is back.
+  The relay settings now have working switches too. (#3532)
+- **The top button switches the relay while Home Assistant is unreachable.** Its LED shows whether the relay is on. When
+  Home Assistant is back, the button and its LED go back to their own job. It stays out of the way if another button is
+  in Relay mode, or if the wall switch isn't linked to the relay. (#3554)
 - **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
   and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
