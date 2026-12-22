@@ -38,8 +38,8 @@
       "total": "unos 10 minutos"
     },
     "recoveryNote": {
-      "title": "Usa un cable USB-C a USB-A",
-      "body": "Evita los cables USB-C a USB-C. Pueden provocar una caída de tensión en el panel durante la instalación."
+      "title": "Usa un cable USB-C a USB-A y un puerto USB con potencia suficiente",
+      "body": "Evita los cables USB-C a USB-C. Pueden provocar una caída de tensión en el panel durante la instalación. Además, muchos puertos USB de ordenador se quedan cortos cuando Android enciende la pantalla. Si el panel se reinicia una y otra vez en ese momento, conéctalo a través de un hub USB con alimentación propia de 5 V / 3 A, o colócalo en su base de pared con corriente y deja el USB-C conectado."
     },
     "recoverySteps": [
       "**Apaga el panel**. Sepáralo de la base de pared y desconecta el cable USB-C.",
@@ -90,7 +90,7 @@
   },
   "picker": {
     "needs": [
-      "Un cable de datos USB-C a USB-A (los cables USB-C a USB-C pueden provocar una caída de tensión en el panel)",
+      "Un cable de datos USB-C a USB-A (los cables USB-C a USB-C pueden provocar una caída de tensión en el panel), mejor a través de un hub USB con alimentación propia de 5 V / 3 A",
       "No hace falta abrir nada. El botón superior del marco inicia el instalador."
     ],
     "wayBack": "Kiln hace una copia de seguridad del panel antes de escribir nada, y Deshacer restaura el software original."

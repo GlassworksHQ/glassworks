@@ -38,8 +38,8 @@
       "total": "circa 10 minuti"
     },
     "recoveryNote": {
-      "title": "Usa un cavo da USB-C a USB-A",
-      "body": "Evita i cavi da USB-C a USB-C. Possono provocare un calo di tensione sul pannello durante l’installazione."
+      "title": "Usa un cavo da USB-C a USB-A e una porta USB abbastanza potente",
+      "body": "Evita i cavi da USB-C a USB-C. Possono provocare un calo di tensione sul pannello durante l’installazione. Inoltre, molte porte USB dei computer non bastano quando Android accende lo schermo. Se in quel momento il pannello continua a riavviarsi, collegalo tramite un hub USB alimentato da 5 V / 3 A, oppure rimettilo sulla base a parete alimentata lasciando collegato il cavo USB-C."
     },
     "recoverySteps": [
       "**Spegni il pannello**. Staccalo dalla base a parete e scollega il cavo USB-C.",
@@ -93,7 +93,7 @@
   },
   "picker": {
     "needs": [
-      "Un cavo dati da USB-C a USB-A (i cavi da USB-C a USB-C possono provocare un calo di tensione sul pannello)",
+      "Un cavo dati da USB-C a USB-A (i cavi da USB-C a USB-C possono provocare un calo di tensione sul pannello), meglio se tramite un hub USB alimentato da 5 V / 3 A",
       "Non devi aprire nulla. Il pulsante superiore sulla cornice avvia il programma di installazione"
     ],
     "wayBack": "Kiln esegue il backup del pannello prima di scrivere qualsiasi dato. Con Annulla puoi ripristinare il software originale."
