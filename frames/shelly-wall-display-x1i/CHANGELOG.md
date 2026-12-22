@@ -65,8 +65,6 @@ them.
 
 - **The panel no longer runs out of memory and restarts in a loop.** When you use the browser engine, it now runs in
   fewer processes. The setup steps no longer snap back while you swipe. (#3329)
-- **The panel no longer shows up in Home Assistant as `localhost`.** If Shelly never gave it a name, it now uses its
-  Glassworks name. You may have to restart the panel to see it. (#3561)
 - **Cards line up with Home Assistant in many more places.** Titles, icons, labels and buttons were often a pixel or
   two off, and so were cards further down a dashboard. This covers tiles, stacks, Bubble Card, button-card, Markdown,
   graphs and media players. (#3235, #3298, #3309, #3319, #3321, #3326, #3408, #3437, #3501, #3535)
