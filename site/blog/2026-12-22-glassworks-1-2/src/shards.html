@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif; }
+  .canvas {
+    position: relative; width: 1600px; height: 900px; padding: 68px 84px 62px;
+    background:
+      radial-gradient(760px 540px at 20% 24%, rgba(56, 189, 248, 0.16), transparent 62%),
+      radial-gradient(760px 540px at 82% 76%, rgba(167, 139, 250, 0.18), transparent 62%),
+      linear-gradient(145deg, #0b0a22 0%, #151238 56%, #1a143a 100%);
+    color: #fff;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; }
+  .eyebrow { font-size: 14px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #c4b5fd; margin-bottom: 10px; }
+  h2 { font-size: 46px; font-weight: 730; letter-spacing: -0.025em; }
+  .note { font-size: 18px; color: rgba(226,232,240,0.72); text-align: right; line-height: 1.4; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; margin: 34px 0 28px; flex: 1; }
+  .card {
+    border-radius: 26px; padding: 30px;
+    background: rgba(255,255,255,0.048);
+    border: 1px solid rgba(255,255,255,0.13);
+    box-shadow: 0 26px 64px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.12);
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  .chead { display: flex; align-items: center; gap: 16px; }
+  .cico {
+    width: 50px; height: 50px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  }
+  .ctitle { font-size: 27px; font-weight: 700; letter-spacing: -0.015em; }
+  .csub { font-size: 15px; color: rgba(226,232,240,0.68); margin-top: 2px; }
+  .badge {
+    margin-left: auto; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 5px 12px; border-radius: 999px;
+  }
+
+  /* Photos real screen mockup */
+  .mock {
+    flex: 1; border-radius: 18px; overflow: hidden; position: relative;
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 18px 40px rgba(0,0,0,0.42);
+  }
+  .photo-mock {
+    background: linear-gradient(180deg, #1d2d5c 0%, #6f4074 40%, #d96b59 72%, #f4a261 100%);
+  }
+  .sun {
+    position: absolute; right: 112px; top: 68px; width: 68px; height: 68px; border-radius: 50%;
+    background: radial-gradient(circle, #fff7d6 0%, #fde68a 42%, rgba(253,230,138,0) 72%);
+  }
+  .p-clock { position: absolute; left: 32px; bottom: 28px; z-index: 3; }
+  .p-time { font-size: 62px; font-weight: 600; letter-spacing: -0.04em; line-height: 1; text-shadow: 0 4px 18px rgba(0,0,0,0.38); }
+  .p-date { font-size: 16px; color: rgba(255,255,255,0.9); margin-top: 5px; font-weight: 500; }
+  .p-chip {
+    position: absolute; right: 20px; top: 20px; z-index: 3;
+    font-size: 12.5px; font-weight: 600; padding: 6px 13px; border-radius: 999px;
+    background: rgba(12,10,28,0.56); border: 1px solid rgba(255,255,255,0.22);
+  }
+
+  /* Intercom real incoming-call card mockup */
+  .call-mock {
+    background: #101218;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 28px 30px;
+  }
+  .call-top { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; color: rgba(255,255,255,0.62); }
+  .enc {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+    background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.34); color: #6ee7b7; font-size: 12px; font-weight: 600;
+  }
+  .call-mid { display: flex; align-items: center; gap: 22px; }
+  .avatar {
+    width: 72px; height: 72px; border-radius: 20px;
+    background: linear-gradient(145deg, rgba(167,139,250,0.28), rgba(56,189,248,0.18));
+    border: 1px solid rgba(167,139,250,0.45);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .caller { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .caller-sub { font-size: 15px; color: rgba(226,232,240,0.68); margin-top: 4px; }
+  .call-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cbtn {
+    padding: 15px 0; border-radius: 14px; text-align: center; font-size: 17px; font-weight: 650;
+  }
+  .ans { background: #16a34a; color: #fff; }
+  .dec { background: rgba(239,68,68,0.18); border: 1px solid rgba(239,68,68,0.42); color: #fca5a5; }
+
+  .specs { display: flex; gap: 10px; flex-wrap: wrap; }
+  .sp {
+    font-size: 13.5px; font-weight: 560; padding: 7px 13px; border-radius: 10px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(226,232,240,0.88);
+  }
+  .foot {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12);
+    font-size: 16px; color: rgba(226,232,240,0.74);
+  }
+  .mono { font-family: ui-monospace, "SF Mono", monospace; font-size: 14.5px; color: #7dd3fc; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="head">
+    <div>
+      <div class="eyebrow">Shards (beta) · Official Add-ons</div>
+      <h2>Two first shards, zero Core bloat</h2>
+    </div>
+    <div class="note">Signed .gwp packages, turned on when you install them.<br>Verified "From Glassworks" on the panel and in Manage.</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="chead">
+        <div class="cico" style="background:rgba(56,189,248,0.15);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m3 17 4-4 3 3 6-6 5 5"/></svg>
+        </div>
+        <div>
+          <div class="ctitle">Photos</div>
+          <div class="csub">Idle screensaver · Android 8+</div>
+        </div>
+        <span class="badge" style="background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.38);color:#7dd3fc">v1.1.0</span>
+      </div>
+
+      <div class="mock photo-mock">
+        <div class="sun"></div>
+        <div class="p-chip">Immich · Family Trips</div>
+        <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 600 300" preserveAspectRatio="none">
+          <path d="M0,192 L110,136 L218,176 L354,104 L478,162 L600,126 L600,300 L0,300 Z" fill="rgba(45,29,78,0.72)"/>
+          <path d="M0,226 L138,184 L262,216 L410,164 L526,204 L600,178 L600,300 L0,300 Z" fill="rgba(22,16,48,0.88)"/>
+        </svg>
+        <div class="p-clock">
+          <div class="p-time">19:30</div>
+          <div class="p-date">Tuesday · December 22</div>
+        </div>
+      </div>
+
+      <div class="specs">
+        <span class="sp">HA My media &amp; Immich 2.0+</span>
+        <span class="sp">Read-only API key</span>
+        <span class="sp">No native libs · No browser</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chead">
+        <div class="cico" style="background:rgba(167,139,250,0.15);border:1px solid rgba(167,139,250,0.4);color:#c4b5fd">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.75" width="12" height="18.5" rx="2.5"/><circle cx="12" cy="8.5" r="2.25"/><path d="M9.5 14.5h5M9.5 17.5h5"/></svg>
+        </div>
+        <div>
+          <div class="ctitle">Intercom</div>
+          <div class="csub">Panel-to-panel &amp; SIP door stations</div>
+        </div>
+        <span class="badge" style="background:rgba(167,139,250,0.14);border:1px solid rgba(167,139,250,0.38);color:#c4b5fd">Beta · v1.0.0</span>
+      </div>
+
+      <div class="mock call-mock">
+        <div class="call-top">
+          <span>Incoming call · 19:30</span>
+          <span class="enc">Encrypted · Local</span>
+        </div>
+        <div class="call-mid">
+          <div class="avatar">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.75" width="12" height="18.5" rx="2.5"/><circle cx="12" cy="8.5" r="2.25"/><path d="M9.5 14.5h5M9.5 17.5h5"/></svg>
+          </div>
+          <div>
+            <div class="caller">Kitchen panel</div>
+            <div class="caller-sub">Direct call · No server required</div>
+          </div>
+        </div>
+        <div class="call-btns">
+          <div class="cbtn ans">Answer</div>
+          <div class="cbtn dec">Decline</div>
+        </div>
+      </div>
+
+      <div class="specs">
+        <span class="sp">SIP H.264 video in</span>
+        <span class="sp">Shares mic with Assist</span>
+        <span class="sp">ESPHome call entities</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>Build your own add-on with the Shard SDK (developer preview)</span>
+    <span class="mono">docs/shards-authoring.md</span>
+  </div>
+</div>
+</body>
+</html>
