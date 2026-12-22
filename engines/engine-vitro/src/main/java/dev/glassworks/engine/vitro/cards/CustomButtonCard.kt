@@ -29,6 +29,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -58,7 +60,11 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
  * A native `custom:button-card`. The view is the card's host; the card itself ([surface], `ha-card`) keeps its own
  * height inside it, as button-card's does: a stack that stretches the host doesn't stretch the card.
  */
-class CustomButtonCardView(private val ctx: VitroCardContext, private val config: CardConfig) : FrameLayout(ctx.context) {
+class CustomButtonCardView(private val ctx: VitroCardContext, private val config: CardConfig) : FrameLayout(ctx.context), ExactHeight {
+    /** Its height before rounding ([ButtonGridLayout.exactCardHeight]); NaN when it can't be told, and in a slot of its own height. */
+    override var exactHeightPx: Float = Float.NaN
+        private set
+
     private val raw: JSONObject = config.raw
     private val entityId: String? = raw.optString("entity", "").ifEmpty { null }?.let(ButtonCardJs::literal)
     private val layout: String = raw.optString("layout", "vertical").ifEmpty { "vertical" }
@@ -403,6 +409,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             extraBottom = line - (fmi.descent - fmi.ascent) - extraTop
         }
         tv.setPadding(px(pad[3].px(0f, sp)), px(pad[0].px(0f, sp)) + extraTop, px(pad[1].px(0f, sp)), px(pad[2].px(0f, sp)) + extraBottom)
+        // Its lines are whole device px, its paddings may not be; a line height of its own isn't worked out.
+        val exactPad = (pad[0].px(0f, sp) + pad[2].px(0f, sp)) * ctx.dp - px(pad[0].px(0f, sp)) - px(pad[2].px(0f, sp))
+        (tv.layoutParams as? ButtonGridLayout.Params)?.textRemainder = if (st.lineHeight == null || st.lineHeight.trim() == "normal") exactPad else Float.NaN
     }
 
     /** Grid placement of one item: the sheet's `align-self` and `justify-self`, its own styles over them. */
@@ -678,7 +687,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec).takeIf { MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED }
             ?: px(200f)
-        val wCss = w / ctx.dp
+        val wCss = (ExactOrigin.exactWidthOf(this) ?: w.toFloat()) / ctx.dp
         val hostH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else null
         // The card's height: its aspect ratio, its own `height`, or (section mode, `height: 100%`) the slot's.
         val definite: Int? = when {
@@ -692,7 +701,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // not 26.88), and snaps the card's edges to device px once: the content starts at the top padding rounded, and
         // the bottom padding takes what rounding both adds (40.3 + 40.3 device px is 40 above and 41 below, not 40 + 40).
         val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp) }
-        val (top, bottom) = grid.verticalPadding(pad[0], pad[2])
+        val (top, bottom) = snapSides(pad[0], pad[2])
         val (left, right) = grid.horizontalPadding(pad[3], pad[1])
         surface.cssPadding(listOf(top, right, bottom, left))
         // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the
@@ -708,6 +717,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val cardH = if (surface.visibility == GONE) 0 else surface.measuredHeight
         lockOverlay?.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(cardH, MeasureSpec.EXACTLY))
         setMeasuredDimension(w, hostH ?: cardH)
+        val fixed = if (aspectRatio != null) wCss * ctx.dp / aspectRatio else cardHeight?.takeIf { it.unit != "%" }?.let { it.px(0f, BASE_FONT_PX) * ctx.dp }
+        val own = hostH == null && surface.failure == null && surface.visibility != GONE && !blank
+        exactHeightPx = if (own) grid.exactCardHeight(wCss, pad, surface.paddingTop - top, fixed, cardMinHeight?.let { it.px(0f) * ctx.dp }) else Float.NaN
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -952,6 +964,20 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 else -> iw
             }
             return h + padPx(0, cellW) + padPx(2, cellW)
+        }
+
+        override fun exactNaturalHeight(widthCss: Float): Float {
+            val (t, r, b, l) = padCss.map { geckoPaddingPx(it, widthCss, ctx.dp) }
+            val inner = (widthCss * ctx.dp - l - r).coerceAtLeast(0f)
+            if (iconWidth?.unit == "em" || iconHeight?.unit == "em") return Float.NaN
+            val iw = iconWidth?.takeIf { !it.isAuto }?.let { geckoPaddingPx(it, inner / ctx.dp, ctx.dp) } ?: inner
+            val h = when {
+                showingPicture -> geckoPaddingPx(ButtonCardCss.Length(iw / ctx.dp * (pictureAspect ?: 1f), "px"), 0f, ctx.dp)
+                iconHeight != null -> geckoPaddingPx(iconHeight!!, 0f, ctx.dp).takeIf { iconHeight!!.unit != "%" } ?: Float.NaN
+                fixedCard -> 0f
+                else -> iw
+            }
+            return h + t + b
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -1209,32 +1235,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             is String -> v.isNotEmpty()
             else -> true
         }
-
-        /**
-         * One side of the card's padding, [l], in device px as GeckoView resolves it for a card [wCss] CSS px wide at
-         * [dp]: in app units (60 a CSS px), a percentage of the width floored to one, as Gecko computes a percentage of
-         * its containing block. Unrounded: the card rounds its edges once ([snapSides]).
-         */
-        internal fun geckoPaddingPx(l: ButtonCardCss.Length, wCss: Float, dp: Float): Float {
-            val au = if (l.unit == "%") {
-                kotlin.math.floor(l.value.toDouble() * wCss.toDouble() * APP_UNITS / 100.0 + 1e-6)
-            } else {
-                l.px(wCss).takeIf { it.isFinite() }?.let { Math.round(it * APP_UNITS).toDouble() } ?: 0.0
-            }
-            return (au.coerceAtLeast(0.0) / APP_UNITS * dp).toFloat()
-        }
-
-        /**
-         * The paddings [before] and [after] a box (device px, unrounded) as whole px, its edges snapped once: the content
-         * starts at [before] rounded, and [after] takes what rounding the two together adds.
-         */
-        internal fun snapSides(before: Float, after: Float): Pair<Int, Int> {
-            val first = before.roundToInt()
-            return first to ((before + after).roundToInt() - first)
-        }
-
-        /** Gecko's app units in a CSS px. */
-        private const val APP_UNITS = 60.0
 
         /** A color as CSS writes it, for the card surface's parser. */
         fun cssColor(c: Int): String = "rgba(${Color.red(c)}, ${Color.green(c)}, ${Color.blue(c)}, ${"%.4f".format(Locale.ROOT, Color.alpha(c) / 255f)})"

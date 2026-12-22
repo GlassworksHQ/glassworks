@@ -197,12 +197,12 @@ class CardExactHeightsTest {
         assertEquals(emptyList<String>(), off)
     }
 
-    @Test fun aButtonInAGridRowOfItsOwnHeightReportsNone() {
-        // The row is 48.5 px, the icon cell in it 48.2: the card is as tall as the row.
+    @Test fun aButtonInAGridRowOfItsOwnHeightIsAsTallAsTheRow() {
+        // The row is 48.5 CSS px, the icon cell in it 48.2: 72.75 px and the 2 of border, not 74.3.
         val card = dev.glassworks.engine.vitro.cards.CustomButtonCardView(context(screen()), config("""{"type":"custom:button-card","icon":"mdi:home","show_name":false,
             "styles":{"card":[{"padding":"0"}],"img_cell":[{"height":"48.2px"}],"grid":[{"grid-template-areas":"\"i\""},{"grid-template-rows":"48.5px"}]}}""")).at(screen(), 486)
         assertEquals(75, card.measuredHeight)
-        assertTrue("the cell's own height isn't the card's", exact(card).isNaN())
+        assertEquals(74.75, exact(card), 0.001)
     }
 
     @Test fun aClockWeatherCardsErrorIsAsTallWhetherItDrewBeforeOrNot() {
