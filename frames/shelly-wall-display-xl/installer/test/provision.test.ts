@@ -64,6 +64,13 @@ describe('provision', () => {
     expect(a.cmds).not.toContain('pm disable-user --user 0 cloud.shelly.placeholder');
   });
 
+  it('reports another home screen a person installed, and leaves it on', async () => {
+    const a = new FakeXlAndroid({ otherHome: 'com.example.kiosk' });
+    expect(await provision(a, { apk })).toEqual({ otherLaunchers: ['com.example.kiosk'] });
+    expect(a.cmds.some((c) => /(disable|uninstall|force-stop).*com\.example\.kiosk/.test(c))).toBe(false);
+    expect(await provision(new FakeXlAndroid(), { apk })).toEqual({});
+  });
+
   it('stops when Android still opens another home screen', async () => {
     const a = new FakeXlAndroid({ homeIgnored: true });
     await expect(provision(a, { apk })).rejects.toThrow(/still opens com\.android\.settings\/\.FallbackHome/);

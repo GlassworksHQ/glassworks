@@ -252,6 +252,8 @@
   "done.backup.dumpHint": "Deze ZIP kan niet worden gebruikt voor Ongedaan maken. Hij kan privégegevens van het apparaat bevatten, dus houd hem privé. Als je dit scherm verlaat, wordt de diagnostische kopie weggegooid.",
   "done.next.title": "Daarna, in Home Assistant",
   "done.undo": "Ongedaan maken",
+  "done.launchers.title": "Een andere app kan {app} bedekken",
+  "done.launchers.body": "{apps} kan vanzelf openen als het paneel start. Kiln heeft er niets aan veranderd. Neemt de app het scherm over, verwijder hem dan of zet automatisch starten uit.",
   "done.backToKiln": "Terug naar Kiln",
   "undo.title": "Originele software terugzetten",
   "undo.lede": "Kies hoe je {the} wilt terugzetten en welke back-up je gebruikt. Er verandert nog niets op {the}.",
