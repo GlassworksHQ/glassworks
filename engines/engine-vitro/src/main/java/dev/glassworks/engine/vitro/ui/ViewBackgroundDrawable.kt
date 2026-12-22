@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
 internal class ViewBackgroundDrawable(
     val bitmap: Bitmap,
     val style: ViewImageBackground,
-    private val dp: Float,
+    internal val dp: Float,
     private val naturalWidth: Int = bitmap.width,
     private val naturalHeight: Int = bitmap.height,
 ) : Drawable() {

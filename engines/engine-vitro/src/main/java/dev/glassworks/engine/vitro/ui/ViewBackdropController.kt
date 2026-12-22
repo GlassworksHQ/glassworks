@@ -26,9 +26,10 @@ import kotlin.math.max
  *   scrolling the view's [ScrollView] never redraws the backdrop bitmap.
  * - `attachment: scroll` image backgrounds (HA's default for object-form and CSS `url()` backgrounds) paint onto the
  *   shown view's scrollable content container so the image scrolls with the cards, matching `hui-view-background`.
- * - At most one decoded view background bitmap is kept at a time (for the currently shown view); switching views,
- *   resetting the server, or detaching from the window immediately releases the previous view's drawable and any
- *   entity/connection watchers.
+ * - The active decoded bitmap stays resident when the next view asks for the same image at the same size (moving only
+ *   the drawable, with no flat-color flash), and up to [VitroImageCache.MAX_BACKDROPS] recent view backgrounds within
+ *   [VitroImageCache.MAX_BACKDROP_BYTES] stay cached in [VitroImageCache] keyed by raw id (never signed URL), dropped
+ *   on memory trim, server reset, and sign-in change.
  */
 internal class ViewBackdropController(private val host: VitroView) {
     private var generation = 0
@@ -37,6 +38,10 @@ internal class ViewBackdropController(private val host: VitroView) {
     private var connUnsub: (() -> Unit)? = null
     private var lastTheme: ResolvedTheme? = null
     private var releasedOnDetach = false
+    private var shownKey: VitroImageCache.BackdropKey? = null
+    private var shownDecoded: MediaSourceResolver.DecodedBitmap? = null
+    private var shownEntityStamp: Int? = null
+    private var shownCacheGen: Int = -1
 
     /** The last [ViewBackgroundDrawable] currently painted (either fixed or scrolling). Tests. */
     internal var activeImageDrawableForTests: ViewBackgroundDrawable? = null
@@ -45,6 +50,7 @@ internal class ViewBackdropController(private val host: VitroView) {
     fun clear() {
         lastTheme = null
         releasedOnDetach = false
+        VitroImageCache.clearBackdrops()
         releaseResources()
     }
 
@@ -62,9 +68,17 @@ internal class ViewBackdropController(private val host: VitroView) {
         apply(theme, host.viewCache[host.currentViewIndex])
     }
 
+    private fun clearShown() {
+        shownKey = null
+        shownDecoded = null
+        shownEntityStamp = null
+        shownCacheGen = -1
+    }
+
     private fun releaseResources() {
         generation++
         dropWatchers()
+        clearShown()
         clearScrollTarget()
         activeImageDrawableForTests = null
         host.backdrop.background = null
@@ -74,20 +88,18 @@ internal class ViewBackdropController(private val host: VitroView) {
 
     /**
      * Applies [theme]'s backdrop for the shown view [viewRoot] (null during initial state waits or theme-only preview).
-     * When [viewRoot] arrives after a theme-only [apply], calling [apply] again binds scroll-attached backgrounds to
-     * [viewRoot]'s scrollable content container without re-decoding if the same image is already shown.
+     * Reuses the already-decoded bitmap synchronously on same-image switches, rebuilds, theme reloads, and cached view
+     * switches without flashing a flat background frame.
      */
     fun apply(theme: ResolvedTheme, viewRoot: View? = null) {
         val gen = ++generation
         lastTheme = theme
         releasedOnDetach = false
         dropWatchers()
-        clearScrollTarget()
-        activeImageDrawableForTests = null
 
         fun setFixedPicture(d: Drawable) {
             host.background = null
-            host.backdrop.background = d
+            if (host.backdrop.background !== d) host.backdrop.background = d
             host.backdrop.visibility = VISIBLE
             host.backdrop.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         }
@@ -99,102 +111,194 @@ internal class ViewBackdropController(private val host: VitroView) {
             host.setBackgroundColor(c)
         }
 
+        fun paintImage(decoded: MediaSourceResolver.DecodedBitmap, style: ViewImageBackground, scrollTarget: View?) {
+            val reuse = activeImageDrawableForTests?.takeIf {
+                it.bitmap === decoded.bitmap && it.style == style && it.dp == host.dp
+            }
+            val drawable = reuse ?: ViewBackgroundDrawable(decoded.bitmap, style, host.dp, decoded.naturalWidth, decoded.naturalHeight)
+            activeImageDrawableForTests = drawable
+            if (style.fixed || scrollTarget == null) {
+                clearScrollTarget()
+                setFixedPicture(drawable)
+            } else {
+                if (activeScrollTarget !== scrollTarget) {
+                    clearScrollTarget()
+                    activeScrollTarget = scrollTarget
+                }
+                if (scrollTarget.background !== drawable) scrollTarget.background = drawable
+                host.backdrop.background = null
+                host.backdrop.visibility = GONE
+                host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
+                host.setBackgroundColor(style.fallbackColor)
+            }
+        }
+
         when (val bg = theme.background) {
-            is ThemeBackground.Solid -> setFlatColor(bg.color)
-            is ThemeBackground.LinearGradient -> setFixedPicture(
-                CssBackgroundDrawable(
-                    CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) })), null),
-                    host.dp,
-                ),
-            )
-            is ThemeBackground.RadialGradient -> setFixedPicture(RadialBackdrop(bg.colors))
-            is ThemeBackground.Layers -> setFixedPicture(CssBackgroundDrawable(bg.css, host.dp))
+            is ThemeBackground.Solid -> {
+                clearShown()
+                clearScrollTarget()
+                activeImageDrawableForTests = null
+                setFlatColor(bg.color)
+            }
+            is ThemeBackground.LinearGradient -> {
+                clearShown()
+                clearScrollTarget()
+                activeImageDrawableForTests = null
+                setFixedPicture(
+                    CssBackgroundDrawable(
+                        CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) })), null),
+                        host.dp,
+                    ),
+                )
+            }
+            is ThemeBackground.RadialGradient -> {
+                clearShown()
+                clearScrollTarget()
+                activeImageDrawableForTests = null
+                setFixedPicture(RadialBackdrop(bg.colors))
+            }
+            is ThemeBackground.Layers -> {
+                clearShown()
+                clearScrollTarget()
+                activeImageDrawableForTests = null
+                setFixedPicture(CssBackgroundDrawable(bg.css, host.dp))
+            }
             is ThemeBackground.ImageUrl -> {
-                setFlatColor(bg.fallbackColor)
                 val style = bg.style
                 val scrollTarget = if (style.fixed) null else scrollTargetOf(viewRoot)
-                // If a scroll-attached background is requested before the view tree exists, wait until renderView
-                // calls apply(theme, viewRoot) with the built view.
-                if (!style.fixed && viewRoot != null && scrollTarget == null) return
-                val ctx = host.cardContext(theme, viewIndex = -1) ?: return
-                loadAndPaint(ctx, style, gen, scrollTarget, ::setFixedPicture)
+                val ctx = host.cardContext(theme, viewIndex = -1) ?: run {
+                    clearShown()
+                    clearScrollTarget()
+                    activeImageDrawableForTests = null
+                    setFlatColor(bg.fallbackColor)
+                    return
+                }
+                val key = VitroImageCache.BackdropKey(ctx.haBase, style.image, targetDecodeDim())
+                val eid = MediaSourceResolver.imageEntityId(style.image)
+                val entityUrl = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it]) }
+                val entityStamp = entityUrl?.hashCode()
+                val cacheGen = VitroImageCache.generation
+                val cached = shownDecoded?.takeIf {
+                    shownCacheGen == cacheGen &&
+                        shownKey == key &&
+                        shownEntityStamp == entityStamp &&
+                        !it.bitmap.isRecycled
+                } ?: VitroImageCache.getBackdrop(key, entityStamp)
+
+                if (cached != null) {
+                    shownKey = key
+                    shownDecoded = cached
+                    shownEntityStamp = entityStamp
+                    shownCacheGen = cacheGen
+                    paintImage(cached, style, scrollTarget)
+                    if (eid != null) {
+                        watchImageEntity(ctx, eid, entityUrl, style, key, gen, scrollTarget, ::paintImage)
+                    }
+                    return
+                }
+
+                clearShown()
+                clearScrollTarget()
+                activeImageDrawableForTests = null
+                setFlatColor(bg.fallbackColor)
+                loadAndPaint(ctx, style, key, eid, entityUrl, gen, scrollTarget, ::paintImage)
             }
+        }
+    }
+
+    private fun watchImageEntity(
+        ctx: VitroCardContext,
+        eid: String,
+        initialEntityUrl: String?,
+        style: ViewImageBackground,
+        key: VitroImageCache.BackdropKey,
+        gen: Int,
+        scrollTarget: View?,
+        paintImage: (MediaSourceResolver.DecodedBitmap, ViewImageBackground, View?) -> Unit,
+    ) {
+        var lastEntityUrl = initialEntityUrl
+        entityUnsub = ctx.store.subscribe(eid) { s ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                val nextUrl = MediaSourceResolver.imageEntityUrl(eid, s)
+                if (nextUrl != null && nextUrl != lastEntityUrl) {
+                    lastEntityUrl = nextUrl
+                    VitroImageCache.removeBackdrop(key)
+                    fetchAndPaint(ctx, style, key, nextUrl.hashCode(), gen, scrollTarget, paintImage) {}
+                }
+            }
+        }
+    }
+
+    private fun fetchAndPaint(
+        ctx: VitroCardContext,
+        style: ViewImageBackground,
+        key: VitroImageCache.BackdropKey,
+        expectedStamp: Int?,
+        gen: Int,
+        scrollTarget: View?,
+        paintImage: (MediaSourceResolver.DecodedBitmap, ViewImageBackground, View?) -> Unit,
+        onLoaded: () -> Unit,
+    ) {
+        if (gen != generation) return
+        val cacheGen = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
+        MediaSourceResolver.loadDirect(ctx, style.image, maxDim = key.maxDim, fullColor = true) { decoded ->
+            if (gen != generation || decoded == null) return@loadDirect
+            VitroImageCache.putBackdrop(key, decoded, expectedStamp, cacheGen, trimEpoch)
+            shownKey = key
+            shownDecoded = decoded
+            shownEntityStamp = expectedStamp
+            shownCacheGen = cacheGen
+            onLoaded()
+            paintImage(decoded, style, scrollTarget)
         }
     }
 
     private fun loadAndPaint(
         ctx: VitroCardContext,
         style: ViewImageBackground,
+        key: VitroImageCache.BackdropKey,
+        eid: String?,
+        initialEntityUrl: String?,
         gen: Int,
         scrollTarget: View?,
-        setFixedPicture: (Drawable) -> Unit,
+        paintImage: (MediaSourceResolver.DecodedBitmap, ViewImageBackground, View?) -> Unit,
     ) {
-        val targetDim = targetDecodeDim()
         var loaded = false
-        var lastEntityUrl: String? = null
-
-        fun startLoad() {
-            if (gen != generation) return
-            MediaSourceResolver.loadDirect(ctx, style.image, maxDim = targetDim, fullColor = true) { decoded ->
-                if (gen != generation) return@loadDirect
-                if (decoded == null) return@loadDirect
-                loaded = true
-                val drawable = ViewBackgroundDrawable(decoded.bitmap, style, host.dp, decoded.naturalWidth, decoded.naturalHeight)
-                activeImageDrawableForTests = drawable
-                if (style.fixed || scrollTarget == null) {
-                    setFixedPicture(drawable)
-                } else {
-                    clearScrollTarget()
-                    activeScrollTarget = scrollTarget
-                    scrollTarget.background = drawable
-                }
-            }
+        val onLoaded = {
+            loaded = true
+            connUnsub?.invoke()
+            connUnsub = null
         }
 
         // HA's hui-view-background observes `image.*` entity updates for `media-source://image/image.<id>`.
-        val eid = MediaSourceResolver.imageEntityId(style.image)
         if (eid != null) {
-            lastEntityUrl = MediaSourceResolver.imageEntityUrl(eid, ctx.store[eid])
-            entityUnsub = ctx.store.subscribe(eid) { s ->
-                ctx.main.post {
-                    if (gen != generation) return@post
-                    val nextUrl = MediaSourceResolver.imageEntityUrl(eid, s)
-                    if (nextUrl != null && nextUrl != lastEntityUrl) {
-                        lastEntityUrl = nextUrl
-                        startLoad()
-                    }
-                }
-            }
+            watchImageEntity(ctx, eid, initialEntityUrl, style, key, gen, scrollTarget, paintImage)
         } else if (MediaSourceResolver.isMediaSource(style.image)) {
-            // Re-resolve after a connection drop/reconnect if the image didn't load yet (or signed URL expired).
-            var wasDisconnected = !ctx.haConnected()
+            // Re-resolve after reconnect only when the image did not load yet (never reload one already on screen).
             connUnsub = ctx.watchConnection { connected ->
                 ctx.main.post {
                     if (gen != generation) return@post
-                    if (!connected) {
-                        wasDisconnected = true
-                    } else if (wasDisconnected || !loaded) {
-                        wasDisconnected = false
+                    if (connected && !loaded) {
                         MediaSourceResolver.invalidate(ctx, style.image)
-                        startLoad()
+                        fetchAndPaint(ctx, style, key, null, gen, scrollTarget, paintImage, onLoaded)
                     }
                 }
             }
         }
-        startLoad()
+        fetchAndPaint(ctx, style, key, initialEntityUrl?.hashCode(), gen, scrollTarget, paintImage, onLoaded)
     }
 
-    /** Decode target dimension in device px: screen/view long edge, bounded to [MIN_DECODE_DIM]..[MAX_DECODE_DIM]. */
+    /**
+     * Decode target dimension in device px: display long edge, bounded to [MIN_DECODE_DIM]..[MAX_DECODE_DIM].
+     * Always uses `displayMetrics` rather than `host.width`/`host.height` so a dashboard arriving before the first
+     * layout (e.g. warm cache) decodes at the real display resolution and keeps the exact same cache key after layout
+     * (including on devices where system bars make `host` slightly smaller than the display).
+     */
     internal fun targetDecodeDim(): Int {
-        val vw = host.width
-        val vh = host.height
-        val longest = if (vw > 0 && vh > 0) {
-            max(vw, vh)
-        } else {
-            val dm = host.resources.displayMetrics
-            max(dm.widthPixels, dm.heightPixels)
-        }
-        return longest.coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
+        val dm = host.resources.displayMetrics
+        return max(dm.widthPixels, dm.heightPixels).coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
     }
 
     private fun scrollTargetOf(viewRoot: View?): View? = when (viewRoot) {

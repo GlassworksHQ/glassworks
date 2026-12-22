@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -500,7 +501,395 @@ class ViewBackgroundTest {
         drainMain { vv.backdrop.background is ViewBackgroundDrawable }
         assertTrue(vv.backdrop.background is ViewBackgroundDrawable)
 
-        // Decode target dimension tracks viewport size (clamped to MAX_IMAGE_DIM..2048).
-        assertEquals(960, vv.backdropController.targetDecodeDim())
+        // Decode target dimension tracks displayMetrics (clamped to MAX_IMAGE_DIM..2048), stable across layout.
+        val dm = activity.resources.displayMetrics
+        val expectedDim = maxOf(dm.widthPixels, dm.heightPixels).coerceIn(VitroCardContext.MAX_IMAGE_DIM, 2048)
+        assertEquals(expectedDim, vv.backdropController.targetDecodeDim())
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun viewSwitchReusesCachedBackgroundsWithoutFlatColorFlashAndDropsOnTrimResetAndSignIn() {
+        val pngA = testPngBytes(16, 12, 0xFF2244AA.toInt())
+        val pngB = testPngBytes(16, 12, 0xFFAA4422.toInt())
+        val hitsA = AtomicInteger(0)
+        val hitsB = AtomicInteger(0)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/bg-a.png") { ex ->
+                hitsA.incrementAndGet()
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, pngA.size.toLong())
+                ex.responseBody.use { it.write(pngA) }
+            }
+            createContext("/local/bg-b.png") { ex ->
+                hitsB.incrementAndGet()
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, pngB.size.toLong())
+                ex.responseBody.use { it.write(pngB) }
+            }
+            start()
+        }
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+        val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
+            useTestSession(haBase = base)
+        }
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [
+                        {
+                            "title": "A",
+                            "path": "a",
+                            "background": {"image": "/local/bg-a.png", "attachment": "scroll"},
+                            "cards": [{"type": "markdown", "content": "A"}]
+                        },
+                        {
+                            "title": "A2",
+                            "path": "a2",
+                            "background": {"image": "/local/bg-a.png", "attachment": "scroll"},
+                            "cards": [{"type": "markdown", "content": "A2"}]
+                        },
+                        {
+                            "title": "B",
+                            "path": "b",
+                            "background": {"image": "/local/bg-b.png", "attachment": "scroll"},
+                            "cards": [{"type": "markdown", "content": "B"}]
+                        },
+                        {
+                            "title": "FixedA",
+                            "path": "fa",
+                            "background": {"image": "/local/bg-a.png", "attachment": "fixed"},
+                            "cards": [{"type": "markdown", "content": "FA"}]
+                        },
+                        {
+                            "title": "FixedA2",
+                            "path": "fa2",
+                            "background": {"image": "/local/bg-a.png", "attachment": "fixed"},
+                            "cards": [{"type": "markdown", "content": "FA2"}]
+                        }
+                    ]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, "a")
+        vv.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 960, 480)
+        drainMain { vv.backdropController.activeImageDrawableForTests != null }
+        val bmpA = vv.backdropController.activeImageDrawableForTests!!.bitmap
+        assertEquals(1, hitsA.get())
+
+        // Same image on another view: painted synchronously with ZERO reload and ZERO flat-color frame.
+        vv.openViewAsTab("a2")
+        val scrollA2 = (vv.viewCache[1] as ScrollView).getChildAt(0)
+        assertTrue("same-image switch must paint synchronously without flat-color flash", scrollA2.background is ViewBackgroundDrawable)
+        assertSame(bmpA, (scrollA2.background as ViewBackgroundDrawable).bitmap)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("same image on two views loads once", 1, hitsA.get())
+
+        // Switch to B (different image): loads B once.
+        vv.openViewAsTab("b")
+        drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap != bmpA && vv.backdropController.activeImageDrawableForTests != null }
+        val bmpB = vv.backdropController.activeImageDrawableForTests!!.bitmap
+        assertEquals(1, hitsB.get())
+
+        // Switch back to A: A -> B -> A hits the bounded backdrop LRU synchronously (1 load each, no flat-color flash).
+        vv.openViewAsTab("a")
+        val scrollA = (vv.viewCache[0] as ScrollView).getChildAt(0)
+        assertTrue("A -> B -> A must paint A synchronously from LRU", scrollA.background is ViewBackgroundDrawable)
+        assertSame(bmpA, (scrollA.background as ViewBackgroundDrawable).bitmap)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, hitsA.get())
+        assertEquals(1, hitsB.get())
+
+        // Fixed same-image switch keeps backdrop VISIBLE and never flashes GONE/null.
+        vv.openViewAsTab("fa")
+        assertEquals(View.VISIBLE, vv.backdrop.visibility)
+        assertSame(bmpA, (vv.backdrop.background as ViewBackgroundDrawable).bitmap)
+        vv.openViewAsTab("fa2")
+        assertEquals(View.VISIBLE, vv.backdrop.visibility)
+        assertSame(bmpA, (vv.backdrop.background as ViewBackgroundDrawable).bitmap)
+        assertEquals(1, hitsA.get())
+
+        // onTrimMemory drops cached backgrounds: switching away and back reloads.
+        VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(0, VitroImageCache.backdropCountForTests())
+        vv.openViewAsTab("b")
+        drainMain { hitsB.get() == 2 && vv.backdropController.activeImageDrawableForTests != null }
+        assertEquals(2, hitsB.get())
+
+        // Sign-in change clears backdrop cache and bumps generation so even same-view apply reloads.
+        VitroImageCache.noteToken("sign-in-1")
+        vv.openViewAsTab("a")
+        drainMain { hitsA.get() == 2 && vv.backdropController.activeImageDrawableForTests != null }
+        VitroImageCache.noteToken("sign-in-2")
+        assertEquals(0, VitroImageCache.backdropCountForTests())
+        vv.openViewAsTab("a2")
+        drainMain { hitsA.get() == 3 && vv.backdropController.activeImageDrawableForTests != null }
+        assertEquals(3, hitsA.get())
+
+        // resetForServer drops cached backgrounds.
+        assertTrue(VitroImageCache.backdropCountForTests() > 0)
+        vv.resetForServer()
+        assertEquals(0, VitroImageCache.backdropCountForTests())
+        assertNull(vv.backdropController.activeImageDrawableForTests)
+        assertEquals(bmpB.width, 16)
+    }
+
+    @Test
+    fun themeLovelaceBackgroundUrlReusesBitmapAcrossViewsAndThemeReload() {
+        val png = testPngBytes(16, 12, 0xFF553399.toInt())
+        val hits = AtomicInteger(0)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/theme-wall.png") { ex ->
+                hits.incrementAndGet()
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+        val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
+            useTestSession(haBase = base)
+        }
+        val catalog = ThemeCatalog.parse(
+            JSONObject(
+                """{
+                    "default_theme": "Wall",
+                    "default_dark_theme": "Wall",
+                    "themes": {
+                        "Wall": {"lovelace-background": "center / cover no-repeat url('/local/theme-wall.png')"}
+                    }
+                }""",
+            ),
+        )
+        vv.setThemes(catalog)
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [
+                        {"title": "One", "path": "one", "cards": [{"type": "markdown", "content": "1"}]},
+                        {"title": "Two", "path": "two", "cards": [{"type": "markdown", "content": "2"}]}
+                    ]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, "one")
+        vv.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 960, 480)
+        drainMain { vv.backdropController.activeImageDrawableForTests != null }
+        val bmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
+        assertEquals(1, hits.get())
+
+        // Switch view: same theme lovelace-background paints synchronously on the new view with zero reload.
+        vv.openViewAsTab("two")
+        val scrollTwo = (vv.viewCache[1] as ScrollView).getChildAt(0)
+        assertTrue(scrollTwo.background is ViewBackgroundDrawable)
+        assertSame(bmp, (scrollTwo.background as ViewBackgroundDrawable).bitmap)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, hits.get())
+
+        // Theme catalog update that keeps the same lovelace-background URL keeps the bitmap synchronously.
+        vv.setThemes(
+            ThemeCatalog.parse(
+                JSONObject(
+                    """{
+                        "default_theme": "Wall",
+                        "default_dark_theme": "Wall",
+                        "themes": {
+                            "Wall": {
+                                "lovelace-background": "center / cover no-repeat url('/local/theme-wall.png')",
+                                "primary-color": "#ff0000"
+                            }
+                        }
+                    }""",
+                ),
+            ),
+        )
+        val rebuiltScrollTwo = (vv.viewCache[1] as ScrollView).getChildAt(0)
+        assertTrue(rebuiltScrollTwo.background is ViewBackgroundDrawable)
+        assertSame(bmp, (rebuiltScrollTwo.background as ViewBackgroundDrawable).bitmap)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, hits.get())
+    }
+
+    @Test
+    fun backdropCacheBoundsEntryCountAndBytes() {
+        val gen = VitroImageCache.generation
+        // 4 small entries -> bounded to MAX_BACKDROPS (3), evicting oldest (k0).
+        for (i in 0..3) {
+            val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            VitroImageCache.putBackdrop(
+                VitroImageCache.BackdropKey("http://homeassistant.local:8123", "/local/$i.png", 960),
+                MediaSourceResolver.DecodedBitmap(bmp, 16, 16),
+                gen = gen,
+            )
+        }
+        assertEquals(VitroImageCache.MAX_BACKDROPS, VitroImageCache.backdropCountForTests())
+        assertNull(VitroImageCache.getBackdrop(VitroImageCache.BackdropKey("http://homeassistant.local:8123", "/local/0.png", 960)))
+        assertNotNull(VitroImageCache.getBackdrop(VitroImageCache.BackdropKey("http://homeassistant.local:8123", "/local/3.png", 960)))
+
+        // Byte cap (12 MiB): two 1440x1200 ARGB_8888 bitmaps (~6.6 MiB each) -> only the newest fits under 12 MiB.
+        VitroImageCache.clearBackdrops()
+        val big1 = Bitmap.createBitmap(1440, 1200, Bitmap.Config.ARGB_8888)
+        val big2 = Bitmap.createBitmap(1440, 1200, Bitmap.Config.ARGB_8888)
+        val k1 = VitroImageCache.BackdropKey("http://homeassistant.local:8123", "/local/big1.png", 1440)
+        val k2 = VitroImageCache.BackdropKey("http://homeassistant.local:8123", "/local/big2.png", 1440)
+        VitroImageCache.putBackdrop(k1, MediaSourceResolver.DecodedBitmap(big1, 1440, 1200), gen = gen)
+        VitroImageCache.putBackdrop(k2, MediaSourceResolver.DecodedBitmap(big2, 1440, 1200), gen = gen)
+        assertTrue("backdrop bytes must stay within MAX_BACKDROP_BYTES", VitroImageCache.backdropBytesForTests() <= VitroImageCache.MAX_BACKDROP_BYTES)
+        assertEquals(1, VitroImageCache.backdropCountForTests())
+        assertNull(VitroImageCache.getBackdrop(k1))
+        assertNotNull(VitroImageCache.getBackdrop(k2))
+    }
+
+    @Test
+    fun reconnectRetriesFailedBackdropButNeverReloadsAlreadyLoadedOne() {
+        val png = testPngBytes(12, 8, 0xFF33AA55.toInt())
+        val httpHits = AtomicInteger(0)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/media/wall.png") { ex ->
+                httpHits.incrementAndGet()
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+        var online = false
+        val wsCalls = AtomicInteger(0)
+        val watchers = CopyOnWriteArrayList<(Boolean) -> Unit>()
+        val epoch = AtomicLong(1L)
+
+        val session = VitroSession(
+            haBase = base,
+            store = EntityStore(),
+            accessToken = { "tok" },
+            callService = { _, _, _, _ -> },
+            callWs = { _, done ->
+                wsCalls.incrementAndGet()
+                if (online) {
+                    done(true, JSONObject().put("url", "/media/wall.png?authSig=SIG"), null)
+                } else {
+                    done(false, null, null)
+                }
+            },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+            haConnected = { online },
+            watchConnection = { cb ->
+                watchers += cb
+                { watchers.remove(cb) }
+            },
+            haConnectionEpoch = { epoch.get() },
+        )
+
+        val vv = VitroView(activity, session.store, Color.BLACK).apply {
+            this.session = session
+            resourcesList = emptyList()
+        }
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [{
+                        "title": "Media",
+                        "path": "media",
+                        "background": {"image": "media-source://media_source/local/wall.png", "attachment": "fixed"},
+                        "cards": [{"type": "markdown", "content": "Hi"}]
+                    }]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, "media")
+        vv.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 960, 480)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull("offline initial load should not paint", vv.backdropController.activeImageDrawableForTests)
+        assertEquals(1, wsCalls.get())
+        assertEquals(0, httpHits.get())
+
+        // Reconnect while not yet loaded -> retries and loads once.
+        online = true
+        epoch.incrementAndGet()
+        watchers.forEach { it(true) }
+        drainMain { vv.backdropController.activeImageDrawableForTests != null }
+        assertEquals(2, wsCalls.get())
+        assertEquals(1, httpHits.get())
+
+        // Disconnect and reconnect while already on screen -> must NOT reload.
+        online = false
+        watchers.forEach { it(false) }
+        shadowOf(Looper.getMainLooper()).idle()
+        online = true
+        epoch.incrementAndGet()
+        watchers.forEach { it(true) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("reconnect must not re-resolve an already-loaded backdrop", 2, wsCalls.get())
+        assertEquals("reconnect must not re-fetch an already-loaded backdrop", 1, httpHits.get())
+    }
+
+    @Test
+    fun mediaSourceWaitersAreAlwaysAnsweredAcrossEpochChangeLateReplyAndClear() {
+        val epoch = AtomicLong(1L)
+        val pending = CopyOnWriteArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
+        val session = makeSession(
+            haBase = "http://homeassistant.local:8123",
+            epoch = { epoch.get() },
+            callWs = { _, done -> pending += done },
+        )
+        val ctx = VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), dark = true), ViewBuildTag()))
+
+        // 1. Epoch changes and a new resolve() runs while two waiters from epoch 1 are in flight.
+        val answers1 = mutableListOf<String?>()
+        val answers2 = mutableListOf<String?>()
+        MediaSourceResolver.resolve(ctx, "media-source://media_source/local/a.png") { answers1 += it }
+        MediaSourceResolver.resolve(ctx, "media-source://media_source/local/a.png") { answers2 += it }
+        assertEquals(1, pending.size)
+
+        epoch.set(2L)
+        val answers3 = mutableListOf<String?>()
+        MediaSourceResolver.resolve(ctx, "media-source://media_source/local/b.png") { answers3 += it }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("epoch-1 waiter 1 answered with null on epoch switch", listOf<String?>(null), answers1)
+        assertEquals("epoch-1 waiter 2 answered with null on epoch switch", listOf<String?>(null), answers2)
+
+        // Late epoch-1 WS reply must not call old waiters a second time.
+        pending[0](true, JSONObject().put("url", "/media/a.png?authSig=OLD"), null)
+        pending[1](true, JSONObject().put("url", "/media/b.png?authSig=NEW"), null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, answers1.size)
+        assertEquals(1, answers2.size)
+        assertEquals(listOf("/media/b.png?authSig=NEW"), answers3)
+
+        // 2. Old-epoch WS reply arrives after epoch bumped with NO new resolve() yet: waiter gets null, URL not cached.
+        pending.clear()
+        val answers4 = mutableListOf<String?>()
+        MediaSourceResolver.resolve(ctx, "media-source://media_source/local/c.png") { answers4 += it }
+        epoch.set(3L)
+        pending[0](true, JSONObject().put("url", "/media/c.png?authSig=STALE"), null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("late old-epoch answer must still invoke waiter with null", listOf<String?>(null), answers4)
+
+        // 3. clear(session) while waiters are in flight answers every waiter with null and late reply does not double-fire.
+        pending.clear()
+        val answers5 = mutableListOf<String?>()
+        val answers6 = mutableListOf<String?>()
+        MediaSourceResolver.resolve(ctx, "media-source://media_source/local/d.png") { answers5 += it }
+        MediaSourceResolver.resolve(ctx, "media-source://media_source/local/d.png") { answers6 += it }
+        MediaSourceResolver.clear(session)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf<String?>(null), answers5)
+        assertEquals(listOf<String?>(null), answers6)
+        pending[0](true, JSONObject().put("url", "/media/d.png?authSig=AFTER_CLEAR"), null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, answers5.size)
+        assertEquals(1, answers6.size)
+        assertTrue("ImageLoads must stay balanced", ImageLoads.describe().isBlank() || "media-source" !in ImageLoads.describe())
     }
 }

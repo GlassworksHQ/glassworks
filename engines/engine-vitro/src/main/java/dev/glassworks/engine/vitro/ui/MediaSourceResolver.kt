@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
+import android.os.Handler
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.text
 import java.util.WeakHashMap
@@ -28,10 +29,20 @@ internal object MediaSourceResolver {
     /** Decoded bitmap paired with its intrinsic (pre-downsample) dimensions in px. */
     data class DecodedBitmap(val bitmap: Bitmap, val naturalWidth: Int, val naturalHeight: Int)
 
+    private class Waiter(val main: Handler, val done: (String?) -> Unit)
+
     private class SessionCache {
         var epoch: Long = Long.MIN_VALUE
         val urls = HashMap<String, String>()
-        val inFlight = HashMap<String, MutableList<(String?) -> Unit>>()
+        val inFlight = HashMap<String, MutableList<Waiter>>()
+
+        fun drainInFlight(): List<Waiter> {
+            if (inFlight.isEmpty()) return emptyList()
+            val out = ArrayList<Waiter>()
+            inFlight.values.forEach { out.addAll(it) }
+            inFlight.clear()
+            return out
+        }
     }
 
     private val caches = WeakHashMap<VitroSession, SessionCache>()
@@ -71,17 +82,18 @@ internal object MediaSourceResolver {
         }
     }
 
-    /** Clears all cached signed URLs for [session] (e.g. on sign-in or server reset). */
+    /** Clears all cached signed URLs for [session] (e.g. on sign-in or server reset), answering any queued waiters with null. */
     fun clear(session: VitroSession) {
-        synchronized(caches) {
-            caches.remove(session)
+        val dropped = synchronized(caches) {
+            caches.remove(session)?.drainInFlight().orEmpty()
         }
+        dropped.forEach { w -> w.main.post { w.done(null) } }
     }
 
     /**
      * Resolves [mediaContentId] to an HTTP path/URL and invokes [done] on [VitroCardContext.main].
      * Reuses a cached URL only within the same [VitroSession] and [VitroCardContext.haConnectionEpoch] unless
-     * [forceRefresh] is true.
+     * [forceRefresh] is true. Every waiter is guaranteed an answer (resolved URL or null on epoch change/clear).
      */
     fun resolve(
         ctx: VitroCardContext,
@@ -98,25 +110,28 @@ internal object MediaSourceResolver {
         val epoch = ctx.haConnectionEpoch()
         var cachedUrl: String? = null
         var joinedExisting = false
+        var staleWaiters: List<Waiter> = emptyList()
         synchronized(caches) {
             val cache = caches.getOrPut(ctx.session) { SessionCache() }
             if (cache.epoch != epoch) {
                 cache.epoch = epoch
                 cache.urls.clear()
-                cache.inFlight.clear()
+                staleWaiters = cache.drainInFlight()
             }
             if (forceRefresh) cache.urls.remove(mediaContentId)
             cachedUrl = cache.urls[mediaContentId]
             if (cachedUrl == null) {
+                val waiter = Waiter(ctx.main, done)
                 val waiters = cache.inFlight[mediaContentId]
                 if (waiters != null) {
-                    waiters += done
+                    waiters += waiter
                     joinedExisting = true
                 } else {
-                    cache.inFlight[mediaContentId] = mutableListOf(done)
+                    cache.inFlight[mediaContentId] = mutableListOf(waiter)
                 }
             }
         }
+        staleWaiters.forEach { w -> w.main.post { w.done(null) } }
         if (cachedUrl != null) {
             ctx.main.post { done(cachedUrl) }
             return
@@ -129,18 +144,28 @@ internal object MediaSourceResolver {
             .put("media_content_id", mediaContentId)
         ctx.callWs(msg) { ok, result, _ ->
             val resolved = if (ok && result is JSONObject) result.text("url") else null
+            val currentEpoch = ctx.haConnectionEpoch()
+            var evictedWaiters: List<Waiter> = emptyList()
             val waiters = synchronized(caches) {
                 val cache = caches[ctx.session]
-                if (cache != null && cache.epoch == epoch) {
-                    if (resolved != null) cache.urls[mediaContentId] = resolved
-                    cache.inFlight.remove(mediaContentId).orEmpty()
-                } else {
-                    emptyList()
+                when {
+                    cache == null || cache.epoch != epoch -> emptyList()
+                    currentEpoch != epoch -> {
+                        cache.epoch = currentEpoch
+                        cache.urls.clear()
+                        evictedWaiters = cache.drainInFlight()
+                        emptyList()
+                    }
+                    else -> {
+                        if (resolved != null) cache.urls[mediaContentId] = resolved
+                        cache.inFlight.remove(mediaContentId).orEmpty()
+                    }
                 }
             }
             ctx.main.post {
                 try {
-                    waiters.forEach { it(resolved) }
+                    waiters.forEach { it.done(resolved) }
+                    evictedWaiters.forEach { it.done(null) }
                 } finally {
                     ImageLoads.end(load)
                 }
