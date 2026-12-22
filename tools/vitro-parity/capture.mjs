@@ -730,6 +730,11 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts, capture
   // Every page starts as a fresh browser's: HA's frontend keeps the last language it applied in localStorage
   // (`selectedLanguage`), and a case with no language of its own must not inherit the one before it.
   await ctx.addInitScript(() => { try { localStorage.removeItem('selectedLanguage'); } catch {} });
+  // The devices chart writes whether it's bars or a donut as it starts, and the next page would start from that.
+  await ctx.addInitScript(() => {
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function (key, value) { if (!String(key).startsWith('energy-devices-')) setItem.call(this, key, value); };
+  });
   // apexcharts-card keeps each series' history in IndexedDB and, on the next load, only asks for what came after it:
   // the cases of one page would share it. Dropped before each load's scripts run (the card's open waits for it).
   await ctx.addInitScript(() => { try { indexedDB.deleteDatabase('apexchart-card'); } catch {} });
@@ -1211,7 +1216,7 @@ async function capture() {
   const shared = buildSharedRef({
     fake: fakeMode,
     haVersion: haConfig.version,
-    haConfig: { time_zone: haConfig.time_zone, unit_system: haConfig.unit_system, language: haConfig.language, location_name: 'Home' },
+    haConfig: { time_zone: haConfig.time_zone, unit_system: haConfig.unit_system, language: haConfig.language, currency: haConfig.currency, location_name: 'Home' },
     themes,
   });
   const sharedText = scrubText(JSON.stringify(shared, null, 1), creds);
@@ -1268,6 +1273,7 @@ async function capture() {
       if (!group.length) continue;
       const { ctx, page, states, images, graphs } = await newPage(browser, frame, dark, now, cardModUrl, haConfig.time_zone, fonts, captureEnv);
       let loaded = false;
+      let kept = [];
       for (const c of group) {
         const t0 = Date.now();
         images.failed.clear();
@@ -1291,6 +1297,18 @@ async function capture() {
               }
             }, c.recorder);
           }
+          // What the case's page keeps in localStorage (`storage`) is gone again before the next case's.
+          if (fakeMode && (c.storage || kept.length)) {
+            await page.goto(creds.origin + '/static/icons/favicon-16x16.png');
+            await page.evaluate(([old, values]) => {
+              for (const key of old) localStorage.removeItem(key);
+              for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value);
+            }, [kept, c.storage || {}]);
+            kept = Object.keys(c.storage || {});
+            // The page drops every write of these (see the init script): the case's would be gone without a word.
+            const dropped = kept.filter((key) => key.startsWith('energy-devices-'));
+            if (dropped.length) throw new Error(`\`storage\` can't hold ${dropped.join(', ')}: the capture keeps the devices charts' own settings out`);
+          }
           const userLocale = profileLocale(c);
           language = userLocale?.language || 'en';
           // A case with its own stylesheets gets a page of its own, and the next case a fresh one: what a sheet
@@ -1304,6 +1322,12 @@ async function capture() {
             loaded = !c.dashboard && !resources.length && !c.more_info && !c.panel;
           } else {
             await page.evaluate((p) => { history.pushState(null, '', p); window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } })); scrollTo(0, 0); }, path);
+          }
+          // A comparison (`energy_compare`) once the card has its data, as the energy date picker's menu asks for one.
+          if (c.energy_compare) {
+            const collections = `(() => { const k = document.querySelector('home-assistant')?.hass?.connection; return k ? Object.keys(k).filter((x) => x.startsWith('_energy_')).map((x) => k[x]) : []; })()`;
+            await page.waitForFunction(`${collections}.length && ${collections}.every((x) => x.state)`, null, { timeout: 15000 });
+            await page.evaluate(`${collections}.forEach((x) => { x.setCompare(${JSON.stringify(c.energy_compare)}); x.refresh(); })`);
           }
           if (resources.length) {
             // As HA's loadLovelaceResources does for `type: css`: a <link rel=stylesheet> in <head>, per resource.

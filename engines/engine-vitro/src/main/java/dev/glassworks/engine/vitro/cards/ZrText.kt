@@ -1,0 +1,110 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+/** How ECharts' canvas library lays its texts out (zrender 6.1.0, `src/graphic/helper/parseText.ts`). */
+internal object ZrText {
+    /**
+     * `isWordBreakChar`: whether a line may end before or after [ch]: a space and `,&?/;]`, and anything outside the
+     * alphabets zrender knows, such as Chinese and Japanese.
+     */
+    fun breaks(ch: Char): Boolean = when (ch.code) {
+        in 0x20..0x24F, in 0x370..0x10FF, in 0x1200..0x13FF, in 0x1E00..0x206F -> ch in " ,&?/;]"
+        else -> true
+    }
+
+    /** `measureCharWidth` at [sizeCss] px: an ASCII letter's own width, and for any other that of a Chinese one, as wide as the text is high. */
+    fun charWidth(ch: Char, sizeCss: Float = 12f): Double = if (ch.code <= 127) ChartView.width(ch.toString(), sizeCss).toDouble() else sizeCss.toDouble()
+
+    /**
+     * `overflow: "truncate"`: [text] as it is where [room] holds it, else what a guess of its letters' widths and then of
+     * its share gives, twice at most, before "...". [width] is a text's own.
+     */
+    fun truncate(text: String, room: Double, width: (String) -> Double, charWidth: (Char) -> Double): String {
+        val box = maxOf(0.0, room - 1)
+        if (box == 0.0) return ""
+        var wide = width(text)
+        if (wide <= box) return text
+        val dots = if (width(DOTS) > box) "" else DOTS
+        val content = box - if (dots.isEmpty()) 0.0 else width(dots)
+        var line = text
+        for (j in 0..1) {
+            if (wide <= content) break
+            line = line.take(if (j > 0) (if (wide > 0) (line.length * content / wide).toInt() else 0) else {
+                var sum = 0.0
+                line.takeWhile { (sum < content).also { _ -> sum += charWidth(it) } }.length
+            })
+            wide = width(line)
+        }
+        return line + dots
+    }
+
+    private const val DOTS = "..."
+
+    /**
+     * `wrapText` for `overflow: "break"`: [text]'s lines in a box [width] wide, its characters as wide as [measure] gives
+     * them one by one. A word too long for a line is broken where it's full, and a space that doesn't fit starts the next.
+     */
+    fun wrap(text: String, width: Double, measure: (Char) -> Double): List<String> {
+        val lines = ArrayList<String>()
+        val line = StringBuilder()
+        val word = StringBuilder()
+        var wordWidth = 0.0
+        var used = 0.0
+        for (ch in text) {
+            if (ch == '\n') {
+                lines += line.toString() + word
+                line.setLength(0); word.setLength(0)
+                wordWidth = 0.0
+                used = 0.0
+                continue
+            }
+            val w = measure(ch)
+            val inWord = !breaks(ch)
+            if (used + w > width) {
+                if (used == 0.0) {
+                    if (inWord) {
+                        lines += word.toString()
+                        word.setLength(0); word.append(ch)
+                        wordWidth = w
+                    } else lines += ch.toString()
+                } else if (line.isNotEmpty() || word.isNotEmpty()) {
+                    if (inWord) {
+                        if (line.isEmpty()) {
+                            line.append(word)
+                            word.setLength(0)
+                            wordWidth = 0.0
+                        }
+                        lines += line.toString()
+                        line.setLength(0)
+                        word.append(ch)
+                        wordWidth += w
+                        used = wordWidth
+                    } else {
+                        line.append(word)
+                        word.setLength(0)
+                        wordWidth = 0.0
+                        lines += line.toString()
+                        line.setLength(0); line.append(ch)
+                        used = w
+                    }
+                }
+                continue
+            }
+            used += w
+            if (inWord) {
+                word.append(ch)
+                wordWidth += w
+            } else {
+                line.append(word).append(ch)
+                word.setLength(0)
+                wordWidth = 0.0
+            }
+        }
+        line.append(word)
+        if (line.isNotEmpty()) lines += line.toString()
+        return lines
+    }
+}

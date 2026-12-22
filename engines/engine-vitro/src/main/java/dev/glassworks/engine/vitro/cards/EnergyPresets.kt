@@ -16,10 +16,18 @@ import dev.glassworks.web.HaPageStorage
 internal class EnergyPresets(private val ctx: VitroCardContext) {
     private val storage by lazy { HaPageStorage.of(ctx.context) }
 
-    private fun item(key: String) = "energy-default-period-_$key"
+    private fun period(key: String) = "energy-default-period-_$key"
+    private fun combined(key: String) = "energy-combine-sources-_$key"
 
-    fun get(key: String): String? = storage.kept(ctx.haBase, item(key))
-        ?: (runCatching { ctx.pageStorage() }.getOrNull()?.opt(item(key)) as? String)?.ifEmpty { null }
+    private fun item(name: String): String? = storage.kept(ctx.haBase, name)
+        ?: runCatching { ctx.pageStorage() }.getOrNull()?.opt(name)?.toString()?.ifEmpty { null }
 
-    fun put(key: String, preset: EnergyRanges.Preset) = storage.keep(ctx.haBase, item(key), preset.key)
+    fun get(key: String): String? = item(period(key))
+
+    fun put(key: String, preset: EnergyRanges.Preset) = storage.keep(ctx.haBase, period(key), preset.key)
+
+    /** Whether the collection's charts combine a type's sources, null when nobody has chosen (`energy-combine-sources-…`). */
+    fun combine(key: String): Boolean? = item(combined(key))?.toBooleanStrictOrNull()
+
+    fun putCombine(key: String, combine: Boolean) = storage.keep(ctx.haBase, combined(key), combine.toString())
 }

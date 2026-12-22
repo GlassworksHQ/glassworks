@@ -11,7 +11,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergyPeriod
+import dev.glassworks.engine.vitro.energy.EnergyRange
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -35,8 +39,16 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val ids: List<String> = statisticIds(config)
     private val days: Double = config.raw.optDouble("days_to_show", 30.0).takeIf { !it.isNaN() && it != 0.0 } ?: 30.0
-    // HA defaults a missing period or `auto` to `hour` here. An explicit JSON null goes to the recorder unchanged.
-    private val period = config.raw.opt("period")?.takeUnless { it == "auto" } ?: "hour"
+
+    /** The energy date picker's period, for a card with `energy_date_selection`; null until its first data. */
+    private var picked: EnergyRange? = null
+    private val feed = if (!truthy(config.raw.opt("energy_date_selection"))) null else EnergyFeed(ctx, EnergyFeed.key(ctx, config)) { d -> guarded("energy") { follow(d) } }
+
+    // HA defaults a missing period or `auto` to `hour`, or over a picked period to the one that suits it. An explicit JSON
+    // null goes to the recorder unchanged.
+    private val asked = config.raw.opt("period")?.takeUnless { it == "auto" }
+    private var period: Any = asked ?: "hour"
+    private var metadata: Map<String, JSONObject>? = null
     private val statTypes: List<String> = readStatTypes(config.raw.opt("stat_types"))
     private val chart = ChartView(ctx.context, ctx.dp)
     private val legend = ChartLegendView(ctx)
@@ -76,7 +88,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     init {
         config.title?.let {
             titleRow = cardHeader(ctx, it) {
-                ctx.navigate(historyPath(ids, (ctx.now() - (24 * days + 1) * HaGraph.HOUR_MS).toLong()))
+                ctx.navigate(historyPath(ids, picked?.start ?: (ctx.now() - (24 * days + 1) * HaGraph.HOUR_MS).toLong()))
             }.also(col::addView)
         }
         val content = LinearLayout(ctx.context).apply {
@@ -104,12 +116,11 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         statsShown = isShown
-        if (isShown) fetch()
+        if (isShown) begin()
     }
 
     override fun onDetachedFromWindow() {
-        ctx.main.removeCallbacks(refresh)
-        generation++
+        end()
         super.onDetachedFromWindow()
     }
 
@@ -123,17 +134,34 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         val shown = isShown
         if (shown == statsShown) return
         statsShown = shown
-        if (shown) {
-            fetch()
-        } else {
-            ctx.main.removeCallbacks(refresh)
-            generation++
-        }
+        if (shown) begin() else end()
+    }
+
+    private fun begin() {
+        if (feed == null) return fetch()
+        if (failure != null) return
+        // HA draws the last days until the energy data is there, and when it never comes: only then here.
+        ctx.main.postDelayed(refresh, ENERGY_WAIT_MS)
+        feed.start()
+    }
+
+    private fun end() {
+        feed?.stop()
+        ctx.main.removeCallbacks(refresh)
+        generation++
+    }
+
+    /** The picker's period, and what HA draws a line over it by. */
+    private fun follow(d: EnergyData) {
+        val zones = feed?.collection?.calendar()?.first ?: return
+        val end = d.end
+        picked = end?.let { EnergyRange(d.start, it) }
+        period = if (end != null && (asked == null || asked == JSONObject.NULL)) EnergyPeriod.suggestedPeriod(d.start, end, zones.local, ctx.now()) else asked ?: "hour"
+        fetch()
     }
 
     override fun onCardFailed() {
-        ctx.main.removeCallbacks(refresh)
-        generation++
+        end()
         // A chart being prepared off the main thread doesn't land on the failed card.
         prepareGeneration++
     }
@@ -142,11 +170,14 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         ctx.main.removeCallbacks(refresh)
         if (ids.isEmpty() || failure != null) return
         val gen = ++generation
+        // Asked for once by a card that follows the picker.
+        metadata?.takeIf { feed != null }?.let { return fetchStatistics(gen, it) }
         ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(ids))) { _, meta, _ ->
             ctx.main.post {
                 if (gen != generation) return@post
-                val metadata = (meta as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.associateBy { it.optString("statistic_id") } }.orEmpty()
-                fetchStatistics(gen, metadata)
+                val known = (meta as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.associateBy { it.optString("statistic_id") } }
+                metadata = known
+                fetchStatistics(gen, known.orEmpty())
             }
         }
     }
@@ -171,18 +202,38 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         }
         val msg = JSONObject()
             .put("type", "recorder/statistics_during_period")
-            .put("start_time", HaGraph.isoString(cal.timeInMillis))
-            .put("statistic_ids", JSONArray(ids))
+            .put("start_time", HaGraph.isoString(picked?.start ?: cal.timeInMillis))
+        picked?.let { msg.put("end_time", HaGraph.isoString(it.end)) }
+        msg.put("statistic_ids", JSONArray(ids))
             .put("period", period)
         if (unitClass != null) msg.put("units", JSONObject().put(unitClass, unit ?: JSONObject.NULL))
         msg.put("types", JSONArray(statTypes))
         ctx.callWs(msg) { ok, result, _ ->
             ctx.main.post {
                 if (gen != generation) return@post
-                if (ok && result is JSONObject) render(result, metadata, unit)
-                if (isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
+                if (ok && result is JSONObject) render(result, metadata, unit) else if (picked != null) return@post lost()
+                // Over a picked period the collection says when: at every one of its own.
+                if (picked == null && isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
             }
         }
+    }
+
+    /** The picked period's statistics didn't come: never the last period's under it. HA says it loads them; asked again soon. */
+    private fun lost() {
+        lastInput = null
+        prepareGeneration++
+        say(HaText.ui("ui.components.statistics_charts.loading_statistics"))
+        if (isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, RETRY_MS)
+    }
+
+    /** [words] in place of the chart. */
+    private fun say(words: String) {
+        legend.setItems(emptyList())
+        legend.padWhenEmpty = false
+        chart.setScene { ChartScene() }
+        chart.visibility = GONE
+        info.text = words
+        info.visibility = VISIBLE
     }
 
     /** `getDisplayUnit`: the entity's unit, else the statistic's display unit. */
@@ -255,6 +306,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             fitYData = config.raw.optBoolean("fit_y_data", false),
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
             period = period as? String,
+            picked = picked,
         )
         preparedWidth = Float.NaN
         prepare()
@@ -283,18 +335,12 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         val input = lastInput
         if (out.lines.isEmpty() && (input == null || input.ids.none { input.result.has(it) })) {
             // A successful answer with no statistic in it: HA's "No statistics found." in place of the chart.
-            legend.setItems(emptyList())
-            legend.padWhenEmpty = false
-            chart.setScene { ChartScene() }
-            chart.visibility = GONE
-            info.text = HaText.ui("ui.components.statistics_charts.no_statistics_found")
-            info.visibility = VISIBLE
-            return
+            return say(HaText.ui("ui.components.statistics_charts.no_statistics_found"))
         }
         chart.visibility = VISIBLE
         info.visibility = GONE
         legend.setItems(out.legend)
-        if (out.lines.isEmpty()) {
+        if (out.lines.isEmpty() && input?.picked == null) {
             // Statistics whose rows hold none of the types asked for: HA draws the chart anyway, with blank axes and
             // its legend's empty list (still 12 px of padding unless `hide_legend`).
             legend.padWhenEmpty = !hideLegend
@@ -304,7 +350,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             chart.requestLayout()
             return
         }
-        legend.padWhenEmpty = false
+        // Over a picked period only the values' axis is blank.
+        legend.padWhenEmpty = out.lines.isEmpty() && !hideLegend
         val spec = out.spec(defaultChartHeight(preparedWidth))
         chart.heightCss = spec.heightCss
         chart.setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
@@ -312,6 +359,11 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     companion object {
+        /** How long a card with `energy_date_selection` waits for its energy data before it draws its last days. */
+        private const val ENERGY_WAIT_MS = 5_000L
+
+        /** How long after a refused request for a picked period's statistics it's made again. */
+        private const val RETRY_MS = 60_000L
 
         fun statisticIds(config: CardConfig): List<String> {
             val fromList = config.entities().filter { it.isEntity }.map { it.entity }

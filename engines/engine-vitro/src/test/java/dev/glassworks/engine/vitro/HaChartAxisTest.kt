@@ -67,6 +67,54 @@ class HaChartAxisTest {
     }
 
     @Test
+    fun aYearsTicksAreEveryOtherMonth() {
+        // A sixth of a year is over two of ECharts' months, which are 30 days.
+        val zone = java.time.ZoneId.of("America/Chicago")
+        fun at(year: Int) = java.time.LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val ticks = ECharts.timeTicks(at(2026), at(2027) - 1, minInterval = 28 * ECharts.DAY).filter { !it.notNice }
+        assertEquals(listOf(1, 3, 5, 7, 9, 11), ticks.map { java.time.Instant.ofEpochMilli(it.value).atZone(zone).monthValue })
+    }
+
+    @Test
+    fun aStacksSumHasNoMoreDecimalsThanItsParts() {
+        assertEquals(1.2, ECharts.addSafe(0.8, 0.4), 0.0)
+        assertEquals(0.3, ECharts.addSafe(0.1, 0.2), 0.0)
+        assertEquals(-1.6, ECharts.addSafe(-0.7, -0.9), 0.0)
+        // A sensor's mean has every decimal a number holds: the plain sum.
+        assertEquals(0.123456789012345 + 0.3, ECharts.addSafe(0.123456789012345, 0.3), 0.0)
+        val r = java.util.Random(3)
+        repeat(20_000) {
+            val a = Math.round(r.nextDouble() * 2e6 - 1e6) / Math.pow(10.0, r.nextInt(7).toDouble())
+            val b = Math.round(r.nextDouble() * 2e6 - 1e6) / Math.pow(10.0, r.nextInt(7).toDouble())
+            assertEquals("$a + $b", ECharts.roundTo(a + b, maxOf(ECharts.precision(a), ECharts.precision(b))), ECharts.addSafe(a, b), 0.0)
+        }
+        // So an axis that ends on the sum isn't a step longer.
+        assertEquals(1.2, ECharts.valueScale(0.0, ECharts.addSafe(0.8, 0.4), null, null, 0.0).max, 0.0)
+        assertEquals(1.4, ECharts.valueScale(0.0, 0.8 + 0.4, null, null, 0.0).max, 0.0)
+    }
+
+    @Test
+    fun aTextIsCutWhereTheCanvasLibraryGuesses() {
+        // Letters 1 wide, but any that isn't ASCII is taken for 2 by the first guess, and the text for what it is after it.
+        fun cut(text: String, room: Int) = dev.glassworks.engine.vitro.cards.ZrText.truncate(text, room.toDouble(), { it.length.toDouble() }) { if (it.code > 127) 2.0 else 1.0 }
+        assertEquals("Heat pump", cut("Heat pump", 10))
+        assertEquals("Heat p...", cut("Heat pump one", 10))
+        assertEquals("the guess stops early", "אבג...", cut("אבגדהוזחטיכ", 10))
+        assertEquals("no room for the dots either", "He", cut("Heat", 3))
+    }
+
+    @Test
+    fun aTextWrapsAsTheCanvasLibraryWrapsIt() {
+        fun wrap(text: String, room: Int) = dev.glassworks.engine.vitro.cards.ZrText.wrap(text, room.toDouble()) { if (it.code > 0x2FFF) 2.0 else 1.0 }
+        assertEquals(listOf("Heat ", "pump"), wrap("Heat pump", 6))
+        assertEquals("a word too long for a line is cut where it's full", listOf("Wasch", "masch", "ine"), wrap("Waschmaschine", 5))
+        assertEquals("Chinese and Japanese break anywhere", listOf("洗濯", "乾燥", "機"), wrap("洗濯乾燥機", 5))
+        assertEquals("and a line may end after these", listOf("Fridge/", "freezer"), wrap("Fridge/freezer", 9))
+        assertEquals(listOf("a", "b"), wrap("a\nb", 9))
+        assertEquals("a space that doesn't fit starts the next line", listOf("Heat", " pump"), wrap("Heat pump", 4).let { listOf(it[0], it.drop(1).joinToString("")) })
+    }
+
+    @Test
     fun theFinalLabelPassDrawsWhatTheEstimateHid() {
         val ticks = ECharts.timeTicks(start, end, minInterval = ECharts.DAY)
         val minutes = (end - start) / 60_000.0

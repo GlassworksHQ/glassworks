@@ -91,6 +91,28 @@ object ECharts {
     fun roundTo(x: Double, p: Int): Double =
         if (!x.isFinite()) x else BigDecimal(x).setScale(p.coerceIn(0, 20), RoundingMode.HALF_UP).toDouble()
 
+    /** `addSafe`: a stack's sum with no more decimals than its parts have, 1.2 and not 1.2000000000000002. */
+    fun addSafe(a: Double, b: Double): Double {
+        if (a == 0.0) return b
+        val p = maxOf(decimals(a), decimals(b))
+        // Numbers of so many decimals (a sensor's mean) have none to clean up: their sum's error is as small as theirs.
+        if (p > DECIMALS) return a + b
+        val scale = POWERS[p]
+        val shifted = (a + b) * scale
+        // Both parts are whole at this scale, so their sum is the whole number beside it.
+        return if (abs(shifted) < 1e15) Math.rint(shifted) / scale else a + b
+    }
+
+    /** [precision] without a text for each number: past [DECIMALS] it doesn't matter by how much. */
+    private fun decimals(v: Double): Int {
+        val m = abs(v)
+        for (i in 0..DECIMALS) if (Math.rint(m * POWERS[i]) / POWERS[i] == m) return i
+        return DECIMALS + 1
+    }
+
+    private const val DECIMALS = 12
+    private val POWERS = DoubleArray(DECIMALS + 1) { Math.pow(10.0, it.toDouble()) }
+
     /** A value axis: its extent and the values of its ticks, and whether a bound past the data turned it over. */
     class ValueScale(val min: Double, val max: Double, val ticks: List<Double>, val inverse: Boolean = false)
 
@@ -138,7 +160,7 @@ object ECharts {
 
     private fun hourInterval(a: Double): Int { val h = a / HOUR; return if (h > 12) 12 else if (h > 6) 6 else if (h > 3.5) 4 else if (h > 2) 2 else 1 }
     private fun dateInterval(a: Double): Int { val d = a / DAY; return if (d > 16) 16 else if (d > 7.5) 7 else if (d > 3.5) 4 else if (d > 1.5) 2 else 1 }
-    private fun monthInterval(a: Double): Int { val m = a / (DAY * 31); return if (m > 6) 6 else if (m > 3) 3 else if (m > 2) 2 else 1 }
+    private fun monthInterval(a: Double): Int { val m = a / (DAY * 30); return if (m > 6) 6 else if (m > 3) 3 else if (m > 2) 2 else 1 }
     private fun minSecInterval(a: Double, unit: Long): Int { val v = a / unit; return if (v > 30) 30 else if (v > 20) 20 else if (v > 15) 15 else if (v > 10) 10 else if (v > 5) 5 else if (v > 2) 2 else 1 }
 
     /**
@@ -487,36 +509,6 @@ object HaGraphColors {
     }
 }
 
-/** What a chart draws, in CSS px, built when its data or width changes; [ChartView] only replays it. */
-class ChartScene {
-    class Stroke(val path: Path, val color: Int, val width: Float, val clip: RectF?)
-    class Fill(val path: Path, val color: Int, val clip: RectF?)
-    class Rect(val rect: RectF, val color: Int)
-    /**
-     * A label. [rtl]: drawn in a right-to-left paragraph, as ECharts' canvas draws in a right-to-left page, so a unit's
-     * neutral sign sits on the right: `°C` reads `C°` in Hebrew (#3222).
-     */
-    class Text(
-        val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
-        val size: Float = 12f, val maxWidth: Float = 0f, val rtl: Boolean = false,
-    ) {
-        /** What's drawn: [text], led by a right-to-left mark when [rtl], which sets the paragraph's direction. */
-        val drawn: String get() = if (rtl) "\u200F$text" else text
-    }
-
-    val strokes = ArrayList<Stroke>()
-    val fills = ArrayList<Fill>()
-    val rects = ArrayList<Rect>()
-    val texts = ArrayList<Text>()
-    /** Draw order: fills, rects and strokes interleaved as added. */
-    val order = ArrayList<Any>()
-
-    fun stroke(s: Stroke) { strokes += s; order += s }
-    fun fill(f: Fill) { fills += f; order += f }
-    fun rect(r: Rect) { rects += r; order += r }
-    fun text(t: Text) { texts += t; order += t }
-}
-
 /**
  * A chart Home Assistant draws with ECharts, drawn natively: [build] makes its [ChartScene] for a width (CSS px)
  * when the data or the size changes, and drawing only replays the paths. [heightCss] is the chart's own height.
@@ -537,6 +529,10 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     private var build: ((Float, Float) -> ChartScene)? = null
     private var scene: ChartScene? = null
+
+    /** What a tap put over the chart ([ChartTips]), or null. */
+    internal var over: ChartScene? = null
+        set(v) { field = v; invalidate() }
 
     /** The scene last built for this chart's size, or null before its first layout (tests). */
     internal val builtScene: ChartScene? get() = scene
@@ -563,9 +559,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** What a stretched label's pixels follow from: the label as the scene gives it, and the stretch. */
     private data class LabelKey(
         val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
-        val size: Float, val maxWidth: Float, val sx: Float, val sy: Float,
+        val size: Float, val maxWidth: Float, val border: Float, val sx: Float, val sy: Float,
     ) {
-        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, sx, sy)
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, t.border, sx, sy)
     }
 
     /** How many labels [rasterize] drew (tests). */
@@ -607,7 +603,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         scene = sc
         builtWidth = w
         builtHeight = hCss
-        contentDescription = sc.texts.joinToString(", ") { it.text }.takeIf { it.isNotEmpty() }
+        contentDescription = sc.said ?: sc.texts.joinToString(", ") { it.text }.takeIf { it.isNotEmpty() }
         // The stretched labels wait for the scene's first draw ([onDraw]): a chart in a card the viewport leaves out
         // ([dev.glassworks.engine.vitro.ui.ViewportCull]) is laid out with the page but not drawn, and rasterizes its
         // labels only once it comes into the band.
@@ -733,11 +729,13 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val stretched = sx != 1f || sy != 1f
         // Once a scene and stretch, at the scene's first draw ([prepareLabels]); again after a detach dropped them.
         if (stretched) prepareLabels(s, sx, sy)
-        for (item in s.order) when (item) {
+        for (item in over?.let { s.order + it.order } ?: s.order) when (item) {
             is ChartScene.Fill -> {
                 paint.style = Paint.Style.FILL
                 paint.color = item.color
+                paint.shader = item.gradient
                 clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
+                paint.shader = null
             }
             is ChartScene.Rect -> {
                 paint.style = Paint.Style.FILL
@@ -747,10 +745,12 @@ class ChartView(context: Context, private val density: Float) : View(context) {
             is ChartScene.Stroke -> {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = item.width
-                paint.strokeJoin = Paint.Join.BEVEL
+                paint.strokeJoin = if (item.miter) Paint.Join.MITER else Paint.Join.BEVEL
                 paint.strokeCap = Paint.Cap.BUTT
                 paint.color = item.color
+                paint.pathEffect = item.effect
                 clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
+                paint.pathEffect = null
             }
             is ChartScene.Text -> if (stretched) drawStretchedText(canvas, item, sx, sy) else drawText(canvas, item)
         }
@@ -808,6 +808,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
+        textPaint.style = if (t.border > 0f) Paint.Style.STROKE else Paint.Style.FILL
+        textPaint.strokeWidth = t.border
         var text = t.drawn
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
         if (text.isEmpty()) return null
@@ -885,6 +887,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textSize = t.size
         textPaint.color = t.color
         textPaint.textAlign = t.align
+        textPaint.style = if (t.border > 0f) Paint.Style.STROKE else Paint.Style.FILL
+        textPaint.strokeWidth = t.border
         var text = t.drawn
         if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
         canvas.drawText(text, t.x, baselineY(t.cy, t.size, density), textPaint)
