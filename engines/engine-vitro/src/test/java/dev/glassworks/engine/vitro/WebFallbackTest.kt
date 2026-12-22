@@ -1576,15 +1576,13 @@ class WebFallbackTest {
         assertEquals("`entities` `entities[1].row.type: cast` isn't drawn natively: a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row)", reason(
             """{"type": "conditional", "conditions": [], "row": {"type": "cast", "view": "0"}}""",
         ))
-        // A plain row of a domain HA draws with a control Vitro doesn't have (a forecast, a
-        // date picker, media controls).
-        for (domain in listOf("input_datetime", "media_player", "input_text", "weather")) {
-            assertTrue(domain, reason("\"$domain.x\"")!!.contains("(a `$domain` entity) isn't drawn natively"))
-        }
+        // A plain row of a domain HA draws with something Vitro doesn't have (a forecast).
+        assertTrue(reason("\"weather.x\"")!!.contains("(a `weather` entity) isn't drawn natively"))
         // The rows Vitro draws natively.
         for (domain in listOf(
             "input_number", "number", "input_select", "select", "script", "scene", "button", "input_button", "lock", "cover",
             "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
+            "media_player", "text", "input_text", "date", "time", "datetime", "input_datetime",
         )) {
             assertNull(domain, reason("\"$domain.x\""))
         }

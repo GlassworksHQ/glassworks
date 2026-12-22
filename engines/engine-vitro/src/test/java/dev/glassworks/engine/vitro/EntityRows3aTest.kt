@@ -768,10 +768,8 @@ class EntityRows3aTest {
     }
 
     @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {
-        for (domain in listOf("weather.home", "media_player.tv", "input_datetime.alarm", "input_text.note")) {
-            val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["$domain"]}]}"""))
-            assertNotNull("$domain stays out of scope (falls back)", WebFallback.viewReason(view))
-        }
+        val weather = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["weather.home"]}]}"""))
+        assertNotNull("a weather row stays out of scope (falls back)", WebFallback.viewReason(weather))
         val headerView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "header": {"type": "custom:banner"}, "entities": ["light.a"]}]}"""))
         // Buttons, graph and picture headers are drawn (#861); a type HA doesn't have isn't.
         assertNotNull("a header of another type stays out of scope", WebFallback.viewReason(headerView))

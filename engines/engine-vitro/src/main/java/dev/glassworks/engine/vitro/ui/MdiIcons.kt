@@ -234,7 +234,9 @@ object MdiIcons {
             "script" -> if (st == "on") "mdi:script-text-play" else "mdi:script-text"
             "automation" -> if (st == "off") "mdi:robot-off" else "mdi:robot"
             "todo" -> "mdi:clipboard-list"
-            "schedule" -> "mdi:calendar-clock"
+            "schedule", "datetime", "input_datetime" -> "mdi:calendar-clock"
+            "date" -> "mdi:calendar"
+            "time" -> "mdi:clock"
             "timer" -> "mdi:timer-outline"
             "calendar" -> when (st) { "off" -> "mdi:calendar-blank"; "on" -> "mdi:calendar-check"; else -> "mdi:calendar" }
             "alarm_control_panel" -> when (st) {

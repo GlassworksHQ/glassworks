@@ -146,6 +146,18 @@ internal class EntityRowLayout(
         view.text = label
     }
 
+    /** Gives the place of [labels] (the name's box) to [control], or gives it back: a row whose entity decides that. */
+    fun hideName(hide: Boolean, labels: View, control: View) {
+        if ((labels.visibility == View.GONE) == hide) return
+        val dp = resources.displayMetrics.density
+        labels.visibility = if (hide) View.GONE else View.VISIBLE
+        getChildAt(0).layoutParams = (getChildAt(0).layoutParams as LayoutParams).apply { marginEnd = ((if (hide) 8f else 24f) * dp).roundToInt() }
+        control.layoutParams = (control.layoutParams as LayoutParams).apply {
+            width = if (hide) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
+            weight = if (hide) 1f else 0f
+        }
+    }
+
     /** The toggle's touch target, a little larger than it ([SwitchTouchTarget]). */
     private val switchTarget = SwitchTouchTarget()
 

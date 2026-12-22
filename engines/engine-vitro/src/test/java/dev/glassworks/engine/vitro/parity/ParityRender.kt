@@ -16,6 +16,7 @@ import android.os.Looper
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.RelativeSizeSpan
+import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -504,7 +505,8 @@ object ParityViews {
         .filter { (it is TextView || it is DrawnTextSource) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
-                is TextView -> if (v.text.isBlank()) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
+                // A password's box draws dots, not its text, and the capture reads none there (lib/texts.mjs).
+                is TextView -> if (v.text.isBlank() || v.transformationMethod is PasswordTransformationMethod) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
                 is DrawnTextSource -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { v to Drawn(it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint) }
                 else -> emptyList()

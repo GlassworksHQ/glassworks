@@ -1,0 +1,84 @@
+{
+ "title": "Entities: date and time fields, a date and time in one row, and the three kinds of date and time helper",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "date.trip",
+   "time.alarm",
+   "datetime.party",
+   "input_datetime.birthday",
+   "input_datetime.bedtime",
+   "input_datetime.meeting"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "date.trip": {
+    "state": "2026-01-05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Trip"
+    }
+   },
+   "time.alarm": {
+    "state": "06:45:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Wake-up alarm"
+    }
+   },
+   "datetime.party": {
+    "state": "2026-03-14T19:30:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Party"
+    }
+   },
+   "input_datetime.birthday": {
+    "state": "2026-07-09",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": true,
+     "has_time": false,
+     "year": 2026,
+     "month": 7,
+     "day": 9,
+     "timestamp": 1783555200,
+     "editable": true,
+     "friendly_name": "Birthday"
+    }
+   },
+   "input_datetime.bedtime": {
+    "state": "22:15:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": false,
+     "has_time": true,
+     "hour": 22,
+     "minute": 15,
+     "second": 0,
+     "timestamp": 80100,
+     "editable": true,
+     "friendly_name": "Bedtime"
+    }
+   },
+   "input_datetime.meeting": {
+    "state": "2026-11-30 13:05:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": true,
+     "has_time": true,
+     "year": 2026,
+     "month": 11,
+     "day": 30,
+     "hour": 13,
+     "minute": 5,
+     "second": 0,
+     "timestamp": 1796043900,
+     "editable": true,
+     "friendly_name": "Team meeting"
+    }
+   }
+  }
+ }
+}

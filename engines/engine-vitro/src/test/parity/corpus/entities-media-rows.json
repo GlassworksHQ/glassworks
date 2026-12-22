@@ -1,0 +1,50 @@
+{
+ "title": "Entities: media players that play or are paused, with a volume slider, volume buttons and neither",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "media_player.living_room",
+   "media_player.kitchen",
+   "media_player.radio"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.living_room": {
+    "state": "playing",
+    "last_changed": "-5m",
+    "attributes": {
+     "media_content_type": "music",
+     "media_title": "Morning light",
+     "media_artist": "The Example Band",
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "supported_features": 16829,
+     "friendly_name": "Living room"
+    }
+   },
+   "media_player.kitchen": {
+    "state": "paused",
+    "last_changed": "-5m",
+    "attributes": {
+     "media_content_type": "music",
+     "media_title": "Coffee",
+     "media_artist": "Sample Trio",
+     "is_volume_muted": true,
+     "supported_features": 17721,
+     "friendly_name": "Kitchen"
+    }
+   },
+   "media_player.radio": {
+    "state": "playing",
+    "last_changed": "-5m",
+    "attributes": {
+     "media_content_type": "channel",
+     "media_channel": "Example FM",
+     "supported_features": 4400,
+     "friendly_name": "Radio"
+    }
+   }
+  }
+ }
+}
