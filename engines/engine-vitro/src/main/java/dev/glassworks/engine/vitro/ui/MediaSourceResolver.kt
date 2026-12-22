@@ -177,6 +177,78 @@ internal object MediaSourceResolver {
     }
 
     /**
+     * Resolves and decodes a `media-source://` image for [VitroCardContext.loadImage], caching decoded bitmaps in
+     * [VitroImageCache] and joining concurrent in-flight loads by the unsigned [mediaId], [VitroSession.id],
+     * connection epoch, and color depth so floorplan/card toggles don't re-resolve or re-decode and signed URLs never
+     * enter cache keys or logs (#3353).
+     */
+    fun loadCached(
+        ctx: VitroCardContext,
+        mediaId: String,
+        fullColor: Boolean = false,
+        snapshot: SnapshotFetch? = null,
+        done: (Bitmap?) -> Unit,
+    ) {
+        if (SvgFallback.reason(mediaId) != null) {
+            ctx.main.post { done(null) }
+            return
+        }
+        val epoch = ctx.haConnectionEpoch()
+        val cacheable = snapshot == null
+        val cacheKey = buildString {
+            append(MEDIA_SOURCE_PREFIX)
+            append(ctx.session.id)
+            append(':')
+            append(epoch)
+            append(':')
+            append(mediaId)
+            if (fullColor) append("#argb8888")
+        }
+        val load = ImageLoads.start("image", mediaId)
+        val generation = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
+        val deliver: (Bitmap?) -> Unit = { bmp ->
+            ctx.main.post {
+                try {
+                    if (generation == VitroImageCache.generation) done(bmp) else {
+                        if (snapshot != null) bmp?.recycle()
+                        done(null)
+                    }
+                } finally {
+                    ImageLoads.end(load)
+                }
+            }
+        }
+        val key = InFlight.Key(generation, cacheKey)
+        if (cacheable) {
+            val hit = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
+                VitroImageCache.getBitmap(cacheKey) ?: run {
+                    if (!VitroCardContext.IMAGES_IN_FLIGHT.join(key, deliver)) return
+                    null
+                }
+            }
+            if (hit != null) {
+                deliver(hit)
+                return
+            }
+        }
+        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image") { decoded ->
+            val got = decoded?.bitmap
+            if (cacheable) {
+                val waiters = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
+                    if (got != null && ctx.haConnectionEpoch() == epoch) {
+                        VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
+                    }
+                    VitroCardContext.IMAGES_IN_FLIGHT.finish(key)
+                }
+                waiters.forEach { it(got) }
+            } else {
+                deliver(got)
+            }
+        }
+    }
+
+    /**
      * Resolves (if `media-source://`) and decodes an image directly to [maxDim] without storing it in [VitroImageCache]
      * (used for screen-sized view backgrounds so only one decoded wallpaper is retained per shown view, and signed URLs
      * never enter cache keys or logs). On HTTP 401/403 for a `media-source://` image, invalidates and retries once.

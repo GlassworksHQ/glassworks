@@ -327,4 +327,105 @@ class MediaSourceImageTest {
         val secondPixel = (iv.drawable as BitmapDrawable).bitmap.getPixel(4, 4)
         assertFalse("picture card refreshed bitmap on image entity update", firstPixel == secondPixel)
     }
+
+    @Test
+    fun mediaSourceImagesCacheAndJoinInFlightByUnsignedIdSessionEpochAndColorDepth() {
+        val png = testPngBytes(12, 8)
+        val httpCalls = AtomicInteger(0)
+        val wsCalls = AtomicInteger(0)
+        val sigSecret = "NEVER_CACHE_THIS_SIG"
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/media/floor.png") { ex ->
+                httpCalls.incrementAndGet()
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+        val epoch = AtomicLong(1L)
+        val mediaId = "media-source://media_source/local/floor.png"
+        val pendingWs = CopyOnWriteArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
+
+        fun makeCtx(holdWs: Boolean = false): VitroCardContext {
+            val session = VitroSession(
+                haBase = base,
+                store = EntityStore(),
+                accessToken = { "test-token" },
+                callService = { _, _, _, _ -> },
+                navigate = {},
+                openMoreInfo = {},
+                fetchHistory = { _, _, done -> done(emptyMap()) },
+                subscribeTemplate = { _, _ -> {} },
+                callWs = { msg, done ->
+                    if (msg.optString("type") == "media_source/resolve_media") {
+                        val n = wsCalls.incrementAndGet()
+                        val answer = JSONObject().put("url", "/media/floor.png?authSig=${sigSecret}_$n")
+                        if (holdWs) pendingWs += { ok, res, err -> done(ok, res, err) }
+                        else done(true, answer, null)
+                    } else {
+                        done(false, null, null)
+                    }
+                },
+                haConnectionEpoch = { epoch.get() },
+            )
+            return VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), dark = true), ViewBuildTag()))
+        }
+
+        // 1. Two concurrent loads in the same session join in-flight: 1 WS resolve and 1 HTTP download.
+        val ctx1 = makeCtx(holdWs = true)
+        var b1: Bitmap? = null
+        var b2: Bitmap? = null
+        ctx1.loadImage(mediaId) { b1 = it }
+        ctx1.loadImage(mediaId) { b2 = it }
+        assertEquals("concurrent loads share one WS resolve", 1, wsCalls.get())
+        assertEquals(1, pendingWs.size)
+        pendingWs.removeAt(0)(true, JSONObject().put("url", "/media/floor.png?authSig=${sigSecret}_1"), null)
+        drainMain { b1 != null && b2 != null }
+        assertNotNull(b1)
+        assertTrue("concurrent loads receive the same cached bitmap", b1 === b2)
+        assertEquals("concurrent loads perform only one HTTP download", 1, httpCalls.get())
+
+        // 2. Subsequent load (e.g. floorplan toggle back on) hits bitmap cache: 0 extra WS or HTTP calls.
+        var b3: Bitmap? = null
+        ctx1.loadImage(mediaId) { b3 = it }
+        drainMain { b3 != null }
+        assertTrue("repeat load reuses cached bitmap", b3 === b1)
+        assertEquals(1, wsCalls.get())
+        assertEquals(1, httpCalls.get())
+
+        // 3. Different color depth (fullColor = true) uses its own cache entry (same epoch WS URL still cached).
+        var bFull: Bitmap? = null
+        ctx1.loadImage(mediaId, fullColor = true) { bFull = it }
+        drainMain { bFull != null }
+        assertNotNull(bFull)
+        assertFalse("fullColor uses separate bitmap entry", bFull === b1)
+        assertEquals(1, wsCalls.get())
+        assertEquals(2, httpCalls.get())
+
+        // 4. Connection epoch change misses cache and re-resolves + re-fetches.
+        epoch.set(2L)
+        var bReconnect: Bitmap? = null
+        ctx1.loadImage(mediaId) { bReconnect = it }
+        assertEquals(2, wsCalls.get())
+        pendingWs.removeAt(0)(true, JSONObject().put("url", "/media/floor.png?authSig=${sigSecret}_2"), null)
+        drainMain { bReconnect != null }
+        assertNotNull(bReconnect)
+        assertEquals(3, httpCalls.get())
+
+        // 5. Different session does not share another session's cached media-source entry.
+        val ctx2 = makeCtx(holdWs = false)
+        var bOtherSession: Bitmap? = null
+        ctx2.loadImage(mediaId) { bOtherSession = it }
+        drainMain { bOtherSession != null }
+        assertNotNull(bOtherSession)
+        assertEquals(3, wsCalls.get())
+        assertEquals(4, httpCalls.get())
+
+        // 6. Signed URL never enters cache keys or diagnostic logs.
+        assertFalse(sigSecret in ImageLoads.describe())
+        assertNull(VitroImageCache.getBitmap("$base/media/floor.png?authSig=${sigSecret}_1"))
+    }
 }
