@@ -14,14 +14,17 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.max
@@ -29,7 +32,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** An event on one day of the list: its hours that day (or "All-day"), its title and its calendar's color. */
-internal class CalendarListRow(val time: String, val title: String, val color: Int, val tentative: Boolean)
+internal class CalendarListRow(val time: String, val title: String, val color: Int, val tentative: Boolean, val open: () -> Unit)
 
 /** A day of the list with its events. */
 internal class CalendarListDay(val weekday: String, val date: String, val rows: List<CalendarListRow>)
@@ -60,8 +63,13 @@ internal class CalendarListView(
     /** Where to scroll once laid out: the same days drawn again stay where they were. */
     var keepScroll = 0
 
+    /** Where it's scrolled, or will be once laid out. */
+    val scrolledTo: Int get() = if (keepScroll > 0) keepScroll else scrollY
+
     init {
         isVerticalScrollBarEnabled = false
+        // The dashboard scrolls too: a drag here is the list's until the list ends.
+        isNestedScrollingEnabled = true
         addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
@@ -89,6 +97,17 @@ internal class CalendarListView(
         val title = if (narrow) wrapText(row.title, anywhere = true) else lineText(row.title, clip = true)
         val dot = View(ctx.context).apply { background = if (row.tentative) TentativeEvent.dot(ctx, row.color) else TentativeEvent.disc(row.color) }
 
+        /** The whole row: a tap opens the event, and TalkBack reads its time and title as one. */
+        val button = View(ctx.context).apply {
+            contentDescription = "${row.time}, ${row.title}"
+            VitroAccess.role(this, A11yRole.BUTTON)
+            setGuardedClickListener { row.open() }
+        }
+
+        init {
+            for (v in listOf(time, title, dot)) v.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
         /** A 10 px disc: two 5 px borders, each a whole number of device px, but a tentative one's a 10 px box. */
         val dotPx = if (row.tentative) 10f * ctx.dp else 2f * CardSurface.borderPx(5f, ctx.dp)
         var top = 0f
@@ -107,7 +126,7 @@ internal class CalendarListView(
             for (d in shown) {
                 headers += childCount
                 addView(d.header)
-                for (r in d.rows) for (v in listOf(r.time, r.dot, r.title)) {
+                for (r in d.rows) for (v in listOf(r.button, r.time, r.dot, r.title)) {
                     order += childCount
                     addView(v)
                 }
@@ -137,6 +156,7 @@ internal class CalendarListView(
                     r.dot.measure(exact(r.dotPx), exact(r.dotPx))
                     r.top = y
                     r.height = 24f * dp + max(r.time.lineCount, r.title.lineCount) * ROW_LINE * ctx.theme.fontScale * dp
+                    r.button.measure(exact(w.toFloat()), exact(r.height))
                     y += r.height
                 }
                 d.bottom = y.roundToInt()
@@ -156,6 +176,7 @@ internal class CalendarListView(
                         val lineTop = row.top + (row.height - v.lineCount * line) / 2f
                         placeText(v, start, width, CalendarCardView.moreLinkTop(v, lineTop, line))
                     }
+                    row.button.layout(0, row.top.roundToInt(), width, row.top.roundToInt() + row.button.measuredHeight)
                     val dot = 12f * dp + timeWidth(inner) + 12f * dp
                     put(row.time, 12f * dp)
                     put(row.title, dot + row.dotPx + 12f * dp)
@@ -305,7 +326,9 @@ internal class CalendarEmptyList(private val ctx: VitroCardContext, words: Strin
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         text.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        setMeasuredDimension(w, MeasureSpec.getSize(heightMeasureSpec))
+        // As tall as it's given, or its words' line and 60 px over and under it.
+        val own = (text.lineCount * 14f * 1.6f * ctx.theme.fontScale + 120f) * ctx.dp
+        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) own.roundToInt() else MeasureSpec.getSize(heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

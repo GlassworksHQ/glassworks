@@ -229,3 +229,26 @@ internal class CalendarHeader(
         const val BUTTON_SPACE = 3.47f
     }
 }
+
+/**
+ * One line of `white-space: nowrap` text: the [line] as wide as its text, from the padding's start, running on past
+ * this box (and the card's edge, which cuts it) when it's wider.
+ */
+internal class NoWrapLine(private val line: TextView) : ViewGroup(line.context) {
+    init {
+        addView(line)
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        line.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), paddingTop + line.measuredHeight + paddingBottom)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = line.measuredWidth
+        val left = if (pageRtl(this)) r - l - paddingStart - w else paddingLeft
+        line.layout(left, paddingTop, left + w, paddingTop + line.measuredHeight)
+    }
+}

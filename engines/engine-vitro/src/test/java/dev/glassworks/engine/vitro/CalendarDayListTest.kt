@@ -79,8 +79,8 @@ class CalendarDayListTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { msg, onEvent, _ ->
-                push = onEvent
-                val mine = msg.getString("entity_id").let { it == "calendar.family" || "work" !in entities }
+                if (msg.has("entity_id")) push = onEvent
+                val mine = msg.optString("entity_id", "calendar.family").let { it == "calendar.family" || "work" !in entities }
                 onEvent(JSONObject().put("events", if (mine) JSONArray(events) else JSONArray("""[{"summary": "Planning", "start": "2026-11-12", "end": "2026-11-13"}]""")));
                 {}
             },
