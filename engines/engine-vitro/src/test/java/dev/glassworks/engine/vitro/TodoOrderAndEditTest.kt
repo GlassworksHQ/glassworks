@@ -573,4 +573,14 @@ class TodoOrderAndEditTest {
         assertEquals(listOf("First", "Second", "Third"), sortTodoItems(items, "duedate_asc").map { it.summary })
         assertEquals(listOf("First", "Second", "Third"), sortTodoItems(items, "duedate_desc").map { it.summary })
     }
+
+    @Test
+    fun longSingleWordTitleDoesNotBreakMidWordAtNarrowWidth() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores","title":"Alphabetical"}""")
+        val w150 = Math.round(150f * activity.resources.displayMetrics.density)
+        card.measure(View.MeasureSpec.makeMeasureSpec(w150, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val title = descendants(card).filterIsInstance<android.widget.TextView>().first { it.text.toString().contains("Alphabetical") }
+        assertEquals("single-word header stays on one line like CSS h1.card-header", 1, title.lineCount)
+    }
 }
