@@ -193,7 +193,7 @@ class HumidifierFeaturesTest {
         idle()
         val select = shown<HaControlSelect>(view).single()
         assertTrue((0..1).none { select.getChildAt(it).isEnabled })
-        (0..1).forEach { tapOption(select, it) }
+        for (i in 0..1) tapOption(select, i)
         val menu = shown<HaSelectMenuBox>(view).single()
         assertFalse(menu.isEnabled)
         menu.performClick()
