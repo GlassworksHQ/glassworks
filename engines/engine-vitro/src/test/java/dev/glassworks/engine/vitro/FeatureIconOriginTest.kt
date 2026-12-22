@@ -19,9 +19,13 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFontContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,9 +80,8 @@ class FeatureIconOriginTest {
     private fun tile(features: String, more: String = "") = """{"type":"tile","entity":"climate.hall","features":$features$more}"""
 
     /** The card [json] says, in a sections grid under a block that ends [f] px off a whole one; [rows] 0 for its own height. */
-    private fun laid(json: String, rows: Int, f: Float = 0f): View {
+    private fun laid(json: String, rows: Int, f: Float = 0f, ctx: VitroCardContext = testContext(activity, store, cardLayout = "grid")): View {
         val config = LovelaceParser.parseCard(JSONObject(json))
-        val ctx = testContext(activity, store, cardLayout = "grid")
         val card = when (config.type) { "tile" -> TileCardView(ctx, config); "humidifier" -> HumidifierCardView(ctx, config); else -> ThermostatCardView(ctx, config) }
         val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
             addView(Above(activity, 600f + f), HaGridLayout.LayoutParams(1))
@@ -104,6 +107,21 @@ class FeatureIconOriginTest {
         assertEquals(listOf(101, 181), tops(laid(tile(features("climate-fan-modes", "climate-hvac-modes")), rows = 0)))
         assertEquals(listOf(28), tops(laid(tile(features("climate-fan-modes"), ""","features_position":"inline""""), rows = 1)))
         assertEquals(listOf(36, 116, 117), tops(laid(tile(features("climate-fan-modes", "climate-hvac-modes", "climate-fan-modes"), ""","features_position":"inline""""), rows = 2)))
+    }
+
+    @Test fun aModesIconIsOnALineOfTheCardsFont() {
+        // ha-control-select.ts sets no family, so its options inherit the card's: a theme's (which the view's cards are
+        // built with, VitroViewRouting) or the card's own. The hvac row's plain icons don't depend on it.
+        val card = tile(features("climate-fan-modes", "climate-hvac-modes"))
+        fun inset(family: String) = dev.glassworks.engine.vitro.cards.SpecialRows.iconInsetAu(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = VitroFonts.typeface(activity, 500, 14f, fontFamily = family)
+            textSize = 14f * dp
+        }, dp, 42f, iconCss = 20f) / 40.0
+        fun want(family: String) = listOf(Math.floor(114.5 + inset(family) + 0.5).toInt(), 212)
+        val own = "cursive"
+        assertNotEquals("a font that puts the icon on another px", want(VitroFonts.HA_DEFAULT), want(own))
+        assertEquals(want(VitroFonts.HA_DEFAULT), tops(laid(card, rows = 3)))
+        assertEquals(want(own), tops(laid(card, rows = 3, ctx = testContext(VitroFontContext(activity, own), store, cardLayout = "grid"))))
     }
 
     @Test fun theyRoundFromTheCardsExactTopAndThePlainOnesDont() {

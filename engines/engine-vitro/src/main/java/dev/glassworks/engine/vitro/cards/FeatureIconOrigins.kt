@@ -59,14 +59,18 @@ private fun MdiIconView.placeInRow(card: View, row: View, insetPx: Double) {
  * How far a feature's icons sit into its row, device px, for the row's height. A plain `ha-svg-icon` is a flex item, in the
  * row's middle. The svg of an `ha-icon` (an attribute mode's icon) is inline on a line of the feature's 14 px font, under
  * the line's middle ([SpecialRows.iconInsetAu]): 17.95 px into 42 CSS px at 1.5x, where the middle is 16.5.
+ *
+ * That line is in [family]. Null is the card's font, the theme's or its own (`ha-card { font-family }`): an attribute mode's
+ * options inherit it (ha-control-select.ts sets a style and a weight, no family). `ha-control-button` sets the theme's body
+ * font itself (ha-control-button.ts:62, `font-family: var(--ha-font-family-body)`), whatever the card's is ([LineIconBox]).
  */
-internal class FeatureIconInsets(private val ctx: VitroCardContext) {
+internal class FeatureIconInsets(private val ctx: VitroCardContext, private val family: String? = null) {
     private var rowPx = -1
     private var plain = 0.0
     private var inline = 0.0
     private val paint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)
+            typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f, fontFamily = family)
             textSize = 14f * ctx.dp
         }
     }

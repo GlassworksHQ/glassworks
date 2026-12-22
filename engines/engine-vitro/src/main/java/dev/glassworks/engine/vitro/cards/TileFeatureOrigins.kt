@@ -129,7 +129,7 @@ internal fun stepIconInsetAu(ctx: VitroCardContext): Int {
  * into it.
  */
 internal class LineIconBox(ctx: VitroCardContext) : FrameLayout(ctx.context), ReadsTileOriginY {
-    private val insets = FeatureIconInsets(ctx)
+    private val insets = FeatureIconInsets(ctx, VitroFonts.familyFor(ctx.theme))
 
     override fun readOriginY(card: View) {
         (getChildAt(0) as? MdiIconView)?.let { insets.place(it, card, this, haIcon = true) }
