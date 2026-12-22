@@ -1,8 +1,8 @@
 {
- "case": "s-stack-in-keep-box-shadow-true",
+ "case": "stack-in-card-nested-keep",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "93db1913db50272ec501598821db9a248dc589550cd300d10b7c9e2a4d97eb53",
+ "pngSha256": "148a48486491160f6fb1498e37f7005638f395165007a3da776780cb9070de0c",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 138
+  "height": 156
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 122,
+   "h": 140,
    "type": "stack-in-card"
   }
  ],
@@ -37,10 +37,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Kitchen Pendant",
-   "x": 57,
-   "y": 13.61,
-   "w": 104.53,
+   "text": "Living Room Lamp",
+   "x": 66,
+   "y": 22.61,
+   "w": 118.03,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,8 +51,8 @@
    "slot": 0,
    "clipped": false,
    "text": "65%",
-   "x": 57,
-   "y": 33,
+   "x": 66,
+   "y": 42,
    "w": 23.47,
    "h": 14,
    "size": 12,
@@ -63,10 +63,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Patio Heater",
+   "text": "Hallway Lamp",
    "x": 57,
-   "y": 77.61,
-   "w": 79.47,
+   "y": 95.61,
+   "w": 89.27,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -76,10 +76,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "On",
+   "text": "Off",
    "x": 57,
-   "y": 97,
-   "w": 15.67,
+   "y": 115,
+   "w": 17.8,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,63 +88,70 @@
   }
  ],
  "states": {
-  "light.light_on_dimmed": {
+  "light.hallway_lamp": {
+   "s": "off",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": null,
+    "brightness": null,
+    "friendly_name": "Hallway Lamp",
+    "supported_features": 32
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "light.living_room_lamp": {
    "s": "on",
    "a": {
     "supported_color_modes": [
      "brightness"
     ],
-    "supported_features": 40,
     "color_mode": "brightness",
     "brightness": 166,
-    "friendly_name": "Kitchen Pendant"
+    "friendly_name": "Living Room Lamp",
+    "supported_features": 32
    },
    "lc": 1794497580,
    "lu": 1794497580
-  },
-  "switch.switch_on": {
-   "s": "on",
-   "a": {
-    "friendly_name": "Patio Heater"
-   },
-   "lc": 1794497280,
-   "lu": 1794497280
   }
  },
  "templates": {},
  "display": {
   "entities": [
    {
-    "ei": "light.light_on_dimmed",
-    "pl": "demo",
+    "ei": "light.hallway_lamp",
+    "pl": "zha",
+    "tk": "light",
     "di": "device-1",
-    "en": "Pendant",
     "np": "device"
    },
    {
-    "ei": "switch.switch_on",
-    "pl": "demo",
+    "ei": "light.living_room_lamp",
+    "pl": "zha",
+    "tk": "light",
     "di": "device-2",
-    "en": "Heater",
     "np": "device"
    }
   ],
   "devices": [
    {
     "id": "device-1",
-    "name": "Kitchen"
+    "name": "Hallway Lamp"
    },
    {
     "id": "device-2",
-    "name": "Patio"
+    "name": "Living Room Lamp"
    }
   ],
   "requested": {
    "domains": [
-    "light",
-    "switch"
+    "light"
    ],
-   "platforms": []
+   "platforms": [
+    "zha"
+   ]
   },
   "icons": {
    "entity_component": {
@@ -163,17 +170,23 @@
        }
       }
      }
-    },
-    "switch": {
-     "_": {
-      "default": "mdi:toggle-switch-variant",
-      "state": {
-       "off": "mdi:toggle-switch-variant-off"
+    }
+   },
+   "entity": {
+    "zha": {
+     "light": {
+      "light": {
+       "state_attributes": {
+        "effect": {
+         "state": {
+          "colorloop": "mdi:looks"
+         }
+        }
+       }
       }
      }
     }
-   },
-   "entity": {}
+   }
   },
   "translations": {
    "entity_component": {
@@ -207,11 +220,11 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
-    "component.switch.entity_component._.state.off": "Off",
-    "component.switch.entity_component._.state.on": "On"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
    },
-   "entity": {}
+   "entity": {
+    "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
+   }
   }
  },
  "ws": [

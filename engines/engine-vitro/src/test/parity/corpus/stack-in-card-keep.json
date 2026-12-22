@@ -1,9 +1,9 @@
 {
- "title": "stack-in-card: keep border_radius and box_shadow without background",
+ "title": "stack-in-card: keep background, border_radius, box_shadow and margin with visible card_mod shadow",
  "card": {
   "type": "custom:stack-in-card",
   "keep": {
-   "background": false,
+   "background": true,
    "border_radius": true,
    "box_shadow": true,
    "margin": true
@@ -11,11 +11,17 @@
   "cards": [
    {
     "type": "tile",
-    "entity": "light.living_room_lamp"
+    "entity": "light.living_room_lamp",
+    "card_mod": {
+     "style": "ha-card { box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.45); }"
+    }
    },
    {
     "type": "tile",
-    "entity": "light.hallway_lamp"
+    "entity": "light.hallway_lamp",
+    "card_mod": {
+     "style": "ha-card { box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.45); }"
+    }
    }
   ]
  },
