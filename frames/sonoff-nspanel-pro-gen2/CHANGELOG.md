@@ -27,6 +27,9 @@ What's new since 1.1.10. That release already had the draft translations, custom
     Manage shows who published it and what it uses first. Developers can [write their
     own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
+  - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and
+    events as tiles, and rows for thermostats, water heaters, humidifiers, valves, media players, text, dates and times,
+    with Home Assistant's own controls. (#3541)
   - **Floorplans** made with picture-elements cards: images, including per-state, dark mode and camera ones, with
     their sizes and transforms, and `state-icon` colors. (#3492)
   - **Stacks:** `stack-in-card` and `vertical-stack-in-card` with dividers, conditional or filtered cards, fixed rows,
@@ -48,6 +51,8 @@ What's new since 1.1.10. That release already had the draft translations, custom
   were often a pixel off, and so were cards under pictures, media players, graphs and gauges. (#3501, #3535)
 - **Taps do what they do in Home Assistant.** Mushroom cards and chips toggle or open More Info, a partly open cover
   or valve closes, and dragging a list in a calendar or logbook card scrolls the list. (#3505, #3495)
+- **Vitro's alert card shows short times in every language,** and valves that can only open or only close react to a tap.
+  (#3541)
 - **Cards keep their shadows and borders.** See-through cards show their `box-shadow`, and Gauge and Markdown cards
   keep their border in a vertical-stack-in-card. (#3538)
 

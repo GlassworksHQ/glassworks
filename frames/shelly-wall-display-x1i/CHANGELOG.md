@@ -30,6 +30,9 @@ them.
 - **Both relays work on the optional 2-output power base.** They show up in Home Assistant and on the Relay settings
   page. (#3527)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
+  - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and
+    events as tiles, and rows for thermostats, water heaters, humidifiers, valves, media players, text, dates and times,
+    with Home Assistant's own controls. (#3541)
   - **Floorplans** made with picture-elements cards: images, state badges, service buttons and conditional elements,
     with their sizes, colors and transforms. (#3401, #3414, #3492)
   - **Tiles and areas:** climate fan, preset and swing modes on tiles, and light, fan, cover and switch controls on
@@ -63,6 +66,8 @@ them.
   #3293, #3294, #3382)
 - **Taps do what they do in Home Assistant.** Mushroom cards and chips toggle or open More Info, a partly open cover
   or valve closes, and dragging a list in a calendar or logbook card scrolls the list. (#3505, #3495)
+- **Vitro's alert card shows short times in every language,** and valves that can only open or only close react to a tap.
+  (#3541)
 - **Card styles look right in more places.** Area cards use Home Assistant's color names, see-through cards show their
   `box-shadow`, Markdown tables show whole lists, cards in stacks aren't cut off at the edge, and tiles resize with
   their card-mod template. (#3307, #3382, #3498, #3538)

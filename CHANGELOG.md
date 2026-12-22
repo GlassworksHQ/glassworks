@@ -42,6 +42,9 @@ below lists its own one by one.
 - **Undo in Kiln also puts the S1 Plus's original radio firmware back,** before it hands the panel back to Aqara's
   app. The NSPanel Pro 120 and NSPanel Pro (Gen 2) get this too. (#3450)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
+  - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and
+    events as tiles, and rows for thermostats, water heaters, humidifiers, valves, media players, text, dates and times,
+    with Home Assistant's own controls. (#3541)
   - **Floorplans** made with picture-elements cards: images, state badges, service buttons and conditional elements,
     with their sizes, colors and transforms. (#3401, #3414, #3492)
   - **Tiles and areas:** climate fan, preset and swing modes on tiles, and light, fan, cover and switch controls on
@@ -83,6 +86,8 @@ below lists its own one by one.
   (#2728, #2755, #3015, #3022, #3067, #3069, #3270)
 - **Taps do what they do in Home Assistant.** Mushroom cards and chips toggle or open More Info, a partly open cover
   or valve closes, and dragging a list in a calendar or logbook card scrolls the list. (#3505, #3495)
+- **Vitro's alert card shows short times in every language,** and valves that can only open or only close react to a tap.
+  (#3541)
 - **Themes, fonts and card-mod styles look right in more places.** Colors, web fonts, Markdown code and lists, card
   shadows and borders follow Home Assistant, cards in stacks aren't cut off at the edge, and tiles resize with their
   card-mod template. (#2639, #2725, #2732, #3192, #3209, #3307, #3382, #3498, #3538)
