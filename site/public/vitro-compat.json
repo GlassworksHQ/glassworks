@@ -5801,9 +5801,10 @@
           "aspect_ratio": "@aspectRatio",
           "fit_mode": {
             "values": [
-              "cover"
-            ],
-            "why": "stills are always cropped to cover"
+              "cover",
+              "contain",
+              "fill"
+            ]
           },
           "show_name": "@displayFlag",
           "show_state": "@displayFlag",
@@ -5844,9 +5845,10 @@
           "aspect_ratio": "@aspectRatio",
           "fit_mode": {
             "values": [
-              "cover"
-            ],
-            "why": "stills are always cropped to cover"
+              "cover",
+              "contain",
+              "fill"
+            ]
           },
           "show_state": {
             "values": [

@@ -1108,7 +1108,19 @@
     { "what": "#3355: picture-glance non-boolean show_state falls back to HA's frontend", "route": "frontend",
       "card": { "type": "picture-glance", "image": "/local/room.png", "show_state": "true", "entities": ["light.lamp"] } },
     { "what": "#3355: picture-glance per-entity non-boolean show_state falls back to HA's frontend", "route": "frontend",
-      "card": { "type": "picture-glance", "image": "/local/room.png", "entities": [{ "entity": "light.lamp", "show_state": "yes" }] } }
+      "card": { "type": "picture-glance", "image": "/local/room.png", "entities": [{ "entity": "light.lamp", "show_state": "yes" }] } },
+    { "what": "#3356: picture-entity fit_mode contain and fill stay native", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "picture-entity", "entity": "light.lamp", "image": "/local/room.png", "fit_mode": "contain" },
+        { "type": "picture-entity", "entity": "light.lamp", "image": "/local/room.png", "fit_mode": "fill" }
+      ] } },
+    { "what": "#3356: picture-glance fit_mode contain and fill stay native", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "picture-glance", "image": "/local/room.png", "entities": ["light.lamp"], "fit_mode": "contain" },
+        { "type": "picture-glance", "image": "/local/room.png", "entities": ["light.lamp"], "fit_mode": "fill" }
+      ] } },
+    { "what": "#3356: picture-entity unknown fit_mode falls back to HA's frontend", "route": "frontend",
+      "card": { "type": "picture-entity", "entity": "light.lamp", "image": "/local/room.png", "fit_mode": "scale-down" } }
   ],
   "views": [
     { "what": "sections with a large maximum", "route": "native",

@@ -59,7 +59,9 @@ import org.json.JSONArray
  * A `picture-glance` with `entities` gets HA's row of tappable entity icons on the right of its caption bar.
  */
 class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
-    private val img = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val fitMode: String? =
+        if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
+    private val img = ImageView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
     /**
      * The bar's name or title, `white-space: nowrap; text-overflow: ellipsis`, cut where GeckoView cuts it: a narrow
      * picture-glance's title shows its first letters clipped where no letter fits before the "…"
@@ -94,7 +96,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             ctx, id, { latestPicture },
             stream = stream,
             host = streamHost,
-            fitMode = config.raw.optString("fit_mode").ifEmpty { null },
+            fitMode = fitMode,
             onVideoSize = { w, h -> takeAspect(w, h) },
             cardType = config.type,
             still = img,
@@ -604,6 +606,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     internal companion object {
         private const val GLANCE_INACTIVE = 0xFFA9A9A9.toInt()
         private const val GLANCE_ACTIVE = Color.WHITE
+
+        /** hui-image's `fit_mode` (`hui-image.ts:294-339`, `485-516`): `cover` (default), `contain`, or `fill`. */
+        internal fun scaleTypeFor(fitMode: String?): ImageView.ScaleType = when (fitMode) {
+            "contain" -> ImageView.ScaleType.FIT_CENTER
+            "fill" -> ImageView.ScaleType.FIT_XY
+            else -> ImageView.ScaleType.CENTER_CROP
+        }
 
         /**
          * picture-glance's per-icon `tap_action`: the configured one, else what its row does, `more-info` in the

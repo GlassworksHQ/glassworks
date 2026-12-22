@@ -280,8 +280,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `media-control` — `entity`, `name`
 - `picture` — `alt_text`, `double_tap_action`, `hold_action`, `image`, `image_entity`, `tap_action`
 - `picture-elements` — `aspect_ratio`, `elements`, `image`
-- `picture-entity` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entity`, `fit_mode: cover`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `tap_action`
-- `picture-glance` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `tap_action`, `title`
+- `picture-entity` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entity`, `fit_mode: cover | contain | fill`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `tap_action`
+- `picture-glance` — `aspect_ratio`, `camera_image`, `camera_view: auto | live`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover | contain | fill`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `tap_action`, `title`
 - `plant-status` — `entity`, `name`
 - `repairs` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
@@ -430,8 +430,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.clock.keys.time_zone.why` | HA passes the zone to Intl as it is (no local/server) |
 | `cards.logbook.keys.target.why` | a target's devices, areas, floors and labels aren't resolved to entities natively |
 | `cards.logbook.keys.state_filter.list.gap` | the state filter isn't applied |
-| `cards.picture-entity.keys.fit_mode.why` | stills are always cropped to cover |
-| `cards.picture-glance.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.empty-state.keys.icon_color.why` | HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color |
