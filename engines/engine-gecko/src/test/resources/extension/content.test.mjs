@@ -13,12 +13,15 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
 /**
  * content.js in a fresh page: [launchScreen] in the body or not, [externalAuth] in the URL or not. [hui]: HA's
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
- * mode): the styles content.js puts in it are `huiStyles`.
+ * mode): the styles content.js puts in it are `huiStyles`. [haPanel]: a function giving what partial-panel-resolver
+ * shows now (null: nothing yet), in place of [hui].
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, panel = "ha-panel-lovelace", editing = false, clone = (x) => x, sidebar = null, haPanel = undefined } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
+  let tasks = []; // what runs once a frame is painted (a MessageChannel's messages)
+  let busy = false; // a thread with no room for timers or posted messages, as HA's page keeps it ([thread])
   let now = 0;
   let observer = null;
   // HA's launch screen: what its info box holds, by selector ([launchHolds]).
@@ -48,7 +51,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const panelHolds = { "hui-root": huiElement };
   const lovelace = { shadowRoot: { querySelector: (sel) => sel.split(", ").map((s) => panelHolds[s]).find(Boolean) ?? null }, wrappedJSObject: {} };
   // [sidebar]: home-assistant-main's ha-sidebar, beside the panel.
-  const main = { shadowRoot: { querySelector: (sel) => (sel.split(", ").includes(panel) ? lovelace : sel === "ha-sidebar" ? sidebar : null) } };
+  const main = { shadowRoot: { querySelector: (sel) => (sel.split(", ").includes(panel) ? lovelace : sel === "ha-sidebar" ? sidebar
+    : sel === "partial-panel-resolver" ? { lastElementChild: haPanel ? haPanel() : lovelace } : null) } };
   main.dispatchEvent = (event) => events.push(event);
   // What else home-assistant's shadow root holds, by selector (its dialogs).
   const haHolds = { "home-assistant-main": main };
@@ -66,7 +70,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     addEventListener: (type, fn) => { (domListeners[type] ||= []).push(fn); },
     getElementById: (id) => (id === "ha-launch-screen" ? launch : null),
     // <home-assistant> with the frontend's hass object, when the test gives one.
-    querySelector: (sel) => (sel !== "home-assistant" ? null : hui ? haElement : hass ? { wrappedJSObject: { hass } } : null),
+    querySelector: (sel) => (sel !== "home-assistant" ? null : hui || haPanel ? haElement : hass ? { wrappedJSObject: { hass } } : null),
     createElement: (tag) => ({ tag, removed: false, remove() { this.removed = true; } }),
     head: null, // document_start: no <head> yet
     documentElement: { appendChild: (el) => appended.push(el) },
@@ -101,6 +105,13 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     clearTimeout() {},
     setInterval: () => 0,
     requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; },
+    performance: { now: () => now },
+    MessageChannel: class {
+      constructor() {
+        this.port1 = { onmessage: null, close() {} };
+        this.port2 = { postMessage: () => tasks.push(() => this.port1.onmessage?.()) };
+      }
+    },
     // The theme variables Home Assistant puts on the document ([vars], changed by the test as it goes).
     getComputedStyle: () => ({ getPropertyValue: (name) => vars[name] ?? "" }),
   };
@@ -141,11 +152,22 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     domContentLoaded() { document.readyState = "interactive"; (domListeners.DOMContentLoaded || []).forEach((f) => f()); },
     /** HA's frontend removes its launch screen. */
     removeLaunchScreen() { launch = null; observer?.cb([]); },
-    /** One painted frame: the requestAnimationFrame callbacks queued before it run. */
-    frame() { const due = frames; frames = []; due.forEach((f) => f()); },
+    /** Home Assistant works on: frames are drawn, and nothing else gets a turn, neither timers nor posted messages. */
+    thread(full) { busy = full; },
+    /** The panel says its first render is done. */
+    panelReady() { (domListeners["hass-panel-ready"] || []).forEach((f) => f()); },
+    /** One painted frame: the requestAnimationFrame callbacks queued before it run, [beforePaint], then what waited for it. */
+    frame(beforePaint) {
+      const due = frames; frames = []; due.forEach((f) => f());
+      beforePaint?.();
+      now += 16;
+      if (busy) return;
+      const after = tasks; tasks = []; after.forEach((f) => f());
+    },
     /** Time passes: due timers run. */
     advance(ms) {
       now += ms;
+      if (busy) return;
       for (;;) {
         const i = timers.findIndex((t) => t.at <= now);
         if (i < 0) break;
@@ -164,7 +186,7 @@ test("no ready while Home Assistant's launch screen is up; it says launch", () =
   assert.ok(p.posted.some((m) => m.type === "launch"));
 });
 
-test("after the launch screen goes, ready waits for two painted frames and the margin", () => {
+test("after the launch screen goes, ready waits for a painted frame, and asks the app for the margin", () => {
   // Round 4: "ready" went out on the DOM change, and the app faded over a frame Gecko hadn't
   // repainted yet, with the white splash still in it.
   const p = page();
@@ -172,14 +194,90 @@ test("after the launch screen goes, ready waits for two painted frames and the m
   p.removeLaunchScreen();
   p.advance(1_000);
   assert.deepEqual(p.ready(), [], "not before a frame is painted");
+  p.frame(() => assert.deepEqual(p.ready(), [], "not as the frame starts: it isn't painted yet"));
+  assert.deepEqual(p.ready(), [{ type: "ready", why: "removed", settleMs: 150 }]);
+});
+
+test("ready comes with the first painted frame, however busy Home Assistant keeps the page", () => {
+  // The Shelly XL: cards on screen after 10 s, "ready" after 18, once the thread had time for a 150 ms timer.
+  const p = page();
+  p.domContentLoaded();
+  p.window.externalApp.externalBus(JSON.stringify({ id: 7, type: "frontend/loaded" }));
+  p.removeLaunchScreen();
+  p.thread(true);
+  p.frame(() => assert.deepEqual(p.ready(), []));
   p.frame();
-  p.advance(1_000);
-  assert.deepEqual(p.ready(), [], "not after one frame");
+  assert.deepEqual(p.ready().map((m) => m.why), ["frontend/loaded"], "the next frame says the last one is painted");
+});
+
+/** An element with [children], and what its shadow root holds. */
+function el(localName, { children = [], shadow = null, height = 0, shown = true } = {}) {
+  const find = (nodes, name) => { for (const n of nodes) { if (n.localName === name) return n; const f = find(n.children, name); if (f) return f; } return null; };
+  return {
+    localName, children, firstElementChild: children[0] ?? null, offsetHeight: height, getClientRects: () => (shown ? [{}] : []),
+    querySelector: (sel) => find(children, sel),
+    shadowRoot: shadow && { children: shadow, querySelector: (sel) => find(shadow, sel) },
+  };
+}
+/** A dashboard panel whose sections view has [cards]; null: no view yet. */
+const dashboard = (cards) => el("ha-panel-home", { shadow: [el("style"), el("hui-root", { shadow: [el("div", { children: cards
+  ? [el("hui-view", { children: [el("hui-sections-view", { shadow: [el("div", { children: [
+    el("hui-section", { children: [el("hui-grid-section", { shadow: cards })] })] })] })] })] : [] })] })] });
+/** A card [height] high; [defined]: its code is here. */
+const card = (height, { shown = true, defined = true } = {}) => el("hui-card", { shown, children: [Object.assign(el("hui-tile-card", { height }), { matches: (sel) => sel === ":defined" && defined })] });
+
+test("an empty page is never ready: it waits for the panel, its data and its cards", () => {
+  // HA drops its launch screen 5 s into a slow panel's start, drawn or not.
+  const blank = {
+    "no panel yet": null,
+    "HA's spinner": el("hass-loading-screen"),
+    "a panel's own spinner": el("ha-panel-lovelace", { shadow: [el("hass-loading-screen")] }),
+    "a panel that drew nothing": el("ha-panel-home", { shadow: [el("style")] }),
+    "no view": dashboard(null),
+    "no cards": dashboard([]),
+    "cards with nothing to show": dashboard([card(40), card(0), card(0)]),
+    "cards whose code isn't here, in a grid of fixed rows": dashboard([card(40), card(56, { defined: false }), card(56, { defined: false })]),
+    "cards without an element": dashboard([el("hui-card"), el("hui-card")]),
+    "only cards its conditions hide": dashboard([card(0, { shown: false })]),
+  };
+  const drawn = [dashboard([card(40), card(120), card(0), card(0, { shown: false }), card(0, { shown: false })]), el("ha-panel-history", { shadow: [el("style"), el("div")] }), el("ha-panel-app")];
+  for (const [what, before] of Object.entries(blank)) {
+    for (const after of drawn) {
+      let shown = before;
+      const p = page({ haPanel: () => shown });
+      p.domContentLoaded();
+      p.removeLaunchScreen();
+      for (let i = 0; i < 100; i++) p.frame();
+      assert.deepEqual(p.ready(), [], what);
+      shown = after;
+      p.frame(() => assert.deepEqual(p.ready(), [], what));
+      assert.equal(p.ready().length, 1, `${what}, then ${after.localName}`);
+    }
+  }
+});
+
+test("a dashboard without cards is ready when it says so, and nothing waits for ever", () => {
+  for (const haPanel of [() => dashboard([]), () => el("ha-panel-calendar", { shadow: [el("style")] })]) {
+    const p = page({ haPanel });
+    p.domContentLoaded();
+    p.removeLaunchScreen();
+    p.frame();
+    assert.deepEqual(p.ready(), []);
+    p.panelReady();
+    p.frame();
+    assert.equal(p.ready().length, 1);
+  }
+  const p = page({ haPanel: () => dashboard([card(0)]) });
+  p.domContentLoaded();
+  p.removeLaunchScreen();
+  p.panelReady();
   p.frame();
-  p.advance(149);
-  assert.deepEqual(p.ready(), [], "not before the margin");
-  p.advance(1);
-  assert.deepEqual(p.ready().map((m) => m.why), ["removed"]);
+  p.advance(4_900);
+  p.frame();
+  assert.deepEqual(p.ready(), [], "its cards still have nothing to show");
+  p.advance(100);
+  p.frame();
+  assert.equal(p.ready().length, 1, "5 s: the page as it is");
 });
 
 test("the frontend's own frontend/loaded says ready the same way, once", () => {

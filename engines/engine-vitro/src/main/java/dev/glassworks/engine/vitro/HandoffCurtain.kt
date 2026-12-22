@@ -39,8 +39,6 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
-import kotlin.math.abs
-import kotlin.math.max
 
 private val T = Catalog("vitro")
 
@@ -51,12 +49,14 @@ private val T = Catalog("vitro")
  * The fallback page sits under the native view in the engine's container: the native view is raised over it
  * ([NATIVE_Z], without a shadow) and the veil over both, whatever their order among the container's children. Going to HA's frontend ([forward]), the native
  * view stays on screen over the page while it loads, and after [VEIL_DELAY_MS] a veil over it says what is opening
- * ("Opening Energy") with the Glassworks mark's light flowing up its stack. When the page can be used ([reveal], as
+ * ("Opening Energy") under the Glassworks mark. From when the veil is solid until HA's page is ready, nothing here draws a
+ * frame: the native view under it isn't drawn and stops its work ([forward]'s `rest`), and the veil stands still. HA's page
+ * needs the whole panel to load, the GPU too: a moving mark alone cost it 3 to 4 s on the Shelly XL. When the page can be used ([reveal], as
  * [HandoffTrip] tells), the native view and the veil fade out over it: there is never a blank frame, nor HA's own launch
  * screen. A page ready within [VEIL_DELAY_MS] gets no veil and no fade, only the cut. A long wait gets a way out
  * ([CANCEL_AFTER_MS]) and a word ([SLOW_AFTER_MS]), in room kept for them from the start, so nothing moves. Coming back ([back]), the native view fades in over HA's page
- * before that page goes. Under reduced motion ("Remove animations", [AnimatorScale]) nothing moves: the veil shows
- * still, and both ways cut. The native view never covers a page that says nothing for more than [CAP_MS], nor one whose
+ * before that page goes. Under reduced motion ("Remove animations", [AnimatorScale]) the veil
+ * shows at once, and both ways cut. The native view never covers a page that says nothing for more than [CAP_MS], nor one whose
  * HA is starting ([loading]) for more than [LAUNCH_CAP_MS].
  *
  * Each [forward] and [back] takes what to do once the native view is fully gone or fully back ([settle]): the engine's
@@ -90,6 +90,9 @@ internal class HandoffCurtain(
     private var fadeStart: (() -> Unit)? = null
     /** What undoes [fadeStart] when a fade it began is called off ([forward]'s `fadeCancelled`). */
     private var fadeUndo: (() -> Unit)? = null
+    /** What stops under the solid veil ([forward]'s `rest`), and whether it has: the native view isn't drawn then. */
+    private var rest: (() -> Unit)? = null
+    private var resting = false
     private var startedAt = 0L
     /** What the veil says is opening, and what its Cancel does ([forward]); null: nowhere to go back to, so no Cancel. */
     private var title: String? = null
@@ -105,9 +108,10 @@ internal class HandoffCurtain(
     }
 
     private val showVeil = Runnable { if (step == Step.OPENING && veil == null) addVeil() }
-    private val offerCancel = Runnable { if (step == Step.OPENING && cancel != null) veil?.offerCancel(animating(container.context)) }
-    private val saySlow = Runnable { if (step == Step.OPENING) veil?.saySlow(animating(container.context)) }
+    private val offerCancel = Runnable { if (step == Step.OPENING && cancel != null) veil?.offerCancel() }
+    private val saySlow = Runnable { if (step == Step.OPENING) veil?.saySlow() }
     private val cap = Runnable { reveal() }
+    private val settled = Runnable { reveal() }
 
     /** The wait starts (over): the veil unless it's up already, its Cancel, its word on a slow page, and the end of it. */
     private fun startWait() {
@@ -119,7 +123,7 @@ internal class HandoffCurtain(
         main.postDelayed(cap, CAP_MS)
     }
 
-    private fun stopWait() = listOf(showVeil, offerCancel, saySlow, cap).forEach(main::removeCallbacks)
+    private fun stopWait() = listOf(showVeil, offerCancel, saySlow, cap, settled).forEach(main::removeCallbacks)
 
     /** HA is starting in the page: it's on its way, and may take up to [LAUNCH_CAP_MS]. */
     fun loading() {
@@ -132,12 +136,14 @@ internal class HandoffCurtain(
      * HA's frontend takes the page: the native view (shown now when [nativeShown]) stays over it until [reveal], and
      * [settle] runs when it has gone. With the native view not on screen (a page after another of HA's), at once.
      * [beforeFade] runs as it starts to fade out: what can't fade with it (the islands' surfaces) goes then, and
-     * [fadeCancelled] brings it back when another page calls that fade off and the native view covers again. [title] is
+     * [fadeCancelled] brings it back when another page calls that fade off and the native view covers again. [rest] stops
+     * the native view's own work, once the veil hides it whole; whoever shows it again starts that work again. [title] is
      * what opens, as people know it (null: just a page), and [cancel] goes back to the native view (null: there's none
      * to go back to).
      */
     fun forward(
-        nativeShown: Boolean, title: String? = null, cancel: (() -> Unit)? = null, beforeFade: () -> Unit = {}, fadeCancelled: () -> Unit = {}, settle: () -> Unit,
+        nativeShown: Boolean, title: String? = null, cancel: (() -> Unit)? = null, beforeFade: () -> Unit = {}, fadeCancelled: () -> Unit = {},
+        rest: () -> Unit = {}, settle: () -> Unit,
     ) {
         this.title = title
         this.cancel = cancel
@@ -149,19 +155,21 @@ internal class HandoffCurtain(
             // A fade under way is called off: what its start took away comes back with the cover.
             if (step == Step.REVEALING) fadeUndo?.invoke()
             this.settle = settle
+            this.rest = rest
             fadeStart = beforeFade
             fadeUndo = fadeCancelled
             step = Step.OPENING
             // The new page's own wait: ready as quickly, it cuts in too.
             startWait()
             native.alpha = 1f
-            veil?.let { it.animate().cancel(); it.alpha = 1f; it.again(title, cancel != null) }
+            veil?.let { it.alpha = 1f; it.again(title, cancel != null); veilIsSolid() }
             return
         }
         finish()
         if (!nativeShown) return settle()
         focus.block()
         this.settle = settle
+        this.rest = rest
         fadeStart = beforeFade
         fadeUndo = fadeCancelled
         step = Step.OPENING
@@ -171,16 +179,21 @@ internal class HandoffCurtain(
 
     /**
      * HA's page can be used (or it failed, or went: it never stays hidden behind the native view). A page as
-     * quick as [VEIL_DELAY_MS] cuts in; a slower one fades in from under the native view and the veil.
+     * quick as [VEIL_DELAY_MS] cuts in; a slower one fades in from under the native view and the veil. [settleMs] later when
+     * the page's last frame may still be on its way to the glass: counted here, where the thread is free, not on the page's.
      */
-    fun reveal() {
+    fun reveal(settleMs: Long = 0L) {
         if (step != Step.OPENING) return
+        if (settleMs > 0L) {
+            main.removeCallbacks(settled)
+            main.postDelayed(settled, settleMs)
+            return
+        }
         stopWait()
         if (now() - startedAt < VEIL_DELAY_MS || !animating(container.context)) return finish()
         step = Step.REVEALING
         fadeStart?.invoke()
         fadeStart = null
-        veil?.animate()?.cancel()
         animate(from = 1f, to = 0f, FADE_MS) { a ->
             native.alpha = a
             veil?.alpha = minOf(veil?.alpha ?: 0f, a)
@@ -196,6 +209,7 @@ internal class HandoffCurtain(
         // Back before HA's page was ready: the native view never left, so nothing fades, and the hide it was waiting
         // to run is dropped. A return under way completes first: its page goes and starts over.
         val wasCovering = covering
+        if (resting) native.visibility = View.VISIBLE
         finish(runSettle = step == Step.RETURNING)
         if (!fallbackShown || wasCovering || !animating(container.context)) {
             native.alpha = 1f
@@ -211,12 +225,14 @@ internal class HandoffCurtain(
     fun finish(runSettle: Boolean = true) {
         stopWait()
         fade?.let { f -> fade = null; main.removeCallbacks(f) }
-        veil?.let { it.animate().cancel(); container.removeView(it) }
+        veil?.let(container::removeView)
         veil = null
         val s = settle
         settle = null
         fadeStart = null
         fadeUndo = null
+        rest = null
+        resting = false
         step = Step.IDLE
         native.alpha = 1f
         focus.open()
@@ -225,7 +241,7 @@ internal class HandoffCurtain(
     }
 
     private fun addVeil() {
-        val v = HandoffVeil(container.context, look(), animating(container.context)) {
+        val v = HandoffVeil(container.context, look()) {
             // Once HA's page is coming in there's nothing left to cancel: it would step back inside that page.
             if (step == Step.OPENING) cancel?.invoke()
         }
@@ -234,13 +250,25 @@ internal class HandoffCurtain(
         v.translationZ = NATIVE_Z * 2
         container.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (animating(container.context)) {
-            v.alpha = 0f
-            v.animate().alpha(1f).setDuration(VEIL_FADE_IN_MS).start()
+            animate(from = 0f, to = 1f, VEIL_FADE_IN_MS, end = ::veilIsSolid) { a -> v.alpha = a }
+        } else {
+            veilIsSolid()
         }
     }
 
-    /** Steps [each] from [from] to [to] over [ms], a frame at a time, then [finish]es the step. */
-    private fun animate(from: Float, to: Float, ms: Long, each: (Float) -> Unit) {
+    /**
+     * Nothing of the native view shows through any more: it isn't drawn until it's back ([back]) and its work stops.
+     * Invisible, not gone, so that a Cancel shows it as it was laid out.
+     */
+    private fun veilIsSolid() {
+        if (step != Step.OPENING || resting) return
+        resting = true
+        native.visibility = View.INVISIBLE
+        rest?.invoke()
+    }
+
+    /** Steps [each] from [from] to [to] over [ms], a frame at a time, in place of a fade under way, then [end]s it. */
+    private fun animate(from: Float, to: Float, ms: Long, end: () -> Unit = { finish() }, each: (Float) -> Unit) {
         val start = now()
         val frame = object : Runnable {
             override fun run() {
@@ -251,7 +279,7 @@ internal class HandoffCurtain(
                 each(from + (to - from) * eased)
                 if (t >= 1f) {
                     fade = null
-                    finish()
+                    end()
                 } else {
                     main.postDelayed(this, FRAME_MS)
                 }
@@ -276,7 +304,6 @@ internal class HandoffCurtain(
         const val CANCEL_AFTER_MS = 2_000L
         /** A wait this long says so. */
         const val SLOW_AFTER_MS = 8_000L
-        const val WORD_FADE_IN_MS = 200L
         /** A fade's step: one display frame. */
         const val FRAME_MS = 16L
         /** The native view's Z over the fallback page (px; no outline, so no shadow). */
@@ -313,9 +340,10 @@ internal data class HandoffLook(val ground: Int, val ink: Int, val muted: Int) {
 /**
  * The veil over the native view while HA's page loads: the theme's ground, the Glassworks mark ([GlassMarkView]) and what
  * is opening. Under it, a word on a slow page and a Cancel, whose room is there from the start. It takes every touch, so
- * nothing on the native view under it can be pressed on the way out ([HandoffFocus] has the keys and TalkBack).
+ * nothing on the native view under it can be pressed on the way out ([HandoffFocus] has the keys and TalkBack). Nothing in
+ * it moves: each frame it drew would be taken from HA's page.
  */
-internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean, onCancel: () -> Unit = {}) : FrameLayout(context) {
+internal class HandoffVeil(context: Context, look: HandoffLook, onCancel: () -> Unit = {}) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
     private val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -327,7 +355,7 @@ internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean
 
     init {
         setBackgroundColor(look.ground)
-        column.addView(GlassMarkView(context, look.ink, flowing), LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()))
+        column.addView(GlassMarkView(context, look.ink), LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()))
         label = line(16f, look.muted, 16f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         slow = line(13f, look.muted, 8f).apply { text = T("vitro.handoff.slow"); visibility = INVISIBLE; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
         cancel = line(15f, look.ink, 16f).apply {
@@ -375,21 +403,18 @@ internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean
         if (!cancellable) cancel.visibility = INVISIBLE
     }
 
-    fun offerCancel(animate: Boolean) {
-        if (appear(cancel, animate) && !isInTouchMode) cancel.requestFocus()
+    fun offerCancel() {
+        if (appear(cancel) && !isInTouchMode) cancel.requestFocus()
     }
 
-    fun saySlow(animate: Boolean) {
+    fun saySlow() {
         // The words were there, unseen, to keep their room: said again, TalkBack reads them.
-        if (appear(slow, animate)) slow.text = slow.text
+        if (appear(slow)) slow.text = slow.text
     }
 
-    private fun appear(view: View, animate: Boolean): Boolean {
+    private fun appear(view: View): Boolean {
         if (view.visibility == VISIBLE) return false
         view.visibility = VISIBLE
-        view.animate().cancel()
-        view.alpha = if (animate) 0f else 1f
-        if (animate) view.animate().alpha(1f).setDuration(HandoffCurtain.WORD_FADE_IN_MS).start()
         return true
     }
 
@@ -398,11 +423,9 @@ internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean
 
 /**
  * The Glassworks mark (glassworks.dev/brand `mark-on-dark.svg`, `mark-on-light.svg`): three panes of glass, the top one
- * lit sky to violet, the two under it outlined in [ink] at 45% and 20%. [flowing], the brand's "flow" (2.4 s, a loop): the light
- * runs up the stack, each pane lit in turn from the bottom, and fades from the top back to the bottom before the next
- * run. Still, the mark as supplied.
+ * lit sky to violet, the two under it outlined in [ink] at 45% and 20%.
  */
-internal class GlassMarkView(context: Context, private val ink: Int, private val flowing: Boolean) : View(context) {
+internal class GlassMarkView(context: Context, private val ink: Int) : View(context) {
     private val panes = PANES.map { parse(it) }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -414,10 +437,6 @@ internal class GlassMarkView(context: Context, private val ink: Int, private val
         // The lit gradient's 0,0 → 1,1 box over the mark's 120 units.
         shader = LinearGradient(12.6f, 13.6f, 107.4f, 106.4f, SKY, VIOLET, Shader.TileMode.CLAMP)
     }
-    private val startedAt = SystemClock.uptimeMillis()
-
-    /** A still point of the flow, 0 to 1, in place of the clock's (mockups). */
-    internal var phase: Float? = null
 
     override fun onDraw(canvas: Canvas) {
         val scale = minOf(width, height) / 120f
@@ -425,53 +444,20 @@ internal class GlassMarkView(context: Context, private val ink: Int, private val
         canvas.translate((width - 120f * scale) / 2f, (height - 120f * scale) / 2f)
         canvas.scale(scale, scale)
         // Bottom pane first, top pane last: the order of the SVG's paths.
-        val now = phase ?: if (flowing) ((SystemClock.uptimeMillis() - startedAt) % FLOW_MS) / FLOW_MS.toFloat() else 1f
-        panes.forEachIndexed { i, path ->
-            val light = if (flowing) glow(now, i) else if (i == 2) 1f else 0f
-            val outline = OUTLINE[i]
-            if (light < 1f && outline > 0f) {
-                stroke.color = Color.argb((255 * outline * (1f - light)).toInt(), ink shr 16 and 0xFF, ink shr 8 and 0xFF, ink and 0xFF)
-                canvas.drawPath(path, stroke)
-            }
-            if (light > 0f) {
-                lit.alpha = (255 * light).toInt()
-                canvas.drawPath(path, lit)
-            }
+        OUTLINE.forEachIndexed { i, outline ->
+            stroke.color = Color.argb((255 * outline).toInt(), ink shr 16 and 0xFF, ink shr 8 and 0xFF, ink and 0xFF)
+            canvas.drawPath(panes[i], stroke)
         }
+        canvas.drawPath(panes.last(), lit)
         canvas.restore()
-        if (flowing && this.phase == null) postInvalidateOnAnimation()
     }
 
     companion object {
-        const val FLOW_MS = 2400L
         private val SKY = 0xFF38BDF8.toInt()
         private val VIOLET = 0xFFA78BFA.toInt()
 
-        /** The outlined panes' opacity, bottom to top: the top pane is the lit one and has none. */
-        private val OUTLINE = floatArrayOf(0.2f, 0.45f, 0f)
-
-        /**
-         * How lit pane [i] (0 at the bottom) is at [phase] of the flow: the light climbs the three panes over the
-         * loop's first part ([CLIMB]) and rests on the top one, as the still mark has it, until [REST]. Then it fades
-         * from the top to the bottom, so the loop ends lit exactly as it starts.
-         */
-        fun glow(phase: Float, i: Int): Float {
-            val back = ((phase - REST) / (1f - REST)).coerceIn(0f, 1f)
-            // Eased at both ends, so the light leaves the top and reaches the bottom without a jolt.
-            val returned = back * back * (3f - 2f * back)
-            val climbing = max(0f, 1f - abs(minOf(phase / CLIMB, 1f) * 2f - i))
-            return when (i) {
-                0 -> climbing + returned
-                2 -> max(climbing, TOP_AT_LEAST) - (1f - TOP_AT_LEAST) * returned
-                else -> climbing
-            }
-        }
-
-        private const val CLIMB = 0.75f
-        private const val REST = 0.8f
-
-        /** The top pane is the mark's lit one, and never goes darker than this. */
-        private const val TOP_AT_LEAST = 0.35f
+        /** The two outlined panes' opacity, bottom to top; the pane over them is the lit one. */
+        private val OUTLINE = floatArrayOf(0.2f, 0.45f)
 
         /** The mark's three panes, bottom to top, from `mark-on-dark.svg` (only M, L and Z). */
         private val PANES = listOf(
