@@ -184,4 +184,54 @@ class PictureActionsTest {
         assertFalse(disabled.isClickable)
         assertFalse(disabled.isFocusable)
     }
+
+    @Test
+    fun pictureGlanceWithOnlyImageAndActionsBindsTapHoldAndDoubleTap() {
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen")))
+        }
+        val card = PictureCardView(
+            makeCtx(store),
+            CardConfig(
+                "picture-glance",
+                raw = JSONObject(
+                    """{
+                        "type": "picture-glance",
+                        "title": "Kitchen",
+                        "image": "/local/rooms/kitchen.jpg",
+                        "entities": ["light.kitchen"],
+                        "tap_action": {"action": "navigate", "navigation_path": "/lovelace/kitchen"},
+                        "hold_action": {"action": "perform-action", "perform_action": "light.toggle"},
+                        "double_tap_action": {"action": "more-info", "entity": "light.kitchen"}
+                    }""",
+                ),
+            ),
+        )
+        assertTrue(card.isClickable)
+        assertTrue(card.isFocusable)
+        layout(card)
+
+        tapAt(card, 100f, 50f)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+        assertEquals(listOf("/lovelace/kitchen"), navigated)
+
+        longPressAt(card, 100f, 50f)
+        assertEquals(listOf("light.toggle"), services)
+
+        tapAt(card, 100f, 50f)
+        tapAt(card, 100f, 50f)
+        shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+        assertEquals(listOf("light.kitchen"), moreInfo)
+
+        // Without entity, camera_image, or configured actions, picture-glance card surface stays non-interactive.
+        val plain = PictureCardView(
+            makeCtx(store),
+            CardConfig(
+                "picture-glance",
+                raw = JSONObject("""{"type":"picture-glance","title":"Kitchen","image":"/local/rooms/kitchen.jpg","entities":["light.kitchen"]}"""),
+            ),
+        )
+        assertFalse(plain.isClickable)
+        assertFalse(plain.isFocusable)
+    }
 }

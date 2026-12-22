@@ -328,6 +328,20 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 }
                 if (staticImage == null && pictureSource == eid) showPicture(s?.entityPicture)
             }
+        } else if (glance) {
+            // hui-picture-glance-card: an image-only card (no entity or camera_image) still binds configured
+            // tap/hold/double-tap actions on the card surface.
+            val hasTap = hasConfiguredAction(config.raw, "tap_action")
+            val hasHold = hasConfiguredAction(config.raw, "hold_action")
+            val hasDouble = hasConfiguredAction(config.raw, "double_tap_action")
+            if (hasTap || hasHold || hasDouble) {
+                bindHaActions(ctx, config.raw, entityId = null, defaultTap = "none", defaultHold = "none")
+                isClickable = true
+                isFocusable = hasTap
+                applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+                if (hasTap) VitroAccess.role(this, A11yRole.BUTTON)
+                if (config.title == null) contentDescription = pictureFileName(staticImage)
+            }
         }
     }
 
