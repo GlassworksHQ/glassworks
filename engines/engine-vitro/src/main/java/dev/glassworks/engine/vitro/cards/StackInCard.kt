@@ -80,13 +80,18 @@ open class StackInCardView(
     // card-mod padding on the outer ha-card adds to the inner stack's own padding, as in the browser.
     override fun clearDefaultInnerPadding() = Unit
 
-    /** Takes the surface off every card in [v]'s tree, so the children share this card's one surface. */
+    /** Takes the surface off each card in [v]'s tree, matching stack-in-card 0.2.0 (`_loopChildren` / `_updateChildren`). */
     private fun strip(v: View) {
+        // stack-in-card.ts:112 stops at a nested STACK-IN-CARD without touching it or its children.
+        if (v is StackInCardView) return
+        // stack-in-card.ts:124-131: when a child has its own `ha-card` (including containers such as
+        // `vertical-stack-in-card`), style only that outer surface and do not recurse into its inner cards.
         if (v is CardSurface) {
             v.makeSeamless(
                 keepBackground = keep.optBoolean("background", false), keepRadius = keep.optBoolean("border_radius", false),
                 keepBoxShadow = keep.optBoolean("box_shadow", false), keepMargin = keep.optBoolean("margin", false),
             )
+            return
         }
         // auto-entities replaces its inner card when its matches change: the replacement shares the surface too.
         if (v is AutoEntitiesCardView) {

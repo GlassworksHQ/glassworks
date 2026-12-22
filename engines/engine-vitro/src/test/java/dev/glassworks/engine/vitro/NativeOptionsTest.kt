@@ -331,10 +331,12 @@ class NativeOptionsTest {
     fun aRangeTakesFiniteNumbersOnlyAndARequiredKeyMustBeThere() {
         assertTrue(NativeOptions.cardReasons("logbook", JSONObject("""{"type": "logbook", "hours_to_show": "NaN"}""")).isNotEmpty())
         assertTrue(NativeOptions.cardReasons("logbook", JSONObject("""{"type": "logbook", "hours_to_show": 24}""")).isEmpty())
-        // stack-in-card keeps a child's rounded border only with its background: an omitted background is `false`.
+        // stack-in-card keeps a child's box-shadow only with its background: an omitted background is `false`.
         fun keep(k: String) = NativeOptions.cardReasons("custom:stack-in-card", JSONObject("""{"type": "custom:stack-in-card", "cards": [], "keep": $k}"""))
-        assertEquals(keep("""{"border_radius": true}""").isEmpty(), keep("""{"background": false, "border_radius": true}""").isEmpty())
-        assertTrue(keep("""{"background": true, "border_radius": true}""").isEmpty())
+        assertFalse(keep("""{"box_shadow": true}""").isEmpty())
+        assertEquals(keep("""{"box_shadow": true}""").isEmpty(), keep("""{"background": false, "box_shadow": true}""").isEmpty())
+        assertTrue(keep("""{"background": true, "box_shadow": true}""").isEmpty())
+        assertTrue(keep("""{"border_radius": true}""").isEmpty())
         // An auto-entities entry without `entity` (a divider row) is one Vitro drops.
         val entry = NativeOptions.cardReasons("custom:auto-entities", JSONObject("""{"type": "custom:auto-entities", "entities": [{"type": "divider"}]}"""))
         assertTrue(entry.toString(), entry.any { "entities[0].entity` (missing)" in it })

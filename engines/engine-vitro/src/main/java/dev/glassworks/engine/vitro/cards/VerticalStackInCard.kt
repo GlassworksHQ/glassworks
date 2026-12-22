@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
  * Native `custom:vertical-stack-in-card`, after vertical-stack-in-card 1.1.4 (`vertical-stack-in-card.js` at v1.1.4,
@@ -67,6 +68,9 @@ class VerticalStackInCardView(
         get() = ExactHeight.mainOf(column, column.measuredHeight).let { if (it == column.measuredHeight) -1 else it + measuredHeight - column.measuredHeight }
 
     init {
+        // `card.style.overflow = 'visible'` (vertical-stack-in-card.js:155): children taller than a fixed slot spill
+        // past the card's border rather than being clipped by the surface or a hardware layer.
+        contentSpills = true
         config.title?.takeIf { it.isNotEmpty() }?.let { title ->
             // `card.header = config.title` (l. 154): ha-card's `h1.card-header` (frontend 20261125.1's ha-card.ts),
             // 24 px on `--ha-line-height-condensed` (1.2), -0.012em, `padding: var(--ha-space-5) var(--ha-space-4)
@@ -102,6 +106,27 @@ class VerticalStackInCardView(
     override fun clearDefaultInnerPadding() = Unit
 
     /**
+     * In vertical mode, upstream's `#root` is an auto-height flex column (`flex: 0 0 auto` items) even when
+     * `card_mod` gives `ha-card` a fixed height (`height: 100%`): measure [column] UNSPECIFIED so later children
+     * never shrink to 0, while the card surface keeps the fixed slot height.
+     */
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!horizontal && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            val innerW = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+            column.measure(
+                MeasureSpec.makeMeasureSpec(innerW, MeasureSpec.getMode(widthMeasureSpec)),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            )
+            setMeasuredDimension(
+                resolveSize(column.measuredWidth + paddingLeft + paddingRight, widthMeasureSpec),
+                MeasureSpec.getSize(heightMeasureSpec),
+            )
+            return
+        }
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
      * The cards of `horizontal: true` side by side (`#root { display: flex }`), the row as tall as its tallest card and
      * each card stretched to it (`align-items: stretch`). Its exact height is the tallest card's own ([ExactHeight.of],
      * #3305), read at each card's own height before the stretch: a 38.4 px heading beside an 84 px tile reports 38.4,
@@ -133,8 +158,9 @@ class VerticalStackInCardView(
                     stretched += c
                 }
             }
-            // Each card at its own height: the row as tall as the tallest (or the fixed slot height when EXACTLY).
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            // Measure every child at its natural height (UNSPECIFIED), never constrained by a fixed slot's height
+            // (which would shrink children inside a nested vertical-stack to 0).
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             var tallest = Double.NaN
             var exact = true
             for (i in 0 until childCount) {
@@ -144,10 +170,11 @@ class VerticalStackInCardView(
                 if (e.isNaN()) exact = false else if (tallest.isNaN() || e > tallest) tallest = e
             }
             exactHeightPx = if (!exact || tallest.isNaN()) Float.NaN else (tallest + paddingTop + paddingBottom).toFloat()
+            if (fixedHeight) setMeasuredDimension(measuredWidth, MeasureSpec.getSize(heightMeasureSpec))
             val inner = measuredHeight - paddingTop - paddingBottom
             for (c in restoreMatchParent) c.layoutParams.height = MATCH_PARENT
             for (c in stretched) {
-                if (c.visibility != GONE && c.measuredHeight != inner) {
+                if (c.visibility != GONE && c.measuredHeight < inner) {
                     c.measure(MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY))
                 }
             }
@@ -187,7 +214,10 @@ class VerticalStackInCardView(
          * stack it is 1 CSS px tall; in a horizontal row its host stretches to the row height with the 1 px bar at top.
          */
         fun dividerView(ctx: VitroCardContext, horizontal: Boolean): View {
-            val color = ctx.theme.vars["entities-divider-color"]?.let { ThemeResolver.parseColor(it) } ?: ctx.theme.dividerColor
+            val vars = ctx.styleVars()
+            val color = (vars["entities-divider-color"] ?: vars["divider-color"])
+                ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+                ?: ctx.theme.dividerColor
             val linePx = ctx.px(1f).coerceAtLeast(1)
             val bar = object : View(ctx.context), ExactHeight {
                 override val exactHeightPx: Float get() = ctx.dp

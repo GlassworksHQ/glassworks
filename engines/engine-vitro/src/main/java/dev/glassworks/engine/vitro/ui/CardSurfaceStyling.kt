@@ -51,6 +51,7 @@ internal fun uniformBorders(sides: Pair<IntArray, IntArray>): Boolean =
 internal fun stripDrawableRadius(drawable: Drawable?) {
     when (drawable) {
         is GradientDrawable -> (drawable.mutate() as GradientDrawable).cornerRadius = 0f
+        is CssBackgroundDrawable -> drawable.clearCornerRadius()
         is LayerDrawable -> for (i in 0 until drawable.numberOfLayers) stripDrawableRadius(drawable.getDrawable(i))
     }
 }

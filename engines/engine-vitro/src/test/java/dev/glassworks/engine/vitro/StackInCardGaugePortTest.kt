@@ -725,9 +725,32 @@ class StackInCardGaugePortTest {
     }
 
     @Test
-    fun stackInCardKeepBoxShadowPreservesThemeAndCardModElevation() {
-        // #3377 slice 1: `keep: { box_shadow: true }` leaves `box-shadow` untouched (theme elevation and card_mod
-        // box-shadow both stay), whereas `keep: { box_shadow: false }` strips both to 0.
+    fun stackInCardKeepBoxShadowRequiresOpaqueBackgroundAndCastsOutline() {
+        // #3377 review finding 1: `keep: { box_shadow: true }` without `background: true` cannot cast a shadow around
+        // a transparent card natively (HaCardDrawable's outline alpha is 0) and falls back; with `background: true` it
+        // stays native and preserves both elevation and a non-transparent outline.
+        assertTrue(
+            "box_shadow without background falls back",
+            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
+                "custom:stack-in-card",
+                JSONObject("""{"type": "custom:stack-in-card", "keep": {"box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
+            ).isNotEmpty(),
+        )
+        assertTrue(
+            "box_shadow with background: false falls back",
+            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
+                "custom:stack-in-card",
+                JSONObject("""{"type": "custom:stack-in-card", "keep": {"background": false, "box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
+            ).isNotEmpty(),
+        )
+        assertTrue(
+            "box_shadow with background: true stays native",
+            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
+                "custom:stack-in-card",
+                JSONObject("""{"type": "custom:stack-in-card", "keep": {"background": true, "box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
+            ).isEmpty(),
+        )
+
         val st = EntityStore()
         val catalog = ThemeCatalog(
             defaultTheme = "elevated",
@@ -750,20 +773,26 @@ class StackInCardGaugePortTest {
         val kept = StackInCardView(
             ctx,
             card(
-                """{"type": "custom:stack-in-card", "keep": {"box_shadow": true}, "cards": [
+                """{"type": "custom:stack-in-card", "keep": {"background": true, "box_shadow": true}, "cards": [
                    {"type": "tile", "entity": "light.a"},
                    {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { box-shadow: 0px 4px 12px rgba(0,0,0,0.4); }"}}]}""",
             ),
             build,
         )
+        kept.layoutAt(400)
         assertTrue("kept theme elevation stays > 0", kept.children[0].elevation > 0f)
         assertEquals("kept theme elevation matches theme", theme.cardElevationDp * ctx.dp, kept.children[0].elevation, 0.01f)
         assertTrue("kept card_mod elevation stays > 0", kept.children[1].elevation > 0f)
+        for ((idx, c) in kept.children.withIndex()) {
+            val outline = android.graphics.Outline()
+            c.background.getOutline(outline)
+            assertTrue("child $idx outline alpha > 0 so elevation shadow casts", outline.alpha > 0f)
+        }
 
         val stripped = StackInCardView(
             ctx,
             card(
-                """{"type": "custom:stack-in-card", "keep": {"box_shadow": false}, "cards": [
+                """{"type": "custom:stack-in-card", "keep": {"background": true, "box_shadow": false}, "cards": [
                    {"type": "tile", "entity": "light.a"},
                    {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { box-shadow: 0px 4px 12px rgba(0,0,0,0.4); }"}}]}""",
             ),
@@ -771,6 +800,148 @@ class StackInCardGaugePortTest {
         )
         assertEquals("stripped theme elevation is 0", 0f, stripped.children[0].elevation, 0f)
         assertEquals("stripped card_mod elevation is 0", 0f, stripped.children[1].elevation, 0f)
+    }
+
+    @Test
+    fun nestedStackInCardKeepsItsOwnKeepAndNestedVsicKeepsItsChildren() {
+        // #3377 review finding 2: stack-in-card.ts:112 stops at a nested STACK-IN-CARD without touching it or its
+        // children, and stack-in-card.ts:124-131 styles only the outer ha-card of containers such as
+        // vertical-stack-in-card without recursing into their inner cards.
+        val st = EntityStore()
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:stack-in-card", "cards": [
+                            {"type": "custom:stack-in-card", "keep": {"background": true, "border_radius": true}, "cards": [
+                                {"type": "tile", "entity": "light.a", "card_mod": {"style": "ha-card { background: #112233; border-radius: 20px; }"}}
+                            ]},
+                            {"type": "custom:vertical-stack-in-card", "cards": [
+                                {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { background: #224466; }"}}
+                            ]}
+                        ]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(452)
+        val outer = vv.all().filterIsInstance<StackInCardView>().first()
+        val innerStack = outer.children[0].all().filterIsInstance<StackInCardView>().single()
+        assertTrue("nested stack-in-card keeps its own surface (not stripped)", !innerStack.seamless)
+        val innerTile = innerStack.children[0] as CardSurface
+        assertTrue("nested stack-in-card's child keeps its own keep: background", !innerTile.seamless)
+        val innerBg = innerTile.background as GradientDrawable
+        assertEquals("nested stack-in-card's child keeps its fill", 0xFF112233.toInt(), innerBg.color!!.defaultColor)
+        assertEquals("nested stack-in-card's child keeps its border radius", 20f * activity.resources.displayMetrics.density, innerBg.cornerRadius, 0.01f)
+
+        val innerVsic = outer.children[1].all().filterIsInstance<VerticalStackInCardView>().single()
+        assertTrue("outer stack-in-card strips vertical-stack-in-card's own outer surface", innerVsic.seamless)
+        val vsicTile = innerVsic.children[0] as CardSurface
+        assertTrue("vertical-stack-in-card's inner tile is not stripped to transparent by outer stack-in-card", !vsicTile.seamless)
+        assertEquals("vertical-stack-in-card's inner tile keeps its fill", 0xFF224466.toInt(), (vsicTile.background as GradientDrawable).color!!.defaultColor)
+    }
+
+    @Test
+    fun verticalStackInCardFixedHeightDoesNotShrinkOverflowingChildren() {
+        // #3377 review finding 3: when a fixed-row slot is shorter than the children (vertical + rows: 1 + card_mod
+        // height: 100% + two tiles, or horizontal + rows: 1 + a 2-tile vertical-stack), the content measures
+        // UNSPECIFIED so later children never shrink to 0 while the outer ha-card keeps the slot height.
+        val st = EntityStore().apply {
+            putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Light A")))
+            putLocal(EntityState("light.b", "off", mapOf("friendly_name" to "Light B")))
+        }
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:vertical-stack-in-card", "grid_options": {"columns": 12, "rows": 1},
+                         "card_mod": {"style": "ha-card { height: 100%; }"},
+                         "cards": [{"type": "tile", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]},
+                        {"type": "custom:vertical-stack-in-card", "horizontal": true, "grid_options": {"columns": 12, "rows": 1},
+                         "cards": [
+                           {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]},
+                           {"type": "tile", "entity": "light.a"}
+                         ]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(452)
+        val (vert, horiz) = vv.all().filterIsInstance<VerticalStackInCardView>()
+        assertEquals("vertical ha-card keeps 1-row slot height", 56, vert.height)
+        assertTrue("vertical card lets content spill (overflow: visible)", vert.contentSpills)
+        assertEquals("vertical borderless tile 0 keeps full height", 54, vert.children[0].height)
+        assertEquals("vertical borderless tile 1 is not shrunk to 0", 54, vert.children[1].height)
+        assertEquals("vertical tile 1 sits right below tile 0", vert.children[0].bottom, vert.children[1].top)
+
+        assertEquals("horizontal ha-card keeps 1-row slot height", 56, horiz.height)
+        assertTrue("horizontal card lets content spill (overflow: visible)", horiz.contentSpills)
+        val stackedTiles = horiz.children[0].all().filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>()
+        assertEquals(2, stackedTiles.size)
+        assertTrue("horizontal nested vertical-stack tile 0 keeps full height (${stackedTiles[0].height})", stackedTiles[0].height >= 56)
+        assertTrue("horizontal nested vertical-stack tile 1 is not shrunk to 0 (${stackedTiles[1].height})", stackedTiles[1].height >= 56)
+    }
+
+    @Test
+    fun stackInCardKeepBackgroundStripsRadiusFromCssBackgroundGradient() {
+        // #3377 review finding 5: `keep: { background: true, border_radius: false }` on a card with a card_mod CSS
+        // gradient must square both the border and the CssBackgroundDrawable fill.
+        val st = EntityStore()
+        val stack = StackInCardView(
+            context(st),
+            card(
+                """{"type": "custom:stack-in-card", "keep": {"background": true, "border_radius": false}, "cards": [
+                   {"type": "tile", "entity": "light.a", "card_mod": {"style": "ha-card { background: linear-gradient(90deg, #ff0000 0%, #0000ff 100%); border-radius: 18px; }"}}]}""",
+            ),
+            builder(st),
+        )
+        stack.layoutAt(400)
+        val child = stack.children[0] as CardSurface
+        val layers = child.background as android.graphics.drawable.LayerDrawable
+        val cssBg = layers.getDrawable(0) as dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
+        assertEquals("gradient fill corner radius is squared to 0", 0f, cssBg.cornerRadiusForTests, 0f)
+        val border = layers.getDrawable(1) as GradientDrawable
+        assertEquals("border corner radius is squared to 0", 0f, border.cornerRadius, 0f)
+    }
+
+    @Test
+    fun verticalStackInCardDividerResolvesCardModVars() {
+        // #3377 review finding 6: dividerView resolves --entities-divider-color and --divider-color through
+        // ctx.styleVars() so card_mod variables on the stack apply.
+        val st = EntityStore()
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:vertical-stack-in-card",
+                         "card_mod": {"style": "ha-card { --entities-divider-color: #ff1122; }"},
+                         "cards": [{"type": "divider"}]},
+                        {"type": "custom:vertical-stack-in-card",
+                         "card_mod": {"style": "ha-card { --divider-color: #11aa33; }"},
+                         "cards": [{"type": "divider"}]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(452)
+        val (first, second) = vv.all().filterIsInstance<VerticalStackInCardView>()
+        assertEquals(0xFFFF1122.toInt(), (first.children[0].background as android.graphics.drawable.ColorDrawable).color)
+        assertEquals(0xFF11AA33.toInt(), (second.children[0].background as android.graphics.drawable.ColorDrawable).color)
     }
 
     @Test

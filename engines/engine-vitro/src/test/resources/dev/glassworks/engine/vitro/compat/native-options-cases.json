@@ -446,7 +446,7 @@
       "card": { "type": "custom:vertical-stack-in-card", "horizontal": true, "layout_options": { "grid_columns": 4, "grid_rows": 3 }, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
     { "what": "stack-in-card: keep border_radius without background", "route": "native",
       "card": { "type": "custom:stack-in-card", "keep": { "background": false, "border_radius": true }, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
-    { "what": "stack-in-card: keep box_shadow without background", "route": "native",
+    { "what": "stack-in-card: keep box_shadow without background falls back", "route": "frontend",
       "card": { "type": "custom:stack-in-card", "keep": { "box_shadow": true }, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
     { "what": "stack-in-card: keep background, border_radius, box_shadow and margin", "route": "native",
       "card": { "type": "custom:stack-in-card", "keep": { "background": true, "border_radius": true, "box_shadow": true, "margin": true }, "cards": [{ "type": "tile", "entity": "light.desk" }] } },

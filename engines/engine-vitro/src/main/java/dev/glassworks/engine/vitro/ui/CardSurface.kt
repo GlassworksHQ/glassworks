@@ -788,7 +788,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             // A template that no longer styles the surface: back to the card's own, border inset included (the
             // content sits inside the theme border again).
             background = baseBackground
-            outlineClip = baseClip
+            outlineClip = baseClip && !stripRadius
+            if (stripRadius) stripDrawableRadius(background)
             setBorderInsets(baseBorderWidths)
             restyled = false
         }
