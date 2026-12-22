@@ -1394,12 +1394,37 @@ jobs:
           packages: platform-tools
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
-      - name: The device parity APK
-        run: ./gradlew --no-daemon :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=x86_64
+      - name: The device parity APK and unit-test compile cache
+        id: compile-cache
+        run: |
+          touch "$RUNNER_TEMP/vitro-cache-marker"
+          ./gradlew --no-daemon :engine-vitro:assembleDebugAndroidTest \
+            :engine-vitro:compileDebugUnitTestKotlin :engine-vitro:compileDebugUnitTestJavaWithJavac \
+            -PvitroDeviceAbi=x86_64
+          cache_dir="$HOME/.gradle/caches/build-cache-1"
+          mkdir -p "$RUNNER_TEMP/vitro-compile-cache"
+          if [ -d "$cache_dir" ]; then
+            count=$(find "$cache_dir" -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" | wc -l | tr -d ' ')
+            if [ "$count" -gt 0 ]; then
+              (cd "$cache_dir" && find . -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" -print0 \
+                | tar -cf "$RUNNER_TEMP/vitro-compile-cache/entries.tar" --null -T -)
+              echo "Packaged $count build-cache entries ($(du -sh "$RUNNER_TEMP/vitro-compile-cache/entries.tar" | cut -f1))."
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "No new build-cache entries (all hits from main's cache)."
+            fi
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: vitro-parity-androidtest-apk
           path: engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+          retention-days: 1
+      # Prefix `compile-cache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips this.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.compile-cache.outputs.ready == 'true'
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache/entries.tar
           retention-days: 1
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -1449,6 +1474,27 @@ jobs:
         with:
           name: vitro-parity-androidtest-apk
           path: engines/engine-vitro/build/outputs/apk/androidTest/debug
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache
+      - name: Seed Gradle build cache with compiled :engine-vitro classes
+        run: |
+          tar_file="$RUNNER_TEMP/vitro-compile-cache/entries.tar"
+          if [ -s "$tar_file" ]; then
+            mkdir -p "$HOME/.gradle/caches/build-cache-1"
+            tar -xf "$tar_file" -C "$HOME/.gradle/caches/build-cache-1"
+            echo "Seeded build cache from $tar_file ($(du -sh "$tar_file" | cut -f1))."
+          fi
+      # Emulator and API 29 system image, saved once by shard 0 on non-PR runs so shards skip the ~40 s download.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: parity-sdk-cache
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
       # HA's pinned frontends and the pinned community cards, fetched once (SHA-256 checked) and cached: Clarity's
       # (hafrontend.py) and the harness's own, which the fake HA serves (frontend_pin.py), so a moved pin misses.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -1515,6 +1561,14 @@ jobs:
           WEB_CACHE_DIR: ${{ steps.webcache-mode.outputs.mode != 'off' && format('{0}/web-cache', runner.temp) || '' }}
           WEB_CACHE_MODE: ${{ steps.webcache-mode.outputs.mode }}
         run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.parity-sdk-cache.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
