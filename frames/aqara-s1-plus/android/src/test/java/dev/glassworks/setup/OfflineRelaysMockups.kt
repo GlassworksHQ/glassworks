@@ -42,7 +42,7 @@ class OfflineRelaysMockups {
             Under.CONNECTING -> LoadingOverlay(a).apply { show(LoadingOverlay.State.Unreachable("homeassistant.local", android.os.SystemClock.elapsedRealtime() + 8_000)) }
             Under.WIFI -> SetupOverlay(a, TestFrames.s1(), emptyList()).apply {
                 render(SetupOverlay.Model(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED),
-                    haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = null))
+                    haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = null, signedIn = true))
             }
             Under.DASHBOARD -> LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
