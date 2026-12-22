@@ -26,8 +26,9 @@ internal class HandoffFocus(private val container: ViewGroup) {
         }
 
         fun open() {
-            if (focusable) view.isFocusable = true
-            if (inTouchMode) view.isFocusableInTouchMode = true
+            // By touch first, as it makes it focusable too: before Android 9 a view gets the focus the moment it can have
+            // it, which GeckoView needs for HA's search to open the keyboard by itself.
+            if (inTouchMode) view.isFocusableInTouchMode = true else if (focusable) view.isFocusable = true
             if (view is ViewGroup && descendants != null) view.descendantFocusability = descendants
             view.importantForAccessibility = a11y
         }
@@ -49,11 +50,10 @@ internal class HandoffFocus(private val container: ViewGroup) {
         shut.clear()
     }
 
-    /** The focus goes back where it was, or to the page now in front. By touch nothing needs it: a tap brings its own. */
+    /** The focus goes back where it was, or to the page now in front (by touch only to what takes it by touch). */
     fun giveBack() {
         val was = focused ?: return
         focused = null
-        if (container.isInTouchMode) return
         // Android gives the focus to the first view that can take it again as [open] runs, which may be the page behind.
         if (was.isShown) was.requestFocus() else if (!container.hasFocus()) container.requestFocus()
     }

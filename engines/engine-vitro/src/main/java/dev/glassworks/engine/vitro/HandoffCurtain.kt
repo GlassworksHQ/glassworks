@@ -359,7 +359,12 @@ internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean
     fun say(title: String?) {
         label.text = if (title == null) T("vitro.handoff.opening_page") else T("vitro.handoff.opening", "name" to title)
         // TalkBack says it as the veil comes up, and again when it changes.
-        if (Platform.hasAccessibilityPaneTitle) accessibilityPaneTitle = label.text
+        if (Platform.hasAccessibilityPaneTitle) accessibilityPaneTitle = label.text else if (isAttachedToWindow) announceForAccessibility(label.text)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!Platform.hasAccessibilityPaneTitle) announceForAccessibility(label.text)
     }
 
     /** Another page while the veil is up: it isn't slow yet, and a Cancel already there stays while it can cancel. */

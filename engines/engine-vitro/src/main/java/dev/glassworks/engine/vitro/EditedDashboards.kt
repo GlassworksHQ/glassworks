@@ -32,6 +32,8 @@ internal class EditedDashboards(
     private val fetch: (path: String?, done: (DashboardConfig?) -> Unit) -> Unit,
     /** Whether Vitro draws what a URL opens, with that config. */
     private val draws: (url: String, config: DashboardConfig) -> Boolean,
+    /** Runs something after that many ms. */
+    private val later: (ms: Long, run: () -> Unit) -> Unit,
     /** Asks HA's page to say once nothing is open in it: [idle]. */
     private val whenIdle: () -> Unit,
     /** Edited while the native view is up: the next visit asks Vitro again, whatever it couldn't draw before. */
@@ -40,6 +42,7 @@ internal class EditedDashboards(
 ) {
     private val edited = HashSet<String?>()
     private var asked = 0
+    private var failures = 0
     /** The dashboard Vitro can draw now, while HA's page hasn't said it can go. */
     private var drawable: Path? = null
 
@@ -65,11 +68,21 @@ internal class EditedDashboards(
 
     /** HA's page moved, or is up. */
     fun look() {
+        failures = 0
+        read()
+    }
+
+    private fun read() {
         val path = here()?.takeIf { it.value in edited } ?: return
         val turn = ++asked
         drawable = null
         fetch(path.value) { config ->
-            if (turn != asked || config == null || here() != path) return@fetch
+            if (turn != asked || here() != path) return@fetch
+            if (config == null) {
+                // HA is busy or starting: again by itself, a few times, then as the page next moves.
+                RETRY_MS.getOrNull(failures++)?.let { ms -> later(ms) { if (turn == asked) read() } }
+                return@fetch
+            }
             if (at()?.let { draws(it, config) } == true) {
                 drawable = path
                 whenIdle()
@@ -94,6 +107,10 @@ internal class EditedDashboards(
         edited.clear()
         drawable = null
         asked++
+    }
+
+    private companion object {
+        val RETRY_MS = longArrayOf(2_000L, 10_000L, 60_000L)
     }
 
     private data class Path(val value: String?)

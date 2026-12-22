@@ -16,8 +16,16 @@ internal class FrontendDashboards {
      */
     private val failed = HashMap<Pair<String?, String?>, String>()
 
-    fun keep(dashboard: Pair<String?, String?>, why: String) { kept[dashboard] = why }
-    fun fail(dashboard: Pair<String?, String?>, why: String) { failed[dashboard] = why }
+    // It's one or the other, whichever came last: a dashboard that failed can turn out to be admin-only.
+    fun keep(dashboard: Pair<String?, String?>, why: String) {
+        failed -= dashboard
+        kept[dashboard] = why
+    }
+
+    fun fail(dashboard: Pair<String?, String?>, why: String) {
+        kept -= dashboard
+        failed[dashboard] = why
+    }
 
     operator fun contains(dashboard: Pair<String?, String?>) = dashboard in kept || dashboard in failed
     fun failed(dashboard: Pair<String?, String?>) = dashboard in failed

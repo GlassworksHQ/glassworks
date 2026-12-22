@@ -294,6 +294,19 @@ class HandoffTripTest {
         cameBack(doc)
     }
 
+    @Test fun homeComesBackOnTheNextConnectionAfterItsReadFailed() {
+        server.failAreaRegistry = true
+        open("$base/home")
+        awaitCondition("left to HA", tick = { after(500) }) { fb.opens.any { it.background == Color.BLACK } }
+        val doc = document("$base/home").also { it.says("ready") }
+        uncovered("its areas can't be read")
+        server.failAreaRegistry = false
+        server.dropConnection()
+        server.awaitReconnect("the page is asked", tick = { after(50) }) { "whenIdle" in doc.asked }
+        doc.says("frontendIdle")
+        awaitCondition("Home again", tick = { after(50) }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
+    }
+
     @Test fun anotherWebsiteIsNoDashboardOfThisHomeAssistant() {
         // Its path reads like one of this Home Assistant's dashboards.
         open("https://example.com/web-test/home")

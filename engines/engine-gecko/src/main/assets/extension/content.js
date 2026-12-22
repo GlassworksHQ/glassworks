@@ -267,17 +267,27 @@
   }
 
   // Someone edited the dashboard on this page, and Vitro can draw it now: the app asks when HA's page can go. The address
-  // doesn't say so by itself. Take control (hui-dialog-save-config.ts) saves first and opens the editor after that, and a
+  // doesn't say by itself that something is open. Take control (hui-dialog-save-config.ts) saves first and opens the editor after that, and a
   // strategy dashboard's YAML editor (ha-panel-lovelace.ts) is never in it. So look at the page, and answer once, when
-  // nothing of the user's is open. What can't be told counts as open: an edit lost is worse than a page that stays.
+  // nothing of the user's is open. What can't be told counts as open: an edit lost is worse than a page that stays. So it
+  // can say "open" too long (a dialog whose code never loads, a field the user left the focus in), until the page moves on.
   if (port && window === window.top) {
     const IDLE_CHECK_MS = 500;
+    // HA's dashboards, all the ones Vitro draws. Only the first two have a hui-root, the others a view alone.
+    const PANELS = ["lovelace", "home", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
     const dialogs = new Set();
+    const seen = new Set();
+    const typed = new Set();
     let asked = false;
-    window.addEventListener("show-dialog", (e) => {
-      const tag = e.wrappedJSObject?.detail?.dialogTag;
+    const opened = (tag) => {
       // make-dialog-manager.ts's one dialog that isn't: it never says it closed.
       if (tag && tag !== "notification-manager") dialogs.add(tag);
+    };
+    window.addEventListener("show-dialog", (e) => opened(e.wrappedJSObject?.detail?.dialogTag), true);
+    // The older way (dialog-manager-mixin.ts), which Take control still uses: a dialog registered with the event that shows it.
+    window.addEventListener("register-dialog", (e) => {
+      const { dialogShowEvent, dialogTag } = e.wrappedJSObject?.detail ?? {};
+      if (typeof dialogShowEvent === "string") window.addEventListener(dialogShowEvent, () => opened(dialogTag), true);
     }, true);
     window.addEventListener("dialog-closed", (e) => {
       const path = e.composedPath();
@@ -285,22 +295,41 @@
       // From the dialog itself: a card can send the same detail.
       if (path.some((el) => el?.localName === tag)) dialogs.delete(tag);
     }, true);
+    const textField = (el) => el.localName === "input" ? !["checkbox", "radio", "range", "button"].includes(el.type)
+      : el.localName === "textarea" || !!el.isContentEditable;
+    /** Text typed and not sent, wherever the focus is now: a to-do list's next item keeps it when the user taps elsewhere. */
+    const unsent = () => {
+      for (const el of typed) if (!el.isConnected || !(el.value ?? el.textContent)) typed.delete(el);
+      return typed.size > 0;
+    };
+    window.addEventListener("input", (e) => {
+      const path = e.composedPath();
+      unsent();
+      // An entity's row sends its text as the field is left, and shows it from then on.
+      if (path[0] && textField(path[0]) && !path.some((el) => el?.localName?.endsWith("-entity-row"))) typed.add(path[0]);
+    }, true);
     const typing = () => {
       let el = document.activeElement;
       while (sr(el)?.activeElement) el = sr(el).activeElement;
-      if (!el) return false;
-      if (el.localName === "input") return !["checkbox", "radio", "range", "button"].includes(el.type);
-      return !!el.isContentEditable || ["textarea", "select", "iframe"].includes(el.localName);
+      return !!el && (textField(el) || ["select", "iframe"].includes(el.localName));
+    };
+    const dialogOpen = (ha) => {
+      // One taken off the page without closing says it closed once it's off, where nothing here hears it.
+      for (const tag of dialogs) {
+        if (ha.querySelector(tag)) seen.add(tag);
+        else if (seen.delete(tag)) dialogs.delete(tag);
+      }
+      return dialogs.size > 0 || !!window.wrappedJSObject.history?.state?.dialog;
     };
     const somethingOpen = () => {
-      if (dialogs.size || new URLSearchParams(location.search).has("edit")) return true;
-      const main = sr(document.querySelector("home-assistant"))?.querySelector("home-assistant-main");
-      const panel = sr(main)?.querySelector("ha-panel-lovelace");
+      const ha = sr(document.querySelector("home-assistant"));
+      if (!ha || dialogOpen(ha) || new URLSearchParams(location.search).has("edit")) return true;
+      const panel = sr(ha.querySelector("home-assistant-main"))?.querySelector(PANELS);
       const shown = sr(panel);
       if (!shown || shown.querySelector("hui-editor") || panel.wrappedJSObject?.lovelace?.editMode) return true;
       const root = sr(shown.querySelector("hui-root"));
-      if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hass-error-screen")) return true;
-      return typing();
+      if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hui-view, hass-error-screen")) return true;
+      return typing() || unsent();
     };
     const answer = () => {
       if (!port) return;

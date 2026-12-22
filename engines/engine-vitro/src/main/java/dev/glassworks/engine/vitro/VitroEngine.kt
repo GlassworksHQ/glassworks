@@ -540,9 +540,17 @@ class VitroEngine(
 
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
         private val edited: EditedDashboards = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } },
-            mine = { toolbarVisit == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) }, whenIdle = trip::askWhenIdle, again = { frontendDashboards.edited(currentOrigin to it) }, fetch = { path, done -> client?.readConfig(path) { main.post { if (!disposed) done(it) } } }, draws = ::drawsEdited) { url ->
+            mine = { toolbarVisit == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) },
+            fetch = { path, done -> client?.readConfig(path) { main.post { if (!disposed) done(it) } } },
+            draws = ::drawsEdited,
+            later = { ms, run -> main.postDelayed({ if (!disposed) run() }, ms) },
+            whenIdle = trip::askWhenIdle,
+            again = { frontendDashboards.edited(currentOrigin to it) },
+        ) { url ->
             Log.i(logTag, "Vitro can draw this dashboard now: it takes the page back")
-            (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { frontendDashboards.edited(it); forgetDisplayed(it.second) } // its views are from before the edit
+            val key = OAuth.origin(url) to LovelaceParser.parseRoute(url).first
+            frontendDashboards.edited(key)
+            forgetDisplayed(key.second) // its views are from before the edit
             load(url)
         }
 
