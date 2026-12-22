@@ -202,7 +202,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (fixedHeight && chart.visibility == VISIBLE && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             val natural = chartWidthCss()?.let(::defaultChartHeight) ?: chart.heightCss
-            measureInSlot(this, listOf(SlotChart(chart, legendBox, natural)), widthMeasureSpec, heightMeasureSpec, ctx.dp) { w, h -> super.measureCard(w, h) }
+            measureInSlot(this, listOf(SlotChart(chart, legendBox, natural)), widthMeasureSpec, heightMeasureSpec, ctx.dp, titleRow) { w, h -> super.measureCard(w, h) }
         } else {
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
         }

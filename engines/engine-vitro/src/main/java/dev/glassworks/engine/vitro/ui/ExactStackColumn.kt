@@ -157,17 +157,20 @@ internal class ExactTextBlock(
         get() = (topCss + bottomCss) * resources.displayMetrics.density + exactLinesPx(text, linePx)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val span = (text.text as? android.text.Spanned)?.let { it.getSpans(0, it.length, dev.glassworks.engine.vitro.cards.CssLineBoxSpan::class.java).firstOrNull() }
         // From where the view starts its lines to where GeckoView does: the block's fraction, and the padding's own.
-        val from = ExactOrigin.ofY(this) + topCss * resources.displayMetrics.density - text.paddingTop
-        if (span != null && span.origin != from) {
-            span.origin = from
-            // Set to itself, it drops the old layout, which keeps the text ([dev.glassworks.engine.vitro.cards.MdStack]).
-            text.breakStrategy = text.breakStrategy
-            text.forceLayout()
-        }
+        text.startLinesAt(ExactOrigin.ofY(this) + topCss * resources.displayMetrics.density - text.paddingTop)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
+}
+
+/** Snaps the baselines of a one-block text ([dev.glassworks.engine.vitro.cards.lineBox]) from [px] past its view's own start. Before its measure. */
+internal fun TextView.startLinesAt(px: Float) {
+    val span = (text as? android.text.Spanned)?.let { it.getSpans(0, it.length, dev.glassworks.engine.vitro.cards.CssLineBoxSpan::class.java).firstOrNull() }
+    if (span == null || span.origin == px) return
+    span.origin = px
+    // Set to itself, it drops the old layout, which keeps the text ([dev.glassworks.engine.vitro.cards.MdStack]).
+    breakStrategy = breakStrategy
+    forceLayout()
 }
 
 /** A text's exact height, device px: [linePx] for each of its lines. NaN when it's GONE or has no lines. */
