@@ -51,6 +51,14 @@ public final class GeckoShadows {
      */
     public static boolean helperNotRunning;
     public static GeckoResult<WebExtension> install;
+    /**
+     * When true, {@code ensureBuiltIn} finds no helper, or an older one, and installs the app's: it answers with
+     * {@link #ensured}, which {@link #helperInstalled} completes as Gecko does.
+     */
+    public static boolean helperOutdated;
+    private static GeckoResult<WebExtension> ensured;
+    private static WebExtensionController.AddonManagerDelegate addons;
+    private static String ensuredId;
 
     private static GeckoRuntime runtime;
 
@@ -67,6 +75,10 @@ public final class GeckoShadows {
         captured.clear();
         helperNotRunning = false;
         install = null;
+        helperOutdated = false;
+        ensured = null;
+        addons = null;
+        ensuredId = null;
         runtime = null;
         setStatic(GeckoRuntime.class, "sRuntime", null);
     }
@@ -147,6 +159,11 @@ public final class GeckoShadows {
         @Implementation
         protected GeckoResult<WebExtension> ensureBuiltIn(String uri, String id) {
             events.add("extension " + uri + " " + id);
+            ensuredId = id;
+            if (helperOutdated) {
+                ensured = new GeckoResult<>();
+                return ensured;
+            }
             return GeckoResult.fromValue(helperNotRunning ? extension("") : allocate(WebExtension.class));
         }
 
@@ -156,6 +173,9 @@ public final class GeckoShadows {
             install = new GeckoResult<>();
             return install;
         }
+
+        @Implementation
+        protected void setAddonManagerDelegate(WebExtensionController.AddonManagerDelegate delegate) { addons = delegate; }
     }
 
     @Implements(WebExtension.SessionController.class)
@@ -239,6 +259,22 @@ public final class GeckoShadows {
         protected void coverUntilFirstPaint(int color) {
             events.add(String.format("view.cover #%08x", color));
         }
+    }
+
+    /** Gecko installed the helper it was asked for: the add-on manager's word first, then {@code ensureBuiltIn}'s answer. */
+    public static void helperInstalled() {
+        WebExtension ext = extension("moz-extension://helper/");
+        setField(ext, WebExtension.class, "id", ensuredId);
+        addons.onInstalling(ext);
+        addons.onInstalled(ext);
+        ensured.complete(ext);
+    }
+
+    /** Another add-on is installed. */
+    public static void otherInstalled() {
+        WebExtension ext = extension("moz-extension://other/");
+        setField(ext, WebExtension.class, "id", "other@example.com");
+        addons.onInstalled(ext);
     }
 
     /** An extension whose metadata has [baseUrl]: empty when Gecko has no running policy for it. */

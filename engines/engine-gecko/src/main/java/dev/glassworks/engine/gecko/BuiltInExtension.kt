@@ -8,9 +8,16 @@ import android.util.Log
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
+import java.util.concurrent.atomic.AtomicBoolean
 
-/** The built-in extension Gecko answered with, and whether it had to be installed again to start ([ensureRunning]). */
-internal class BuiltIn(val extension: WebExtension?, val restarted: Boolean)
+/** The built-in extension Gecko answered with ([ensureRunning]). */
+internal class BuiltIn(val extension: WebExtension?, private val installed: AtomicBoolean) {
+    /**
+     * True when it started only now, not with Gecko: installed for the first time, upgraded with the app, or installed
+     * again to start. A page that began before that has none of its scripts, or the old version's, which are cut off.
+     */
+    val startedLate: Boolean get() = installed.get()
+}
 
 /**
  * [WebExtensionController.ensureBuiltIn], then a check that the extension is actually running (#1890).
@@ -24,16 +31,28 @@ internal class BuiltIn(val extension: WebExtension?, val restarted: Boolean)
  * Gecko answers with an empty `baseUrl` when the extension has no running policy. A healthy one has a policy from
  * Gecko's start, before `ensureBuiltIn` can answer. For that case [WebExtensionController.installBuiltIn] installs it
  * over itself: Gecko starts it and writes the startup file again.
+ *
+ * `ensureBuiltIn` doesn't say whether it installed anything: it does when the version differs from the installed one,
+ * after an app update too. Gecko's add-on manager tells its delegate, and before that answer: `onInstalling` goes out
+ * before the old version is stopped (XPIInstall's _activateAddon). At the same version neither is called.
  */
-internal fun ensureRunning(controller: WebExtensionController, location: String, id: String, tag: String): GeckoResult<BuiltIn> =
-    controller.ensureBuiltIn(location, id).then { ext ->
-        if (ext == null || !notRunning(ext)) return@then GeckoResult.fromValue(BuiltIn(ext, restarted = false))
+internal fun ensureRunning(controller: WebExtensionController, location: String, id: String, tag: String): GeckoResult<BuiltIn> {
+    val installed = AtomicBoolean()
+    controller.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
+        override fun onInstalling(extension: WebExtension) = saw(extension)
+        override fun onInstalled(extension: WebExtension) = saw(extension)
+        private fun saw(extension: WebExtension) { if (extension.id == id) installed.set(true) }
+    })
+    return controller.ensureBuiltIn(location, id).then { ext ->
+        if (ext == null || !notRunning(ext)) return@then GeckoResult.fromValue(BuiltIn(ext, installed))
         Log.w(tag, "Built-in extension $id is installed but not running; installing it again to start it (#1890)")
+        installed.set(true)
         controller.installBuiltIn(location).map { started ->
             if (started != null && notRunning(started)) Log.e(tag, "Built-in extension $id still isn't running after installing it again")
-            BuiltIn(started, restarted = true)
+            BuiltIn(started, installed)
         }
     }
+}
 
 /** Gecko's `baseURL` is empty when the extension has no running policy. A test's extension has no metadata: running. */
 internal fun notRunning(ext: WebExtension): Boolean {

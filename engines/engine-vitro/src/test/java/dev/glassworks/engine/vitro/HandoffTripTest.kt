@@ -199,6 +199,35 @@ class HandoffTripTest {
         uncovered("this trip's")
     }
 
+    /**
+     * The first page after an app update loads twice: Gecko put the app's new helper in place while it loaded, and the
+     * engine loads it again with that one (GeckoEngine's `replacing` keeps the first load's end to itself).
+     */
+    @Test fun aPageLoadedAgainForItsHelperStaysCoveredUntilTheSecondLoadIsReady() {
+        open("$base/energy")
+        after(300)
+        // The old helper got as far as this before it was stopped, or there was none at all.
+        for (old in listOf(document("$base/energy"), null)) {
+            if (old == null) frontend.onPageStart("$base/energy")
+            frontend.onFirstPaint()
+            covered("HA without the app's helper: its \"Unable to connect\" isn't shown")
+            after(500)
+            val again = document("$base/energy")
+            old?.says("ready")
+            covered("the old helper's last word")
+            again.says("launch")
+            after(12_000)
+            covered("its own launch, as long as it needs")
+            assertEquals("the same trip: one veil, and its Cancel", View.VISIBLE, veil()!!.cancel.visibility)
+            again.says("ready")
+            uncovered("ready")
+            page.goBack()
+            settleHandoff()
+            open("$base/energy")
+            after(300)
+        }
+    }
+
     @Test fun aHelperThatConnectsBeforeThisTripsPageStartsIsTheLastVisits() {
         // The same page again: the address doesn't tell the two visits apart, only that this one hasn't started yet.
         open("$base/energy")
