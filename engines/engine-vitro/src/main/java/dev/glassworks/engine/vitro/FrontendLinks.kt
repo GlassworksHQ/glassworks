@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro
 
-import android.os.Handler
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.HaDashboardClient
@@ -248,7 +247,7 @@ internal object FrontendLinks {
 }
 
 /** Per-page state for Bubble pop-up fragments and Lovelace query links while a visit is in flight. Main thread. */
-internal class FrontendLinkState(private val main: Handler) {
+internal class FrontendLinkState {
     /** Bare view URL of an open Bubble Card pop-up in HA's frontend, or null. */
     var popUpView: String? = null
 
@@ -260,7 +259,6 @@ internal class FrontendLinkState(private val main: Handler) {
     private var editBarePending = false
     /** True only when [begin] opened this edit from an `?edit=1` link (so Back skips the edit visit). */
     private var editFromLink = false
-    private var editFallbackTimer: Runnable? = null
 
     /** Set when an edit visit exits so `handBack` / `finishEdit` cleans history for link-opened edits. */
     private var editClosedView: String? = null
@@ -285,23 +283,7 @@ internal class FrontendLinkState(private val main: Handler) {
         pendingTargetUrl = null
     }
 
-    private fun cancelEditTimer() {
-        editFallbackTimer?.let(main::removeCallbacks)
-        editFallbackTimer = null
-    }
-
-    private fun armEditTimer(onNoHelperIdle: () -> Unit) {
-        cancelEditTimer()
-        val task = Runnable {
-            editFallbackTimer = null
-            onNoHelperIdle()
-        }
-        editFallbackTimer = task
-        main.postDelayed(task, NO_HELPER_IDLE_MS)
-    }
-
     private fun clearEdit() {
-        cancelEditTimer()
         editView = null
         editOrigin = null
         editDash = null
@@ -410,7 +392,6 @@ internal class FrontendLinkState(private val main: Handler) {
             LovelaceParser.parseRoute(url).first == editDash
 
     private fun closeEdit(lastView: String) {
-        cancelEditTimer()
         editClosedView = lastView
         editClosedFromLink = editFromLink
         editView = null
@@ -425,17 +406,17 @@ internal class FrontendLinkState(private val main: Handler) {
      * Tracks an `?edit=1` visit on HA's page (`hui-root.ts:789`, `ha-panel-lovelace.ts:526`).
      * HA strips and restores `?edit=1` on every `location-changed` during editing (switching view tabs including views
      * HA draws, filling in a root link's view, closing the raw config editor, reloading, returning from unused
-     * entities or another panel, or redirecting `/?edit=1` to the default dashboard), so any dashboard address with
-     * `edit=1` (outside whole-dashboard web panels) starts or resumes the visit and a bare URL on that dashboard waits
-     * for the page helper (`whenIdle`) to confirm editing ended, falling back to a short timer only when no helper is
-     * connected.
+     * entities or another panel, or redirecting `/?edit=1` to the default dashboard), and drops `?edit=1` indefinitely
+     * while the Take Control dialog or Raw YAML editor is open (`ha-panel-lovelace.ts:434`). Any dashboard address with
+     * `edit=1` (outside whole-dashboard web panels) starts or resumes the visit, and a bare URL on that dashboard waits
+     * for the page helper (`whenIdle`) to confirm editing ended. Without a helper connected, HA's page keeps the panel
+     * (matching [EditedDashboards]) until the helper connects or the user leaves via Back or another navigation (#3550).
      */
     fun holdsEdit(
         url: String,
         proxyOrigin: String?,
         isWholeWebDashboard: (String) -> Boolean,
         trip: HandoffTrip,
-        onNoHelperIdle: () -> Unit,
     ): Boolean {
         if (url == "about:blank") return false
         val origin = OAuth.origin(url)
@@ -444,7 +425,6 @@ internal class FrontendLinkState(private val main: Handler) {
             LovelaceParser.isDashboardUrl(url) && FrontendLinks.hasEditParam(url) && !isWholeWebDashboard(bare)
         ) {
             if (editView == null) editFromLink = false
-            cancelEditTimer()
             editClosedView = null
             editClosedFromLink = false
             editView = bare
@@ -459,7 +439,6 @@ internal class FrontendLinkState(private val main: Handler) {
             if (FrontendLinks.isUnusedEntitiesUrl(url)) {
                 editArrived = true
                 editBarePending = false
-                cancelEditTimer()
                 return true
             }
             if (FallbackReturn.inFrontendWorkflow(url)) {
@@ -469,12 +448,7 @@ internal class FrontendLinkState(private val main: Handler) {
             editArrived = true
             editView = bare
             editBarePending = true
-            if (trip.hasDocument) {
-                cancelEditTimer()
-                trip.askWhenIdle()
-            } else {
-                armEditTimer(onNoHelperIdle)
-            }
+            if (trip.hasDocument) trip.askWhenIdle()
             return true
         }
         if (editArrived) {
@@ -484,23 +458,21 @@ internal class FrontendLinkState(private val main: Handler) {
         return false
     }
 
-    /** Helper connected during an `?edit=1` visit: cancel any no-helper timer and ask `whenIdle` if already bare. */
+    /** Helper connected during an `?edit=1` visit: ask `whenIdle` if the address already dropped `?edit=1`. */
     fun onEditConnected(trip: HandoffTrip) {
         if (editView == null || !trip.hasDocument) return
-        cancelEditTimer()
         if (editBarePending) trip.askWhenIdle()
     }
 
     /** Fallback document reached `ready`: ask `whenIdle` so Done, non-admin/YAML strips, and YAML editor close resolve. */
     fun onEditReady(trip: HandoffTrip): Boolean {
         if (editView == null) return false
-        cancelEditTimer()
         trip.askWhenIdle()
         return true
     }
 
     /**
-     * Closes an active `?edit=1` visit once HA's page reports `frontendIdle` (or the no-helper timer fires).
+     * Closes an active `?edit=1` visit once HA's page reports `frontendIdle`.
      * Returns the bare view URL to handle, or null if no edit visit is active or [location] still carries `?edit=1`.
      */
     fun finishEditIfIdle(location: String?): String? {
@@ -539,11 +511,6 @@ internal class FrontendLinkState(private val main: Handler) {
         val source = pendingSourceUrl
         clearPending()
         return source ?: url
-    }
-
-    private companion object {
-        /** Fallback wait before ending a bare-URL `?edit=1` visit only when no helper port is connected. */
-        const val NO_HELPER_IDLE_MS = 2_000L
     }
 
     /**

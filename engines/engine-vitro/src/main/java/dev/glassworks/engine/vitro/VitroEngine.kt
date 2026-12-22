@@ -349,7 +349,7 @@ class VitroEngine(
                     // HA's dialog opens over the same dashboard. Its initial load isn't a return.
                     if (toolbarVisit?.let { samePage(it.url, url) } == true) return
                     finishToolbarVisit()
-                    if (linkState.holdsEdit(url, proxyOrigin, ::isWholeWebDashboard, trip) { if (!disposed && fallbackInFront()) linkState.finishEditIfIdle(fallbackLocation)?.let(::finishEdit) }) {
+                    if (linkState.holdsEdit(url, proxyOrigin, ::isWholeWebDashboard, trip)) {
                         if (FrontendLinks.hasEditParam(url)) host.onLocationChange(url)
                         return
                     }
@@ -449,7 +449,7 @@ class VitroEngine(
         private var pendingBack = false
 
         private var toolbarVisit: HeaderHandoff? = null
-        private val linkState = FrontendLinkState(main)
+        private val linkState = FrontendLinkState()
 
         private fun sameDisplayedView(a: String, b: String) = landsOn(a, b, displayedDashboard, vitroView.dashboard, currentUserId())
 
