@@ -1,0 +1,108 @@
+{
+ "title": "A sections view's badges in Hebrew",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "climate.hall"
+   },
+   {
+    "type": "entity",
+    "entity": "valve.garden"
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.outdoor",
+    "name": "Garden",
+    "show_name": true,
+    "color": "red"
+   },
+   {
+    "type": "entity",
+    "entity": "event.doorbell",
+    "show_icon": false
+   }
+  ],
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "switch.fan"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "supported_features": 1,
+     "friendly_name": "Hall"
+    }
+   },
+   "valve.garden": {
+    "state": "open",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_position": 40,
+     "device_class": "water",
+     "supported_features": 15,
+     "friendly_name": "Garden"
+    }
+   },
+   "sensor.outdoor": {
+    "state": "7.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Outdoor"
+    }
+   },
+   "event.doorbell": {
+    "state": "2026-11-12T15:28:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "event_types": [
+      "ring"
+     ],
+     "event_type": "ring",
+     "friendly_name": "Doorbell"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

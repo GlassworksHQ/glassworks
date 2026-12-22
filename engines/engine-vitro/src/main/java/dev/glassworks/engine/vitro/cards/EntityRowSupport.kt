@@ -72,8 +72,6 @@ internal object EntityRowSupport {
     private val DYNAMIC_TOGGLE_DOMAINS = setOf("remote", "vacuum", "alert")
     private val STATES_OFF = setOf("closed", "locked", "off")
     private val TOGGLE_SHOWN_STATES = setOf("on", "off", "unavailable", "unknown")
-    /** Matches U+202F before AM/PM (non-digit) so numeric thousands separators ("1\u202F249 W") stay non-breaking. */
-    val AMPM_NNBSP = Regex("\u202F(?!\\d)")
 
     private val SECONDARY_SUBSTITUTIONS = mapOf(
         "last-changed" to "last_changed",
@@ -523,20 +521,35 @@ internal object EntityRowSupport {
     /** `state-badge.ts:141-155`: entity picture when set and no `icon` override is configured on the row. */
     fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? {
         if (rowCfg.icon != null || s == null) return null
-        return (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture
+        val url = (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture ?: return null
+        // `cameraUrlWithWidthHeight(imageUrl, 80, 80)`.
+        return if (s.domain == "camera") "$url&width=80&height=80" else url
     }
 
-    /** `state-badge.ts:210`: `update` badges have `has-no-radius` (square); others are circular (`border-radius: 50%`). */
-    fun isSquareBadge(entityId: String): Boolean = entityId.substringBefore('.') == "update"
+    private val BRAND_URL = Regex("(https?://[^/]+)?/api/brands/.*|https://brands\\.home-assistant\\.io/.*")
+    private val BRAND_IMAGE = Regex("/(?=(icon|logo)(@2x)?\\.png($|[?#]))")
 
-    /** Draws a 40×40 cover-scaled `state-badge` image (circular or square) directly on a row's Canvas. */
+    /** HA's `darkBrandUrl`: a brand's image (an `update`'s picture) in the variant for a dark theme; any other URL as it is. */
+    fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
+
+    /**
+     * A `state-badge` picture's corners, CSS px (`getClass`): none for an `update`, 8% of its 40 px for a `media_player`
+     * (`has-media-image`), `--ha-picture-border-radius`'s 12 for the rest (`has-image`).
+     */
+    fun badgeCorners(entityId: String): Float = when (entityId.substringBefore('.')) {
+        "update" -> 0f
+        "media_player" -> 3.2f
+        else -> 12f
+    }
+
+    /** Draws a 40×40 cover-scaled `state-badge` image, its corners rounded ([badgeCorners]), on its owner's Canvas. */
     class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
         /** Whether the row's icon gives way to the picture: only once one has come ([onChanged] says when it changes). */
         val hidesIcon: Boolean get() = bitmap != null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         var url: String? = null
             private set
-        private var square = false
+        private var corners = 0f
         private var bitmap: Bitmap? = null
         /** The picture being fetched, if one is, and the card it's for (to ask again once the row is back on screen). */
         private var loading: String? = null
@@ -547,13 +560,14 @@ internal object EntityRowSupport {
             // A load waiting for a hidden row to show never reports back once the row goes off screen: asked again on its return.
             owner.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewDetachedFromWindow(v: View) { loading = null }
-                override fun onViewAttachedToWindow(v: View) { val c = lastCtx; val u = url; if (c != null && u != null) bind(c, u, square) }
+                override fun onViewAttachedToWindow(v: View) { val c = lastCtx; val u = url; if (c != null && u != null) bind(c, u, corners) }
             })
         }
 
-        /** [newUrl] as the row's picture; its icon, never a blank badge, until one comes ([PictureFallback]: none for a minute after a failure). */
-        fun bind(ctx: VitroCardContext, newUrl: String?, isSquare: Boolean) {
-            square = isSquare
+        /** [picture] as the row's picture; its icon, never a blank badge, until one comes ([PictureFallback]: none for a minute after a failure). */
+        fun bind(ctx: VitroCardContext, picture: String?, corners: Float) {
+            val newUrl = if (ctx.theme.dark) picture?.let(::darkBrandUrl) else picture
+            this.corners = corners
             lastCtx = ctx
             if (newUrl != url) {
                 url = newUrl
@@ -587,22 +601,15 @@ internal object EntityRowSupport {
             if (paint.shader == null || shaderSize != size) {
                 val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                 val scale = maxOf(size / b.width.toFloat(), size / b.height.toFloat())
-                shader.setLocalMatrix(Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate((size - b.width * scale) / 2f, (size - b.height * scale) / 2f)
-                })
+                // From its top left: state-badge's `background-size: cover` names no position.
+                shader.setLocalMatrix(Matrix().apply { setScale(scale, scale) })
                 paint.shader = shader
                 shaderSize = size
             }
             canvas.save()
             canvas.translate(left.toFloat(), top.toFloat())
-            if (square) {
-                canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
-            } else {
-                // `state-badge.ts` `.has-image`: `--ha-picture-border-radius` (`--ha-border-radius-lg`, 12 px).
-                val r = 12f * owner.resources.displayMetrics.density
-                canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), r, r, paint)
-            }
+            val r = corners * owner.resources.displayMetrics.density
+            canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), r, r, paint)
             canvas.restore()
             return true
         }

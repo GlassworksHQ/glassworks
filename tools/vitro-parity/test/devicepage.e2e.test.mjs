@@ -608,6 +608,31 @@ test('visible text: a right-to-left cut after a space keeps the space, and its "
   }
 });
 
+test("visible text: a text under its row's fade says so, as HA's scrolling rows fade", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // scroll-fade-controller.ts's mask, 24 px at the row's end and none at its start; `to left` as on a right-to-left page.
+    const mask = (dir) => `linear-gradient(${dir}, transparent 0%, black 0px, black calc(100% - 24px), transparent 100%)`;
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.r{position:relative;width:200px;height:20px;overflow:auto;scrollbar-width:none}
+        .r span{position:absolute;white-space:nowrap}.a{left:40px}.b{left:170px}.c{left:2px}</style>
+      <masonry-layout><hui-card>
+        <div class="r" style="mask-image:${mask('90deg')}"><span class="a">In</span><span class="b">Un</span></div>
+        <div class="r" style="mask-image:${mask('270deg')}"><span class="a">In</span><span class="c">Un</span></div>
+        <div class="r" style="mask-image:linear-gradient(black 25%, transparent 100%)"><span class="a">Un</span></div>
+        <div class="r" style="mask-image:radial-gradient(black, transparent)"><span class="a">Un</span></div>
+        <div class="r" style="mask-image:linear-gradient(90deg, black, black)"><span class="a">In</span></div>
+        <div class="r"><span class="b">In</span></div>
+      </hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.texts.length, 8);
+    for (const [i, t] of r.texts.entries()) assert.equal(t.faded, t.visible === 'Un' ? true : undefined, `text ${i} (${t.visible})`);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("visible text: a text whose line-height is well under its font's height reads its line box, as Vitro's dump does", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

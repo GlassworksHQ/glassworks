@@ -325,14 +325,11 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
-| `defs.glanceEntityId.why` | HA shows this domain's state as a formatted date, or the entity's picture instead of its icon |
 | `defs.badgeColor.why` | a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
-| `defs.stateTextEntity.why` | HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value |
 | `defs.buttonColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
 | `defs.buttonIconHeight.why` | Vitro reads icon_height in px only |
 | `defs.buttonCard.why` | show_state takes true or false |
 | `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `defs.buttonCard.cases.true.keys.entity.why` | HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value |
 | `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.stateContent.why` | Vitro doesn't show a device's or a floor's name as a state |
 | `defs.humidifierFeature.why` | a card feature Vitro doesn't draw as HA does |
@@ -356,10 +353,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stateFilter.anyOf[1].why` | Vitro compares the state with the value only: other operators and attributes aren't evaluated |
 | `defs.stateFilter.anyOf[1].cases.==.keys.value.why` | a number compares as a number in HA |
 | `defs.filterCard.why` | Vitro draws the filtered entities as an entities card only |
-| `defs.badgeEntity.why` | HA's badge shows its state differently for this domain (a relative time) |
-| `defs.viewBadgeEntity.why` | HA's badge shows more than the state for this domain (a climate's temperature, a humidifier's humidity, a timer's countdown, an update's progress, a valve's position) |
 | `defs.headingBadge.why` | a heading badge type Vitro doesn't draw |
-| `defs.badgeCondition.why` | a heading badge's time or user condition, which a badge doesn't follow yet |
 | `defs.hexColor.why` | only a plain hex color is read the same as HA's theme2hex |
 | `defs.cssHexColor.why` | a CSS name, var() or theme color name is resolved differently from HA's raw CSS |
 | `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
@@ -389,7 +383,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
-| `defs.entityBadge.cases.(unset).why` | without show_name HA hides the name; Vitro shows a set name |
+| `defs.stateEntity.why` | a domain whose state HA may show differently |
 | `defs.section.keys.column_span.why` | Vitro clamps a section to 4 columns |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
 | `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |

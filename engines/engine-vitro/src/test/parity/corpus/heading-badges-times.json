@@ -1,0 +1,50 @@
+{
+ "title": "Heading badges: a doorbell, a scene and a button, by when they last happened",
+ "card": {
+  "type": "heading",
+  "heading": "Last",
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "event.doorbell"
+   },
+   {
+    "type": "entity",
+    "entity": "scene.movie"
+   },
+   {
+    "type": "entity",
+    "entity": "input_button.feed"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "event.doorbell": {
+    "state": "2026-11-12T15:28:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "event_types": [
+      "ring"
+     ],
+     "event_type": "ring",
+     "friendly_name": "Doorbell"
+    }
+   },
+   "scene.movie": {
+    "state": "2026-11-10T16:08:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Movie"
+    }
+   },
+   "input_button.feed": {
+    "state": "2026-11-12T13:08:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Feed"
+    }
+   }
+  }
+ }
+}

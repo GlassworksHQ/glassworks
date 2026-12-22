@@ -762,6 +762,51 @@ export async function pageProbe(opts, topLevelViewCards) {
     || (es.zIndex !== 'auto' && up(e) && /(flex|grid)$/.test(getComputedStyle(up(e)).display)) || /\b(paint|layout|strict|content)\b/.test(es.contain || '')
     || /\b(opacity|transform|filter|perspective|clip-path|mask|isolation|mix-blend-mode|z-index|position)\b/.test(es.willChange || '')
     || (es.containerType && es.containerType !== 'normal');
+  // Whether a fade lies over part of [r] (viewport px) in [el]: a `mask-image` on it or an ancestor that isn't opaque
+  // there, such as the one HA lays over a scrolling row's end (scroll-fade-controller.ts: `linear-gradient(90deg,
+  // transparent 0%, black 0px, black calc(100% - 24px), transparent 100%)`). The report doesn't weigh such a text
+  // (ParityGates.rowEnd). Reads one horizontal or vertical linear gradient over the whole border box; any other mask
+  // counts as over all of its element.
+  const faded = (el, r) => {
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const es = getComputedStyle(e);
+      const image = es.maskImage || es.webkitMaskImage;
+      if (!image || image === 'none') continue;
+      const b = e.getBoundingClientRect();
+      if (r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom) continue;
+      const m = /^linear-gradient\((.*)\)$/.exec(image);
+      const parts = m ? m[1].split(/,(?![^(]*\))/).map((x) => x.trim()) : [];
+      const first = parts[0] || '';
+      const down = /^(to bottom|180deg)$/.test(first) || !/^(to |-?[\d.]+deg)/.test(first);
+      const turned = /^(to left|270deg|-90deg|to top|0deg)$/.test(first);
+      const flat = down || turned || /^(to right|90deg)$/.test(first);
+      const vertical = down || /^(to top|0deg)$/.test(first);
+      const size = vertical ? b.height : b.width;
+      const stops = (/^(to |-?[\d.]+deg)/.test(first) ? parts.slice(1) : parts).map((s, i, all) => {
+        const c = /^(rgba?\([^)]*\)|transparent|black)\s*(.*)$/.exec(s);
+        if (!c) return null;
+        const alpha = c[1] === 'transparent' ? 0 : (/^rgba\(.*[,/]\s*([\d.]+)\)$/.exec(c[1]) ? parseFloat(/[,/]\s*([\d.]+)\)$/.exec(c[1])[1]) : 1);
+        const at = /^(-?[\d.]+)(px|%)$/.exec(c[2]);
+        const calc = /^calc\((-?[\d.]+)% ([+-]) ([\d.]+)px\)$/.exec(c[2]);
+        // The first and last stops stand at the ends unless they say.
+        if (!c[2] && (i === 0 || i === all.length - 1)) return { alpha, at: i ? size : 0 };
+        if (at) return { alpha, at: at[2] === 'px' ? +at[1] : (+at[1] / 100) * size };
+        return calc ? { alpha, at: (+calc[1] / 100) * size + (calc[2] === '-' ? -1 : 1) * +calc[3] } : null;
+      });
+      if (!flat || stops.length < 2 || stops.some((s) => !s)) return true;
+      // Along the gradient, each stop at or after the one before it.
+      stops.forEach((s, i) => { if (i) s.at = Math.max(s.at, stops[i - 1].at); });
+      const span = vertical ? [r.top - b.top, r.bottom - b.top] : [r.left - b.left, r.right - b.left];
+      const [from, to] = turned ? [size - span[1], size - span[0]] : span;
+      if (stops[0].alpha < 1 && from < stops[0].at) return true;
+      if (stops[stops.length - 1].alpha < 1 && to > stops[stops.length - 1].at) return true;
+      for (let i = 1; i < stops.length; i++) {
+        const [p, q] = [stops[i - 1], stops[i]];
+        if ((p.alpha < 1 || q.alpha < 1) && q.at > p.at && from < q.at && to > p.at) return true;
+      }
+    }
+    return false;
+  };
   // An element's padding box in the viewport, or null when a transform (its own or an ancestor's) makes its client
   // rect something other than the box layout gave it.
   const paddingBox = (e, es) => {
@@ -1360,7 +1405,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
-      ...edgeRun(edgeChars, out),
+      ...edgeRun(edgeChars, out), ...(bx && faded(box, { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b }) ? { faded: true } : {}),
     });
     holders.push(box);
   };

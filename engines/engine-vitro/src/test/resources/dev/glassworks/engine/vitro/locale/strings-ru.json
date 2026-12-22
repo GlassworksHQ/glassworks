@@ -27,6 +27,7 @@
  "state_badge.default.unknown": "Неизвестно",
  "state_badge.person.home": "Дома",
  "state_badge.person.not_home": "Не дома",
+ "ui.badge.entity.not_found": "Объект не найден",
  "ui.card.alarm_control_panel.arm": "Охрана",
  "ui.card.alarm_control_panel.arm_away": "Охрана (не дома)",
  "ui.card.alarm_control_panel.arm_custom_bypass": "Охрана с исключениями",

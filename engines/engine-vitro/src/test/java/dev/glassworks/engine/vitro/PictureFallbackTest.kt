@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -64,6 +65,13 @@ class PictureFallbackTest {
         java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
+    /** One twice as wide as it is tall, red on its left half and blue on its right. */
+    private val wide: ByteArray by lazy {
+        val b = Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply { drawColor(Color.BLUE); clipRect(0, 0, 40, 40); drawColor(Color.RED) }
+        java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             val path = ex.requestURI.path
@@ -79,6 +87,8 @@ class PictureFallbackTest {
                     ex.responseBody.use { it.write(png.copyOf(png.size / 3)) }
                     return@createContext
                 }
+                path == "/local/wide.png" -> "image/png" to wide
+                path.startsWith("/api/brands/") -> "image/png" to png
                 path.startsWith("/local/flaky") || path.startsWith("/local/real") -> "image/png" to png
                 else -> "image/png" to "not a picture".toByteArray()
             }
@@ -137,22 +147,40 @@ class PictureFallbackTest {
     @Test fun aRowWithAnSvgEntityPictureDrawsItOrShowsItsIcon() {
         // `entity_picture: /local/icons/boiler.svg` (customize): HA's state-badge draws it, and so does Vitro (#1811).
         val badge = badge()
-        badge.bind(ctx(), "/local/icons/boiler.svg", isSquare = false)
+        badge.bind(ctx(), "/local/icons/boiler.svg", corners = 12f)
         settle()
         assertTrue("the SVG is drawn", badge.draw(canvas, 0, 0, 40))
         // One its check sends away shows the row's icon, and isn't asked for again within the minute.
         val other = badge()
         repeat(3) {
-            other.bind(ctx(), "/local/icons/shadow.svg", isSquare = false)
+            other.bind(ctx(), "/local/icons/shadow.svg", corners = 12f)
             settle()
         }
         assertFalse("the row's icon shows", other.draw(canvas, 0, 0, 40))
         assertEquals("fetched once", 1, requests.count { it == "/local/icons/shadow.svg" })
     }
 
+    @Test fun aWidePictureShowsItsLeftSide() {
+        // state-badge's `background-size: cover` names no position: the picture starts at the top left.
+        val badge = badge()
+        badge.bind(ctx(), "/local/wide.png", corners = 0f)
+        settle()
+        val drawn = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)
+        assertTrue(badge.draw(Canvas(drawn), 0, 0, 40))
+        assertEquals(listOf(Color.RED, Color.RED), listOf(drawn.getPixel(4, 20), drawn.getPixel(35, 20)))
+    }
+
+    @Test fun aBrandsPictureIsItsDarkOneOnADarkTheme() {
+        badge().bind(ctx(), "/api/brands/integration/hue/icon.png?token=a", corners = 0f)
+        settle()
+        assertEquals(listOf("/api/brands/integration/hue/dark_icon.png"), requests.toList())
+        assertEquals("https://brands.home-assistant.io/_/hue/dark_logo@2x.png", EntityRowSupport.darkBrandUrl("https://brands.home-assistant.io/_/hue/logo@2x.png"))
+        for (same in listOf("/local/icon.png", "/api/brands/integration/hue/dark_icon.png", "https://example.com/hue/icon.png")) assertEquals(same, EntityRowSupport.darkBrandUrl(same))
+    }
+
     @Test fun aRowWhosePictureDoesntLoadShowsItsIcon() {
         val badge = badge()
-        badge.bind(ctx(), "/local/icons/boiler.png", isSquare = false)
+        badge.bind(ctx(), "/local/icons/boiler.png", corners = 12f)
         settle()
         assertFalse("the row's icon shows", badge.draw(canvas, 0, 0, 40))
     }
@@ -160,12 +188,12 @@ class PictureFallbackTest {
     @Test fun aRowShowsItsIconUntilItsPictureHasCome() {
         // No blank badge while the picture loads, or while a failed one is tried again (up to a timeout's 13 s).
         val badge = badge()
-        badge.bind(ctx(), "/local/flaky/person.png", isSquare = false)
+        badge.bind(ctx(), "/local/flaky/person.png", corners = 12f)
         assertFalse("the icon while the picture loads", badge.draw(canvas, 0, 0, 40))
         settle()
         assertFalse("the icon, the picture cut short", badge.draw(canvas, 0, 0, 40))
         aMinuteLater()
-        badge.bind(ctx(), "/local/flaky/person.png", isSquare = false)
+        badge.bind(ctx(), "/local/flaky/person.png", corners = 12f)
         assertFalse("the icon while it's tried again", badge.draw(canvas, 0, 0, 40))
         settle()
         assertEquals("tried again", 2, requests.count { it == "/local/flaky/person.png" })
@@ -177,12 +205,12 @@ class PictureFallbackTest {
         // page) is asked for at most once a minute.
         val badge = badge()
         repeat(4) {
-            badge.bind(ctx(), "/local/icons/boiler.png", isSquare = false)
+            badge.bind(ctx(), "/local/icons/boiler.png", corners = 12f)
             settle()
         }
         assertEquals("once within the minute", 1, requests.count { it == "/local/icons/boiler.png" })
         aMinuteLater()
-        badge.bind(ctx(), "/local/icons/boiler.png", isSquare = false)
+        badge.bind(ctx(), "/local/icons/boiler.png", corners = 12f)
         settle()
         assertEquals("again after it", 2, requests.count { it == "/local/icons/boiler.png" })
     }

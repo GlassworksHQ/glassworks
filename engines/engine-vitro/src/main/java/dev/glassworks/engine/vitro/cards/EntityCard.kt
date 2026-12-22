@@ -152,8 +152,9 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         if (footer != null && !fixedFooter) col.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, if (spaced) MATCH_PARENT else WRAP_CONTENT))
         if (footer != null && fixedFooter) addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
-        // `.with-fixed-footer .footer { position: absolute; bottom: 0 }`: a picture taller than the card runs out over its top.
-        if (footer is PictureHeaderFooterView && fixedFooter) {
+        // `.with-fixed-footer .footer { position: absolute; bottom: 0 }`: a picture taller than the card, or buttons on more
+        // rows than it has room for, run out over its top.
+        if (footer != null && graph == null && fixedFooter) {
             clipChildren = false
             clipToPadding = false
         }

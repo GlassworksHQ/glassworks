@@ -339,15 +339,6 @@
         }
       ]
     },
-    "glanceEntityId": {
-      "entity": [
-        "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "climate", "counter", "cover",
-        "event", "fan", "group", "humidifier", "input_boolean", "input_button", "input_number", "input_select", "input_text",
-        "lawn_mower", "light", "lock", "number", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren",
-        "sun", "switch", "text", "timer", "todo", "vacuum", "valve", "water_heater", "weather", "zone"
-      ],
-      "why": "HA shows this domain's state as a formatted date, or the entity's picture instead of its icon"
-    },
     "badgeColor": {
       "anyOf": [
         "@cssColor",
@@ -358,10 +349,10 @@
     },
     "glanceEntity": {
       "anyOf": [
-        "@glanceEntityId",
+        "@stateEntity",
         {
           "keys": {
-            "entity": "@glanceEntityId",
+            "entity": "@stateEntity",
             "name": "@name",
             "icon": "@icon",
             "show_state": {"values": [true, false]},
@@ -375,16 +366,6 @@
           }
         }
       ]
-    },
-    "stateTextEntity": {
-      "entity": [
-        "alarm_control_panel", "alert", "automation", "binary_sensor", "calendar", "camera", "climate", "counter",
-        "cover", "device_tracker", "fan", "group", "humidifier", "input_boolean", "input_number", "input_select",
-        "input_text", "lawn_mower", "light", "lock", "media_player", "number", "person", "plant", "remote",
-        "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text", "timer", "todo", "update",
-        "vacuum", "valve", "water_heater", "weather", "zone"
-      ],
-      "why": "HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value"
     },
     "buttonColor": {
       "anyOf": ["@cssColor", {"values": ["", "none"]}],
@@ -423,7 +404,7 @@
         },
         "true": {
           "keys": {
-            "entity": {"anyOf": ["@stateTextEntity", {"values": [""]}], "why": "HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value"},
+            "entity": {"anyOf": ["@stateEntity", {"values": [""]}]},
             "name": "@name",
             "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
             "show_name": {"values": [true, false]},
@@ -589,27 +570,6 @@
         }
       }
     },
-    "badgeEntity": {
-      "entity": [
-        "alarm_control_panel", "alert", "automation", "binary_sensor", "calendar", "climate", "counter", "cover",
-        "device_tracker", "fan", "group", "input_boolean", "input_number", "input_select", "input_text", "lawn_mower",
-        "light", "lock", "media_player", "number", "person", "plant", "remote", "schedule", "script", "select", "sensor",
-        "siren", "sun", "switch", "text", "timer", "todo", "update", "vacuum", "water_heater", "weather", "zone"
-      ],
-      "why": "HA's badge shows its state differently for this domain (a relative time)",
-      "note": "HA's state-display defaults (a light's brightness, a fan's speed, a cover's state and position, a climate's state and temperature, a timer's countdown, an update's status) compared in heading-badges and heading-badges-options. Left out: humidifier and valve (not compared yet) and the timestamp domains"
-    },
-    "viewBadgeEntity": {
-      "entity": [
-        "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "counter", "cover", "date",
-        "datetime", "device_tracker", "event", "fan", "group", "image", "input_boolean", "input_button", "input_datetime",
-        "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "number", "person",
-        "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text", "time",
-        "todo", "vacuum", "water_heater", "weather", "zone"
-      ],
-      "why": "HA's badge shows more than the state for this domain (a climate's temperature, a humidifier's humidity, a timer's countdown, an update's progress, a valve's position)",
-      "note": "state-display's default content (frontend 20261028.5): climate, humidifier and valve add an attribute, timer and update a countdown or install status that Vitro's badge doesn't draw; a light's brightness, a fan's speed and a cover's position it does"
-    },
     "headingBadge": {
       "by": "type",
       "default": "entity",
@@ -625,13 +585,13 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "visibility": "@badgeVisibility"
+            "visibility": "@visibility"
           }
         },
         "entity": {
           "keys": {
             "type": "any",
-            "entity": "@badgeEntity",
+            "entity": "@stateEntity",
             "name": "@name",
             "icon": "@icon",
             "show_state": "@displayFlag",
@@ -641,25 +601,9 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "visibility": "@badgeVisibility"
+            "visibility": "@visibility"
           }
         }
-      }
-    },
-    "badgeVisibility": {"list": "@badgeCondition"},
-    "badgeConditions": {"list": "@badgeCondition"},
-    "badgeCondition": {
-      "by": "condition",
-      "default": "state",
-      "why": "a heading badge's time or user condition, which a badge doesn't follow yet",
-      "cases": {
-        "state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "state": "any", "state_not": "any", "attribute": "any"}},
-        "numeric_state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "above": "any", "below": "any", "attribute": "any"}},
-        "screen": {"keys": {"condition": "any", "media_query": "any"}},
-        "view_columns": {"keys": {"condition": "any", "min": {"range": [null, null]}, "max": {"range": [null, null]}}},
-        "and": {"keys": {"condition": "any", "conditions": "@badgeConditions"}},
-        "or": {"keys": {"condition": "any", "conditions": "@badgeConditions"}},
-        "not": {"keys": {"condition": "any", "conditions": "@badgeConditions"}}
       }
     },
     "hexColor": {
@@ -1101,74 +1045,41 @@
         }
       }
     },
+    "stateEntity": {
+      "entity": [
+        "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "camera", "climate", "counter",
+        "cover", "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean",
+        "input_button", "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock",
+        "media_player", "notify", "number", "person", "plant", "remote", "scene", "schedule", "script", "select", "sensor",
+        "siren", "sun", "switch", "text", "time", "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather",
+        "zone"
+      ],
+      "why": "a domain whose state HA may show differently",
+      "note": "Where HA writes an entity's state: a view's and a heading's badges through state-display (a light's brightness, a fan's speed, a cover's and a valve's state and position, a climate's state and temperature, a humidifier's state and humidity, a timer's countdown, an update's status, a timestamp domain's relative time), a glance (a timestamp domain's relative time, else formatEntityState) and a button card's show_state (formatEntityState: a timestamp domain's date and time). Compared in view-badges-domains, heading-badges, heading-badges-options, heading-badges-domains, heading-badges-times, heading-badges-dates, glance-timestamp-domains, glance-dates, glance-pictures and button-state-times"
+    },
     "entityBadge": {
-      "by": "show_name",
-      "default": "(unset)",
-      "cases": {
-        "true": {
-          "keys": {
-            "type": "any",
-            "show_name": "any",
-            "entity": "@viewBadgeEntity",
-            "name": "@name",
-            "icon": "any",
-            "show_state": "@displayFlag",
-            "show_icon": "@displayFlag",
-            "show_entity_picture": {"values": [false]},
-            "state_content": {"list": {"values": ["state"]}},
-            "display_type": {"values": ["standard"]},
-            "tap_action": "@action",
-            "hold_action": "@action",
-            "double_tap_action": "@action",
-            "visibility": "@visibility"
-          }
-        },
-        "false": {
-          "keys": {
-            "type": "any",
-            "show_name": {"values": [false]},
-            "entity": "@viewBadgeEntity",
-            "name": "@name",
-            "icon": "any",
-            "show_state": "@displayFlag",
-            "show_icon": "@displayFlag",
-            "show_entity_picture": {"values": [false]},
-            "state_content": {"list": {"values": ["state"]}},
-            "display_type": {"values": ["standard"]},
-            "tap_action": "@action",
-            "hold_action": "@action",
-            "double_tap_action": "@action",
-            "visibility": "@visibility"
-          }
-        },
-        "(unset)": {
-          "why": "without show_name HA hides the name; Vitro shows a set name",
-          "keys": {
-            "type": "any",
-            "entity": "@viewBadgeEntity",
-            "icon": "any",
-            "show_state": "@displayFlag",
-            "show_icon": "@displayFlag",
-            "show_entity_picture": {"values": [false]},
-            "state_content": {"list": {"values": ["state"]}},
-            "display_type": {"values": ["standard"]},
-            "tap_action": "@action",
-            "hold_action": "@action",
-            "double_tap_action": "@action",
-            "visibility": "@visibility"
-          }
-        }
+      "keys": {
+        "type": "any",
+        "entity": "@stateEntity",
+        "name": "@name",
+        "icon": "any",
+        "color": "@cssColor",
+        "show_name": "@displayFlag",
+        "show_state": "@displayFlag",
+        "show_icon": "@displayFlag",
+        "show_entity_picture": {"values": [false]},
+        "state_content": {"list": "@stateContent"},
+        "display_type": {"values": ["standard"]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action",
+        "visibility": "@visibility"
       }
     },
     "badge": {
       "anyOf": [
-        {"anyOf": ["@viewBadgeEntity"], "note": "a bare entity id: HA's ensureBadgeConfig makes it an entity badge with show_name: true, as Vitro's badge parser does"},
-        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge"}},
-        {
-          "note": "Home area temperature and humidity badges. The icon takes the configured color only while the sensor is active.",
-          "keys": {"type": {"values": ["entity"]}, "entity": {"entity": ["sensor"]}, "color": {"values": ["red", "indigo"]}},
-          "required": ["type", "entity", "color"]
-        }
+        {"anyOf": ["@stateEntity"], "note": "a bare entity id: HA's ensureBadgeConfig makes it an entity badge with show_name: true, as Vitro's badge parser does"},
+        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge"}}
       ]
     },
     "section": {

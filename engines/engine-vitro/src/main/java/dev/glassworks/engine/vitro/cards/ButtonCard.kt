@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.annotation.SuppressLint
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.text.TextUtils
 import android.view.Gravity
@@ -16,6 +18,8 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -47,8 +51,8 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry). They wrap as CSS's
     // `white-space: normal` does, greedily and only where a line may break: a word wider than the card stays whole
     // ([Column.spanWidth]).
-    private val label = textView(ctx, NAME_PX, ctx.theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER_HORIZONTAL; cssWrap() }
-    private val state = textView(ctx, STATE_PX, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER_HORIZONTAL; cssWrap() }
+    private val label = SpanText(ctx, NAME_PX, ctx.theme.primaryTextColor)
+    private val state = SpanText(ctx, STATE_PX, ctx.theme.secondaryTextColor)
 
     /** Each span's line box, device px: how far it reaches above the baseline, and its height. */
     private val labelLine = FloatArray(2)
@@ -394,11 +398,12 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
          * GeckoView draws a line's baseline on the device px nearest its top plus its ascent; the view's first baseline
          * is its top plus that ascent rounded ([CssLineBoxSpan.chooseHeight]), so the view starts that much above.
          */
-        private fun place(tv: TextView, lineTop: Float, line: FloatArray, width: Int) {
+        private fun place(tv: SpanText, lineTop: Float, line: FloatArray, width: Int) {
             val top = (lineTop + line[0]).roundToInt() - line[0].roundToInt()
             // Centered (`align-items: center`): a span wider than the column spills evenly past both sides.
             var left = ((width - tv.measuredWidth) / 2f).roundToInt()
             left += snapShift(tv, left, width)
+            tv.lineShifts = lineShifts(tv, left, width)
             tv.layout(left, top, left + tv.measuredWidth, top + tv.measuredHeight)
         }
 
@@ -411,7 +416,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
          * .55 drew right). [android.text.Layout] centers a line on whole px of its own
          * (`(width - (lineMax & ~1)) >> 1`), which lands a px right of that
          * in most cards (25 of 29 names at 324 and 672 px). 0 outside a grid cell (a masonry column's own fraction isn't
-         * carried) and for a span of several lines (each one centers on its own width).
+         * carried) and for a span of several lines (each one centers on its own width: [lineShifts]).
          */
         private fun snapShift(tv: TextView, viewLeft: Int, width: Int): Int {
             val layout = tv.layout ?: return 0
@@ -419,14 +424,69 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             val card = this@ButtonCardView
             val exactCss = (card.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss
                 ?.takeIf { !it.isNaN() } ?: return 0
-            val lineMax = layout.getLineMax(0)
+            return lineShift(tv, layout, 0, viewLeft, width + (exactCss * ctx.dp - card.width))
+        }
+
+        /**
+         * How far each line of a wrapped span moves to where GeckoView draws it: centered in the column by its own width,
+         * as [snapShift] has a single line. Android's own rounding of the span and of the line in it adds up to 1.5 px, and
+         * a word cut at both of the card's edges ("December" in a 45 px button) shows other letters. Null for one line.
+         */
+        private fun lineShifts(tv: SpanText, viewLeft: Int, width: Int): IntArray? {
+            val layout = tv.layout?.takeIf { it.lineCount > 1 } ?: return null
+            val card = this@ButtonCardView
+            val exact = ExactOrigin.exactWidthOf(card) ?: dev.glassworks.engine.vitro.ui.GridCardLayout.exactWidth(card) ?: card.width.toFloat()
+            return IntArray(layout.lineCount) { lineShift(tv, layout, it, viewLeft, width + (exact - card.width)) }.takeIf { s -> s.any { it != 0 } }
+        }
+
+        /** Where GeckoView draws the start of [line] centered in a column [columnPx] wide, less where [layout] has it. */
+        private fun lineShift(tv: TextView, layout: android.text.Layout, line: Int, viewLeft: Int, columnPx: Float): Int {
+            val lineMax = layout.getLineMax(line)
             // The column's exact width: the card's fraction goes to the column (its padding is whole px).
             val px = ctx.dp / 60.0
-            val columnAu = Math.round((width + (exactCss * ctx.dp - card.width)) / px)
+            val columnAu = Math.round(columnPx / px)
             val textAu = Math.round(lineMax / px)
             val target = Math.ceil(this.left + ((columnAu - textAu) / 2) * px - 0.5 - 1e-6).toInt()
             val drawn = this.left + viewLeft + tv.compoundPaddingLeft + ((layout.width - (lineMax.toInt() and 1.inv())) shr 1)
             return target - drawn
+        }
+    }
+
+    /** The name's or the state's span: centered lines, each drawn its own of [lineShifts] px from where the layout puts it. */
+    @SuppressLint("ViewConstructor", "AppCompatCustomView")
+    private class SpanText(ctx: VitroCardContext, size: Float, color: Int) : TextView(ctx.context), ExactTextClip {
+        var lineShifts: IntArray? = null
+            set(v) { if (!field.contentEquals(v)) { field = v; invalidate() } }
+
+        init {
+            cssStyle(ctx, size, color, Inter.REGULAR)
+            gravity = Gravity.CENTER_HORIZONTAL
+            cssWrap()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val shifts = lineShifts
+            val lines = layout
+            if (shifts == null || lines == null || shifts.size != lines.lineCount) return super.onDraw(canvas)
+            for (i in shifts.indices) {
+                val save = canvas.save()
+                // A line's own band, open above the first and below the last.
+                val top = if (i == 0) -height else totalPaddingTop + lines.getLineTop(i)
+                val bottom = if (i == shifts.lastIndex) 2 * height else totalPaddingTop + lines.getLineTop(i + 1)
+                canvas.clipRect(-width, top, 2 * width, bottom)
+                canvas.translate(shifts[i].toFloat(), 0f)
+                super.onDraw(canvas)
+                canvas.restoreToCount(save)
+            }
+        }
+
+        override val textShiftPx get() = 0f
+        override val clipRightPx: Float? get() = null
+
+        override fun drawnX(offset: Int): Float? {
+            val shifts = lineShifts ?: return null
+            val lines = layout?.takeIf { it.lineCount == shifts.size } ?: return null
+            return totalPaddingLeft + lines.getPrimaryHorizontal(offset) + shifts[lines.getLineForOffset(offset)]
         }
     }
 

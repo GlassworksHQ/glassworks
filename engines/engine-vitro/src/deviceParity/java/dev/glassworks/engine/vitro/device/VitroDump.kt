@@ -18,6 +18,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
+import dev.glassworks.engine.vitro.cards.InputValueText
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
@@ -189,10 +190,10 @@ object VitroDump {
         val lineShift: (Int) -> Float = { 0f },
     )
 
-    // A text field's value (an input_number box, an input_text row) isn't read: HA's is an `<input>`'s value, which holds
+    // A text field's value (an input_number box, an input_text row, a date's read-only field) isn't read: HA's is an `<input>`'s value, which holds
     // no text node for the web probe to measure, so reading Vitro's alone would report it as text the web doesn't show.
     private fun drawnTexts(slot: View): List<Drawn> = all(slot)
-        .filter { (it is TextView && it !is android.widget.EditText || it is DrawnTextSource) && it.width > 0 && it.height > 0 && shown(it, slot) }
+        .filter { (it is TextView && it !is EditText && it !is InputValueText || it is DrawnTextSource) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
                 // A view that draws its text a fraction of a px off its layout, or clips it at a fractional edge (Bubble's

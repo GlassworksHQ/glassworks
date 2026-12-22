@@ -27,6 +27,7 @@
  "state_badge.default.unknown": "לא ידוע",
  "state_badge.person.home": "בית",
  "state_badge.person.not_home": "בחוץ",
+ "ui.badge.entity.not_found": "הישות לא נמצאה",
  "ui.card.alarm_control_panel.arm": "דרוך",
  "ui.card.alarm_control_panel.arm_away": "דרוך לא בבית",
  "ui.card.alarm_control_panel.arm_custom_bypass": "מעקף מותאם אישית",

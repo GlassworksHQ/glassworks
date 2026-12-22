@@ -24,6 +24,7 @@ internal object DeviceTextRuns {
                 box = box, size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
                 color = textColor(t.optString("color")), weighBox = uncovered(picker, weigh ?: box) ?: weigh,
                 inner = t.optString("inner").takeIf { t.has("inner") }, outer = t.optString("outer").takeIf { t.has("outer") },
+                faded = t.optBoolean("faded"),
             )
         }
         return out

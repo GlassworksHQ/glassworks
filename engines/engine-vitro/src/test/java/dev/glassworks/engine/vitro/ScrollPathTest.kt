@@ -99,6 +99,7 @@ class ScrollPathTest {
         ),
         Triple("entity", """{"type": "entity", "entity": "sensor.power"}""", false),
         Triple("glance", """{"type": "glance", "entities": ["light.kitchen", "switch.fan", "sensor.temp"]}""", false),
+        Triple("glance with a picture", """{"type": "glance", "entities": [{"entity": "light.kitchen", "image": "/local/room.png"}, "switch.fan"]}""", false),
         // Content along the edges: the clip stays.
         Triple("sensor with graph", """{"type": "sensor", "entity": "sensor.temp", "graph": "line"}""", true),
         Triple("picture", """{"type": "picture", "image": "/local/room.png"}""", true),
@@ -218,6 +219,24 @@ class ScrollPathTest {
         root.addView(fresh, FrameLayout.LayoutParams(COLUMN, ViewGroup.LayoutParams.WRAP_CONTENT))
         idle()
         assertTrue(pixels(fresh).contentEquals(pixels(card)))
+    }
+
+    @Test
+    fun aContainerThatSaysWhereItDrawsIsTestedByThatBox() {
+        class Marked(var box: android.graphics.Rect?) : FrameLayout(activity), dev.glassworks.engine.vitro.ui.DrawsInBox {
+            override val drawnBox get() = box
+            override fun dispatchDraw(canvas: Canvas) = super.dispatchDraw(canvas)
+        }
+        ScrollPath.contentClip = true
+        val card = object : CardSurface(ctx()) {}
+        val marked = Marked(android.graphics.Rect(16, 16, 40, 40))
+        card.addView(marked, FrameLayout.LayoutParams(COLUMN, 100))
+        show(card)
+        assertNull(OutlineClip.needsClip(card))
+        marked.box = null
+        assertNull(OutlineClip.needsClip(card))
+        marked.box = android.graphics.Rect(0, 0, 40, 40)
+        assertEquals("drawing Marked", OutlineClip.needsClip(card))
     }
 
     @Test
