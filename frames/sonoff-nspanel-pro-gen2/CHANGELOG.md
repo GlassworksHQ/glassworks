@@ -7,6 +7,69 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+**Still an alpha: install the Photos and Intercom shards (beta), move between Vitro and Home Assistant's pages in one smooth step, and get a calendar, Mushroom cards and floorplans that match Home Assistant.**
+
+What's new since 1.1.10. That release already had the draft translations, custom wake words and faster Vitro that
+1.2.0 brings to the other panels.
+
+### Added
+
+- **Shards (beta): add-ons for the panel, starting with Photos and Intercom.** Install them from the **Shards** page,
+  on the panel or in Manage. Installing one turns it on and restarts the app. The official ones need 1.2.0 or later.
+  - **Photos** shows a clock over your pictures while the screen is idle, from Home Assistant's media or an Immich
+    album.
+  - **Intercom** lets panels call each other, encrypted, with no server to set up. It also rings, answers and places
+    calls with a SIP door station or phone system, and shows the door's H.264 video. The panel sends audio only. Home
+    Assistant sees who rang, and can call, answer and hang up.
+  - A Home Assistant administrator can also install a shard from someone they trust, in Manage, with a file or a link.
+    That one starts turned off. Manage shows who published it and what it uses first. Developers can [write their
+    own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
+- **Switch the panel's relays on screen while Home Assistant is unreachable.** A tab appears on the right edge when Home
+  Assistant stops answering. Pull it out, or tap it, for a switch per relay. It goes away when Home Assistant is back.
+  The relay settings now have working switches too. (#3532)
+- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from Vitro's cards.** The pop-up
+  and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
+- **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
+  - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and
+    events as tiles, and rows for thermostats, water heaters, humidifiers, valves, media players, text, dates and times,
+    with Home Assistant's own controls. (#3541)
+  - **Floorplans** made with picture-elements cards: images, including per-state, dark mode and camera ones, with
+    their sizes and transforms, and `state-icon` colors. (#3492)
+  - **View backgrounds:** pictures from your media library, `/local/`, the web or an `image` entity, with Home Assistant's
+    size, alignment and scrolling options. They also load once the connection is back. (#3548)
+  - **Stacks:** `stack-in-card` and `vertical-stack-in-card` with dividers, conditional or filtered cards, fixed rows,
+    and more `keep` combinations. (#3494, #3538)
+
+### Changed
+
+- **Moving between Vitro and Home Assistant's own pages is one smooth step.** A screen in your theme's colors says
+  what's opening, and you can cancel. The dashboard comes back to Vitro by itself once Vitro can draw it, never while
+  you're editing, and it opens with the cards you just changed. The keyboard closes when you leave the page. (#3491,
+  #3536)
+- **Vitro's calendar matches Home Assistant's.** The day and list views look the same, tapping an event shows its
+  details, and each calendar has its own color. In the month view, tap a day to open it, or "+N more" to see all of
+  that day's events. Events that last several days share rows as in Home Assistant. The card moves to the new day at
+  midnight and says when a calendar can't be read. (#3495, #3562)
+
+### Fixed
+
+- **The first Home Assistant page after an app update no longer says "Unable to connect".** The app loads that page again
+  once its updated helper is ready. (#3572)
+- **The dashboard starts faster on a newly installed panel.** The panel now prepares the app for speed in the background,
+  a minute or two after Kiln installs it. Before, that only happened with the first update. (#3560)
+- **Cards line up with Home Assistant in more places.** Card titles, chart legends, vertical tiles and button-cards
+  were often a pixel off, and so were cards under pictures, media players, graphs and gauges. (#3501, #3535)
+- **Cards under a row or a grid card line up, and older Bubble Card pop-ups no longer spill onto the dashboard.** A view with
+  such a pop-up opens in Home Assistant's frontend. (#3542)
+- **Taps do what they do in Home Assistant.** Mushroom cards and chips toggle or open More Info, a partly open cover
+  or valve closes, and dragging a list in a calendar or logbook card scrolls the list. (#3505, #3495)
+- **Vitro's alert card shows short times in every language,** and valves that can only open or only close react to a tap.
+  (#3541)
+- **Cards keep their shadows and borders.** See-through cards show their `box-shadow`, and Gauge and Markdown cards
+  keep their border in a vertical-stack-in-card. (#3538)
+
 ## [1.1.10] - 2026-12-22
 
 **First alpha release of Glassworks for the SONOFF NSPanel Pro (Gen 2).**
