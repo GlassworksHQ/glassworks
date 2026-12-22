@@ -135,7 +135,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
 
     override fun stop() {
         super.stop()
-        ChartTips.close()
+        ChartTips.close(chart)
     }
 
     private fun turn() {
@@ -212,7 +212,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         val mobile = resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
         val compared = d.compared != null
         val said = listOf(HaText.ui(PREFIX + "total_energy_usage"), EnergySums.kWh(total, HaLocale.current))
-        ChartTips.close()
+        ChartTips.close(chart)
         val pieces = shown
         val described = shown.joinToString(", ") { it.name + " " + EnergySums.kWh(it.value, HaLocale.current) }.ifEmpty { null }
         answersTaps(described != null)

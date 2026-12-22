@@ -1,0 +1,273 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergySums
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.ui.Inter
+import kotlin.math.abs
+import kotlin.math.max
+
+/**
+ * HA's grid balance (hui-energy-grid-balance-card.ts, frontend 20261125.5): what came from the grid less what went back,
+ * and a bar of the two from its middle out, the larger one full, with the difference in full color on its side.
+ */
+class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config) {
+    private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
+    private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val equation = Wrapping()
+    private val bar = Bar()
+
+    init {
+        val pad = ctx.px(12f)
+        val content = MirrorLinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        content.addView(MdiIconView(ctx.context).apply {
+            setIcon("mdi:transmission-tower", ctx.theme.color("state-inactive-color"))
+            setPadding(ctx.px(6f), ctx.px(6f), ctx.px(6f), ctx.px(6f))
+        }, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply { marginEnd = pad })
+        val title = config.raw.truthyText("title") ?: word("title")
+        content.addView(LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                (this as? GeckoCutText)?.pageParagraph = true
+                text = title
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+                setCssLetterSpacing(0.1f / 14f)
+                lineBox(ctx, this, 14f, 1.6f, gecko = true)
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(equation, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        column.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // The line in its middle stands out of the bar, over the words and under it.
+        column.clipChildren = false
+        column.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(BAR + 2 * OUT)).apply { setMargins(pad, -ctx.px(OUT), pad, ctx.px(16f - OUT)) })
+        addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(loading, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        loading.setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
+        column.visibility = View.GONE
+    }
+
+    private fun word(key: String, value: Double? = null) =
+        HaText.ui("ui.panel.lovelace.cards.energy.grid_balance.$key", if (value == null) emptyMap() else mapOf("value" to HaFormat.formatNumber(value, HaLocale.current, options(value))))
+
+    /** Two decimals, or for less than a hundredth two digits: what's left of three decimals. */
+    private fun options(v: Double) = HaFormat.NumberOptions(maximumFractionDigits = if (abs(v) < 0.01) 3 else 2)
+
+    override fun stop() {
+        super.stop()
+        EnergyTip.close()
+    }
+
+    override fun show(d: EnergyData) {
+        loading.visibility = View.GONE
+        column.visibility = View.VISIBLE
+        val total = EnergySums.summedData(d.prefs, d.stats, null).first.total
+        fun thousandths(key: String) = Math.round((total[key] ?: 0.0) * 1000) / 1000.0
+        val imported = thousandths("from_grid")
+        val exported = thousandths("to_grid")
+        val net = imported - exported
+        val into = net >= 0
+        fun written(v: Double) = HaFormat.formatNumberWithUnit(v, "kWh", HaLocale.current, options(v))
+        val bought = ctx.theme.color("energy-grid-consumption-color")
+        val sold = ctx.theme.color("energy-grid-return-color")
+        val quiet = ctx.theme.secondaryTextColor
+        val left = word(if (into) "net_import" else "net_export", abs(net))
+        val came = word("imported", imported)
+        val went = word("exported", exported)
+        equation.removeAllViews()
+        equation.say(written(imported), bought, came)
+        equation.say("-", quiet, null)
+        equation.say(written(exported), sold, went)
+        equation.say("=", quiet, null)
+        equation.say(written(net), if (into) bought else sold, left)
+        val most = max(imported, exported)
+        fun share(v: Double) = if (most > 0) (v / most).toFloat() else 0f
+        bar.show(share(exported), share(imported), share(abs(net)), into, listOf(went, came, left))
+    }
+
+    /** `.equation`: its parts one after another, onto another line where they don't fit. */
+    private inner class Wrapping : ViewGroup(ctx.context) {
+        private val exact = Paint()
+
+        /** How wide [words] are in [t]'s font, unrounded: Android's own measure is in whole px, and five parts add up. */
+        private fun wide(t: TextView, words: String): Float {
+            exact.set(t.paint)
+            exact.textSize = EM
+            return exact.measureText(words) * t.textSize / EM
+        }
+
+        fun say(words: String, color: Int, tip: String?) = addView(cssText(ctx, 12f, color).apply {
+            (this as? GeckoCutText)?.pageParagraph = true
+            text = words
+            maxLines = 1
+            setCssLetterSpacing(SPACING)
+            lineBox(ctx, this, 12f, 1.2f, gecko = true)
+            if (tip != null) {
+                VitroAccess.role(this, A11yRole.BUTTON, tip)
+                setGuardedClickListener { EnergyTip.toggle(ctx, this, tip, above = true) }
+            }
+        })
+
+        /** Where each part goes on lines [width] wide; the lines' height. */
+        private fun place(width: Int, at: (View, Int, Int) -> Unit): Int {
+            var x = 0f
+            var y = 0
+            var line = 0
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                // An operator has a space on each side (`white-space: pre`).
+                val space = if (i % 2 == 1) wide(c as TextView, " ") else 0f
+                val w = wide(c as TextView, c.text.toString()) + 2 * space
+                if (x > 0 && x + w > width) { x = 0f; y += line; line = 0 }
+                at(c, Math.round(x + space), y)
+                x += w
+                line = max(line, c.measuredHeight)
+            }
+            return y + line
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            for (i in 0 until childCount) getChildAt(i).measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            setMeasuredDimension(w, place(w) { _, _, _ -> })
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = r - l
+            place(w) { c, x, y -> (if (pageRtl(this)) w - x - c.measuredWidth else x).let { c.layout(it, y, it + c.measuredWidth, y + c.measuredHeight) } }
+        }
+    }
+
+    /**
+     * `.bar`: what went back in its left half and what came in its right one, each from the middle out at 30 %, and the
+     * difference over the larger. On a right-to-left page the halves change places and nothing else does, as HA's do.
+     */
+    @SuppressLint("ViewConstructor")
+    private inner class Bar : ViewGroup(ctx.context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var shares = floatArrayOf(0f, 0f, 0f)
+        private var into = true
+        private val sold = ctx.theme.color("energy-grid-return-color")
+        private val bought = ctx.theme.color("energy-grid-consumption-color")
+
+        init { setWillNotDraw(false) }
+
+        /** The shares of the half [exported] and [imported] take, and [net] on the side it's on; what a tap on each says. */
+        fun show(exported: Float, imported: Float, net: Float, into: Boolean, said: List<String>) {
+            shares = floatArrayOf(exported, imported, net)
+            this.into = into
+            removeAllViews()
+            // Nothing to see of their own: where a tap says what the bar under it is.
+            for (words in said) addView(View(ctx.context).apply {
+                VitroAccess.role(this, A11yRole.BUTTON, words)
+                setGuardedClickListener { EnergyTip.toggle(ctx, this, words, above = true) }
+            })
+            requestLayout()
+            invalidate()
+        }
+
+        private val line = borderPx(1f, ctx.dp).toFloat()
+        private val top = ctx.px(OUT).toFloat()
+        // Its halves' borders go round the 42 px, past the bar's end.
+        private val high = ctx.px(BAR) + 2 * line
+
+        /** The left (0) or right (1) half, by what it's of. */
+        private fun half(k: Int): RectF {
+            val onLeft = (k == 0) != pageRtl(this)
+            return if (onLeft) RectF(0f, top, width / 2f, top + high) else RectF(width / 2f, top, width.toFloat(), top + high)
+        }
+
+        /** Inside its half's border, from the side it starts on. */
+        private fun part(k: Int, share: Float): RectF {
+            val h = half(k)
+            val inner = if (k == 0) RectF(h.left + line, h.top + line, h.right, h.bottom - line) else RectF(h.left, h.top + line, h.right - line, h.bottom - line)
+            val w = inner.width() * share
+            return if (k == 0) RectF(inner.right - w, inner.top, inner.right, inner.bottom) else RectF(inner.left, inner.top, inner.left + w, inner.bottom)
+        }
+
+        private val parts get() = listOf(part(0, shares[0]), part(1, shares[1]), part(if (into) 1 else 0, shares[2]))
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            if (childCount == 3) parts.forEachIndexed { i, p -> getChildAt(i).layout(Math.round(p.left), Math.round(p.top), Math.round(p.right), Math.round(p.bottom)) }
+        }
+
+        /** [k]'s half within [inset] of its edge, with its outer corners round: the left ones or the right. */
+        private fun shape(k: Int, inset: Float): Path {
+            val h = half(k)
+            val r = max(0f, 12f * ctx.dp - inset)
+            val box = if (k == 0) RectF(h.left + inset, h.top + inset, h.right, h.bottom - inset) else RectF(h.left, h.top + inset, h.right - inset, h.bottom - inset)
+            val corners = if (k == 0) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) else floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            return Path().apply { addRoundRect(box, corners, Path.Direction.CW) }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            fun fill(path: Path, color: Int) { paint.color = color; canvas.drawPath(path, paint) }
+            fun Path.within(k: Int) = apply { op(shape(k, line), Path.Op.INTERSECT) }
+            val all = parts
+            for (k in 0..1) {
+                val color = if (k == 0) sold else bought
+                fill(shape(k, 0f).apply { op(shape(k, line), Path.Op.DIFFERENCE) }, withAlpha(color, 0.3f))
+                fill(Path().apply { addRect(all[k], Path.Direction.CW) }.within(k), withAlpha(color, 0.3f))
+                if (k == (if (into) 1 else 0)) fill(Path().apply { addRect(all[2], Path.Direction.CW) }.within(k), color)
+            }
+            val w = 2f * ctx.dp
+            paint.color = ctx.theme.primaryTextColor
+            canvas.drawRect((width - w) / 2, 0f, (width + w) / 2, height.toFloat(), paint)
+        }
+    }
+
+    private companion object {
+        /** The bar's height, and how far the line in its middle goes past it, CSS px. */
+        const val BAR = 42f
+        const val OUT = 6f
+
+        /** ha-tile-info's secondary line. */
+        const val SPACING = 0.4f / 12f
+
+        /** Roboto's em, where its advances are whole numbers. */
+        const val EM = 2048f
+    }
+}
+
+internal object EnergyGridBalanceCardSpec : CardSpec(
+    type = "energy-grid-balance",
+    build = { EnergyGridBalanceCardView(ctx, card) },
+    masonry = MasonrySize.Static { 1 },
+    fullHeight = true,
+)

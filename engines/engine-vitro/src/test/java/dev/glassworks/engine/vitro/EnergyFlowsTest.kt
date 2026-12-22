@@ -1,0 +1,322 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ChartTips
+import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.EnergyGridBalanceCardView
+import dev.glassworks.engine.vitro.cards.EnergySankeyCardView
+import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.energy.CompareMode
+import dev.glassworks.engine.vitro.energy.EnergyColor
+import dev.glassworks.engine.vitro.energy.Sankey
+import dev.glassworks.engine.vitro.energy.SankeyLayout
+import dev.glassworks.engine.vitro.energy.SankeyLink
+import dev.glassworks.engine.vitro.energy.SankeyNode
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+
+/** HA's energy sources table, grid balance and flows as a person uses them: what they say, and what a tap on them does. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h900dp-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EnergyFlowsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val opened = ArrayList<String>()
+    private val now = Instant.parse("2026-11-12T16:08:00Z").toEpochMilli()
+
+    private fun source(type: String, vararg stats: Pair<String, String>) = JSONObject().put("type", type).apply { for ((k, v) in stats) put(k, v) }
+
+    private var sources = JSONArray()
+        .put(source("grid", "stat_energy_from" to "sensor.in", "stat_energy_to" to "sensor.out", "stat_cost" to "sensor.cost", "stat_rate" to "sensor.grid_power"))
+        .put(source("solar", "stat_energy_from" to "sensor.sun", "stat_rate" to "sensor.sun_power"))
+    private val devices = JSONArray().put(JSONObject().put("stat_consumption", "sensor.car").put("stat_rate", "sensor.car_power"))
+    private var growth = mapOf("sensor.in" to 3.0, "sensor.out" to 0.5, "sensor.sun" to 3.05, "sensor.car" to 2.0, "sensor.cost" to 1.25)
+
+    private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) = when (msg.getString("type")) {
+        "energy/get_prefs" -> done(true, JSONObject().put("energy_sources", sources).put("device_consumption", devices).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
+        "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
+        "recorder/get_statistics_metadata" -> done(true, JSONArray(growth.keys.map { JSONObject().put("statistic_id", it).put("statistics_unit_of_measurement", "kWh") }), null)
+        "recorder/statistics_during_period" -> done(true, statistics(msg), null)
+        else -> done(false, null, JSONObject().put("code", "unknown_command"))
+    }
+
+    /** Each statistic's whole growth in one hour; the day before it was half of it. */
+    private fun statistics(msg: JSONObject) = JSONObject().apply {
+        val before = Instant.parse(msg.getString("start_time")).toEpochMilli() < now - 86_400_000L
+        val at = Instant.parse(if (before) "2026-11-11T12:00:00Z" else "2026-11-12T12:00:00Z").toEpochMilli()
+        val ids = msg.getJSONArray("statistic_ids").let { a -> (0 until a.length()).map(a::getString) }
+        for (id in ids) growth[id]?.let { put(id, JSONArray().put(JSONObject().put("start", at).put("end", at + 3_600_000L).put(msg.getJSONArray("types").getString(0), if (before) it / 2 else it))) }
+    }
+
+    private val ctx: VitroCardContext by lazy {
+        VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD") },
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now },
+        )
+    }
+
+    private val zone = java.util.TimeZone.getDefault()
+
+    @Before
+    fun chicago() {
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Chicago"))
+        HaLocale.deviceZoneChanged(null)
+        mapOf("sensor.in" to "Grid in", "sensor.out" to "Grid out", "sensor.sun" to "Roof", "sensor.car" to "Car", "sensor.cost" to "Cost").forEach { (id, name) -> put(id, name) }
+        power(grid = "-200", sun = "1500", car = "600")
+    }
+
+    @After
+    fun home() {
+        ChartTips.close()
+        java.util.TimeZone.setDefault(zone)
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    private fun put(id: String, name: String, state: String = "1", unit: String = "kWh") =
+        ctx.store.putLocal(EntityState(id, state, mapOf("friendly_name" to name, "unit_of_measurement" to unit)))
+
+    private fun power(grid: String, sun: String, car: String) {
+        put("sensor.grid_power", "Grid power", grid, "W")
+        put("sensor.sun_power", "Roof power", sun, "W")
+        put("sensor.car_power", "Car power", car, "W")
+    }
+
+    private fun card(type: String, options: String = ""): CardSurface {
+        val config = LovelaceParser.parseCard(JSONObject("{type:'$type'$options}"))
+        return when (type) {
+            "energy-sources-table" -> EnergySourcesTableCardView(ctx, config)
+            "energy-grid-balance" -> EnergyGridBalanceCardView(ctx, config)
+            else -> EnergySankeyCardView(ctx, config, power = type == "power-sankey")
+        }
+    }
+
+    private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun plain(s: CharSequence) = s.toString().replace('\u00A0', ' ').replace('\u202F', ' ')
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { plain(it.text) }
+    private fun chart(v: View) = all(v).filterIsInstance<ChartView>().single()
+
+    private fun <T : View> show(card: T, width: Int = 900): T {
+        (card.parent as? ViewGroup)?.removeView(card)
+        activity.setContentView(LinearLayout(activity).apply { addView(card, LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT)) })
+        idle()
+        card.draw(Canvas(Bitmap.createBitmap(card.width.coerceAtLeast(1), card.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)))
+        return card
+    }
+
+    private fun tip(): String? = ChartTips.showing?.words?.let(::plain)
+
+    /** What a tap on each spot of a chart says, up to [last], and what it opens (in [opened]). */
+    private fun tips(card: View, last: String? = null): Set<String> {
+        val chart = chart(card)
+        val said = LinkedHashSet<String>()
+        for (y in 4 until chart.height step 12) for (x in 4 until chart.width step 12) {
+            val at = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(at, at, action, x.toFloat(), y.toFloat(), 0).let { chart.dispatchTouchEvent(it); it.recycle() }
+            idle()
+            tip()?.let { said += it }
+            if (last != null && tip() == last) return said
+        }
+        return said
+    }
+
+    // ------------------------------------------------------------------ the table
+
+    @Test
+    fun theTableSaysEachSourceAndWhatItCost() {
+        val c = show(card("energy-sources-table"))
+        assertEquals(
+            listOf("Source", "Energy", "Cost", "Roof", "3.05 kWh", "Solar total", "3.05 kWh", "Grid in", "3 kWh", "$1.25", "Grid out", "-0.5 kWh", "-$0.00", "Grid total", "2.5 kWh", "$1.25"),
+            texts(c),
+        )
+        val row = all(c).first { it.contentDescription?.let(::plain) == "Grid in, 3 kWh, $1.25" }
+        row.performClick()
+        assertEquals("a row opens its statistic's entity", listOf("sensor.in"), opened)
+        assertFalse("a total has none", all(c).any { it.contentDescription?.startsWith("Grid total") == true })
+    }
+
+    @Test
+    fun theTableHoldsOnlyItsTypesOrTheirTotals() {
+        assertEquals(listOf("Source", "Energy", "Roof", "3.05 kWh", "Solar total", "3.05 kWh"), texts(show(card("energy-sources-table", ",types:['solar']"))))
+        val totals = texts(show(card("energy-sources-table", ",show_only_totals:true")))
+        assertFalse("no source of its own", "Roof" in totals || "Grid in" in totals)
+        assertTrue("2.5 kWh" in totals)
+    }
+
+    @Test
+    fun aComparedDayIsUnderEachNumber() {
+        val c = card("energy-sources-table")
+        ctx.session.energyCollection("energy_lovelace").setCompare(CompareMode.PREVIOUS)
+        val said = texts(show(c))
+        assertEquals("Previous energy", said[2])
+        assertEquals(listOf("Roof", "3.05 kWh", "1.53 kWh"), said.dropWhile { it != "Roof" }.take(3))
+    }
+
+    @Test
+    fun aBatteryMeasuredByDirectionIsCalledByItsMeter() {
+        sources.put(source("battery", "stat_energy_from" to "", "stat_energy_to" to "", "stat_energy_to_home" to "sensor.wall", "stat_energy_from_solar" to "sensor.wall_in"))
+        growth = growth + mapOf("sensor.wall" to 1.5, "sensor.wall_in" to 2.0)
+        put("sensor.wall", "Wall battery")
+        put("sensor.wall_in", "Wall charge")
+        val said = texts(show(card("energy-sources-table")))
+        assertTrue(said.toString(), "Wall battery discharged" in said && "Wall battery charged" in said)
+    }
+
+    @Test
+    fun aTableWiderThanItsCardScrollsToTheSide() {
+        fun scroll(width: Int) = all(show(card("energy-sources-table"), width)).filterIsInstance<HorizontalScrollView>().single()
+        assertFalse("there's room for it", scroll(900).canScrollHorizontally(1))
+        assertTrue("the costs are to the side", scroll(300).canScrollHorizontally(1))
+    }
+
+    @Test
+    fun twoKindsThatCostHaveATotal() {
+        sources.put(source("gas", "stat_energy_from" to "sensor.gas", "stat_cost" to "sensor.gas_cost"))
+        growth = growth + mapOf("sensor.gas" to 4.0, "sensor.gas_cost" to 2.0)
+        put("sensor.gas", "Gas", unit = "m³")
+        put("sensor.gas_cost", "Gas cost", unit = "USD")
+        assertEquals(listOf("Total costs", "$3.25"), texts(show(card("energy-sources-table"))).takeLast(2))
+    }
+
+    // ------------------------------------------------------------------ the balance
+
+    @Test
+    fun theBalanceIsWhatCameLessWhatWent() {
+        val c = show(card("energy-grid-balance"))
+        assertEquals(listOf("Grid energy balance", "3 kWh", "-", "0.5 kWh", "=", "2.5 kWh"), texts(c))
+        val said = all(c).filter { it.isClickable }.mapNotNull { it.contentDescription?.let(::plain) }
+        assertEquals("the bar says what the numbers do", said.take(3).sorted(), said.drop(3).sorted())
+        assertEquals(6, said.size)
+        assertEquals("Total energy imported: 3 kWh", said.first())
+    }
+
+    // ------------------------------------------------------------------ the flows
+
+    @Test
+    fun aTapOnAFlowSaysWhatItCarries() {
+        val said = tips(show(card("energy-sankey")))
+        assertTrue(said.toString(), "Home\n5.55 kWh" in said)
+        assertTrue("a link", "Home → Car\n2 kWh" in said)
+        assertTrue("what no device took", "Untracked consumption\n3.55 kWh" in said)
+        assertFalse("a device opens its entity instead", "Car\n2 kWh" in said)
+        assertEquals(setOf("sensor.car"), opened.toSet())
+    }
+
+    /** HA sorts the places along a flow as text, and draws its tenth before its second. */
+    @Test
+    fun manyLevelsStandInTheirOrder() {
+        val nodes = (0..11).map { SankeyNode("n$it", "", 1.0, EnergyColor("--primary-color"), it) }
+        val layout = SankeyLayout(Sankey(nodes, nodes.zipWithNext { a, b -> SankeyLink(a.id, b.id, 1.0) }), false, 1200.0, 100.0)
+        assertEquals((0..11).map { it * 100.0 }, layout.boxes.sortedBy { it.node.index }.map { it.along })
+    }
+
+    @Test
+    fun aFlowWithoutAnythingSaysSo() {
+        growth = emptyMap()
+        val c = show(card("energy-sankey", ",title:'Flow'"))
+        assertEquals(listOf("Flow", "There is no data for this period."), texts(c))
+        assertEquals(View.GONE, chart(c).visibility)
+    }
+
+    @Test
+    fun thePowerFlowFollowsItsSensors() {
+        val c = show(card("power-sankey"))
+        val said = tips(c)
+        assertTrue(said.toString(), "Home\n1.3 kW" in said)
+        assertTrue("what goes back", "Solar → Grid\n200 W" in said)
+        assertEquals(setOf("sensor.car_power"), opened.toSet())
+        power(grid = "0", sun = "0", car = "0")
+        idle()
+        assertEquals(View.GONE, chart(c).visibility)
+        assertTrue(texts(c).single().startsWith("There is no data to show."))
+        power(grid = "450", sun = "0", car = "0")
+        idle()
+        assertTrue("Grid\n450 W" in tips(show(c)))
+    }
+
+    /** HA opens a chart's box on a tap there (`triggerOn: "click"`), where ECharts leaves it as it is as the data changes. */
+    @Test
+    fun aSensorLeavesTheBoxAsItIsUntilTheFlowGoes() {
+        val c = show(card("power-sankey"))
+        tips(c, last = "Home\n1.3 kW")
+        power(grid = "-100", sun = "1500", car = "600")
+        idle()
+        assertTrue("the flow follows", plain(chart(c).contentDescription).contains("Home 1.4 kW"))
+        assertEquals("Home\n1.3 kW", tip())
+        // The home is still there, but what it gave back isn't.
+        tips(c, last = "Solar → Grid\n100 W")
+        power(grid = "0", sun = "1500", car = "600")
+        idle()
+        assertEquals("Solar → Grid\n100 W", tip())
+        power(grid = "0", sun = "0", car = "0")
+        idle()
+        assertEquals("the box goes with the chart", null, tip())
+    }
+
+    @Test
+    fun aSensorLeavesAnotherCardsBoxAlone() {
+        val energy = card("energy-sankey")
+        val power = card("power-sankey")
+        val row = LinearLayout(activity).apply { for (c in listOf(energy, power)) addView(c, LinearLayout.LayoutParams(700, LinearLayout.LayoutParams.WRAP_CONTENT)) }
+        activity.setContentView(row)
+        idle()
+        tips(energy, last = "Home\n5.55 kWh")
+        power(grid = "-100", sun = "1500", car = "600")
+        idle()
+        assertEquals("Home\n5.55 kWh", tip())
+        power(grid = "0", sun = "0", car = "0")
+        idle()
+        assertEquals("nor when its own chart goes", "Home\n5.55 kWh", tip())
+        row.removeView(power)
+        idle()
+        assertEquals("nor when the card does", "Home\n5.55 kWh", tip())
+        row.removeView(energy)
+        idle()
+        assertEquals(null, tip())
+    }
+
+    @Test
+    fun aFlowIsReadWithItsValues() {
+        val said = plain(chart(show(card("energy-sankey"))).contentDescription)
+        assertTrue(said, "Home 5.55 kWh" in said && "Car 2 kWh" in said)
+    }
+}

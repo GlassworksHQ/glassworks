@@ -1,0 +1,7 @@
+{
+ "title": "Energy flow without energy preferences",
+ "card": {
+  "type": "energy-sankey"
+ },
+ "fixture": {}
+}

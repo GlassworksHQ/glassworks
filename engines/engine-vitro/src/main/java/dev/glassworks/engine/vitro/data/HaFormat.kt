@@ -77,7 +77,8 @@ object HaFormat {
         format.roundingMode = java.math.RoundingMode.HALF_UP
         format.minimumFractionDigits = currency.defaultFractionDigits.coerceIn(0, 2)
         format.maximumFractionDigits = 2
-        format.format(BigDecimal(value.toString()))
+        // `Intl` keeps the sign of -0, which a decimal has none of.
+        if (value == 0.0) format.format(value) else format.format(BigDecimal(value.toString()))
     }.getOrNull()
 
     /** HA's `getDefaultFormatOptions` and `Intl.NumberFormat`'s format. */

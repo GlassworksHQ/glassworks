@@ -24,14 +24,16 @@ import kotlin.math.min
 
 /** What the box over a tapped chart says: a part for the period, and one for the period it's compared with. */
 internal class ChartTip(val parts: List<Part>) {
-    /** [title] in the middle over [under] and the [rows], with the [total] at the end. */
-    class Part(val title: String, val rows: List<Row>, val total: String? = null, val under: String? = null)
+    /** [title], if any, in the middle over [under] and the [rows], with the [total] at the end. */
+    class Part(val title: String?, val rows: List<Row>, val total: String? = null, val under: String? = null)
 
-    /** A dot in [color] and "name: value", with the name's [area] in the secondary color. */
-    class Row(val color: Int, val name: String, val value: String, val area: String? = null)
+    /** A dot in [color] and "name: value", with the name's [area] in the secondary color; without a color or a value, without them. */
+    class Row(val color: Int?, val name: String, val value: String?, val area: String? = null) {
+        val end: String get() = if (value == null) "" else ": $value"
+    }
 
     /** Read by TalkBack as it's shown. */
-    val words: String get() = parts.joinToString("\n") { p -> (listOfNotNull(p.title, p.under) + p.rows.map { listOfNotNull(it.name, it.area).joinToString(" · ") + ": " + it.value } + listOfNotNull(p.total)).joinToString("\n") }
+    val words: String get() = parts.joinToString("\n") { p -> (listOfNotNull(p.title, p.under) + p.rows.map { listOfNotNull(it.name, it.area).joinToString(" · ") + it.end } + listOfNotNull(p.total)).joinToString("\n") }
 }
 
 /**
@@ -42,6 +44,9 @@ internal class ChartTip(val parts: List<Part>) {
 internal object ChartTips {
     private var shown: PopupWindow? = null
 
+    /** The chart the box on screen is over. */
+    private var owner: ChartView? = null
+
     /** What the box on screen says. */
     var showing: ChartTip? = null
         private set
@@ -49,7 +54,13 @@ internal object ChartTips {
     fun close() {
         shown?.let { runCatching { it.dismiss() } }
         shown = null
+        owner = null
         showing = null
+    }
+
+    /** Puts [chart]'s own box away, and leaves another chart's. */
+    fun close(chart: ChartView) {
+        if (owner === chart) close()
     }
 
     fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null) {
@@ -69,12 +80,13 @@ internal object ChartTips {
             elevation = 6f * dp
         }
         window.setOnDismissListener {
-            if (shown === window) { shown = null; showing = null }
+            if (shown === window) { shown = null; owner = null; showing = null }
             chart.over = null
         }
         runCatching {
             window.showAtLocation(chart, Gravity.TOP or Gravity.LEFT, Math.round(at[0] + left * dp), Math.round(at[1] + top * dp))
             shown = window
+            owner = chart
             showing = tip
             chart.over = over
             @Suppress("DEPRECATION")
@@ -109,10 +121,11 @@ internal object ChartTips {
         private val line = CardSurface.borderPx(1f, ctx.dp) / ctx.dp
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private fun Paint.words(bold: Boolean, color: Int) = apply { textSize = SIZE; cssTypeface = VitroFonts.system(if (bold) 700 else 400); this.color = color; textAlign = Paint.Align.LEFT }
-        private fun name(r: ChartTip.Row) = " " + r.name + (if (r.area == null) "" else " · ")
-        private fun wide(r: ChartTip.Row) = DOT + DOT_GAP + ChartView.width(name(r) + r.area.orEmpty() + ": " + r.value)
+        private fun start(r: ChartTip.Row) = if (r.color == null) 0f else DOT + DOT_GAP
+        private fun name(r: ChartTip.Row) = (if (r.color == null) "" else " ") + r.name + (if (r.area == null) "" else " · ")
+        private fun wide(r: ChartTip.Row) = start(r) + ChartView.width(name(r) + r.area.orEmpty() + r.end)
         private val inner = min(mostCss - 2 * (PAD + line), tip.parts.maxOf { p ->
-            maxOf(ChartView.width(p.title, SIZE, true), ChartView.width(p.under.orEmpty()), p.rows.maxOfOrNull(::wide) ?: 0f, ChartView.width(p.total.orEmpty(), SIZE, true))
+            maxOf(ChartView.width(p.title.orEmpty(), SIZE, true), ChartView.width(p.under.orEmpty()), p.rows.maxOfOrNull(::wide) ?: 0f, ChartView.width(p.total.orEmpty(), SIZE, true))
         })
 
         /** A row's words as they're drawn: its name, its area and its value. */
@@ -120,14 +133,14 @@ internal object ChartTips {
 
         /** The same words, with a name (and the area after it) cut where its value would be past the box. */
         private fun words(r: ChartTip.Row): Words {
-            val value = ": " + r.value
-            val room = inner - DOT - DOT_GAP - ChartView.width(value)
+            val value = r.end
+            val room = inner - start(r) - ChartView.width(value)
             val name = name(r)
             val area = r.area ?: return Words(cut(name, room), null, value)
             if (ChartView.width(name + area) <= room) return Words(name, area, value)
             val left = room - ChartView.width(name)
             // An area that would be cut to a letter or two is left out, with the dot before it.
-            return if (left >= LEAST_AREA) Words(name, cut(area, left), value) else Words(cut(" " + r.name, room), null, value)
+            return if (left >= LEAST_AREA) Words(name, cut(area, left), value) else Words(cut((if (r.color == null) "" else " ") + r.name, room), null, value)
         }
 
         /** [text] in [room], with "…" for what doesn't fit. */
@@ -142,7 +155,7 @@ internal object ChartTips {
 
         /** Each row as it's drawn (tests). */
         val drawnRows: List<String> get() = rows.flatten().map { (it.name + it.area.orEmpty() + it.value).trim() }
-        private fun lines(p: ChartTip.Part) = 1 + p.rows.size + listOfNotNull(p.under, p.total).size
+        private fun lines(p: ChartTip.Part) = p.rows.size + listOfNotNull(p.title, p.under, p.total).size
         val widthCss = inner + 2 * (PAD + line)
 
         /** One empty line between the two periods. */
@@ -176,13 +189,15 @@ internal object ChartTips {
             }
             for ((i, p) in tip.parts.withIndex()) {
                 if (i > 0) y += LINE
-                middle(p.title, true, main)
+                p.title?.let { middle(it, true, main) }
                 p.under?.let { middle(it, false, ctx.theme.secondaryTextColor) }
                 for ((n, r) in p.rows.withIndex()) {
                     val words = rows[i][n]
-                    paint.color = r.color
-                    canvas.drawCircle(from(0f, DOT) + DOT / 2, y + LINE / 2 + 0.33f, DOT / 2, paint)
-                    var x = DOT + DOT_GAP
+                    r.color?.let {
+                        paint.color = it
+                        canvas.drawCircle(from(0f, DOT) + DOT / 2, y + LINE / 2 + 0.33f, DOT / 2, paint)
+                    }
+                    var x = start(r)
                     val area = words.area
                     for ((text, color) in listOf(words.name + (if (area == null) words.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.theme.secondaryTextColor, words.value to main)) {
                         val width = ChartView.width(text)

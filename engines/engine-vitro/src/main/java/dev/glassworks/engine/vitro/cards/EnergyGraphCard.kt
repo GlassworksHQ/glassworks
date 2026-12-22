@@ -129,7 +129,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     override fun stop() {
         super.stop()
-        ChartTips.close()
+        ChartTips.close(chart)
         EnergyTip.closeFrom(chips)
         live = emptySet()
         asked++
@@ -194,7 +194,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     private fun showChart() {
         val drawn = redraw?.invoke() ?: return
-        ChartTips.close()
+        ChartTips.close(chart)
         chart.setSizedScene { w, h -> drawn.Layout(w, h).also { laidOut = it }.scene(ctx) }
         showLegend()
         chart.onTapAt(this) { x, y ->

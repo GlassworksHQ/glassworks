@@ -1,0 +1,7 @@
+{
+ "title": "Energy sources without energy preferences: the table's header alone",
+ "card": {
+  "type": "energy-sources-table"
+ },
+ "fixture": {}
+}

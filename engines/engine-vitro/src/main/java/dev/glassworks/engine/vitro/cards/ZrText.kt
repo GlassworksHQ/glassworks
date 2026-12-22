@@ -50,6 +50,40 @@ internal object ZrText {
     private const val DOTS = "..."
 
     /**
+     * `fitLabelFontSize` (HA's fit-label-font-size.ts): the largest size up to [sizeCss] at which [text], wrapped in
+     * [width], is no higher than [height] and no word is broken.
+     */
+    fun fit(text: String, sizeCss: Float, width: Float, height: Float): Float {
+        fun lines(of: String, room: Double) = wrap(of, room) { charWidth(it, sizeCss) }
+        val room = maxOf(width - 1.0, 1.0)
+        // A smaller letter in the same box wraps as this one does in a wider one.
+        fun roomAt(size: Double) = room * sizeCss / size
+        val plain = text.split('\n').size
+        // As ECharts measures it: with its border.
+        val whole = plain * sizeCss + 2.0
+        val words = text.split(' ', ',', '&', '?', '/', ';', ']').flatMap { w -> w.split(Regex("[^\\u0020-\\u024F\\u0370-\\u10FF\\u1200-\\u13FF\\u1E00-\\u206F]")) }.filter { it.isNotEmpty() }
+        val most = height / whole * sizeCss
+        fun fits(size: Double): Boolean {
+            val at = roomAt(size)
+            if (words.any { lines(it, at).size > 1 }) return false
+            return size <= most * (whole / (whole + (lines(text, at).size - plain) * sizeCss))
+        }
+        var low = 0.0
+        var high = minOf(sizeCss.toDouble(), most)
+        if (fits(high)) low = high else repeat(10) {
+            val middle = (low + high) / 2
+            if (fits(middle)) low = middle else high = middle
+        }
+        // A space that starts a line would indent it.
+        val space = charWidth(' ', sizeCss)
+        repeat(3) {
+            val at = roomAt(low)
+            if (text.split('\n').any { p -> lines(p, at).drop(1).any { it.startsWith(' ') } }) low = room * sizeCss / (at + space)
+        }
+        return low.toFloat()
+    }
+
+    /**
      * `wrapText` for `overflow: "break"`: [text]'s lines in a box [width] wide, its characters as wide as [measure] gives
      * them one by one. A word too long for a line is broken where it's full, and a space that doesn't fit starts the next.
      */
