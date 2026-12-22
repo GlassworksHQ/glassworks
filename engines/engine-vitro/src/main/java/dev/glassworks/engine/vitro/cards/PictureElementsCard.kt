@@ -123,7 +123,12 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 if (mediaImageEntity != null) {
                     observe(mediaImageEntity) { s ->
                         val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
-                            ?: if (s == null && shownUrl == null && loadingUrl == null) image else return@observe
+                            ?: if (s == null && !ctx.store.isMissing(mediaImageEntity) && shownUrl == null && loadingUrl == null) {
+                                image
+                            } else {
+                                clearImage()
+                                return@observe
+                            }
                         load(target)
                     }
                 } else {
@@ -133,6 +138,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             camera != null -> observe(camera) { s -> s?.entityPicture?.let(::load) }
         }
         parseElements(config.raw.optJSONArray("elements")).forEach(::addElement)
+    }
+
+    private fun clearImage() {
+        ++imageRequest
+        loadingUrl = null
+        shownUrl = null
+        imageView.setImageDrawable(null)
     }
 
     private fun load(url: String) {
@@ -145,7 +157,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this) { bmp ->
+        ctx.loadImage(url, this, dropped = { if (loadingUrl == url) loadingUrl = null }) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
             if (bmp == null) return@loadImage

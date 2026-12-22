@@ -1573,6 +1573,64 @@ def known_navigation(path: str) -> bool:
     return sub is not None and sub.startswith("areas-")
 
 
+def _has_nested_quantifier(pattern: str) -> bool:
+    """Linear scan matching EntityFilterConfig.hasNestedQuantifier: nested quantifiers like (a+)+ or (a{1,5})+."""
+    group_has_repeat = [False] * 64
+    depth = 0
+    in_char_class = False
+    n = len(pattern)
+    i = 0
+    while i < n:
+        c = pattern[i]
+        if c == "\\":
+            i += 2
+            continue
+        if in_char_class:
+            if c == "]":
+                in_char_class = False
+            i += 1
+            continue
+        if c == "[":
+            in_char_class = True
+        elif c == "(":
+            if depth < len(group_has_repeat):
+                group_has_repeat[depth] = False
+            depth += 1
+        elif c == ")":
+            if depth > 0:
+                depth -= 1
+                inner_repeat = group_has_repeat[depth] if depth < len(group_has_repeat) else True
+                outer_repeat = (i + 1) < n and pattern[i + 1] in ("*", "+", "{")
+                if inner_repeat and outer_repeat:
+                    return True
+                if (inner_repeat or outer_repeat) and 0 < depth <= len(group_has_repeat):
+                    group_has_repeat[depth - 1] = True
+        elif c in ("*", "+", "{"):
+            if 0 < depth <= len(group_has_repeat):
+                group_has_repeat[depth - 1] = True
+        i += 1
+    return False
+
+
+def _has_unsafe_entity_filter_regex(card: dict) -> bool:
+    """True when an entity-filter card has a regex state_filter with nested quantifiers (card-level or per-entry)."""
+    def has_in(arr) -> bool:
+        if not isinstance(arr, list):
+            return False
+        for f in arr:
+            if isinstance(f, dict) and _opt_string(f, "operator") == "regex" and isinstance(f.get("value"), str):
+                if _has_nested_quantifier(f["value"]):
+                    return True
+        return False
+
+    if has_in(card.get("state_filter")):
+        return True
+    entities = card.get("entities")
+    if not isinstance(entities, list):
+        return False
+    return any(isinstance(e, dict) and has_in(e.get("state_filter")) for e in entities)
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -1705,6 +1763,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
+        if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
+            frontend.append("an entity-filter regex with nested quantifiers")
         if frontend:
             counts["tier3"] += 1
             triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {'; '.join(dict.fromkeys(frontend))}")

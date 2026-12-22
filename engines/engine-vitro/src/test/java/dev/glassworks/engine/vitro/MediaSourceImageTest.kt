@@ -466,4 +466,69 @@ class MediaSourceImageTest {
         assertFalse(sigSecret in ImageLoads.describe())
         assertNull(VitroImageCache.getBitmap("$base/media/floor.png?authSig=${sigSecret}_1"))
     }
+
+    @Test
+    fun mediaSourceImageEntityRetriesAfterFailedLoadAndClearsWhenPictureLost() {
+        val png = testPngBytes(12, 12)
+        val shouldFail = java.util.concurrent.atomic.AtomicBoolean(true)
+        val httpCalls = AtomicInteger(0)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/api/image_proxy/image.doorbell") { ex ->
+                httpCalls.incrementAndGet()
+                if (shouldFail.get()) {
+                    ex.sendResponseHeaders(500, -1)
+                    ex.close()
+                } else {
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, png.size.toLong())
+                    ex.responseBody.use { it.write(png) }
+                }
+            }
+            start()
+        }
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+        val store = EntityStore()
+        store.putLocal(EntityState("image.doorbell", "2026-12-22T01:00:00Z", mapOf("access_token" to "tok1")))
+        val session = VitroSession(
+            haBase = base,
+            store = store,
+            accessToken = { "test-token" },
+            callService = { _, _, _, _ -> },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+        )
+        val ctx = VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), dark = true), ViewBuildTag()))
+
+        val picCard = PictureCardView(
+            ctx,
+            CardConfig("picture", raw = JSONObject("""{"type":"picture","image":"media-source://image/image.doorbell"}""")),
+        )
+        val elCard = PictureElementsCardView(
+            ctx,
+            CardConfig("picture-elements", raw = JSONObject("""{"type":"picture-elements","image":"media-source://image/image.doorbell"}""")),
+        )
+        val picIv = firstImageView(picCard)
+        val elIv = firstImageView(elCard)
+
+        // 1. Initial load returns HTTP 500: both cards remain empty and clear their pending URL.
+        drainMain { httpCalls.get() >= 1 && ImageLoads.describe().isEmpty() }
+        assertNull("picture card stays empty after failed load", picIv.drawable)
+        assertNull("picture-elements stays empty after failed load", elIv.drawable)
+
+        // 2. Server recovers; another state update with the SAME URL retries and succeeds on both cards.
+        shouldFail.set(false)
+        store.putLocal(EntityState("image.doorbell", "2026-12-22T01:00:00Z", mapOf("access_token" to "tok1", "friendly_name" to "Doorbell")))
+        drainMain { picIv.drawable is BitmapDrawable && elIv.drawable is BitmapDrawable }
+        assertTrue("picture card retried and loaded bitmap", picIv.drawable is BitmapDrawable)
+        assertTrue("picture-elements retried and loaded bitmap", elIv.drawable is BitmapDrawable)
+
+        // 3. Entity loses its access_token / entity_picture: both cards clear the old picture instead of keeping it.
+        store.putLocal(EntityState("image.doorbell", "unavailable", emptyMap()))
+        drainMain { picIv.drawable == null && elIv.drawable == null }
+        assertNull("picture card cleared old bitmap when entity lost picture", picIv.drawable)
+        assertNull("picture-elements cleared old bitmap when entity lost picture", elIv.drawable)
+    }
 }

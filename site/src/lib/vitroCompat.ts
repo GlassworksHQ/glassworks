@@ -837,7 +837,12 @@ function verdict(card: Obj): Verdict {
   if (frontendOnly) {
     const modCardReasons = new Set<string>();
     if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
-    const frontend = [...options, ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []), ...modCardReasons];
+    const frontend = [
+      ...options,
+      ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
+      ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
+      ...modCardReasons,
+    ];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
   } else {
     for (const r of options) reasons.add(r);
@@ -854,6 +859,70 @@ function verdict(card: Obj): Verdict {
   }
   if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
+}
+
+/**
+ * Linear scan matching `EntityFilterConfig.hasNestedQuantifier`: true when `pattern` contains a nested quantifier
+ * (`(a+)+`, `(a*)*`, `(a{1,5})+`, …) that could backtrack catastrophically on Android's regex engine.
+ */
+function hasNestedQuantifier(pattern: string): boolean {
+  const groupHasRepeat = new Array<boolean>(64).fill(false);
+  let depth = 0;
+  let inCharClass = false;
+  const isRepeatAt = (idx: number): boolean => {
+    if (idx >= pattern.length) return false;
+    const c = pattern[idx];
+    return c === "*" || c === "+" || c === "{";
+  };
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === "\\") {
+      i++;
+      continue;
+    }
+    if (inCharClass) {
+      if (c === "]") inCharClass = false;
+      continue;
+    }
+    if (c === "[") {
+      inCharClass = true;
+    } else if (c === "(") {
+      if (depth < groupHasRepeat.length) groupHasRepeat[depth] = false;
+      depth++;
+    } else if (c === ")") {
+      if (depth > 0) {
+        depth--;
+        const innerRepeat = depth < groupHasRepeat.length ? groupHasRepeat[depth] : true;
+        const outerRepeat = isRepeatAt(i + 1);
+        if (innerRepeat && outerRepeat) return true;
+        if ((innerRepeat || outerRepeat) && depth > 0 && depth - 1 < groupHasRepeat.length) {
+          groupHasRepeat[depth - 1] = true;
+        }
+      }
+    } else if (c === "*" || c === "+" || c === "{") {
+      if (depth > 0 && depth - 1 < groupHasRepeat.length) groupHasRepeat[depth - 1] = true;
+    }
+  }
+  return false;
+}
+
+/** True when an `entity-filter` card has a `regex` `state_filter` with nested quantifiers (card-level or per-entry). */
+function hasUnsafeEntityFilterRegex(card: Obj): boolean {
+  const hasIn = (arr: unknown): boolean => {
+    if (!Array.isArray(arr)) return false;
+    for (const f of arr) {
+      if (isObj(f) && optString(f, "operator", "") === "regex" && typeof f.value === "string" && hasNestedQuantifier(f.value)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (hasIn(card.state_filter)) return true;
+  if (!Array.isArray(card.entities)) return false;
+  for (const e of card.entities) {
+    if (isObj(e) && hasIn(e.state_filter)) return true;
+  }
+  return false;
 }
 
 /**

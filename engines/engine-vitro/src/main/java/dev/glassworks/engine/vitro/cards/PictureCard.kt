@@ -259,14 +259,34 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val mediaImageEntity = MediaSourceResolver.imageEntityId(staticImage)
             if (mediaImageEntity != null) {
                 var mediaGen = 0
-                var lastMediaUrl: String? = null
+                var shownMediaUrl: String? = null
+                var loadingMediaUrl: String? = null
                 observe(mediaImageEntity) { s ->
                     val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
-                        ?: if (s == null && lastMediaUrl == null) staticImage else return@observe
-                    if (target == lastMediaUrl) return@observe
-                    lastMediaUrl = target
+                        ?: if (s == null && !ctx.store.isMissing(mediaImageEntity) && shownMediaUrl == null && loadingMediaUrl == null) {
+                            staticImage
+                        } else {
+                            ++mediaGen
+                            loadingMediaUrl = null
+                            shownMediaUrl = null
+                            img.setImageDrawable(null)
+                            return@observe
+                        }
+                    if (target == loadingMediaUrl) return@observe
                     val gen = ++mediaGen
-                    ctx.loadImage(target, this) { bmp -> if (bmp != null && gen == mediaGen) showBitmap(bmp) }
+                    if (target == shownMediaUrl) {
+                        loadingMediaUrl = null
+                        return@observe
+                    }
+                    loadingMediaUrl = target
+                    ctx.loadImage(target, this, dropped = { if (loadingMediaUrl == target) loadingMediaUrl = null }) { bmp ->
+                        if (gen != mediaGen) return@loadImage
+                        loadingMediaUrl = null
+                        if (bmp != null) {
+                            shownMediaUrl = target
+                            showBitmap(bmp)
+                        }
+                    }
                 }
             } else {
                 ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }

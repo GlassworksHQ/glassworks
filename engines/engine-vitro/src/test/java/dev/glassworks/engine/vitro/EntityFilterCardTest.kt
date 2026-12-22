@@ -403,4 +403,80 @@ class EntityFilterCardTest {
         assertEquals("second match flip still reuses entities card", 1, builds)
         assertTrue(ef.getChildAt(0) === firstCard)
     }
+
+    @Test
+    fun innerEntitiesCardWithCardModMarginStillAppliesRowMaskAndUpdatesInPlace() {
+        put("light.a", "on", mapOf("friendly_name" to "Lamp A"))
+        put("light.b", "off", mapOf("friendly_name" to "Lamp B"))
+        val (_, ef) = mount(
+            """{
+                "type":"entity-filter",
+                "state_filter":["on"],
+                "entities":["light.a","light.b"],
+                "card":{
+                    "type":"entities",
+                    "card_mod":{"style":"ha-card { margin: 8px; }"}
+                }
+            }""",
+        )
+        // Outer child is MarginCardFrame wrapping the EntitiesCardView.
+        assertFalse("wrapped in MarginCardFrame", ef.getChildAt(0) is EntitiesCardView)
+        val entitiesCard = all(ef).filterIsInstance<EntitiesCardView>().single()
+        val rowViews = all(entitiesCard).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowView>()
+        assertEquals(2, rowViews.size)
+        assertEquals("matching row is visible", View.VISIBLE, rowViews[0].visibility)
+        assertEquals("non-matching row is hidden despite card_mod margin wrapper", View.GONE, rowViews[1].visibility)
+
+        // Flip light.b on: updates in place, keeping the same EntitiesCardView instance.
+        put("light.b", "on", mapOf("friendly_name" to "Lamp B"))
+        idle()
+        assertTrue("same EntitiesCardView retained across updates", all(ef).filterIsInstance<EntitiesCardView>().single() === entitiesCard)
+        assertEquals(View.VISIBLE, rowViews[0].visibility)
+        assertEquals(View.VISIBLE, rowViews[1].visibility)
+    }
+
+    @Test
+    fun followsAllEntitiesWalksEntityFilterInnerCard() {
+        val withAuto = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views":[{
+                        "cards":[{
+                            "type":"entity-filter",
+                            "entities":["light.a"],
+                            "state_filter":["on"],
+                            "card":{"type":"custom:auto-entities","filter":{"include":[{"domain":"light"}]}}
+                        }]
+                    }]
+                }""",
+            ),
+        ).views.single()
+        assertTrue("auto-entities inside entity-filter must follow all entities", dev.glassworks.engine.vitro.model.CardRouter.followsAllEntities(withAuto))
+
+        val plain = LovelaceParser.parseDashboard(
+            JSONObject("""{"views":[{"cards":[{"type":"entity-filter","entities":["light.a"],"state_filter":["on"]}]}]}"""),
+        ).views.single()
+        assertFalse(dev.glassworks.engine.vitro.model.CardRouter.followsAllEntities(plain))
+    }
+
+    @Test
+    fun regexMatchesLongTextWithoutTruncationAndBoundsBacktracking() {
+        val longValue = "x".repeat(6000) + "needle"
+        val longEntity = EntityState("sensor.log", "ok", mapOf("details" to longValue))
+        assertTrue(
+            "regex must match past 4096 chars without truncating",
+            EntityFilterConfig.meets(longEntity, JSONObject("""{"operator":"regex","attribute":"details","value":"needle$"}""")),
+        )
+        assertFalse(
+            EntityFilterConfig.meets(longEntity, JSONObject("""{"operator":"regex","attribute":"details","value":"absent$"}""")),
+        )
+
+        // Pathological alternation that bypasses nested-quantifier syntax check is bounded by wall-clock timeout.
+        val evil = EntityState("sensor.evil", "a".repeat(38) + "!", emptyMap())
+        val t0 = System.nanoTime()
+        val matched = EntityFilterConfig.meets(evil, JSONObject("""{"operator":"regex","value":"^(a|aa)+$"}"""))
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+        assertFalse(matched)
+        assertTrue("backtracking regex should abort quickly, took ${elapsedMs}ms", elapsedMs < 1_000L)
+    }
 }

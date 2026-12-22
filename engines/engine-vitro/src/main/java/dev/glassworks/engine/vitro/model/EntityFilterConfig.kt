@@ -13,8 +13,27 @@ object EntityFilterConfig {
     /** Sentinel distinguishing a missing attribute/value (`undefined` in JS) from an explicit JSON `null`. */
     private val UNDEFINED = Any()
 
-    /** Max characters passed to a `state_filter` regex to bound matching work on slow panels. */
-    private const val MAX_REGEX_INPUT = 4096
+    /** Wall-clock budget for a single `state_filter` regex evaluation so pathological backtracking can't freeze the UI. */
+    private const val REGEX_TIMEOUT_NS = 50_000_000L
+
+    private class RegexTimeoutException : RuntimeException() {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
+    private class BoundedCharSequence(
+        private val inner: CharSequence,
+        private val deadlineNanos: Long,
+        private val ops: IntArray = IntArray(1),
+    ) : CharSequence {
+        override val length: Int get() = inner.length
+        override fun get(index: Int): Char {
+            if ((++ops[0] and 1023) == 0 && System.nanoTime() > deadlineNanos) throw RegexTimeoutException()
+            return inner[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            BoundedCharSequence(inner.subSequence(startIndex, endIndex), deadlineNanos, ops)
+        override fun toString(): String = inner.toString()
+    }
 
     /** Compiled `state_filter` regexes (256-entry LRU, [NO_REGEX] for invalid patterns) so patterns compile once. */
     private val regexCache = object : LinkedHashMap<String, Any>(16, 0.75f, true) {
@@ -378,8 +397,12 @@ object EntityFilterConfig {
                         JSONObject.wrap(state).toString()
                     else -> jsToString(state)
                 }
-                val bounded = if (text.length > MAX_REGEX_INPUT) text.substring(0, MAX_REGEX_INPUT) else text
-                runCatching { compiled.containsMatchIn(bounded) }.getOrDefault(false)
+                val bounded = BoundedCharSequence(text, System.nanoTime() + REGEX_TIMEOUT_NS)
+                try {
+                    compiled.containsMatchIn(bounded)
+                } catch (_: RegexTimeoutException) {
+                    false
+                }
             } ?: false
             else -> false
         }
