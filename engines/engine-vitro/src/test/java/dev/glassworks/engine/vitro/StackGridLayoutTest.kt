@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.sectionsMaxColumns
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,6 +81,27 @@ class StackGridLayoutTest {
     }
 
     private fun gridView(grid: String) = """{"title": "Home", "cards": [$grid]}"""
+
+    @Test fun gridKeepsEmptyTracksAndOnlyAllocatesOccupiedCells() {
+        fun grid(columns: Int): GridCardLayout {
+            val card = """{"type":"grid","columns":$columns,"cards":[{"type":"tile","entity":"light.a"},{"type":"tile","entity":"light.b"}]}"""
+            return all(render(store(), gridView(card))).filterIsInstance<GridCardLayout>().single()
+        }
+        val eight = grid(8)
+        assertEquals((eight.width - 7 * eight.gap) / 8f, eight.track, 0.01f)
+        val sparse = grid(Int.MAX_VALUE)
+        assertEquals(0, sparse.getChildAt(1).width)
+        assertEquals(1, sparse.rowHeights.size)
+    }
+
+    @Test fun sectionsUseTheConfiguredMaximumOrTheNumberThatFits() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"type":"sections","max_columns":8}"""))
+        val host = VitroView(activity, store(), 0)
+        val ctx = testContext(activity)
+        assertEquals(8, host.sectionsMaxColumns(view, ctx, 3200))
+        assertEquals(7, host.sectionsMaxColumns(view, ctx, 2496))
+        assertEquals(4, host.sectionsMaxColumns(view, ctx, 1440))
+    }
 
     @Test
     fun aGridIsSquareUnlessTheConfigTurnsItOff() {

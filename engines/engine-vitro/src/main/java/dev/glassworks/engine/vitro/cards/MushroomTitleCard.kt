@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * and wrap (`white-space: pre-wrap`).
  */
 class MushroomTitleCardView(private val ctx: VitroCardContext, private val config: CardConfig) : LinearLayout(ctx.context) {
+    private val spacing: Int
     private val unsubs = ArrayList<() -> Unit>()
     private val binders = ArrayList<() -> (() -> Unit)>()
 
@@ -46,7 +47,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             vars[name]?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, -1f) }?.takeIf { it >= 0f } ?: default
         val pad = paddingDp(vars["mush-title-padding"]) ?: floatArrayOf(24f, 12f, 8f, 12f)
         setPadding(ctx.px(pad[3]), ctx.px(pad[0]), ctx.px(pad[1]), ctx.px(pad[2]))
-        val spacing = dp("mush-title-spacing", 8f)
+        spacing = ctx.px(dp("mush-title-spacing", 8f))
         val gravityX = when (config.raw.optString("alignment", "")) {
             "center" -> Gravity.CENTER_HORIZONTAL
             "end" -> Gravity.END
@@ -62,13 +63,17 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
                 dp("mush-subtitle-line-height", 24f), colorOf(vars["mush-subtitle-color"]) ?: ctx.theme.secondaryTextColor,
                 dp("mush-subtitle-letter-spacing", 0f, allowNegative = true)),
         ).filter { it.text.isNotEmpty() }
-        for ((i, line) in lines.withIndex()) {
-            val view = lineView(line, gravityX)
-            addView(view, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                // `.header div:not(:last-of-type) { margin-bottom: var(--title-spacing) }`.
-                if (i < lines.size - 1) bottomMargin = ctx.px(spacing)
-            })
+        for (line in lines) addView(lineView(line, gravityX), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Mushroom inserts spacing only between rendered lines. Either template can change independently.
+        if (childCount == 2) {
+            val first = getChildAt(0)
+            val both = first.visibility == VISIBLE && getChildAt(1).visibility == VISIBLE
+            (first.layoutParams as LayoutParams).bottomMargin = if (both) spacing else 0
         }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun dp(name: String, default: Float, allowNegative: Boolean): Float =
@@ -90,6 +95,12 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it, "none") }
         val actionable = action != null && action.action != "none"
         fun show(value: String) {
+            if (value.isEmpty()) {
+                tv.visibility = GONE
+                tv.text = ""
+                return
+            }
+            tv.visibility = VISIBLE
             // CSS line boxes: each line `line-height` tall, the leading split above and below the glyphs.
             val fm = tv.paint.fontMetrics
             val lh = line.lineDp * ctx.dp
@@ -110,7 +121,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         }
         if (isTemplate(line.text)) {
             show("")
-            bind { ctx.subscribeTemplate(line.text) { rendered -> ctx.main.post { show(rendered) } } }
+            bind { ctx.subscribeMushroomField(line.text, config.raw, ::show) }
         } else {
             show(line.text)
         }

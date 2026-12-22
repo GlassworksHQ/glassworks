@@ -125,8 +125,8 @@ width in each band that matters, each at least 20 px from every breakpoint.
 
 The first layout put a case's four widths in one row of a 37-column Sections view on a theme that pins the columns
 to 32 px. HA drew it (40 slots for 10 cases), but two things ruled it out. A section of span n is a 12n-column grid
-with 8 px gaps, so a span-5 section needs 472 px of gaps alone, and its card overflowed under its neighbours. And
-Vitro's compat rule hands any view with `max_columns` over 6 to HA's frontend ("Vitro clamps to 1-6 whole columns"),
+with 8 px gaps, so a span-5 section needs 472 px of gaps alone, and its card overflowed under its neighbours.
+At the time, Vitro also handed views with `max_columns` over 6 to HA's frontend (#3378),
 so the driver split every screen down to single cards. Six columns with spans 2/3/4/6 failed the same way: the rule
 caps a section's `column_span` at 4. Within six columns and four-column sections the widths are a series of one
 step, so the run uses a 150 px column with 24 px gaps: 150, 324, 498 and 672 px. These are HA's own common widths as
