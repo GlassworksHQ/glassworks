@@ -264,7 +264,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `entities` — `color`, `entities`, `footer`, `header`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
 - `entity` — `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
-- `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true`, `state_filter`
+- `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true | false`, `state_filter`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
 - `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true | false`, `title`
 - `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
@@ -332,12 +332,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.stateContent.why` | Vitro doesn't show a device's or a floor's name as a state |
 | `defs.tileFeature.why` | a tile feature Vitro doesn't draw as HA does |
-| `defs.filterCondition.why` | only state and numeric_state conditions on the row's own entity are drawn |
-| `defs.filterConditionValue.list.why` | a value that is an entity id also matches that entity's state |
-| `defs.stateFilter.anyOf[0].why` | a number compares as a number in HA; Vitro compares the text |
-| `defs.stateFilter.anyOf[1].why` | Vitro compares the state with the value only: other operators and attributes aren't evaluated |
-| `defs.stateFilter.anyOf[1].cases.==.keys.value.why` | a number compares as a number in HA |
-| `defs.filterCard.why` | Vitro draws the filtered entities as an entities card only |
+| `defs.filterCondition.why` | only state, numeric_state and logical conditions are drawn in entity-filter |
+| `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
+| `defs.filterCard.why` | entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities |
 | `defs.headingBadge.why` | a heading badge type Vitro doesn't draw |
 | `defs.hexColor.why` | only a plain hex color is read the same as HA's theme2hex |
 | `defs.cssHexColor.why` | a CSS name, var() or theme color name is resolved differently from HA's raw CSS |
@@ -415,7 +412,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardColumns.keys.max_cols.why` | 0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1 |
 | `defs.layoutCardColumns.keys.min_height.why` | 0 is falsy in layout-card (default 5); Vitro uses 0 |
 | `cards.tile.keys.entity.why` | not compared with HA's tile of this domain yet |
-| `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
 | `cards.thermostat.keys.entity.why` | HA shows an error for another domain |
 | `cards.thermostat.keys.features.list.gap` | Vitro's hvac mode bar isn't HA's card feature yet (mode order, colors, style, hvac_modes) |

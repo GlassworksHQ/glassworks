@@ -98,6 +98,7 @@ class VerticalStackInCardView(
         children = config.childCards.map { child ->
             val v = if (child.type == CardRouter.DIVIDER_ROW) dividerView(ctx, horizontal) else build(child)
             findAutoEntities(v)?.collapseWhenEmpty = !horizontal
+            findEntityFilter(v)?.collapseWhenEmpty = !horizontal
             if (shouldStyle(child.type)) styleCard(v)
             val lp = if (horizontal) LinearLayout.LayoutParams(0, childHeight, columnsOf(child)) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             content.addView(v, lp)
@@ -257,6 +258,13 @@ class VerticalStackInCardView(
         fun findAutoEntities(v: View): AutoEntitiesCardView? = when {
             v is AutoEntitiesCardView -> v
             v is ViewGroup && v.childCount == 1 -> findAutoEntities(v.getChildAt(0))
+            else -> null
+        }
+
+        /** Reaches an [EntityFilterCardView] through any one-child wrapper ([ContainedCard], [MarginCardFrame]). */
+        fun findEntityFilter(v: View): EntityFilterCardView? = when {
+            v is EntityFilterCardView -> v
+            v is ViewGroup && v.childCount == 1 -> findEntityFilter(v.getChildAt(0))
             else -> null
         }
     }

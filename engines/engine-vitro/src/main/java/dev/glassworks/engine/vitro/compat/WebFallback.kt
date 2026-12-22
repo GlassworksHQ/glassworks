@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
-import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.truthyText
@@ -155,8 +154,6 @@ object WebFallback {
                 cardDecision(child.value, learned, true)?.let { return it }
             }
         }
-        // HA builds the passing entities into the inner card; its options were checked with entity-filter's.
-        if (type == "entity-filter") cardDecision(EntityFilterConfig.innerCard(card), learned, false)?.let { return it }
         return null
     }
 
@@ -275,8 +272,7 @@ object WebFallback {
         if (haBase.isNullOrEmpty()) return null
         fun holds(card: CardConfig): Boolean =
             (card.type == "iframe" && sameOriginIframe(card.raw.truthyText("url"), haBase)) ||
-                CardRouter.producedCards(card).any { holds(it.value) } ||
-                (card.type == "entity-filter" && holds(EntityFilterConfig.innerCard(card)))
+                CardRouter.producedCards(card).any { holds(it.value) }
         return CardRouter.viewRoots(view).firstOrNull { holds(it.card) }
     }
 

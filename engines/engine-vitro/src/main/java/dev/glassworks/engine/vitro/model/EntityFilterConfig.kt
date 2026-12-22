@@ -12,26 +12,41 @@ import org.json.JSONObject
 object EntityFilterConfig {
     /**
      * `{type: "entities", ...config.card, entities}`: the inner `card` (an entities card unless it says otherwise),
-     * with the filter's entities. Vitro's entities card hides the rows that don't pass as states change, from the
-     * outer card's `state_filter` or `conditions` (EntitiesCardView's `filter`): an entities card's own ones are keys
-     * HA never reads.
+     * with the filter's entities (without entity-filter's own `state_filter` and `conditions` keys so the inner card's
+     * option rules validate only the row keys it actually owns).
      */
     fun innerCard(outer: CardConfig): CardConfig {
         val inner = outer.raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (!inner.has("type")) inner.put("type", "entities")
-        outer.raw.optJSONArray("entities")?.let { inner.put("entities", JSONArray(it.toString())) }
+        outer.raw.optJSONArray("entities")?.let { inner.put("entities", stripFilterKeys(it)) }
         return LovelaceParser.parseCard(inner)
+    }
+
+    /** Copies an entity list without entity-filter-only `state_filter` and `conditions` keys on object entries. */
+    private fun stripFilterKeys(list: JSONArray): JSONArray = JSONArray().apply {
+        for (i in 0 until list.length()) {
+            val item = list.opt(i)
+            put(if (item is JSONObject) stripFilterKeysOne(item) else item)
+        }
+    }
+
+    private fun stripFilterKeysOne(conf: JSONObject): JSONObject {
+        if (!conf.has("state_filter") && !conf.has("conditions")) return JSONObject(conf.toString())
+        return JSONObject(conf.toString()).apply {
+            remove("state_filter")
+            remove("conditions")
+        }
     }
 
     /**
      * Each `conditions` list's conditions aimed at each entity, parsed once: [settledCard] (the card's masonry size) runs
-     * again whenever a state it reads changes, as the entities card's row filter does once per row. Keyed by the list
-     * itself (org.json's JSONArray has no equals, so by identity: one config's), held weakly, so a config that goes
-     * takes its entries with it. The conditions are immutable, and every run evaluates them against its own states.
+     * again whenever a state it reads changes, as the live card does on each refresh. Keyed by the list itself
+     * (org.json's JSONArray has no equals, so by identity: one config's), held weakly, so a config that goes takes its
+     * entries with it. The conditions are immutable, and every run evaluates them against its own states.
      */
     private val aimed = java.util.WeakHashMap<JSONArray, HashMap<String, List<VisibilityCondition>>>()
 
-    /** How many times [settledCard] has parsed an entity's conditions (for tests). */
+    /** How many times [settledCard] / [passingEntities] has parsed an entity's conditions (for tests). */
     @Volatile internal var conditionParsesForTests = 0
 
     private fun aimedOnce(conditions: JSONArray, id: String): List<VisibilityCondition> = synchronized(aimed) {
@@ -43,18 +58,36 @@ object EntityFilterConfig {
         VisibilityCondition.parseList(JSONArray((0 until conditions.length()).mapNotNull { conditions.optJSONObject(it)?.let { c -> aimAt(c, id) } }))
 
     /**
-     * The card hui-entity-filter-card builds once it has updated on the page (frontend 20261125.1,
-     * `hui-entity-filter-card.ts` `update`, l. 152–224): `{type: "entities", entities: [], ...config.card}` with the
-     * entities that pass, in config order. An entity passes when its state object exists and its `conditions` (else
-     * the card's; each entity-less state or numeric_state condition aimed at it, `addEntityToCondition`) hold, or else
-     * its `state_filter` (else the card's) has a filter it meets ([meets]), or else always. With none passing and
-     * `show_empty: false` the card hides and keeps its empty card.
+     * Every entity id whose state change can affect which rows pass (`hui-entity-filter-card.ts` `_haveEntitiesChanged`):
+     * every listed entity id, plus every entity referenced by card-level or per-entity `conditions` (including other
+     * entities named in `entity` / `entity_id` and entity-id operands in `state` / `state_not` / `above` / `below`).
      */
-    fun settledCard(outer: CardConfig, lookup: (String) -> EntityState?): CardConfig {
-        val raw = outer.raw
-        val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
-        raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
-        val passing = JSONArray()
+    fun watchedEntities(raw: JSONObject): Set<String> {
+        val out = LinkedHashSet<String>()
+        val cardConditions = raw.optJSONArray("conditions")
+        val list = raw.optJSONArray("entities") ?: JSONArray()
+        for (i in 0 until list.length()) {
+            val conf = when (val e = list.opt(i)) {
+                is String -> JSONObject().put("entity", e)
+                is JSONObject -> e
+                else -> continue
+            }
+            val id = conf.text("entity").takeIf { !conf.has("type") } ?: continue
+            out += id
+            val conditions = conf.optJSONArray("conditions") ?: cardConditions
+            if (conditions != null && !conf.has("state_filter")) {
+                for (cond in aimedOnce(conditions, id)) cond.referencedEntities(out)
+            }
+        }
+        return out
+    }
+
+    /**
+     * The entity entries that pass [raw]'s filter against [lookup], in config order, with `state_filter` and
+     * `conditions` stripped so they can be passed directly to the inner card (`hui-entity-filter-card.ts` `update`).
+     */
+    fun passingEntities(raw: JSONObject, lookup: (String) -> EntityState?): List<JSONObject> {
+        val passing = ArrayList<JSONObject>()
         val list = raw.optJSONArray("entities") ?: JSONArray()
         for (i in 0 until list.length()) {
             val conf = when (val e = list.opt(i)) {
@@ -73,9 +106,39 @@ object EntityFilterConfig {
                 filters != null -> (0 until filters.length()).any { meets(obj, filters.opt(it)) }
                 else -> true
             }
-            if (pass) passing.put(conf)
+            if (pass) passing += stripFilterKeysOne(conf)
         }
-        if (passing.length() > 0 || raw.opt("show_empty") != false) inner.put("entities", passing)
+        return passing
+    }
+
+    /** Builds the inner card config (`{type: "entities", ...config.card, entities: passing}`) for [passing]. */
+    fun buildInnerCard(raw: JSONObject, passing: List<JSONObject>): CardConfig {
+        val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
+        raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
+        val arr = JSONArray()
+        for (e in passing) arr.put(e)
+        inner.put("entities", arr)
+        return LovelaceParser.parseCard(inner)
+    }
+
+    /**
+     * The card hui-entity-filter-card builds once it has updated on the page (frontend 20261125.1,
+     * `hui-entity-filter-card.ts` `update`, l. 152–224): `{type: "entities", entities: [], ...config.card}` with the
+     * entities that pass, in config order. An entity passes when its state object exists and its `conditions` (else
+     * the card's; each entity-less state or numeric_state condition aimed at it, `addEntityToCondition`) hold, or else
+     * its `state_filter` (else the card's) has a filter it meets ([meets]), or else always. With none passing and
+     * `show_empty: false` the card hides and keeps its empty card.
+     */
+    fun settledCard(outer: CardConfig, lookup: (String) -> EntityState?): CardConfig {
+        val raw = outer.raw
+        val passing = passingEntities(raw, lookup)
+        val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
+        raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
+        if (passing.isNotEmpty() || raw.opt("show_empty") != false) {
+            val arr = JSONArray()
+            for (e in passing) arr.put(e)
+            inner.put("entities", arr)
+        }
         return LovelaceParser.parseCard(inner)
     }
 
@@ -95,12 +158,20 @@ object EntityFilterConfig {
     /** HA's `evaluateStateFilter` (`evaluate-filter.ts`): a value is `==`, an object names its operator and attribute. */
     fun meets(obj: EntityState, filter: Any?): Boolean {
         val f = filter as? JSONObject
-        val op = f?.optString("operator") ?: "=="
+        val op = if (f != null) f.text("operator").orEmpty() else "=="
         var value: Any? = if (f != null) f.opt("value") else filter
-        var state: Any? = if (f != null && f.has("attribute")) obj.attributes[f.optString("attribute")] else obj.state
-        fun numeric(v: Any?) = v is Number || (v is String && v.isNotBlank() && v.trim().toDoubleOrNull() != null)
-        fun num(v: Any?): Double? = (v as? Number)?.toDouble() ?: (v as? String)?.trim()?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
-        if ((op == "==" || op == "!=") && numeric(value) && numeric(state)) { value = num(value); state = num(state) }
+        val attr = f?.text("attribute")
+        var state: Any? = if (attr != null) obj.attributes[attr] else obj.state
+        fun num(v: Any?): Double? = when (v) {
+            is Number -> v.toDouble().takeIf { !it.isNaN() }
+            is String -> v.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { !it.isNaN() }
+            else -> null
+        }
+        if (op == "==" || op == "!=") {
+            val nv = num(value)
+            val ns = num(state)
+            if (nv != null && ns != null) { value = nv; state = ns }
+        }
         fun same(a: Any?, b: Any?) = if (a is Number && b is Number) a.toDouble() == b.toDouble() else a == b
         // JavaScript's relational operators: numbers when both read as numbers, else strings compared as strings.
         fun compare(): Int? {
@@ -110,7 +181,9 @@ object EntityFilterConfig {
             return null
         }
         // `value.map((val) => \`${val}\`)`: a whole number as JavaScript writes it, without ".0".
-        fun strings(v: JSONArray): List<String> = (0 until v.length()).map { v.opt(it).let { x -> if (x is Number && x.toDouble() == Math.floor(x.toDouble())) x.toLong().toString() else x.toString() } }
+        fun strings(v: JSONArray): List<String> = (0 until v.length()).map {
+            v.opt(it).let { x -> if (x is Number && x.toDouble() == Math.floor(x.toDouble())) x.toLong().toString() else x.toString() }
+        }
         return when (op) {
             "==" -> same(state, value)
             "!=" -> !same(state, value)
@@ -127,7 +200,13 @@ object EntityFilterConfig {
                 if (op == "in") hit else !hit
             }
             "regex" -> (value as? String)?.let { re ->
-                runCatching { Regex(re).containsMatchIn(if (state is JSONObject || state is JSONArray || state is Map<*, *>) JSONObject.wrap(state).toString() else state.toString()) }.getOrDefault(false)
+                if (state == null) false
+                else runCatching {
+                    Regex(re).containsMatchIn(
+                        if (state is JSONObject || state is JSONArray || state is Map<*, *> || state is List<*>) JSONObject.wrap(state).toString()
+                        else state.toString(),
+                    )
+                }.getOrDefault(false)
             } ?: false
             else -> false
         }

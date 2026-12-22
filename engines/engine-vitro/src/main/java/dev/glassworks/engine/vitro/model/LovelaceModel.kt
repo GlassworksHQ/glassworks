@@ -975,6 +975,10 @@ object CardRouter {
      */
     fun producedCards(card: CardConfig, perEntity: Boolean = true): List<IndexedValue<CardConfig>> {
         val out = builtChildren(card).toMutableList()
+        if (card.type == "entity-filter") {
+            out += IndexedValue(out.size, EntityFilterConfig.innerCard(card))
+            return out
+        }
         if (card.type != "custom:auto-entities") return out
         val inner = card.raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (!inner.has("type")) inner.put("type", "entities")
@@ -1165,6 +1169,10 @@ object CardRouter {
             }
             c.visibility.forEach { it.referencedEntities(out) }
             VisibilityCondition.parseList(c.raw.optJSONArray("conditions")).forEach { it.referencedEntities(out) }
+            if (c.type == "entity-filter") {
+                out += EntityFilterConfig.watchedEntities(c.raw)
+                walkCard(EntityFilterConfig.innerCard(c))
+            }
             // Deep-scan custom cards (e.g. room arrays, sleep/outside/camera objects) so the entity
             // subscription captures every entity without knowing each card's schema.
             if (c.type.startsWith("custom:")) scanJson(c.raw)

@@ -244,22 +244,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             sw.setOn(ids.any { ctx.store[it]?.state == "on" })
         }
 
-        // `entity-filter` support: when `state_filter` is present, rows whose state isn't listed are hidden; with
-        // `conditions`, rows whose entity doesn't meet them, each entity-less condition aimed at the row's entity
-        // (HA's `addEntityToCondition` and `checkConditionsMet`).
+        // `entity-filter` support (for direct callers passing [filter]): evaluate `state_filter` with HA's
+        // evaluateStateFilter ([EntityFilterConfig.meets]) or `conditions` aimed at each row's entity.
         val filterArr = filter?.optJSONArray("state_filter")
-        val stateFilter: Set<String>? = filterArr?.let { arr ->
-            (0 until arr.length()).mapNotNull { i ->
-                when (val item = arr.opt(i)) {
-                    is JSONObject -> item.optString("value", "").ifEmpty { null }
-                    null -> null
-                    else -> item.toString()
-                }
-            }.toSet()
-        }
-        val filterConditions = filter?.optJSONArray("conditions")?.takeIf { stateFilter == null }
+        val filterConditions = filter?.optJSONArray("conditions")?.takeIf { filterArr == null }
         val rowFilter: ((String, EntityState?) -> Boolean)? = when {
-            stateFilter != null -> { _, st -> st != null && st.state in stateFilter }
+            filterArr != null -> { _, st -> st != null && (0 until filterArr.length()).any { EntityFilterConfig.meets(st, filterArr.opt(it)) } }
             filterConditions != null -> HashMap<String, List<dev.glassworks.engine.vitro.model.VisibilityCondition>>().let { aimed -> { id, st -> // each row's aimed once
                 st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate({ ctx.store[it] }) } } }
             else -> null

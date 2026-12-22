@@ -2130,39 +2130,48 @@
       },
       "filterEntity": {
         "anyOf": [
-          "@rowEntity",
-          "@plainRow"
-        ]
+          {
+            "entity": [
+              "*"
+            ]
+          },
+          {
+            "keys": {
+              "state_filter": {
+                "list": "@stateFilter"
+              },
+              "conditions": {
+                "list": "@filterCondition"
+              }
+            },
+            "others": "any"
+          }
+        ],
+        "note": "Each entity-filter entry's own state_filter / conditions are checked here; its remaining row keys are stripped of those two and validated against the inner card's own NativeOptions via CardRouter.producedCards"
       },
       "filterCondition": {
         "by": "condition",
         "default": "state",
-        "why": "only state and numeric_state conditions on the row's own entity are drawn",
-        "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and checks them with checkConditionsMet; EntitiesCardView's filter does the same. One that names another entity, or a value that names one, would need that entity's changes too",
+        "why": "only state, numeric_state and logical conditions are drawn in entity-filter",
+        "note": "hui-entity-filter-card aims each entity-less state or numeric_state condition at the row's entity (addEntityToCondition) and re-evaluates on changes to every entity referenced by the conditions (extractConditionEntityIds)",
         "cases": {
           "state": {
             "keys": {
               "condition": "any",
-              "state": "@filterConditionValue",
-              "state_not": "@filterConditionValue",
+              "entity": "any",
+              "entity_id": "any",
+              "state": "any",
+              "state_not": "any",
               "attribute": "text"
             }
           },
           "numeric_state": {
             "keys": {
               "condition": "any",
-              "above": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "below": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
+              "entity": "any",
+              "entity_id": "any",
+              "above": "any",
+              "below": "any",
               "attribute": "text"
             }
           },
@@ -2192,30 +2201,75 @@
           }
         }
       },
-      "filterConditionValue": {
-        "list": {
-          "pattern": "^(?!\\w+\\.\\w+$)",
-          "why": "a value that is an entity id also matches that entity's state"
-        }
-      },
       "stateFilter": {
         "anyOf": [
-          {
-            "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-            "why": "a number compares as a number in HA; Vitro compares the text"
-          },
+          "text",
           {
             "by": "operator",
             "default": "(unset)",
-            "why": "Vitro compares the state with the value only: other operators and attributes aren't evaluated",
+            "why": "only HA's evaluateStateFilter operators are drawn",
             "cases": {
               "==": {
                 "keys": {
                   "operator": "any",
-                  "value": {
-                    "pattern": "^(?!\\s*[-+]?(\\.?\\d|Infinity))",
-                    "why": "a number compares as a number in HA"
-                  }
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "!=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "<=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "<": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              ">=": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              ">": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "in": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "not in": {
+                "keys": {
+                  "operator": "any",
+                  "value": "any",
+                  "attribute": "text"
+                }
+              },
+              "regex": {
+                "keys": {
+                  "operator": "any",
+                  "value": "text",
+                  "attribute": "text"
                 }
               }
             }
@@ -2225,28 +2279,60 @@
       "filterCard": {
         "by": "type",
         "default": "entities",
-        "why": "Vitro draws the filtered entities as an entities card only",
+        "why": "entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities",
+        "note": "Each listed card type accepts `entities`; its own options and stripped entities are validated via CardRouter.producedCards. Stacks and grids (which take `cards`, and in a panel view receive layout forwarding) stay on HA's frontend",
         "cases": {
           "entities": {
-            "keys": {
-              "type": "any",
-              "title": "text",
-              "show_header_toggle": {
-                "values": [
-                  false
-                ]
-              },
-              "state_color": {
-                "values": [
-                  true
-                ]
-              },
-              "color": {
-                "values": [
-                  "state"
-                ]
-              }
-            }
+            "keys": {},
+            "others": "any"
+          },
+          "glance": {
+            "keys": {},
+            "others": "any"
+          },
+          "picture-glance": {
+            "keys": {},
+            "others": "any"
+          },
+          "history-graph": {
+            "keys": {},
+            "others": "any"
+          },
+          "statistics-graph": {
+            "keys": {},
+            "others": "any"
+          },
+          "logbook": {
+            "keys": {},
+            "others": "any"
+          },
+          "calendar": {
+            "keys": {},
+            "others": "any"
+          },
+          "heading": {
+            "keys": {},
+            "others": "any"
+          },
+          "toggle-group": {
+            "keys": {},
+            "others": "any"
+          },
+          "entity-filter": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:mini-graph-card": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:bar-card": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:auto-entities": {
+            "keys": {},
+            "others": "any"
           }
         }
       },
@@ -5001,9 +5087,9 @@
           "card": "@filterCard",
           "show_empty": {
             "values": [
-              true
-            ],
-            "why": "Vitro shows the card when no entity passes"
+              true,
+              false
+            ]
           }
         }
       },
