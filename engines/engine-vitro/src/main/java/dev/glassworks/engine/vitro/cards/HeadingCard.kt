@@ -251,8 +251,13 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         }
     }
 
-    /** [tv]'s width before its view rounded it up. */
-    private fun exactWidth(tv: TextView): Float = (tv.layout?.takeIf { it.lineCount > 0 }?.getLineMax(0) ?: return tv.measuredWidth.toFloat()) + tv.paddingLeft + tv.paddingRight
+    /**
+     * [tv]'s width before its view rounded it up. Not its layout's `getLineMax`: a plain left-to-right line's (BoringLayout)
+     * is rounded up already, which put each badge a px further right than the one before it. And not its layout's text, which
+     * can start with a direction mark, no wider than its letter spacing. A text its view cut is as wide as the view.
+     */
+    private fun exactWidth(tv: TextView): Float =
+        (android.text.Layout.getDesiredWidth(tv.text, tv.paint) + tv.paddingLeft + tv.paddingRight).coerceAtMost(tv.measuredWidth.toFloat())
 
     /** What whole px add to the widths of the texts right in [group]. */
     private fun slack(group: ViewGroup): Float =

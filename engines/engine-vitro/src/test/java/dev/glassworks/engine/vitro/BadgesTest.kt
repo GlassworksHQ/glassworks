@@ -103,6 +103,7 @@ class BadgesTest {
      * The device run's `rtl-he-heading-badges-domains` at 324 px: the badges run past the row, and GeckoView keeps each
      * width's fraction from the title's end on, an icon on the nearest px. Whole px put two of the three icons a px left.
      */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real widths, with fractions
     @Test fun aHeadingsBadgesKeepTheFractionsOfWhatIsBeforeThem() {
         put("humidifier.bedroom", "on", "current_humidity" to 42)
         put("valve.garden", "open", "current_position" to 40)
@@ -117,8 +118,10 @@ class BadgesTest {
                 fun left(v: View): Float = generateSequence(v) { it.parent as? View }.takeWhile { it !== card }.sumOf { (it.left + it.translationX).toDouble() }.toFloat()
                 val items = all(card).filter { it is TextView || it is MdiIconView }
                 val texts = items.filterIsInstance<TextView>()
-                fun wide(v: View) = if (v is TextView) v.layout.getLineMax(0) else 24f
+                // Measured apart from the views: a left-to-right line's own layout says a width rounded up.
+                fun wide(v: View) = if (v is TextView) android.text.Layout.getDesiredWidth(v.text, v.paint) else 24f
                 assertEquals(7, items.size)
+                assertTrue("widths with fractions", texts.any { wide(it) % 1f in 0.05f..0.95f })
                 // The title, 8 px, then each icon, 3 px, its state and 8 px: from the start, or all at the row's end.
                 val badges = items.drop(1)
                 val total = badges.sumOf { wide(it).toDouble() }.toFloat() + 3 * 4.5f + 2 * 12f
