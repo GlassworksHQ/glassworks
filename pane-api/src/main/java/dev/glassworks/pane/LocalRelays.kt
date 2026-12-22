@@ -4,7 +4,10 @@
 
 package dev.glassworks.pane
 
+import dev.glassworks.i18n.Catalog
 import java.util.concurrent.Executors
+
+private val T = Catalog("pane")
 
 /**
  * A [Pane] that switches mains relays wired to the panel. The core shows a toggle for each while Home Assistant is
@@ -27,10 +30,11 @@ class LocalRelay(
 ) {
     /**
      * The relay's toggle on its pane's settings page. Never copied from another panel, which would switch what is wired
-     * to this one. It switches on a thread of its own, one tap after another.
+     * to this one. It switches on a thread of its own, one tap after another, and says so when the relay didn't follow:
+     * for a pane whose [set] has read the relay back when it returns.
      */
     fun setting(title: String, detail: String) = SettingsItem.Switch(title, detail, value = { on() == true }, perPanel = true) { to, done ->
-        saving.execute { done(runCatching { set(to) }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }) }
+        saving.execute { done(if (runCatching { set(to) }.isSuccess && on() == to) null else T("pane.switch.failed")) }
     }
 
     private companion object {

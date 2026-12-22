@@ -39,6 +39,7 @@ class OfflineRelaysTest {
     private var up = true
     private var base: String? = "http://homeassistant.local:8123"
     private var checks = 0
+    private var stuck = false
     private var overSetup = false
     private val states = arrayOf<Boolean?>(true, false)
 
@@ -57,7 +58,7 @@ class OfflineRelaysTest {
     })
     /** In a window: a view outside one holds its delayed work and its taps. */
     private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> FrameLayout(a).also(a::setContentView) }
-    private val relays = OfflineRelays(root, { panes.runningRelays(definitions) }, { base }, { overSetup }, { checks++; up }, { now }, { it.run() }, { it.run() })
+    private val relays = OfflineRelays(root, { panes.runningRelays(definitions) }, { base }, { overSetup }, { checks++; up }, { now }, { if (!stuck) it.run() }, { it.run() })
 
     private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
@@ -109,6 +110,13 @@ class OfflineRelaysTest {
         run(24, network = false)
         assertEquals("Relays", tab().contentDescription)
         assertEquals(asked, checks)
+    }
+
+    @Test fun aCheckThatNeverEndsDoesntHideALostNetwork() {
+        stuck = true
+        run(4)
+        run(24, network = false)
+        assertEquals("Relays", tab().contentDescription)
     }
 
     @Test fun aToggleSwitchesItsOwnRelayAndFollowsIt() {

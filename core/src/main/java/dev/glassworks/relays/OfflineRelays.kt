@@ -55,8 +55,9 @@ class OfflineRelays(
         val relays = this.relays()
         val base = if (relays.isEmpty()) null else homeAssistant()
         if (base != asked) { asked = base; reach.reset() }
-        if (base != null && !checking && reach.due(screenOn)) {
-            if (hasNetwork) check(base) else reach.checked(false)
+        if (base != null && reach.due(screenOn)) {
+            // A lost network counts at once: a check still waiting on it (a name lookup has no timeout) can't hold that up.
+            if (!hasNetwork) reach.checked(false) else if (!checking) check(base)
         }
         render(relays, screenOn)
     }
