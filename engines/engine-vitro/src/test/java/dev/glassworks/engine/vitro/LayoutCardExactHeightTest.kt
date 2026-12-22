@@ -718,6 +718,11 @@ class LayoutCardExactHeightTest {
         dynGrid.measure(wSpec, uSpec)
         dynGrid.layout(0, 0, dynGrid.measuredWidth, dynGrid.measuredHeight)
         assertTrue("grid flips to NaN when row hides later", dynGrid.exactHeightPx.isNaN())
+
+        firstGridCard.visibility = View.VISIBLE
+        dynGrid.measure(wSpec, uSpec)
+        dynGrid.layout(0, 0, dynGrid.measuredWidth, dynGrid.measuredHeight)
+        assertEquals("grid returns to exact when row shows again", 136.8, ExactHeight.of(dynGrid, dynGrid.measuredHeight), 0.05)
     }
 
     @Test
@@ -898,6 +903,217 @@ class LayoutCardExactHeightTest {
             ShadowLooper.idleMainLooper()
             assertEquals("reader measured to its new height", 90, reader.height)
         }
+    }
+
+    @Test
+    fun nanLayoutCardPassesEnclosingTopFractionToItsCardsLikeMain() {
+        val wSpec = MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY)
+        val uSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+        // Case A: hidden card in column layout under a 100.4 px predecessor in a sections grid (fy = 0.4).
+        val aboveCol = StubExactCard(ctx.context, 100, 100.4f)
+        val hiddenColCard = StubExactCard(ctx.context, 38, 38.4f).apply { visibility = View.GONE }
+        val visibleColReader = StubOriginLayoutCard(ctx.context, 38, 38.4f)
+        val colLc = LayoutCardView(
+            ctx,
+            LovelaceParser.parseCard(
+                JSONObject(
+                    """{
+                        "type":"custom:layout-card",
+                        "layout_type":"custom:vertical-layout",
+                        "layout":{"width":400},
+                        "cards":[
+                            {"type":"tile","entity":"light.hidden"},
+                            {"type":"tile","entity":"light.visible"}
+                        ]
+                    }""",
+                ),
+            ),
+            { c -> if (c.entity == "light.hidden") hiddenColCard else visibleColReader },
+            widthDp = 400,
+        )
+        val colRoot = HaGridLayout(ctx.context, 1, 0, 0, stretch = true).apply {
+            addView(aboveCol, HaGridLayout.LayoutParams(1))
+            addView(colLc, HaGridLayout.LayoutParams(1))
+        }
+        colRoot.measure(wSpec, uSpec)
+        colRoot.layout(0, 0, colRoot.measuredWidth, colRoot.measuredHeight)
+        assertTrue(colLc.exactHeightPx.isNaN())
+        assertEquals("enclosing cell gave layout-card 0.4", 0.4f, ExactOrigin.ofY(colLc), 1e-3f)
+        assertEquals("hidden-card column layout keeps enclosing 0.4 fraction", 0.4f, ExactOrigin.ofY(visibleColReader), 1e-3f)
+        assertEquals("layout reader saw enclosing 0.4 fraction", 0.4f, visibleColReader.lastFractionY, 1e-3f)
+
+        // When the predecessor's fraction changes later (0.4 -> 0.2), the NaN layout-card forwards 0.2 too.
+        aboveCol.exactHeightPx = 100.2f
+        aboveCol.requestLayout()
+        colRoot.measure(wSpec, uSpec)
+        colRoot.layout(0, 0, colRoot.measuredWidth, colRoot.measuredHeight)
+        assertEquals("updated enclosing 0.2 fraction reaches column child", 0.2f, visibleColReader.lastFractionY, 1e-3f)
+
+        // Case B: fractional grid card top margin (5px at 1.5x = 7.5 px -> NaN) under a 100.4 px predecessor.
+        val theme5 = ThemeResolver.resolve(
+            ThemeCatalog(themes = mapOf("m5" to ThemeCatalog.ThemeDefinition(base = mapOf("masonry-view-card-margin" to "5px")))),
+            dark = true,
+            overrideTheme = "m5",
+        )
+        val ctx5 = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme5))
+        val aboveGrid = StubExactCard(ctx5.context, 100, 100.4f)
+        val gridReader = StubOriginLayoutCard(ctx5.context, 38, 38.4f)
+        val gridLc = LayoutCardView(
+            ctx5,
+            LovelaceParser.parseCard(
+                JSONObject(
+                    """{
+                        "type":"custom:layout-card",
+                        "layout_type":"custom:grid-layout",
+                        "layout":{"grid-template-columns":"1fr"},
+                        "cards":[{"type":"tile","entity":"light.a"}]
+                    }""",
+                ),
+            ),
+            { gridReader },
+            widthDp = 400,
+        )
+        val gridRoot = HaGridLayout(ctx5.context, 1, 0, 0, stretch = true).apply {
+            addView(aboveGrid, HaGridLayout.LayoutParams(1))
+            addView(gridLc, HaGridLayout.LayoutParams(1))
+        }
+        gridRoot.measure(wSpec, uSpec)
+        gridRoot.layout(0, 0, gridRoot.measuredWidth, gridRoot.measuredHeight)
+        assertTrue(gridLc.exactHeightPx.isNaN())
+        assertEquals("enclosing cell gave grid layout-card 0.4", 0.4f, ExactOrigin.ofY(gridLc), 1e-3f)
+        assertEquals("fractional-margin grid layout keeps enclosing 0.4 fraction", 0.4f, ExactOrigin.ofY(gridReader), 1e-3f)
+        assertEquals("grid layout reader saw enclosing 0.4 fraction", 0.4f, gridReader.lastFractionY, 1e-3f)
+    }
+
+    @Test
+    fun horizontalVerticalStackInGridRowStaysExactAcrossHideShowWidthChangeAndUnstretch() {
+        fun makePair(): Triple<LayoutCardView, View, StubExactCard> {
+            val vsicCfg = LovelaceParser.parseCard(
+                JSONObject(
+                    """{
+                        "type":"custom:vertical-stack-in-card",
+                        "horizontal":true,
+                        "cards":[
+                            {"type":"tile","entity":"light.x"},
+                            {"type":"tile","entity":"light.y"}
+                        ]
+                    }""",
+                ),
+            )
+            val vsic = VerticalStackInCardView(ctx, vsicCfg) { StubExactCard(ctx.context, 50, 50.4f) }
+            val tall = StubExactCard(ctx.context, 140, 140.4f)
+            val gridCfg = LovelaceParser.parseCard(
+                JSONObject(
+                    """{
+                        "type":"custom:layout-card",
+                        "layout_type":"custom:grid-layout",
+                        "layout":{"grid-template-columns":"1fr 1fr"},
+                        "cards":[
+                            {"type":"tile","entity":"light.left"},
+                            {"type":"tile","entity":"light.right"}
+                        ]
+                    }""",
+                ),
+            )
+            val grid = LayoutCardView(ctx, gridCfg, { c -> if (c.entity == "light.left") vsic else tall }, widthDp = 400)
+            return Triple(grid, vsic, tall)
+        }
+
+        val wA = MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY)
+        val wB = MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY)
+        val uSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+        // Sequence A: hide and show horizontal stack while nothing inside it requests layout.
+        run {
+            val (grid, vsic, _) = makePair()
+            grid.measure(wA, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals(170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
+
+            vsic.visibility = View.GONE
+            grid.measure(wA, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertTrue(grid.exactHeightPx.isNaN())
+
+            vsic.visibility = View.VISIBLE
+            grid.measure(wA, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals("sequence A: hide/show keeps exact height", 170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
+        }
+
+        // Sequence B: width A -> width B -> width A (column's measure cache still holds width A).
+        run {
+            val (grid, _, _) = makePair()
+            grid.measure(wA, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals(170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
+
+            grid.measure(wB, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals(170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
+
+            grid.measure(wA, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals("sequence B: width A -> B -> A keeps exact height", 170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
+        }
+
+        // Sequence C: taller sibling becomes shorter than stack, then a second measure runs before layout.
+        run {
+            val (grid, vsic, tall) = makePair()
+            grid.measure(wA, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals(170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
+
+            tall.measuredPx = 30
+            tall.exactHeightPx = 30.0f
+            tall.requestLayout()
+            grid.measure(wA, uSpec)
+            // Second measure before layout(): must still see stack's 50.4 (plus 2px border + 18px margin + 12px pad).
+            val expectedExact = ExactHeight.of(grid, grid.measuredHeight)
+            assertTrue("sequence C pass 1 is exact (got $expectedExact)", !expectedExact.isNaN())
+            tall.requestLayout()
+            grid.measure(wA, uSpec)
+            assertEquals("sequence C pass 2 before layout keeps exact height", expectedExact, ExactHeight.of(grid, grid.measuredHeight), 0.05)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals(
+                "no stale layout request left inside horizontal stack",
+                emptyList<String>(),
+                ParityViews.all(vsic).filter { it.isLayoutRequested }.map { it.javaClass.simpleName }.toList(),
+            )
+        }
+    }
+
+    @Test
+    fun firstBuildGridRowDoesNotDoubleMeasureNonReadersOnFractionSettle() {
+        // Row 0 is 38.4 px (giving Row 1 a 0.4 fraction); Row 1 has a 38.4 px card beside an 84 px tile reader.
+        // On a first build, Row 1's children must be measured 3 times total (2 natural + 1 stretch), not 6.
+        val row0 = StubExactCard(ctx.context, 38, 38.4f)
+        val row1Short = StubExactCard(ctx.context, 38, 38.4f)
+        val row1Tall = StubOriginLayoutCard(ctx.context, 84, 84.0f)
+        val view = measureLayoutCard(
+            """{
+                "type":"custom:layout-card",
+                "layout_type":"custom:grid-layout",
+                "layout":{"grid-template-columns":"1fr 1fr"},
+                "cards":[
+                    {"type":"tile","entity":"light.r0","view_layout":{"grid-column":"1 / -1"}},
+                    {"type":"tile","entity":"light.r1a"},
+                    {"type":"tile","entity":"light.r1b"}
+                ]
+            }""",
+            build = { c ->
+                when (c.entity) {
+                    "light.r0" -> row0
+                    "light.r1a" -> row1Short
+                    else -> row1Tall
+                }
+            },
+        )
+        assertEquals("row 1 short card measured twice (natural + stretch)", 2, row1Short.measures)
+        assertEquals("row 1 tall card measured once", 1, row1Tall.measures)
+        assertEquals("row 1 tile reader still gets 0.4 fraction on first layout", 0.4f, row1Tall.lastFractionY, 1e-3f)
+        assertEquals(170.4, ExactHeight.of(view, view.measuredHeight), 0.05)
     }
 
     @Test

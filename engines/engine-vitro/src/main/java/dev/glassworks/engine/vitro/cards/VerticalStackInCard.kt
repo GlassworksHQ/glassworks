@@ -68,6 +68,7 @@ class VerticalStackInCardView(
     private val spillTouch = SpillTouch(content)
     private var selfSpills = false
     private var slotSpills = false
+    private var wasStretched = false
 
     /** The card's exact height: its column's ([ExactStackColumn]) and the card's own insets around it. */
     override val exactHeightPx: Float
@@ -150,6 +151,17 @@ class VerticalStackInCardView(
             selfSpills = column.measuredHeight > h - paddingTop - paddingBottom
             updateSpillTouch()
             return
+        }
+        if (horizontal) {
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+                wasStretched = true
+            } else if (wasStretched) {
+                // Returning to natural height after a stretch: bypass column/content measure cache so
+                // column.exactHeightPx and content's stretched children recompute from natural heights.
+                wasStretched = false
+                column.forceLayout()
+                content.forceLayout()
+            }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         selfSpills = if (horizontal) {
