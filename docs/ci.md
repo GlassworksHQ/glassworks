@@ -243,6 +243,14 @@ What else cut a job's time (#536, measured on the runs of 2026-11-18 and 19):
 **The site's prerender.** `/blueprints` reads GitHub's API while the site builds, and a dropped connection
 (`fetch failed`) failed about one `site` run in seven. The build runs once more after that error only (it did on #630's first run, and passed).
 
+**Mockup suites and workflow cache inputs.** `*Mockups` test classes are screenshot generators gated on
+`-Ps1MockupDir` or `-PvitroMockupDir`. Gradle still compiles them so UI refactors cannot let them drift, and
+excludes them from test execution when neither property is set so CI never boots Robolectric for suites that
+always skip. Workflow file inputs are scoped to `:glassworks-core` (which checks `release.yml`, `test-build.yml`,
+and `pr.yml`) and `:engine-vitro` (`pr.yml`), so edits to other workflows do not invalidate test caches across
+unrelated modules. `vitro-parity-generated` also skips reinstalling Chromium when its `vitro-islands` cache hit
+already holds `chrome-headless-shell`.
+
 ## Reruns
 
 A download that fails on one runner tends to keep failing there. On #631's runs (2026-11-19) the plugin portal and
