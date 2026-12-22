@@ -60,7 +60,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * [LayerPool.BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
  * size and again when it changes. Never for a card that casts a shadow ([cardLayerWanted]), which the layer's
  * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
- * layer again. Sections, masonry and sidebar views alike.
+ * layer again, nor for one that never stands still ([VitroView.keepsMoving]). Sections, masonry and sidebar views alike.
  *
  * Never for a card that holds an island ([IslandCard]: a custom card's page, an iframe) either: the island is a
  * browser's SurfaceView, whose picture shows through the hole its window leaves for it, and a layer draws that
@@ -73,7 +73,8 @@ import dev.glassworks.engine.vitro.VitroFailures
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
 internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext) {
-    if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) || spillsPastCard(cardView)) return
+    if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) ||
+        VitroView.keepsMoving(card, context) || spillsPastCard(cardView)) return
     val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         when {

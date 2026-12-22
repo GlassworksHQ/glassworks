@@ -12,9 +12,12 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EnergyDistributionCardView
+import dev.glassworks.engine.vitro.cards.EnergyFlowView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -23,8 +26,10 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -37,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import java.time.Instant
 
 /** HA's energy cards as they run: what they ask Home Assistant, what they say without their data, and when their dots move. */
@@ -328,32 +334,104 @@ class EnergyCardsTest {
 
     // ------------------------------------------------------------------ the dots
 
-    /** The colors of the dots in the card's picture: the pixels drawn with animations on that aren't without them. */
-    private fun dots(c: View): Set<Int> {
-        fun picture(scale: Float): Bitmap {
-            Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
-            return Bitmap.createBitmap(c.width, c.height, Bitmap.Config.ARGB_8888).also { c.draw(Canvas(it)) }
-        }
-        val with = picture(1f)
-        val without = picture(0f)
-        val count = HashMap<Int, Int>()
-        for (y in 0 until with.height) for (x in 0 until with.width) with.getPixel(x, y).let { if (it != without.getPixel(x, y)) count.merge(it, 1, Int::plus) }
-        return count.filterValues { it > 20 }.keys
+    /** The window tells its scroll listeners on its next frame, which a test has none of. */
+    private fun scrolled(v: View) = org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(v.viewTreeObserver, "dispatchOnScrollChanged")
+
+    private fun flow(c: View) = all(c).filterIsInstance<EnergyFlowView>().single()
+
+    @Test
+    fun theDotsMoveOnlyWhileTheyreSeen() {
+        val c = card(distribution) as EnergyDistributionCardView
+        show(c)
+        draw(c)
+        assertTrue("on screen they run", flow(c).moving)
+        c.setViewHidden(true)
+        draw(c)
+        assertFalse("not while the card waits", flow(c).moving)
+        c.setViewHidden(false)
+        draw(c)
+        assertTrue("they run again", flow(c).moving)
+        val parent = c.parent as ViewGroup
+        parent.removeAllViews()
+        assertFalse("nor once it's gone", flow(c).moving)
     }
 
     @Test
-    fun aDotStandsOnEachLineWithAFlow() {
+    fun theDotsStandWhileNobodyIsThereAndGoOnWithATouch() {
         val c = card(distribution)
         show(c)
-        assertTrue("one color a kind of flow: ${dots(c).size}", dots(c).size >= 2)
-        assertEquals("they stand", dots(c), dots(c).also { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)) })
+        draw(c)
+        assertTrue(flow(c).moving)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Attention.AWAY_MS / 2))
+        draw(c)
+        assertTrue("somebody was there half a minute ago", flow(c).moving)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Attention.AWAY_MS))
+        draw(c)
+        assertFalse("a panel nobody has touched for a minute", flow(c).moving)
+        // New numbers don't bring anyone back; a touch does.
+        flow(c).invalidate()
+        draw(c)
+        assertFalse(flow(c).moving)
+        Attention.here()
+        draw(c)
+        assertTrue(flow(c).moving)
     }
 
     @Test
-    fun aHomeWithNoFlowsHasNoDots() {
+    fun aFrameOfTheDotsDrawsNothingElseAgain() {
+        val c = card(distribution)
+        show(c)
+        draw(c)
+        assertTrue("what stands still is one picture", flow(c).layered)
+        val config = LovelaceParser.parseCard(JSONObject(distribution))
+        val stack = LovelaceParser.parseCard(JSONObject("""{"type": "vertical-stack", "cards": [$distribution]}"""))
+        assertTrue("so the card is no layer that each frame would draw again", VitroView.keepsMoving(config, activity) && VitroView.keepsMoving(stack, activity))
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        assertFalse("nothing moves: a card like any other", VitroView.keepsMoving(config, activity))
+        flow(c).follow()
+        assertFalse(flow(c).layered)
+    }
+
+    @Test
+    fun scrolledOutOfSightTheDotsStop() {
+        val c = card(distribution)
+        val scroll = ScrollView(activity).apply {
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(c, LinearLayout.LayoutParams(486, 700))
+                addView(View(activity), LinearLayout.LayoutParams(486, 5000))
+            })
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(scroll, FrameLayout.LayoutParams(486, 800)) })
+        idle()
+        draw(c)
+        assertTrue(flow(c).moving)
+        scroll.scrollTo(0, 2000)
+        scrolled(scroll)
+        draw(c)
+        assertFalse("scrolled away", flow(c).moving)
+        scroll.scrollTo(0, 0)
+        scrolled(scroll)
+        idle()
+        draw(c)
+        assertTrue("scrolled back", flow(c).moving)
+    }
+
+    @Test
+    fun withTheSystemsAnimationsOffThereAreNoDots() {
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val c = card(distribution)
+        show(c)
+        draw(c)
+        assertFalse(flow(c).moving)
+    }
+
+    @Test
+    fun aHomeWithNoFlowsDrawsNoFrames() {
         growth = emptyMap()
         val c = card(distribution)
         show(c)
-        assertEquals(emptySet<Int>(), dots(c))
+        draw(c)
+        assertFalse(flow(c).moving)
     }
 }

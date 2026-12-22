@@ -30,7 +30,7 @@ import org.json.JSONObject
 
 /**
  * Native HA `energy-distribution` card (hui-energy-distribution-card.ts, frontend 20261125.5): the grid, solar, batteries,
- * gas, water and the grid's low-carbon share as circles round the home, the lines between them, and a dot on
+ * gas, water and the grid's low-carbon share as circles round the home, the lines between them, and a dot moving along
  * each line that energy flowed on ([EnergyFlowView]). Its numbers are its collection's period's, today without a date
  * card ([EnergyFeed], [EnergyDistribution]); until they're there the card holds HA's "Loading…" alone. The card is
  * never under 210 px wide.
@@ -38,7 +38,7 @@ import org.json.JSONObject
 class EnergyDistributionCardView(ctx: VitroCardContext, private val config: CardConfig) :
     EnergyCardView(ctx, config, setOf(EnergyPart.GAS, EnergyPart.WATER, EnergyPart.FOSSIL)) {
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
-    private val flow = EnergyFlowView(ctx)
+    private val flow = EnergyFlowView(ctx) { paused }
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private var data: EnergyData? = null
     private var shown: EnergyDistribution? = null
@@ -79,6 +79,11 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
     override fun stop() {
         super.stop()
         sensors = emptySet()
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        flow.follow()
     }
 
     override fun show(d: EnergyData) {
@@ -138,7 +143,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         if (!flow.showCharge(w)) render(w)
     }
 
-    private fun render(w: EnergyFlowView.Words? = words()) {
+    private fun render(w: EnergyFlowStill.Words? = words()) {
         val e = shown ?: return
         flow.show(e, w ?: return, ctx.theme)
         flow.onLowCarbon = {
@@ -147,14 +152,14 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         }
     }
 
-    private fun words(): EnergyFlowView.Words? {
+    private fun words(): EnergyFlowStill.Words? {
         val d = data ?: return null
         val e = shown ?: return null
         val locale = HaLocale.current
         fun kwh(v: Double?) = EnergySums.formatConsumptionShort(locale, v, "kWh", e.unit)
         fun word(key: String) = HaText.ui("ui.panel.lovelace.cards.energy.energy_distribution.$key")
         val soc = if (d.goesOn()) EnergyDistribution.charge(e.batteries) { id -> ctx.store[id]?.let { it.state to it.attributes["unit_of_measurement"] as? String } } else null
-        return EnergyFlowView.Words(
+        return EnergyFlowStill.Words(
             lowCarbon = e.lowCarbon?.let { word("low_carbon") to kwh(it) },
             solar = e.solar?.let { word("solar") to kwh(it) },
             gas = e.gas?.let { word("gas") to EnergySums.formatConsumptionShort(locale, it, d.gasUnit.orEmpty(), displayPrecision = gasPrecision(d)) },

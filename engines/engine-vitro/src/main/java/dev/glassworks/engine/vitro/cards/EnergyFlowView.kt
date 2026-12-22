@@ -10,15 +10,19 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RectF
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.energy.EnergyDistribution
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -27,13 +31,60 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The energy distribution card's `.card-content`: up to three rows of 80 px circles (solar, gas and water over the grid
- * and the home, over the batteries), the lines between them and a dot on each line with a flow ([Dots]).
+ * The energy distribution card's `.card-content`: its circles and lines ([EnergyFlowStill]) and, over them, a dot along
+ * each line with a flow ([EnergyFlowDots]). While the dots may move, what stands still is a layer of its own: a frame
+ * then draws that one picture and the dots, not every line, ring and text under them again.
+ */
+internal class EnergyFlowView(private val ctx: VitroCardContext, paused: () -> Boolean) : FrameLayout(ctx.context) {
+    private val still = EnergyFlowStill(ctx)
+    private val dots = EnergyFlowDots(ctx, still, paused)
+
+    /** The space over the first row, CSS px: `.card-content`'s padding, or none under a title. */
+    var topCss: Float
+        get() = still.topCss
+        set(v) { still.topCss = v }
+
+    /** The low-carbon circle is a link. */
+    var onLowCarbon: () -> Unit
+        get() = still.onLowCarbon
+        set(v) { still.onLowCarbon = v }
+
+    init {
+        clipChildren = false
+        addView(still, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(dots, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    /** Shows [d] as [w] says it. */
+    fun show(d: EnergyDistribution, w: EnergyFlowStill.Words, theme: ResolvedTheme) {
+        still.show(d, w, theme)
+        dots.start()
+    }
+
+    /** [EnergyFlowStill.showCharge]. */
+    fun showCharge(w: EnergyFlowStill.Words): Boolean = still.showCharge(w)
+
+    /** Something changed whether the dots may run: the card waits or doesn't. */
+    fun follow() {
+        Attention.here()
+        dots.start()
+    }
+
+    /** Whether a frame of the dots is asked for (tests: none is while they can't be seen). */
+    internal val moving: Boolean get() = dots.running
+
+    /** Whether what stands still is on its layer (tests). */
+    internal val layered: Boolean get() = still.layerType == LAYER_TYPE_HARDWARE
+}
+
+/**
+ * What stands still in the energy distribution: up to three rows of 80 px circles (solar, gas and water over the grid
+ * and the home, over the batteries) and the lines between them.
  * Laid out as HA's flex rows are (`justify-content: space-between`, 500 px at most, in the middle; an empty place 84 px
  * wide that gives way), always left to right (`direction: ltr`), in CSS px from the card's inside edge. Measured in
  * Firefox at 1.5 on `energy-distribution-everything`.
  */
-internal class EnergyFlowView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     /** Each circle's label and value, null for a circle the home doesn't have. */
     class Words(
         val lowCarbon: Pair<String, String>?, val solar: Pair<String, String>?, val gas: Pair<String, String>?, val water: Pair<String, String>?,
@@ -60,17 +111,19 @@ internal class EnergyFlowView(private val ctx: VitroCardContext) : ViewGroup(ctx
     }
 
     /** A line HA draws as an SVG path: [path] in CSS px of the view. */
-    private class Line(val name: String, val color: Int, val path: Path)
+    class Line(val name: String, val color: Int, val path: Path)
 
-    private var shown: EnergyDistribution? = null
+    var shown: EnergyDistribution? = null
+        private set
     private var circles: Map<String, Circle> = emptyMap()
-    private var lines: List<Line> = emptyList()
-    private var theme: ResolvedTheme = ctx.theme
+    var lines: List<Line> = emptyList()
+        private set
+    var theme: ResolvedTheme = ctx.theme
+        private set
     private var contentCss = 0f
-    private val dots = Dots()
 
     /** The flows' box, CSS px: what goes past it is cut. */
-    private val flowBox = RectF()
+    val flowBox = RectF()
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val oval = RectF()
 
@@ -113,10 +166,8 @@ internal class EnergyFlowView(private val ctx: VitroCardContext) : ViewGroup(ctx
                 part("mdi:arrow-up", 12f, w.batteryOut, 53f, theme.color("energy-battery-out-color"))), w.battery, false, w.batterySaid)
         }
         circles = out
-        addView(dots)
         requestLayout()
         invalidate()
-        dots.invalidate()
     }
 
     private fun part(icon: String?, iconCss: Float, words: String?, top: Float, color: Int): Part {
@@ -165,7 +216,6 @@ internal class EnergyFlowView(private val ctx: VitroCardContext) : ViewGroup(ctx
             c.button.measure(exact(SIZE), exact(SIZE))
         }
         val h = (contentCss * dp).roundToInt()
-        dots.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         setMeasuredDimension(w, h)
     }
 
@@ -258,7 +308,7 @@ internal class EnergyFlowView(private val ctx: VitroCardContext) : ViewGroup(ctx
         return out
     }
 
-    private fun inFlowBox(name: String) = name != "lowCarbon" && name != "gas" && name != "water"
+    fun inFlowBox(name: String) = name != "lowCarbon" && name != "gas" && name != "water"
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val dp = ctx.dp
@@ -285,7 +335,6 @@ internal class EnergyFlowView(private val ctx: VitroCardContext) : ViewGroup(ctx
             c.label?.let { words(it, middle - min(SIZE, CssFlex.width(it) / dp) / 2f, if (c.above) c.top - 20f else c.top + SIZE, 19.2f) }
             put(c.button, c.left, c.top)
         }
-        dots.layout(0, 0, width, height)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -355,51 +404,143 @@ internal class EnergyFlowView(private val ctx: VitroCardContext) : ViewGroup(ctx
         return true
     }
 
-    /**
-     * HA's `energy-flow-dots`: a dot on each line with a flow. HA's run along their lines; these stand part of the way
-     * along, until running them costs a panel little enough (#3380). With the system's animations off there are none, as
-     * with HA's `prefers-reduced-motion`.
-     */
-    private inner class Dots : View(ctx.context) {
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val bounds = RectF()
-        private val at = FloatArray(2)
-
-        init {
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            if (!AnimatorScale.animating(ctx.context)) return
-            val byName = lines.associateBy { it.name }
-            canvas.save()
-            canvas.scale(ctx.dp, ctx.dp)
-            for (dot in shown?.dots().orEmpty()) {
-                val line = byName[dot.path] ?: continue
-                val measure = PathMeasure(line.path, false)
-                measure.getPosTan(measure.length * (if (dot.reverse) 1f - ALONG else ALONG), at, null)
-                fill.color = theme.color("energy-${dot.color}-color")
-                // A radius of 1 in the line's own units and 2 px more all round.
-                val box = inFlowBox(line.name)
-                val radius = (if (box) max(flowBox.width(), flowBox.height()) / 100f else 1f) + 2f
-                canvas.save()
-                if (box) canvas.clipRect(flowBox) else line.path.computeBounds(bounds, true).also {
-                    canvas.clipRect(bounds.left - SIZE / 2f, bounds.top, bounds.right + SIZE / 2f, bounds.bottom)
-                }
-                canvas.drawCircle(at[0], at[1], radius, fill)
-                canvas.restore()
-            }
-            canvas.restore()
-        }
-    }
-
-    private companion object {
+    companion object {
         /** A circle's box, an empty place's width and a row's most. */
         const val SIZE = 80f
         const val SPACER = 84f
         const val ROW = 500f
+    }
+}
 
-        /** Where on its line a dot stands: clear of the middle, where the straight lines cross. */
-        const val ALONG = 0.35f
+/**
+ * HA's `energy-flow-dots`: a dot along each line of [flow] with a flow, round and round at a steady speed, the faster the
+ * more of the home's energy it is. They move some 15 times a second, not with every frame, and only while the card runs,
+ * any of it is on screen and somebody is there ([Attention]): otherwise they stand where they are. With the system's
+ * animations off there are no dots, as with HA's `prefers-reduced-motion`.
+ */
+internal class EnergyFlowDots(private val ctx: VitroCardContext, private val flow: EnergyFlowStill, private val paused: () -> Boolean) : View(ctx.context) {
+    /** [reverse]: from the line's end to its start. */
+    private inner class Dot(val line: EnergyFlowStill.Line, val color: Int, val seconds: Double, val reverse: Boolean) {
+        private val measure = PathMeasure(line.path, false)
+        private val at = FloatArray(2)
+
+        fun draw(canvas: Canvas, ms: Long) {
+            val turn = (seconds * 1000).toLong().coerceAtLeast(1)
+            val part = (ms % turn).toFloat() / turn
+            measure.getPosTan(measure.length * (if (reverse) 1f - part else part), at, null)
+            fill.color = color
+            // A radius of 1 in the line's own units and 2 px more all round.
+            val box = flow.inFlowBox(line.name)
+            val radius = (if (box) max(flow.flowBox.width(), flow.flowBox.height()) / 100f else 1f) + 2f
+            canvas.save()
+            if (box) canvas.clipRect(flow.flowBox) else line.path.computeBounds(bounds, true).also {
+                canvas.clipRect(bounds.left - EnergyFlowStill.SIZE / 2f, bounds.top, bounds.right + EnergyFlowStill.SIZE / 2f, bounds.bottom)
+            }
+            canvas.drawCircle(at[0], at[1], radius, fill)
+            canvas.restore()
+        }
+    }
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bounds = RectF()
+    private var all: List<Dot> = emptyList()
+    private var madeOf: List<EnergyFlowStill.Line>? = null
+    private val onScreen = OnScreenWatch(this) { start() }
+    private val next = Runnable { invalidate() }
+
+    /** How long the dots have moved, and since when they do now (0: they stand). They go on from where they stood. */
+    private var moved = 0L
+    private var since = 0L
+
+    /** Whether animations are on, read as the dots start and not on each frame. */
+    private var animating = false
+    var running = false
+        private set
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun start() {
+        animating = AnimatorScale.animating(ctx.context)
+        flow.setLayerType(if (animating) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE, null)
+        madeOf = null
+        invalidate()
+    }
+
+    private fun stand() {
+        if (since != 0L) moved += SystemClock.uptimeMillis() - since
+        since = 0L
+        running = false
+        removeCallbacks(next)
+    }
+
+    private fun make() {
+        val lines = flow.lines
+        if (madeOf === lines) return
+        madeOf = lines
+        val theme = flow.theme
+        val byName = lines.associateBy { it.name }
+        val colors = mapOf(
+            "gas" to theme.color("energy-gas-color"), "water" to theme.color("energy-water-color"), "solar" to theme.color("energy-solar-color"),
+            "grid-consumption" to theme.color("energy-grid-consumption-color"), "grid-return" to theme.color("energy-grid-return-color"),
+            "battery-in" to theme.color("energy-battery-in-color"), "battery-out" to theme.color("energy-battery-out-color"),
+        )
+        all = flow.shown?.dots().orEmpty().mapNotNull { dot -> byName[dot.path]?.let { Dot(it, colors.getValue(dot.color), dot.seconds, dot.reverse) } }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        onScreen.attach()
+        Attention.here()
+        start()
+    }
+
+    override fun onDetachedFromWindow() {
+        onScreen.detach()
+        Attention.forget(this)
+        stand()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow) onScreen.follow()
+    }
+
+    // The screen on, or the dashboard back in front: somebody is there.
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) {
+            Attention.here()
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        if (!animating) return stand()
+        make()
+        if (all.isEmpty()) return stand()
+        canvas.save()
+        canvas.scale(ctx.dp, ctx.dp)
+        val ms = moved + if (since == 0L) 0L else now - since
+        for (dot in all) dot.draw(canvas, ms)
+        canvas.restore()
+        if (!isAttachedToWindow || paused() || !onScreen.showsAtDraw()) return stand()
+        if (Attention.away()) {
+            Attention.onBack(this) { start() }
+            return stand()
+        }
+        if (since == 0L) since = now
+        running = true
+        // One frame at a time, however often something else has the view drawn meanwhile.
+        removeCallbacks(next)
+        postDelayed(next, FRAME_MS)
+    }
+
+    private companion object {
+        /** From a frame to asking for the next: the fourth 60 Hz frame after it, 15 a second. */
+        const val FRAME_MS = 58L
     }
 }
