@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardHeaderRow
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.cards.LogbookInlineLine
 import dev.glassworks.engine.vitro.cards.LogbookList
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -64,14 +65,20 @@ class CardTitleBaselineTest {
     }
 
     @Test fun aLogbooksListFollowsItsCardsExactTopToo() {
-        // Titled: 1 px of border, 30 of padding and a 43.2 px line; without one, 24 px of padding. The list starts there exactly.
+        // Titled, the list starts under 1 px of border, 30 of padding and a 43.2 px line; without a title, under 24 px of padding.
         for ((id, from) in listOf("s-logbook-title-living-room" to 74.2, "s-logbook-base" to 25.0)) draw(id) { card, place ->
             val got = (0..9).map { tenth ->
                 val grid = place(tenth)
                 val list = ParityViews.all(card).filterIsInstance<LogbookList>().single()
-                top(list, grid) - 100 + list.originOffset()
+                // The day pinned over the list, which hides the list's own, and the first row's time.
+                val day = ParityViews.all(card).filterIsInstance<TextView>().first { it.isShown && it.textSize == 21f }
+                val time = ParityViews.all(list).filterIsInstance<LogbookInlineLine>().first().let { row -> ParityViews.all(row).filterIsInstance<TextView>().first { it.textSize == 18f } }
+                listOf(day, time).map { top(it, grid) + it.baseline - 100 }
             }
-            for ((tenth, y) in got.withIndex()) assertEquals("$id at .$tenth", tenth / 10.0 + from, y.toDouble(), 0.01)
+            // `.floating-date`: 12 px of padding and 23.8 of a 33.6 px line. The row is 57.6 px down, its 24 px line in the
+            // middle of 59 px, 18 to its baseline, which GeckoView rounds down.
+            val want = (0..9).map { t -> listOf(ExactOrigin.roundHalfUp(t / 10.0 + from + 35.8), Math.floor(t / 10.0 + from + 57.6 + 17.5 + 18 + 1e-3).toInt()) }
+            assertEquals(id, want, got)
         }
     }
 

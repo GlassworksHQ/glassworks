@@ -261,6 +261,15 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         ctx.main.postDelayed(refresh, REFRESH_MS)
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        // `.floating-date` is at the list's exact top: one line's baseline snaps from there, as [LogbookDate]'s.
+        if (floating.lineCount != 1) return
+        val dp = ctx.dp
+        val line = GeckoSnap.baselineInLine(floating.paint, GeckoSnap.au(1.6f * 14f * dp * ctx.theme.fontScale, dp), dp)
+        floating.offsetTopAndBottom(GeckoSnap.snap(GeckoSnap.au(list.originOffset() + 8f * dp, dp) + line, dp) - floating.top - floating.baseline)
+    }
+
     private fun updateFloating() {
         val y = scroll.scrollY
         val first = rowViews.firstOrNull { (v, _) -> v.bottom > y }?.second ?: rows.firstOrNull()
