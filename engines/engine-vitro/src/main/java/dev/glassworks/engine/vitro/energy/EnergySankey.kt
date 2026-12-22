@@ -2,6 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * Ported from Home Assistant's frontend 20261125.5 (https://github.com/home-assistant/frontend), Copyright Home Assistant
+ * contributors, under the Apache License 2.0 (LICENSES/Apache-2.0.txt): `src/panels/lovelace/cards/energy/common/sankey.ts`,
+ * `hui-energy-sankey-card.ts` and `hui-power-sankey-card.ts` beside it. Changed: translated to Kotlin, its inputs passed in.
+ */
+
 package dev.glassworks.engine.vitro.energy
 
 /** One of an energy flow's nodes (ha-sankey-chart.ts' `Node`): [index] is how far along the flow it is, [group] the sources it's one of. */

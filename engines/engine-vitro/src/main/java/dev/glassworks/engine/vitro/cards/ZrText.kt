@@ -6,6 +6,10 @@
  * Ported to Kotlin from zrender 6.1.0 (https://github.com/ecomfe/zrender), Copyright (c) 2017, Baidu Inc., under the BSD
  * 3-Clause License (LICENSES/BSD-3-Clause.txt): `src/graphic/helper/parseText.ts`. Changed: only how a plain
  * text wraps and is cut short.
+ *
+ * [ZrText.fit] is ported from the Home Assistant frontend 20261125.5 (https://github.com/home-assistant/frontend,
+ * `src/components/chart/fit-label-font-size.ts`), Copyright Home Assistant contributors, under the Apache License 2.0
+ * (LICENSES/Apache-2.0.txt). Changed: translated to Kotlin.
  */
 
 package dev.glassworks.engine.vitro.cards
@@ -22,7 +26,15 @@ internal object ZrText {
     }
 
     /** `measureCharWidth` at [sizeCss] px: an ASCII letter's own width, and for any other that of a Chinese one, as wide as the text is high. */
-    fun charWidth(ch: Char, sizeCss: Float = 12f): Double = if (ch.code <= 127) ChartView.width(ch.toString(), sizeCss).toDouble() else sizeCss.toDouble()
+    fun charWidth(ch: Char, sizeCss: Float = 12f): Double {
+        if (ch.code > 127) return sizeCss.toDouble()
+        // Asked for each letter of each name on every draw: worked out once a size.
+        val widths = asciiWidths.getOrPut(sizeCss) { FloatArray(128) { Float.NaN } }
+        if (widths[ch.code].isNaN()) widths[ch.code] = ChartView.width(ch.toString(), sizeCss)
+        return widths[ch.code].toDouble()
+    }
+
+    private val asciiWidths = HashMap<Float, FloatArray>()
 
     /**
      * `overflow: "truncate"`: [text] as it is where [room] holds it, else what a guess of its letters' widths and then of
@@ -49,6 +61,9 @@ internal object ZrText {
 
     private const val DOTS = "..."
 
+    /** What [breaks] everywhere: outside the alphabets zrender knows. */
+    private val OTHER_LETTERS = Regex("[^\\u0020-\\u024F\\u0370-\\u10FF\\u1200-\\u13FF\\u1E00-\\u206F]")
+
     /**
      * `fitLabelFontSize` (HA's fit-label-font-size.ts): the largest size up to [sizeCss] at which [text], wrapped in
      * [width], is no higher than [height] and no word is broken.
@@ -61,7 +76,7 @@ internal object ZrText {
         val plain = text.split('\n').size
         // As ECharts measures it: with its border.
         val whole = plain * sizeCss + 2.0
-        val words = text.split(' ', ',', '&', '?', '/', ';', ']').flatMap { w -> w.split(Regex("[^\\u0020-\\u024F\\u0370-\\u10FF\\u1200-\\u13FF\\u1E00-\\u206F]")) }.filter { it.isNotEmpty() }
+        val words = text.split(' ', ',', '&', '?', '/', ';', ']').flatMap { w -> w.split(OTHER_LETTERS) }.filter { it.isNotEmpty() }
         val most = height / whole * sizeCss
         fun fits(size: Double): Boolean {
             val at = roomAt(size)

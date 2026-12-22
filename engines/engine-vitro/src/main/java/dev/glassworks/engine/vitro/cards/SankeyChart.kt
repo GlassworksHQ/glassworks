@@ -122,6 +122,9 @@ internal class SankeyChart(
         }
     }
 
+    /** The home, or without one the largest node, for a tap that's nowhere, and its box. */
+    fun main(): Pair<Hit, RectF>? = (boxes.firstOrNull { it.first.id == "home" } ?: boxes.maxByOrNull { it.first.value })?.let { Hit(it.first, null, null, null) to it.second }
+
     fun at(x: Float, y: Float): Hit? {
         boxes.lastOrNull { it.second.contains(x, y) }?.let { return Hit(it.first, null, null, null) }
         val all = Region(0, 0, floor(widthCss).toInt() + 1, floor(heightCss).toInt() + 1)

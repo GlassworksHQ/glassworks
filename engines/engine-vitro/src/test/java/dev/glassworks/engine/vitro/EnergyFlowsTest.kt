@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.EnergySankeyCardView
 import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.EnergyColor
@@ -312,6 +313,75 @@ class EnergyFlowsTest {
         row.removeView(energy)
         idle()
         assertEquals(null, tip())
+    }
+
+    /** Its double tap has no place, and opens nothing: what most goes through, on either flow. */
+    @Test
+    fun talkBacksTapOnAFlowSaysTheHomesPart() {
+        for ((type, home) in listOf("energy-sankey" to "Home\n5.55 kWh", "power-sankey" to "Home\n1.3 kW")) {
+            chart(show(card(type))).performClick()
+            idle()
+            assertEquals(type, home, tip())
+            ChartTips.close()
+        }
+        assertTrue(opened.toString(), opened.isEmpty())
+    }
+
+    /** A sensor that says the same again draws nothing again; one that says another power does. */
+    @Test
+    fun onlyAnotherPowerDrawsTheFlowAgain() {
+        val c = show(card("power-sankey"))
+        val before = chart(c).contentDescription
+        fun drawnAgain(change: () -> Unit): Boolean {
+            chart(c).contentDescription = "as it was"
+            change()
+            idle()
+            return chart(c).contentDescription != "as it was"
+        }
+        assertFalse(drawnAgain { power(grid = "-200", sun = "1500", car = "600") })
+        assertFalse("the same in another way", drawnAgain { put("sensor.sun_power", "Roof power", "1500.0", "W") })
+        assertTrue(drawnAgain { power(grid = "-200", sun = "1600", car = "600") })
+        assertTrue(before != chart(c).contentDescription)
+    }
+
+    /** No sensor says anything when a room is renamed or a device moved to another: Home Assistant's registries do. */
+    @Test
+    fun aRenamedRoomIsRenamedInBothFlows() {
+        fun room(id: String, name: String) {
+            HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().apply { for (e in listOf("sensor.car", "sensor.car_power")) put(JSONObject().put("ei", e).put("ai", id)) }))
+            HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", id).put("name", name)))
+            ctx.store.renotifyAll()
+            idle()
+        }
+        try {
+            room("garage", "Garage")
+            for (type in listOf("energy-sankey", "power-sankey")) {
+                val c = show(card(type))
+                fun said() = plain(chart(c).contentDescription)
+                assertTrue("$type: ${said()}", "Garage" in said())
+                room("garage", "Workshop")
+                assertTrue("$type renamed: ${said()}", "Workshop" in said() && "Garage" !in said())
+                room("carport", "Carport")
+                assertTrue("$type moved: ${said()}", "Carport" in said())
+                room("garage", "Garage")
+            }
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    /** `ha-card { height: 400px }`, 500 from the top down, and all it's given only in a grid or a panel. */
+    @Test
+    fun aFlowFillsAGridAndAPanelAndNoStack() {
+        fun height(layout: String?, options: String): Float {
+            ctx.cardLayout = layout
+            val c = card("energy-sankey", options)
+            c.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ctx.px(700f), View.MeasureSpec.EXACTLY))
+            return c.measuredHeight / ctx.dp
+        }
+        assertEquals("beside a taller card in a horizontal stack", 400f, height(null, ",layout:'horizontal'"), 0.5f)
+        assertEquals(500f, height(null, ",layout:'vertical'"), 0.5f)
+        for (layout in listOf("grid", "panel")) assertEquals(layout, 700f, height(layout, ",layout:'horizontal'"), 0.5f)
     }
 
     @Test
