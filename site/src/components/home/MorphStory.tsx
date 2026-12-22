@@ -441,7 +441,7 @@ export function MorphStory({
                 type="button"
                 className={s.haStepBtn}
                 data-story-ctl="temp-down"
-                onClick={() => setTemp((deg) => Math.max(60, deg - 1))}
+                onClick={() => { setTemp((deg) => Math.max(60, deg - 1)); }}
                 aria-label={t("story.ha.down")}
               >
                 −
@@ -451,7 +451,7 @@ export function MorphStory({
                 type="button"
                 className={s.haStepBtn}
                 data-story-ctl="temp-up"
-                onClick={() => setTemp((deg) => Math.min(80, deg + 1))}
+                onClick={() => { setTemp((deg) => Math.min(80, deg + 1)); }}
                 aria-label={t("story.ha.up")}
               >
                 +

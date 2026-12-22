@@ -16,7 +16,7 @@ const made = new Map<string, T>();
 /** [lang]'s `t`. A key it doesn't have yet is in English; one English doesn't have stops the build. */
 export function textFor(lang: string): T {
   let t = made.get(lang);
-  if (!t) made.set(lang, (t = translator(lang, catalogs[lang], catalogs.en!, missing).t));
+  if (!t) made.set(lang, (t = translator(lang, catalogs[lang], catalogs.en, missing).t));
   return t;
 }
 
@@ -26,11 +26,10 @@ export function textsIn(lang: string, ns: readonly string[]): Catalog {
   return Object.fromEntries(Object.entries({ ...catalogs.en, ...catalogs[lang] }).filter(([k]) => wanted(k)));
 }
 
+const words = new Map(Object.entries(data).map(([lang, texts]) => [lang, new Map(Object.entries(texts))]));
+
 /** [english], a text from the repo's data (a frame's, a shard's), in [lang]; as it is when it isn't translated. */
-export function said(lang: string, english: string): string {
-  const words = data[lang];
-  return words && Object.hasOwn(words, english) ? words[english]! : english;
-}
+export const said = (lang: string, english: string): string => words.get(lang)?.get(english) ?? english;
 
 function deep<V>(lang: string, value: V): V {
   if (typeof value === "string") return said(lang, value) as V;

@@ -10,11 +10,10 @@ export const OTHER_LANGS = LANGS.filter((l) => l !== "en");
 export const LANG_KEY = "site.lang";
 
 /** The pages that exist in every language. The docs, the blog and the rest are in English only. */
-const TRANSLATED = "^/(?:(?:frames|panes|shards)(?:/[^/]+)?|vitro)?$";
-const translated = new RegExp(TRANSLATED);
+const TRANSLATED = /^\/(?:(?:frames|panes|shards)(?:\/[^/]+)?|vitro)?$/;
 
 /** [path], an English address, has a page in the other languages too. */
-export const isTranslated = (path: string) => translated.test(path);
+export const isTranslated = (path: string) => TRANSLATED.test(path);
 
 /** An address as its language and its English address: "/de/frames" is ["de", "/frames"]. */
 export function splitPath(path: string): [lang: string, path: string] {
@@ -26,7 +25,7 @@ export function splitPath(path: string): [lang: string, path: string] {
 /** Where [href] (an English address, with any #hash) is in [lang]: itself when it's in English only or off the site. */
 export function linkIn(lang: string, href: string): string {
   if (lang === "en" || !href.startsWith("/")) return href;
-  const path = href.split(/[?#]/, 1)[0]!;
+  const path = href.replace(/[?#].*$/, "");
   if (!isTranslated(path)) return href;
   return `/${lang}${path === "/" ? "" : path}${href.slice(path.length)}`;
 }
@@ -39,7 +38,7 @@ export function linkIn(lang: string, href: string): string {
 export const LANG_SCRIPT =
   `(function(){try{var a=${JSON.stringify(LANGS)},c=location.pathname.split('/')[1];` +
   `if(c!=='en'&&a.indexOf(c)>0){document.documentElement.lang=c;return}` +
-  `if(!new RegExp(${JSON.stringify(TRANSLATED)}).test(location.pathname))return;` +
+  `if(!new RegExp(${JSON.stringify(TRANSLATED.source)}).test(location.pathname))return;` +
   `var s=null;try{s=localStorage.getItem(${JSON.stringify(LANG_KEY)})}catch(e){}` +
   `var p=s?[s]:(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language]),l='en';` +
   `function b(t){return String(t).toLowerCase().split('-')[0]}` +

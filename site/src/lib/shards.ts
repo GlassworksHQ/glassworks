@@ -31,6 +31,8 @@ export type Shard = {
 /** Android's version for a minSdk, as people know it. */
 const ANDROID: Record<number, string> = { 26: "8", 28: "9", 29: "10", 30: "11", 31: "12", 33: "13", 34: "14", 35: "15" };
 
+const iconFile = (id: string) => path.join(process.cwd(), "..", "shards", id, "src/main/shard/icon.svg");
+
 export const shards: Shard[] = catalog.shards.map((s) => {
   const android = ANDROID[s.minSdk];
   if (!android) throw new Error(`shards/catalog.json: ${s.id} has minSdk ${s.minSdk}, which src/lib/shards.ts has no Android version for`);
@@ -39,7 +41,7 @@ export const shards: Shard[] = catalog.shards.map((s) => {
     id: s.id, name: s.name, version: s.version, publisher: s.publisher, license: s.license, key: s.key, source: s.source, android, app,
     requires: s.requires,
     ...(s.gwp && { download: { url: s.gwp.url, bytes: s.gwp.size } }),
-    icon: fs.readFileSync(path.join(process.cwd(), "..", "shards", s.id, "src/main/shard/icon.svg"), "utf8"),
+    icon: fs.readFileSync(iconFile(s.id), "utf8"),
   };
 });
 
@@ -48,7 +50,7 @@ export const shardById = (id: string) => shards.find((s) => s.id === id);
 /** What [id] does, in one line in [lang]: the text on the panel's own Shards page. */
 export function shardLine(lang: string, id: string): string {
   const key = `shards.add.description.${id}`;
-  const line = shardWords[lang]?.[key] ?? shardWords.en![key];
+  const line = shardWords[lang]?.[key] ?? shardWords.en[key];
   if (!line) throw new Error(`core's shards/en.json has no ${key}, which /shards shows`);
   return line;
 }

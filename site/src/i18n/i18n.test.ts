@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { argumentsOf, pickLanguage } from "@glassworks/i18n";
 import { STAGE_TEXT, cardTags, testedText } from "@glassworks/frame-card";
@@ -38,9 +39,9 @@ describe("the head's script", () => {
     const root = { lang: "en" };
     let went: string | undefined;
     const location = { pathname: path, search: "", hash: "#x", replace: (to: string) => { went = to; } };
-    new Function("location", "document", "navigator", "localStorage", LANG_SCRIPT)(
-      location, { documentElement: root }, { languages, language: languages[0] }, { getItem: () => picked },
-    );
+    runInNewContext(LANG_SCRIPT, {
+      location, document: { documentElement: root }, navigator: { languages, language: languages[0] }, localStorage: { getItem: () => picked },
+    });
     return { went, lang: root.lang };
   };
 
@@ -65,10 +66,10 @@ describe("the head's script", () => {
 
 describe("text", () => {
   it.each(OTHER_LANGS)("%s has every text, with English's arguments", (lang) => {
-    expect(Object.keys(catalogs[lang]!).sort()).toEqual(Object.keys(catalogs.en!).sort());
-    for (const [key, text] of Object.entries(catalogs[lang]!)) {
-      expect(argumentsOf(text), key).toEqual(argumentsOf(catalogs.en![key]!));
-      expect(text.split("\n").length, `${key}: lines`).toBe(catalogs.en![key]!.split("\n").length);
+    expect(Object.keys(catalogs[lang]).sort()).toEqual(Object.keys(catalogs.en).sort());
+    for (const [key, text] of Object.entries(catalogs[lang])) {
+      expect(argumentsOf(text), key).toEqual(argumentsOf(catalogs.en[key]));
+      expect(text.split("\n").length, `${key}: lines`).toBe(catalogs.en[key].split("\n").length);
     }
   });
 
@@ -101,7 +102,7 @@ describe("the repo's data", () => {
       for (const [k, r] of Object.entries(f.ratings)) expect(g.ratings[k as keyof typeof g.ratings].value).toBe(r.value);
       for (const p of panes) expect(supportIn(lang, f, p.id).support).toBe(support(f, p.id).support);
     }
-    expect(Object.keys(data[lang]!).sort()).toEqual(Object.keys(data.de!).sort());
+    expect(Object.keys(data[lang]).sort()).toEqual(Object.keys(data.de).sort());
     expect(panesIn(lang).map((p) => p.id)).toEqual(panes.map((p) => p.id));
     for (const s of shards) expect(shardLine(lang, s.id)).not.toBe("");
   });

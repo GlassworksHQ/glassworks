@@ -545,13 +545,13 @@ export function VitroBlindTest() {
                 <span className={currentCorrect ? s.verdictOk : s.verdictMiss}>
                   {isBonus ? bonusVerdictText() : currentCorrect ? t("blind.right") : t("blind.wrong")}
                 </span>
-                <span className={s.stat}>{isBonus ? bonusStatText : t("blind.match", { percent: decimal(lang, round!.match) })}</span>
+                <span className={s.stat}>{round ? t("blind.match", { percent: decimal(lang, round.match) }) : bonusStatText}</span>
               </div>
 
-              {!isBonus && showDiff && (
+              {round && showDiff && (
                 <div className={s.diffBox}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={round!.diffSrc} alt={t("blind.diff.of", { round: roundName })} />
+                  <img src={round.diffSrc} alt={t("blind.diff.of", { round: roundName })} />
                   <span className={s.diffCap}>{t("blind.diff")}</span>
                 </div>
               )}
