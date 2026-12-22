@@ -30,18 +30,25 @@ interface ExactHeight {
          * wrappers that add only their paddings and margins (a card's visibility wrapper, its containment), when it's
          * within a px of [natural]. NaN when the view reports none (or one a px or more off): the layout keeps main's
          * whole px from it down (#3007: exactness only through a fully exact prefix), and for a card that failed: its own
-         * code never runs again. Read once per measure of [view] ([HaGridLayout] keeps it), as a card may work it out here.
+         * code never runs again. A card HA's warning stands in for has the warning's height, and an empty box (a layout
+         * card with no cards) its paddings' (#3496). Read once per measure of [view] ([HaGridLayout] keeps it), as a card may work it out here.
          */
         fun of(view: View, natural: Int): Double {
             var v: View = view
             var insets = 0
             while (true) {
+                if (v is CardSurface) {
+                    if (v.failure != null) return Double.NaN
+                    v.entityNotFoundView?.let { return of(it, natural - insets) + insets }
+                }
                 if (v is ExactHeight) {
-                    if (v is CardSurface && v.failure != null) return Double.NaN
-                    val exact = v.exactHeightPx.toDouble() + insets
+                    // Less a float's own error: ten gauges of 296.05 px (296.04999f) came out a hair under HA's half px,
+                    // and everything under them a px high (#3496).
+                    val exact = ExactOrigin.whole(v.exactHeightPx.toDouble()) + insets
                     return if (abs(exact - natural) < 1.0) exact else Double.NaN
                 }
                 val g = v as? ViewGroup ?: return Double.NaN
+                if (g.childCount == 0 && natural == insets + g.paddingTop + g.paddingBottom) return natural.toDouble()
                 if (g.childCount != 1) return Double.NaN
                 val c = g.getChildAt(0)
                 if (c.visibility == View.GONE) return Double.NaN

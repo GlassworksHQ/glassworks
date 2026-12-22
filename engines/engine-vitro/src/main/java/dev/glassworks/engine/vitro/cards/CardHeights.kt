@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import kotlin.math.max
 
 /*
@@ -63,5 +64,8 @@ internal fun iconLinePx(text: TextView, linePx: Float, iconPx: Float): Float {
     val fm = text.paint.fontMetrics
     val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, text.textSize, linePx)
     val half = xHeightPx(text) / 2f
-    return max(above, iconPx / 2f + half) + max(linePx - above, iconPx / 2f - half)
+    val line = max(above, iconPx / 2f + half) + max(linePx - above, iconPx / 2f - half)
+    // GeckoView's lines are whole app units; the outline's x-height isn't.
+    val au = GeckoTextCut.appUnitsPerDevPx(text.resources.displayMetrics.density)
+    return Math.round(line * au).toFloat() / au
 }

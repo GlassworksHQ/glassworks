@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -277,6 +278,21 @@ class SectionsExactHeightTest {
         val each = 38 + 12 + unreportedHeight(view) + 36
         val tops = headingTops(view, lights)
         assertEquals(listOf(0, each, 2 * each), tops)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // the icon's line needs the font's own metrics
+    @Test fun whatIsUnderHasErrorCardInAStackKeepsItsFraction() {
+        // #3496: the heading's section is 38.4 px and 36 of gap, then the error card, its icon a 24.17 CSS px line between
+        // two 16 px paddings: 84.25 px. The heading under both is at 194.65 px, 195. HA draws a warning as the same card.
+        val tops = listOf("""{"type":"tile"}""", """{"type":"gauge","entity":"sensor.gone"}""", """{"type":"plant-status","entity":"plant.gone"}""", """{"type":"light","entity":"light.gone"}""")
+            .associateWith { card -> headingTops(sections(heading("A"), stack(card), heading("B")), EntityStore().apply { markSnapshot(emptySet()) }) }
+        assertEquals(tops.mapValues { listOf(0, 195) }, tops)
+    }
+
+    @Test fun whatIsUnderAnEmptyLayoutCardKeepsItsFraction() {
+        // 12 px of its own paddings under a heading's 74.4: the headings under it are at 122.4, 196.8, 271.2 and 345.6 px.
+        val empty = """{"type":"grid","cards":[{"type":"custom:layout-card","layout_type":"custom:grid-layout"}]}"""
+        assertEquals(listOf(0, 122, 197, 271, 346), tops((listOf(heading("A"), empty) + listOf("B", "C", "D", "E").map { heading(it) }).joinToString(",")))
     }
 
     @Test fun aMasonryVerticalStackOfHeadingsIsItsExactHeight() {

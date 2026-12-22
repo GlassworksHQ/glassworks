@@ -264,13 +264,28 @@ class CardExactHeightsTest {
         assertEquals(0, asked)
     }
 
-    /** What decides the height of a card in a slot is the slot, and HA's warning in a card's place is another card's. */
+    @Test fun hasWarningInACardsPlaceIsAsTallAsItsErrorCard() {
+        // 84.25 px, as `tile-no-entity`'s error card on the device run's b726 (#3496).
+        val activity = screen()
+        store.markSnapshot(emptySet())
+        for (card in listOf("""{"type":"plant-status","entity":"plant.gone"}""", """{"type":"gauge","entity":"sensor.gone"}""", """{"type":"light","entity":"light.gone"}""")) {
+            val view = when (config(card).type) {
+                "gauge" -> dev.glassworks.engine.vitro.cards.GaugeCardView(context(activity), config(card))
+                "light" -> dev.glassworks.engine.vitro.cards.LightCardView(context(activity), config(card))
+                else -> dev.glassworks.engine.vitro.cards.PlantStatusCardView(context(activity), config(card))
+            }
+            assertEquals(card, 84.25, exact(view.at(activity, 486)), 0.001)
+        }
+        assertEquals(84.25, exact(dev.glassworks.engine.vitro.cards.HaErrorCardView(context(activity), "No entity").at(activity, 486)), 0.001)
+    }
+
+    /** What decides the height of a card in a slot is the slot. */
     @Test fun aCardSizedBySomethingElseReportsNone() {
         val root = ParityFiles.committed
         val frame = ParityFrame.load().first { it.id == "s1" }
         val cases = ParityCase.loadAll(root).associateBy { it.id }
         RuntimeEnvironment.setQualifiers(frame.qualifiers)
-        for (id in listOf("picture-entity-rows-3", "statistics-graph-rows", "plant-status-missing")) {
+        for (id in listOf("picture-entity-rows-3", "statistics-graph-rows")) {
             val case = cases.getValue(id)
             val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
             val card = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ParityReference.find(root, frame, case), drawBitmap = false).slotViews.first()

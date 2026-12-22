@@ -49,6 +49,9 @@ internal object ExactOrigin {
 
     private fun units(px: Double): Long = Math.round(px * UNIT)
 
+    /** [px] to the nearest [UNIT]th, which every position GeckoView lays out is a whole number of: NaN stays NaN. */
+    fun whole(px: Double): Double = if (px.isNaN()) px else units(px).toDouble() / UNIT
+
     private fun halfUp(units: Long): Long = Math.floorDiv(units + UNIT / 2, UNIT)
 
     fun roundHalfUp(x: Double): Int = halfUp(units(x)).toInt()

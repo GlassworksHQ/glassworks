@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
@@ -52,11 +53,11 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
      * HA's hui-warning, drawn in place of the whole card while its plant is missing. Declared before [init]: the first
      * [render] runs inside it, and a later initializer would forget the warning it added.
      */
-    private var missingWarning: View? = null
+    private var missingWarning: ErrorCardRow? = null
 
     /** The name's lines and the readings' before rounding (#3469, #3470), and a picture's 30 % of the cell's exact width. */
     override val exactHeightPx: Float
-        get() = ExactOrigin.exactWidthOf(this)?.takeIf { missingWarning == null }?.let(::exactPx) ?: Float.NaN
+        get() = missingWarning?.exactHeightPx ?: ExactOrigin.exactWidthOf(this)?.let(::exactPx) ?: Float.NaN
 
     private fun exactPx(width: Float): Float = paddingTop + paddingBottom +
         root.exactColumnPx { c -> (c as? PlantReadingsRow)?.exactHeightPx ?: bannerPx?.invoke(width - paddingLeft - paddingRight) }
