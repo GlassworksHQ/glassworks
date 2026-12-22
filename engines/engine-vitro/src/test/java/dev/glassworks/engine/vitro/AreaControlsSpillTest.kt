@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.crossfade
+import dev.glassworks.engine.vitro.ui.wrapConditions
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -154,6 +155,32 @@ class AreaControlsSpillTest {
         for ((_, k, spot) in spots) {
             assertEquals(listOf(names[k]), tap(row, spot.exactCenterX(), spot.exactCenterY()).map { it.substringBefore('.') })
         }
+    }
+
+    @Test
+    fun aStackTakenAwayMidFadeLeavesNothingInItsRow() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        val ctx = testContext(activity, store)
+        val card = Spiller(ctx).apply { spills(true) }
+        val vitro = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession() }
+        val row = HorizontalStackRow(activity, 0).apply { addView(card) }
+        vitro.addView(row, 600, 100)
+        activity.setContentView(vitro)
+        val conditions = dev.glassworks.engine.vitro.model.VisibilityCondition.parseList(JSONArray("""[{"condition":"state","entity":"light.desk","state":"on"}]"""))
+        val stack = titled(20, 40)
+        row.addView(vitro.wrapConditions(conditions, stack, ctx))
+        fun after(ms: Long) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        fun fading() = HorizontalStackRow::class.java.getDeclaredField("fading").apply { isAccessible = true }.get(row) as List<*>
+        after(0)
+        // Its condition stops holding: it fades, and an update takes it out of the row on the way.
+        store.putLocal(EntityState("light.desk", "off", emptyMap()))
+        repeat(6) { after(16) }
+        assertEquals("fading", listOf<Any?>(stack), fading())
+        row.removeView(stack)
+        assertEquals(emptyList<Any?>(), fading())
+        after(1_000)
+        assertEquals(emptyList<Any?>(), fading())
     }
 
     @Test
