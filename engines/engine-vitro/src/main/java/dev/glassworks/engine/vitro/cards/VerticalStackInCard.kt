@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactRow
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.ExactTextBlock
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -157,68 +158,6 @@ class VerticalStackInCardView(
             column.measuredHeight > measuredHeight - paddingTop - paddingBottom
         }
         updateSpillTouch()
-    }
-
-    /**
-     * The cards of `horizontal: true` side by side (`#root { display: flex }`), the row as tall as its tallest card and
-     * each card stretched to it (`align-items: stretch`). Its exact height is the tallest card's own ([ExactHeight.of],
-     * #3305), read at each card's own height before the stretch: a 38.4 px heading beside an 84 px tile reports 38.4,
-     * not the 84 it's stretched to. NaN when a card reports none. The stretch measures only the cards shorter than the
-     * row again, as LinearLayout's uniform height would.
-     */
-    private class ExactRow(context: android.content.Context) : LinearLayout(context), ExactHeight {
-        init { orientation = HORIZONTAL }
-
-        override var exactHeightPx = Float.NaN
-            private set
-
-        var overflows = false
-            private set
-
-        /** The cards the row stretches to its height, and whether each originally asked for MATCH_PARENT. */
-        private val stretched = ArrayList<View>()
-        private val restoreMatchParent = ArrayList<View>()
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val fixedHeight = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
-            stretched.clear()
-            restoreMatchParent.clear()
-            for (i in 0 until childCount) {
-                val c = getChildAt(i)
-                val lp = c.layoutParams
-                if (lp.height == MATCH_PARENT) {
-                    stretched += c
-                    restoreMatchParent += c
-                    lp.height = WRAP_CONTENT
-                } else if (fixedHeight) {
-                    stretched += c
-                }
-            }
-            // Measure every child at its natural height (UNSPECIFIED), never constrained by a fixed slot's height
-            // (which would shrink children inside a nested vertical-stack to 0).
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            var tallest = Double.NaN
-            var exact = true
-            for (i in 0 until childCount) {
-                val c = getChildAt(i)
-                if (c.visibility == GONE) continue
-                val e = ExactHeight.of(c, c.measuredHeight)
-                if (e.isNaN()) exact = false else if (tallest.isNaN() || e > tallest) tallest = e
-            }
-            exactHeightPx = if (!exact || tallest.isNaN()) Float.NaN else (tallest + paddingTop + paddingBottom).toFloat()
-            if (fixedHeight) setMeasuredDimension(measuredWidth, MeasureSpec.getSize(heightMeasureSpec))
-            val inner = measuredHeight - paddingTop - paddingBottom
-            for (c in restoreMatchParent) c.layoutParams.height = MATCH_PARENT
-            for (c in stretched) {
-                if (c.visibility != GONE && c.measuredHeight < inner) {
-                    c.measure(MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY))
-                }
-            }
-            overflows = (0 until childCount).any { i ->
-                val c = getChildAt(i)
-                c.visibility != GONE && c.measuredHeight > inner
-            }
-        }
     }
 
     private companion object {
