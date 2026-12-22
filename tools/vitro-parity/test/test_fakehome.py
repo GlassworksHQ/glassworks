@@ -1146,11 +1146,12 @@ SERVICE_NAME = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
 
 def without_action_names(v):
-    """[v] without its actions' literal service names (`perform_action: light.turn_on`): a service is no entity. A
-    template there (button-card's `[[[ … ]]]`) stays, with the entities it reads."""
+    """[v] without its actions' literal service names (`perform_action: light.turn_on`, or a picture-elements service
+    button's `action: light.turn_off`): a service is no entity. An action type (`action: more-info`) has no dot, so it
+    never reads as one. A template there (button-card's `[[[ … ]]]`) stays, with the entities it reads."""
     if isinstance(v, dict):
         return {k: without_action_names(x) for k, x in v.items()
-                if not (k in ("perform_action", "service") and isinstance(x, str) and SERVICE_NAME.match(x))}
+                if not (k in ("perform_action", "service", "action") and isinstance(x, str) and SERVICE_NAME.match(x))}
     if isinstance(v, list):
         return [without_action_names(x) for x in v]
     return v
@@ -1163,6 +1164,9 @@ class ActionNamesTest(unittest.TestCase):
         named = set(ID.findall(json.dumps(without_action_names(card))))
         self.assertEqual(without_action_names(card)["tap_action"], {})
         self.assertIn("light.kitchen", named)
+        # A service button's `action` is a service too; an action type stays (it names no entity).
+        button = {"type": "service-button", "action": "light.turn_off", "tap_action": {"action": "more-info"}}
+        self.assertEqual(without_action_names(button), {"type": "service-button", "tap_action": {"action": "more-info"}})
 
 
 class Corpus(unittest.TestCase):

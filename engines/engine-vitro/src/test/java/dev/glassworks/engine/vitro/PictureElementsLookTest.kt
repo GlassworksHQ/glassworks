@@ -7,8 +7,10 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.view.View
+import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.FloorplanLayout
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -57,5 +59,26 @@ class PictureElementsLookTest {
         assertNull(label.background)
         assertEquals(14f, label.textSize / dp, 0.5f)
         assertEquals((8 * dp).toInt(), label.paddingLeft)
+    }
+
+    @Test
+    fun floorplanLayoutCentersOddSizedChildrenWithoutRoundingBias() {
+        // #3414: CSS `left/top` + `translate(-50%, -50%)` rounds after subtracting half the child's size.
+        // Rounding cx/cy first and subtracting integer measuredWidth / 2 biased odd-sized children +1 px on both axes
+        // (e.g. a 95x179 state badge at 25%, 30% on a 223x223 floorplan: 55.75 - 47.5 = 8.25 -> 8, not 56 - 47 = 9;
+        // 66.9 - 89.5 = -22.6 -> -23, not 67 - 89 = -22), while even-sized children stay put.
+        val floorplan = FloorplanLayout(activity).apply { ratio = 1f }
+        val odd = View(activity).apply { layoutParams = ViewGroup.LayoutParams(95, 179) }
+        val even = View(activity).apply { layoutParams = ViewGroup.LayoutParams(40, 24) }
+        floorplan.addView(odd, FloorplanLayout.Params(xFrac = 0.25f, yFrac = 0.30f))
+        floorplan.addView(even, FloorplanLayout.Params(xFrac = 0.25f, yFrac = 0.30f))
+        val exact = MeasureSpec.makeMeasureSpec(223, MeasureSpec.EXACTLY)
+        floorplan.measure(exact, exact)
+        floorplan.layout(0, 0, 223, 223)
+
+        assertEquals(8 to -23, odd.left to odd.top)
+        assertEquals(95 to 179, odd.width to odd.height)
+        assertEquals(36 to 55, even.left to even.top)
+        assertEquals(40 to 24, even.width to even.height)
     }
 }
