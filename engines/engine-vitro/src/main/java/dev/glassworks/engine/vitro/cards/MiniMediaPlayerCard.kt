@@ -666,7 +666,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         art.radiusPx = radius
         val border = borderCss
         art.playerTop = (r.player.y - border) * ctx.dp
-        art.playerBottom = (r.player.bottom - border) * ctx.dp
+        // The player's box ends where the card does (`align-self: flex-end`), a px down in a card a px taller too.
+        art.playerBottom = (r.player.bottom - border) * ctx.dp + (bottom - top - measuredHeight).coerceAtLeast(0)
         progress.radiusPx = radius
     }
 

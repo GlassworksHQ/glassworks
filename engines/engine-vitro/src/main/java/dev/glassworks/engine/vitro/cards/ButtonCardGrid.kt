@@ -185,7 +185,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val p = items.singleOrNull()?.layoutParams as? Params ?: return Float.NaN
         val h = p.cssHeight?.takeIf { it.unit != "%" && !it.isAuto } ?: return Float.NaN
         val alone = !p.isText && !p.isField && p.r1 - p.r0 == 1 && rowGap == null && marginsPx(p, 0f).let { it[0] + it[2] == 0 }
-        return if (open && alone) h.px(0f, p.fontPx) * dp + paddingRemainder else Float.NaN
+        // A row of its own height is that tall whatever is in it.
+        return if (open && alone && rows.none { it.fixed != null }) h.px(0f, p.fontPx) * dp + paddingRemainder else Float.NaN
     }
 
     /** The card's top and bottom paddings as whole px ([CustomButtonCardView.snapSides]), keeping what that adds. */

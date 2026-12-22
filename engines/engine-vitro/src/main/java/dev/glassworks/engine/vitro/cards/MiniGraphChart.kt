@@ -98,10 +98,10 @@ internal class MiniGraphChart(
         fillPaths.clear(); linePaths.clear(); fillShaders.clear(); lineShaders.clear(); pointXs.clear(); pointYs.clear()
         // The gradients run down the whole SVG: `<rect height='100%'>` with `gradientTransform='rotate(90)'`.
         val bottom = (svgHeight * s).toFloat()
-        // In a view a px taller than the graph the fills go on to its edge: a stretch of under 1 %, only for them.
-        val stretch = if (height > bottom && height - bottom < 2f) height / bottom else 1f
+        // In a view a px taller than the graph the fills' bottom edge goes on to the view's; the curve stays on its line.
+        val floor = if (height > bottom && height - bottom < 2f) height.toFloat() else bottom
         for (se in series) {
-            fillPaths += se.fill?.let { scaled(it, s, s * stretch) }
+            fillPaths += se.fill?.let { scaled(it, s, floor) }
             linePaths += se.line?.let { scaled(it, s) }
             val colorShader = se.gradient?.let { thresholdShader(it, bottom) }
             fillShaders += se.fill?.let {
@@ -150,15 +150,17 @@ internal class MiniGraphChart(
         return LinearGradient(0f, 0f, 0f, bottom, colors, positions, Shader.TileMode.CLAMP)
     }
 
-    private fun scaled(p: MiniGraphGraph.Path, s: Double, sy: Double = s): Path {
+    /** [p] at [s] device px an SVG unit, what lies on the SVG's bottom edge at [floor]. */
+    private fun scaled(p: MiniGraphGraph.Path, s: Double, floor: Float = (svgHeight * s).toFloat()): Path {
         val out = Path()
+        fun y(v: Double) = if (kotlin.math.abs(v - svgHeight) < 1e-6) floor else (v * s).toFloat()
         var a = 0
         for (op in p.ops) {
             when (op) {
-                MiniGraphGraph.MOVE -> { out.moveTo((p.args[a] * s).toFloat(), (p.args[a + 1] * sy).toFloat()); a += 2 }
-                MiniGraphGraph.LINE -> { out.lineTo((p.args[a] * s).toFloat(), (p.args[a + 1] * sy).toFloat()); a += 2 }
+                MiniGraphGraph.MOVE -> { out.moveTo((p.args[a] * s).toFloat(), y(p.args[a + 1])); a += 2 }
+                MiniGraphGraph.LINE -> { out.lineTo((p.args[a] * s).toFloat(), y(p.args[a + 1])); a += 2 }
                 MiniGraphGraph.QUAD -> {
-                    out.quadTo((p.args[a] * s).toFloat(), (p.args[a + 1] * sy).toFloat(), (p.args[a + 2] * s).toFloat(), (p.args[a + 3] * sy).toFloat())
+                    out.quadTo((p.args[a] * s).toFloat(), y(p.args[a + 1]), (p.args[a + 2] * s).toFloat(), y(p.args[a + 3]))
                     a += 4
                 }
                 MiniGraphGraph.CLOSE -> out.close()

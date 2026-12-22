@@ -123,6 +123,8 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         if (extra <= 0) return
         layout(left, top, right, bottom + extra)
         chart.reachDown(extra)
+        // Their columns end where the graph does (`top: 0; bottom: 0`, style.js:322-334), the lower label at its foot.
+        for (l in listOfNotNull(labels, labelsSecondary)) if (l.parent === this) l.layout(l.left, l.top, l.right, l.bottom + extra)
     }
 
     /** Everything over the graph, CSS px, as the last measure placed it. */

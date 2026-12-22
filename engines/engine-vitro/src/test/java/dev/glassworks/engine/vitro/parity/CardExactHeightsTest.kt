@@ -197,6 +197,102 @@ class CardExactHeightsTest {
         assertEquals(emptyList<String>(), off)
     }
 
+    @Test fun aButtonInAGridRowOfItsOwnHeightReportsNone() {
+        // The row is 48.5 px, the icon cell in it 48.2: the card is as tall as the row.
+        val card = dev.glassworks.engine.vitro.cards.CustomButtonCardView(context(screen()), config("""{"type":"custom:button-card","icon":"mdi:home","show_name":false,
+            "styles":{"card":[{"padding":"0"}],"img_cell":[{"height":"48.2px"}],"grid":[{"grid-template-areas":"\"i\""},{"grid-template-rows":"48.5px"}]}}""")).at(screen(), 486)
+        assertEquals(75, card.measuredHeight)
+        assertTrue("the cell's own height isn't the card's", exact(card).isNaN())
+    }
+
+    @Test fun aClockWeatherCardsErrorIsAsTallWhetherItDrewBeforeOrNot() {
+        // In a cell 225.33 px wide its header's height follows the fraction; the error in its place doesn't.
+        fun View.inAThird() = also { (it.parent as? ViewGroup)?.removeView(it) }.at(screen(), 676, cols = 3)
+        val drawn = drawnCase("clock-weather-card").inAThird() as dev.glassworks.engine.vitro.cards.ClockWeatherCardView
+        val before = exact(drawn)
+        val ctx = field<dev.glassworks.engine.vitro.ui.VitroCardContext>(drawn, "ctx")
+        val clock = JSONObject(ParityFiles.committed.resolve("corpus/clock-weather-card.json").readText()).getJSONObject("card")
+        ctx.store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray().put(clock.getString("entity"))))
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        val after = exact(drawn.inAThird())
+        val fresh = exact(dev.glassworks.engine.vitro.cards.ClockWeatherCardView(ctx, config(clock.toString())).inAThird())
+        assertTrue("it drew the weather first: $before, then $fresh", before > fresh + 50)
+        val header = field<Any>(drawn, "header")
+        assertTrue("its header follows the width here", field<Float>(header, "heightPerPx") > 0f)
+        assertEquals(fresh, after, 0.001)
+    }
+
+    @Test fun aLightsNameLineFollowsTheThemesTextSize() {
+        entity("light.a", "on", "friendly_name" to "Lamp", "brightness" to 128, "supported_color_modes" to listOf("brightness"))
+        val activity = screen()
+        for (scale in listOf(1f, 1.25f, 1.5f)) {
+            val card = dev.glassworks.engine.vitro.cards.LightCardView(context(activity, scale), config("""{"type":"light","entity":"light.a"}""")).at(activity, 486)
+            assertEquals("at $scale", card.measuredHeight.toDouble(), exact(card), 0.99)
+        }
+    }
+
+    /** [id]'s card as its case draws it, in a cell 486 px wide, and laid out again [extra] px taller. */
+    private fun drawnCase(id: String): View {
+        val root = ParityFiles.committed
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val case = ParityCase.parse(id, JSONObject(root.resolve("corpus/$id.json").readText()))
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val card = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ParityReference.find(root, frame, case), drawBitmap = false).slotViews.first()
+        (card.parent as? ViewGroup)?.removeView(card)
+        return card.at(activity, 486)
+    }
+
+    private fun View.laidOutTaller(extra: Int) = layout(0, 0, measuredWidth, measuredHeight + extra)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> field(v: Any, name: String): T = generateSequence<Class<*>>(v.javaClass) { it.superclass }
+        .firstNotNullOf { c -> c.declaredFields.firstOrNull { it.name == name } }.apply { isAccessible = true }.get(v) as T
+
+    @Test fun aGraphsFillReachesTheBottomWithoutLeavingItsLine() {
+        val card = drawnCase("mini-graph-card")
+        val chart = ParityViews.all(card).first { it is dev.glassworks.engine.vitro.cards.MiniGraphChart }
+        // Every y the curve goes through, as the paths hold them: the fill is the line, then its two bottom corners.
+        fun ys(name: String): List<Float> {
+            chart.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(chart.width, chart.height, android.graphics.Bitmap.Config.ARGB_8888)))
+            val path = field<List<android.graphics.Path?>>(chart, name).first()!!
+            val at = path.approximate(0.001f)
+            return (0 until at.size / 3).map { at[3 * it + 2] }
+        }
+        for (extra in 0..1) {
+            card.laidOutTaller(extra)
+            val fill = ys("fillPaths")
+            val line = ys("linePaths")
+            assertEquals("$extra px taller: the curve", line.min(), fill.min(), 0.04f)
+            assertEquals("$extra px taller: where the line ends", line.last(), fill.zipWithNext().first { (_, b) -> b >= chart.height - 1 }.first, 0.04f)
+            if (extra == 1) assertEquals("the fill's edge", chart.height.toFloat(), fill.max(), 1e-3f)
+        }
+    }
+
+    @Test fun aGraphsLowerLabelStaysAtItsBottom() {
+        val card = drawnCase("mini-graph-card-icon-thresholds-hard")
+        fun fromBottom(): List<Int> = ParityViews.all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.MiniGraphLayout.Labels>().filter { it.isShown }.map { l ->
+            card.height - (card as ViewGroup).let { c -> android.graphics.Rect().also { r -> l.getChildAt(1).getDrawingRect(r); c.offsetDescendantRectToMyCoords(l.getChildAt(1), r) } }.bottom
+        }.toList()
+        card.laidOutTaller(0)
+        val own = fromBottom()
+        assertTrue("it has labels", own.isNotEmpty())
+        for (extra in listOf(1, 1, 0)) { card.laidOutTaller(extra); assertEquals("$extra px taller", own, fromBottom()) }
+    }
+
+    @Test fun aFullCoversShadeReachesAsFarAsItsArtwork() {
+        val card = drawnCase("mini-media-player-full-cover-movie")
+        val art = ParityViews.all(card).first { it.javaClass.simpleName == "MmpArtView" }
+        for (extra in listOf(0, 1, 1, 0)) {
+            card.laidOutTaller(extra)
+            assertEquals("$extra px taller", art.height.toFloat(), field<Float>(art, "playerBottom"), 0.75f)
+        }
+        card.laidOutTaller(1)
+        val taller = field<Float>(art, "playerBottom")
+        card.laidOutTaller(0)
+        assertEquals(1f, taller - field<Float>(art, "playerBottom"), 1e-3f)
+    }
+
     @Test fun aFloorplanReachesTheBottomOfACardLaidOutAPxTaller() {
         val activity = screen()
         val card = dev.glassworks.engine.vitro.cards.PictureElementsCardView(context(activity), config("""{"type":"picture-elements","image":"/local/none.png","aspect_ratio":"16:9","elements":[]}"""))

@@ -71,7 +71,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private val labels: LinearLayout
     private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
 
-    /** The brightness' line and the name's are 26.88 CSS px each, unrounded (#3469). */
+    /** The brightness' line and the name's are 26.88 CSS px each, unrounded (#3469); the name's, at the theme's text size ([lineBox]). */
     override val exactHeightPx: Float
         get() {
             val line = 1.6f * nameView.textSize
@@ -79,7 +79,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             return paddingTop + paddingBottom + col.exactColumnPx { c ->
                 // The dial is as wide as its cell leaves it, to a fraction of a px, between its two bounds.
                 if (c !== labels) return@exactColumnPx 2 * 16f * ctx.dp + dialPx.coerceIn(100f * ctx.dp, 200f * ctx.dp)
-                labels.exactColumnPx { if (it === brightnessView) line else nameView.exactTextPx(line) }
+                labels.exactColumnPx { if (it === brightnessView) line else nameView.exactTextPx(line * ctx.theme.fontScale) }
             }
         }
 

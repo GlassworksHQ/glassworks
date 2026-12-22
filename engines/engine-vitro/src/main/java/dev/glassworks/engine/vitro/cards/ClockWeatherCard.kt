@@ -167,7 +167,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     internal val exacts = ExactHeights { it is SpaceBetween }
     private lateinit var column: LinearLayout
     override val exactHeightPx: Float
-        get() = paddingTop + paddingBottom + exacts.of(column) + (header?.heightPerPx ?: 0f) * ((ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()) - measuredWidth)
+        get() = paddingTop + paddingBottom + exacts.of(column) + (header?.takeIf { entityError == null }?.heightPerPx ?: 0f) * ((ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()) - measuredWidth)
 
     init {
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
