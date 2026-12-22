@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.compat
 import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
+import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -49,9 +50,9 @@ private val T = Catalog("vitro")
  * of HA's own frontend that an island page doesn't have ([IslandFrontend], the `learned` reasons of [viewReason]). No
  * card is named here: the config and the island find them themselves.
  *
- * - **Bubble Card's older pop-ups** ([holdsOldPopUp]): the pop-up is one card of a stack, and the stack's other cards are
- *   its content. Bubble takes them all off the page until the pop-up opens. An island has only the pop-up's own card, so
- *   the content would sit open on the dashboard.
+ * - **Bubble Card pop-ups that open themselves** ([BubblePopUps.opensItself], a `trigger`): only Bubble's own script does
+ *   that. Any other pop-up draws nothing until its link opens it, and what's in it is checked then
+ *   ([dev.glassworks.engine.vitro.ui.PopUpHost]).
  *
  * - **auto-entities' matches** ([matchedReason], [matchedRowsReason]): auto-entities picks its rows (or cards) at run
  *   time, so its config can't say whether Vitro draws every one. Vitro draws it natively, and when what it matched
@@ -90,6 +91,11 @@ object WebFallback {
         for (root in CardRouter.viewRoots(view)) {
             cardDecision(root.card, learned, true)?.let { return it.copy(position = CompatChecker.position(root)) }
         }
+        // A `#…` link is Vitro's when a pop-up on the view answers it. Another card's own page may be what listens for any other.
+        val hashes = BubblePopUps.hashes(view)
+        CardRouter.viewRoots(view).firstOrNull { BubblePopUps.hasStrayLink(it.card.raw, hashes) }?.let {
+            return Decision(T("vitro.handoff.pop_up_missing"), it.card.type, CompatChecker.position(it))
+        }
         return null
     }
 
@@ -112,7 +118,6 @@ object WebFallback {
         if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
             wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
         }
-        if (holdsOldPopUp(card)) return Decision(T("vitro.handoff.old_pop_up"), "custom:bubble-card")
         if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
@@ -137,6 +142,9 @@ object WebFallback {
 
     private fun cardDecision(card: CardConfig, learned: ((CardConfig) -> String?)?, options: Boolean): Decision? {
         val type = card.type
+        // Closed, it draws nothing, and what's in it is checked as it opens. One that opens itself (`trigger`) needs Bubble's
+        // own script to do so.
+        if (card.drawsNothing) return if (BubblePopUps.opensItself(card)) Decision(T("vitro.handoff.pop_up_trigger"), BubblePopUps.TYPE) else null
         ownDecision(card, learned, options)?.let { return it }
         // Only a generated field needs special handling. Check a fixed inner list like any other card.
         val written = if (type == AUTO_ENTITIES) AutoEntitiesConfig.generatedParam(card.raw) else null
@@ -205,19 +213,6 @@ object WebFallback {
     }
 
     internal const val AUTO_ENTITIES = "custom:auto-entities"
-
-    /**
-     * True when [card] is a stack Vitro draws that holds a Bubble Card pop-up without `cards` of its own, the format
-     * before 3.2.0, beside other cards: its content (3.4.3's isStandalonePopUpConfig, cards/pop-up/migration.js, and
-     * prepareStructure, cards/pop-up/create.js).
-     */
-    private fun holdsOldPopUp(card: CardConfig): Boolean {
-        if (card.type !in VitroSupport.CORE_CARD_TYPES && card.type !in VitroSupport.HACS_CARD_TYPES) return false
-        val cards = card.raw.optJSONArray("cards")?.takeIf { it.length() > 1 } ?: return false
-        return (0 until cards.length()).mapNotNull(cards::optJSONObject).any {
-            it.opt("type") == "custom:bubble-card" && it.opt("card_type") == "pop-up" && it.optJSONArray("cards") == null
-        }
-    }
 
     private const val MAX_WRAP_DEPTH = 32
 

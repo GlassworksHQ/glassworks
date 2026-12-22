@@ -431,7 +431,7 @@ class VitroDrawingTest {
         assertEquals("frontend rule=island-budget card 2 type=custom:other",
             route("""{"cards":[{"type":"custom:first"},{"type":"custom:john-smith-192-0-2-7"}]}""", budget = 1))
         assertEquals("frontend rule=island-budget card 1 type=custom:bubble-card",
-            route("""{"cards":[{"type":"custom:bubble-card","card_type":"pop-up"}]}""", budget = 0))
+            route("""{"cards":[{"type":"custom:bubble-card","card_type":"media-player"}]}""", budget = 0))
         assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"named-room"}]}"""))
         assertEquals("frontend rule=view-config", route("""{"type":"private-view"}"""))
         assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"light.private"}]}"""))

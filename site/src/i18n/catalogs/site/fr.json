@@ -451,7 +451,7 @@
   "vitro.seo.title": "Vitro : tableaux de bord Home Assistant natifs sous Android",
   "vitro.seo.description": "Vitro affiche en natif les cartes Home Assistant compatibles sur tablettes et panneaux muraux Android. Vérifie ton tableau de bord et compare temps de chargement, défilement et mémoire mesurés.",
   "vitro.hacs.weather": "icônes météo fixes",
-  "vitro.hacs.bubble": "séparateur et boutons",
+  "vitro.hacs.bubble": "séparateur, boutons et pop-ups",
   "vitro.hacs.button": "sans modèles JS",
   "vitro.cards": "Découvre {core} cartes intégrées et {hacs} cartes personnalisées",
   "vitro.cards.core": "Vitro prend en charge les dispositions en sections, en maçonnerie, en panneau et avec barre latérale. Les cartes de page web ouvrent toujours leurs pages dans une vue web.",

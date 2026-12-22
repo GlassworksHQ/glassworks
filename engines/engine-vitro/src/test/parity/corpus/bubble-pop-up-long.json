@@ -1,0 +1,246 @@
+{
+ "title": "A pop-up taller than the screen, scrolled to its top (#3362)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "popup": "#kitchen",
+ "view_config": {
+  "title": "Pop-up",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:fridge",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 0"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 1"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 2"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 3"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 4"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 5"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 6"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 7"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 8"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 9"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 10"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 11"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 12"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 13"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 14"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 15"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 16"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 17"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 18"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 19"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 20"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 21"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 22"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 23"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 24"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 25"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 26"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 27"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 28"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 29"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 30"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 31"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 32"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 33"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 34"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 35"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 36"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 37"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 38"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Lamp 39"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

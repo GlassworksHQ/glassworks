@@ -653,18 +653,71 @@ function wrappedBuiltIn(card: Obj, depth = 0): string | null {
   return null;
 }
 
-/**
- * A stack Vitro draws that holds a Bubble Card pop-up without `cards` of its own (the format before 3.2.0) beside other
- * cards: its content, which only Bubble hides until the pop-up opens (WebFallback.holdsOldPopUp).
- */
-const holdsOldPopUp = (card: Obj): boolean =>
-  Array.isArray(card.cards) &&
-  card.cards.length > 1 &&
-  card.cards.some((c) => isObj(c) && c.type === "custom:bubble-card" && c.card_type === "pop-up" && !Array.isArray(c.cards));
+// ---- Bubble Card's pop-ups (BubblePopUps) ----
 
-/** The same in a card Vitro draws, or in any card it builds: WebFallback looks there before an island takes the card whole. */
-const buildsOldPopUp = (card: Obj): boolean =>
-  ((CORE.has(cardType(card)) || HACS.has(cardType(card))) && holdsOldPopUp(card)) || producedCards(card, true).some(([, c]) => buildsOldPopUp(c));
+const BUBBLE = "custom:bubble-card";
+const isPopUp = (card: unknown): boolean => isObj(card) && card.type === BUBBLE && card.card_type === "pop-up";
+/** The format before 3.2.0: a card of the stack that holds its content. */
+const isOldPopUp = (card: unknown): boolean => isObj(card) && isPopUp(card) && !Array.isArray(card.cards);
+const POP_UP_STACKS = new Set(["vertical-stack", "horizontal-stack", "grid", "custom:stack-in-card", "custom:vertical-stack-in-card"]);
+const isOldStack = (card: Obj): boolean => POP_UP_STACKS.has(cardType(card)) && Array.isArray(card.cards) && card.cards.some(isOldPopUp);
+
+/** Closed, a pop-up (and an old one's whole stack) draws nothing: what's in it counts only once its link opens it. */
+const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
+
+/** A pop-up with a `trigger` opens by itself, which needs Bubble's own script. */
+function opensItself(card: Obj): boolean {
+  const popUps: Obj[] = isPopUp(card) ? [card] : Array.isArray(card.cards) ? card.cards.filter(isObj).filter(isOldPopUp) : [];
+  // Without a `trigger`, the older `trigger_entity` with its `trigger_state`.
+  return popUps.some(({ trigger, trigger_entity, trigger_state }) => (Array.isArray(trigger) ? trigger.length > 0 : trigger ? true : !!trigger_entity && !!trigger_state));
+}
+
+const buildsOneThatOpensItself = (card: Obj): boolean => (drawsNothing(card) ? opensItself(card) : producedCards(card, true).some(([, c]) => buildsOneThatOpensItself(c)));
+
+/** The hashes of the pop-ups in a card, or in any card it builds, that a link can open. */
+function popUpHashes(card: Obj): string[] {
+  const popUps = isPopUp(card) ? [card] : isOldStack(card) && Array.isArray(card.cards) ? card.cards.filter(isObj).filter(isOldPopUp) : null;
+  if (!popUps) return producedCards(card, false).flatMap(([, c]) => popUpHashes(c));
+  return popUps.map((p) => p.hash).filter((h): h is string => typeof h === "string" && h.length > 1 && h.startsWith("#"));
+}
+
+const MISSING_POP_UP = "a link to a `#…` address that no Bubble Card pop-up on the view answers";
+
+/** Whether a card Vitro draws has a `#…` link none of `hashes` answers (BubblePopUps.hasStrayLink). A bare `#` closes the open one. */
+function hasStrayLink(value: unknown, hashes: Set<string>): boolean {
+  if (Array.isArray(value)) return value.some((v) => hasStrayLink(v, hashes));
+  if (!isObj(value) || isPopUp(value) || isOldStack(value)) return false;
+  const type = typeof value.type === "string" ? value.type : "";
+  if (type === "custom:button-card" || (type.startsWith("custom:") && !HACS.has(type))) return false;
+  const to = value.navigation_path;
+  if (typeof to === "string" && to.length > 1 && to.startsWith("#") && !hashes.has(to) && (value.action === undefined || value.action === "navigate")) return true;
+  return Object.values(value).some((v) => hasStrayLink(v, hashes));
+}
+
+/** Why a pop-up opens in Home Assistant's frontend, or null when Vitro draws it and all its cards (PopUpHost.reason). */
+function popUpReason(card: Obj): string | null {
+  const cards = Array.isArray(card.cards) ? card.cards.filter(isObj) : [];
+  const popUps = isPopUp(card) ? [card] : cards.filter(isOldPopUp);
+  for (const p of popUps) {
+    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0];
+    if (own) return own;
+  }
+  const needsFrontend = (c: Obj): string | null => {
+    const v = verdict(c);
+    if (v.frontend) return v.reasons[0] ?? null;
+    if (!v.native) return null;
+    for (const [, inner] of producedCards(c, true)) {
+      const why = needsFrontend(inner);
+      if (why) return why;
+    }
+    return null;
+  };
+  for (const c of cards) {
+    const why = isPopUp(c) ? null : needsFrontend(c);
+    if (why) return why;
+  }
+  return null;
+}
 
 /** True when a card is built in or produces one at any depth: the island can only draw those as summaries. */
 function needsHaFrontend(card: Obj): boolean {
@@ -704,8 +757,12 @@ function verdict(card: Obj): Verdict {
     reasons.add(`\`${type}\` is a custom card with no native renderer`);
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }
-  const oldPopUp: Verdict = { native: false, frontend: true, reasons: ["an older Bubble Card pop-up (the rest of its stack is its content, which only Bubble hides)"], notes: [] };
-  if (holdsOldPopUp(card)) return oldPopUp;
+  const opens: Verdict = { native: false, frontend: true, reasons: ["a Bubble Card pop-up that opens itself (`trigger`)"], notes: [] };
+  if (drawsNothing(card)) {
+    if (opensItself(card)) return opens;
+    const why = popUpReason(card);
+    return { native: true, reasons: [], notes: why ? [`the pop-up opens in Home Assistant's frontend: ${why}`] : [] };
+  }
   // The strict rule (NativeOptions): an option or value the native card doesn't draw as HA does. A card the island
   // can't draw sends its view to HA's frontend for it (WebFallback); any other card goes to its island.
   const options = cardOptionReasons(NATIVE_OPTIONS, type, card, HA_READS);
@@ -728,7 +785,7 @@ function verdict(card: Obj): Verdict {
     for (const r of reasons) notes.add(`would fall back for ${r}, but ${why}`);
     return { native: true, reasons: [], notes: [...notes] };
   }
-  if (reasons.size > 0 && buildsOldPopUp(card)) return oldPopUp;
+  if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
 }
 
@@ -1755,6 +1812,11 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
+  // What a closed pop-up holds isn't part of its view.
+  if (drawsNothing(card)) {
+    view.tier2++;
+    return;
+  }
   if (type === "iframe" && card.url) {
     // The view stays native, but the frame's own page runs in a GeckoView island: it isn't browser-free.
     view.tier3++;
@@ -1886,9 +1948,14 @@ export function auditDashboard(input: string): VitroAuditResult {
       view.tier3++;
       view.triggers.push({ view: name, path: name, type: "view", reasons: own.map((r) => `${FRONTEND} ${r}`) });
     }
+    const roots: [Obj, string][] = [];
+    const root = (card: Obj, loc: string) => {
+      roots.push([card, loc]);
+      walkCard(card, loc, view);
+    };
     const each = (list: unknown, loc: (i: number) => string) => {
       (Array.isArray(list) ? list : []).forEach((card, i) => {
-        if (isObj(card)) walkCard(card, loc(i), view);
+        if (isObj(card)) root(card, loc(i));
         else view.warnings.push(`${loc(i)}: not a card (expected a map with a type), skipped`);
       });
     };
@@ -1900,7 +1967,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     if (type === "panel" && cardObjects.length > 0) {
       // The engine parses only the objects in `cards:`, so a panel view's card is the first of those.
       const first = cards.indexOf(cardObjects[0]);
-      walkCard(cardObjects[0], `${name}/card[${first}]`, view);
+      root(cardObjects[0], `${name}/card[${first}]`);
       if (cardObjects.length > 1) {
         view.warnings.push(`${name}: a panel view shows only its first card, so the other ${cardObjects.length - 1} aren't checked`);
       }
@@ -1908,9 +1975,16 @@ export function auditDashboard(input: string): VitroAuditResult {
       sections.forEach((sec, si) => each(sec.cards, (ci) => `${name}/section[${si}]/card[${ci}]`));
       const sidebar = isObj(v.sidebar) ? objects(v.sidebar.sections) : [];
       sidebar.forEach((sec, si) => each(sec.cards, (ci) => `${name}/sidebar/section[${si}]/card[${ci}]`));
-      if (isObj(v.header) && isObj(v.header.card)) walkCard(v.header.card, `${name}/header/card`, view);
+      if (isObj(v.header) && isObj(v.header.card)) root(v.header.card, `${name}/header/card`);
     } else {
       each(cards, (ci) => `${name}/card[${ci}]`);
+    }
+    // A `#…` link is Vitro's when a pop-up anywhere on the view answers it (WebFallback.viewDecision).
+    const hashes = new Set(roots.flatMap(([card]) => popUpHashes(card)));
+    const stray = roots.find(([card]) => hasStrayLink(card, hashes));
+    if (stray) {
+      view.tier3++;
+      view.triggers.push({ view: name, path: stray[1], type: cardType(stray[0]), reasons: [`${FRONTEND} ${MISSING_POP_UP}`] });
     }
     view.checkOnPanel = view.tier3 === 0 && originalStates;
     view.native = view.tier3 === 0 && !originalStates;

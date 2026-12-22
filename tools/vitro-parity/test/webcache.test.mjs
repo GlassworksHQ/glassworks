@@ -146,6 +146,29 @@ test('webCalendarScrollsFromDump mirrors CalendarScrollPick.webScrolls', () => {
   assert.deepEqual(webCalendarScrollsFromDump({}), {});
 });
 
+test('a pop-up screen is stored and read only with its pop-up on it', () => {
+  const result = (slots, more = {}) => ({ ready: true, blank: false, loaded: true, screen: { w: 1620, h: 1080 }, dump: { dpr: 1.5, viewY: 0, slots, ...more } });
+  const open = { type: 'bubble-pop-up', x: 270, y: 56, w: 540, h: 664 };
+  const batch = sampleBatch({ popup: '#kitchen' });
+  const dir = mkdtempSync(join(tmpdir(), 'gw-webpopup-'));
+  try {
+    const png = join(dir, 'web.png');
+    writeFileSync(png, 'picture');
+    const key = 'a'.repeat(40);
+    for (const [r, ok] of [
+      [result([open]), true], [result([]), false], [result([{ ...open, type: 'tile' }]), false], [result([open, { ...open, type: 'tile' }]), false],
+      [result([open], { popUpCover: 'ha-toast' }), false],
+    ]) {
+      assert.equal(isCacheableWebResult(batch, r), ok, JSON.stringify(r.dump));
+      writeWebCache(dir, key, png, r);
+      assert.equal(readWebCache(dir, key, batch) !== null, ok, `read: ${JSON.stringify(r.dump)}`);
+      assert.ok(readWebCache(dir, key, sampleBatch()), 'any other screen reads it as before');
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('writeWebCache and readWebCache round-trip cleanly and validate entries', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gw-webcache-'));
   try {

@@ -451,7 +451,7 @@
   "vitro.seo.title": "Vitro: dashboards nativos do Home Assistant para Android",
   "vitro.seo.description": "O Vitro desenha os cartões compatíveis do Home Assistant de forma nativa em tablets Android e painéis de parede. Verifique seu dashboard e compare tempos de carregamento, rolagem e uso de memória.",
   "vitro.hacs.weather": "ícones do clima estáticos",
-  "vitro.hacs.bubble": "separador e botões",
+  "vitro.hacs.bubble": "separador, botões e pop-ups",
   "vitro.hacs.button": "sem modelos JS",
   "vitro.cards": "Conheça {core} cartões integrados e {hacs} personalizados",
   "vitro.cards.core": "O Vitro é compatível com os layouts de seções, alvenaria, painel e barra lateral. Os cartões de página web ainda abrem suas páginas em uma janela do navegador.",

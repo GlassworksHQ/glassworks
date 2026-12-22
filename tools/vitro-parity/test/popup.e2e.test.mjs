@@ -67,8 +67,9 @@ function drawnOver(slot) {
 test('the device probe opens a Bubble pop-up by its hash and reads it alone, in both formats', { skip }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const fake = await startFake(ROOT, CORPUS, { cards: CARDS });
-  const browser = await launch();
+  let browser;
   try {
+    browser = await launch(); // one that doesn't start still stops the fake
     const page = await browser.newPage({ viewport: { width: 1080, height: 720 }, deviceScaleFactor: 1.5 });
     await page.addInitScript(({ origin }) => {
       if (location.origin !== origin) return;
@@ -134,7 +135,7 @@ test('the device probe opens a Bubble pop-up by its hash and reads it alone, in 
     const end = read(await settled('#attic', (r) => read(r).includes(29)));
     assert.ok(!end.includes(0), 'nor above its scroller');
   } finally {
-    await browser.close();
+    await browser?.close();
     fake.stop();
   }
 });
