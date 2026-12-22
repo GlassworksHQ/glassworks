@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -50,8 +51,9 @@ internal data class FrontendVisit(
     val decision: WebFallback.Decision,
     val action: HeaderAction? = null,
     val dialog: String? = null,
+    val linkUrl: String? = null,
 ) {
-    fun target(url: String) = if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
+    fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
 
 /** The sidebar and toolbar read the same live get_panels answer, including after panels_updated. */
@@ -69,8 +71,14 @@ internal fun VitroView.bindSidebar(
 /** What a card on this view can ask of its page: its own history, and the header's menu button. */
 internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) })
 
-internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -> Unit) {
+internal fun VitroView.bindFrontend(refresh: () -> Unit, pageUrl: () -> String?, open: (FrontendVisit) -> Unit) {
     onWebView = { view, decision -> open(FrontendVisit(view, decision)) }
+    onViewLink = { view ->
+        val url = pageUrl()
+        FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList)).also { match ->
+            if (match && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.POP_UP_REASON), linkUrl = url))
+        }
+    }
     onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->
         val query = "more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
             (moreInfoView?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")

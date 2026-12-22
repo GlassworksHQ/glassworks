@@ -199,6 +199,12 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
             return
         }
     }
+    if (onViewLink?.invoke(viewCfg) == true) {
+        scheduler.cancelBuild(dropPartial = true)
+        closePooledIslands()
+        webViewIndex = index
+        return
+    }
     webViewIndex = null
     val t0 = SystemClock.elapsedRealtime()
     val prev = currentViewIndex

@@ -278,6 +278,7 @@ class VitroView(
      * as it is (a view with no page).
      */
     var onWebView: ((ViewConfig, WebFallback.Decision) -> Unit)? = null
+    internal var onViewLink: ((ViewConfig) -> Boolean)? = null
 
     /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
     internal var panelFrontendReason: ((ViewConfig) -> String?)? = null

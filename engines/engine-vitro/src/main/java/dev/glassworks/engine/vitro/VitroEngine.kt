@@ -364,10 +364,11 @@ class VitroEngine(
                     handBack.schedule(url) { closedView ->
                         if (disposed || !fallbackInFront()) return@schedule
                         Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
-                        // A dialog closed over this view. Back must not open the dialog again.
-                        if (closedView != null) {
+                        // A dialog or pop-up closed over this view: Back must not reopen it or visit the view twice.
+                        val closed = closedView ?: popUpView
+                        if (closed != null) {
                             currentUrl = null
-                            if (history.lastOrNull() == closedView) history.removeLast()
+                            if (samePage(url, closed) && history.lastOrNull()?.let { samePage(it, closed) } == true) history.removeLast()
                         }
                         load(url)
                     }
@@ -453,6 +454,7 @@ class VitroEngine(
         private var pendingBack = false
 
         private var toolbarVisit: HeaderHandoff? = null
+        private var popUpView: String? = null
 
         private fun finishToolbarVisit() {
             // HA calls reload_resources before offering Refresh. Either choice (or Back)
@@ -891,13 +893,14 @@ class VitroEngine(
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload) { visit ->
+            vitroView.bindFrontend(::reload, { currentUrl }) { visit ->
                 if (disposed || !nativeActive || !ownsRoute()) return@bindFrontend
                 val v = visit.view
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
                 val url = buildViewUrl(currentOrigin, currentDashboardPath, path) ?: return@bindFrontend
                 leaveNativeDashboard()
                 toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
+                popUpView = visit.linkUrl?.let(FrontendLinks::withoutFragment)
                 val target = visit.target(url)
                 if (visit.dialog != null) {
                     currentUrl?.let(::remember)
@@ -906,7 +909,7 @@ class VitroEngine(
                 currentUrl = target
                 if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason))
                 else openInFallback(target, VitroDrawing.frontend(v, visit.decision.reason), v.index, visit.title(vitroView),
-                    decision = if (visit.action == null && visit.dialog == null) visit.decision else null)
+                    decision = if (visit.action == null && visit.dialog == null && visit.linkUrl == null) visit.decision else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
@@ -961,14 +964,14 @@ class VitroEngine(
                 return loadPage(redirected, visit)
             }
             if (visit != PageVisit.LOAD && sameDocumentFragment(currentUrl, url) && nativeActive && ownsRoute() &&
-                !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl) {
+                !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl && !isWebView(url)) {
                 currentUrl = url
                 lastNativeUrl = url
                 host.onLocationChange(url)
                 return
             }
             assist.close()
-            handBack.clear()
+            handBack.clear(); popUpView = null
             recorder.cancelMount()
             vitroView.sidebar.close()
             finishToolbarVisit()
@@ -1170,7 +1173,7 @@ class VitroEngine(
                 // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a
                 // dashboard with no config, a route HA's router replaced with its default panel) is no step back, or
                 // Back would walk the panel through HA's pages, and land on one that strands it.
-                if (!backToNative()) returnTarget()?.let { target ->
+                if (!backToNative()) (popUpView ?: returnTarget())?.let { target ->
                     currentUrl = null // the page the panel started on isn't a step to come back to
                     load(target)
                 } ?: curtain.reveal() // nowhere to cancel to: HA's page, as far as it is
@@ -1472,7 +1475,7 @@ class VitroEngine(
         }
 
         /** HA's frontend has the page, and there's a native view (or the panel's own dashboard) to go back to from it. */
-        private fun leadsBack() = toolbarVisit != null || history.any(::drawsNatively) || returnTarget() != null
+        private fun leadsBack() = toolbarVisit != null || popUpView != null || history.any(::drawsNatively) || returnTarget() != null
 
         /** Whether Vitro draws what [url] opens, now that its dashboard is [config]: not one that is HA's for another reason. */
         private fun drawsEdited(url: String, config: DashboardConfig): Boolean = !HomeDashboardStrategy.webOnly(url, client?.haConfig) &&

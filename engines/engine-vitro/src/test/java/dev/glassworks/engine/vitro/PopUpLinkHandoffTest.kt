@@ -1,0 +1,452 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Links with a `#fragment` targeting a Bubble Card `card_type: pop-up` (#3456): hand off to Home Assistant's frontend
+ * only when the target view has a pop-up whose `hash` matches the fragment (and Bubble Card is a dashboard resource),
+ * stay in the fallback until the hash clears, keep the pop-up out of Back history once closed, and leave unmatched
+ * fragments native.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class PopUpLinkHandoffTest {
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private val base = FakeHaServer.BASE
+    private val start = "$base/wall-test/start"
+    private val other = "$base/wall-test/other"
+    private val living = "$base/wall-test/living"
+    private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = start)
+
+    private val lifecycle = Robolectric.buildActivity(Activity::class.java)
+    private lateinit var activity: Activity
+    private val host = RecordingHost()
+    private val server = FakeHaServer()
+    private val engines = ArrayList<VitroEngine>()
+    private val opened = ArrayList<Page>()
+
+    @Before fun setUp() {
+        activity = lifecycle.setup().get()
+        server.resources = JSONArray().put(JSONObject().put("url", "/hacsfiles/Bubble-Card/bubble-card.js").put("type", "module"))
+        server.dashboards = JSONArray()
+            .put(JSONObject().put("url_path", "wall-test").put("title", "Wall"))
+            .put(JSONObject().put("url_path", "dash-b").put("title", "Dash B"))
+            .put(JSONObject().put("url_path", "dash-c").put("title", "Dash C"))
+        server.dashboardConfig = JSONObject(WALL_DASHBOARD)
+        server.dashboardConfigs = mapOf(
+            "dash-b" to JSONObject(DASH_B),
+            "dash-c" to JSONObject(DASH_C),
+        )
+    }
+
+    @After fun tearDown() {
+        engines.forEach { runCatching { it.islandServer.stop() } }
+        opened.forEach { page ->
+            runCatching {
+                val f = page.javaClass.getDeclaredField("client"); f.isAccessible = true
+                (f.get(page) as? HaDashboardClient)?.close()
+            }
+        }
+        server.shutdown()
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
+
+    private fun engine(fb: RecordingEngine) = VitroEngine(
+        fallback = fb, settings = { settings }, enabled = { true },
+        tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
+    ).also { engines += it }
+
+    private fun page(e: VitroEngine): Page = e.open(activity, host, Color.BLACK).also {
+        opened += it
+        activity.setContentView(it.view)
+        idle()
+    }
+
+    private fun readyPage(fb: RecordingEngine, url: String = start): Page = page(engine(fb)).also {
+        it.load(url)
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        host.portMessages.clear()
+    }
+
+    private fun vitroView(page: Page): VitroView = (page.view as ViewGroup).getChildAt(0) as VitroView
+    private fun RecordingEngine.fallbackOpen() = opens.single { it.background == Color.BLACK }
+    private fun RecordingEngine.fallbackPage() = pages[opens.indexOf(fallbackOpen())]
+
+    private fun assertNative(page: Page, fp: RecordingPage? = null) {
+        settleHandoff()
+        assertEquals("native view visible", View.VISIBLE, vitroView(page).visibility)
+        fp?.let { assertEquals("fallback hidden", View.GONE, it.view.visibility) }
+    }
+
+    private fun assertFallback(page: Page, fp: RecordingPage) {
+        settleHandoff()
+        assertEquals("native view hidden", View.GONE, vitroView(page).visibility)
+        assertEquals("fallback visible", View.VISIBLE, fp.view.visibility)
+    }
+
+    private fun tapNavigate(page: Page, path: String, replace: Boolean = false) {
+        val vv = vitroView(page)
+        val ctx = vv.cardContext(ThemeResolver.resolve(vv.themeCatalog, true), vv.currentViewIndex)!!
+        ctx.performAction(ActionConfig("navigate", navigationPath = path, replace = replace), null)
+        idle()
+    }
+
+    @Test fun sameViewPopUpLinkOpensInFrontendAndCloseLeavesCleanBackHistory() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living")
+        awaitMain("on living") { host.locations.lastOrNull() == living }
+
+        tapNavigate(page, "/wall-test/living#kitchen")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertEquals(listOf("$living#kitchen"), fp.loads.toList())
+        assertFallback(page, fp)
+
+        // HA's page reporting the pop-up URL stays in fallback (must not hand back while open).
+        fpHost.onLocationChange("$living#kitchen")
+        settleHandoff()
+        assertFallback(page, fp)
+
+        // Closing the pop-up in HA removes the hash -> hands back to native `living`.
+        fpHost.onLocationChange(living)
+        awaitMain("back to native living") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+
+        // Back from `living` must go to `start` (neither reopening `#kitchen` nor repeating `living`).
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        assertEquals(start, host.locations.last())
+        assertEquals(listOf("$living#kitchen"), fp.loads.toList())
+    }
+
+    @Test fun backWhileSameViewPopUpIsOpenReturnsToViewWithoutReopeningPopUp() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living")
+        awaitMain("on living") { host.locations.lastOrNull() == living }
+
+        tapNavigate(page, "/wall-test/living#kitchen")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+        assertTrue("Back available while pop-up is open", page.canGoBack)
+
+        // Back closes the pop-up and returns to `living`.
+        page.goBack()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+
+        // Second Back goes to `start`.
+        page.goBack()
+        idle()
+        assertEquals(start, host.locations.last())
+    }
+
+    @Test fun crossViewPopUpLinkOpensInFrontendAndHandlesCloseAndBack() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/other")
+        awaitMain("on other") { host.locations.lastOrNull() == other }
+
+        // Cross-view to `living#kitchen` (same dashboard).
+        tapNavigate(page, "/wall-test/living#kitchen")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertEquals(listOf("$living#kitchen"), fp.loads.toList())
+        assertFallback(page, fp)
+
+        // Closing pop-up lands natively on `living`; Back then goes to `other`.
+        fpHost.onLocationChange(living)
+        awaitMain("back to native living") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals(other, host.locations.last())
+
+        // Re-open cross-view pop-up and press Back while open -> returns directly to `other`.
+        tapNavigate(page, "/wall-test/living#kitchen")
+        settleHandoff()
+        assertFallback(page, fp)
+        page.goBack()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+    }
+
+    @Test fun crossDashboardPopUpLinkAndUnloadedDashboardNavigationDoNotBounce() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+
+        // Cross-dashboard link to `/dash-b/room#lights` (dash-b not loaded yet).
+        tapNavigate(page, "/dash-b/room#lights")
+        awaitMain("dash-b pop-up opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertEquals(listOf("$base/dash-b/room#lights"), fp.loads.toList())
+        assertFallback(page, fp)
+
+        // Reporting the pop-up URL again must not bounce back to Vitro.
+        fpHost.onLocationChange("$base/dash-b/room#lights")
+        settleHandoff()
+        assertFallback(page, fp)
+        assertEquals(1, fp.loads.size)
+
+        // Inside HA, user moves to `/dash-c/room#lamp` whose config Vitro doesn't have yet:
+        // hands back once so showConfig fetches dash-c, then opens dash-c/room#lamp once with no bounce.
+        fpHost.onLocationChange("$base/dash-c/room#lamp")
+        awaitMain("dash-c pop-up loaded") { fp.loads.lastOrNull() == "$base/dash-c/room#lamp" }
+        assertFallback(page, fp)
+        val loadsAfterDashC = fp.loads.size
+        fpHost.onLocationChange("$base/dash-c/room#lamp")
+        settleHandoff()
+        assertFallback(page, fp)
+        assertEquals("no bounce loop on dash-c", loadsAfterDashC, fp.loads.size)
+    }
+
+    @Test fun coldStartAndReloadOnPopUpUrlOpenInFrontend() {
+        val fb = RecordingEngine()
+        val page = page(engine(fb))
+        page.load("$living#kitchen")
+        awaitMain("cold start opened fallback") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        assertEquals(listOf("$living#kitchen"), fp.loads.toList())
+        assertFallback(page, fp)
+
+        // Back from a cold-start pop-up closes it onto the bare native view.
+        assertTrue("Back closes cold-start pop-up", page.canGoBack)
+        page.goBack()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+
+        // Explicit load (reload) of `$living#kitchen` from native `living` opens the pop-up again.
+        page.load("$living#kitchen")
+        settleHandoff()
+        assertFallback(page, fp)
+        assertEquals(listOf("$living#kitchen", "$living#kitchen"), fp.loads.toList())
+    }
+
+    @Test fun navigationReplaceWithPopUpSkipsReplacedViewInBackHistory() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/other")
+        awaitMain("on other") { host.locations.lastOrNull() == other }
+
+        tapNavigate(page, "/wall-test/living#kitchen", replace = true)
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertFallback(page, fp)
+
+        // Close pop-up -> lands on `living`; Back skips `other` and returns to `start`.
+        fpHost.onLocationChange(living)
+        awaitMain("native living") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        page.goBack()
+        idle()
+        assertEquals(start, host.locations.last())
+    }
+
+    @Test fun unmatchedFragmentsAndViewsWithoutPopUpsStayNative() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        // View with no pop-ups: fragment stays native.
+        tapNavigate(page, "/wall-test/other#section")
+        settleHandoff()
+        assertTrue("no fallback for view without pop-ups", fb.opens.none { it.background == Color.BLACK })
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+
+        // View WITH pop-up `#kitchen`, but link targets `#unknown` (different hash): stays native.
+        tapNavigate(page, "/wall-test/living#unknown")
+        settleHandoff()
+        assertTrue("no fallback for unmatched fragment", fb.opens.none { it.background == Color.BLACK })
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+
+        // Same-view unmatched fragment stays native too.
+        tapNavigate(page, "/wall-test/living#still-unknown")
+        settleHandoff()
+        assertTrue("no fallback for same-view unmatched fragment", fb.opens.none { it.background == Color.BLACK })
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+    }
+
+    @Test fun fallbackHandsBackWhenFragmentDoesNotMatchAPopUpOnThatView() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living#kitchen")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertFallback(page, fp)
+
+        // HA navigates to an unmatched fragment on `living`: hands back to Vitro natively.
+        fpHost.onLocationChange("$living#not-a-popup")
+        awaitMain("handed back to native living") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+    }
+
+    @Test fun navigatingAwayFromPopUpInFrontendKeepsOriginViewInBackHistory() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living")
+        awaitMain("on living") { host.locations.lastOrNull() == living }
+
+        tapNavigate(page, "/wall-test/living#kitchen")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertFallback(page, fp)
+
+        // Inside HA, user navigates from `living#kitchen` to `other`: hands back to `other`,
+        // and Back goes to `living` (without reopening `#kitchen`), then to `start`.
+        fpHost.onLocationChange(other)
+        awaitMain("handed back to native other") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+
+        page.goBack()
+        idle()
+        assertEquals(living, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals(start, host.locations.last())
+    }
+
+    @Test fun fragmentWithoutBubbleResourceStaysNativeWhenViewIsNative() {
+        server.resources = JSONArray()
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        // Without Bubble in resources, a view with no Bubble card stays native on any fragment,
+        // and FrontendLinks.opensPopUp returns false even for a view containing a pop-up config.
+        tapNavigate(page, "/wall-test/other#kitchen")
+        settleHandoff()
+        assertTrue("native view stays native without Bubble in resources", fb.opens.none { it.background == Color.BLACK })
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        val livingView = LovelaceParser.parseDashboard(JSONObject(WALL_DASHBOARD)).views[2]
+        assertFalse(FrontendLinks.opensPopUp("$living#kitchen", livingView, IslandScripts.of(emptyList())))
+    }
+
+    @Test fun bubbleHashMatchingFollowsBubble343SemanticsAndWalksContainers() {
+        val withBubble = IslandScripts.of(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")))
+        val withoutBubble = IslandScripts.of(emptyList())
+
+        fun viewOf(cardsJson: String, sections: Boolean = false): dev.glassworks.engine.vitro.model.ViewConfig {
+            val body = if (sections) """{"type":"sections","sections":[{"cards":$cardsJson}]}""" else """{"cards":$cardsJson}"""
+            return LovelaceParser.parseDashboard(JSONObject("""{"views":[$body]}""")).views.single()
+        }
+
+        // Exact Bubble 3.4.3 semantics: leading '#', raw encoding, case-sensitive, missing/empty/unprefixed never match.
+        val edgeView = viewOf("""[
+            {"type":"custom:bubble-card","card_type":"pop-up","hash":"#lights%20on"},
+            {"type":"custom:bubble-card","card_type":"pop-up","hash":"missing-sharp"},
+            {"type":"custom:bubble-card","card_type":"pop-up","hash":""},
+            {"type":"custom:bubble-card","card_type":"pop-up","hash":null},
+            {"type":"custom:bubble-card","card_type":"pop-up"},
+            {"type":"custom:bubble-card","card_type":"button","hash":"#button-not-popup"}
+        ]""")
+        assertTrue(FrontendLinks.opensPopUp("$living#lights%20on", edgeView, withBubble))
+        assertFalse("missing Bubble resource", FrontendLinks.opensPopUp("$living#lights%20on", edgeView, withoutBubble))
+        assertFalse("case sensitive", FrontendLinks.opensPopUp("$living#Lights%20on", edgeView, withBubble))
+        assertFalse("raw encoding (not decoded)", FrontendLinks.opensPopUp("$living#lights on", edgeView, withBubble))
+        assertFalse("unprefixed config hash never matches", FrontendLinks.opensPopUp("$living#missing-sharp", edgeView, withBubble))
+        assertFalse("bare # has empty location.hash", FrontendLinks.opensPopUp("$living#", edgeView, withBubble))
+        assertFalse("no fragment", FrontendLinks.opensPopUp(living, edgeView, withBubble))
+        assertFalse("non-pop-up bubble card", FrontendLinks.opensPopUp("$living#button-not-popup", edgeView, withBubble))
+
+        // Walks nested containers and sections views.
+        val popUp = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#nested"}"""
+        val containers = listOf(
+            """[{"type":"vertical-stack","cards":[$popUp]}]""",
+            """[{"type":"horizontal-stack","cards":[$popUp]}]""",
+            """[{"type":"grid","cards":[$popUp]}]""",
+            """[{"type":"conditional","conditions":[],"card":$popUp}]""",
+            """[{"type":"custom:mod-card","card":$popUp}]""",
+            """[{"type":"custom:stack-in-card","cards":[$popUp]}]""",
+            """[{"type":"custom:vertical-stack-in-card","cards":[$popUp]}]""",
+            """[{"type":"custom:layout-card","cards":[$popUp]}]""",
+        )
+        for (c in containers) {
+            assertTrue("container $c", FrontendLinks.opensPopUp("$living#nested", viewOf(c), withBubble))
+        }
+        assertTrue("sections view", FrontendLinks.opensPopUp("$living#nested", viewOf("""[{"type":"vertical-stack","cards":[$popUp]}]""", sections = true), withBubble))
+    }
+
+    private companion object {
+        const val WALL_DASHBOARD = """{
+            "title": "Wall",
+            "views": [
+                {"title": "Start", "path": "start", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
+                {"title": "Other", "path": "other", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
+                {"title": "Living", "path": "living", "cards": [
+                    {"type": "tile", "entity": "light.lounge_lamp"},
+                    {"type": "vertical-stack", "cards": [
+                        {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"},
+                        {"type": "tile", "entity": "light.lounge_lamp"}
+                    ]}
+                ]}
+            ]
+        }"""
+
+        const val DASH_B = """{
+            "title": "Dash B",
+            "views": [
+                {"title": "Room", "path": "room", "cards": [
+                    {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#lights", "name": "Lights", "cards": [
+                        {"type": "tile", "entity": "light.lounge_lamp"}
+                    ]}
+                ]}
+            ]
+        }"""
+
+        const val DASH_C = """{
+            "title": "Dash C",
+            "views": [
+                {"title": "Room", "path": "room", "cards": [
+                    {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#lamp", "name": "Lamp"}
+                ]}
+            ]
+        }"""
+    }
+}
