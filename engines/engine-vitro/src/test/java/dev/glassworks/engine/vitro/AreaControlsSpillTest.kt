@@ -158,6 +158,27 @@ class AreaControlsSpillTest {
     }
 
     @Test
+    fun aHiddenButtonPastItsCardTakesNoTap() {
+        // A child that's GONE keeps the bounds of its last layout.
+        for (hidden in listOf(View.GONE, View.INVISIBLE)) {
+            val row = rowOf(210, 120, areaCard("""["light","fan","cover-blind","switch"]"""), areaCard("""["switch","cover-blind","fan","light"]"""), titled(120, 0))
+            val (under, over) = listOf(0, 1).map { i -> buttons(row.getChildAt(i)) }
+            val from = row.getChildAt(2).left
+            val (j, k, spot) = under.indices.flatMap { j -> over.indices.mapNotNull { k ->
+                val both = boxOf(under[j], row)
+                Triple(j, k, both).takeIf { both.intersect(boxOf(over[k], row)) && both.right > from + 4 }?.also { both.left = maxOf(both.left, from) }
+            } }.first()
+            val (x, y) = spot.exactCenterX() to spot.exactCenterY()
+            val names = listOf("switch", "cover", "fan", "light")
+            assertEquals("the one on top", listOf(names[k]), tap(row, x, y).map { it.substringBefore('.') })
+            over[k].visibility = hidden
+            assertEquals("the one under it takes it", listOf(names.reversed()[j]), tap(row, x, y).map { it.substringBefore('.') })
+            under[j].visibility = hidden
+            assertEquals("none is there", emptyList<String>(), tap(row, x, y))
+        }
+    }
+
+    @Test
     fun aStackTakenAwayMidFadeLeavesNothingInItsRow() {
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
