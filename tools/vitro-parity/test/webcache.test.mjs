@@ -83,11 +83,12 @@ test('webScreenKey ignores batch.id but changes on render inputs', () => {
   assert.equal(k1, k2);
   // Real custom titles/paths still affect the key
   assert.notEqual(k1, webScreenKey({ ...base, batch: sampleBatch({ id: 'b001', view: { title: 'Custom', path: 'b001', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } }) }));
-  // Synthetic chrome_dashboard.views[0].path matching batch.id is normalized too
-  const cd1 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b008' }] } }) });
-  const cd2 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b009', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b009' }] } }) });
+  // Synthetic chrome_dashboard.views[idx].path matching batch.id / batch.id-idx is normalized too
+  const cd1 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b008' }, { title: 'Sub', path: 'b008-1' }] } }) });
+  const cd2 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b009', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b009' }, { title: 'Sub', path: 'b009-1' }] } }) });
   assert.equal(cd1, cd2);
-  assert.notEqual(cd1, webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Other', path: 'b008' }] } }) }));
+  assert.notEqual(cd1, webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Other', path: 'b008' }, { title: 'Sub', path: 'b008-1' }] } }) }));
+  assert.notEqual(cd1, webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b008' }, { title: 'Sub', path: 'custom-sub' }] } }) }));
   const baseBatch = () => sampleBatch({ id: 'b001', view: { title: 'b001', path: 'b001', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } });
   // Changing fixture changes key
   const k3 = webScreenKey({ ...base, batch: sampleBatch({ fixture: { states: { 'light.a': { state: 'off' } } } }) });
@@ -116,13 +117,17 @@ test('isWebCacheEligible excludes handoff, live_clock, and talk cameras', () => 
   assert.equal(isWebCacheEligible(sampleBatch({ more_info_camera_talk: 'talking' })), false);
 });
 
-test('isCacheableWebResult rejects blank, unready, fakeCameras, and overflowing multi-card screens', () => {
+test('isCacheableWebResult rejects blank, unready, camera batches, and overflowing multi-card screens', () => {
   const good = { ready: true, loaded: true, blank: false, screen: { w: 1620, h: 8100 }, dump: { dpr: 1.5, viewY: 0, slots: [{ x: 0, y: 0, w: 100, h: 100 }] } };
   assert.equal(isCacheableWebResult(sampleBatch(), good), true);
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, ready: false }), false);
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, blank: true }), false);
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, loaded: false }), false);
-  assert.equal(isCacheableWebResult(sampleBatch(), { ...good, fakeCameras: { c: {} } }), false);
+  // Stale 5-minute fakeCameras transport records on non-camera batches still cache cleanly.
+  assert.equal(isCacheableWebResult(sampleBatch(), { ...good, fakeCameras: { hls: [{}] } }), true);
+  // Actual camera batches are never cached.
+  assert.equal(isCacheableWebResult(sampleBatch({ more_info: 'camera.front' }), good), false);
+  assert.equal(isCacheableWebResult(sampleBatch({ fixture: { states: { 'camera.front': { state: 'streaming' } } } }), good), false);
   assert.equal(isCacheableWebResult(sampleBatch({ cases: ['a', 'b'] }), { ...good, dump: { dpr: 1.5, viewY: 0, slots: [{ x: 0, y: 5300, w: 100, h: 200 }] } }), false);
   // Single-card taller than screen is still cacheable (device.mjs never splits a 1-card batch)
   assert.equal(isCacheableWebResult(sampleBatch({ cases: ['a'] }), { ...good, dump: { dpr: 1.5, viewY: 0, slots: [{ x: 0, y: 5300, w: 100, h: 200 }] } }), true);
