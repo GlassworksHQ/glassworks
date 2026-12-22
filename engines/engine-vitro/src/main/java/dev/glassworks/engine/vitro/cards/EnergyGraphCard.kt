@@ -1,0 +1,484 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergyDeviceGraphs
+import dev.glassworks.engine.vitro.energy.EnergyGraph
+import dev.glassworks.engine.vitro.energy.EnergyGraphInput
+import dev.glassworks.engine.vitro.energy.EnergyMeter
+import dev.glassworks.engine.vitro.energy.EnergyMeterGraph
+import dev.glassworks.engine.vitro.energy.EnergyNames
+import dev.glassworks.engine.vitro.energy.EnergyPart
+import dev.glassworks.engine.vitro.energy.EnergyPeriod
+import dev.glassworks.engine.vitro.energy.EnergyPowerGraph
+import dev.glassworks.engine.vitro.energy.EnergySums
+import dev.glassworks.engine.vitro.energy.EnergyUsageGraph
+import dev.glassworks.engine.vitro.energy.StatisticValue
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthy
+import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.ui.Inter
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.min
+
+/** What an energy card calls its statistics: by the names Home Assistant gives their entities and devices. */
+internal class EnergyStatNames(private val ctx: VitroCardContext, private val data: EnergyData) : EnergyNames {
+    override fun label(id: String): String {
+        val state = ctx.store[id]
+        if (state != null) return HaEntityName.formatDefault(id, state.friendlyName)
+        return data.statsMetadata[id]?.takeIf { !it.isNull("name") }?.optString("name")?.ifEmpty { null } ?: id
+    }
+
+    override fun device(id: String): String? = ctx.store[id]?.let { HaEntityName.format(DEVICE, id, it.friendlyName) }
+
+    private companion object {
+        /** `ENERGY_DEVICE_NAME`. */
+        val DEVICE: JSONArray = JSONArray().put(JSONObject().put("type", "parent_device")).put(JSONObject().put("type", "device"))
+    }
+}
+
+/** What a chart of bars shows beyond the energy itself. */
+private val BARS = setOf(EnergyPart.COMPARE, EnergyPart.NAMES)
+
+/**
+ * HA's energy charts (hui-energy-usage-graph-card.ts and its likes, frontend 20261125.5): the home's energy by period in
+ * stacks of bars, or its power as lines, over its collection's period and beside the one it's compared with, with the
+ * totals by the title and a legend that hides series.
+ */
+class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind) : EnergyCardView(ctx, config, kind.parts) {
+    internal enum class Kind(val parts: Set<EnergyPart>) {
+        USAGE(BARS), SOLAR(BARS), GAS(BARS + EnergyPart.GAS), WATER(BARS + EnergyPart.WATER), DEVICES(BARS), POWER(setOf(EnergyPart.POWER, EnergyPart.NAMES));
+
+        val meter: EnergyMeter? get() = when (this) { SOLAR -> EnergyMeter.SOLAR; GAS -> EnergyMeter.GAS; WATER -> EnergyMeter.WATER; else -> null }
+    }
+
+    private val chart = ChartView(ctx.context, ctx.dp)
+    private val legend = ChartLegendView(ctx)
+    private val chips = Chips(ctx)
+    private val words = energyMessage(ctx, "")
+
+    /** The words in the middle of the card: a block as wide as its room once they wrap, read from its start. */
+    private val message = FrameLayout(ctx.context).apply { addView(words, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER)) }
+    private val choices = if (kind == Kind.DEVICES) EnergyChartChoice(ctx, "energy-devices-hidden-stats") else null
+
+    /** The series hidden by the legend, by HA's ids. */
+    private var hidden: Set<String> = emptySet()
+    private var data: EnergyData? = null
+    private var graph: EnergyGraph? = null
+
+    /** The sensors whose power the legend shows, while the card follows its collection (read on any thread). */
+    @Volatile private var live: Set<String> = emptySet()
+
+    init {
+        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        val title = config.raw.truthyText("title")
+        if (title != null) column.addView(energyChartHeader(ctx, title, chips), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val content = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(16f))
+            addView(chart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(legend, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        column.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // Over the whole card, 32 px in from its start.
+        addView(message, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { if (pageRtl(message)) rightMargin = ctx.px(32f) else leftMargin = ctx.px(32f) })
+        legend.expanded = truthy(config.raw.opt("expand_legend"))
+        legend.onToggle = ::toggle
+        if (kind == Kind.DEVICES) legend.onLabel = { ctx.openMoreInfo(EnergyDeviceGraphs.statistic(it)) }
+        if (kind == Kind.POWER) observeAny(concerns = { it in live }) { showLegend() }
+        say(ctx.now())
+    }
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
+        val width = (MeasureSpec.getSize(widthMeasureSpec) - drawnBorderAcrossPx) / ctx.dp - 32f
+        chart.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
+        val side = (MeasureSpec.getSize(widthMeasureSpec) * 0.2f).toInt()
+        if (message.paddingLeft != side) message.setPadding(side, side, side, side)
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun stop() {
+        super.stop()
+        ChartTips.close()
+        live = emptySet()
+        asked++
+    }
+
+    /** The last question for the sun's forecasts, and what it was answered with. */
+    private var asked = 0
+    private var forecasts: Map<String, Map<String, Double>>? = null
+
+    override fun show(d: EnergyData) {
+        val before = data
+        if (kind != Kind.SOLAR || d.prefs.sources.none { it.type == "solar" && (it.raw.optJSONArray("config_entry_solar_forecast")?.length() ?: 0) > 0 }) {
+            forecasts = null
+            return draw(d)
+        }
+        // The same statistics said again: the same forecasts.
+        if (before != null && before.stats === d.stats) return draw(d)
+        val question = ++asked
+        ctx.callWs(JSONObject().put("type", "energy/solar_forecast")) { ok, result, _ ->
+            ctx.main.post {
+                if (question != asked) return@post
+                guarded("energy") {
+                    forecasts = (result as? JSONObject)?.takeIf { ok }?.let(EnergyMeterGraph::forecasts)
+                    draw(d)
+                }
+            }
+        }
+    }
+
+    private fun word(key: String, args: Map<String, Any?> = emptyMap()) = HaText.ui(PREFIX + key, args)
+
+    private fun draw(d: EnergyData) {
+        data = d
+        val local = collection?.calendar()?.first?.local ?: return
+        val wall = dev.glassworks.engine.vitro.energy.Wall(local)
+        val now = ctx.now()
+        val input = EnergyGraphInput(d, local, now, EnergyPeriod.endOfDay(now, wall), ::word, EnergyStatNames(ctx, d), combined())
+        val meter = kind.meter
+        val g = when {
+            meter != null -> EnergyMeterGraph.of(meter, input, forecasts)
+            kind == Kind.USAGE -> EnergyUsageGraph.of(input, ctx.haConfig().optString("location_name"))
+            kind == Kind.DEVICES -> EnergyDeviceGraphs.detail(
+                input, (config.raw.opt("max_devices") as? Number)?.toInt(), { EnergySums.kWh(it, HaLocale.current) }, { ':' !in it && ctx.store[it] != null },
+            )
+            else -> EnergyPowerGraph.of(input, today = wall.local(d.start).toLocalDate().let { it == wall.local(now).toLocalDate() && it == wall.local(input.end).toLocalDate() }, watts = ::watts)
+        }
+        graph = g
+        choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hidden }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
+        val axis = input.axis(fine = kind == Kind.POWER)
+        tips = EnergyChartWords(kind, input, g.unit, ctx.theme, if (kind == Kind.POWER) null else { v -> said(v, g.unit, gasOptions(d)) })
+        redraw = { EnergyChart(g.series, axis, g.unit, hidden) }
+        if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx.watchEntity) }
+        showChips(g, d)
+        showChart()
+        // HA's solar, gas and water cards say so only until their first data: they always have a series, empty or not.
+        message.visibility = if (meter == null && kind != Kind.DEVICES && g.series.all { it.points.isEmpty() }) View.VISIBLE else View.GONE
+        say(d.start)
+    }
+
+    private var redraw: (() -> EnergyChart)? = null
+    private var laidOut: EnergyChart.Layout? = null
+
+    private fun showChart() {
+        val drawn = redraw?.invoke() ?: return
+        ChartTips.close()
+        chart.setSizedScene { w, h -> drawn.Layout(w, h).also { laidOut = it }.scene(ctx) }
+        showLegend()
+        chart.onTapAt(this) { x, y ->
+            val layout = laidOut ?: return@onTapAt
+            val said = tips
+            // A tap that's nowhere asks for the last period there's something to say of.
+            val time = if (x.isNaN()) layout.times.lastOrNull { said?.tip(drawn, it) != null } else layout.timeAt(x, y)
+            val tip = time?.let { said?.tip(drawn, it) }
+            if (tip == null) ChartTips.close()
+            else if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), layout.pointer(time, ctx.theme))
+            else ChartTips.show(ctx, chart, tip, x, y, layout.pointer(time, ctx.theme))
+        }
+    }
+
+    private var tips: EnergyChartWords? = null
+
+    /** `energy.no_data`, or for a day that isn't today `no_data_period`. */
+    private fun say(start: Long) {
+        val today = HaFormat.formatDate(start) == HaFormat.formatDate(ctx.now())
+        words.text = word(if (today) "no_data" else "no_data_period")
+        lineBox(ctx, words, 14f, 1.6f, gecko = true)
+        if (kind == Kind.DEVICES) message.visibility = View.GONE
+    }
+
+    private fun watts(id: String): Double? = ctx.store[id]?.let { EnergyPowerGraph.watts(it.state, it.attributes["unit_of_measurement"] as? String) }
+
+    private fun showLegend() {
+        val g = graph ?: return
+        if (kind.meter != null || kind != Kind.DEVICES && config.raw.opt("show_legend") == false) return
+        val theme = ctx.theme
+        val now = if (kind == Kind.POWER) EnergyPowerGraph.now(data?.prefs ?: return, combined(), ::watts).mapValues { EnergyPowerGraph.short(it.value, HaLocale.current) } else emptyMap()
+        val colors = g.series.associate { s ->
+            s.id to (s.color?.of(theme) ?: theme.primaryTextColor).let { c -> if (kind != Kind.POWER) EnergyChart.see(c, 0x7F) else if (s.id == EnergyPowerGraph.USAGE) c else EnergyChart.see(c, 0xBF) }
+        }
+        // HA's legend is there with nothing in it too.
+        legend.padWhenEmpty = true
+        legend.hidden = hidden
+        val items = g.legend.map { LegendItem(it.id, it.name, colors[it.id] ?: theme.primaryTextColor, now[it.id] ?: it.value, it.opens) }
+        if (!legend.update(items)) legend.setItems(items)
+    }
+
+    /** `combine_sources`, else the collection's choice, else what only the power chart starts from. */
+    private fun combined() = config.raw.opt("combine_sources").let { if (it == null || it == JSONObject.NULL) data?.combineSources ?: (kind == Kind.POWER) else truthy(it) }
+
+    /** `_handleDatasetToggle` and `_soloLegend`: an entry's series and the ones hidden with it. */
+    private fun toggle(id: String, solo: Boolean) {
+        val g = graph ?: return
+        fun all(e: EnergyGraph.Entry) = listOf(e.id) + e.secondary
+        val own = g.legend.firstOrNull { it.id == id }?.let(::all) ?: return
+        val others = g.legend.flatMap(::all) - own.toSet()
+        hidden = when {
+            !solo -> if (id in hidden) hidden - own.toSet() else hidden + own
+            own.none { it in hidden } && others.all { it in hidden } -> emptySet()
+            else -> others.toSet()
+        }
+        // The devices another card has hidden and this one doesn't list stay hidden.
+        choices?.let { c -> c.hidden = c.hidden - g.legend.map { EnergyDeviceGraphs.statistic(it.id) }.toSet() + g.legend.filter { it.id in hidden }.map { EnergyDeviceGraphs.statistic(it.id) } }
+        showChart()
+    }
+
+    private fun showChips(g: EnergyGraph, d: EnergyData) {
+        chips.removeAllViews()
+        val total = g.total?.takeIf { it != 0.0 }
+        val locale = HaLocale.current
+        val whole = total?.let { said(it, g.unit, gasOptions(d)) }.orEmpty()
+        fun chip(text: String, tip: String = whole) {
+            chips.addView(energyChip(ctx, text, tip))
+        }
+        when (kind) {
+            Kind.USAGE -> {
+                total?.let { HaFormat.formatNumber(it, locale) }?.let { chip(word("energy_usage_graph.total_usage", mapOf("num" to it))) }
+                val currency = ctx.haConfig().optString("currency").ifEmpty { null }
+                g.cost?.takeIf { currency != null }?.let { HaFormat.formatCurrency(it, currency!!, locale) }?.let { chip(it, word("energy_usage_graph.total_cost", mapOf("cost" to it))) }
+            }
+            Kind.SOLAR, Kind.GAS, Kind.WATER -> total?.let { chip(HaFormat.formatNumberWithUnit(it, g.unit.orEmpty(), locale, gasOptions(d))) }
+            else -> Unit
+        }
+    }
+
+    /** The decimals of the gas chart's totals, as its meters are displayed. */
+    private fun gasOptions(d: EnergyData) = if (kind == Kind.GAS) gasPrecision(ctx, d)?.let { HaFormat.NumberOptions(it, it) } else null
+
+    /** `_formatTotal`: "Total consumed 4.3 m³". */
+    private fun said(total: Double, unit: String?, options: HaFormat.NumberOptions?): String {
+        val key = when (kind) {
+            Kind.SOLAR -> "energy_solar_graph.total_produced"
+            Kind.GAS -> "energy_gas_graph.total_consumed"
+            Kind.WATER -> "energy_water_graph.total_consumed"
+            else -> "energy_usage_graph.total_consumed"
+        }
+        return word(key, mapOf("num" to HaFormat.formatNumber(total, HaLocale.current, options), "unit" to unit))
+    }
+
+    private companion object {
+        const val PREFIX = "ui.panel.lovelace.cards.energy."
+    }
+}
+
+/**
+ * Runs [onTap] with where in the chart (CSS px) a tap was, while [card] is fine: NaN for TalkBack's, which is nowhere.
+ * TalkBack reads what the chart says.
+ */
+@SuppressLint("ClickableViewAccessibility")
+internal fun ChartView.onTapAt(card: CardSurface, onTap: (Float, Float) -> Unit) {
+    val at = FloatArray(2)
+    val dp = resources.displayMetrics.density
+    var touched = false
+    setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) { at[0] = e.x; at[1] = e.y; touched = true }; false }
+    setOnClickListener {
+        if (!touched) at.fill(Float.NaN)
+        touched = false
+        card.guardedCallback("energy") { onTap(at[0] / dp, at[1] / dp) }
+    }
+    VitroAccess.role(this, A11yRole.IMAGE)
+}
+
+/** [ChartView.sizeInMeasure] from [card]'s measure pass, with the views between them measured again when it's another height. */
+internal fun ChartView.sizeInCard(card: View, heightCss: Float) {
+    if (this.heightCss == heightCss) return
+    sizeInMeasure(heightCss)
+    generateSequence<View>(this) { it.parent as? View }.takeWhile { it !== card }.forEach { it.forceLayout() }
+}
+
+/** `.card-header`: the title and, at the row's end, the [chips]. */
+internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: View): View = ChartHeader(ctx, cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+    text = title
+    lineBox(ctx, this, 24f, 1.2f, gecko = true)
+}, chips)
+
+/**
+ * The flex row of a chart's header: where the [title] and the [chips] don't both fit, each gives way by its share of the
+ * width, the title to its longest word and the chips to their widest, and then they wrap.
+ */
+@SuppressLint("ViewConstructor")
+private class ChartHeader(private val ctx: VitroCardContext, private val title: TextView, private val chips: View) : ViewGroup(ctx.context) {
+    private val top = ctx.px(20f)
+
+    init {
+        setPadding(ctx.px(16f), top, ctx.px(16f), 0)
+        addView(title)
+        addView(chips)
+    }
+
+    private fun widest(v: View): Int {
+        v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        return v.measuredWidth
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        var t = widest(title)
+        var c = widest(chips)
+        val over = t + c - room
+        if (over > 0) {
+            val word = title.text.split(' ').maxOf { title.paint.measureText(it) }.toInt() + 1
+            val chip = (chips as? Chips)?.widest() ?: c
+            val given = Math.round(over.toFloat() * c / (t + c))
+            c = max(chip, c - given)
+            t = max(word, room - c)
+            c = min(c, max(chip, room - t))
+        } else t = room - c
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        title.measure(MeasureSpec.makeMeasureSpec(t, MeasureSpec.EXACTLY), free)
+        chips.measure(MeasureSpec.makeMeasureSpec(c, MeasureSpec.EXACTLY), free)
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), top + max(title.measuredHeight, chips.measuredHeight))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = pageRtl(this)
+        fun put(v: View, atStart: Boolean) {
+            val x = if (atStart != rtl) paddingLeft else r - l - paddingRight - v.measuredWidth
+            val y = top + (b - t - top - v.measuredHeight) / 2
+            v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+        }
+        put(title, true)
+        put(chips, false)
+    }
+}
+
+/** `.chips`: 8 px apart in rows that end at the header's end. */
+@SuppressLint("ViewConstructor")
+internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+    private val gap = ctx.px(8f)
+    private val all get() = (0 until childCount).map(::getChildAt)
+
+    fun widest(): Int = all.maxOfOrNull { it.measuredWidth } ?: 0
+
+    private fun rows(width: Int): List<List<View>> {
+        val rows = ArrayList<ArrayList<View>>()
+        var x = 0
+        for (v in all) {
+            if (rows.isEmpty() || x + gap + v.measuredWidth > width) { rows += arrayListOf(v); x = v.measuredWidth }
+            else { rows.last() += v; x += gap + v.measuredWidth }
+        }
+        return rows
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        for (v in all) v.measure(free, free)
+        val natural = all.sumOf { it.measuredWidth } + gap * max(0, childCount - 1)
+        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) natural else MeasureSpec.getSize(widthMeasureSpec)
+        val rows = rows(w)
+        setMeasuredDimension(w, rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * max(0, rows.size - 1))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = pageRtl(this)
+        var y = 0
+        for (row in rows(r - l)) {
+            // From the page's end back.
+            var x = 0
+            for (v in row.asReversed()) {
+                val left = if (rtl) x else r - l - x - v.measuredWidth
+                v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
+                x += v.measuredWidth + gap
+            }
+            y += row.maxOf { it.measuredHeight } + gap
+        }
+    }
+}
+
+/** `hui-energy-graph-chip`: a total in a rounded border, said in full on a tap. */
+internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    text = words
+    maxLines = 1
+    // The header's line height.
+    lineBox(ctx, this, 14f, 1.2f, gecko = true)
+    val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
+    setPadding(ctx.px(8f) + line, ctx.px(4f) + line + paddingTop, ctx.px(8f) + line, ctx.px(4f) + line + paddingBottom)
+    background = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.theme.dividerColor) }
+    VitroAccess.role(this, A11yRole.BUTTON, said)
+    setGuardedClickListener { EnergyTip.toggle(ctx, this, said, above = true) }
+}
+
+/** What's chosen in the devices' charts, for every one of them and the next time, as [EnergyChoices] keeps it: JSON. */
+internal class EnergyChartChoice(ctx: VitroCardContext, private val key: String) {
+    private val choices = EnergyChoices(ctx)
+
+    private fun read(): Any? = choices[key]?.let { text -> runCatching { JSONArray("[$text]").opt(0) }.getOrNull() }
+
+    private fun write(json: String) { choices[key] = json }
+
+    /** One of a few words. */
+    var word: String?
+        get() = read() as? String
+        set(v) = write(JSONObject.quote(v.orEmpty()))
+
+    /** The devices hidden, by their statistics. */
+    var hidden: Set<String>
+        get() = (read() as? JSONArray)?.let { a -> (0 until a.length()).mapNotNullTo(LinkedHashSet()) { a.opt(it) as? String } } ?: emptySet()
+        set(v) = write(JSONArray(v.toList()).toString())
+}
+
+internal object EnergyUsageGraphCardSpec : CardSpec(
+    type = "energy-usage-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.USAGE) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object EnergySolarGraphCardSpec : CardSpec(
+    type = "energy-solar-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.SOLAR) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object EnergyGasGraphCardSpec : CardSpec(
+    type = "energy-gas-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.GAS) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object EnergyWaterGraphCardSpec : CardSpec(
+    type = "energy-water-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.WATER) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object EnergyDevicesDetailGraphCardSpec : CardSpec(
+    type = "energy-devices-detail-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object PowerSourcesGraphCardSpec : CardSpec(
+    type = "power-sources-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.POWER) },
+    masonry = MasonrySize.Static { 3 },
+)

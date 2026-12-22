@@ -20,9 +20,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * `ha-tooltip` over an energy gauge's information button, on its left where there's room: 14 px on a 1.2 line in a rounded
- * box 236 px wide at most, 22 px from the button (measured in Firefox). A tap on the button shows it and hides it, and
- * a tap anywhere else hides it. One at a time. Main thread.
+ * `ha-tooltip` over an energy gauge's information button, on its left where there's room, or over a chart's total
+ * ([toggle]'s `above`): 14 px on a 1.2 line in a rounded box 236 px wide at most, 22 px from the button (measured in
+ * Firefox). A tap on the button shows it and hides it, and a tap anywhere else hides it. One at a time. Main thread.
  */
 internal object EnergyTip {
     private var shown: PopupWindow? = null
@@ -42,7 +42,7 @@ internal object EnergyTip {
         return max(0, min(if (left < 0 && screen - right - width > left) right else left, screen - width))
     }
 
-    fun toggle(ctx: VitroCardContext, from: View, words: String) {
+    fun toggle(ctx: VitroCardContext, from: View, words: String, above: Boolean = false) {
         if (shown?.isShowing == true) return close()
         val text = TextView(ctx.context).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
@@ -69,8 +69,10 @@ internal object EnergyTip {
         }
         val at = IntArray(2).also { from.getLocationInWindow(it) }
         val root = from.rootView
-        val x = left(at[0], from.width, text.measuredWidth, ctx.px(22f), root.width)
-        val y = at[1] + (from.height - text.measuredHeight) / 2
+        val x = if (above) max(0, min(at[0] + (from.width - text.measuredWidth) / 2, root.width - text.measuredWidth)) else left(at[0], from.width, text.measuredWidth, ctx.px(22f), root.width)
+        // Under it where there's no room over it.
+        val y = if (!above) at[1] + (from.height - text.measuredHeight) / 2
+            else (at[1] - text.measuredHeight - ctx.px(8f)).takeIf { it >= 0 } ?: (at[1] + from.height + ctx.px(8f))
         // Kept on the screen, as the page's popup is.
         runCatching {
             window.showAtLocation(from, Gravity.TOP or Gravity.LEFT, x, max(0, min(y, root.height - text.measuredHeight)))

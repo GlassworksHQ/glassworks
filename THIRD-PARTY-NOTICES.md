@@ -252,9 +252,10 @@ carry it.
   NOTICE file. `tools/vitro-parity/fuse-oracle.mjs` runs the original on the real Fuse.js to check the port; Fuse.js is
   a development dependency of that tool, not in the APK.
 - **Apache ECharts** (how the charts of Vitro's native history, statistics and energy cards are laid out: their axes and
-  ticks, the labels that make way for others, step and smooth lines, clipping and sampling). Apache-2.0
-  (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the version Home Assistant's
-  frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `HistoryCharts.kt` and `StatisticsChartData.kt` of
+  ticks, the labels that make way for others, step and smooth lines, bars, a donut and its labels, clipping and
+  sampling). Apache-2.0 (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the
+  version Home Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `HistoryCharts.kt`,
+  `StatisticsChartData.kt`, `EnergyChart.kt` and `EnergyDevicesChart.kt` of
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under Apache-2.0; each
   file says which sources it follows. ECharts itself isn't in the app. Its time axis' levels (`src/scale/Time.ts`) were
   copied from **d3.js**: BSD-3-Clause, Copyright 2010-2016 Mike Bostock (`LICENSES/BSD-3-Clause.txt`),
@@ -265,11 +266,12 @@ carry it.
   >
   > This product includes software developed at
   > The Apache Software Foundation (https://www.apache.org/).
-- **zrender** (the canvas library ECharts draws with: where thin lines meet whole pixels, and how large its canvas is, for
-  the same charts). BSD-3-Clause, Copyright (c) 2017, Baidu Inc. (`LICENSES/BSD-3-Clause.txt`). Ported from
-  https://github.com/ecomfe/zrender tag `6.1.0`, the version Home Assistant's frontend 20261125.5 pins, to Kotlin in
-  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/HaChart.kt`, whose ported parts stay under
-  BSD-3-Clause. zrender itself isn't in the app.
+- **zrender** (the canvas library ECharts draws with: where thin lines meet whole pixels, how large its canvas is, a
+  slice's round corners and where a text may wrap, for the same charts). BSD-3-Clause, Copyright (c) 2017, Baidu Inc.
+  (`LICENSES/BSD-3-Clause.txt`). Ported from https://github.com/ecomfe/zrender tag `6.1.0`, the version Home
+  Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `EnergyDevicesChart.kt` and `ZrText.kt` of
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under BSD-3-Clause.
+  zrender itself isn't in the app.
 - **rrule.js** (its `RRule.toText`, a recurrence rule in words, for the event details of Vitro's calendar card).
   BSD-3-Clause, Copyright 2010, Jakub Roztocil <jakub@roztocil.name> and Lars Schöning
   (`LICENSES/BSD-3-Clause.txt`). Ported from rrule.js 2.8.1 (https://github.com/jkbrzt/rrule, the version

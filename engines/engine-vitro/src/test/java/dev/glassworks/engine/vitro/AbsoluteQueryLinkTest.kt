@@ -1191,7 +1191,7 @@ class AbsoluteQueryLinkTest {
                 {"title": "Start", "path": "start", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
                 {"title": "Other", "path": "other", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
                 {"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
-                {"title": "Web View", "path": "web-view", "cards": [{"type": "energy-usage-graph"}]}
+                {"title": "Web View", "path": "web-view", "cards": [{"type": "map"}]}
             ]
         }"""
 

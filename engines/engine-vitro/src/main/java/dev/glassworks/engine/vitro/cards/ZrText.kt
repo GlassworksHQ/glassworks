@@ -2,6 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * Ported to Kotlin from zrender 6.1.0 (https://github.com/ecomfe/zrender), Copyright (c) 2017, Baidu Inc., under the BSD
+ * 3-Clause License (LICENSES/BSD-3-Clause.txt): `src/graphic/helper/parseText.ts`. Changed: only how a plain
+ * text wraps and is cut short.
+ */
+
 package dev.glassworks.engine.vitro.cards
 
 /** How ECharts' canvas library lays its texts out (zrender 6.1.0, `src/graphic/helper/parseText.ts`). */

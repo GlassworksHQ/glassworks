@@ -197,7 +197,10 @@ def bases():
         "card:energy-self-sufficiency-gauge": "energy-self-sufficiency-gauge",
         "card:energy-solar-consumed-gauge": "energy-solar-consumed-gauge",
         "card:energy-carbon-consumed-gauge": "energy-carbon-consumed-gauge",
-        "card:energy-date-selection": "energy-date-selection",
+        "card:energy-date-selection": "energy-date-selection", "card:energy-usage-graph": "energy-usage-graph",
+        "card:energy-solar-graph": "energy-solar-graph", "card:energy-gas-graph": "energy-gas-graph",
+        "card:energy-water-graph": "energy-water-graph-light", "card:energy-devices-graph": "energy-devices-graph",
+        "card:energy-devices-detail-graph": "energy-devices-detail-graph", "card:power-sources-graph": "power-sources-graph",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":

@@ -1,0 +1,478 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/*
+ * The donut and its labels are ported to Kotlin from Apache ECharts 6.1.0 (https://github.com/apache/echarts), Copyright
+ * 2017-2026 The Apache Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt):
+ * `src/chart/pie/pieLayout.ts` and `src/chart/pie/labelLayout.ts`. Its slices follow zrender 6.1.0
+ * (https://github.com/ecomfe/zrender), Copyright (c) 2017, Baidu Inc., under the BSD 3-Clause License
+ * (LICENSES/BSD-3-Clause.txt): `src/graphic/helper/roundSector.ts`. Changed: only what Home Assistant's devices chart uses,
+ * on Android's own canvas.
+ */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan2
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** A device in its chart: its name, its color, what a tap on its name opens (null: nothing), and its [statistic]. */
+internal class DeviceSlice(val name: String, val color: Int, val value: Double, val compared: Double?, val opens: String?, val statistic: String? = null)
+
+/** A device chart as it's drawn: the scene, where each device's name is, and whose bar or slice is at a place, CSS px. */
+internal class DeviceScene(val scene: ChartScene, val names: List<Pair<RectF, String>>, val at: (x: Float, y: Float) -> Hit?) {
+    /** The device's bar or slice, or the one of the period it's [compared] with. */
+    class Hit(val slice: DeviceSlice, val compared: Boolean)
+}
+
+/** HA's devices chart in bars (hui-energy-devices-graph-card.ts): ECharts' category axis down the side, the largest first. */
+internal object DeviceBars {
+    fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext): DeviceScene {
+        val t = ctx.theme
+        val s = ChartScene()
+        // `measureTextWidth(name, 12) + 5`, cut at 100 px on a phone and 200 elsewhere.
+        val names = min(if (mobile) 100f else 200f, (devices.maxOfOrNull { ChartView.measure(it.name) } ?: 0f) + 5f)
+        val top = devices.maxOfOrNull { max(it.value, it.compared ?: 0.0) } ?: 0.0
+        val scale = ECharts.valueScale(0.0, max(0.0, top), null, null, 0.0)
+        // The last number is centered on the grid's end, inside the room it's given.
+        val past = ChartView.width(plain(scale.max)) / 2 + ChartText.LABEL_PAD_X
+        val grid = RectF(EDGE + names + NAME_GAP, EDGE, widthCss - RIGHT - past, heightCss - 8f - ChartText.X_LABEL_H)
+        fun x(v: Double) = (grid.left + v / scale.max * grid.width()).toFloat()
+        val lines = Path()
+        val marks = Path()
+        fun snap(at: Float) = ECharts.subPixel(at.toDouble(), 1f)
+        for (v in scale.ticks) snap(x(v)).let { lines.moveTo(it, grid.top); lines.lineTo(it, grid.bottom); marks.moveTo(it, grid.bottom); marks.lineTo(it, grid.bottom + 5f) }
+        snap(grid.bottom).let { marks.moveTo(grid.left, it); marks.lineTo(grid.right, it) }
+        s.stroke(ChartScene.Stroke(lines, t.dividerColor, 1f, null))
+        s.stroke(ChartScene.Stroke(marks, t.dividerColor, 1f, null))
+
+        val place = grid.height() / max(1, devices.size)
+        val bar = if (compared) 10f else 20f
+        // Two bars, a tenth of one apart.
+        val first = if (compared) -bar * 1.05f else -bar / 2
+        fun bar(d: DeviceSlice, middle: Float, from: Float, value: Double, fill: Int, border: Int): RectF {
+            val box = RectF(grid.left, middle + from, x(value), middle + from + bar)
+            val r = min(4f, box.width())
+            val path = Path().apply { addRoundRect(box, floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f), Path.Direction.CW) }
+            // A bar of nothing is still its border, a line on the axis.
+            if (box.width() <= 0f) path.apply { reset(); moveTo(box.left, box.top); lineTo(box.left, box.bottom) }
+            s.fill(ChartScene.Fill(path, EnergyChart.see(d.color, fill), null))
+            s.stroke(ChartScene.Stroke(path, EnergyChart.see(d.color, border), 1f, null, miter = true))
+            return box
+        }
+        val hits = ArrayList<Pair<RectF, String>>()
+        val bars = ArrayList<Pair<RectF, DeviceScene.Hit>>()
+        fun middle(i: Int) = grid.top + (i + 0.5f) * place
+        devices.forEachIndexed { i, d -> bars += bar(d, middle(i), first, d.value, 0x7F, 0xFF) to DeviceScene.Hit(d, false) }
+        if (compared) devices.forEachIndexed { i, d -> d.compared?.let { bars += bar(d, middle(i), bar * 0.05f, it, 0x32, 0x7F) to DeviceScene.Hit(d, true) } }
+        devices.forEachIndexed { i, d ->
+            s.text(ChartScene.Text(cut(d.name, names), grid.left - NAME_GAP, middle(i), Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
+            if (d.opens != null) hits += RectF(EDGE, middle(i) - place / 2, grid.left - NAME_GAP, middle(i) + place / 2) to d.opens
+        }
+        for (v in scale.ticks) s.text(ChartScene.Text(plain(v), x(v), grid.bottom + 8f + ChartText.X_LABEL_H / 2, Paint.Align.CENTER, t.primaryTextColor, false))
+        s.text(ChartScene.Text("kWh", grid.right + 15f, grid.bottom, Paint.Align.LEFT, t.primaryTextColor, false))
+        return DeviceScene(s, hits) { px, py -> bars.firstOrNull { it.first.contains(px, py) }?.second }
+    }
+
+    private fun cut(name: String, room: Float): String = ZrText.truncate(name, room.toDouble(), { ChartView.width(it).toDouble() }, { ZrText.charWidth(it) })
+
+    /** ECharts' own number: the decimals it needs, thousands between commas, in any language. */
+    private fun plain(v: Double): String = java.math.BigDecimal(v.toString()).stripTrailingZeros().toPlainString().let { text ->
+        text.substringBefore('.').reversed().chunked(3).joinToString(",").reversed() + if ('.' in text) "." + text.substringAfter('.') else ""
+    }
+
+    private const val EDGE = 5f
+    private const val RIGHT = 40f
+    private const val NAME_GAP = 5f
+}
+
+/**
+ * HA's devices chart as a donut, with the total in the middle and the names round it: ECharts' pie (`chart/pie/pieLayout.ts`)
+ * with its labels moved off each other and wrapped in the room beside it (`chart/pie/labelLayout.ts`).
+ */
+internal class DevicePie(private val devices: List<DeviceSlice>, private val compared: Boolean, private val total: List<String>, private val mobile: Boolean) {
+    private class Label(val slice: DeviceSlice, var x: Double, var y: Double, val points: Array<DoubleArray>, val right: Boolean) {
+        /** None for an empty name, which has no box either. */
+        var lines = listOfNotNull(slice.name.ifEmpty { null })
+        val width get() = wide(lines)
+        var target = 0.0
+        val height get() = 2 + if (lines.isEmpty()) 0.0 else lines.size * ChartText.LABEL_H + BORDER
+
+        /** The top of its box, which moves with it. */
+        var top = 0.0
+    }
+
+    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext): DeviceScene {
+        val t = ctx.theme
+        val s = ChartScene()
+        val size = min(widthCss, heightCss) / 2.0
+        val cx = widthCss / 2.0
+        val cy = heightCss / 2.0
+        val r = size * 0.7
+        val inner = size * if (compared) 0.5 else 0.4
+        val hits = ArrayList<Pair<RectF, String>>()
+        val slices = ArrayList<Pair<DoubleArray, DeviceScene.Hit>>()
+        fun ring(values: List<Pair<DeviceSlice, Double>>, from: Double, to: Double, fill: Int, border: Int): List<Pair<DeviceSlice, Double>> {
+            if (values.isEmpty()) {
+                s.fill(ChartScene.Fill(sector(cx, cy, from, to, 0.0, 2 * PI), EMPTY, null))
+                return emptyList()
+            }
+            val sum = values.sumOf { it.second }
+            var angle = -PI / 2
+            return values.map { (d, v) ->
+                // Nothing at all is as much of each.
+                val by = if (sum == 0.0) 2 * PI / values.size else v / sum * 2 * PI
+                val path = sector(cx, cy, from, to, angle, angle + by)
+                s.fill(ChartScene.Fill(path, EnergyChart.see(d.color, fill), null))
+                s.stroke(ChartScene.Stroke(path, EnergyChart.see(d.color, border), 1f, null))
+                val middle = angle + by / 2
+                slices += doubleArrayOf(from, to, angle, angle + by) to DeviceScene.Hit(d, fill != 0x7F)
+                angle += by
+                d to if (by < LEAST_ANGLE) Double.NaN else middle
+            }
+        }
+        val named = ring(devices.map { it to it.value }, inner, r, 0x7F, 0xFF).filter { !it.second.isNaN() }
+        if (compared) ring(devices.filter { it.compared != null }.map { it to it.compared!! }, size * 0.3, size * 0.5, 0x32, 0x7F)
+        val large = slices.filter { !it.second.compared }.associate { (a, hit) -> hit.slice to area(a) }
+        for (l in apart(labels(named, cx, cy, r, widthCss.toDouble(), heightCss.toDouble()).sortedByDescending { large[it.slice] })) {
+            s.stroke(ChartScene.Stroke(Path().apply { l.points.forEachIndexed { i, p -> if (i == 0) moveTo(p[0].toFloat(), p[1].toFloat()) else lineTo(p[0].toFloat(), p[1].toFloat()) } }, EnergyChart.see(l.slice.color, 0x7F), 1f, null))
+            val first = l.y - (l.lines.size - 1) * ChartText.LABEL_H / 2
+            val left = if (l.right) l.x else l.x - l.width
+            for ((i, line) in l.lines.withIndex()) {
+                bordered(s, t, ChartScene.Text(line, l.x.toFloat(), (first + i * ChartText.LABEL_H).toFloat(), if (l.right) Paint.Align.LEFT else Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
+            }
+            l.slice.opens?.let { hits += RectF(left.toFloat(), (l.y - l.height / 2 - 8).toFloat(), (left + l.width).toFloat(), (l.y + l.height / 2 + 8).toFloat()) to it }
+        }
+        for ((i, line) in total.withIndex()) {
+            bordered(s, t, ChartScene.Text(line, cx.toFloat(), (cy + (i - (total.size - 1) / 2.0) * 24).toFloat(), Paint.Align.CENTER, t.secondaryTextColor, true, size = 14f, rtl = pageRtl()))
+        }
+        return DeviceScene(s, hits) { px, py ->
+            val away = sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy))
+            // From the top, clockwise.
+            val angle = atan2(py - cy, px - cx).let { if (it < -PI / 2) it + 2 * PI else it }
+            slices.firstOrNull { (a, _) -> away in a[0]..a[1] && angle >= a[2] && angle < a[3] }?.second
+        }
+    }
+
+    /** The pie's texts have 2 px of the card's color round them. */
+    private fun bordered(s: ChartScene, theme: ResolvedTheme, t: ChartScene.Text) {
+        s.halo(ChartScene.Text(t.text, t.x, t.cy, t.align, theme.cardBackgroundColor, t.bold, t.size, rtl = t.rtl, border = BORDER.toFloat()))
+        s.text(t)
+    }
+
+    /** `pieLabelLayout`: where each name goes, by the [named] slices' middles. On a phone they're at the chart's sides. */
+    private fun labels(named: List<Pair<DeviceSlice, Double>>, cx: Double, cy: Double, r: Double, width: Double, height: Double): List<Label> {
+        val all = named.map { (d, angle) ->
+            val nx = cos(angle)
+            val ny = sin(angle)
+            val x2 = cx + nx * (r + LINE)
+            val y2 = cy + ny * (r + LINE)
+            val x3 = x2 + if (nx < 0) -LINE_2 else LINE_2
+            // A name at the side reads toward it: on the right it ends there.
+            val x = if (mobile) (if (nx < 0) SIDE else width - SIDE) else x3 + if (nx < 0) -LABEL_GAP else LABEL_GAP
+            Label(d, x, y2, arrayOf(doubleArrayOf(cx + nx * r, cy + ny * r), doubleArrayOf(x2, y2), doubleArrayOf(x3, y2)), right = if (mobile) nx <= 0 else nx > 0).also { it.top = y2 - it.height / 2 }
+        }
+        val margin = if (min(width, height) > 200) 10.0 else 2.0
+        for (l in all) {
+            val left = l.x < cx
+            l.target = when {
+                mobile -> if (left) l.points[2][0] - LABEL_GAP - SIDE else width - SIDE - l.points[2][0] - LABEL_GAP
+                left -> l.x - margin
+                else -> width - l.x - margin
+            }
+            wrap(l, l.target, force = false)
+        }
+        for (dir in intArrayOf(1, -1)) {
+            val side = all.filter { (it.x < cx) == (dir < 0) }
+            val sorted = side.sortedBy { it.top }
+            if (side.size >= 2 && shift(sorted, 0.0, height) && !mobile) onEllipse(sorted, cx, cy, r, dir)
+        }
+        for (l in all) {
+            val (_, turn, end) = l.points
+            val left = l.x < cx
+            if (mobile) end[0] = if (left) SIDE + l.width + LABEL_GAP else width - SIDE - l.width - LABEL_GAP
+            else {
+                val between = turn[0] - end[0]
+                end[0] = l.x + if (left) LABEL_GAP else -LABEL_GAP
+                turn[0] = end[0] + between
+            }
+            turn[1] = l.y
+            end[1] = l.y
+            straighten(l.points)
+        }
+        return all
+    }
+
+    /** `hideOverlap`: of names still over each other, the first of [labels]' alone, and no line to the others' slices. */
+    private fun apart(labels: List<Label>): List<Label> {
+        val shown = ArrayList<Label>()
+        fun box(l: Label): DoubleArray {
+            val left = if (l.right) l.x - BORDER / 2 else l.x + BORDER / 2 - l.width
+            val half = l.height / 2 - 1
+            return doubleArrayOf(left, l.y - half, left + l.width, l.y + half)
+        }
+        for (l in labels) {
+            val a = box(l)
+            if (shown.none { box(it).let { b -> a[0] + TOUCH < b[2] && b[0] + TOUCH < a[2] && a[1] + TOUCH < b[3] && b[1] + TOUCH < a[3] } }) shown += l
+        }
+        return shown
+    }
+
+    /** The box round a slice ([radii and angles][a]), which decides whose name stays. */
+    private fun area(a: DoubleArray): Double {
+        val angles = listOf(a[2], a[3]) + (-2..4).map { it * PI / 2 }.filter { it > a[2] && it < a[3] }
+        fun span(of: (Double) -> Double) = angles.flatMap { listOf(a[0] * of(it), a[1] * of(it)) }.let { it.max() - it.min() + 1 }
+        return span(::cos) * span(::sin)
+    }
+
+    /**
+     * `constrainTextWidth` with `overflow: "break"`: a name in lines no wider than the [room], and then once more in what the
+     * widest of them really took. Letters other than ASCII's are taken for wider than they are, so the second time breaks
+     * them further: even a name that fits the [room], which HA breaks too.
+     */
+    private fun wrap(l: Label, room: Double, force: Boolean) {
+        if (room >= l.width && !force) return
+        fun within(width: Double) = ZrText.wrap(l.slice.name, width) { ZrText.charWidth(it) }
+        val middle = l.top + l.height / 2
+        l.lines = within(ceil(wide(within(room))))
+        l.top = middle - l.height / 2
+    }
+
+    /** `shiftLayoutOnXY`: labels in order down a side, moved off each other and back inside it. Whether any moved. */
+    private fun shift(list: List<Label>, from: Double, to: Double): Boolean {
+        val n = list.size
+        var moved = false
+        fun move(by: Double, start: Int, end: Int) {
+            if (by != 0.0) moved = true
+            for (i in start until end) { list[i].top += by; list[i].y += by }
+        }
+        var last = 0.0
+        for (l in list) {
+            val under = l.top - last
+            if (under < 0) { l.top -= under; l.y -= under; moved = true }
+            last = l.top + l.height
+        }
+        fun before() = list[0].top - from
+        fun after() = to - list[n - 1].top - list[n - 1].height
+        fun squeeze(by: Double, most: Double) {
+            val gaps = (1 until n).map { max(list[it].top - list[it - 1].top - list[it - 1].height, 0.0) }
+            val all = gaps.sum()
+            if (all == 0.0) return
+            val share = min(abs(by) / all, most)
+            if (by > 0) for (i in 0 until n - 1) move(gaps[i] * share, 0, i + 1)
+            else for (i in n - 1 downTo 1) move(-gaps[i - 1] * share, i, n)
+        }
+        var low = before()
+        var high = after()
+        if (low < 0) squeeze(-low, 0.8)
+        if (high < 0) squeeze(high, 0.8)
+        low = before()
+        high = after()
+        fun take(here: Double, there: Double, dir: Int) {
+            if (here >= 0) return
+            val by = min(there, -here)
+            if (by <= 0) return squeeze(-here * dir, 1.0)
+            move(by * dir, 0, n)
+            val left = by + here
+            if (left < 0) squeeze(-left * dir, 1.0)
+        }
+        take(low, high, 1)
+        take(high, low, -1)
+        // No room for them all: over each other by as little as it takes.
+        fun bail(by: Double) {
+            var left = abs(by)
+            val each = ceil(left / (n - 1))
+            for (i in 0 until n - 1) {
+                if (by > 0) move(each, 0, i + 1) else move(-each, n - i - 1, n)
+                left -= each
+                if (left <= 0) return
+            }
+        }
+        low = before()
+        high = after()
+        if (low < 0) bail(-low)
+        if (high < 0) bail(high)
+        return moved
+    }
+
+    /** `recalculateX`: labels that moved up or down go back beside the donut, on an ellipse round it. */
+    private fun onEllipse(side: List<Label>, cx: Double, cy: Double, r: Double, dir: Int) {
+        val a = r + LINE
+        for (half in listOf(side.filter { it.y <= cy }, side.filter { it.y > cy })) {
+            var b = 0.0
+            var farthest = 0.0
+            for (l in half) {
+                val dy = abs(l.y - cy)
+                if (dy < farthest) continue
+                val dx = l.x - cx - LINE_2 * dir
+                b = if (abs(dx) < a) sqrt(dy * dy / (1 - dx * dx / a / a)) else a
+                farthest = dy
+            }
+            for (l in half) {
+                val dy = abs(l.y - cy)
+                val x = cx + (sqrt(abs((1 - dy * dy / (b * b)) * a * a)) + LINE_2) * dir
+                wrap(l, l.target - (x - l.x) * dir, force = true)
+                l.x = x
+            }
+        }
+    }
+
+    /** `limitTurnAngle` at 90°: a line that would double back meets the name's straight from the slice instead. */
+    private fun straighten(points: Array<DoubleArray>) {
+        val (from, turn, end) = points
+        val ax = from[0] - turn[0]
+        val ay = from[1] - turn[1]
+        val bx = end[0] - turn[0]
+        val length = abs(bx)
+        val other = sqrt(ax * ax + ay * ay)
+        if (other < 1e-3 || length < 1e-3 || ax * bx <= 0) return
+        turn[0] = (from[0]).coerceIn(min(turn[0], end[0]), max(turn[0], end[0]))
+    }
+
+    companion object {
+        /** The names' border in the card's color (`textBorderWidth`), which counts as theirs. */
+        private const val BORDER = 2.0
+
+        /** `touchThreshold`, for both of them. */
+        private const val TOUCH = 0.1
+        private fun wide(lines: List<String>): Double = lines.maxOfOrNull { ChartView.width(it) + BORDER } ?: 0.0
+
+        /** `minShowLabelAngle: 15`. */
+        private const val LEAST_ANGLE = PI / 12
+        private const val LINE = 15.0
+        private const val LINE_2 = 10.0
+        private const val LABEL_GAP = 5.0
+        private const val SIDE = 1.0
+
+        /** CSS `lightgray`: every device hidden. */
+        private val EMPTY = Color.rgb(0xD3, 0xD3, 0xD3)
+        private const val CORNER = 4.0
+        private const val E = 1e-4
+
+        /** zrender's sector (`graphic/helper/roundSector.ts`): a slice of a ring with its corners rounded. */
+        internal fun sector(cx: Double, cy: Double, inner: Double, outer: Double, start: Double, end: Double): Path {
+            val path = Path()
+            fun arc(x: Double, y: Double, r: Double, a0: Double, a1: Double, clockwise: Boolean) {
+                val box = RectF((x - r).toFloat(), (y - r).toFloat(), (x + r).toFloat(), (y + r).toFloat())
+                var sweep = a1 - a0
+                if (abs(sweep) >= 2 * PI - 1e-9) {
+                    // Android draws a whole turn as none.
+                    val half = Math.toDegrees(if (clockwise) PI else -PI).toFloat()
+                    path.arcTo(box, Math.toDegrees(a0).toFloat(), half, false)
+                    path.arcTo(box, Math.toDegrees(a0).toFloat() + half, half, false)
+                    return
+                }
+                while (clockwise && sweep < 0) sweep += 2 * PI
+                while (!clockwise && sweep > 0) sweep -= 2 * PI
+                path.arcTo(box, Math.toDegrees(a0).toFloat(), Math.toDegrees(sweep).toFloat(), false)
+            }
+            if (end - start > 2 * PI - E) {
+                path.moveTo((cx + outer * cos(start)).toFloat(), (cy + outer * sin(start)).toFloat())
+                arc(cx, cy, outer, start, start + 2 * PI, true)
+                path.close()
+                if (inner > E) {
+                    path.moveTo((cx + inner * cos(start)).toFloat(), (cy + inner * sin(start)).toFloat())
+                    arc(cx, cy, inner, start + 2 * PI, start, false)
+                    path.close()
+                }
+                return path
+            }
+            val x0 = outer * cos(start); val y0 = outer * sin(start)
+            val x1 = outer * cos(end); val y1 = outer * sin(end)
+            val ix0 = inner * cos(start); val iy0 = inner * sin(start)
+            val ix1 = inner * cos(end); val iy1 = inner * sin(end)
+            if (end - start <= E) return path.apply { moveTo((cx + x0).toFloat(), (cy + y0).toFloat()); lineTo((cx + ix1).toFloat(), (cy + iy1).toFloat()); close() }
+            val most = min((outer - inner) / 2, CORNER)
+            var outerCorner = most
+            var innerCorner = most
+            if (end - start < PI) crossing(x0, y0, ix0, iy0, x1, y1, ix1, iy1)?.let { (ox, oy) ->
+                val ax = x0 - ox; val ay = y0 - oy
+                val bx = x1 - ox; val by = y1 - oy
+                val a = 1 / sin(acos((ax * bx + ay * by) / (sqrt(ax * ax + ay * ay) * sqrt(bx * bx + by * by))) / 2)
+                val b = sqrt(ox * ox + oy * oy)
+                outerCorner = min(most, (outer - b) / (a + 1))
+                innerCorner = min(most, (inner - b) / (a - 1))
+            }
+            if (outerCorner > E) {
+                val c0 = Corner.of(ix0, iy0, x0, y0, outer, outerCorner)
+                val c1 = Corner.of(x1, y1, ix1, iy1, outer, outerCorner)
+                path.moveTo((cx + c0.cx + c0.x0).toFloat(), (cy + c0.cy + c0.y0).toFloat())
+                if (outerCorner < most) arc(cx + c0.cx, cy + c0.cy, outerCorner, atan2(c0.y0, c0.x0), atan2(c1.y0, c1.x0), true)
+                else {
+                    arc(cx + c0.cx, cy + c0.cy, outerCorner, atan2(c0.y0, c0.x0), atan2(c0.y1, c0.x1), true)
+                    arc(cx, cy, outer, atan2(c0.cy + c0.y1, c0.cx + c0.x1), atan2(c1.cy + c1.y1, c1.cx + c1.x1), true)
+                    arc(cx + c1.cx, cy + c1.cy, outerCorner, atan2(c1.y1, c1.x1), atan2(c1.y0, c1.x0), true)
+                }
+            } else {
+                path.moveTo((cx + x0).toFloat(), (cy + y0).toFloat())
+                arc(cx, cy, outer, start, end, true)
+            }
+            if (inner > E && innerCorner > E) {
+                val c0 = Corner.of(ix1, iy1, x1, y1, inner, -innerCorner)
+                val c1 = Corner.of(x0, y0, ix0, iy0, inner, -innerCorner)
+                path.lineTo((cx + c0.cx + c0.x0).toFloat(), (cy + c0.cy + c0.y0).toFloat())
+                if (innerCorner < most) arc(cx + c0.cx, cy + c0.cy, innerCorner, atan2(c0.y0, c0.x0), atan2(c1.y0, c1.x0), true)
+                else {
+                    arc(cx + c0.cx, cy + c0.cy, innerCorner, atan2(c0.y0, c0.x0), atan2(c0.y1, c0.x1), true)
+                    arc(cx, cy, inner, atan2(c0.cy + c0.y1, c0.cx + c0.x1), atan2(c1.cy + c1.y1, c1.cx + c1.x1), false)
+                    arc(cx + c1.cx, cy + c1.cy, innerCorner, atan2(c1.y1, c1.x1), atan2(c1.y0, c1.x0), true)
+                }
+            } else {
+                path.lineTo((cx + ix1).toFloat(), (cy + iy1).toFloat())
+                if (inner > E) arc(cx, cy, inner, end, start, false)
+            }
+            path.close()
+            return path
+        }
+
+        /** Where the lines through the first two and the last two points cross. */
+        private fun crossing(x0: Double, y0: Double, x1: Double, y1: Double, x2: Double, y2: Double, x3: Double, y3: Double): Pair<Double, Double>? {
+            val t = (y3 - y2) * (x1 - x0) - (x3 - x2) * (y1 - y0)
+            if (t * t < E) return null
+            val at = ((x3 - x2) * (y0 - y2) - (y3 - y2) * (x0 - x2)) / t
+            return x0 + at * (x1 - x0) to y0 + at * (y1 - y0)
+        }
+
+        /** `computeCornerTangents`: a corner's circle, and where it meets the straight side and the ring from there. */
+        private class Corner(val cx: Double, val cy: Double, val x0: Double, val y0: Double, val x1: Double, val y1: Double) {
+            companion object {
+                fun of(x0: Double, y0: Double, x1: Double, y1: Double, radius: Double, corner: Double): Corner {
+                    val dx01 = x0 - x1
+                    val dy01 = y0 - y1
+                    val lo = corner / sqrt(dx01 * dx01 + dy01 * dy01)
+                    val ox = lo * dy01
+                    val oy = -lo * dx01
+                    val x11 = x0 + ox; val y11 = y0 + oy
+                    val x10 = x1 + ox; val y10 = y1 + oy
+                    val dx = x10 - x11
+                    val dy = y10 - y11
+                    val d2 = dx * dx + dy * dy
+                    val r = radius - corner
+                    val s = x11 * y10 - x10 * y11
+                    val d = (if (dy < 0) -1 else 1) * sqrt(max(0.0, r * r * d2 - s * s))
+                    val a = (s * dy - dx * d) / d2 to (-s * dx - dy * d) / d2
+                    val b = (s * dy + dx * d) / d2 to (-s * dx + dy * d) / d2
+                    // The nearer to the side's middle of the two.
+                    fun away(p: Pair<Double, Double>) = (p.first - (x11 + x10) / 2).let { it * it } + (p.second - (y11 + y10) / 2).let { it * it }
+                    val (cx, cy) = if (away(a) > away(b)) b else a
+                    return Corner(cx, cy, -ox, -oy, cx * (radius / r - 1), cy * (radius / r - 1))
+                }
+            }
+        }
+    }
+}

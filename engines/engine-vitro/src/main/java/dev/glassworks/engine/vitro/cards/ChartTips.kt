@@ -1,0 +1,178 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.PopupWindow
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+
+/** What the box over a tapped chart says: a part for the period, and one for the period it's compared with. */
+internal class ChartTip(val parts: List<Part>) {
+    /** [title] in the middle over [under] and the [rows], with the [total] at the end. */
+    class Part(val title: String, val rows: List<Row>, val total: String? = null, val under: String? = null)
+
+    /** A dot in [color] and "name: value", with the name's [area] in the secondary color. */
+    class Row(val color: Int, val name: String, val value: String, val area: String? = null)
+
+    /** Read by TalkBack as it's shown. */
+    val words: String get() = parts.joinToString("\n") { p -> (listOfNotNull(p.title, p.under) + p.rows.map { listOfNotNull(it.name, it.area).joinToString(" · ") + ": " + it.value } + listOfNotNull(p.total)).joinToString("\n") }
+}
+
+/**
+ * ECharts' tooltip as HA's charts have it on a touch screen (`ha-chart-base.ts`, measured in Firefox): 12 px text on 18 px
+ * lines in a box 10 px round them, 20 px from the tap. A tap anywhere puts it away, one on the chart shows another.
+ * One at a time. Main thread.
+ */
+internal object ChartTips {
+    private var shown: PopupWindow? = null
+
+    /** What the box on screen says. */
+    var showing: ChartTip? = null
+        private set
+
+    fun close() {
+        shown?.let { runCatching { it.dismiss() } }
+        shown = null
+        showing = null
+    }
+
+    fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null) {
+        close()
+        val box = Box(ctx, tip)
+        val root = chart.rootView
+        val at = IntArray(2).also { chart.getLocationInWindow(it) }
+        val dp = ctx.dp
+        val mobile = root.width / dp <= 450f || root.height / dp <= 500f
+        val left = place(x, box.widthCss, chart.width / dp, at[0] / dp, root.width / dp, mobile, 2f) + if (pageRtl(chart)) 8f else 3f
+        val top = place(y, box.heightCss, chart.heightCss, at[1] / dp, root.height / dp, mobile, 0f)
+        val window = PopupWindow(box, ceil(box.widthCss * dp).toInt(), ceil(box.heightCss * dp).toInt(), false).apply {
+            isTouchable = false
+            isOutsideTouchable = true
+            isClippingEnabled = false
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            elevation = 6f * dp
+        }
+        window.setOnDismissListener {
+            if (shown === window) { shown = null; showing = null }
+            chart.over = null
+        }
+        runCatching {
+            window.showAtLocation(chart, Gravity.TOP or Gravity.LEFT, Math.round(at[0] + left * dp), Math.round(at[1] + top * dp))
+            shown = window
+            showing = tip
+            chart.over = over
+            @Suppress("DEPRECATION")
+            chart.announceForAccessibility(tip.words)
+        }
+    }
+
+    /**
+     * `windowTooltipPosition` on one side: 20 px past the tap at [at], or before it when the chart ([view] long) ends there,
+     * in the window 8 px from its ends, and on a phone in the chart too ([confine]).
+     */
+    internal fun place(at: Float, size: Float, view: Float, from: Float, window: Float, confine: Boolean, spare: Float): Float {
+        val after = at + GAP
+        val before = at - GAP - size
+        var pos = if (after + size + spare > view) before else after
+        if (confine) pos = max(0f, min(pos, view - size))
+        fun fit(others: List<Float>, least: Float, most: Float): Float =
+            if (size > most - least) least else (listOf(pos) + others).firstOrNull { it >= least && it + size <= most } ?: max(least, min(pos, most - size))
+        val least = MARGIN - from
+        val most = window - MARGIN - from
+        if (!confine) return fit(listOf(after, before), least, most)
+        val inside = max(0f, least) to min(view, most)
+        return if (size > inside.second - inside.first) fit(emptyList(), least, most) else fit(listOf(after, before), inside.first, inside.second)
+    }
+
+    private const val GAP = 20f
+    private const val MARGIN = 8f
+
+    /** The box itself, CSS px. */
+    @SuppressLint("ViewConstructor")
+    internal class Box(private val ctx: VitroCardContext, private val tip: ChartTip) : View(ctx.context) {
+        private val line = CardSurface.borderPx(1f, ctx.dp) / ctx.dp
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private fun Paint.words(bold: Boolean, color: Int) = apply { textSize = SIZE; cssTypeface = VitroFonts.system(if (bold) 700 else 400); this.color = color; textAlign = Paint.Align.LEFT }
+        private fun name(r: ChartTip.Row) = " " + r.name + (if (r.area == null) "" else " · ")
+        private fun wide(r: ChartTip.Row) = DOT + DOT_GAP + ChartView.width(name(r) + r.area.orEmpty() + ": " + r.value)
+        private val inner = tip.parts.maxOf { p ->
+            maxOf(ChartView.width(p.title, SIZE, true), ChartView.width(p.under.orEmpty()), p.rows.maxOfOrNull(::wide) ?: 0f, ChartView.width(p.total.orEmpty(), SIZE, true))
+        }
+        private fun lines(p: ChartTip.Part) = 1 + p.rows.size + listOfNotNull(p.under, p.total).size
+        val widthCss = inner + 2 * (PAD + line)
+
+        /** One empty line between the two periods. */
+        val heightCss = (tip.parts.sumOf { lines(it) } + tip.parts.size - 1) * LINE + 2 * (PAD + line)
+
+        init {
+            background = GradientDrawable().apply {
+                setColor(ctx.theme.cardBackgroundColor)
+                cornerRadius = 4f * ctx.dp
+                setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.dividerColor)
+            }
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            contentDescription = tip.words
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            canvas.save()
+            canvas.scale(ctx.dp, ctx.dp)
+            canvas.translate(PAD + line, PAD + line)
+            val rtl = pageRtl(this)
+            val main = ctx.theme.primaryTextColor
+            var y = 0f
+            fun put(text: String, x: Float, bold: Boolean, color: Int) {
+                canvas.drawText(if (rtl) "\u200F$text" else text, x, ChartView.baselineY(y + LINE / 2, SIZE, ctx.dp), paint.words(bold, color))
+            }
+            // From the inline start: its left, or its right on a right-to-left page.
+            fun from(start: Float, width: Float) = if (rtl) inner - start - width else start
+            fun middle(text: String, bold: Boolean, color: Int) {
+                put(text, (inner - ChartView.width(text, SIZE, bold)) / 2, bold, color)
+                y += LINE
+            }
+            for ((i, p) in tip.parts.withIndex()) {
+                if (i > 0) y += LINE
+                middle(p.title, true, main)
+                p.under?.let { middle(it, false, ctx.theme.secondaryTextColor) }
+                for (r in p.rows) {
+                    paint.color = r.color
+                    canvas.drawCircle(from(0f, DOT) + DOT / 2, y + LINE / 2 + 0.33f, DOT / 2, paint)
+                    var x = DOT + DOT_GAP
+                    val area = r.area
+                    for ((text, color) in listOf(name(r) + (if (area == null) ": " + r.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.theme.secondaryTextColor, ": " + r.value to main)) {
+                        val width = ChartView.width(text)
+                        put(text, from(x, width), false, color)
+                        x += width
+                    }
+                    y += LINE
+                }
+                p.total?.let { put(it, from(0f, ChartView.width(it, SIZE, true)), true, main); y += LINE }
+            }
+            canvas.restore()
+        }
+
+        private companion object {
+            const val SIZE = 12f
+            const val LINE = 18f
+            const val PAD = 10f
+            const val DOT = 10f
+            const val DOT_GAP = 4f
+        }
+    }
+}

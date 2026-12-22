@@ -61,6 +61,12 @@ test('fixtures that agree merge; a disagreement leaves the batch alone', () => {
   assert.equal(mergeFixture(structuredClone(into), other.fixture), false);
 });
 
+test("a devices chart that is a donut alone never shares a screen with the others: HA's take its shape", () => {
+  const chart = (id, modes) => ({ ...sensor(id), card: { type: 'energy-devices-graph', ...(modes ? { modes } : {}) } });
+  const screens = planBatches([chart('both'), chart('donut', ['pie']), chart('bars', ['bar', 'pie'])], { heightOf: () => 100, budget: 2400 });
+  assert.deepEqual(screens.map((s) => s.cases).sort(), [['bars', 'both'], ['donut']]);
+});
+
 test('the same entity in two states never shares a screen', () => {
   const b = planBatches([light('a', 'on'), light('b', 'off'), sensor('c')], { heightOf: () => 100, budget: 2400 });
   assert.equal(b.length, 2);

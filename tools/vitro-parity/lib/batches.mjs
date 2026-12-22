@@ -350,10 +350,15 @@ export function batchKey(c) {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     // A transition's screen pushes a change after its first draw: a static case must never be on it.
     ...(c.transition ? { transition: true } : {}),
+    // HA's devices charts share their shape on a page: the ones after a donut alone would be donuts too.
+    ...(donutAlone(c.card) ? { donut: true } : {}),
     // A case that keeps the emulator's running clock shares a screen only with others that do (holdsClock).
     ...(!holdsClock(c) ? { live_clock: true } : {}),
   });
 }
+
+/** A devices chart that is a donut from the start (`modes`), which HA writes for every other one of the page. */
+const donutAlone = (card) => card?.type === 'energy-devices-graph' && Array.isArray(card.modes) && card.modes[0] === 'pie';
 
 /**
  * Merges [fx] into [into] (a merged fixture), or returns false and leaves [into] alone when they disagree on
