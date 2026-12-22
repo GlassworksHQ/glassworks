@@ -551,12 +551,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * November one under the names (weight -51%, `s-calendar-title-living-room` at 672 px). The grid lays out what's
          * in it, in its own coordinates less [weeksTop].
          */
-        private val weeks = object : ViewGroup(ctx.context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-                setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-
-            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
-        }
+        private val weeks = CalendarWeeksView(ctx.context)
 
         /** Where [weeks] starts in the grid (device px): the weekday row's bottom, where GeckoView snaps the scroller's clip. */
         private val weeksTop get() = (shift + (lineCss + headerCss) * ctx.dp).roundToInt()
@@ -596,8 +591,15 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     // Today's centered on its disc; the others are placed at their exact x by [textAt], from the start.
                     gravity = if (isToday) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
                     if (isToday) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ctx.theme.primaryColor) }
+                    // Virtual day buttons in [CalendarMonthTap] announce the full date; keep the bare number out of TalkBack.
+                    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
             }
+            if (cols > 1) weeks.monthTap = CalendarMonthTap(
+                weeks, cols, rows, ctx.dp, days, rowTops, rowHs, { lineCss }, { cellCss(width) },
+                { shift + (lineCss + headerCss - scrollCss) * ctx.dp - weeksTop },
+                { day -> title(DAY, day, tz) }, { day -> anchor = day; view = DAY; refresh() },
+            )
             // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
             // Its desktop one: FullCalendar's order alone.
             val all = sortEvents(feed.all()).let { s -> if (desktop) s else s.sortedBy { if (isDot(it)) 1 else 0 } }
