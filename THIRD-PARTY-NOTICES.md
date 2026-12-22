@@ -375,7 +375,9 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   **locale tables**, the number marks, plural rules, relative-time patterns, narrow unit amounts and lists, month,
   weekday and day-period names and week data it formats numbers, dates, times and durations with. They are **Unicode CLDR** data, captured by
   `tools/vitro-parity/locale-data.mjs` from the `Intl` of Chromium 141.0.7390.37, as `languages.json` records (ICU 74
-  data with CLDR 44.1, read from that build's `icudtl.dat`), and, for the 16 languages whose tables say
+  data with CLDR 44.1, read from that build's `icudtl.dat`), with `dateShortRange.*` (and any month names those ranges
+  need) captured from Firefox 159.0 (`--ranges-firefox`, matching our GeckoView 159 pin and recorded as `rangesFirefox`),
+  and, for the 16 languages whose tables say
   `"source":"node"`, from Node.js's ICU, whose version `languages.json` records (ICU 78.3 with CLDR 48.0 since the
   2026-12-18 capture; a `locale-data.mjs --duration-only` run records the Node.js ICU of their narrow unit amounts
   and list as `durationNode`).
@@ -384,11 +386,13 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - Upstream: https://cldr.unicode.org
   - Source: https://github.com/unicode-org/cldr (through ICU, https://github.com/unicode-org/icu)
 - `dev/glassworks/engine/vitro/calendar/fullcalendar-locales.json` (a Java resource, in APKs that carry the Vitro
-  engine): **FullCalendar**'s locale strings for "All-day" (`allDayText`), "No events to display"
+  engine) and `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/CalendarWeekPacking.kt`:
+  **FullCalendar**'s locale strings for "All-day" (`allDayText`), "No events to display"
   (`noEventsText`), and overflow links (`moreLinkText`, including function-valued `pre + count + post` formatters
-  recorded as `{n}` templates), from FullCalendar 7.1.5's `locales-all` as Home Assistant frontend 20261125.5 bundles
-  it, recorded by `tools/vitro-parity/fullcalendar-locales.mjs`. Vitro's calendar card shows them in the profile's
-  language, as Home Assistant's does.
+  recorded as `{n}` templates), plus its day-grid pixel-limited week-row event packing and slicing algorithm, from
+  FullCalendar 7.1.5 as Home Assistant frontend 20261125.5 bundles it (locales recorded by
+  `tools/vitro-parity/fullcalendar-locales.mjs`). Vitro's calendar card shows those words in the profile's
+  language and packs wide month rows as Home Assistant's does.
   - Licence: MIT (`LICENSES/MIT.txt`)
   - Copyright: Copyright (c) 2026 Adam Shaw
   - Upstream: https://fullcalendar.io
