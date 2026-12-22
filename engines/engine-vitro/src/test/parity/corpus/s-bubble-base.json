@@ -14,44 +14,12 @@
    "arm": "unset"
   },
   {
-   "field": "auto_close",
-   "arm": "unset"
-  },
-  {
-   "field": "backdrop_blur",
-   "arm": "unset"
-  },
-  {
-   "field": "background_update",
-   "arm": "unset"
-  },
-  {
-   "field": "bg_blur",
-   "arm": "unset"
-  },
-  {
-   "field": "bg_color",
-   "arm": "unset"
-  },
-  {
-   "field": "bg_opacity",
-   "arm": "unset"
-  },
-  {
    "field": "button_action",
    "arm": "unset"
   },
   {
    "field": "button_type",
    "arm": "switch"
-  },
-  {
-   "field": "buttons_position",
-   "arm": "unset"
-  },
-  {
-   "field": "card",
-   "arm": "unset"
   },
   {
    "field": "card_layout",
@@ -66,31 +34,11 @@
    "arm": "unset"
   },
   {
-   "field": "close_action",
-   "arm": "unset"
-  },
-  {
-   "field": "close_by_clicking_outside",
-   "arm": "unset"
-  },
-  {
-   "field": "close_on_click",
-   "arm": "unset"
-  },
-  {
    "field": "entity",
    "arm": "light-light-on-dimmed"
   },
   {
-   "field": "full_width_on_mobile",
-   "arm": "unset"
-  },
-  {
    "field": "hash",
-   "arm": "unset"
-  },
-  {
-   "field": "hide_backdrop",
    "arm": "unset"
   },
   {
@@ -110,18 +58,6 @@
    "arm": "unset"
   },
   {
-   "field": "margin",
-   "arm": "unset"
-  },
-  {
-   "field": "margin_top_desktop",
-   "arm": "unset"
-  },
-  {
-   "field": "margin_top_mobile",
-   "arm": "unset"
-  },
-  {
    "field": "modules",
    "arm": "unset"
   },
@@ -130,35 +66,7 @@
    "arm": "unset"
   },
   {
-   "field": "open_action",
-   "arm": "unset"
-  },
-  {
-   "field": "performance_mode",
-   "arm": "unset"
-  },
-  {
-   "field": "popup_mode",
-   "arm": "unset"
-  },
-  {
-   "field": "popup_style",
-   "arm": "unset"
-  },
-  {
    "field": "rows",
-   "arm": "unset"
-  },
-  {
-   "field": "shadow_opacity",
-   "arm": "unset"
-  },
-  {
-   "field": "show_close_button",
-   "arm": "unset"
-  },
-  {
-   "field": "show_header",
    "arm": "unset"
   },
   {
@@ -178,15 +86,7 @@
    "arm": "unset"
   },
   {
-   "field": "show_previous_button",
-   "arm": "unset"
-  },
-  {
    "field": "show_state",
-   "arm": "unset"
-  },
-  {
-   "field": "slide_to_close",
    "arm": "unset"
   },
   {
@@ -198,31 +98,7 @@
    "arm": "unset"
   },
   {
-   "field": "trigger",
-   "arm": "unset"
-  },
-  {
-   "field": "trigger_close",
-   "arm": "unset"
-  },
-  {
-   "field": "trigger_entity",
-   "arm": "unset"
-  },
-  {
-   "field": "trigger_state",
-   "arm": "unset"
-  },
-  {
    "field": "use_accent_color",
-   "arm": "unset"
-  },
-  {
-   "field": "width_desktop",
-   "arm": "unset"
-  },
-  {
-   "field": "with_bottom_offset",
    "arm": "unset"
   }
  ],
