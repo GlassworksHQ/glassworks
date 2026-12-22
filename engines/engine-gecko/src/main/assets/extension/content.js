@@ -822,21 +822,71 @@
   // without that launch screen (the sign-in page, any other page) is ready once its document is.
   // The app fades its screen out over what Gecko last painted, and on the S1 the paint without the
   // launch screen can come well after the DOM change (round 4 panel run: the white splash showed
-  // through the fade). So "ready" waits for two frames to be drawn, and a little more.
+  // through the fade). So "ready" waits until a frame with the panel's cards in it is painted, and asks
+  // the app for a little more (settleMs) while that frame reaches the glass.
+  //
+  // No timer here: Home Assistant keeps this thread full long after its cards are on screen, and Gecko
+  // runs a loading page's timers last. A 150 ms one cost 3.5 s on the S1 and 8 s on the Shelly XL.
   const PAINT_MARGIN_MS = 150;
+  // The launch screen goes 5 s into a slow panel's start whether it has drawn or not
+  // (partial-panel-resolver.ts): what it left is an empty page. This long at most for the cards.
+  const BLANK_MAX_MS = 5000;
   let readySent = false;
   let readyPending = false; // one chain of frames at a time
   function sendReady(why) {
     if (readySent || !port) return;
     readySent = true;
-    try { port.postMessage({ type: "ready", why }); } catch (e) { /* port gone */ }
+    try { port.postMessage({ type: "ready", why, settleMs: PAINT_MARGIN_MS }); } catch (e) { /* port gone */ }
   }
   function readyAfterPaint(why) {
     if (readySent || readyPending) return;
     readyPending = true;
+    const since = performance.now();
+    const frame = () => {
+      if (stillBlank() && performance.now() - since < BLANK_MAX_MS) { requestAnimationFrame(frame); return; }
+      // Gecko paints this frame right after these callbacks: the next task, or the next frame, comes once it has.
+      requestAnimationFrame(() => sendReady(why));
+      const painted = new MessageChannel();
+      painted.port1.onmessage = () => { painted.port1.close(); sendReady(why); };
+      painted.port2.postMessage(0);
+    };
+    try { requestAnimationFrame(frame); } catch (e) { sendReady(why); }
+  }
+  // A panel says when its first render is done (panel-ready.ts, frontend 20261125).
+  let panelSaidReady = false;
+  document.addEventListener("hass-panel-ready", () => { panelSaidReady = true; }, true);
+  /** Whether Home Assistant's page has nothing to show yet: no panel, its spinner, or a dashboard without its cards. */
+  function stillBlank() {
     try {
-      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sendReady(why), PAINT_MARGIN_MS)));
-    } catch (e) { sendReady(why); }
+      const ha = document.querySelector("home-assistant");
+      if (!ha) return false; // the sign-in page, or another site
+      const panel = sr(sr(ha)?.querySelector("home-assistant-main"))?.querySelector("partial-panel-resolver")?.lastElementChild;
+      if (!panel || panel.localName === "hass-loading-screen") return true;
+      const inside = sr(panel);
+      if (!inside) return false; // an add-on's or a custom panel, which draws itself its own way
+      if (inside.querySelector("hass-loading-screen")) return true;
+      const hui = inside.querySelector("hui-root");
+      if (!hui) return !panelSaidReady && !Array.from(inside.children).some((el) => el.localName !== "style");
+      const view = sr(hui)?.querySelector("hui-view");
+      // HA adds a card before its code is here (create-element-base.ts), with a height too where the grid gives it one:
+      // it's drawn once it's defined. One its conditions hide isn't waited for.
+      const cards = view ? cardsIn(view, []).filter((card) => card.getClientRects().length) : [];
+      if (!cards.length) return !panelSaidReady; // a view may have none
+      return cards.filter(drawn).length * 2 < cards.length;
+    } catch (e) { return false; }
+  }
+  function drawn(card) {
+    const own = card.firstElementChild;
+    return !!own && own.matches(":defined") && own.offsetHeight > 0;
+  }
+  /** The dashboard's cards under [node], through the shadow roots of its view and sections. */
+  function cardsIn(node, found) {
+    for (const el of node.children) {
+      if (el.localName === "hui-card") { found.push(el); continue; }
+      if (sr(el)) cardsIn(sr(el), found);
+      cardsIn(el, found);
+    }
+    return found;
   }
   // A start HA can't finish by itself says why on its launch screen, and waits there: no connection (with its retry), a
   // database upgrade, or an old browser it asks about. Whatever covers the page has to go then. Only that it happened is

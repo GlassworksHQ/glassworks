@@ -1817,7 +1817,7 @@ open class MainActivity : Activity() {
         if (m.optString("type") == "dashboards") { onDashboards(m, port); return }
         if (m.optString("type") == "haTheme") { onHaTheme(m, port); return }
         if (m.optString("type") == "pageStorage") { onPageStorage(m, port); return }
-        if (m.optString("type") == "ready") { onPageReady(port, m.optString("why")); return }
+        if (m.optString("type") == "ready") { onPageReady(port, m.optString("why"), m.optLong("settleMs")); return }
         if (m.optString("type") == "launch") {
             if (port.topLevel) handler.post { frontendLoading = true; Log.i(TAG, "Home Assistant's launch screen is up: waiting for it to go") }
             return
@@ -1841,9 +1841,9 @@ open class MainActivity : Activity() {
     /**
      * `{type: "ready"}` from content.js: the top-level page is drawn (Home Assistant removed its own
      * launch screen), so the connecting screen cross-fades into it and the frontend's white splash never
-     * shows (#63 round 2). A frame's word doesn't count.
+     * shows (#63 round 2). [settleMs]: how much later its frame is on the glass. A frame's word doesn't count.
      */
-    private fun onPageReady(sender: PagePort, why: String) {
+    private fun onPageReady(sender: PagePort, why: String, settleMs: Long) {
         if (!sender.topLevel) { Log.i(TAG, "A frame said ready ($why): ignored"); return }
         if (!FrontendUrls.isAuthorizePage(sender.url, HaAuth.signedInBase)) authRedirectGuard.reset()
         // Home Assistant's sign-in page is no page to keep: the dashboard after it gets the full loading screen.
@@ -1852,7 +1852,7 @@ open class MainActivity : Activity() {
             awaitingDashboardView = false
             firstDashboardView = currentUrl
         }
-        handler.post {
+        val drawn = Runnable {
             frontendLoading = false
             handler.removeCallbacks(hideLoading)
             pageShown = shown
@@ -1860,6 +1860,7 @@ open class MainActivity : Activity() {
             // Vitro's dashboard is drawn, or a page it handed to the web engine: this start got going.
             VitroSentinel.pageDrawn()
         }
+        if (settleMs > 0L) handler.postDelayed(drawn, settleMs) else handler.post(drawn)
     }
 
     /**

@@ -297,6 +297,26 @@ class PopUpLinkHandoffTest {
         assertEquals("pop-up was not reopened", listOf("$living#kitchen"), fp.loads.toList())
     }
 
+    /** Bubble's pop-ups from before 3.2.0, their content beside them in a stack, are HA's to draw, and so is their view. */
+    @Test fun aLinkToAnOlderPopUpInAStackOpensItsViewInHomeAssistantWithTheHash() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/old-popup#kitchen")
+        awaitMain("the pop-up opened in HA") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val oldPopUp = "$base/wall-test/old-popup"
+        assertEquals("the hash that opens it is kept", listOf("$oldPopUp#kitchen"), fp.loads.toList())
+        assertFallback(page, fp)
+
+        // Closed, its view stays HA's: there is no native one to go back to.
+        fb.fallbackOpen().host.onLocationChange(oldPopUp)
+        assertFallback(page, fp)
+        assertEquals(1, fp.loads.size)
+        page.goBack()
+        assertNative(page, fp)
+        assertEquals(start, host.locations.last())
+    }
+
     @Test fun fragmentPreservedWhenHaDrawsTargetViewAndHeaderTabTapDoesNotMatchStaleFragment() {
         // Finding 3: a view HA already draws (unsupported card) that also has a `#kitchen` pop-up keeps `#kitchen`.
         val fb = RecordingEngine()
@@ -536,6 +556,13 @@ class PopUpLinkHandoffTest {
                 {"title": "Start", "path": "start", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
                 {"title": "Other", "path": "other", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
                 {"title": "Living", "path": "living", "cards": [
+                    {"type": "tile", "entity": "light.lounge_lamp"},
+                    {"type": "vertical-stack", "cards": [
+                        {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen", "cards": []},
+                        {"type": "tile", "entity": "light.lounge_lamp"}
+                    ]}
+                ]},
+                {"title": "Old PopUp", "path": "old-popup", "cards": [
                     {"type": "tile", "entity": "light.lounge_lamp"},
                     {"type": "vertical-stack", "cards": [
                         {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"},
