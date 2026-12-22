@@ -1737,7 +1737,7 @@
       "buttonIconHeight": {
         "anyOf": [
           {
-            "pattern": "^\\s*\\d+(\\.\\d+)?[pP][xX]\\s*$"
+            "pattern": "^\\s*(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))\\s*$"
           },
           {
             "values": [
@@ -1748,8 +1748,8 @@
             "pattern": "^\\s*(?![Ii][Nn][Hh][Ee][Rr][Ii][Tt]\\s*$|[Ss][Tt][Rr][Ee][Tt][Cc][Hh]\\s*$)[A-Za-z]+\\s*$"
           }
         ],
-        "why": "Vitro reads icon_height in px only",
-        "note": "hui-button-card puts icon_height in ha-state-icon's `height` through styleMap. A px length is drawn; an empty one sets nothing; a bare word CSS rejects for `height` (`Lounge`, `none`) or one that computes to auto (`auto`, `initial`, `unset`, `revert`) leaves the default. `inherit`, `stretch`, other units and calc() fall back"
+        "why": "Vitro reads icon_height in px, em, rem, % and 0",
+        "note": "hui-button-card puts icon_height in ha-state-icon's `height` through styleMap. px, em, rem, % (against a definite content box) and 0 are drawn; an empty one sets nothing; a bare word CSS rejects for `height` (`Lounge`, `none`) or one that computes to auto (`auto`, `initial`, `unset`, `revert`) leaves the default. `inherit`, `stretch`, viewport units and calc() fall back"
       },
       "buttonCard": {
         "by": "show_state",
@@ -5332,8 +5332,12 @@
         }
       },
       "cssBox": {
-        "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px)){0,3}\\s*$",
-        "why": "paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does"
+        "pattern": "^\\s*(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$",
+        "why": "Vitro reads CSS padding shorthands in px, em, rem, % and 0"
+      },
+      "cssMarginBox": {
+        "pattern": "^\\s*(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$",
+        "why": "Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths)"
       },
       "layoutCardGrid": {
         "keys": {
@@ -5346,7 +5350,7 @@
             "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
             "why": "one px value, or two (the rows' gap, then the columns')"
           },
-          "margin": "@cssBox",
+          "margin": "@cssMarginBox",
           "padding": "@cssBox"
         }
       },
@@ -5389,8 +5393,8 @@
             "integer": true,
             "why": "a whole number of card-size units (0 is layout-card's default, 5)"
           },
-          "card_margin": "@cssBox",
-          "margin": "@cssBox",
+          "card_margin": "@cssMarginBox",
+          "margin": "@cssMarginBox",
           "padding": "@cssBox"
         }
       }

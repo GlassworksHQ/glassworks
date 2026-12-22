@@ -336,7 +336,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.badgeColor.why` | a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
 | `defs.buttonColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
-| `defs.buttonIconHeight.why` | Vitro reads icon_height in px only |
+| `defs.buttonIconHeight.why` | Vitro reads icon_height in px, em, rem, % and 0 |
 | `defs.buttonCard.why` | show_state takes true or false |
 | `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
@@ -438,7 +438,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.vsicRowCard.anyOf[1].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
 | `defs.vsicCardType.why` | vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet |
 | `defs.stackInCardKeep.why` | stack-in-card reads each flag of keep as true or false |
-| `defs.cssBox.why` | paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does |
+| `defs.cssBox.why` | Vitro reads CSS padding shorthands in px, em, rem, % and 0 |
+| `defs.cssMarginBox.why` | Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths) |
 | `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
 | `defs.layoutCardGrid.keys.grid-gap.why` | one px value, or two (the rows' gap, then the columns') |
 | `defs.columnCount.why` | the column count must be a positive whole number |

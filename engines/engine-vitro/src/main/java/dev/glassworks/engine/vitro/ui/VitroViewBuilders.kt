@@ -646,7 +646,12 @@ internal fun VitroView.applyViewPadding(v: View, ctx: VitroCardContext) {
 
 /** The view's `--masonry-view-card-margin` (4px 4px 8px), top, right, bottom, left in dp. */
 internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
-    MushroomTitleCardView.paddingDp(ctx.theme.vars["masonry-view-card-margin"]) ?: floatArrayOf(4f, 4f, 8f, 4f)
+    dev.glassworks.engine.vitro.theme.CssLength.parseBox(
+        ctx.theme.vars["masonry-view-card-margin"],
+        allowNegative = true,
+        allowPercent = false,
+    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+        ?: floatArrayOf(4f, 4f, 8f, 4f)
 
 /**
  * A masonry or sidebar column ([CardColumn]): the first card it shows has the top margin, the ones after it the

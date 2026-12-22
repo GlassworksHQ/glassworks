@@ -1206,18 +1206,21 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val paddingInsets = parseEdgeInsets(
+        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
+        val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
+        val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
             top = prop("padding-top"),
             right = prop("padding-right"),
             bottom = prop("padding-bottom"),
             left = prop("padding-left"),
+            emFontDp = emFontDp,
+            allowAuto = false,
         )
         val padding = paddingInsets?.top
         val gap = (prop("gap") ?: prop("grid-gap") ?: prop("row-gap"))
             ?.let { splitTopLevelSpaces(it).firstOrNull() }
             ?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
         val fontWeight = prop("font-weight")?.let(::parseFontWeight)
         val fontFamily = prop("font-family")?.replace(Regex("\\s+"), " ")?.trim()
             ?.let { if (it.equals("initial", ignoreCase = true)) INITIAL_FONT_FAMILY else it }
@@ -1276,12 +1279,14 @@ object ThemeResolver {
             textColor = prop("color")?.let(CssColors::parse),
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = custom,
-            marginInsets = parseEdgeInsets(
+            marginInsets = CssLength.parseEdgeInsets(
                 shorthand = prop("margin"),
                 top = prop("margin-top"),
                 right = prop("margin-right"),
                 bottom = prop("margin-bottom"),
                 left = prop("margin-left"),
+                emFontDp = emFontDp,
+                allowAuto = true,
             ),
             elevationDp = prop("box-shadow")?.let(::parseBoxShadowElevationDp),
             boxShadow = prop("box-shadow"),
@@ -1576,41 +1581,6 @@ object ThemeResolver {
             }
         }
         return false
-    }
-
-    private fun parseEdgeInsets(
-        shorthand: String?,
-        top: String?,
-        right: String?,
-        bottom: String?,
-        left: String?,
-    ): EdgeInsetsDp? {
-        val base = shorthand?.let { raw ->
-            // Positions name the sides, so one value Vitro can't take (a percentage, a negative length) rejects the
-            // whole shorthand instead of shifting the others; `auto` keeps its place as 0.
-            val vals = splitTopLevelSpaces(raw).map { tok ->
-                if (tok.trim().equals("auto", ignoreCase = true)) 0f
-                else parseDimensionDp(tok, -1f).takeIf { v -> v >= 0f } ?: return@let null
-            }
-            when (vals.size) {
-                0 -> null
-                1 -> EdgeInsetsDp(vals[0], vals[0], vals[0], vals[0])
-                2 -> EdgeInsetsDp(vals[1], vals[0], vals[1], vals[0])
-                3 -> EdgeInsetsDp(vals[1], vals[0], vals[1], vals[2])
-                else -> EdgeInsetsDp(vals[3], vals[0], vals[1], vals[2])
-            }
-        }
-        val t = top?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        val r = right?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        val b = bottom?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        val l = left?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
-        if (base == null && t == null && r == null && b == null && l == null) return null
-        return EdgeInsetsDp(
-            left = l ?: base?.left ?: 0f,
-            top = t ?: base?.top ?: 0f,
-            right = r ?: base?.right ?: 0f,
-            bottom = b ?: base?.bottom ?: 0f,
-        )
     }
 
     internal fun parseFontWeight(raw: String): Int? = when (raw.trim().lowercase(Locale.ROOT)) {

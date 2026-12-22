@@ -1227,7 +1227,22 @@
     { "what": "a humidifier's modes and target humidity", "route": "native",
       "card": { "type": "humidifier", "entity": "humidifier.bedroom", "features": [{ "type": "humidifier-modes", "style": "icons", "modes": ["normal", "eco"] }, { "type": "target-humidity", "style": "slider" }] } },
     { "what": "a humidifier with a toggle feature, which HA draws empty: left to HA", "route": "frontend",
-      "card": { "type": "humidifier", "entity": "humidifier.bedroom", "features": [{ "type": "toggle" }] } }
+      "card": { "type": "humidifier", "entity": "humidifier.bedroom", "features": [{ "type": "toggle" }] } },
+    { "what": "#3374: button icon_height in em, rem, % and 0 stays native", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "button", "entity": "light.desk", "icon_height": "4em" },
+        { "type": "button", "entity": "light.desk", "icon_height": "3.5rem" },
+        { "type": "button", "entity": "light.desk", "icon_height": "50%" },
+        { "type": "button", "entity": "light.desk", "icon_height": "0" }
+      ] } },
+    { "what": "#3374: button icon_height in calc() or vh falls back", "route": "frontend",
+      "card": { "type": "button", "entity": "light.desk", "icon_height": "calc(50% - 4px)" } },
+    { "what": "#3374: layout-card margin, padding and card_margin in em, rem, % and negative margin stay native", "route": "native",
+      "card": { "type": "custom:layout-card", "layout_type": "custom:masonry-layout", "layout": { "margin": "-4px 1em", "padding": "0.5rem 2%", "card_margin": "-2px 0.5em 1rem 4%" }, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
+    { "what": "#3374: layout-card negative padding falls back", "route": "frontend",
+      "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": { "padding": "-4px 8px" }, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
+    { "what": "#3374: layout-card non-zero unitless margin falls back", "route": "frontend",
+      "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": { "margin": "8" }, "cards": [{ "type": "tile", "entity": "light.desk" }] } }
   ],
   "views": [
     { "what": "links to the view's own pop-ups, in either format and in another section", "route": "native",
