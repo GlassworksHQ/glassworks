@@ -16,16 +16,31 @@ import android.widget.LinearLayout
  * it, so a [HorizontalStackRow] whose cards spill draws its stacks' titles itself, first ([titleDrawer]).
  */
 internal interface TitledStack {
-    /** The row that draws the title before its cards; null: the stack does, over its own. */
+    /**
+     * The row that draws the title before its cards; null: the stack does, over its own. A new one redraws the stack and
+     * both rows ([titleMoved]): on hardware each keeps what it last recorded, and the stack itself may not have changed.
+     */
     var titleDrawer: HorizontalStackRow?
 
     /** Draws the title on [canvas], which is at the stack's own top left. */
     fun drawTitle(canvas: Canvas)
 }
 
+private fun titleMoved(stack: View, from: HorizontalStackRow?, to: HorizontalStackRow?) {
+    if (from === to) return
+    stack.invalidate()
+    from?.invalidate()
+    to?.invalidate()
+}
+
 /** [stackHost]'s column over a vertical stack, which keeps the exact heights. Its first child is the title. */
 internal class TitledStackColumn(context: Context) : ExactStackColumn(context), TitledStack {
     override var titleDrawer: HorizontalStackRow? = null
+        set(value) {
+            val was = field
+            field = value
+            titleMoved(this, was, value)
+        }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
         if (titleDrawer != null && child === getChildAt(0)) false else super.drawChild(canvas, child, drawingTime)
@@ -38,6 +53,11 @@ internal class TitledStackColumn(context: Context) : ExactStackColumn(context), 
 /** [stackHost]'s column over any other cards (a grid, a horizontal stack). Its first child is the title. */
 internal class TitledColumn(context: Context) : LinearLayout(context), TitledStack {
     override var titleDrawer: HorizontalStackRow? = null
+        set(value) {
+            val was = field
+            field = value
+            titleMoved(this, was, value)
+        }
 
     init { orientation = VERTICAL }
 

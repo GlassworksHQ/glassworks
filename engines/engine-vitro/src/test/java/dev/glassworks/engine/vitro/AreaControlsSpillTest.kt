@@ -200,6 +200,44 @@ class AreaControlsSpillTest {
         assertEquals("wide again", listOf(null, null), all(narrow).filterIsInstance<dev.glassworks.engine.vitro.ui.TitledStack>().map { it.titleDrawer })
     }
 
+    /** A card that says when it spills, as an area card does when its controls change. */
+    private class Spiller(ctx: VitroCardContext) : dev.glassworks.engine.vitro.ui.CardSurface(ctx) {
+        fun spills(yes: Boolean) { contentSpills = yes; requestLayout() }
+    }
+
+    @Test
+    fun aStackIsDrawnAgainOnlyWhenWhoDrawsItsTitleChanges() {
+        // On hardware each view keeps what it last recorded: a stack beside a card that starts or stops spilling measures
+        // and lays out as before, so nothing else would record it again (its title drawn twice, or not at all).
+        for (nested in listOf(false, true)) {
+            val ctx = testContext(activity, store)
+            val card = Spiller(ctx)
+            val stacks = listOf(dev.glassworks.engine.vitro.ui.TitledColumn(activity), dev.glassworks.engine.vitro.ui.TitledStackColumn(activity))
+            stacks.forEach { it.addView(android.widget.TextView(activity).apply { text = "Den" }); it.addView(View(activity), 40, 40) }
+            val outer = HorizontalStackRow(activity, 0)
+            // Nested: the stacks are in a row of their own beside the card, inside the row it spills in.
+            val inner = if (nested) HorizontalStackRow(activity, 0).also { outer.addView(card); outer.addView(it) } else outer.also { it.addView(card) }
+            stacks.forEach(inner::addView)
+            // In no window, which would lay it out at its own size in between.
+            fun pass() = layOut(outer, 600, 100)
+            fun draw() = outer.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(600, 100, android.graphics.Bitmap.Config.ARGB_8888)))
+            fun dirty() = (stacks + outer).map { it.isDirty }
+            repeat(2) { pass(); draw() }
+            assertEquals("clean", listOf(false, false, false), dirty())
+            for (spills in listOf(true, false, true)) {
+                card.spills(spills)
+                pass()
+                assertEquals("nested $nested, spills $spills", listOf(true, true, true), dirty())
+                assertEquals(List(2) { outer.takeIf { spills } }, stacks.map { (it as dev.glassworks.engine.vitro.ui.TitledStack).titleDrawer })
+                draw()
+                card.requestLayout()
+                pass()
+                assertEquals("nested $nested, spills $spills, measured again", listOf(false, false), dirty().take(2))
+                draw()
+            }
+        }
+    }
+
     @Test
     fun aCardThatLeavesAndComesBackStillSpills() {
         val row = row(500)
