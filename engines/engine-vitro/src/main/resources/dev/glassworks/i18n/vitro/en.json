@@ -1,6 +1,7 @@
 {
   "vitro.fallback.glanceColor": "an unsupported theme color for a Glance icon",
   "vitro.handoff.cancel": "Cancel",
+  "vitro.handoff.old_pop_up": "an older Bubble Card pop-up (the rest of its stack is its content, which only Bubble hides)",
   "vitro.handoff.opening": "Opening {name}",
   "vitro.handoff.opening_page": "Opening page",
   "vitro.handoff.slow": "This is taking longer than usual"
