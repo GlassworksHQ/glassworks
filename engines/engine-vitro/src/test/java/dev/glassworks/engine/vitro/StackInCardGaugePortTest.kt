@@ -1079,43 +1079,48 @@ class StackInCardGaugePortTest {
 
     @Test
     fun verticalStackInCardLeavesLazyLoadedCoreCardsBorderedAndStripsAlwaysLoaded() {
-        // #3480: on a fresh HA page load (pinned frontend create-card-element.ts), every LAZY_LOAD_TYPES core card
-        // lacks `updateComplete` when vertical-stack-in-card calls `_styleCard`, so it keeps its own ha-card border
-        // and shadow; every non-grid ALWAYS_LOADED_TYPES card is already upgraded and gets `border: none; box-shadow: none`.
-        val lazyCoreTypes = listOf(
-            "alarm-panel", "alert", "area", "calendar", "clock", "conditional", "date",
-            "discovered-devices", "empty-state", "entity-filter", "gauge", "history-graph",
-            "home-summary", "horizontal-stack", "humidifier", "iframe", "logbook", "markdown",
-            "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
-            "plant-status", "repairs", "shopping-list", "shortcut", "starting", "statistic",
-            "statistics-graph", "todo-list", "toggle-group", "updates", "vertical-stack",
-        )
+        // #3480: on a fresh HA page load (pinned frontend create-card-element.ts), only the 12 non-grid
+        // ALWAYS_LOADED_TYPES core cards (plus custom cards outside auto-entities/layout-card) get
+        // `border: none; box-shadow: none`; every other built-in card (`grid` and every LAZY_LOAD_TYPES card,
+        // including any future native core card added to VitroSupport.CORE_CARD_TYPES) keeps its border and shadow.
         val alwaysLoadedStyledTypes = listOf(
             "button", "entities", "entity", "entity-button", "glance", "heading",
             "light", "section", "sensor", "thermostat", "tile", "weather-forecast",
         )
+        val unstyledCoreTypes = (dev.glassworks.engine.vitro.compat.VitroSupport.CORE_CARD_TYPES - alwaysLoadedStyledTypes.toSet()).sorted()
+        assertTrue("covers lazy-loaded core cards plus grid", unstyledCoreTypes.containsAll(listOf("gauge", "markdown", "grid")))
+        val unstyledCustomTypes = listOf("custom:auto-entities", "custom:layout-card")
+        val styledCustomTypes = listOf("custom:mushroom-entity-card", "custom:bubble-card")
         val st = EntityStore()
         val shadowStyle = """"card_mod": {"style": "ha-card { box-shadow: 0 2px 4px rgba(0,0,0,0.4); }"}"""
-        val allTypes = lazyCoreTypes + alwaysLoadedStyledTypes
-        val cardsJson = allTypes.joinToString(",") { """{"type": "$it", $shadowStyle}""" }
+        val unstyledTypes = unstyledCoreTypes + unstyledCustomTypes + listOf("energy-distribution")
+        val styledTypes = alwaysLoadedStyledTypes + styledCustomTypes
+        val cardsJson = (unstyledTypes.map { """{"type": "$it", $shadowStyle}""" } +
+            styledTypes.map { """{"type": "$it", $shadowStyle}""" } +
+            listOf("""{$shadowStyle}""")).joinToString(",")
         val stack = VerticalStackInCardView(
             context(st),
             card("""{"type": "custom:vertical-stack-in-card", "cards": [$cardsJson]}"""),
             builder(st),
         )
-        assertEquals(allTypes.size, stack.children.size)
-        for ((i, type) in lazyCoreTypes.withIndex()) {
+        assertEquals(unstyledTypes.size + styledTypes.size + 1, stack.children.size)
+        for ((i, type) in unstyledTypes.withIndex()) {
             val surface = stack.children[i] as CardSurface
-            assertTrue("lazy-loaded `$type` keeps borderless=false", !surface.borderless)
-            assertTrue("lazy-loaded `$type` keeps its border", surface.drawnBorderSides.sum() > 0)
-            assertTrue("lazy-loaded `$type` keeps its shadow", surface.elevation > 0f)
+            assertTrue("unstyled `$type` keeps borderless=false", !surface.borderless)
+            assertTrue("unstyled `$type` keeps its border", surface.drawnBorderSides.sum() > 0)
+            assertTrue("unstyled `$type` keeps its shadow", surface.elevation > 0f)
         }
-        for ((j, type) in alwaysLoadedStyledTypes.withIndex()) {
-            val surface = stack.children[lazyCoreTypes.size + j] as CardSurface
-            assertTrue("always-loaded `$type` is borderless", surface.borderless)
-            assertEquals("always-loaded `$type` loses its border", 0, surface.drawnBorderSides.sum())
-            assertEquals("always-loaded `$type` loses its shadow", 0f, surface.elevation, 0f)
+        for ((j, type) in styledTypes.withIndex()) {
+            val surface = stack.children[unstyledTypes.size + j] as CardSurface
+            assertTrue("styled `$type` is borderless", surface.borderless)
+            assertEquals("styled `$type` loses its border", 0, surface.drawnBorderSides.sum())
+            assertEquals("styled `$type` loses its shadow", 0f, surface.elevation, 0f)
         }
+        // A card with no `type` defaults to `entities` (in ALWAYS_LOADED_TYPES) and still loses its border/shadow.
+        val noType = stack.children.last() as CardSurface
+        assertTrue("card with no type is borderless", noType.borderless)
+        assertEquals("card with no type loses its border", 0, noType.drawnBorderSides.sum())
+        assertEquals("card with no type loses its shadow", 0f, noType.elevation, 0f)
     }
 
     @Test
