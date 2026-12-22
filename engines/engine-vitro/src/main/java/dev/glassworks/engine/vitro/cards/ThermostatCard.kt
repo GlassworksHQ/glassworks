@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -39,8 +40,10 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     /** A humidifier's card: HA's humidity control in the dial, humidifier.set_humidity. */
     private val humid = config.entity?.startsWith("humidifier.") == true
     // The thermostat's and humidifier's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
-    // (hui-thermostat-card.ts:226-236, hui-humidifier-card.ts:216-226).
+    // (hui-thermostat-card.ts:226-236, hui-humidifier-card.ts:216-226), in the page's direction: an English name too long
+    // for its line on a Hebrew page keeps its end, "…hermostat" (#3027).
     private val titleView = graphLabel(ctx, 16f, ctx.theme.primaryTextColor, cut = true).apply {
+        (this as GeckoCutText).pageParagraph = true
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -121,7 +124,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             // `.title { text-align: center; text-overflow: ellipsis }`: a name that overflows its line isn't centered
             // but starts at the line's start, as any overflowing line does, cut with "…" after the last letter that fits.
             val titleRoom = w - 2 * ctx.px(12f) - 2 * ctx.px(18f)
-            val titleGravity = if (titleView.paint.measureText(titleView.text.toString()) > titleRoom) Gravity.START or Gravity.CENTER_VERTICAL
+            val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+            val titleGravity = if (titleView.paint.measureText(titleView.text.toString()) > titleRoom) start or Gravity.CENTER_VERTICAL
                 else Gravity.CENTER
             if (titleGravity != shownTitleGravity) {
                 shownTitleGravity = titleGravity
