@@ -679,7 +679,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec).takeIf { MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED }
             ?: px(200f)
-        val exactW = ExactOrigin.exactWidthOf(this)
+        val exactW = ExactOrigin.exactWidthOf(this, w)
         val wCss = (exactW ?: w.toFloat()) / ctx.dp
         val hostH = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else null
         // The card's height: its aspect ratio, its own `height`, or (section mode, `height: 100%`) the slot's.

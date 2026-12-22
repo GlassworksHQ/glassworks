@@ -141,6 +141,17 @@ class ButtonCardExactHeightTest {
         assertEquals("a height of its own", 60.75, exact(loose("""{"icon":"mdi:home","styles":{"card":[{"height":"40.5px"}]}}""")), 0.01)
     }
 
+    @Test fun aButtonInABorderedStackIsExactFromItsFirstMeasure() {
+        // Nothing asks for a second one. 484 of the stack's 486 px: 4% is 19.35 over and under a 33 px line.
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:vertical-stack-in-card","cards":[{"type":"custom:button-card","show_icon":false,"name":"Lamp"}]}"""))
+        val stack = VerticalStackInCardView(ctx, config) { c -> CustomButtonCardView(ctx, c) }
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply { addView(stack, HaGridLayout.LayoutParams(1)) }
+        activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(486, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        grid.pass(486)
+        assertEquals(71.7, exact(stack.children.single()), 0.01)
+        assertEquals(73.7, exact(stack), 0.01)
+    }
+
     @Test fun aPictureInACellOfUnknownWidthIsNotExact() {
         val card = button("""{"show_name":false,"show_entity_picture":true,"entity_picture":"/local/none.png","size":"100%","styles":{"card":[{"padding":"0"}],"img_cell":[{"max-width":"50.5px"}]}}""").inCell(486)
         val cell = ParityViews.all(card).first { it is dev.glassworks.engine.vitro.cards.ButtonGridLayout.NaturalHeight } as dev.glassworks.engine.vitro.cards.ButtonGridLayout.NaturalHeight

@@ -180,9 +180,9 @@ internal object ExactOrigin {
      * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
      * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between
      * them come off, when they add up to that cell's rounded width; null otherwise, and at the dashboard ([VitroView]).
-     * Layout only, no allocation.
+     * Layout only, no allocation: a view that asks as it measures says how wide ([measuring]), before any is laid out.
      */
-    fun exactWidthOf(view: View): Float? {
+    fun exactWidthOf(view: View, measuring: Int = -1): Float? {
         var insets = 0
         var v: View = view
         while (v !is VitroView) {
@@ -192,7 +192,10 @@ internal object ExactOrigin {
                 is CarrierParams -> lp.exactWidthPx
                 else -> null
             }
-            if (exact != null) return if (!exact.isNaN() && view.width + insets == v.width) exact - insets else null
+            if (exact != null) {
+                val adds = if (measuring < 0) view.width + insets == v.width else kotlin.math.abs(measuring + insets - exact) < 1f
+                return if (!exact.isNaN() && adds) exact - insets else null
+            }
             if (lp is android.view.ViewGroup.MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
             val parent = v.parent as? View ?: return null
             insets += parent.paddingLeft + parent.paddingRight
