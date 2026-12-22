@@ -572,7 +572,7 @@ sealed class VisibilityCondition {
          * An attribute value as JavaScript's `String()` writes it, as HA compares it: `150`, not `150.0`; a list as
          * its elements joined by commas (`off,heat`, a null element empty); an object as `[object Object]`.
          */
-        private fun jsString(v: Any?): String = when (v) {
+        internal fun jsString(v: Any?): String = when (v) {
             null -> ""
             is Double -> jsNumber(v)
             is Float -> jsNumber(v.toDouble())

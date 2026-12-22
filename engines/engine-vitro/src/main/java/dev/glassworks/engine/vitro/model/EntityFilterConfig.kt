@@ -10,6 +10,38 @@ import org.json.JSONObject
 
 /** HA's `hui-entity-filter-card`: the card it builds around the entities that pass the filter. */
 object EntityFilterConfig {
+    /** Sentinel distinguishing a missing attribute/value (`undefined` in JS) from an explicit JSON `null`. */
+    private val UNDEFINED = Any()
+
+    /** Max characters passed to a `state_filter` regex to bound matching work on slow panels. */
+    private const val MAX_REGEX_INPUT = 4096
+
+    /** Compiled `state_filter` regexes (256-entry LRU, [NO_REGEX] for invalid patterns) so patterns compile once. */
+    private val regexCache = object : LinkedHashMap<String, Any>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?) = size > 256
+    }
+    private val NO_REGEX = Any()
+
+    /** How many times a `state_filter` regex pattern has been compiled (for tests). */
+    @Volatile internal var regexCompilesForTests = 0
+
+    /** One valid entity row of an `entity-filter` config, stripped once and paired with its pre-parsed filter rules. */
+    class PreparedEntry(
+        val entityId: String,
+        val stripped: JSONObject,
+        private val conditions: List<VisibilityCondition>?,
+        private val filters: JSONArray?,
+    ) {
+        fun matches(lookup: (String) -> EntityState?): Boolean {
+            val obj = lookup(entityId) ?: return false
+            return when {
+                conditions != null -> conditions.all { it.evaluate(lookup) }
+                filters != null -> (0 until filters.length()).any { meets(obj, filters.opt(it)) }
+                else -> true
+            }
+        }
+    }
+
     /**
      * `{type: "entities", ...config.card, entities}`: the inner `card` (an entities card unless it says otherwise),
      * with the filter's entities (without entity-filter's own `state_filter` and `conditions` keys so the inner card's
@@ -36,6 +68,34 @@ object EntityFilterConfig {
             remove("state_filter")
             remove("conditions")
         }
+    }
+
+    /**
+     * Pre-parses [raw]'s valid entity rows once: each entry's `state_filter` and `conditions` are stripped once and
+     * its conditions/filters resolved once so live refreshes only evaluate match flags without copying or serializing
+     * JSON rows.
+     */
+    fun prepareEntries(raw: JSONObject): List<PreparedEntry> {
+        val out = ArrayList<PreparedEntry>()
+        val cardConditions = raw.optJSONArray("conditions")
+        val cardFilters = raw.optJSONArray("state_filter")
+        val list = raw.optJSONArray("entities") ?: JSONArray()
+        for (i in 0 until list.length()) {
+            val conf = when (val e = list.opt(i)) {
+                is String -> JSONObject().put("entity", e)
+                is JSONObject -> e
+                else -> continue
+            }
+            // A row with its own `type` (a divider, a section) isn't an entity: processConfigEntities keeps it, and
+            // `hass.states[undefined]` filters it out.
+            val id = conf.text("entity").takeIf { !conf.has("type") } ?: continue
+            val entryConditions = conf.optJSONArray("conditions") ?: cardConditions
+            val useConditions = entryConditions != null && !conf.has("state_filter")
+            val conditions = if (useConditions) aimedOnce(entryConditions!!, id) else null
+            val filters = if (useConditions) null else (conf.optJSONArray("state_filter") ?: cardFilters)
+            out += PreparedEntry(id, stripFilterKeysOne(conf), conditions, filters)
+        }
+        return out
     }
 
     /**
@@ -86,30 +146,8 @@ object EntityFilterConfig {
      * The entity entries that pass [raw]'s filter against [lookup], in config order, with `state_filter` and
      * `conditions` stripped so they can be passed directly to the inner card (`hui-entity-filter-card.ts` `update`).
      */
-    fun passingEntities(raw: JSONObject, lookup: (String) -> EntityState?): List<JSONObject> {
-        val passing = ArrayList<JSONObject>()
-        val list = raw.optJSONArray("entities") ?: JSONArray()
-        for (i in 0 until list.length()) {
-            val conf = when (val e = list.opt(i)) {
-                is String -> JSONObject().put("entity", e)
-                is JSONObject -> e
-                else -> continue
-            }
-            // A row with its own `type` (a divider, a section) isn't an entity: processConfigEntities keeps it, and
-            // `hass.states[undefined]` filters it out.
-            val id = conf.text("entity").takeIf { !conf.has("type") } ?: continue
-            val obj = lookup(id) ?: continue
-            val conditions = conf.optJSONArray("conditions") ?: raw.optJSONArray("conditions")
-            val filters = conf.optJSONArray("state_filter") ?: raw.optJSONArray("state_filter")
-            val pass = when {
-                conditions != null && !conf.has("state_filter") -> aimedOnce(conditions, id).all { it.evaluate(lookup) }
-                filters != null -> (0 until filters.length()).any { meets(obj, filters.opt(it)) }
-                else -> true
-            }
-            if (pass) passing += stripFilterKeysOne(conf)
-        }
-        return passing
-    }
+    fun passingEntities(raw: JSONObject, lookup: (String) -> EntityState?): List<JSONObject> =
+        prepareEntries(raw).filter { it.matches(lookup) }.map { it.stripped }
 
     /** Builds the inner card config (`{type: "entities", ...config.card, entities: passing}`) for [passing]. */
     fun buildInnerCard(raw: JSONObject, passing: List<JSONObject>): CardConfig {
@@ -155,58 +193,193 @@ object EntityFilterConfig {
         return out
     }
 
+    /**
+     * True when [pattern] contains a nested quantifier (`(a+)+`, `(a*)*`, `(a{1,5})+`, …) that could cause
+     * catastrophic backtracking on Android's regex engine. Linear single-pass scan over the pattern syntax.
+     */
+    fun hasNestedQuantifier(pattern: String): Boolean {
+        val groupHasRepeat = BooleanArray(64)
+        var depth = 0
+        var inCharClass = false
+        var i = 0
+        fun isRepeatAt(idx: Int): Boolean {
+            if (idx >= pattern.length) return false
+            val c = pattern[idx]
+            return c == '*' || c == '+' || c == '{'
+        }
+        while (i < pattern.length) {
+            val c = pattern[i]
+            if (c == '\\') {
+                i += 2
+                continue
+            }
+            if (inCharClass) {
+                if (c == ']') inCharClass = false
+                i++
+                continue
+            }
+            when (c) {
+                '[' -> inCharClass = true
+                '(' -> {
+                    if (depth < groupHasRepeat.size) groupHasRepeat[depth] = false
+                    depth++
+                }
+                ')' -> {
+                    if (depth > 0) {
+                        depth--
+                        val innerRepeat = if (depth < groupHasRepeat.size) groupHasRepeat[depth] else true
+                        val outerRepeat = isRepeatAt(i + 1)
+                        if (innerRepeat && outerRepeat) return true
+                        if ((innerRepeat || outerRepeat) && depth > 0 && depth - 1 < groupHasRepeat.size) {
+                            groupHasRepeat[depth - 1] = true
+                        }
+                    }
+                }
+                '*', '+', '{' -> {
+                    if (depth > 0 && depth - 1 < groupHasRepeat.size) groupHasRepeat[depth - 1] = true
+                }
+            }
+            i++
+        }
+        return false
+    }
+
+    /**
+     * True when an `entity-filter` config contains a `regex` `state_filter` with nested quantifiers, so HA's frontend
+     * handles potentially backtracking patterns instead of freezing the panel.
+     */
+    fun hasUnsafeRegex(raw: JSONObject): Boolean {
+        fun hasIn(arr: JSONArray?): Boolean {
+            if (arr == null) return false
+            for (i in 0 until arr.length()) {
+                val f = arr.optJSONObject(i) ?: continue
+                if (f.text("operator") == "regex") {
+                    val re = f.opt("value") as? String ?: continue
+                    if (hasNestedQuantifier(re)) return true
+                }
+            }
+            return false
+        }
+        if (hasIn(raw.optJSONArray("state_filter"))) return true
+        val entities = raw.optJSONArray("entities") ?: return false
+        for (i in 0 until entities.length()) {
+            val e = entities.optJSONObject(i) ?: continue
+            if (hasIn(e.optJSONArray("state_filter"))) return true
+        }
+        return false
+    }
+
+    private fun compiledRegex(pattern: String): Regex? {
+        val hit = synchronized(regexCache) { regexCache[pattern] }
+        if (hit != null) return hit as? Regex
+        val compiled = runCatching { Regex(pattern) }.getOrNull()
+        synchronized(regexCache) {
+            val again = regexCache[pattern]
+            if (again != null) return again as? Regex
+            regexCompilesForTests++
+            regexCache[pattern] = compiled ?: NO_REGEX
+        }
+        return compiled
+    }
+
+    private fun jsToString(v: Any?): String = when (v) {
+        UNDEFINED -> "undefined"
+        null -> "null"
+        is JSONArray -> (0 until v.length()).joinToString(",") { i ->
+            val item = v.opt(i)
+            if (item == null || item === JSONObject.NULL) "" else jsToString(item)
+        }
+        is JSONObject -> VisibilityCondition.jsString(emptyMap<String, Any?>())
+        else -> VisibilityCondition.jsString(v)
+    }
+
+    private fun toPrimitive(v: Any?): Any? = when (v) {
+        UNDEFINED, null, is Number, is String, is Boolean -> v
+        is JSONArray, is List<*>, is JSONObject, is Map<*, *> -> jsToString(v)
+        else -> v.toString()
+    }
+
     /** HA's `evaluateStateFilter` (`evaluate-filter.ts`): a value is `==`, an object names its operator and attribute. */
     fun meets(obj: EntityState, filter: Any?): Boolean {
         val f = filter as? JSONObject
         val op = if (f != null) f.text("operator").orEmpty() else "=="
-        var value: Any? = if (f != null) f.opt("value") else filter
+        var value: Any? = when {
+            f == null -> if (filter === JSONObject.NULL) null else filter
+            !f.has("value") -> UNDEFINED
+            else -> f.opt("value").let { if (it === JSONObject.NULL) null else it }
+        }
         val attr = f?.text("attribute")
-        var state: Any? = if (attr != null) obj.attributes[attr] else obj.state
-        fun num(v: Any?): Double? = when (v) {
-            is Number -> v.toDouble().takeIf { !it.isNaN() }
-            is String -> v.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { !it.isNaN() }
-            else -> null
+        var state: Any? = when {
+            attr == null -> obj.state
+            !obj.attributes.containsKey(attr) -> UNDEFINED
+            else -> obj.attributes[attr].let { if (it === JSONObject.NULL) null else it }
+        }
+        // HA converts to Number only for `==` and `!=`, when both operands are numbers or non-blank numeric strings.
+        fun isNumericForEq(v: Any?): Boolean = when (v) {
+            is Number -> true
+            is String -> v.trim().isNotEmpty() && VisibilityCondition.jsToNumber(v) != null
+            else -> false
+        }
+        fun asEqNum(v: Any?): Double = when (v) {
+            is Number -> v.toDouble()
+            else -> VisibilityCondition.jsToNumber(v) ?: Double.NaN
         }
         if (op == "==" || op == "!=") {
-            val nv = num(value)
-            val ns = num(state)
-            if (nv != null && ns != null) { value = nv; state = ns }
+            if (isNumericForEq(value) && isNumericForEq(state)) {
+                value = asEqNum(value)
+                state = asEqNum(state)
+            }
         }
-        fun same(a: Any?, b: Any?) = if (a is Number && b is Number) a.toDouble() == b.toDouble() else a == b
-        // JavaScript's relational operators: numbers when both read as numbers, else strings compared as strings.
+        fun strictEqual(a: Any?, b: Any?): Boolean = when {
+            a === UNDEFINED || b === UNDEFINED -> a === b
+            a == null || b == null -> a == null && b == null
+            a is Number && b is Number -> a.toDouble() == b.toDouble()
+            a is String && b is String -> a == b
+            a is Boolean && b is Boolean -> a == b
+            else -> a == b
+        }
+        // Plain JS relational comparison (ECMA-262): two strings compare lexicographically ("9" < "10" is false);
+        // otherwise convert via Number(x) (null -> 0, undefined -> NaN -> false).
         fun compare(): Int? {
-            val a = num(state); val b = num(value)
-            if (a != null && b != null) return a.compareTo(b)
-            if (state is String && value is String) return (state as String).compareTo(value as String)
-            return null
-        }
-        // `value.map((val) => \`${val}\`)`: a whole number as JavaScript writes it, without ".0".
-        fun strings(v: JSONArray): List<String> = (0 until v.length()).map {
-            v.opt(it).let { x -> if (x is Number && x.toDouble() == Math.floor(x.toDouble())) x.toLong().toString() else x.toString() }
+            val px = toPrimitive(state)
+            val py = toPrimitive(value)
+            if (px is String && py is String) return px.compareTo(py)
+            if (px === UNDEFINED || py === UNDEFINED) return null
+            val nx = VisibilityCondition.jsToNumber(px) ?: return null
+            val ny = VisibilityCondition.jsToNumber(py) ?: return null
+            if (nx.isNaN() || ny.isNaN()) return null
+            return nx.compareTo(ny)
         }
         return when (op) {
-            "==" -> same(state, value)
-            "!=" -> !same(state, value)
+            "==" -> strictEqual(state, value)
+            "!=" -> !strictEqual(state, value)
             "<=" -> compare()?.let { it <= 0 } ?: false
             "<" -> compare()?.let { it < 0 } ?: false
             ">=" -> compare()?.let { it >= 0 } ?: false
             ">" -> compare()?.let { it > 0 } ?: false
             "in", "not in" -> {
                 val hit = when (val v = value) {
-                    is String -> state is String && v.contains(state as String)
-                    is JSONArray -> strings(v).contains(state)
+                    is String -> v.contains(jsToString(state))
+                    is JSONArray -> state is String && (0 until v.length()).any { idx ->
+                        val item = v.opt(idx).let { if (it === JSONObject.NULL) null else it }
+                        jsToString(item) == state
+                    }
                     else -> return false
                 }
                 if (op == "in") hit else !hit
             }
             "regex" -> (value as? String)?.let { re ->
-                if (state == null) false
-                else runCatching {
-                    Regex(re).containsMatchIn(
-                        if (state is JSONObject || state is JSONArray || state is Map<*, *> || state is List<*>) JSONObject.wrap(state).toString()
-                        else state.toString(),
-                    )
-                }.getOrDefault(false)
+                if (hasNestedQuantifier(re)) return false
+                val compiled = compiledRegex(re) ?: return false
+                val text = when {
+                    state === UNDEFINED -> "undefined"
+                    state == null -> "null"
+                    state is JSONObject || state is JSONArray || state is Map<*, *> || state is List<*> ->
+                        JSONObject.wrap(state).toString()
+                    else -> jsToString(state)
+                }
+                val bounded = if (text.length > MAX_REGEX_INPUT) text.substring(0, MAX_REGEX_INPUT) else text
+                runCatching { compiled.containsMatchIn(bounded) }.getOrDefault(false)
             } ?: false
             else -> false
         }

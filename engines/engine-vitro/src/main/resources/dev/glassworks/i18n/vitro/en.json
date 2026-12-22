@@ -1,5 +1,6 @@
 {
   "vitro.fallback.iconColor": "an unsupported theme color for an icon",
+  "vitro.fallback.nestedRegex": "an entity-filter regex with nested quantifiers",
   "vitro.handoff.cancel": "Cancel",
   "vitro.handoff.old_pop_up": "an older Bubble Card pop-up (the rest of its stack is its content, which only Bubble hides)",
   "vitro.handoff.opening": "Opening {name}",

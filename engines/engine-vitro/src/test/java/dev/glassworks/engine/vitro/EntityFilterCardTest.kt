@@ -127,16 +127,24 @@ class EntityFilterCardTest {
         assertTrue(EntityFilterConfig.meets(temp, JSONObject("""{"operator":"!=","value":25}""")))
         assertFalse(EntityFilterConfig.meets(temp, JSONObject("""{"operator":"!=","value":20}""")))
 
-        // Relational operators compare numerically when both sides are numeric ("9" < "10", not lexicographic).
-        assertTrue(EntityFilterConfig.meets(low, JSONObject("""{"operator":"<","value":"10"}""")))
-        assertFalse(EntityFilterConfig.meets(low, JSONObject("""{"operator":">","value":"10"}""")))
+        // Relational operators follow JavaScript: two strings compare lexicographically ("9" < "10" is false),
+        // mixed string/number converts via Number ("9" < 10 is true), null converts to 0 (brightness: null < 50 is true),
+        // and missing attribute (undefined -> NaN) is always false.
+        assertFalse(EntityFilterConfig.meets(low, JSONObject("""{"operator":"<","value":"10"}""")))
+        assertTrue(EntityFilterConfig.meets(low, JSONObject("""{"operator":">","value":"10"}""")))
+        assertTrue(EntityFilterConfig.meets(low, JSONObject("""{"operator":"<","value":10}""")))
+        assertFalse(EntityFilterConfig.meets(low, JSONObject("""{"operator":">","value":10}""")))
         assertTrue(EntityFilterConfig.meets(temp, JSONObject("""{"operator":">=","value":20}""")))
         assertTrue(EntityFilterConfig.meets(temp, JSONObject("""{"operator":"<=","value":20}""")))
         assertFalse(EntityFilterConfig.meets(temp, JSONObject("""{"operator":">","value":20}""")))
 
-        // Attribute filtering (present and missing).
+        // Attribute filtering (present, explicit null, and missing).
+        val offLight = EntityState("light.dim", "off", mapOf("brightness" to null))
         assertTrue(EntityFilterConfig.meets(temp, JSONObject("""{"operator":"<","attribute":"battery","value":20}""")))
         assertFalse(EntityFilterConfig.meets(low, JSONObject("""{"operator":"<","attribute":"battery","value":20}""")))
+        assertTrue(EntityFilterConfig.meets(offLight, JSONObject("""{"operator":"<","attribute":"brightness","value":50}""")))
+        assertFalse(EntityFilterConfig.meets(offLight, JSONObject("""{"operator":"<","attribute":"brightness","value":0}""")))
+        assertTrue(EntityFilterConfig.meets(offLight, JSONObject("""{"operator":"<=","attribute":"brightness","value":0}""")))
         assertFalse(EntityFilterConfig.meets(textState, JSONObject("""{"operator":"<","attribute":"battery","value":20}""")))
 
         // in / not in (array and substring).
@@ -145,11 +153,27 @@ class EntityFilterCardTest {
         assertTrue(EntityFilterConfig.meets(low, JSONObject("""{"operator":"not in","value":[10,20,30]}""")))
         assertTrue(EntityFilterConfig.meets(textState, JSONObject("""{"operator":"in","value":"my_kitchen_1_sensor"}""")))
 
-        // regex on state, JSON-serialized list attribute, missing attribute, and invalid regex.
+        // regex on state, JSON-serialized list attribute, missing ("undefined"), explicit null ("null"), and invalid regex.
         assertTrue(EntityFilterConfig.meets(textState, JSONObject("""{"operator":"regex","value":"^kitchen_\\d+$"}""")))
         assertTrue(EntityFilterConfig.meets(temp, JSONObject("""{"operator":"regex","attribute":"tags","value":"office"}""")))
-        assertFalse(EntityFilterConfig.meets(textState, JSONObject("""{"operator":"regex","attribute":"missing","value":"null"}""")))
+        assertTrue(EntityFilterConfig.meets(textState, JSONObject("""{"operator":"regex","attribute":"missing","value":"^undefined$"}""")))
+        assertFalse(EntityFilterConfig.meets(textState, JSONObject("""{"operator":"regex","attribute":"missing","value":"^null$"}""")))
+        assertTrue(EntityFilterConfig.meets(offLight, JSONObject("""{"operator":"regex","attribute":"brightness","value":"^null$"}""")))
+        assertFalse(EntityFilterConfig.meets(offLight, JSONObject("""{"operator":"regex","attribute":"brightness","value":"^undefined$"}""")))
         assertFalse(EntityFilterConfig.meets(textState, JSONObject("""{"operator":"regex","value":"[unclosed"}""")))
+
+        // Regex patterns compile once (LRU cache) and nested quantifiers are detected and rejected.
+        val uniquePattern = "^kitchen_cache_check_\\d+$"
+        val compilesBefore = EntityFilterConfig.regexCompilesForTests
+        EntityFilterConfig.meets(textState, JSONObject("""{"operator":"regex","value":"$uniquePattern"}"""))
+        EntityFilterConfig.meets(textState, JSONObject("""{"operator":"regex","value":"$uniquePattern"}"""))
+        EntityFilterConfig.meets(textState, JSONObject("""{"operator":"regex","value":"$uniquePattern"}"""))
+        assertEquals("regex compiled only once across repeated evaluations", compilesBefore + 1, EntityFilterConfig.regexCompilesForTests)
+        assertTrue(EntityFilterConfig.hasNestedQuantifier("(a+)+$"))
+        assertTrue(EntityFilterConfig.hasNestedQuantifier("([a-z]*)*x"))
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("^kitchen_\\d+$"))
+        assertFalse(EntityFilterConfig.hasNestedQuantifier("(foo|bar)+"))
+        assertFalse(EntityFilterConfig.meets(EntityState("sensor.x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", emptyMap()), JSONObject("""{"operator":"regex","value":"(a+)+$"}""")))
 
         // Unknown / missing operator returns false.
         assertFalse(EntityFilterConfig.meets(temp, JSONObject("""{"operator":"approx","value":20}""")))
@@ -259,7 +283,7 @@ class EntityFilterCardTest {
                 LovelaceParser.parseDashboard(
                     JSONObject(
                         """{"views":[{"cards":[{"type":"custom:stack-in-card","cards":[
-                            {"type":"entity-filter","entities":["light.a","light.b"],"state_filter":["on"]}
+                            {"type":"entity-filter","entities":["light.a","light.b"],"state_filter":["on"],"card":{"type":"glance"}}
                         ]}]}]}""",
                     ),
                 ),
@@ -279,6 +303,7 @@ class EntityFilterCardTest {
         put("light.b", "on", mapOf("friendly_name" to "Floor"))
         idle()
         val inner2 = all(ef).filterIsInstance<CardSurface>().first()
+        assertTrue("rebuilt inner card is a new instance", inner2 !== inner1)
         assertTrue("rebuilt inner card also stripped by stack-in-card", inner2.seamless)
     }
 
@@ -332,7 +357,50 @@ class EntityFilterCardTest {
         assertNotNull(WebFallback.cardReason(card("""{"type":"entity-filter","entities":["light.a"],"state_filter":["on"],"card":{"type":"map"}}""")))
         assertNotNull(WebFallback.cardReason(card("""{"type":"entity-filter","entities":["light.a"],"state_filter":["on"],"card":{"type":"grid","cards":[{"type":"tile","entity":"light.a"}]}}""")))
         assertNotNull(WebFallback.cardReason(card("""{"type":"entity-filter","entities":["sensor.a"],"state_filter":[{"operator":"approx","value":20}]}""")))
+        assertNotNull(WebFallback.cardReason(card("""{"type":"entity-filter","entities":["sensor.a"],"state_filter":[{"operator":"regex","value":"(a+)+$"}]}""")))
         assertNotNull(WebFallback.cardReason(card("""{"type":"entity-filter","entities":["light.a"],"conditions":[{"condition":"screen","media_query":"(min-width: 500px)"}]}""")))
         assertNotNull(WebFallback.cardReason(card("""{"type":"entity-filter","entities":["light.a"],"state_filter":["on"],"card":{"type":"glance","columns":0}}""")))
+    }
+
+    @Test
+    fun plainEntitiesInnerCardTogglesRowVisibilityWithoutRebuildingAndCountsBuilds() {
+        put("light.a", "on", mapOf("friendly_name" to "Desk", "brightness" to 120))
+        put("light.b", "off", mapOf("friendly_name" to "Floor", "brightness" to 0))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        var builds = 0
+        val cfg = card("""{"type":"entity-filter","entities":["light.a","light.b"],"state_filter":["on"]}""")
+        val ef = EntityFilterCardView(ctx, cfg) { innerCfg ->
+            builds++
+            EntitiesCardView(ctx, innerCfg)
+        }
+        val root = FrameLayout(activity)
+        root.addView(ef)
+        activity.setContentView(root)
+        idle()
+        assertEquals("built once initially", 1, builds)
+        val firstCard = ef.getChildAt(0) as EntitiesCardView
+
+        // Non-matching attribute update: no rebuild.
+        put("light.a", "on", mapOf("friendly_name" to "Desk", "brightness" to 200))
+        idle()
+        assertEquals("attribute change without match flip does not rebuild", 1, builds)
+        assertTrue(ef.getChildAt(0) === firstCard)
+
+        // Match flip: light.b turns on -> still 1 build, same EntitiesCardView instance kept.
+        put("light.b", "on", mapOf("friendly_name" to "Floor", "brightness" to 255))
+        idle()
+        assertEquals("match flip toggles rows in place without rebuilding entities card", 1, builds)
+        assertTrue(ef.getChildAt(0) === firstCard)
+
+        // Match flip: light.a turns off while light.b stays on -> still 1 build, same instance.
+        put("light.a", "off", mapOf("friendly_name" to "Desk", "brightness" to 0))
+        idle()
+        assertEquals("second match flip still reuses entities card", 1, builds)
+        assertTrue(ef.getChildAt(0) === firstCard)
     }
 }

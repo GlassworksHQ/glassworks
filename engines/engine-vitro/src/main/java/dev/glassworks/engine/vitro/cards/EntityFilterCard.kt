@@ -10,11 +10,14 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.releaseIslandsIn
+import org.json.JSONObject
+import java.util.Arrays
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -23,6 +26,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * values) or `state_filter` (equality, numeric/string comparison, `in` / `not in`, `regex`, `attribute`), and renders
  * the passing entries in its inner `card` (`entities` by default, or any native card that accepts `entities` such as
  * `glance`, `history-graph`, `logbook`, ...). With `show_empty: false` and no passing entities, hides itself.
+ *
+ * For a plain `entities` inner card, the inner [EntitiesCardView] is built once and row visibility is toggled in place
+ * on match flips so touch state and TalkBack focus survive updates.
  */
 class EntityFilterCardView(
     private val ctx: VitroCardContext,
@@ -30,10 +36,14 @@ class EntityFilterCardView(
     private val build: CardBuilder,
 ) : FrameLayout(ctx.context) {
     private val watched = EntityFilterConfig.watchedEntities(config.raw)
+    private val entries = EntityFilterConfig.prepareEntries(config.raw)
+    private val plainEntitiesCard: Boolean = config.raw.optJSONObject("card")?.text("type").let { it == null || it == "entities" }
     private val unsubs = ArrayList<() -> Unit>()
     private var subscribed = false
     private val pending = AtomicBoolean(false)
-    private var signature: String? = null
+    private var lastMask: BooleanArray? = null
+    private var lastHidden: Boolean? = null
+    private var retainedEntitiesCard: EntitiesCardView? = null
 
     /**
      * When true (default), hides with [GONE] when empty with `show_empty: false`, collapsing stack gaps as `hui-card`
@@ -43,7 +53,7 @@ class EntityFilterCardView(
     internal var collapseWhenEmpty: Boolean = true
         set(v) {
             field = v
-            if (signature == HIDDEN) visibility = if (v) GONE else VISIBLE
+            if (lastHidden == true) visibility = if (v) GONE else VISIBLE
         }
 
     /**
@@ -59,11 +69,12 @@ class EntityFilterCardView(
     init {
         subscribe()
         endOnDrop { stop() }
+        var built = false
         try {
             refresh()
-        } catch (t: Throwable) {
-            stop()
-            throw t
+            built = true
+        } finally {
+            if (!built) stop()
         }
     }
 
@@ -87,24 +98,66 @@ class EntityFilterCardView(
         }
     }
 
-    /** Re-evaluates the filter against current states and rebuilds the inner card only when visibility or matches change. */
+    /** Re-evaluates the filter against current states and updates or rebuilds the inner card only when matches change. */
     fun refresh() {
-        val passing = EntityFilterConfig.passingEntities(config.raw, ctx.store::get)
-        val hidden = passing.isEmpty() && config.raw.opt("show_empty") == false
-        val sig = if (hidden) HIDDEN else passing.joinToString("\n") { it.toString() }
-        if (sig == signature) return
-        signature = sig
+        val mask = BooleanArray(entries.size)
+        var matchCount = 0
+        for (i in entries.indices) {
+            if (entries[i].matches(ctx.store::get)) {
+                mask[i] = true
+                matchCount++
+            }
+        }
+        val hidden = matchCount == 0 && config.raw.opt("show_empty") == false
+        if (hidden == lastHidden && lastMask != null && (hidden || Arrays.equals(mask, lastMask))) return
+        lastHidden = hidden
+        lastMask = mask
+        if (hidden) {
+            retainedEntitiesCard = null
+            val replaced = if (childCount > 0) getChildAt(0) else null
+            removeAllViews()
+            replaced?.let {
+                releaseIslandsIn(it)
+                releaseBuildListeners(it)
+            }
+            visibility = if (collapseWhenEmpty) GONE else VISIBLE
+            return
+        }
+        visibility = VISIBLE
+        if (plainEntitiesCard) {
+            val existing = retainedEntitiesCard
+            if (existing != null) {
+                existing.setExternalRowFilter(mask)
+                ViewportCull.contentChanged(this)
+                return
+            }
+            val fullInnerConfig = EntityFilterConfig.buildInnerCard(config.raw, entries.map { it.stripped })
+            val inner = build(fullInnerConfig)
+            val replaced = if (childCount > 0) getChildAt(0) else null
+            removeAllViews()
+            replaced?.let {
+                releaseIslandsIn(it)
+                releaseBuildListeners(it)
+            }
+            if (inner is EntitiesCardView) {
+                retainedEntitiesCard = inner
+                inner.setExternalRowFilter(mask)
+            }
+            onInnerBuilt?.invoke(inner)
+            addView(inner, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            ViewportCull.contentChanged(this)
+            return
+        }
         val replaced = if (childCount > 0) getChildAt(0) else null
         removeAllViews()
         replaced?.let {
             releaseIslandsIn(it)
             releaseBuildListeners(it)
         }
-        if (hidden) {
-            visibility = if (collapseWhenEmpty) GONE else VISIBLE
-            return
+        val passing = ArrayList<JSONObject>(matchCount)
+        for (i in entries.indices) {
+            if (mask[i]) passing += entries[i].stripped
         }
-        visibility = VISIBLE
         val innerConfig = EntityFilterConfig.buildInnerCard(config.raw, passing)
         val inner = build(innerConfig)
         onInnerBuilt?.invoke(inner)
@@ -123,9 +176,5 @@ class EntityFilterCardView(
             subscribe()
             refresh()
         }
-    }
-
-    companion object {
-        private const val HIDDEN = "\u0000hidden"
     }
 }
