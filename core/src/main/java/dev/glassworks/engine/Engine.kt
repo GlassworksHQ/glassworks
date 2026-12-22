@@ -143,6 +143,12 @@ interface Page {
     val keepsPageThroughLoad: Boolean get() = false
 
     /**
+     * Whether what the page shows now says itself that something is loading (Vitro's "Opening Energy"): the core keeps
+     * its own loading bar off until it no longer does. Read as the bar would show, so it may change at any time.
+     */
+    val showsLoading: Boolean get() = false
+
+    /**
      * Whether the page is shown. A page that isn't shown stops painting and runs as a background tab does, its
      * timers slowed; [active] true shows it again. Only a page in a view that is on screen should be active: an
      * engine may also follow the view's own surface (GeckoView does), so call it when the page is hidden or shown

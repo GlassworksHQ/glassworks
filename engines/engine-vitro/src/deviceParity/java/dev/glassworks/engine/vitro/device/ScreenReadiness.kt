@@ -47,6 +47,29 @@ object ScreenReadiness {
         return settled && waitedMs > LATE_MS
     }
 
+    /** What to do with a poll of the screen ([poll]): capture it, ask again, or leave it to HA's frontend. */
+    enum class Poll { CAPTURE, WAIT, FRONTEND }
+
+    /** After this, a screen Vitro handed to HA's frontend is left to it: no Vitro view will come. */
+    const val FRONTEND_MS = 8_000L
+
+    /**
+     * [ready] for the screen [dump] describes, unless HA's frontend has it (`native` false, [HandoffScreen]): that one is
+     * never a native screen without cards, however still it holds, but one for the driver to find the card in that did
+     * it ([Poll.FRONTEND], after [FRONTEND_MS] rather than the whole budget). And while Vitro's native view covers HA's
+     * page (`covered`), neither: the screen shows the curtain, not the page a hand-off case captures.
+     */
+    fun poll(dump: JSONObject, expect: Int, waitedMs: Long, loaded: Boolean, otherSlots: Int?): Poll = when {
+        dump.optBoolean("covered") -> Poll.WAIT
+        !dump.optBoolean("native", true) -> if (waitedMs > FRONTEND_MS) Poll.FRONTEND else Poll.WAIT
+        ready(dump.optJSONArray("slots")?.length() ?: 0, expect, waitedMs, loaded, otherSlots) -> Poll.CAPTURE
+        else -> Poll.WAIT
+    }
+
+    /** Whether the curtain was up on either side of a screenshot ([HandoffScreen.covered]): then it may be on it too. */
+    fun covered(before: JSONObject?, after: JSONObject?): Boolean =
+        before?.optBoolean("covered") == true || after?.optBoolean("covered") == true
+
     /**
      * Whether a More Info dialog probe is still loading and must hold readiness: while [dialogPending] > 0, a normal
      * dialog waits up to half the screen budget ([waitedMs] < [timeoutMs] / 2), whereas a requested tab (e.g. History,
