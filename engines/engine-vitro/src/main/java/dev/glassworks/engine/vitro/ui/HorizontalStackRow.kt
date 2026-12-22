@@ -22,8 +22,28 @@ import android.widget.LinearLayout
  * whole shares the card's exact width (a 497.8 CSS px card is 746.7 device px at 1.5x, not its whole 747: GeckoView's
  * second card there starts at 379, not 380).
  */
-internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context) {
+internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context), ExactHeight {
     init { orientation = HORIZONTAL }
+
+    /** Its tallest card's exact height (#3503), read before the row stretches its cards; NaN while one that reports none could be it. */
+    override var exactHeightPx = Float.NaN
+        private set
+    override var mainHeightPx = -1
+        private set
+
+    override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+        val lp = (child.layoutParams as? CarrierParams)?.takeIf { MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY && it.own.stale(child, it.width, heightSpec) }
+        super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+        lp?.own?.read(child, lp.width, heightSpec)
+    }
+
+    private fun readHeights() {
+        val cards = (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }.mapNotNull { (it.layoutParams as? CarrierParams)?.own }
+        val pad = paddingTop + paddingBottom
+        exactHeightPx = (pad + OwnHeight.tallest(cards)).toFloat()
+        val main = pad + (cards.maxOfOrNull { it.main } ?: 0)
+        mainHeightPx = if (main == measuredHeight || exactHeightPx.isNaN() && childCount > 1) -1 else main
+    }
 
     // Each card's origin fraction ([ExactOrigin]) rides on its params.
     override fun generateDefaultLayoutParams() = CarrierParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
@@ -66,6 +86,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             k++
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) readHeights()
         // HA lets a card's overflowing content paint into the gap, e.g. narrow inline area controls.
         clipChildren = !cardSpills(this)
         clipToPadding = clipChildren

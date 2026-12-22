@@ -426,6 +426,9 @@ internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.Carrier {
     /** Whether [exactWidthPx] is a share of an exact width, not of the row's whole px. */
     var widthKnown = false
 
+    /** The card's height before the row stretched it. */
+    internal val own = OwnHeight()
+
     constructor(width: Int, height: Int) : super(width, height)
     constructor(source: android.view.ViewGroup.LayoutParams) : super(source)
     constructor(source: LinearLayout.LayoutParams) : super(source)

@@ -218,6 +218,47 @@ interface ExactHeight {
 }
 
 /**
+ * A card's height as its row measured it before stretching it: [px], main's ([ExactHeight.mainOf]) and the exact one
+ * ([ExactHeight.of], NaN when it reports none). Kept for each width and height spec until the card asks for a layout, as
+ * View keeps its measures: it answers one it had before from its cache, and what's in the card is then still as the
+ * stretch left it.
+ */
+internal class OwnHeight {
+    private class Reading(val width: Int, val heightSpec: Int, val px: Int, val main: Int, val exact: Double)
+
+    private val readings = ArrayList<Reading>(1)
+    private var now: Reading? = null
+    val px: Int get() = now?.px ?: 0
+    val main: Int get() = now?.main ?: 0
+    val exact: Double get() = now?.exact ?: Double.NaN
+
+    /** Whether nothing is kept for [card] at its own height, [w] px wide under [heightSpec]: [read] it after that measure only. */
+    fun stale(card: View, w: Int, heightSpec: Int): Boolean {
+        if (card.isLayoutRequested) readings.clear()
+        now = readings.firstOrNull { it.width == w && it.heightSpec == heightSpec }
+        return now == null
+    }
+
+    fun read(card: View, w: Int, heightSpec: Int) {
+        val px = card.measuredHeight
+        now = Reading(w, heightSpec, px, ExactHeight.mainOf(card, px), ExactHeight.of(card, px)).also { readings += it }
+    }
+
+    companion object {
+        /**
+         * The exact height of a row of [cards]: its tallest one's, and at least [least]. NaN when one that reports none, or
+         * a [least] that's only known to be about [leastPx], could be the tallest: none of the others is a px more.
+         */
+        fun tallest(cards: List<OwnHeight>, least: Double = 0.0, leastPx: Double = 0.0): Double {
+            var tallest = if (least.isNaN()) 0.0 else least
+            for (c in cards) if (!c.exact.isNaN() && c.exact > tallest) tallest = c.exact
+            if (least.isNaN() && tallest < leastPx + 1) return Double.NaN
+            return if (cards.any { it.exact.isNaN() && tallest < it.px + 1 }) Double.NaN else tallest
+        }
+    }
+}
+
+/**
  * A view that reads its exact-top fraction ([ExactOrigin.ofY]) as it measures, not only as it lays out: a Markdown card,
  * whose lines snap from it (#3235), and a grid or a stack ([HandsOnOriginY]). A parent that gives a cell a new fraction
  * after measuring it measures it again when one is in it ([readsFractionInMeasure]); others it leaves to their layout,

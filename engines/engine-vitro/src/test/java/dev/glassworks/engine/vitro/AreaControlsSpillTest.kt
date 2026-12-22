@@ -339,7 +339,7 @@ class AreaControlsSpillTest {
         for (nested in listOf(false, true)) {
             val ctx = testContext(activity, store)
             val card = Spiller(ctx)
-            val stacks = listOf(dev.glassworks.engine.vitro.ui.TitledColumn(activity), dev.glassworks.engine.vitro.ui.TitledStackColumn(activity))
+            val stacks = List(2) { dev.glassworks.engine.vitro.ui.TitledColumn(activity) }
             stacks.forEach { it.addView(android.widget.TextView(activity).apply { text = "Den" }); it.addView(View(activity), 40, 40) }
             val outer = HorizontalStackRow(activity, 0)
             // Nested: the stacks are in a row of their own beside the card, inside the row it spills in.
