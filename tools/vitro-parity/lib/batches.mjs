@@ -329,6 +329,8 @@ export function batchKey(c) {
   if (c.more_info) return `more-info:${c.id}`;
   if (c.dialog) return `dialog:${c.id}`;
   if (c.toast) return `toast:${c.id}`;
+  // A Bubble pop-up covers its whole screen too.
+  if (c.popup) return `popup:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: viewThemeOf(c),
@@ -549,7 +551,7 @@ export function planBatches(cases, {
       }
       continue;
     }
-    if (c.toast) {
+    if (c.toast || c.popup) {
       const vps = caseViewports(c);
       for (const vp of (vps.length ? vps : ['wide'])) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
@@ -637,7 +639,8 @@ export function planBatches(cases, {
  * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
  * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
  * whose dialog the run opens once the cards have drawn), with the light group's color mode, the vacuum's area picks
- * (`more_info_clean_areas`, #1907) or the camera's Talk state (`more_info_camera_talk`, #2880).
+ * (`more_info_clean_areas`, #1907) or the camera's Talk state (`more_info_camera_talk`, #2880). `popup`: the `#hash` of a
+ * pop-up card on the view (Bubble Card's), which the run follows as a link once the cards have drawn (#3362).
  */
 export function screenExtras(c) {
   if (c.more_info && c.more_info_handoff === true) {
@@ -664,6 +667,7 @@ export function screenExtras(c) {
     ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
     ...(c.chrome ? { chrome: c.chrome } : {}),
     ...(c.toast ? { toast: c.toast } : {}),
+    ...(c.popup ? { popup: c.popup } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -697,6 +701,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
     ...(batch.chrome ? { chrome: batch.chrome } : {}),
     ...(batch.toast ? { toast: batch.toast } : {}),
+    ...(batch.popup ? { popup: batch.popup } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),
@@ -900,7 +905,7 @@ export function batchView(id, cases, onlyWidth) {
  * DeviceParityReportTest pairs each side's slots by it.
  */
 export function batchSections(cases, onlyWidth) {
-  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast)) return null;
+  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast || cases[0].popup)) return null;
   return sectionOrder(cases, onlyWidth).map(({ case: id, width }) => ({ case: id, width }));
 }
 
@@ -916,7 +921,7 @@ export function halves(cases) {
 export function screenCost(batch) {
   if (batch.more_info) return batch.viewport ? 25 : 32;
   if (batch.dialog) return 32;
-  if (batch.panel || batch.chrome || batch.toast) return 20;
+  if (batch.panel || batch.chrome || batch.toast || batch.popup) return 20;
   if (batch.transition) return 53;
   if (batch.key?.startsWith('view:')) return 48;
   return batch.cases.length > 1 ? 70 : 32;

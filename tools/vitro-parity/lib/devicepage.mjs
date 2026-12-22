@@ -28,11 +28,11 @@ import { enterCase } from './harness.mjs';
  * bottom-sheet), and only the texts inside it count; the cards under its scrim aren't slots. No slot until it's open.
  */
 /**
- * What a probe does to HA's page: a capture's ([capturing]) freezes it and, but for a panel, the chrome or a toast, puts
+ * What a probe does to HA's page: a capture's ([capturing]) freezes it and, but for a panel, the chrome, a toast or a pop-up ([overlay]), puts
  * every card at a whole device pixel. Here, not in device.mjs: it changes what HA draws, so the web cache's key has it.
  */
-export function probeActions(capturing, screen, toast) {
-  return { freeze: !!capturing, align: !!capturing && !screen?.panel && !screen?.chrome && !toast };
+export function probeActions(capturing, screen, overlay) {
+  return { freeze: !!capturing, align: !!capturing && !screen?.panel && !screen?.chrome && !overlay };
 }
 
 export async function pageProbe(opts, topLevelViewCards) {
@@ -278,6 +278,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   const panelMode = !!(opts && opts.panel);
   const chromeMode = !!(opts && opts.chrome);
   const toastMode = !!(opts && opts.toast);
+  const popUpMode = !!(opts && opts.popup);
   const loaded = panelMode
     ? !!(opts.panelInfo && opts.panelInfo.el)
     : chromeMode
@@ -684,8 +685,15 @@ export async function pageProbe(opts, topLevelViewCards) {
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: opts.toastInfo.host || 'ha-toast', section: -1 });
     }
   }
+  if (popUpMode && opts.popUpInfo && opts.popUpInfo.el) {
+    const r = opts.popUpInfo.el.getBoundingClientRect();
+    if (r.width >= 1 && r.height >= 1) {
+      owners.set(opts.popUpInfo.el, 0);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'bubble-pop-up', section: -1 });
+    }
+  }
   let viewHeaderRect = null;
-  if (!dialogMode && !panelMode && !chromeMode && !toastMode) {
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) {
     const vh = findViewHeaderHeading();
     if (vh) {
       let r = vh.heading.getBoundingClientRect();
@@ -701,7 +709,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     }
   }
-  if (!dialogMode && !panelMode && !chromeMode && !toastMode) sections.forEach((sec, si) => {
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
     for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
       if (cell.classList.contains('hidden')) continue;
@@ -721,7 +729,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si, ...(wholeTops.has(cell) ? { wholeTop: true } : {}) });
     }
   });
-  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !sections.length && topLevelViewCards) {
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode && !sections.length && topLevelViewCards) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
@@ -989,8 +997,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // past its card, so the middle of its whole range can lie outside it.
     const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
     const owned = ownerSlot(box);
-    // A dialog's or toast's texts are the ones inside it: a card's text under its scrim or toast bar isn't theirs wherever it lies.
-    const slot = owned >= 0 || dialogMode || toastMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    // A dialog's, toast's or pop-up's texts are the ones inside it: a card's text under its scrim or toast bar isn't theirs wherever it lies.
+    const slot = owned >= 0 || dialogMode || toastMode || popUpMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
@@ -1658,6 +1666,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   } else if (toastMode && opts.toastInfo && opts.toastInfo.el) {
     addReg('toast', opts.toastInfo.el.getBoundingClientRect(), true);
+  } else if (popUpMode && opts.popUpInfo && opts.popUpInfo.el) {
+    addReg('popup', opts.popUpInfo.el.getBoundingClientRect(), false);
   } else if (dialogMode && opts.dialog) {
     const hostTag = opts.dialog.host || 'ha-more-info-dialog';
     const mi = findIn(document, hostTag);
@@ -2034,6 +2044,41 @@ export function actionDialog(opts) {
       target.click();
       window.__gwActionDialog = { kind, at: now };
     }
+  }
+  return null;
+}
+
+/**
+ * Bubble Card's pop-up with the hash `popup` (#3362): follows its link as HA's `navigate` does (`pushState`, then
+ * `location-changed` on the window), and asks again every 5 s, since Bubble only listens once its card is set up. Returns
+ * `{el}`, the pop-up's own element, once it is open and no longer sliding (Bubble 3.4.3's `is-popup-opened` without
+ * `is-opening` or `is-closing`, cards/pop-up/helpers.js). The event carries no detail: with `replace: false` a second one
+ * would close the pop-up, as a second tap on its link does. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function popUpState(opts) {
+  const hash = opts && opts.popup;
+  if (typeof hash !== 'string' || !hash.startsWith('#')) return null;
+  const open = (root) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.classList && e.classList.contains('bubble-pop-up') && e.classList.contains('is-popup-opened')) return e;
+      if (e.shadowRoot) { const f = open(e.shadowRoot); if (f) return f; }
+    }
+    return null;
+  };
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = performance.now();
+  const asked = window.__gwPopUpAsked;
+  const el = location.hash === hash ? open(document) : null;
+  if (el) {
+    if (el.classList.contains('is-opening') || el.classList.contains('is-closing')) return null;
+    const r = el.getBoundingClientRect();
+    return r.width >= 1 && r.height >= 1 ? { el } : null;
+  }
+  if (!asked || asked.hash !== hash || now - asked.at > 5000) {
+    window.__gwPopUpAsked = { hash, at: now };
+    if (location.hash !== hash) history.pushState(history.state, '', location.href.split('#')[0] + hash);
+    window.dispatchEvent(new Event('location-changed'));
   }
   return null;
 }
@@ -3110,6 +3155,7 @@ export function probeSource(topLevelViewCards) {
       ...(opts && opts.panel ? { panelInfo: (${panelState})(opts) } : {}),
       ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts) } : {}),
       ...(opts && opts.toast ? { toastInfo: (${toastState})(opts) } : {}),
+      ...(opts && opts.popup ? { popUpInfo: (${popUpState})(opts) } : {}),
     };
     const r = await (${pageProbe})({ ...(opts || {}), ...extra }, ${topLevelViewCards});
     // Read after the page probe, so a capture's probe (\`freeze\`) has finished the art's fade first.
