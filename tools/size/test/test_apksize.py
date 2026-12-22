@@ -394,6 +394,44 @@ class Comment(unittest.TestCase):
             with self.assertRaises(ValueError):
                 A.markdown(*bad)
 
+    def test_compact_hides_small_and_unchanged_rows_unless_over_budget(self):
+        rep = self.rep()
+        base = copy.deepcopy(rep["abis"]["armeabi-v7a"]["rows"])
+        rep["abis"]["armeabi-v7a"]["base_bytes"] = rep["abis"]["armeabi-v7a"]["bytes"] - 10_000
+        rep["abis"]["armeabi-v7a"]["base_rows"] = base
+        # Tiny (< 1 kB) delta on core, big (+10 kB) delta on engine, everything else unchanged.
+        rep["abis"]["armeabi-v7a"]["rows"]["core"]["total"] += 500
+        rep["abis"]["armeabi-v7a"]["rows"]["engine"]["total"] += 10_000
+        md = A.markdown(rep, compact=True)
+        self.assertIn("| Engine (GeckoView) |", md)
+        self.assertNotIn("| Core |", md)
+        self.assertNotIn("| Pane `assist` |", md)
+        self.assertIn("unchanged or < 1 kB part(s) hidden", md)
+        # When over budget, compact still prints the full table for debugging.
+        over = copy.deepcopy(rep)
+        over["budget"]["ok"] = False
+        over_md = A.markdown(over, compact=True)
+        self.assertIn("| Core |", over_md)
+        self.assertIn("| Pane `assist` |", over_md)
+        # When nothing changed by >= 1 kB, skip the table altogether.
+        quiet = copy.deepcopy(rep)
+        quiet["abis"]["armeabi-v7a"]["rows"]["engine"]["total"] = base["engine"]["total"] + 200
+        quiet_md = A.markdown(quiet, compact=True)
+        self.assertIn("no part changed by ≥ 1 kB", quiet_md)
+        self.assertNotIn("| Part | Dex |", quiet_md)
+
+    def test_compact_keeps_new_and_gone_rows(self):
+        rep = self.rep()
+        base = copy.deepcopy(rep["abis"]["armeabi-v7a"]["rows"])
+        del base["pane:assist"]
+        base["pane:old"] = {"dex": 10, "native": 0, "assets": 0, "other": 0, "total": 10}
+        rep["abis"]["armeabi-v7a"]["base_bytes"] = rep["abis"]["armeabi-v7a"]["bytes"]
+        rep["abis"]["armeabi-v7a"]["base_rows"] = base
+        md = A.markdown(rep, compact=True)
+        self.assertIn("| Pane `assist` |", md)
+        self.assertIn("| Pane `old` |", md)
+        self.assertNotIn("| Core |", md)
+
     def test_a_second_engines_row(self):
         """An `engine:<id>` row, as a branch with a second engine (exp/vitro's Vitro) writes it: the comment workflow runs
         the default branch's renderer on that branch's report, so it renders the row (and its change), and still refuses
@@ -488,7 +526,7 @@ class Cli(unittest.TestCase):
         self.assertIn("generic/size.json", upload)
         self.assertIn("-n apk-size-generic -D \"$RUNNER_TEMP/in/generic\"", comment)
         self.assertIn('for f in "$in/size.json" "$in/generic/size.json"', comment)
-        self.assertIn('apksize.py render "${reports[@]}"', comment)
+        self.assertIn('apksize.py render --compact "${reports[@]}"', comment)
 
     def test_base_json_supplies_base_bytes_and_rows_without_base_apks(self):
         with tempfile.TemporaryDirectory() as td:
