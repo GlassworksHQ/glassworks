@@ -172,7 +172,7 @@ internal object OutlineClip {
 
     private fun plainTransform(v: View): Boolean =
         v.translationX == 0f && v.translationY == 0f && v.scaleX == 1f && v.scaleY == 1f && v.rotation == 0f &&
-            v.rotationX == 0f && v.rotationY == 0f && v.elevation == 0f && v.translationZ == 0f
+            v.rotationX == 0f && v.rotationY == 0f && v.elevation == 0f && v.translationZ == 0f && (v as? CardSurface)?.drawsShadow != true
 
     /**
      * The radius of the rounded rect [v] clips itself to (clipToOutline on its background's outline, a rounded

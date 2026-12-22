@@ -20,7 +20,8 @@ import org.json.JSONObject
  * plain vertical (or horizontal) stack inside this one surface, with the stack's usual gap
  * (`--vertical-stack-card-gap`, 8 px by default), and lose their own backgrounds and shadows so they read as one
  * card. `keep: { background: true }` keeps the backgrounds (and `border_radius: true` their rounding);
- * `keep: { margin: true }` also pads the stack 8 px. An optional `title` heads the card.
+ * `keep: { margin: true }` also pads the stack 8 px. `keep: { box_shadow: true }` keeps their shadows, round cards with no
+ * fill of their own too ([castShadow]), as far as this card's edge. An optional `title` heads the card.
  */
 open class StackInCardView(
     ctx: VitroCardContext,

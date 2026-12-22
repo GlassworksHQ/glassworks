@@ -439,6 +439,10 @@ SUB_SAMPLES = {
     ("card:picture-elements", "dark_mode_image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
 }
 
+# Two tiles with a colored `box-shadow` of their own.
+SHADOWED_TILES = [{"type": "tile", "entity": e, "card_mod": {"style": "ha-card { box-shadow: 0 0 6px 2px rgba(255,120,0,0.6); }"}}
+                  for e in (E("light", "on-dimmed"), E("switch", "on"))]
+
 # Other fields an arm's path needs besides its own, by (target, field, key) (key None for the whole field): `"unset"`
 # drops one. A field of its own here is the base its key joins instead of the base config's value.
 MASONRY = {"layout_type": "masonry", "layout": {}}
@@ -460,6 +464,8 @@ FIELD_WITH = {
     ("card:logbook", "target", None): {"entities": "unset"},
     ("card:logbook", "target", "entity_id"): {"entities": "unset"},
     ("card:entity-filter", "conditions", None): {"state_filter": "unset"},
+    # stack-in-card.ts _updateStyle: a kept box-shadow is the cards' own, and HA's default theme has none
+    ("card:custom:stack-in-card", "keep", "box_shadow"): {"cards": SHADOWED_TILES},
     # hui-area-card.ts: exclude_entities is read only for the alert and sensor classes asked for, so it leaves out the
     # area's motion sensor (FIELD_ENTITIES) from the motion alert the alert_classes case draws
     ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},

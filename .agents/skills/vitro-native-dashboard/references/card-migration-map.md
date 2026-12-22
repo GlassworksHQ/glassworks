@@ -440,8 +440,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.vsicRowCard.anyOf[1].keys.visibility.gap` | vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says |
 | `defs.vsicRowCard.anyOf[1].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
 | `defs.vsicCardType.why` | vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet |
-| `defs.stackInCardKeep.why` | stack-in-card's keep.background is true or false |
-| `defs.stackInCardKeep.cases.false.keys.box_shadow.why` | a transparent child's kept box-shadow isn't drawn around a see-through surface natively |
+| `defs.stackInCardKeep.why` | stack-in-card reads each flag of keep as true or false |
 | `defs.cssBox.why` | paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does |
 | `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
 | `defs.layoutCardGrid.keys.grid-gap.why` | one px value; Vitro uses the first number for both row and column gap |

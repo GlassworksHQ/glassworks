@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.drawsShadow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -725,32 +726,9 @@ class StackInCardGaugePortTest {
     }
 
     @Test
-    fun stackInCardKeepBoxShadowRequiresOpaqueBackgroundAndCastsOutline() {
-        // #3377 review finding 1: `keep: { box_shadow: true }` without `background: true` cannot cast a shadow around
-        // a transparent card natively (HaCardDrawable's outline alpha is 0) and falls back; with `background: true` it
-        // stays native and preserves both elevation and a non-transparent outline.
-        assertTrue(
-            "box_shadow without background falls back",
-            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
-                "custom:stack-in-card",
-                JSONObject("""{"type": "custom:stack-in-card", "keep": {"box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
-            ).isNotEmpty(),
-        )
-        assertTrue(
-            "box_shadow with background: false falls back",
-            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
-                "custom:stack-in-card",
-                JSONObject("""{"type": "custom:stack-in-card", "keep": {"background": false, "box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
-            ).isNotEmpty(),
-        )
-        assertTrue(
-            "box_shadow with background: true stays native",
-            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
-                "custom:stack-in-card",
-                JSONObject("""{"type": "custom:stack-in-card", "keep": {"background": true, "box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
-            ).isEmpty(),
-        )
-
+    fun stackInCardKeepsEachCardsShadowWithOrWithoutItsBackground() {
+        // #3377: with `background: true` each card keeps its elevation and an outline that casts it. #3533: without it
+        // the cards are see-through, and draw their `box-shadow` themselves.
         val st = EntityStore()
         val catalog = ThemeCatalog(
             defaultTheme = "elevated",
@@ -798,6 +776,32 @@ class StackInCardGaugePortTest {
             ),
             build,
         )
+        val seeThrough = StackInCardView(
+            ctx,
+            card(
+                """{"type": "custom:stack-in-card", "keep": {"box_shadow": true}, "cards": [
+                   {"type": "tile", "entity": "light.a"},
+                   {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { background: red; box-shadow: 0px 4px 12px rgba(0,0,0,0.4); }"}},
+                   {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { box-shadow: none; }"}}]}""",
+            ),
+            build,
+        )
+        assertEquals("the theme's, the card's own, and none", listOf(true, true, false), seeThrough.children.map { (it as CardSurface).drawsShadow })
+        assertTrue("no elevation under a see-through card", seeThrough.children.all { it.elevation == 0f })
+        // stack-in-card's own `ha-card` has `overflow: hidden`: round cards stay inside its corners, their shadows don't.
+        for ((shadow, clips) in listOf("0px 4px 12px red" to true, "none" to false)) {
+            val stack = StackInCardView(
+                ctx,
+                card(
+                    """{"type": "custom:stack-in-card", "keep": {"box_shadow": true, "border_radius": true}, "cards": [
+                       {"type": "tile", "entity": "light.a", "card_mod": {"style": "ha-card { box-shadow: $shadow; }"}}]}""",
+                ),
+                build,
+            )
+            stack.layoutAt(400)
+            stack.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(stack.width, stack.height, android.graphics.Bitmap.Config.ARGB_8888)))
+            assertEquals("box-shadow: $shadow", clips, stack.clipToOutline)
+        }
         assertEquals("stripped theme elevation is 0", 0f, stripped.children[0].elevation, 0f)
         assertEquals("stripped card_mod elevation is 0", 0f, stripped.children[1].elevation, 0f)
     }

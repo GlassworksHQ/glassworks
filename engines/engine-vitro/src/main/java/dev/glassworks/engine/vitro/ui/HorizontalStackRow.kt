@@ -140,7 +140,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
      */
     private fun cardSpills(group: android.view.ViewGroup): Boolean = (0 until group.childCount).any { i ->
         when (val v = group.getChildAt(i)) {
-            is CardSurface -> v.visibility != GONE && v.contentSpills
+            is CardSurface -> v.visibility != GONE && v.paintsPastEdges
             is android.view.ViewGroup -> v.visibility != GONE && cardSpills(v)
             else -> v.visibility != GONE && v.measuredWidth > group.measuredWidth
         }
