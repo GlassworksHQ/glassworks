@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.ExactTextBlock
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -59,6 +60,13 @@ class VerticalStackInCardView(
 
     // `card.style.overflow = 'visible'` (l. 155): a child that paints past its slot isn't clipped by the stack.
     private val column = ExactStackColumn(ctx.context).apply { clipChildren = false; clipToPadding = false }
+    private val content: LinearLayout = (if (horizontal) ExactRow(ctx.context) else ExactStackColumn(ctx.context)).apply {
+        clipChildren = false
+        clipToPadding = false
+    }
+    private val spillTouch = SpillTouch(content)
+    private var selfSpills = false
+    private var slotSpills = false
 
     /** The card's exact height: its column's ([ExactStackColumn]) and the card's own insets around it. */
     override val exactHeightPx: Float
@@ -83,10 +91,6 @@ class VerticalStackInCardView(
             }
             column.addView(ExactTextBlock(ctx.context, header, 20f + 24f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        val content = (if (horizontal) ExactRow(ctx.context) else ExactStackColumn(ctx.context)).apply {
-            clipChildren = false
-            clipToPadding = false
-        }
         // A row of one card wraps it (as HA's horizontal stack does here): MATCH_PARENT alone in a WRAP_CONTENT row.
         val childHeight = if (horizontal && config.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
         children = config.childCards.map { child ->
@@ -105,6 +109,26 @@ class VerticalStackInCardView(
     // card-mod padding on the outer ha-card adds to the content's, as in the browser.
     override fun clearDefaultInnerPadding() = Unit
 
+    internal fun setSlotSpills(spills: Boolean) {
+        slotSpills = spills
+        updateSpillTouch()
+    }
+
+    private fun updateSpillTouch() {
+        if (selfSpills || slotSpills) spillTouch.start() else spillTouch.stop()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        spillTouch.stop()
+        updateSpillTouch()
+    }
+
+    override fun onDetachedFromWindow() {
+        spillTouch.stop()
+        super.onDetachedFromWindow()
+    }
+
     /**
      * In vertical mode, upstream's `#root` is an auto-height flex column (`flex: 0 0 auto` items) even when
      * `card_mod` gives `ha-card` a fixed height (`height: 100%`): measure [column] UNSPECIFIED so later children
@@ -117,13 +141,22 @@ class VerticalStackInCardView(
                 MeasureSpec.makeMeasureSpec(innerW, MeasureSpec.getMode(widthMeasureSpec)),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
             )
+            val h = MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(
                 resolveSize(column.measuredWidth + paddingLeft + paddingRight, widthMeasureSpec),
-                MeasureSpec.getSize(heightMeasureSpec),
+                h,
             )
+            selfSpills = column.measuredHeight > h - paddingTop - paddingBottom
+            updateSpillTouch()
             return
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        selfSpills = if (horizontal) {
+            (content as ExactRow).overflows
+        } else {
+            column.measuredHeight > measuredHeight - paddingTop - paddingBottom
+        }
+        updateSpillTouch()
     }
 
     /**
@@ -137,6 +170,9 @@ class VerticalStackInCardView(
         init { orientation = HORIZONTAL }
 
         override var exactHeightPx = Float.NaN
+            private set
+
+        var overflows = false
             private set
 
         /** The cards the row stretches to its height, and whether each originally asked for MATCH_PARENT. */
@@ -177,6 +213,10 @@ class VerticalStackInCardView(
                 if (c.visibility != GONE && c.measuredHeight < inner) {
                     c.measure(MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY))
                 }
+            }
+            overflows = (0 until childCount).any { i ->
+                val c = getChildAt(i)
+                c.visibility != GONE && c.measuredHeight > inner
             }
         }
     }
@@ -281,6 +321,7 @@ internal class VerticalStackSlot(ctx: VitroCardContext, val card: VerticalStackI
         card.measure(MeasureSpec.makeMeasureSpec(innerW, MeasureSpec.getMode(widthMeasureSpec)), cardHeightSpec)
         val h = if (exactSlot) MeasureSpec.getSize(heightMeasureSpec) else card.measuredHeight + paddingTop + paddingBottom
         setMeasuredDimension(resolveSize(card.measuredWidth + paddingLeft + paddingRight, widthMeasureSpec), h)
+        card.setSlotSpills(card.measuredHeight > h - paddingTop - paddingBottom)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
