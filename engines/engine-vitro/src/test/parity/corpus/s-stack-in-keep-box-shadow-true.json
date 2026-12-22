@@ -1,7 +1,6 @@
 {
  "title": "card:custom:stack-in-card: keep = {\"box_shadow\": true} (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
- "route": "frontend",
  "frames": [
   "s1"
  ],
@@ -15,6 +14,7 @@
   "light.light_on_dimmed": "on",
   "switch.switch_on": "on"
  },
+ "route": "frontend",
  "card": {
   "type": "custom:stack-in-card",
   "cards": [
