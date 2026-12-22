@@ -241,9 +241,16 @@ open class MainActivity : Activity() {
             setupOverlay.tick() // the panes' steps follow their state
             if (resumed) requestRuntimePermissions() // a pane turned on since (from Home Assistant) asks once
             refreshOffline()
+            offlineRelays.tick(hasNetwork(), glassworks.screen.screenOn)
             syncSetupScreenStay()
             handler.postDelayed(this, SETUP_TICK_MS)
         }
+    }
+
+    /** The panel's own relays, on screen while Home Assistant is unreachable (#3524). */
+    private val offlineRelays by lazy {
+        dev.glassworks.relays.OfflineRelays(root, { glassworks.panes },
+            homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && glassworks.screen.testDashboard == null } })
     }
 
     private val presenceSensor by lazy { glassworks.presence.ownSensor(this) }
@@ -1530,6 +1537,7 @@ open class MainActivity : Activity() {
     override fun onBackPressed() {
         // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) { settingsOverlay.back(); return }
+        if (::root.isInitialized && offlineRelays.back()) return
         if (overlays.asReversed().any { it.back() }) return
         if (setupPreview) { closeSetupPreview(); return }
         if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && extensionLayer?.back() == true) return
@@ -1953,6 +1961,7 @@ open class MainActivity : Activity() {
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
         extensionLayer?.detach()
+        if (::root.isInitialized) offlineRelays.destroy()
         overlays.forEach { it.destroy() }
         HaAuth.threadJoin.removeListener(threadJoinListener)
         SetupSignals.removeListener(setupSignalListener)

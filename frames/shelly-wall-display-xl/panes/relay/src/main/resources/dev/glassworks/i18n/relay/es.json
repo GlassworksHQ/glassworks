@@ -13,8 +13,6 @@
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relé",
   "relay.relay_n": "Relé {n}",
-  "relay.on": "Activado",
-  "relay.off": "Desactivado",
   "relay.relay.unknown": "Desconocido: no se puede leer el relé",
   "relay.wall_switch": "Interruptor de pared",
   "relay.closed": "Cerrado",

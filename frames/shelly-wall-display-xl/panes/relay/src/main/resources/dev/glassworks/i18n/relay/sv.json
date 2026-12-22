@@ -13,8 +13,6 @@
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relä",
   "relay.relay_n": "Relä {n}",
-  "relay.on": "På",
-  "relay.off": "Av",
   "relay.relay.unknown": "Okänt: reläet kan inte läsas",
   "relay.wall_switch": "Väggbrytare",
   "relay.closed": "Sluten",

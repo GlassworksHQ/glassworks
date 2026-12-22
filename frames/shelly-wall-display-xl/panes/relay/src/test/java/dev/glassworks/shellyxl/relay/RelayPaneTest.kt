@@ -260,10 +260,16 @@ class RelayPaneTest {
         val items = d.settings(p).single().items
         val infos = items.filterIsInstance<SettingsItem.Info>()
         assertEquals(
-            listOf("Relay" to "On", "Wall switch" to "Not changed since the pane started", "Buttons" to "Home Assistant gets each press as an event"),
+            listOf("Wall switch" to "Not changed since the pane started", "Buttons" to "Home Assistant gets each press as an event"),
             infos.map { it.title() to it.detail() },
         )
-        val sw = items.filterIsInstance<SettingsItem.Switch>().single()
+        val (relay, sw) = items.filterIsInstance<SettingsItem.Switch>()
+        assertTrue(relay.value())
+        relay.save(false) {}
+        assertEquals("the page's toggle switches the relay", false, p.relayOn)
+        p.localRelays.single().set(true)
+        assertEquals("and so does the on-screen one (#3524)", true, p.relayOn)
+        assertTrue(relay.value())
         assertTrue(sw.value())
         sw.save(false) {}
         assertFalse(d.prefs.switchLinked)

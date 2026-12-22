@@ -9,6 +9,8 @@ import android.util.Log
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.frame.Capability
+import dev.glassworks.pane.LocalRelay
+import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
@@ -89,7 +91,7 @@ class NsPanelGen2RelayPane(
     private val relays: List<Gen2RelayDriver>,
     private val poll: ScheduledExecutorService?,
     private val pollMs: Long = POLL_MS,
-) : Pane {
+) : Pane, LocalRelays {
     init {
         require(relays.size == CHANNEL_COUNT) { "Expected $CHANNEL_COUNT relays, got ${relays.size}" }
     }
@@ -104,6 +106,8 @@ class NsPanelGen2RelayPane(
     fun relayOn(channel: Int): Boolean? = synchronized(lock) {
         states.getOrNull(channel - 1)
     }
+
+    override val localRelays = (1..CHANNEL_COUNT).map { ch -> LocalRelay(ch, on = { relayOn(ch) }, set = { setRelay(ch, it) }) }
 
     val relay1Entity = SwitchEntity(
         RELAY_1, "Relay 1", ICON, deviceClass = "switch",
@@ -207,8 +211,8 @@ class NsPanelGen2RelayDefinition(
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? NsPanelGen2RelayPane ?: return emptyList()
         val items = listOf(
-            SettingsItem.Info({ "Relay 1" }, { formatState(p.relayOn(1)) }),
-            SettingsItem.Info({ "Relay 2" }, { formatState(p.relayOn(2)) }),
+            relaySwitch(p, 1, "Relay 1"),
+            relaySwitch(p, 2, "Relay 2"),
         )
         return listOf(SettingsSection(id, TITLE, items, covers = NsPanelGen2RelayPane.OBJECT_IDS.toSet()))
     }
@@ -218,10 +222,11 @@ class NsPanelGen2RelayDefinition(
         const val KEY_ENABLED = "relay_enabled"
         const val TITLE = "Relays"
 
-        private fun formatState(on: Boolean?): String = when (on) {
-            true -> "On"
-            false -> "Off"
-            null -> "Unknown"
-        }
+        private fun relaySwitch(p: NsPanelGen2RelayPane, channel: Int, title: String) = SettingsItem.Switch(
+            title = title,
+            detail = if (p.relayOn(channel) == null) "Unknown" else "",
+            value = { p.relayOn(channel) == true },
+            save = { on, done -> p.setRelay(channel, on); done(null) },
+        )
     }
 }
