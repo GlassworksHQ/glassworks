@@ -43,7 +43,7 @@ class CssLineBoxSpan(
     private var laidOut = 0f
     private var laidOutPx = 0
 
-    /** With [snapsBaselines]: the fraction of the lines' exact top, in [-0.5, 0.5), which their parent gives ([MdStack]). */
+    /** The fraction of the lines' exact top, in [-0.5, 0.5), which their parent gives ([MdStack], a stack's title). */
     var origin = 0f
     private var laidFrom = 0f
 
@@ -95,7 +95,7 @@ class CssLineBoxSpan(
             // where it falls, so a block of three lines is 101 px and not 3 x 34: each line takes what rounding the
             // running total to a px adds.
             if (start <= lastStart || lastStart < 0) {
-                laidFrom = if (snapsBaselines) origin else 0f
+                laidFrom = origin
                 laidOut = laidFrom
                 laidOutPx = 0
             }

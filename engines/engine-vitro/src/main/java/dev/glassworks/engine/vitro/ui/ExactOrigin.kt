@@ -229,7 +229,7 @@ internal object ExactOrigin {
      * stretched to a fixed height (a sections row slot, card_mod `height: Npx`, or a taller sibling).
      *
      * Moves only the [glyph] (by layout) and [title]/[state] (`translationY`, relative to a whole card top so whole
-     * tops stay byte-identical). Layout only; the icon inset is worked out once per theme and density.
+     * tops stay byte-identical, but in a vertical tile at its own height, whose lines go to their exact place). Layout only; the icon inset is worked out once per theme and density.
      */
     fun alignTileY(
         card: View,
@@ -288,13 +288,7 @@ internal object ExactOrigin {
             if (wrap != null) {
                 val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
                 val exact = shapeTop + insetPx
-                val snapped = if (unstretchedVertical) {
-                    // Keep main's whole-top placement at every density; move only by the fractional delta.
-                    val mainShape = contentTop + (room - (frame.height + gapPx + linesExactPx.toDouble())) / 2.0
-                    snap(0f, mainShape + insetPx) + (snap(f, exact) - snap(0f, exact))
-                } else {
-                    snap(f, exact)
-                }
+                val snapped = snap(f, exact)
                 val at = snapped - (rowTop + frame.top + wrap.top)
                 if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
             }
@@ -326,6 +320,12 @@ internal object ExactOrigin {
         fun shift(view: android.widget.TextView, lineTop: Double, line: Float): Float {
             val fm = view.paint.fontMetrics
             val base = lineTop + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
+            // A vertical tile at its own height: its shape and lines start at -0.5 px at 1.5x, where the view's start at 0
+            // (#3502, b734: "Reading lamp" at 107.3 px in GeckoView, 108 here). A text that centres a tall font in its line
+            // when it draws keeps its place.
+            if (unstretchedVertical && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
+                return (snap(f, base) - (rowTop + column.top + view.top + view.baseline)).toFloat()
+            }
             return (snap(f, base) - snap(0f, base)).toFloat()
         }
         title.translationY = if (showsTitle) shift(title, primaryTop, primary) else 0f

@@ -543,7 +543,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // 48 px block, not 8.
             val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                if (emptySecondary) 0 else tileLinePx(ctx, null).second.roundToInt()).apply {
+                if (emptySecondary) 0 else tileSecondaryBoxPx(ctx, tileVertical && !fixedInfo)).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
             })
         }
