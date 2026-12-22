@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactRow
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
@@ -52,9 +53,12 @@ class LayoutCardView(
     class GridRow(
         context: Context,
         private val exactVerticalMarginPx: Float = Float.NaN,
+        private val exactEnabled: () -> Boolean = { true },
     ) : ExactRow(context, stretchToTallest = true) {
         // CSS `overflow: visible`: a track wider than the grid (a `1fr` column holding a card's min-content) paints past it.
         init { clipChildren = false; clipToPadding = false }
+
+        override fun reportsExactHeight(): Boolean = exactEnabled()
 
         override fun countsChild(child: View): Boolean = child !is Space
 
@@ -109,13 +113,23 @@ class LayoutCardView(
     private var outerPadTopDp = 0f
     private var outerPadBottomDp = 0f
 
+    /** True when this layout-card has a non-zero vertical `layout.margin` (which can collapse inside a parent column). */
+    internal var hasVerticalLayoutMargin = false
+        private set
+
     /** False when config or layout specifies heights/gaps/margins this view doesn't model exactly (#3510). */
     private var exactModelled = true
+    private var lastExactEnabled: Boolean? = null
+
+    private fun hasHiddenChild(): Boolean = if (columnMode != null) {
+        columnCards.any { (_, v) -> v != null && v.visibility == View.GONE }
+    } else {
+        placed.any { (v, _, _) -> v !is Space && v.visibility == View.GONE }
+    }
 
     override fun paddingTopDeltaPx(): Double = outerPadTopDp * ctx.dp.toDouble() - paddingTop
     override fun paddingBottomDeltaPx(): Double = outerPadBottomDp * ctx.dp.toDouble() - paddingBottom
-    override fun reportsExactHeight(heightMeasureSpec: Int): Boolean =
-        exactModelled && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY
+    override fun reportsExactHeight(): Boolean = exactModelled && !hasHiddenChild()
 
     /** A grid cell's layout params: [fixedDp] of tracks and gutters less the card's side margins, and its margins. */
     private fun cellParams(fixedDp: Float, weight: Float, height: Int, first: Boolean, gap: Float): LayoutParams =
@@ -135,7 +149,8 @@ class LayoutCardView(
         val gap = parseGap(layout) ?: ctx.theme.cardGapDp
         val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars())
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
-            UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null }
+            UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null } ||
+            config.childCards.any(::hasUnmodelledViewLayout)
         ) {
             exactModelled = false
         }
@@ -154,17 +169,19 @@ class LayoutCardView(
                 if ((rawMargin != null && parsedMargin == null) ||
                     (rawPadding != null && parsedPadding == null) ||
                     (rawCardMargin != null && parsedCardMargin == null) ||
-                    (rawGap != null && !SINGLE_PX_GAP.matches(rawGap)) ||
-                    config.childCards.any { it.raw.optJSONObject("view_layout")?.text("grid-row") != null }
+                    (rawGap != null && !SINGLE_PX_GAP.matches(rawGap))
                 ) {
                     exactModelled = false
                 }
                 val m = parsedMargin ?: floatArrayOf(0f, 4f, 0f, 4f)
                 val p = parsedPadding ?: floatArrayOf(4f, 0f, 4f, 0f)
+                hasVerticalLayoutMargin = m[0] != 0f || m[2] != 0f
                 outerPadTopDp = m[0] + p[0]
                 outerPadBottomDp = m[2] + p[2]
                 setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
                 cardMargin = parsedCardMargin ?: floatArrayOf(4f, 4f, 8f, 4f)
+                // Fractional card top margin isn't carried into a GridRow child's originFractionY (L4).
+                if (ExactOrigin.fraction(cardMargin[0] * ctx.dp.toDouble()) != 0f) exactModelled = false
                 buildGrid(layout, parseGap(layout) ?: 0f, widthDp)
             }
             else -> {
@@ -192,6 +209,7 @@ class LayoutCardView(
                 }
                 val m = parsedMargin ?: floatArrayOf(0f, 4f, 0f, 4f)
                 val p = parsedPadding ?: floatArrayOf(4f, 0f, 4f, 0f)
+                hasVerticalLayoutMargin = m[0] != 0f || m[2] != 0f
                 outerPadTopDp = m[0] + p[0]
                 outerPadBottomDp = m[2] + p[2]
                 setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
@@ -205,7 +223,13 @@ class LayoutCardView(
                 maxCols = layout.optInt("max_cols", 4).coerceIn(1, 12)
                 minHeight = layout.optInt("min_height", 5)
                 for (c in config.childCards) columnCards += c to (if (isBreak(c)) null else build(c))
-                columnRow = ExactRow(ctx.context, stretchToTallest = false).apply { gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false }
+                // Nested layout-card with vertical layout.margin may collapse with this column's card margin in HA (L5).
+                if (columnCards.any { (_, v) -> unwrapLayoutCard(v)?.hasVerticalLayoutMargin == true }) {
+                    exactModelled = false
+                }
+                columnRow = object : ExactRow(ctx.context, stretchToTallest = false) {
+                    override fun reportsExactHeight(): Boolean = this@LayoutCardView.reportsExactHeight()
+                }.apply { gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false; clipToPadding = false }
                 addView(columnRow, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT))
             }
         }
@@ -297,7 +321,9 @@ class LayoutCardView(
         tracks.clear()
         val edge = kotlin.math.max(columnMargin[0], columnMargin[2])
         for (views in used) {
-            val col = ExactStackColumn(ctx.context)
+            val col = object : ExactStackColumn(ctx.context) {
+                override fun reportsExactHeight(): Boolean = this@LayoutCardView.reportsExactHeight()
+            }
             // Pinned slots ([PinnedSlot]) take no space: they go in with no size and no margins (so they attach and
             // detach with the column, and their visibility listener with them), and a slot's margins count only at
             // the edges, on the first and last card.
@@ -374,7 +400,7 @@ class LayoutCardView(
             val start = startOf(child, cols)?.coerceAtMost(cols - span)
             if (row == null || used + span > cols || (start != null && start < used)) {
                 closeRow()
-                row = GridRow(ctx.context, (cardMargin[0] + cardMargin[2]) * ctx.dp)
+                row = GridRow(ctx.context, (cardMargin[0] + cardMargin[2]) * ctx.dp, ::reportsExactHeight)
                 addView(row, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT).apply {
                     if (tracks.isNotEmpty()) {
                         topMargin = ctx.px(gap)
@@ -439,7 +465,33 @@ class LayoutCardView(
                 }
             }
         }
+        val wantExact = reportsExactHeight()
+        if (lastExactEnabled != null && lastExactEnabled != wantExact) {
+            columnRow?.forceLayout()
+            for (t in tracks) t.forceLayout()
+        }
+        lastExactEnabled = wantExact
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun hasUnmodelledViewLayout(child: CardConfig): Boolean {
+        val vl = child.raw.optJSONObject("view_layout") ?: return false
+        for (k in vl.keys()) {
+            if (k.equals("show", ignoreCase = true) && !vl.text(k).equals("always", ignoreCase = true)) return true
+            if (k.startsWith("grid", ignoreCase = true) && !k.equals("grid-column", ignoreCase = true)) return true
+        }
+        return false
+    }
+
+    private fun unwrapLayoutCard(view: View?): LayoutCardView? {
+        var v = view
+        while (v != null) {
+            if (v is LayoutCardView) return v
+            val g = v as? ViewGroup ?: return null
+            if (g.childCount != 1) return null
+            v = g.getChildAt(0)
+        }
+        return null
     }
 
     /** The 0-based column of an explicit `grid-column` start line, or null for automatic placement. */

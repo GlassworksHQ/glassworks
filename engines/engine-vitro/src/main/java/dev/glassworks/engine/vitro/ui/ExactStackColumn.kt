@@ -69,8 +69,8 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     /** Extra CSS px below the last shown child compared to [paddingBottom] (fractional padding). */
     protected open fun paddingBottomDeltaPx(): Double = 0.0
 
-    /** Whether this column can model its exact height for [heightMeasureSpec] (false for fixed or unmodelled heights). */
-    protected open fun reportsExactHeight(heightMeasureSpec: Int): Boolean = true
+    /** Whether this column can model its exact height (false for unmodelled configs or hidden layout-card children). */
+    protected open fun reportsExactHeight(): Boolean = true
 
     private fun topDelta(child: View): Double {
         val lp = child.layoutParams as? CardParams ?: return 0.0
@@ -86,8 +86,8 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     private val layOutAgainY = ArrayList<View>()
 
     // Measured again only for a new fraction: a card that doesn't read it keeps the measure it had in this pass. One that
-    // reads it only as it lays out ([LaysOutFromOriginY], forced by [ExactOrigin.relayoutY]) is laid out again once placed,
-    // not measured again: View.layout skips onLayout at the same bounds for a view not measured since forceLayout.
+    // reads it only as it lays out ([LaysOutFromOriginY]) is laid out again once placed, not measured again: View.layout
+    // skips onLayout at the same bounds for a view not measured since forceLayout.
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
         val lp = child.layoutParams as? CardParams
         if (settlingY) {
@@ -102,11 +102,20 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        exactEnabled = reportsExactHeight(heightMeasureSpec)
+        val wasExact = exactEnabled
+        exactEnabled = reportsExactHeight()
         if (!exactEnabled) {
             exactHeightPx = Float.NaN
             mainHeightPx = -1
             fractionOnly = false
+            if (wasExact && clearFractions()) {
+                settlingY = true
+                try {
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                } finally {
+                    settlingY = false
+                }
+            }
             return
         }
         // A new fraction measures its card again, so its height follows it in this pass.
@@ -135,6 +144,24 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
         if (main != measuredHeight) mainHeightPx = main
     }
 
+    private fun clearFractions(): Boolean {
+        var remeasure = false
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            val p = c.layoutParams as? ExactOrigin.CarrierY ?: continue
+            if (p.originFractionY == 0f) continue
+            p.originFractionY = 0f
+            if (readsFractionInMeasure(c)) {
+                ExactOrigin.relayoutY(c)
+                (c.layoutParams as? CardParams)?.remeasureY = true
+                remeasure = true
+            } else if (laysOutFromOriginY(c) && c.isLaidOut && c !in layOutAgainY) {
+                layOutAgainY += c
+            }
+        }
+        return remeasure
+    }
+
     private fun giveFractions(fy: Float): Boolean {
         var extra = paddingTopDeltaPx()
         var exactRun = true
@@ -149,11 +176,11 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
             val p = c.layoutParams as? ExactOrigin.CarrierY
             if (p != null && p.originFractionY != f) {
                 p.originFractionY = f
-                val reads = ExactOrigin.relayoutY(c)
                 if (readsFractionInMeasure(c)) {
+                    ExactOrigin.relayoutY(c)
                     (c.layoutParams as? CardParams)?.remeasureY = true
                     remeasure = true
-                } else if (reads && c.isLaidOut && c !in layOutAgainY) {
+                } else if (laysOutFromOriginY(c) && c.isLaidOut && c !in layOutAgainY) {
                     layOutAgainY += c
                 }
             }
@@ -248,18 +275,47 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     }
 }
 
+/** Whether [v] or anything inside it reads its exact-top fraction during layout ([LaysOutFromOriginY]). */
+private fun laysOutFromOriginY(v: View): Boolean =
+    v is LaysOutFromOriginY || v is ViewGroup && (0 until v.childCount).any { laysOutFromOriginY(v.getChildAt(it)) }
+
 /**
  * A horizontal row of cards or columns that reports its exact height ([ExactHeight], #3305, #3510):
  * `VerticalStackInCardView` (`horizontal: true`), `LayoutCardView.GridRow` (`stretchToTallest = true`), and
- * `LayoutCardView`'s column row. Measures every child at its natural height (UNSPECIFIED) first, reads [ExactHeight.of]
- * before any stretch, and reports NaN when a counted visible child reports NaN or when a non-counted filler (a grid
- * [android.widget.Space]) decides the row's height.
+ * `LayoutCardView`'s column row. Measures every child at its natural height (UNSPECIFIED) first, caches each child's
+ * natural height / main height / exact height across stretches (so a sibling update never reads a stale NaN from a
+ * stretched child's measure cache), honors [fractionOnly] so unchanged stretched siblings aren't remeasured, and
+ * reports NaN when a counted visible child reports NaN or when a non-counted filler (a grid [android.widget.Space])
+ * decides the row's height.
  */
 open class ExactRow(
     context: Context,
     private val stretchToTallest: Boolean = false,
-) : LinearLayout(context), ExactHeight {
+) : LinearLayout(context), ExactHeight, HandsOnOriginY {
+    class RowParams : LinearLayout.LayoutParams {
+        internal var naturalWidth = -1
+        internal var naturalHeight = -1
+        internal var naturalMainHeight = -1
+        internal var naturalExact = Double.NaN
+        internal var stretchedTo = -1
+        internal var lastGone = false
+
+        constructor(width: Int, height: Int) : super(width, height)
+        constructor(width: Int, height: Int, weight: Float) : super(width, height, weight)
+        constructor(source: ViewGroup.LayoutParams) : super(source)
+        constructor(source: LinearLayout.LayoutParams) : super(source)
+    }
+
     init { orientation = HORIZONTAL }
+
+    override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean = p is RowParams
+    override fun generateDefaultLayoutParams(): LayoutParams = RowParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+    override fun generateLayoutParams(p: ViewGroup.LayoutParams?): LayoutParams = when (p) {
+        is RowParams -> p
+        is LinearLayout.LayoutParams -> RowParams(p)
+        null -> generateDefaultLayoutParams()
+        else -> RowParams(p)
+    }
 
     final override var exactHeightPx: Float = Float.NaN
         private set
@@ -267,8 +323,13 @@ open class ExactRow(
     final override var mainHeightPx: Int = -1
         private set
 
+    override var fractionOnly = false
+
     var overflows = false
         private set
+
+    /** Whether this row should report its exact height (false when an enclosing layout-card is unmodelled/hidden). */
+    protected open fun reportsExactHeight(): Boolean = true
 
     /** Whether [child] is a real item of the row (false for a grid [android.widget.Space] filler). */
     protected open fun countsChild(child: View): Boolean = true
@@ -282,43 +343,129 @@ open class ExactRow(
     /** The cards the row stretches to its height, and whether each originally asked for MATCH_PARENT. */
     private val stretched = ArrayList<View>()
     private val restoreMatchParent = ArrayList<View>()
+    private val layOutAgainY = ArrayList<View>()
+    private var lastWidthSpec = 0
+    private var lastMeasuredWidth = 0
+    private var wasRequested = BooleanArray(0)
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val fixedHeight = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
-        stretched.clear()
-        restoreMatchParent.clear()
+    private fun canSkipNormalMeasure(widthMeasureSpec: Int): Boolean {
+        if (widthMeasureSpec != lastWidthSpec || childCount == 0) return false
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            val lp = c.layoutParams
-            if (lp.height == LayoutParams.MATCH_PARENT) {
-                stretched += c
-                restoreMatchParent += c
-                lp.height = LayoutParams.WRAP_CONTENT
-            } else if ((fixedHeight || stretchToTallest) && countsChild(c)) {
-                stretched += c
-            }
+            val lp = c.layoutParams as? RowParams ?: return false
+            val gone = c.visibility == GONE
+            if (gone != lp.lastGone) return false
+            if (gone) continue
+            if (lp.naturalWidth < 0 || lp.naturalHeight < 0) return false
+            if (!readsFractionInMeasure(c) && c.isLayoutRequested) return false
         }
-        // Measure every child at its natural height (UNSPECIFIED), never constrained by a fixed slot's height
-        // (which would shrink children inside a nested vertical-stack to 0).
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        return true
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val only = fractionOnly
+        fractionOnly = false
+        val fixedHeight = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        val exactEnabled = reportsExactHeight()
+        val fastPath = only && canSkipNormalMeasure(widthMeasureSpec)
+        stretched.clear()
+        restoreMatchParent.clear()
+        if (fastPath) {
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                val lp = c.layoutParams as RowParams
+                if (lp.height == LayoutParams.MATCH_PARENT || ((fixedHeight || stretchToTallest) && countsChild(c))) {
+                    stretched += c
+                }
+                if (c.visibility == GONE) continue
+                if (readsFractionInMeasure(c)) {
+                    ExactOrigin.relayoutY(c)
+                    c.measure(
+                        MeasureSpec.makeMeasureSpec(lp.naturalWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                    )
+                    lp.naturalHeight = c.measuredHeight
+                    lp.naturalMainHeight = ExactHeight.mainOf(c, c.measuredHeight)
+                    lp.naturalExact = ExactHeight.of(c, c.measuredHeight)
+                    lp.stretchedTo = -1
+                } else if (laysOutFromOriginY(c) && c.isLaidOut && c !in layOutAgainY) {
+                    layOutAgainY += c
+                }
+            }
+        } else {
+            if (wasRequested.size < childCount) wasRequested = BooleanArray(childCount)
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                wasRequested[i] = c.isLayoutRequested
+                val lp = c.layoutParams
+                if (lp.height == LayoutParams.MATCH_PARENT) {
+                    stretched += c
+                    restoreMatchParent += c
+                    lp.height = LayoutParams.WRAP_CONTENT
+                } else if ((fixedHeight || stretchToTallest) && countsChild(c)) {
+                    stretched += c
+                }
+            }
+            // Measure every child at its natural height (UNSPECIFIED), never constrained by a fixed slot's height
+            // (which would shrink children inside a nested vertical-stack to 0).
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            lastWidthSpec = widthMeasureSpec
+            lastMeasuredWidth = measuredWidth
+            for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                val lp = c.layoutParams as RowParams
+                lp.lastGone = c.visibility == GONE
+                if (c.visibility == GONE) continue
+                if (lp.stretchedTo >= 0 && !wasRequested[i]) {
+                    // Android's measure cache may answer (w, UNSPECIFIED) without re-running onMeasure, leaving inner
+                    // views stretched: keep the cached natural measurements if dimensions match, else force a real one.
+                    if (c.measuredWidth != lp.naturalWidth || c.measuredHeight != lp.naturalHeight) {
+                        c.forceLayout()
+                        c.measure(
+                            MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                        )
+                        lp.naturalWidth = c.measuredWidth
+                        lp.naturalHeight = c.measuredHeight
+                        lp.naturalMainHeight = ExactHeight.mainOf(c, c.measuredHeight)
+                        lp.naturalExact = ExactHeight.of(c, c.measuredHeight)
+                        lp.stretchedTo = -1
+                    }
+                } else {
+                    lp.naturalWidth = c.measuredWidth
+                    lp.naturalHeight = c.measuredHeight
+                    lp.naturalMainHeight = ExactHeight.mainOf(c, c.measuredHeight)
+                    lp.naturalExact = ExactHeight.of(c, c.measuredHeight)
+                    lp.stretchedTo = -1
+                }
+                if (only && !readsFractionInMeasure(c) && laysOutFromOriginY(c) && c.isLaidOut && c !in layOutAgainY) {
+                    layOutAgainY += c
+                }
+            }
+            for (c in restoreMatchParent) c.layoutParams.height = LayoutParams.MATCH_PARENT
+        }
+
         var tallestExact = Double.NaN
         var tallestCardLaidOuter = -1
         var tallestCardMeasured = 0
         var tallestFillerLaidOuter = -1
+        var tallestMainOuter = -1
         var exact = true
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
-            val lp = c.layoutParams as? MarginLayoutParams
-            val laidMargin = (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
-            val laidOuter = c.measuredHeight + laidMargin
+            val lp = c.layoutParams as RowParams
+            val laidMargin = lp.topMargin + lp.bottomMargin
+            val laidOuter = lp.naturalHeight + laidMargin
+            val mainOuter = lp.naturalMainHeight + laidMargin
+            if (mainOuter > tallestMainOuter) tallestMainOuter = mainOuter
             if (!countsChild(c)) {
                 if (laidOuter > tallestFillerLaidOuter) tallestFillerLaidOuter = laidOuter
                 continue
             }
             if (laidOuter > tallestCardLaidOuter) tallestCardLaidOuter = laidOuter
-            if (c.measuredHeight > tallestCardMeasured) tallestCardMeasured = c.measuredHeight
-            val e = ExactHeight.of(c, c.measuredHeight)
+            if (lp.naturalHeight > tallestCardMeasured) tallestCardMeasured = lp.naturalHeight
+            val e = lp.naturalExact
             if (e.isNaN()) {
                 exact = false
             } else {
@@ -328,8 +475,15 @@ open class ExactRow(
         }
         val fillerDecides = tallestFillerLaidOuter >= 0 && (tallestCardLaidOuter < 0 || tallestFillerLaidOuter > tallestCardLaidOuter)
         val noVisible = tallestCardLaidOuter < 0 && tallestFillerLaidOuter < 0
+        if (fastPath) {
+            val baseH = maxOf(
+                suggestedMinimumHeight,
+                paddingTop + paddingBottom + if (noVisible) 0 else maxOf(tallestCardLaidOuter, tallestFillerLaidOuter),
+            )
+            setMeasuredDimension(lastMeasuredWidth, baseH)
+        }
         exactHeightPx = when {
-            !exact || fillerDecides -> Float.NaN
+            !exactEnabled || !exact || fillerDecides -> Float.NaN
             noVisible -> (paddingTop + paddingBottom).toFloat()
             tallestExact.isNaN() -> Float.NaN
             else -> (tallestExact + paddingTop + paddingBottom).toFloat()
@@ -340,25 +494,45 @@ open class ExactRow(
         } else if (!exactHeightPx.isNaN()) {
             val snapped = ExactOrigin.snap(ExactOrigin.ofY(this), exactHeightPx.toDouble())
             if (kotlin.math.abs(exactHeightPx - measuredHeight) >= 1f && snapped != measuredHeight) {
-                mainHeightPx = measuredHeight
                 setMeasuredDimension(measuredWidth, snapped)
             }
         }
+        if (!fixedHeight) {
+            val mainRowH = maxOf(
+                suggestedMinimumHeight,
+                paddingTop + paddingBottom + if (noVisible) 0 else tallestMainOuter,
+            )
+            if (mainRowH != measuredHeight) mainHeightPx = mainRowH
+        }
         val inner = measuredHeight - paddingTop - paddingBottom
-        for (c in restoreMatchParent) c.layoutParams.height = LayoutParams.MATCH_PARENT
-        for (c in stretched) {
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
             if (c.visibility == GONE) continue
-            val target = if (fixedHeight) {
-                val lp = c.layoutParams as? MarginLayoutParams
-                (inner - (lp?.topMargin ?: 0) - (lp?.bottomMargin ?: 0)).coerceAtLeast(0)
+            val lp = c.layoutParams as RowParams
+            val isStretched = c in stretched
+            val target = if (!isStretched) {
+                -1
+            } else if (fixedHeight) {
+                (inner - lp.topMargin - lp.bottomMargin).coerceAtLeast(0)
             } else {
                 tallestCardMeasured
             }
-            if (c.measuredHeight < target) {
+            if (isStretched && lp.naturalHeight < target) {
+                if (c.measuredHeight != target) {
+                    c.measure(
+                        MeasureSpec.makeMeasureSpec(lp.naturalWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(target, MeasureSpec.EXACTLY),
+                    )
+                }
+                lp.stretchedTo = target
+            } else if (lp.stretchedTo >= 0) {
+                // Previously stretched, now at its natural height: force a real UNSPECIFIED measure so inner views un-stretch.
+                c.forceLayout()
                 c.measure(
-                    MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(target, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(lp.naturalWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
                 )
+                lp.stretchedTo = -1
             }
         }
         overflows = (0 until childCount).any { i ->
@@ -366,6 +540,12 @@ open class ExactRow(
             val lp = c.layoutParams as? MarginLayoutParams
             c.visibility != GONE && c.measuredHeight + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0) > inner
         }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
+        layOutAgainY.clear()
     }
 }
 
