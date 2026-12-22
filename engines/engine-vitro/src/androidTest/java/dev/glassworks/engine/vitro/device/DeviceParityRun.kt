@@ -115,6 +115,9 @@ class DeviceParityRun {
      */
     private var webCalendarScrolls: Map<Int, List<Double>> = emptyMap()
 
+    /** The cards the web probe has at a whole px on this screen, which Vitro then starts from the same one ([WholeTops]). */
+    private var webTops = WholeTops.Web.NONE
+
     @Test
     fun drawBatches() {
         val args = InstrumentationRegistry.getArguments()
@@ -175,13 +178,35 @@ class DeviceParityRun {
                 if (batch.optBoolean("wait")) { SystemClock.sleep(batch.optLong("retryMs", 1_000L)); continue }
                 if (batch.optBoolean("done")) break
                 // The web side first: an empty Vitro screen is ready at once when the web's was empty too.
-                val webSlots = runOne(control, activity, batch, "web", gecko, otherSlots = null)
+                // When the driver restored a cached web render (same frontend, cards and fixture), skip GeckoView.
+                val webSlots = if (batch.optBoolean("skipWeb")) {
+                    webCalendarScrolls = parseWebCalendarScrolls(batch.optJSONObject("webCalendarScrolls"))
+                    webTops = WholeTops.Web.cached(batch)
+                    val slots = batch.optInt("cachedWebSlots", 0)
+                    Log.i(TAG, "${batch.getString("id")} web: cached ($slots slots)")
+                    slots
+                } else {
+                    runOne(control, activity, batch, "web", gecko, otherSlots = null)
+                }
                 runOne(control, activity, batch, "vitro", vitro, otherSlots = webSlots)
             }
         } finally {
             onMain { activity.root.removeAllViews() }
             activity.finish()
         }
+    }
+
+    private fun parseWebCalendarScrolls(obj: JSONObject?): Map<Int, List<Double>> {
+        if (obj == null) return emptyMap()
+        val out = LinkedHashMap<Int, List<Double>>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val sec = k.toIntOrNull() ?: continue
+            val arr = obj.optJSONArray(k) ?: continue
+            out[sec] = (0 until arr.length()).map { arr.optDouble(it, 0.0) }
+        }
+        return out
     }
 
     /** Drive the same Sources controls as the web probe. A closed filter must never count as ready. */
@@ -320,7 +345,10 @@ class DeviceParityRun {
         // in HA and in Vitro, as it did at 1 ms past, and read "12:34" in Vitro at the instant itself (PR #1419's run on
         // 6335496c3).
         val frozenAt = batch.optLong("now", 0L)
-        if (engine == "web") webCalendarScrolls = emptyMap()
+        if (engine == "web") {
+            webCalendarScrolls = emptyMap()
+            webTops = WholeTops.Web.NONE
+        }
         if (engine == "vitro") if (frozenAt > 0) VitroClock.hold(frozenAt) else VitroClock.reset()
         // HA's page is a fresh one for each screen, and so is its timeline's map of generic state colors (one graph color
         // per state value, in the order the page first meets them: timeline-color.ts's module-level stateColorMap). Vitro's
@@ -348,6 +376,7 @@ class DeviceParityRun {
         var controlsHold: AutoCloseable? = null
         // Cover opening and attachment too. A hidden Gecko page keeps polling, and a Vitro page keeps its socket.
         var opened: Page? = null
+        val wholeTops = if (engine == "vitro") WholeTops(activity.root, webTops) else null
         try {
             val page = onMain {
                 handoff = if (passive) HandoffProbe(batch, control) else null
@@ -406,7 +435,10 @@ class DeviceParityRun {
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
-                    if (passive) HandoffProbe.toScreenPixels(d)
+                    if (passive) {
+                        HandoffProbe.toScreenPixels(d)
+                        d.put("covered", onMain { HandoffScreen.covered(impl, page) })
+                    }
                 }
                 // A capture's dump first holds Vitro's own endless animations still, as the web probe's freeze cancels
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
@@ -422,8 +454,8 @@ class DeviceParityRun {
                         chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
                         toast = toastOpen,
                         toastId = if (toastOpen) VitroDump.PARITY_TOAST_ID else null,
-                        captureStatistics = freeze,
-                    )
+                        captureStatistics = freeze, handedOff = engine == "vitro" && HandoffScreen.handedOff(impl),
+                    ).put("covered", engine == "vitro" && HandoffScreen.covered(impl, page))
                 }
             }
             // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
@@ -530,10 +562,11 @@ class DeviceParityRun {
                         if (engine == "web") overflow?.web(d)
                         continue
                     }
-                    if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) return true
-                    // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
-                    // for the driver to find the card that does it, rather than after the whole budget.
-                    if (engine == "vitro" && !d.optBoolean("native", true) && waited > 8_000) return false
+                    when (ScreenReadiness.poll(d, expect, waited, loaded, otherSlots)) {
+                        ScreenReadiness.Poll.CAPTURE -> return true
+                        ScreenReadiness.Poll.FRONTEND -> return false
+                        ScreenReadiness.Poll.WAIT -> {}
+                    }
                 }
                 if (wait != null) {
                     dialogError = wait.failure(SystemClock.elapsedRealtime(), last?.optJSONArray("slots")?.length()) {
@@ -833,6 +866,8 @@ class DeviceParityRun {
                 // their time within a second.
                 pinClock()
                 SystemClock.sleep(1500)
+                // Only now, with the screen loaded and its change made: Vitro lays itself out until then as on a panel.
+                wholeTops?.let { onMain { it.start() } }
                 val need = if (webSurface()) 2 else 1
                 val gap = if (webSurface()) 1000L else 400L
                 var same = 0
@@ -851,7 +886,7 @@ class DeviceParityRun {
                     val rects = after?.let { rectKey(it) }
                     focusPending = ScreenReadiness.codeFocusPending(before, after)
                     pairPending = streamPending(before, after, s)
-                    val consistent = drawn && !focusPending && !pairPending && before != null && rects != null && rectKey(before) == rects
+                    val consistent = drawn && !focusPending && !pairPending && !ScreenReadiness.covered(before, after) && before != null && rects != null && rectKey(before) == rects
                     if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
                         if (++same >= need) { stable = true; shot = s; pairDump = after; framed = true; break }
                         s.recycle()
@@ -913,7 +948,7 @@ class DeviceParityRun {
                 val after = dump(freeze = true)
                 ScreenReadiness.recordAxisChange(before, after)
                 val rects = after?.let { rectKey(it) }
-                val consistent = drawn && before != null && rects != null && rectKey(before) == rects &&
+                val consistent = drawn && !ScreenReadiness.covered(before, after) && before != null && rects != null && rectKey(before) == rects &&
                     !ScreenReadiness.codeFocusPending(before, after) && !streamPending(before, after, s)
                 if (consistent && (unframed || rewaited || rects == rectKey(pairDump!!))) {
                     repinned = s; pairDump = after; framed = true
@@ -923,6 +958,8 @@ class DeviceParityRun {
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
             }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+            // Handed to HA's frontend since it was ready, or still under the curtain: no capture of the screen it asked for.
+            if (finalDump.optBoolean("covered") || !finalDump.optBoolean("native", true)) ready = false
             // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
             if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
             if (dialogOpen && (focusPending || finalDump.optBoolean("codeFocusPending"))) {
@@ -937,7 +974,10 @@ class DeviceParityRun {
             }
             if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
             if (stringsError != null) ready = false
-            if (engine == "web" && !dialogOpen && !toastOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
+            if (engine == "web" && !dialogOpen && !toastOpen) {
+                webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
+                webTops = WholeTops.Web.of(finalDump)
+            }
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
             // A capture of one flat fill in the color the page was opened with (pure black, or white for a light
@@ -1031,6 +1071,7 @@ class DeviceParityRun {
             talkPlayer.close()
             controlsHold?.let { h -> onMain { h.close() } }
             onMain {
+                wholeTops?.stop()
                 handoff = null
                 try {
                     opened?.let { VitroDump.vitroView(it.view)?.toastsHost?.clear() }

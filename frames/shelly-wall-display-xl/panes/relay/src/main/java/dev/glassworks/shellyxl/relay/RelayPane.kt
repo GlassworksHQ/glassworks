@@ -20,7 +20,8 @@ private val T = Catalog("relay")
  * The relay pane: the panel's mains relay, its wall switch input, its four bezel buttons and their LEDs, as Home
  * Assistant entities, with optional local linking that works even when Home Assistant is unreachable.
  *
- * - **Relay** (`relay_1`): a switch. Read at start and every [pollMs]; starting, stopping or restarting never writes it.
+ * - **Relay** (`relay_1`, and optional `relay_2` on dual-relay bases): switch(es). Read at start and every [pollMs];
+ *   starting, stopping or restarting never writes them.
  * - **Wall switch** (`switch_input_1`): a binary sensor, unknown until the switch first changes. When
  *   [RelayConfig.switchLinked] is on, each state change also toggles `relay_1` locally.
  * - **Button 1** to **Button 4** (`button_1` … `button_4`): event entities, `press` and `long_press`.
@@ -38,11 +39,16 @@ class RelayPane(
     private val leds: List<LedDriver> = emptyList(),
     private val config: RelayConfig = MemoryRelayConfig(),
     private val buttonCount: Int = RelayKeys.BUTTONS.size,
+    private val relay2: RelayDriver? = null,
 ) : Pane {
     override val id = "relay"
 
-    /** The relay as last read: true closed (on), null unknown. */
+    /** Relay 1 as last read: true closed (on), null unknown. */
     @Volatile var relayOn: Boolean? = null
+        private set
+
+    /** Relay 2 as last read (only when [relay2] is present): true closed (on), null unknown. */
+    @Volatile var relay2On: Boolean? = null
         private set
 
     /** The wall switch as last reported: true closed, null not seen since the pane started. */
@@ -63,10 +69,24 @@ class RelayPane(
     /** The bezel LED [n] (`1..buttonCount`) as last read: true lit, false off, null unknown. */
     fun ledOn(n: Int): Boolean? = synchronized(lock) { ledStates.getOrNull(n - 1) }
 
-    val relayEntity = SwitchEntity(
-        RELAY_1, "Relay", "mdi:electric-switch", deviceClass = "switch",
-        get = { relayOn == true }, set = { on -> setRelay(on) },
-    )
+    val relayEntity = if (relay2 != null) {
+        SwitchEntity(
+            RELAY_1, name = "Relay 1", icon = "mdi:electric-switch", deviceClass = "switch",
+            get = { relayOn == true }, set = { on -> setRelay(on) },
+        )
+    } else {
+        SwitchEntity(
+            RELAY_1, name = "Relay", icon = "mdi:electric-switch", deviceClass = "switch",
+            get = { relayOn == true }, set = { on -> setRelay(on) },
+        )
+    }
+
+    val relay2Entity: SwitchEntity? = relay2?.let {
+        SwitchEntity(
+            RELAY_2, name = "Relay 2", icon = "mdi:electric-switch", deviceClass = "switch",
+            get = { relay2On == true }, set = { on -> setRelay2(on) },
+        )
+    }
 
     val switchEntity = BinarySensorEntity(SWITCH_INPUT_1, "Wall switch", "mdi:light-switch", get = { switchClosed })
 
@@ -97,7 +117,7 @@ class RelayPane(
     }
 
     override fun entities(): List<ApiEntity> =
-        listOf(relayEntity, switchEntity) + buttonEntities + ledEntities + listOf(switchLinkEntity) + buttonModeEntities
+        listOfNotNull(relayEntity, relay2Entity, switchEntity) + buttonEntities + ledEntities + listOf(switchLinkEntity) + buttonModeEntities
 
     /** Reads the relay and LEDs (never writes them), then listens to the wall switch and the buttons. */
     override fun start() {
@@ -117,9 +137,19 @@ class RelayPane(
         buttons?.stop()
     }
 
-    /** Writes the relay and mirrors the resulting state to any bezel button in [ButtonMode.RELAY]. */
+    /** Writes relay 1 and mirrors the resulting state to any bezel button in [ButtonMode.RELAY]. */
     fun setRelay(on: Boolean) {
         synchronized(lock) { writeRelayLocked(on) }
+        ctx.publishStates()
+    }
+
+    /** Writes relay 2 (when present) and reads back the resulting state. */
+    fun setRelay2(on: Boolean) {
+        val drv = relay2 ?: return
+        synchronized(lock) {
+            if (!drv.write(on)) Log.w(TAG, "relay 2: the write (${if (on) "on" else "off"}) failed")
+            relay2On = drv.read() ?: relay2On
+        }
         ctx.publishStates()
     }
 
@@ -165,10 +195,11 @@ class RelayPane(
         ctx.publishStates()
     }
 
-    /** Reads the relay and LEDs again and tells Home Assistant when any changed. */
+    /** Reads the relay(s) and LEDs again and tells Home Assistant when any changed. */
     fun refresh(syncRelayLeds: Boolean = false) {
         val changed = synchronized(lock) {
             val nowRelay = relay.read()
+            val nowRelay2 = relay2?.read()
             val nowLeds = leds.map { it.read() }
             var any = false
             for (i in nowLeds.indices) {
@@ -182,6 +213,10 @@ class RelayPane(
                 relayOn = nowRelay
                 any = true
                 if (syncRelayLeds && prevRelay != null && nowRelay != null) syncRelayLedsLocked(nowRelay)
+            }
+            if (relay2 != null && nowRelay2 != relay2On) {
+                relay2On = nowRelay2
+                any = true
             }
             any
         }
@@ -240,6 +275,7 @@ class RelayPane(
 
     companion object {
         const val RELAY_1 = "relay_1"
+        const val RELAY_2 = "relay_2"
         const val SWITCH_INPUT_1 = "switch_input_1"
         const val WALL_SWITCH_LINK = "wall_switch_link"
         fun buttonId(n: Int) = "button_$n"

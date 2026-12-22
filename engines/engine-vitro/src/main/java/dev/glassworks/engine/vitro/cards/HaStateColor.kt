@@ -106,7 +106,13 @@ internal object HaStateColor {
         val key = v.lowercase(Locale.ROOT)
         if (key == "primary") return ctx.theme.primaryColor
         if (key == "accent") return ctx.theme.accentColor
+        if (key == "primary-text") return ctx.theme.primaryTextColor
+        if (key == "secondary-text") return ctx.theme.secondaryTextColor
         named(ctx, key)?.let { return it }
+        if (v.startsWith("var(", ignoreCase = true)) {
+            ThemeResolver.parseColor(ThemeResolver.resolveValue(v, ctx.theme.vars, 0))?.let { return it }
+            badgeColor(ctx.theme, v)?.let { return it }
+        }
         return MarkdownInline.parseCssColor(v) ?: ThemeResolver.parseColor(v)
     }
 

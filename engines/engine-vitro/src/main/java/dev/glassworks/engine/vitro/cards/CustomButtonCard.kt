@@ -692,7 +692,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // not 26.88), and snaps the card's edges to device px once: the content starts at the top padding rounded, and
         // the bottom padding takes what rounding both adds (40.3 + 40.3 device px is 40 above and 41 below, not 40 + 40).
         val pad = cardPadding.map { geckoPaddingPx(it, wCss, ctx.dp) }
-        val (top, bottom) = snapSides(pad[0], pad[2])
+        val (top, bottom) = grid.verticalPadding(pad[0], pad[2])
         val (left, right) = grid.horizontalPadding(pad[3], pad[1])
         surface.cssPadding(listOf(top, right, bottom, left))
         // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the

@@ -12,6 +12,7 @@
   "relay.button": "Taste {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relais",
+  "relay.relay_n": "Relais {n}",
   "relay.on": "An",
   "relay.off": "Aus",
   "relay.relay.unknown": "Unbekannt: Das Relais lässt sich nicht lesen",

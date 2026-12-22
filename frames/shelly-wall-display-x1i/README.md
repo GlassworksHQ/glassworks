@@ -67,14 +67,14 @@ What works today on real hardware (verified through stock Shelly `2.8.7`, with S
   `post-fs-data`, closes TCP ADB, enforces `ro.adb.secure=1` with Kiln's baked key, disables `cloud.shelly.stargate`
   (leaving it installed for Undo), and keeps Device Owner + HOME across reboots.
 - **Glassworks app, hardware interfaces, and branding.** The X1i app (`dev.glassworks.shelly_x1i`, in
-  [`android/`](android)), active-high mains relay pane (`/sys/class/strelay/relay1`), inverted STK3A5x proximity wake
+  [`android/`](android)), active-high mains relay pane (`/sys/class/strelay/relay1` and `relay2`), inverted STK3A5x proximity wake
   and ambient light auto-brightness, shared Shelly root side ([`tools/root/`](tools/root) +
   [`frame-agent/glassworks_shelly_stargate_lib.sh`](../../frame-agent/glassworks_shelly_stargate_lib.sh)), upright
   720×720 Rockchip RSCE boot splash, and 720×720 boot animation all run on real hardware.
 - **Vitro, the native dashboard renderer** (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)). Recommended on this
   1 GB RAM panel for larger Home Assistant dashboards.
 
-Still to verify on a powered wall base: live mains load switching on `relay1`, wired SW input polarity on `event5`
+Still to verify on a powered wall base: live mains load switching on `relay1` and `relay2`, wired SW input polarity on `event5`
 (`KEY_F11`/`KEY_F12`), and optional 2-output / dimmer power-base UART telemetry on `/dev/ttyS5`.
 
 ## Hardware

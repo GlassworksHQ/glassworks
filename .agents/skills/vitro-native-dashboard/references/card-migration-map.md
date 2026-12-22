@@ -473,9 +473,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.picture-glance.keys.show_state.why` | Vitro draws no state under the icons |
 | `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `cards.empty-state.keys.icon_color.why` | an empty color is none, the icon in --secondary-text-color |
-| `cards.empty-state.keys.buttons.list.keys.appearance.why` | Vitro draws HA's accent (the default), filled and plain buttons |
-| `cards.empty-state.keys.buttons.list.keys.variant.why` | Vitro draws HA's brand buttons |
+| `cards.empty-state.keys.icon_color.why` | HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color |
 | `cards.empty-state.keys.buttons.list.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
 | `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |

@@ -28,7 +28,7 @@
 // draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue
 // from it.
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -41,7 +41,7 @@ import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
+import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
@@ -53,6 +53,7 @@ import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleD
 import { cameraRecord } from './lib/camerarecord.mjs';
 import { controlServer } from './lib/control.mjs';
 import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
+import { isCacheableWebResult, isWebCacheEligible, readWebCache, webCacheGlobalHash, webCalendarScrollsFromDump, webScreenKey, webWholeTopsFromDump, writeWebCache } from './lib/webcache.mjs';
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -74,11 +75,14 @@ function parse(argv) {
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
     const name = k.slice(2);
     if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
-    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
+    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install', 'web-cache', 'web-cache-mode'].includes(name)) fail(`unknown option ${k}`);
     if (name === 'no-install') { o[name] = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
     o[name] = v;
+  }
+  if (o['web-cache-mode'] && !['read', 'write', 'read-write'].includes(o['web-cache-mode'])) {
+    fail(`--web-cache-mode ${o['web-cache-mode']}: read, write, or read-write`);
   }
   // A number that isn't one would plan with NaN, and every limit compared with NaN lets the screen through.
   for (const k of ['max-cards', 'max-islands', 'max-island-area', 'timeout']) {
@@ -425,6 +429,13 @@ async function main() {
   const timeoutMs = +args.timeout * 1000;
   const probe = probeSource(topLevelViewCards);
   const inter = interBytes();
+  const webCacheDir = args['web-cache'] ? resolve(args['web-cache']) : null;
+  const webCacheMode = webCacheDir ? (args['web-cache-mode'] || 'read-write') : 'off';
+  const webCacheRead = webCacheMode === 'read' || webCacheMode === 'read-write';
+  const webCacheWrite = webCacheMode === 'write' || webCacheMode === 'read-write';
+  const webGlobalHash = webCacheDir ? webCacheGlobalHash(ROOT) : null;
+  const webCacheStats = { hits: 0, misses: 0, savedMs: 0, written: 0 };
+  if (webCacheDir) console.log(`device parity: web render cache (${webCacheMode}) at ${webCacheDir} (global ${webGlobalHash.slice(0, 12)})`);
 
   const body = (req) => new Promise((ok, no) => { const ch = []; req.on('data', (d) => ch.push(d)); req.on('end', () => ok(Buffer.concat(ch))); req.on('error', no); });
   // HA's page (the fake's origin) asks too, cross-origin: every answer allows it.
@@ -489,7 +500,7 @@ async function main() {
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -575,6 +586,52 @@ async function main() {
         const c0 = byId.get(current.cases[0]);
         // The slots the screen plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to.
         current.expectSlots = c0.panel || c0.chrome || c0.toast ? 1 : (c0.view_config ? -1 : expect);
+        current.expectBefore = current.transition ? (c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
+        // Content-addressed web render cache: skip GeckoView when an identical screen was already rendered.
+        let skipWeb = false;
+        let cachedWebSlots = 0;
+        let webCalendarScrolls = null;
+        let webWholeTops = [];
+        if (webCacheDir && isWebCacheEligible(current)) {
+          const cacheKey = webScreenKey({
+            batch: current, casesById: byId, release: releaseOf(current), fakeApp,
+            dashboardTemplates, home, globalHash: webGlobalHash,
+          });
+          current.webCacheKey = cacheKey;
+          if (webCacheRead) {
+            const hit = readWebCache(webCacheDir, cacheKey);
+            if (hit) {
+              const dir = join(out, current.id);
+              mkdirSync(dir, { recursive: true });
+              copyFileSync(hit.pngPath, join(dir, 'web.png'));
+              const restored = { ...hit.json, batch: current.id, cachedWeb: true };
+              writeFileSync(join(dir, 'web.json'), JSON.stringify(restored, null, 1));
+              if (restored.oraclePatchSha256) current.oraclePatchSha256 = restored.oraclePatchSha256;
+              guard.sized(current.id, 'web');
+              guard.drew(current.id, 'web', restored.dump?.slots?.length ?? 0, current.expectSlots);
+              const hold = configHoldNote(current.id, restored.dump?.configHold);
+              if (hold) {
+                console.warn(hold.line);
+                configHolds[current.id] = { ...restored.dump.configHold, cases: current.cases || [] };
+              }
+              const dpr = restored.dump?.dpr ?? CANVAS.density;
+              const bottom = Math.max(0, ...(restored.dump?.slots || []).map((x) => (x.y + x.h) * dpr + (restored.dump?.viewY || 0)));
+              if (restored.screen?.h && bottom > restored.screen.h && current.cases.length > 1) {
+                current.overflow = true;
+                console.warn(`  ${current.id}: its cards run ${Math.round((bottom - restored.screen.h) / dpr)} px past the screen`);
+              }
+              skipWeb = true;
+              cachedWebSlots = restored.dump.slots.length;
+              webWholeTops = webWholeTopsFromDump(restored.dump);
+              webCalendarScrolls = (!current.more_info && !current.toast && !current.dialog) ? webCalendarScrollsFromDump(restored.dump) : {};
+              webCacheStats.hits++;
+              webCacheStats.savedMs += Number(restored.ms) || 0;
+              console.log(`  ${current.id} web: ${cachedWebSlots} slots, ${restored.dump?.texts?.length ?? 0} texts, cached (saved ${restored.ms} ms)`);
+            } else {
+              webCacheStats.misses++;
+            }
+          }
+        }
         const navigation = startView(current)?.navigation;
         const target = `/${HARNESS}/${current.id}`;
         const canvas = current.canvas || CANVAS;
@@ -582,6 +639,7 @@ async function main() {
           id: current.id,
           url: fake.origin + (current.panel || navigation?.from || target),
           harnessUrl: fake.origin + target,
+          ...(skipWeb ? { skipWeb: true, cachedWebSlots, webCalendarScrolls, webWholeTops } : {}),
           // Vitro's strings must be this build's before its screen counts (DeviceParityRun, #2882): after a switch, and
           // on a reused emulator, whose app kept the strings it cached from another release's build on this origin.
           frontendApp: fakeApp,
@@ -619,7 +677,7 @@ async function main() {
           ...(current.toast ? { toast: current.toast } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
-          ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * widthCount } : {}),
+          ...(current.transition ? { transition: true, expectBefore: current.expectBefore } : {}),
         });
       }
       if (req.method === 'POST' && u.pathname === '/begin') {
@@ -739,6 +797,13 @@ async function main() {
           if (bottom > r.screen.h && batch.cases.length > 1) {
             batch.overflow = true;
             console.warn(`  ${r.batch}: its cards run ${Math.round((bottom - r.screen.h) / dpr)} px past the screen`);
+          }
+          if (webCacheWrite && batch.webCacheKey && isCacheableWebResult(batch, r) && existsSync(join(dir, 'web.png'))) {
+            try {
+              if (writeWebCache(webCacheDir, batch.webCacheKey, join(dir, 'web.png'), r)) webCacheStats.written++;
+            } catch (e) {
+              console.warn(`  ${r.batch} web: couldn't write cache (${e.message})`);
+            }
           }
         }
         if (r.engine === 'vitro') {
@@ -1083,6 +1148,7 @@ async function main() {
     ...(Object.keys(configHolds).length ? { configHolds } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),
+    ...(webCacheDir ? { webCache: { mode: webCacheMode, ...webCacheStats } } : {}),
     // A run of selected cases (--cases, --cases-file): how many of the corpus's it drew. Never a run that shows an
     // issue fixed (report_issues.py).
     ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),

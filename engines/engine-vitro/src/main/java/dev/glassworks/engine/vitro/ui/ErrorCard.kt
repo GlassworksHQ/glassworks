@@ -7,11 +7,12 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.iconLinePx
 import dev.glassworks.engine.vitro.model.CardConfig
+import kotlin.math.roundToInt
 
 /**
  * HA's error card (hui-error-card) for a card it can't make: one whose build threw, or whose config HA's own card
@@ -61,6 +62,26 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
     runCatching { ctx.haUser().optBoolean("is_admin", false) }.getOrDefault(false)
 
 /**
+ * hui-error-card's `.header` with its exact height (#3496): its paddings and the taller of the title's line and the
+ * icon's, which is a line too. `.icon` is a block, and the `ha-svg-icon` in it is inline and `vertical-align: middle`, so
+ * the 24 px icon makes a 24.17 px line of the card's 14 px text, as on a mini-graph's header: 84.25 device px at 1.5x,
+ * where a view is 84. In a sections grid it fills its one row instead (84).
+ */
+internal class ErrorCardRow(ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
+    override val exactHeightPx: Float = 32f * ctx.dp + TextView(ctx.context).run {
+        textSize = ctx.scaledSp(FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(FONT))
+        iconLinePx(this, LINE * textSize, 24f * ctx.dp)
+    }
+
+    private companion object {
+        /** HA's `--ha-font-size-m` and `--ha-line-height-normal`. */
+        const val FONT = 14f
+        const val LINE = 1.6f
+    }
+}
+
+/**
  * The inside of hui-error-card: a 16 px padded row (a flex box, its items centered vertically, 8 px apart) with the icon
  * (24 px, in the [severity]'s color) and the bold one-line [title], all washed with that color at 12%. The wash is
  * `ha-card::after`, a positioned box over the card's content, so it tints the title and the icon too: the title is HA's
@@ -78,7 +99,7 @@ internal fun errorCardContent(
     severity: HaErrorSeverity = HaErrorSeverity.ERROR,
     title: String = ErrorCardView.TITLE,
     over: Int? = null,
-): View = LinearLayout(ctx.context).apply {
+): ErrorCardRow = ErrorCardRow(ctx).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
     val pad = ctx.px(16f)
@@ -87,7 +108,7 @@ internal fun errorCardContent(
     // wide), the 24 px icon (`min-width: auto`, so it doesn't shrink) runs into the right padding, drawn whole. A
     // LinearLayout clips its children at its padding by default, which cut the icon in half (t-grid-added-to-removed).
     clipToPadding = false
-    minimumHeight = ctx.px(CardSurface.ERROR_CARD_MIN_DP)
+    minimumHeight = maxOf(ctx.px(CardSurface.ERROR_CARD_MIN_DP), exactHeightPx.roundToInt())
     val color = ctx.theme.color(severity.colorVar)
     val radius = ctx.theme.cardBorderRadiusDp * ctx.dp
     if (over != null) background = GradientDrawable().apply { cornerRadius = radius; setColor(over) }

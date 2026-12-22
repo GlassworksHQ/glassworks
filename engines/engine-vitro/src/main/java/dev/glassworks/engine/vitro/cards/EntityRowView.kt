@@ -61,7 +61,7 @@ internal class EntityRowView(
     allowStateWithSwitch: Boolean = false,
     private val stateAlignStart: Boolean = false,
     private val badgeInsetAu: Int = SpecialRows.badgeIconInsetAu(paint, ctx.dp),
-) : ViewGroup(ctx.context), IconHost, FractionalHeight {
+) : ViewGroup(ctx.context), IconHost, FractionalHeight, DrawnTextSource {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density)
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
     private var badgePicture: EntityRowSupport.RowBadgePicture? = null
@@ -162,7 +162,7 @@ internal class EntityRowView(
     )
 
     /** The name and the state as drawn, once laid out. */
-    internal fun drawnTexts(): List<DrawnText> {
+    override fun drawnTexts(): List<DrawnText> {
         if (placedFor != width) place(width)
         return listOfNotNull(
             name.laidOut()?.let {

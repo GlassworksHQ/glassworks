@@ -232,9 +232,7 @@ class MarkdownBlockStackTest {
             return baselines(card).first().second - top(card, root)
         }
         assertEquals(23, firstBaseline("Kitchen"))
-        // A card of several blocks reports no exact height, so the stack places it at whole px and gives it no fraction
-        // (#3007): its lines snap from its drawn top, a px under GeckoView's (#3244).
-        assertEquals(24, firstBaseline("Kitchen\n\nHall"))
+        assertEquals("a card of several blocks too (#3244)", 23, firstBaseline("Kitchen\n\nHall"))
     }
 
     @Test fun aCardInAGridSnapsFromItsCellsFractionInTheMeasureThatCounts() {
@@ -253,8 +251,6 @@ class MarkdownBlockStackTest {
                 return baselines(card).first().second - top(card, root)
             }
             assertEquals("stretch $stretch: one block", 23, firstBaseline("Kitchen"))
-            // Several blocks report no exact height (#3244), but the card's row is the first past the exact ones, drawn at its
-            // exact top rounded: it gets that top's fraction too (#3235 review). A stack still gives it none (above).
             assertEquals("stretch $stretch: two blocks", 23, firstBaseline("Kitchen\n\nHall"))
         }
     }

@@ -859,6 +859,8 @@ test('align: every card moved to a whole device pixel, and nothing else', { skip
     const after = await probe({ align: true });
     assert.ok(after.slots.every((s) => frac(s.y) < 0.02 && frac(s.x) < 0.02), `whole after: ${after.slots.map((s) => s.y * 1.5)}`);
     assert.equal(after.alignedCards, 2);
+    // Each says so, for Vitro to start its card from the same whole pixel (WholeTops.kt), and still does once nothing moves.
+    assert.deepEqual([before, after].map((r) => r.slots.map((s) => s.wholeTop)), [[undefined, undefined], [true, true]]);
     // Under a device pixel each, the cards' sizes as they were, and the second section where it was: the offsets move
     // a card's paint, not the layout around it.
     after.slots.forEach((s, i) => assert.ok(Math.abs(s.y - before.slots[i].y) * 1.5 <= 0.5 + 1e-6, `moved ${(s.y - before.slots[i].y) * 1.5} px`));
@@ -868,6 +870,7 @@ test('align: every card moved to a whole device pixel, and nothing else', { skip
     // Probed again: already whole, nothing moves; then a layout above changes, and the next probe aligns again.
     const again = await probe({ align: true });
     assert.deepEqual(again.slots.map((s) => s.y), after.slots.map((s) => s.y));
+    assert.deepEqual(again.slots.map((s) => s.wholeTop), [true, true]);
     await page.evaluate(() => { document.querySelector('div').style.height = '11.1px'; });
     const moved = await probe({ align: true });
     assert.ok(moved.slots.every((s) => frac(s.y) < 0.02), `whole after a change: ${moved.slots.map((s) => s.y * 1.5)}`);
@@ -875,6 +878,7 @@ test('align: every card moved to a whole device pixel, and nothing else', { skip
     await page.evaluate(() => { document.querySelector('hui-grid-section').shadowRoot.querySelector('.card').style.position = 'fixed'; });
     const pinned = await probe({ align: true });
     assert.equal(pinned.alignedCards, 1);
+    assert.deepEqual(pinned.slots.map((s) => s.wholeTop), [true]);
   } finally {
     await browser.close();
   }
@@ -1911,6 +1915,7 @@ test('align: a bare tile keeps its exact top; a stack, stack-in-card, grid or co
       assert.ok(frac(s.y) < 0.02, `${name} is aligned: ${s.y * 1.5}`);
     }
     assert.equal(r.alignedCards, 6);
+    assert.deepEqual(r.slots.map((s) => s.wholeTop), [undefined, true, true, true, true, true, true]);
   } finally {
     await browser.close();
   }
