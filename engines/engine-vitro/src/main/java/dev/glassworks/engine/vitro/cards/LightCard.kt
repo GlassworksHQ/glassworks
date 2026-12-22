@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -74,8 +75,10 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     override val exactHeightPx: Float
         get() {
             val line = 1.6f * nameView.textSize
+            val dialPx = (ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()) - paddingLeft - paddingRight - 2 * 16f * ctx.dp
             return paddingTop + paddingBottom + col.exactColumnPx { c ->
-                if (c !== labels) return@exactColumnPx null
+                // The dial is as wide as its cell leaves it, to a fraction of a px, between its two bounds.
+                if (c !== labels) return@exactColumnPx 2 * 16f * ctx.dp + dialPx.coerceIn(100f * ctx.dp, 200f * ctx.dp)
                 labels.exactColumnPx { if (it === brightnessView) line else nameView.exactTextPx(line) }
             }
         }

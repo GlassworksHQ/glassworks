@@ -18,11 +18,12 @@ import kotlin.math.max
  * content (a stretched cell) still gives its own height, so none of them read the card's measured one.
  */
 
-/** This text's height with its paddings, each of its lines [linePx] device px. */
-internal fun TextView.exactTextPx(linePx: Float): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
+/** This text's height with its paddings, each of its lines [linePx] device px: an empty one has none, as an empty block. */
+internal fun TextView.exactTextPx(linePx: Float): Float =
+    compoundPaddingTop + compoundPaddingBottom + if (text.isEmpty()) 0f else lineCount * linePx
 
 /** A vertical column's height from its shown children: [of] gives a child's exact height, or null for its measured one. */
-internal fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
+internal inline fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
     var px = (paddingTop + paddingBottom).toFloat()
     for (i in 0 until childCount) {
         val c = getChildAt(i)
@@ -31,6 +32,17 @@ internal fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
         px += (of(c) ?: c.measuredHeight.toFloat()) + lp.topMargin + lp.bottomMargin
     }
     return px
+}
+
+/**
+ * Makes this view, whose bottom is the card's, reach it in a card [extra] px taller than it measured: a grid lays a card
+ * whose exact height rounds up a px taller, and doesn't measure it again (#3305). A picture would leave that px bare.
+ */
+internal fun View.reachDown(extra: Int) {
+    if (extra <= 0 || visibility == View.GONE) return
+    val (l, t, w, h) = listOf(left, top, width, height + extra)
+    measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+    layout(l, t, l + w, t + h)
 }
 
 /** The x-height of [text]'s font from its glyph's outline, device px, unrounded (getTextBounds rounds the ink). */

@@ -56,11 +56,10 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     /** The name's lines and the readings' before rounding (#3469, #3470), and a picture's 30 % of the cell's exact width. */
     override val exactHeightPx: Float
-        get() {
-            if (missingWarning != null) return Float.NaN
-            val width = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
-            return paddingTop + paddingBottom + root.exactColumnPx { c -> (c as? PlantReadingsRow)?.exactHeightPx ?: bannerPx?.invoke(width - paddingLeft - paddingRight) }
-        }
+        get() = ExactOrigin.exactWidthOf(this)?.takeIf { missingWarning == null }?.let(::exactPx) ?: Float.NaN
+
+    private fun exactPx(width: Float): Float = paddingTop + paddingBottom +
+        root.exactColumnPx { c -> (c as? PlantReadingsRow)?.exactHeightPx ?: bannerPx?.invoke(width - paddingLeft - paddingRight) }
 
     /** The banner's height before rounding in a card that wide inside, device px. */
     private var bannerPx: ((Float) -> Float)? = null
@@ -121,6 +120,10 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // Its lines rounded once for the card, not once for the name and once for the readings (#3470).
+        if (missingWarning == null && builtFor != null && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            setMeasuredDimension(measuredWidth, Math.round(exactPx(measuredWidth.toFloat())))
+        }
     }
 
     private fun render(s: EntityState?) {
@@ -221,6 +224,8 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
                 text = ((s.attributes["unit_of_measurement_dict"] as? Map<*, *>)?.get(item) as? String).orEmpty()
+                // An empty `.uom` is a block with no line.
+                if (text.isEmpty()) visibility = View.GONE
                 lineBox(ctx, this, 14f, 1.6f, cumulative = true)
             }
             cell.addView(uom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -252,6 +257,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val sensor = sensorOf(s, item)?.let { ctx.store[it] }
             val text = if (sensor != null) EntityCardView.valueAndUnit(JSONObject(), sensor).first
                 else s.attributes[item]?.let { HaDisplayValue.plain(it) }.orEmpty()
+            value.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             if (value.text.toString() != text) {
                 value.text = text
                 lineBox(ctx, value, 14f, 1.6f, cumulative = true)

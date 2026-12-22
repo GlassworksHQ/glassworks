@@ -539,8 +539,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** [MmpLayout]'s own height, never rounded, in the cell's exact width: cover art is as tall as the card is wide (#3469). */
     override val exactHeightPx: Float
         get() {
-            val width = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
-            return (input ?: return Float.NaN).let { MmpLayout(unit, borderCss, c.group, measurer).layout(it.at(width / ctx.dp)).height * ctx.dp }
+            val css = (ExactOrigin.exactWidthOf(this) ?: return Float.NaN) / ctx.dp
+            val i = input ?: return Float.NaN
+            // The layout the measure made, when the cell is as wide as its whole px.
+            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: MmpLayout(unit, borderCss, c.group, measurer).layout(i.at(css))).height * ctx.dp
         }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -659,6 +661,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             if (v === mediaView) cutLikeGecko(b.w)
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
+        for (v in arrayOf(art, progress)) v.reachDown(bottom - top - measuredHeight)
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
         art.radiusPx = radius
         val border = borderCss

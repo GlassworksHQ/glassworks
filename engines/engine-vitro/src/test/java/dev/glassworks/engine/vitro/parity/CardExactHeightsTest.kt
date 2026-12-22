@@ -73,6 +73,7 @@ class CardExactHeightsTest {
             Locale.setDefault(Locale.US)
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
             for (id in wanted.keys()) {
+                if (id == "_from") continue
                 val case = cases[id] ?: error("no corpus case $id")
                 val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
                 val render = ParityRenderer(activity, frame, root, shared).render(case, ParityReference.find(root, frame, case), drawBitmap = false)
@@ -91,6 +92,144 @@ class CardExactHeightsTest {
             Locale.setDefault(locale)
         }
         assertEquals("${off.size} off:\n${off.joinToString("\n")}", emptyList<String>(), off)
+    }
+
+    private val store = dev.glassworks.engine.vitro.data.EntityStore()
+
+    private fun entity(id: String, state: String, vararg attributes: Pair<String, Any>) =
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState(id, state, mapOf(*attributes)))
+
+    private fun <T : View> T.at(activity: Activity, px: Int, cols: Int = 1): T {
+        val grid = HaGridLayout(activity, cols, 0, 0, false).apply { addView(this@at, HaGridLayout.LayoutParams(1)) }
+        activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(px, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        repeat(3) {
+            ShadowLooper.idleMainLooper()
+            grid.measure(MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        }
+        return this
+    }
+
+    private fun exact(card: View) = ExactHeight.of(card, card.measuredHeight)
+
+    private fun context(activity: Activity, fontScale: Float = 1f) = dev.glassworks.engine.vitro.testContext(activity, store,
+        theme = dev.glassworks.engine.vitro.testTheme().copy(fontScale = fontScale), cardLayout = "grid")
+
+    private fun config(json: String) = dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(JSONObject(json))
+
+    private fun screen(): Activity {
+        RuntimeEnvironment.setQualifiers(ParityFrame.load().first { it.id == "s1" }.qualifiers)
+        return Robolectric.buildActivity(Activity::class.java).setup().get()
+    }
+
+    @Test fun aPictureReachesTheBottomOfACardLaidOutAPxTaller() {
+        // Under a block a fraction of a px tall, a card's own fraction can round it a px taller than it measured.
+        val root = ParityFiles.committed
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        val cases = ParityCase.loadAll(root).associateBy { it.id }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val off = ArrayList<String>()
+        for (id in listOf("picture-svg-floorplan-large", "picture-data-png", "mini-graph-card", "s-mini-media-player-artwork-cover")) {
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val case = cases.getValue(id)
+            val card = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ParityReference.find(root, frame, case), drawBitmap = false).slotViews.first()
+            var seen = 0
+            // The widths of the comparison screens and some between them, till one rounds it up.
+            for ((px, tenths) in (listOf(486, 225, 1008) + (430..530 step 7)).flatMap { w -> listOf(4, 1, 8).map { w to it } }) {
+                if (seen > 0) break
+                (card.parent as? ViewGroup)?.removeView(card)
+                val block = object : View(activity), ExactHeight {
+                    override val exactHeightPx = 10f + tenths / 10f
+                    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), 10)
+                }
+                val grid = HaGridLayout(activity, 1, 0, 0, true).apply { addView(block, HaGridLayout.LayoutParams(1)); addView(card, HaGridLayout.LayoutParams(1)) }
+                activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(px, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+                repeat(3) {
+                    ShadowLooper.idleMainLooper()
+                    grid.measure(MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    grid.layout(0, 0, px, grid.measuredHeight)
+                }
+                if (card.height != card.measuredHeight + 1) continue
+                seen++
+                val drawn = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888).also { card.draw(android.graphics.Canvas(it)) }
+                // The last row inside the 1 px border goes on from the one over it.
+                val last = card.height - 2
+                val jump = (card.width / 4 until card.width * 3 / 4).map { x ->
+                    val (a, b) = drawn.getPixel(x, last) to drawn.getPixel(x, last - 2)
+                    maxOf(Math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)), Math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)), Math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b)))
+                }.sorted().let { it[it.size / 2] }
+                if (jump > 6) off += "$id: the last row is $jump off the ones over it"
+            }
+            assertTrue("$id was laid out a px taller at some fraction", seen > 0)
+        }
+        assertEquals(emptyList<String>(), off)
+    }
+
+    @Test fun aFloorplanReachesTheBottomOfACardLaidOutAPxTaller() {
+        val activity = screen()
+        val card = dev.glassworks.engine.vitro.cards.PictureElementsCardView(context(activity), config("""{"type":"picture-elements","image":"/local/none.png","aspect_ratio":"16:9","elements":[]}"""))
+        // 484 px inside its border: 272.25 px of picture and 2 of border.
+        val block = object : View(activity), ExactHeight {
+            override val exactHeightPx = 10.4f
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), 10)
+        }
+        val grid = HaGridLayout(activity, 1, 0, 0, true).apply { addView(block, HaGridLayout.LayoutParams(1)); addView(card, HaGridLayout.LayoutParams(1)) }
+        repeat(3) {
+            grid.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, 486, grid.measuredHeight)
+        }
+        assertEquals(274 to 275, card.measuredHeight to card.height)
+        val plan = card.getChildAt(0) as ViewGroup
+        assertEquals("the floorplan and its picture", listOf(274, 273), listOf(plan.bottom, plan.getChildAt(0).height))
+    }
+
+    @Test fun aMiniGraphsHeaderIsNoTallerWithLargerText() {
+        // Upstream's sizes are plain px: HA's icon line stays 36.25 px at 1.5x.
+        entity("sensor.t", "21.5", "friendly_name" to "T", "unit_of_measurement" to "°C")
+        val activity = screen()
+        val heights = listOf(1f, 1.25f).map { scale ->
+            exact(dev.glassworks.engine.vitro.cards.MiniGraphCardView(context(activity, scale), config("""{"type":"custom:mini-graph-card","entities":["sensor.t"]}""")).at(activity, 486))
+        }
+        assertEquals(heights[0], heights[1], 0.02)
+    }
+
+    @Test fun aLightsDialFollowsItsCellsExactWidth() {
+        entity("light.a", "on", "friendly_name" to "Lamp", "brightness" to 128, "supported_color_modes" to listOf("brightness"))
+        val activity = screen()
+        // 240.5 px: 2 of border, 24 + 24 + 190.5 of dial, 24 + 24 and two 40.32 px lines, 84 up.
+        val card = dev.glassworks.engine.vitro.cards.LightCardView(context(activity), config("""{"type":"light","entity":"light.a"}""")).at(activity, 481, cols = 2)
+        assertEquals(285.14, exact(card), 0.06)
+    }
+
+    @Test fun barsAFractionOfAPxTallAddUpToWhatTheyAre() {
+        for (i in 1..4) entity("sensor.b$i", "${i * 20}", "friendly_name" to "B$i", "unit_of_measurement" to "%")
+        val activity = screen()
+        val card = dev.glassworks.engine.vitro.cards.BarCardView(context(activity),
+            config("""{"type":"custom:bar-card","height":25,"positions":{"icon":"off","name":"inside","value":"inside"},"entities":["sensor.b1","sensor.b2","sensor.b3","sensor.b4"]}""")).at(activity, 486)
+        // 25 CSS px is 37.5 at 1.5x: 2 + 24 + 4 x 37.5 + 3 x 12 + 24.
+        assertEquals(236.0, exact(card), 0.01)
+        assertEquals(236, card.measuredHeight)
+        assertEquals(listOf(38, 37, 38, 37), card.rows.map { (it.fill.parent as View).height })
+    }
+
+    @Test fun aPlantsReadingWithoutAUnitHasNoLineForIt() {
+        entity("plant.fern", "ok", "friendly_name" to "Fern", "moisture" to 12, "sensors" to emptyMap<String, String>())
+        val activity = screen()
+        val card = dev.glassworks.engine.vitro.cards.PlantStatusCardView(context(activity), config("""{"type":"plant-status","entity":"plant.fern"}""")).at(activity, 486)
+        // 277.05 with a unit's 33.6 px line.
+        assertEquals(243.45, exact(card), 0.06)
+        assertEquals(243, card.measuredHeight)
+    }
+
+    @Test fun aCardThatFailedIsNotAskedAgain() {
+        val activity = screen()
+        var asked = 0
+        val card = object : dev.glassworks.engine.vitro.ui.CardSurface(context(activity)), ExactHeight {
+            override val exactHeightPx: Float get() { asked++; error("again") }
+            override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) = error("the card's own measure")
+        }.at(activity, 486)
+        assertTrue(card.failure != null && exact(card).isNaN())
+        assertEquals(0, asked)
     }
 
     /** What decides the height of a card in a slot is the slot, and HA's warning in a card's place is another card's. */

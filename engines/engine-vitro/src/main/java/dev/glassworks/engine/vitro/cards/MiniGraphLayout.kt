@@ -58,7 +58,10 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         }
 
     /** A text in the header's own font, only read for its metrics: the icon's line is made of them. */
-    private val headerFont by lazy(LazyThreadSafetyMode.NONE) { text(fh, 0, Inter.REGULAR, 1.6f) }
+    private val headerFont by lazy(LazyThreadSafetyMode.NONE) {
+        // Upstream's size is a plain `font-size` in px, whatever the theme's font scale.
+        text(fh, 0, Inter.REGULAR, 1.6f).apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, fh) }
+    }
 
     /** Texts that wrap ([infoItem]'s): their lines stack, each one CSS line box. */
     private val wrapping = HashSet<TextView>()
@@ -113,6 +116,13 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
 
     private fun place(v: View, x: Float, y: Float, w: Float = widthCss(v), h: Float = v.measuredHeight / dp) {
         boxes.getOrPut(v) { RectF() }.set(x, y, x + w, y + h)
+    }
+
+    /** The graph fills the card to its bottom edge, in one laid out [extra] px taller than it measured too ([reachDown]). */
+    fun graphReachesDown(extra: Int) {
+        if (extra <= 0) return
+        layout(left, top, right, bottom + extra)
+        chart.reachDown(extra)
     }
 
     /** Everything over the graph, CSS px, as the last measure placed it. */

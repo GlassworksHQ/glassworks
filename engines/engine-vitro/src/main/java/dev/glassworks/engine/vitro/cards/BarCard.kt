@@ -130,6 +130,33 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         render()
     }
 
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        if (snapBars()) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * Bars a fraction of a px tall (25 CSS px at 1.5x) each end where their exact edge rounds down the card, as GeckoView
+     * draws them: 38, 37, 38 and 37 px, where each rounded by itself is 38. Whether one changed.
+     */
+    private fun snapBars(): Boolean {
+        var changed = false
+        val title = col.getChildAt(0) as? TextView
+        var top = paddingTop + if (title == null) 16f * ctx.dp else title.exactTextPx(1.2f * title.textSize) - 8f * ctx.dp
+        for ((row, bars) in rowViews) {
+            if (row.visibility == GONE) continue
+            val line = (row as BarCardFlex).exactLinePx(1.6f * 14f * ctx.dp * ctx.theme.fontScale)
+            for (bar in bars) {
+                val lp = (bar.fill.parent as View).layoutParams as BarCardFlex.Lp
+                // In a row its text or its icon makes taller, a bar starts at that row's whole top.
+                val px = if (lp.exactHeight < line - 0.01f) Math.round(lp.exactHeight) else Math.round(top + lp.exactHeight) - Math.round(top)
+                if (lp.height != px) { lp.height = px; changed = true }
+            }
+            top += line + 8f * ctx.dp
+        }
+        return changed
+    }
+
     /** ha-card's `h1.card-header`: 24 px on 28.8 px lines, 20 / 16 / 24 px around it. A blank title has no line. */
     private fun header(title: String): View {
         if (title.isEmpty()) return View(ctx.context).apply { minimumHeight = ((20f + 24f) * ctx.dp).roundToInt() }
@@ -252,6 +279,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         card.addView(background, flexLp(BarCardFlex.Basis.FIXED, 0f, BarCardFlex.Min.ZERO, BarCardFlex.Align.START, heightPx).apply {
             grow = 1f
             leftMargin = margin
+            exactHeight = barHeightCss(bar.opt("height")) * ctx.dp
         })
         if (pos("value") == "outside") card.addView(value!!, valueLp())
         val warning = cssBlockText(ctx, 14f, Color.BLACK).apply {

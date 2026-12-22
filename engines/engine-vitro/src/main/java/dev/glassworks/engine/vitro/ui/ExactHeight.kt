@@ -29,13 +29,15 @@ interface ExactHeight {
          * [view]'s exact height, device px, for a [natural] measured height: an [ExactHeight]'s own, inside whole-px
          * wrappers that add only their paddings and margins (a card's visibility wrapper, its containment), when it's
          * within a px of [natural]. NaN when the view reports none (or one a px or more off): the layout keeps main's
-         * whole px from it down (#3007: exactness only through a fully exact prefix). Layout only, no allocation.
+         * whole px from it down (#3007: exactness only through a fully exact prefix), and for a card that failed: its own
+         * code never runs again. Read once per measure of [view] ([HaGridLayout] keeps it), as a card may work it out here.
          */
         fun of(view: View, natural: Int): Double {
             var v: View = view
             var insets = 0
             while (true) {
                 if (v is ExactHeight) {
+                    if (v is CardSurface && v.failure != null) return Double.NaN
                     val exact = v.exactHeightPx.toDouble() + insets
                     return if (abs(exact - natural) < 1.0) exact else Double.NaN
                 }

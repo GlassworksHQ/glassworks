@@ -69,6 +69,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     override val exactHeightPx: Float
         get() = ExactOrigin.exactWidthOf(this)?.let { (it - paddingLeft - paddingRight) * floorplan.ratio + paddingTop + paddingBottom } ?: Float.NaN
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        floorplan.reachDown(bottom - top - measuredHeight)
+    }
+
     private val fixedRatio: Float? = parseAspectRatio(config.raw.optString("aspect_ratio", ""))
     /** The picture on screen, and the one being loaded (cleared when that load fails, so a later update retries it). */
     private var shownUrl: String? = null

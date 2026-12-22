@@ -7,6 +7,10 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.min
+import kotlin.math.roundToInt
 import android.content.Context
 import android.graphics.Canvas
 import android.view.View
@@ -193,3 +197,31 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
         return y
     }
 }
+
+/**
+ * An `ha-icon` of [name] at `--mdc-icon-size: 1em` in a 14 px line of [probe]'s font: blockified, its `ha-svg-icon` is an
+ * inline box at `vertical-align: middle`, so its line is the 14 px strut (half-leading below zero) and the icon's
+ * box, its middle half an x-height over the baseline: taller than 14 px (about 15 at Roboto's metrics). The box is
+ * that line, the icon where it sits in it. The header's thermometer and calendar rows are that tall, as the
+ * strip's sunrise arrow is; the device run's w150 header was 2 px short with 14 px rows.
+ */
+internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, name: String, color: Int, exacts: ExactHeights): IconLine {
+    val fm = probe.paint.fontMetrics
+    val xHeight = xHeightPx(probe)
+    val size = probe.textSize
+    val iconTop = -(xHeight + size) / 2f
+    fun heightAt(top: Float) = size + kotlin.math.abs(top - iconTop)
+    // Android's header rows still need room for the actual font. The forecast below them
+    // uses Gecko's running sum, which splits the leading around whole-pixel font metrics.
+    val strutTop = fm.ascent - (size - (fm.descent - fm.ascent)) / 2f
+    val lineH = heightAt(strutTop)
+    return IconLine(ctx.context, lineH).apply {
+        exacts.set(this, heightAt(-CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, size)))
+        addView(MdiIconView(ctx.context).apply { setIcon(name, color) },
+            android.widget.FrameLayout.LayoutParams(size.roundToInt(), size.roundToInt()).apply { topMargin = (iconTop - min(strutTop, iconTop)).roundToInt() })
+        // Its height rounded; in the header the rows' edges are rounded at their exact running sum (HeaderGrid).
+        layoutParams = android.widget.LinearLayout.LayoutParams(size.roundToInt(), lineH.roundToInt())
+    }
+}
+
+internal class IconLine(context: android.content.Context, val lineHeight: Float) : android.widget.FrameLayout(context)

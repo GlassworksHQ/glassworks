@@ -52,6 +52,12 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     /** Its rows before rounding, and the graph's shape in the cell's exact width (#3469); NaN with no exact width. */
     override val exactHeightPx: Float
         get() = ExactOrigin.exactWidthOf(this)?.let { layout.exactHeightPx(it - paddingLeft - paddingRight) + paddingTop + paddingBottom } ?: Float.NaN
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        layout.graphReachesDown(bottom - top - measuredHeight)
+    }
+
     private val name = layout.text(1.2f * fh, text, Inter.MEDIUM, 1.6f, cut = true)
     private val icon = MdiIconView(ctx.context)
     private val primary = StateViews(0)

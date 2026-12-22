@@ -38,6 +38,8 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         var align = Align.CENTER
         /** `margin-left: auto`: takes the line's spare room when nothing grows. */
         var autoStart = false
+        /** A fixed [height] before rounding, px. */
+        var exactHeight = Float.NaN
     }
 
     init {
@@ -186,7 +188,7 @@ internal class BarCardFlex(context: Context) : ViewGroup(context) {
         for (v in shown()) {
             val lp = v.layoutParams as Lp
             val own = when {
-                lp.height >= 0 -> lp.height.toFloat()
+                lp.height >= 0 -> if (lp.exactHeight.isNaN()) lp.height.toFloat() else lp.exactHeight
                 v is BarCardFlex -> v.exactLinePx(linePx)
                 v is TextView -> v.exactTextPx(linePx)
                 else -> v.measuredHeight.toFloat()

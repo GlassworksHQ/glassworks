@@ -432,6 +432,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        for (v in arrayOf(img, streamHost, placeholder)) {
+            if (v != null && v.parent === this && v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight)
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         // Android calls onWindowVisibilityChanged on attach only when the window isn't GONE: read it here, so a card
