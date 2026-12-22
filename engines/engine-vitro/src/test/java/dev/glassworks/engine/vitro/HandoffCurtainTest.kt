@@ -210,6 +210,32 @@ class HandoffCurtainTest {
     }
 
     @Test
+    fun aRevealWaitsForThePagesFrameToReachTheGlass() {
+        val c = curtain()
+        c.forward(nativeShown = true) { settled += "gone" }
+        after(3_000)
+        c.reveal(settleMs = 150)
+        c.reveal(settleMs = 150)
+        after(140)
+        assertEquals("still under the veil", Step.OPENING, c.step)
+        after(20)
+        assertEquals(Step.REVEALING, c.step)
+        after(HandoffCurtain.FADE_MS + 50)
+        assertEquals(listOf("gone"), settled)
+        // Cancelled in that time, or replaced by another page: that page's word is gone with it.
+        c.forward(nativeShown = true) { settled += "second" }
+        after(3_000)
+        c.reveal(settleMs = 150)
+        c.forward(nativeShown = true) { settled += "third" }
+        after(1_000)
+        assertEquals(Step.OPENING, c.step)
+        c.reveal(settleMs = 150)
+        c.back(fallbackShown = true) { settled += "back" }
+        after(1_000)
+        assertEquals(listOf("gone", "back"), settled)
+    }
+
+    @Test
     fun reducedMotionShowsTheVeilStillAndCuts() {
         animations = false
         val c = curtain()

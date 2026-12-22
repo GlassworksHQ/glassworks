@@ -425,7 +425,7 @@ class VitroEngine(
                     return
                 }
                 if (fallbackInFront()) {
-                    trip.says(port, message.optString("type"))
+                    trip.says(port, message.optString("type"), message.optLong("settleMs"))
                     toolbarVisit?.let { visit ->
                         visit.message(port, message.optString("type")) {
                             main.post { if (!disposed && toolbarVisit === visit && fallbackInFront()) load(visit.url) }

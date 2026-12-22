@@ -20,7 +20,7 @@ import java.util.WeakHashMap
  * screen, which has a "Loading..." of its own. The page's helper (content.js) says:
  *
  * - `launch`: HA's launch screen is up, so HA is on its way and may take its time ([HandoffCurtain.LAUNCH_CAP_MS]);
- * - `ready`: HA drew its panel (`frontend/loaded`), or a page that isn't HA's is loaded;
+ * - `ready`: HA's launch screen is gone and its panel's cards are painted, or a page that isn't HA's is loaded;
  * - `startFailed`: HA can't start by itself and says why on its launch screen, which has to be seen;
  * - `frontendIdle`: nothing of the user's is open in it, when asked ([askWhenIdle]).
  *
@@ -110,14 +110,15 @@ internal class HandoffTrip(
         if (!began) left += port else if (isThisTrips(port)) document = port
     }
 
-    fun says(port: PagePort, type: String) {
+    /** [settleMs]: how much later its last frame is on the glass, with `ready`. */
+    fun says(port: PagePort, type: String, settleMs: Long = 0L) {
         if (document == null) connected(port)
         if (port !== document) return
         when (type) {
             "launch" -> curtain.loading()
             "ready" -> {
                 if (readyAt == 0L) readyAt = now()
-                curtain.reveal()
+                curtain.reveal(settleMs)
                 onReady()
             }
             "startFailed" -> curtain.reveal()

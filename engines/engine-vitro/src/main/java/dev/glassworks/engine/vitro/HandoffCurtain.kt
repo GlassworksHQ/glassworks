@@ -111,6 +111,7 @@ internal class HandoffCurtain(
     private val offerCancel = Runnable { if (step == Step.OPENING && cancel != null) veil?.offerCancel() }
     private val saySlow = Runnable { if (step == Step.OPENING) veil?.saySlow() }
     private val cap = Runnable { reveal() }
+    private val settled = Runnable { reveal() }
 
     /** The wait starts (over): the veil unless it's up already, its Cancel, its word on a slow page, and the end of it. */
     private fun startWait() {
@@ -122,7 +123,7 @@ internal class HandoffCurtain(
         main.postDelayed(cap, CAP_MS)
     }
 
-    private fun stopWait() = listOf(showVeil, offerCancel, saySlow, cap).forEach(main::removeCallbacks)
+    private fun stopWait() = listOf(showVeil, offerCancel, saySlow, cap, settled).forEach(main::removeCallbacks)
 
     /** HA is starting in the page: it's on its way, and may take up to [LAUNCH_CAP_MS]. */
     fun loading() {
@@ -178,10 +179,16 @@ internal class HandoffCurtain(
 
     /**
      * HA's page can be used (or it failed, or went: it never stays hidden behind the native view). A page as
-     * quick as [VEIL_DELAY_MS] cuts in; a slower one fades in from under the native view and the veil.
+     * quick as [VEIL_DELAY_MS] cuts in; a slower one fades in from under the native view and the veil. [settleMs] later when
+     * the page's last frame may still be on its way to the glass: counted here, where the thread is free, not on the page's.
      */
-    fun reveal() {
+    fun reveal(settleMs: Long = 0L) {
         if (step != Step.OPENING) return
+        if (settleMs > 0L) {
+            main.removeCallbacks(settled)
+            main.postDelayed(settled, settleMs)
+            return
+        }
         stopWait()
         if (now() - startedAt < VEIL_DELAY_MS || !animating(container.context)) return finish()
         step = Step.REVEALING
