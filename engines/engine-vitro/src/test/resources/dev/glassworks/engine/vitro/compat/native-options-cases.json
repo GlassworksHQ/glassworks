@@ -972,7 +972,7 @@
       "card": { "type": "date", "date_format": ["weekday-long", "separator-dash", "day-numeric", "month-long"] } },
     { "what": "HA 2026.12: a gauge's color (not claimed)", "route": "frontend",
       "card": { "type": "gauge", "entity": "sensor.a", "color": "#ff0000" } },
-    { "what": "HA 2026.12: a gauge segment's named color (HA's theme color)", "route": "frontend",
+    { "what": "HA 2026.12: a gauge segment's named color (HA's theme color)", "route": "native",
       "card": { "type": "gauge", "entity": "sensor.a", "segments": [{ "from": 0, "color": "red" }] } },
     { "what": "a gauge segment's hex color", "route": "native",
       "card": { "type": "gauge", "entity": "sensor.a", "segments": [{ "from": 0, "color": "#ff0000" }] } },
@@ -1242,7 +1242,54 @@
     { "what": "#3374: layout-card negative padding falls back", "route": "frontend",
       "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": { "padding": "-4px 8px" }, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
     { "what": "#3374: layout-card non-zero unitless margin falls back", "route": "frontend",
-      "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": { "margin": "8" }, "cards": [{ "type": "tile", "entity": "light.desk" }] } }
+      "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": { "margin": "8" }, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
+    { "what": "#3373: button color with space-separated rgb/hsl, hwb, CSS name and HA color var stays native", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "button", "entity": "light.desk", "color": "rgb(255 120 0 / 80%)" },
+        { "type": "button", "entity": "light.desk", "color": "hsl(0.5turn 100% 50% / 0.5)" },
+        { "type": "button", "entity": "light.desk", "color": "hwb(120 10% 20%)" },
+        { "type": "button", "entity": "light.desk", "color": "rebeccapurple" },
+        { "type": "button", "entity": "light.desk", "color": "var(--info-color)" }
+      ] } },
+    { "what": "#3373: button color with unknown var() or oklch() falls back", "route": "frontend",
+      "card": { "type": "button", "entity": "light.desk", "color": "oklch(0.7 0.15 180)" } },
+    { "what": "#3373: history-graph theme2hex colors (theme name, CSS name, hex8, comma rgba) stay native", "route": "native",
+      "card": { "type": "history-graph", "entities": [
+        { "entity": "sensor.a", "color": "amber" },
+        { "entity": "sensor.b", "color": "rebeccapurple" },
+        { "entity": "sensor.c", "color": "#ff880080" },
+        { "entity": "sensor.d", "color": "rgba(255, 120, 0, 0.5)" }
+      ] } },
+    { "what": "#3373: history-graph hwb() not converted by theme2hex falls back", "route": "frontend",
+      "card": { "type": "history-graph", "entities": [{ "entity": "sensor.a", "color": "hwb(120 10% 20%)" }] } },
+    { "what": "#3373: gauge segment space rgb() and hwb() stay native", "route": "native",
+      "card": { "type": "gauge", "entity": "sensor.a", "segments": [
+        { "from": 0, "color": "rgb(255 120 0 / 80%)" },
+        { "from": 50, "color": "hwb(120 10% 20%)" },
+        { "from": 80, "color": "rebeccapurple" }
+      ] } },
+    { "what": "#3373: mushroom-number-card icon_color accepts RGB triplet, light-grey, dark-grey, disabled and #hex8", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "custom:mushroom-number-card", "entity": "number.a", "icon_color": "255, 120, 0" },
+        { "type": "custom:mushroom-number-card", "entity": "number.a", "icon_color": "light-grey" },
+        { "type": "custom:mushroom-number-card", "entity": "number.a", "icon_color": "disabled" },
+        { "type": "custom:mushroom-number-card", "entity": "number.a", "icon_color": "#ff880080" }
+      ] } },
+    { "what": "#3373: mushroom-number-card CSS name outside Mushroom COLORS falls back to island", "route": "island",
+      "card": { "type": "custom:mushroom-number-card", "entity": "number.a", "icon_color": "rebeccapurple" } },
+    { "what": "#3373: mushroom-template-card accepts CSS Color 4, CSS named colors and RGB triplet", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "custom:mushroom-template-card", "primary": "A", "color": "rgb(255 120 0 / 80%)", "badge_color": "hwb(240 0% 0%)" },
+        { "type": "custom:mushroom-template-card", "primary": "B", "color": "255, 120, 0", "badge_color": "rebeccapurple" }
+      ] } },
+    { "what": "#3373: bar-card accepts space rgb(), hsl() with turn, and hwb()", "route": "native",
+      "card": { "type": "custom:bar-card", "entity": "sensor.a", "color": "rgb(255 120 0 / 80%)", "severity": [{ "from": 0, "to": 50, "color": "hwb(120 10% 20%)" }] } },
+    { "what": "#3373: picture-elements label and icon accept CSS named colors, space rgb() and hwb()", "route": "native",
+      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
+        { "type": "state-label", "entity": "sensor.t", "style": { "left": "50%", "top": "50%", "color": "rebeccapurple" } },
+        { "type": "icon", "icon": "mdi:home", "style": { "left": "25%", "top": "25%", "color": "rgb(255 120 0 / 80%)" } },
+        { "type": "icon", "icon": "mdi:lamp", "style": { "left": "75%", "top": "75%", "color": "hwb(120 10% 20%)" } }
+      ] } }
   ],
   "views": [
     { "what": "links to the view's own pop-ups, in either format and in another section", "route": "native",

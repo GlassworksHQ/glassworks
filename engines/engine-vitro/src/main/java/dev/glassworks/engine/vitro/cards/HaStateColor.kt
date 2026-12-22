@@ -129,12 +129,73 @@ internal object HaStateColor {
         if (key == "accent") return ctx.theme.accentColor
         if (key == "primary-text") return ctx.theme.primaryTextColor
         if (key == "secondary-text") return ctx.theme.secondaryTextColor
+        if (key == "disabled-text") return ctx.theme.disabledTextColor
         named(ctx, key)?.let { return it }
         if (v.startsWith("var(", ignoreCase = true)) {
-            ThemeResolver.parseColor(ThemeResolver.resolveValue(v, ctx.theme.vars, 0))?.let { return it }
+            val base = HaRootVars.of(ctx.theme.dark)
+            val scope = if (ctx.theme.themeDeclared.isEmpty()) base + ctx.theme.vars + ctx.cardVars
+            else (base - ctx.theme.themeDeclared.keys) + ctx.theme.vars + ctx.cardVars
+            val resolved = ThemeResolver.resolveValue(v, scope, 0)
+            if (resolved.isNotEmpty() && !resolved.startsWith("var(", ignoreCase = true)) {
+                CssColors.parse(resolved)?.let { return it }
+            }
             badgeColor(ctx.theme, v)?.let { return it }
         }
-        return MarkdownInline.parseCssColor(v) ?: ThemeResolver.parseColor(v)
+        return CssColors.parse(v)
+    }
+
+    private val THEME2HEX_RGB = Regex("""^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * HA's `theme2hex` (`common/color/convert-color.ts`, used by `hui-history-graph-card`): converts `#hex` (3/4/6/8
+     * digits, dropping alpha), HA theme color names (`--<name>-color` recursively), CSS named colors (`color-name`,
+     * excluding `transparent`), and comma integer `rgb()`/`rgba()` (dropping alpha) into an opaque `#rrggbb` color.
+     */
+    fun theme2hex(ctx: VitroCardContext, value: String?, depth: Int = 0): Int? {
+        if (depth > 4) return null
+        val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (v.startsWith("#")) {
+            val hex = v.substring(1)
+            val opaque = when (hex.length) {
+                3, 4 -> {
+                    val r = hex[0].digitToIntOrNull(16) ?: return null
+                    val g = hex[1].digitToIntOrNull(16) ?: return null
+                    val b = hex[2].digitToIntOrNull(16) ?: return null
+                    Color.rgb(r * 17, g * 17, b * 17)
+                }
+                6 -> hex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+                8 -> hex.substring(0, 6).toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+                else -> null
+            }
+            return opaque
+        }
+        val key = v.lowercase(Locale.ROOT)
+        // HA theme color names: resolve --<name>-color from theme/root and recurse (opaque).
+        if (key in BADGE_THEME_NAMES || key in NAMED) {
+            val rawVar = ctx.theme.vars["$key-color"] ?: HaRootVars.of(ctx.theme.dark)["$key-color"]
+            val resolved = rawVar?.let {
+                ThemeResolver.resolveValue(it, HaRootVars.of(ctx.theme.dark) + ctx.theme.vars, 0)
+            }
+            if (!resolved.isNullOrEmpty() && !resolved.equals(v, ignoreCase = true)) {
+                theme2hex(ctx, resolved, depth + 1)?.let { return it }
+            }
+            val fallback = when (key) {
+                "primary" -> ctx.theme.primaryColor
+                "accent" -> ctx.theme.accentColor
+                "primary-text" -> ctx.theme.primaryTextColor
+                "secondary-text" -> ctx.theme.secondaryTextColor
+                else -> haNamed(ctx.theme, key)
+            }
+            if (fallback != null) return fallback or 0xFF000000.toInt()
+        }
+        CssColors.namedOpaque(key)?.let { return it }
+        THEME2HEX_RGB.find(v)?.let { m ->
+            val r = m.groupValues[1].toIntOrNull()?.coerceIn(0, 255) ?: return null
+            val g = m.groupValues[2].toIntOrNull()?.coerceIn(0, 255) ?: return null
+            val b = m.groupValues[3].toIntOrNull()?.coerceIn(0, 255) ?: return null
+            return Color.rgb(r, g, b)
+        }
+        return null
     }
 
     /**

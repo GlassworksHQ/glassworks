@@ -266,7 +266,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     /** The element's CSS `color`, which its text and `ha-icon` inherit (#3335); null without one. */
-    private fun styleColor(el: PictureElement): Int? = styleOf(el)?.text("color")?.let { ThemeResolver.parseColor(it.trim()) }
+    private fun styleColor(el: PictureElement): Int? = styleOf(el)?.text("color")?.let { dev.glassworks.engine.vitro.theme.CssColors.parse(it) }
 
     /** Whether [eid] doesn't exist, as an element's `!stateObj` reads it: HA draws its hui-warning-element then. */
     private fun warnsMissing(eid: String, s: EntityState?): Boolean = s == null && ctx.store.isMissing(eid)

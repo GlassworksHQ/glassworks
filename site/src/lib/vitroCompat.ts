@@ -1082,11 +1082,135 @@ const CSS_NAMED_COLORS = new Set(
 const KOTLIN_DOUBLE = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const KOTLIN_HEX_DOUBLE = /^([+-]?)0[xX]([0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)[pP]([+-]?[0-9]+)[fFdD]?$/;
 const CSS_HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
-// Java Pattern's \s is ASCII-only ([ \t\n\v\f\r]), so NBSP and other Unicode spaces do not match ThemeResolver.parseColor.
-// Capture one unambiguous [\d.]+ token per channel (matching ThemeResolver.RGBA_PATTERN / HSLA_PATTERN) and validate each with CSS_CHANNEL so invalid inputs never backtrack quadratically.
-const CSS_CHANNEL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
-const CSS_RGB_COLOR = /^rgba?\([ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
-const CSS_HSL_COLOR = /^hsla?\([ \t\n\v\f\r]*([\d.]+)(?:deg)?[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%[ \t\n\v\f\r]*,[ \t\n\v\f\r]*([\d.]+)%(?:[ \t\n\v\f\r]*[,/][ \t\n\v\f\r]*[\d.]+%?)?[ \t\n\v\f\r]*\)$/;
+const CSS_NUM_4 = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/;
+
+function isCssAsciiSpace(c: number): boolean {
+  return c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c === 0x0c;
+}
+
+function trimCssAscii(s: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && isCssAsciiSpace(s.charCodeAt(a))) a++;
+  while (b > a && isCssAsciiSpace(s.charCodeAt(b - 1))) b--;
+  return s.slice(a, b);
+}
+
+function splitCssAsciiSpaces(s: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && isCssAsciiSpace(s.charCodeAt(i))) i++;
+    if (i >= s.length) break;
+    const start = i;
+    while (i < s.length && !isCssAsciiSpace(s.charCodeAt(i))) i++;
+    out.push(s.slice(start, i));
+  }
+  return out;
+}
+
+function parseCss4Num(tok: string): boolean {
+  return CSS_NUM_4.test(tok) && Number.isFinite(Number(tok));
+}
+
+function parseCss4Hue(tok: string, allowNone: boolean): boolean {
+  if (allowNone && tok === "none") return true;
+  let num = tok;
+  if (tok.endsWith("grad") || tok.endsWith("turn")) num = tok.slice(0, -4);
+  else if (tok.endsWith("deg") || tok.endsWith("rad")) num = tok.slice(0, -3);
+  return parseCss4Num(num);
+}
+
+function parseCss4PctOrNum(tok: string, requirePct: boolean, allowNone: boolean): boolean {
+  if (allowNone && tok === "none") return true;
+  const pct = tok.endsWith("%");
+  if (requirePct && !pct) return false;
+  return parseCss4Num(pct ? tok.slice(0, -1) : tok);
+}
+
+function splitCss4SpaceAlpha(inner: string): [string[], string | null] | null {
+  const slash = inner.indexOf("/");
+  let mainPart = inner;
+  let alpha: string | null = null;
+  if (slash >= 0) {
+    if (inner.indexOf("/", slash + 1) >= 0) return null;
+    mainPart = trimCssAscii(inner.slice(0, slash));
+    alpha = trimCssAscii(inner.slice(slash + 1));
+    if (!alpha) return null;
+    for (let i = 0; i < alpha.length; i++) if (isCssAsciiSpace(alpha.charCodeAt(i))) return null;
+  }
+  return [splitCssAsciiSpaces(mainPart), alpha];
+}
+
+function isCssColor4Function(s: string): boolean {
+  const open = s.indexOf("(");
+  if (open <= 0 || !s.endsWith(")")) return false;
+  const fn = s.slice(0, open);
+  const inner = trimCssAscii(s.slice(open + 1, -1));
+  if (!inner) return false;
+  if (fn === "rgb" || fn === "rgba") {
+    if (inner.includes(",")) {
+      if (inner.includes("/")) return false;
+      const parts = inner.split(",").map(trimCssAscii);
+      if (parts.length !== 3 && parts.length !== 4) return false;
+      const isPct = parts[0].endsWith("%");
+      if (parts[1].endsWith("%") !== isPct || parts[2].endsWith("%") !== isPct) return false;
+      return (
+        parseCss4PctOrNum(parts[0], false, false) &&
+        parseCss4PctOrNum(parts[1], false, false) &&
+        parseCss4PctOrNum(parts[2], false, false) &&
+        (parts.length === 3 || parseCss4PctOrNum(parts[3], false, false))
+      );
+    }
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4PctOrNum(ch[0], false, true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  if (fn === "hsl" || fn === "hsla") {
+    if (inner.includes(",")) {
+      if (inner.includes("/")) return false;
+      const parts = inner.split(",").map(trimCssAscii);
+      if (parts.length !== 3 && parts.length !== 4) return false;
+      return (
+        parseCss4Hue(parts[0], false) &&
+        parseCss4PctOrNum(parts[1], true, false) &&
+        parseCss4PctOrNum(parts[2], true, false) &&
+        (parts.length === 3 || parseCss4PctOrNum(parts[3], false, false))
+      );
+    }
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4Hue(ch[0], true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  if (fn === "hwb") {
+    if (inner.includes(",")) return false;
+    const split = splitCss4SpaceAlpha(inner);
+    if (!split) return false;
+    const [ch, alpha] = split;
+    if (ch.length !== 3) return false;
+    return (
+      parseCss4Hue(ch[0], true) &&
+      parseCss4PctOrNum(ch[1], false, true) &&
+      parseCss4PctOrNum(ch[2], false, true) &&
+      (alpha === null || parseCss4PctOrNum(alpha, false, true))
+    );
+  }
+  return false;
+}
 
 /** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
 function isKotlinWhitespace(c: number): boolean {
@@ -1172,8 +1296,7 @@ function isPlainCssColor(raw: string): boolean {
   const s = resolveVarFallback(raw).toLowerCase();
   if (!s) return false;
   if (CSS_NAMED_COLORS.has(s) || CSS_HEX_COLOR.test(s)) return true;
-  const m = CSS_RGB_COLOR.exec(s) ?? CSS_HSL_COLOR.exec(s);
-  return m !== null && CSS_CHANNEL.test(m[1]) && CSS_CHANNEL.test(m[2]) && CSS_CHANNEL.test(m[3]);
+  return isCssColor4Function(s);
 }
 
 const OPEN_TAG = /<([a-zA-Z][a-zA-Z0-9-]*)/g;

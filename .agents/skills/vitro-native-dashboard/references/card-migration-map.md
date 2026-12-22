@@ -335,7 +335,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.badgeColor.why` | a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
-| `defs.buttonColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
+| `defs.buttonColor.why` | HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), HA color var(), none, or empty |
 | `defs.buttonIconHeight.why` | Vitro reads icon_height in px, em, rem, % and 0 |
 | `defs.buttonCard.why` | show_state takes true or false |
 | `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
@@ -360,14 +360,17 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
 | `defs.filterCard.why` | entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities |
 | `defs.headingBadge.why` | a heading badge type Vitro doesn't draw |
-| `defs.hexColor.why` | only a plain hex color is read the same as HA's theme2hex |
-| `defs.cssHexColor.why` | a CSS name, var() or theme color name is resolved differently from HA's raw CSS |
+| `defs.hexColor.why` | HA's theme2hex: hex, theme color name, CSS named color, or comma integer rgb()/rgba() |
+| `defs.cssHexColor.why` | HA's gauge segment color: theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var() |
 | `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
 | `defs.clockDatePart.why` | HA 2026.12's presets and separator-comma aren't drawn yet |
 | `defs.todoOptions.keys.display_order.why` | Vitro doesn't sort the items |
 | `defs.todoOptions.keys.item_tap_action.why` | a row tap toggles in Vitro; HA's edit dialog isn't there |
 | `defs.bool.why` | Vitro reads a YAML boolean; HA treats any non-empty string (even "false") as true |
-| `defs.cssColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
+| `defs.cssNamedOpaque.why` | CSS Color 4 named colors |
+| `defs.cssColorFunction.why` | Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb() |
+| `defs.haColorVar.why` | Home Assistant theme and state color variables |
+| `defs.cssColor.why` | HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var() |
 | `defs.imageUrl.dataImage.otherwise.why` | only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
 | `defs.mediaImageUrl.why` | Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object) |
@@ -378,7 +381,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssFilter.why` | Vitro draws grayscale, saturate, sepia, brightness, contrast, invert, opacity and hue-rotate CSS filters only |
 | `defs.safeCssFilter.why` | live camera video uses one color matrix without per-step clamping, so Vitro claims only non-clipping filters on camera_view: live |
 | `defs.elementTransform.why` | Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only |
-| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only |
+| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb() |
 | `defs.elementStyle.why` | Vitro reads only the element's left, top, width, height, opacity and 2D transform |
 | `defs.stateIconStyle.why` | Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color |
 | `defs.iconElementStyle.why` | Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform |
@@ -407,8 +410,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubCondition.cases.screen.keys.media_query.why` | Vitro reads a minimum and a maximum width in px here |
 | `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons, not its menus and sliders |
 | `defs.bubbleSubMenu.gap` | a sub-button on a select entity, which opens a menu |
-| `defs.mushroomRgbColor.why` | Vitro reads Mushroom's color names and #hex only |
-| `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name or any CSS color |
+| `defs.mushroomRgbColor.why` | Mushroom's computeRgbColor: its color names, #hex, or an R, G, B triplet |
+| `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name, R, G, B triplet, or CSS color |
 | `defs.mushroomChipInner.why` | a chip type Vitro doesn't draw as Mushroom does (a chip without `type` is an error in Mushroom) |
 | `defs.mushroomChipInner.cases.back.why` | back-chip.ts binds its own tap and reads no action from the config |
 | `defs.mushroomChipInner.cases.menu.why` | menu-chip.ts binds its own tap and reads no action from the config |
@@ -425,7 +428,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.mcgName.anyOf[0].why` | modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here |
 | `defs.cwcStrip.keys.animated_icons.why` | Vitro draws clock-weather-card's still icons, not its animated ones |
 | `defs.cwcList.keys.animated_icons.why` | Vitro draws clock-weather-card's still icons, not its animated ones |
-| `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme |
+| `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme |
 | `defs.barCardHeight.why` | a bar's height as a number or in px |
 | `defs.barCardPositions.keys.minmax.why` | Vitro doesn't draw bar-card's min and max |
 | `defs.barCardEntity.anyOf[1].keys.severity.why` | bar-card calls severity.forEach: a single range isn't a list |
