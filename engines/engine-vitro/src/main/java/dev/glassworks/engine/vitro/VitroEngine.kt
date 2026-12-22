@@ -381,18 +381,18 @@ class VitroEngine(
                 if (fallbackInFront()) {
                     handBack.loading = true
                     recorder.frontend(url, newDocument = true)
+                    trip.started(url)
                     host.onPageStart(url)
                 }
             }
-            // A load that stopped isn't a page painted: only a failed one uncovers HA's page (its error).
+            // A load that stopped isn't a page to use yet: only a failed one uncovers HA's page (its error).
             override fun onPageStop(success: Boolean) {
                 handBack.loading = false
-                if (!success) curtain.painted()
+                if (!success) curtain.reveal()
                 if (fallbackInFront()) host.onPageStop(success)
             }
             override fun onFirstPaint() {
-                fallbackPainted = true
-                curtain.painted()
+                trip.firstPaint()
                 if (fallbackInFront()) host.onFirstPaint()
             }
             override fun onLocationChange(url: String?) {
@@ -428,6 +428,7 @@ class VitroEngine(
                     }
                     return
                 }
+                edited.look()
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
@@ -461,7 +462,7 @@ class VitroEngine(
                 host.onAndroidPermissions(permissions, answer)
             override fun onConnect(port: PagePort) {
                 val origin = currentOrigin
-                if (fallbackInFront()) handBack.connect(port)
+                if (fallbackInFront()) { handBack.connect(port); trip.connected(port) }
                 if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
                     recorder.connect(origin, port)
                     toolbarVisit?.connect(port)
@@ -483,6 +484,7 @@ class VitroEngine(
                     return
                 }
                 if (fallbackInFront()) {
+                    trip.says(port, message.optString("type"))
                     toolbarVisit?.let { visit ->
                         visit.message(port, message.optString("type")) {
                             main.post { if (!disposed && toolbarVisit === visit && fallbackInFront()) load(visit.url) }
@@ -538,18 +540,21 @@ class VitroEngine(
         /** False until the fallback page shows a page: then the next one starts it over, without that page's history. */
         private var fallbackFresh = true
 
-        /**
-         * The fallback has painted a page since [openInFallback] last gave it a fresh session: until then a capture of it
-         * would be an empty page, and [capture] answers null instead (the core then shows its connecting screen).
-         */
-        private var fallbackPainted = false
-
         /** HA's frontend has the page ([openInFallback]) until the native view takes it back ([showVitroLayer]), whatever the [curtain] shows. */
         private var fallbackFront = false
         private fun fallbackInFront(): Boolean = fallbackFront && fallbackPage != null
 
         /** The hand-off between the native view and HA's frontend, so it never looks like the app starting over (#1892). */
-        private val curtain = HandoffCurtain(container, vitroView, main, dark = { vitroView.darkMode })
+        private val trip = HandoffTrip(HandoffCurtain(container, vitroView, main, { HandoffLook.of(vitroView.headerTheme()) }), { Log.i(logTag, it) })
+        private val curtain get() = trip.curtain
+
+        /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
+        private val edited = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } }, fetch = { path, done -> client?.readConfig(path) { main.post { if (!disposed) done(it) } } }, draws = ::drawsEdited) { url ->
+            val key = OAuth.origin(url) to LovelaceParser.parseRoute(url).first
+            Log.i(logTag, "An edit made this dashboard one Vitro draws: it takes the page back")
+            webDashboards -= key; failedDashboards -= key; forgetDisplayed(key.second) // its views are from before the edit
+            load(url)
+        }
 
         /** The native dashboard's picture, [capture]'s answer while it covers HA's loading page (#1905, #1892). */
         private val handoff = HandoffPicture(container, vitroView) { Log.i(logTag, it) }
@@ -959,7 +964,7 @@ class VitroEngine(
                 }
                 currentUrl = target
                 if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason))
-                else openInFallback(target, VitroDrawing.frontend(v, visit.decision.reason), v.index,
+                else openInFallback(target, VitroDrawing.frontend(v, visit.decision.reason), v.index, visit.title(vitroView),
                     decision = if (visit.action == null && visit.dialog == null) visit.decision else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
@@ -1204,10 +1209,10 @@ class VitroEngine(
             recorder.cancelMount()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
-                // Home Assistant's page first, within its own history (the fallback starts over for each page Vitro
+                // Home Assistant's page first (not while it loads: Back cancels), within its own history (the fallback starts over for each page Vitro
                 // sends it, so that history is this visit's alone). Then where the page came from: Vitro's history,
                 // or the native dashboard when there is none (the panel started on that page).
-                if (activeFallback.canGoBack) {
+                if (activeFallback.canGoBack && curtain.step != HandoffCurtain.Step.OPENING) {
                     activeFallback.goBack()
                     // HA can have an empty history entry while importing More Info. Leave it in one press.
                     if (!handBack.opening) return
@@ -1297,21 +1302,9 @@ class VitroEngine(
         // The native dashboard stays drawn through a page change (a view switch, another dashboard loading): only the
         // web fallback, a browser, paints a new document's first screen before it's ready.
         override val keepsPageThroughLoad: Boolean get() = !fallbackInFront() || curtain.covering
+        override val showsLoading: Boolean get() = curtain.step == HandoffCurtain.Step.OPENING
 
-        override fun capture(done: (Bitmap?) -> Unit) {
-            val activeFallback = fallbackPage
-            // HA's page is on screen only while it has the page and the native view doesn't cover it. Coming back, the
-            // native view fades in over HA's page: a drawing leaves the page's surface out, so no picture for that moment.
-            if (activeFallback != null && fallbackInFront() && !curtain.covering) {
-                if (fallbackPainted) activeFallback.capture(done) else main.post { done(null) }
-                return
-            }
-            if (curtain.step == HandoffCurtain.Step.RETURNING) {
-                main.post { done(null) }
-                return
-            }
-            main.post { done(handoff.draw()) }
-        }
+        override fun capture(done: (Bitmap?) -> Unit) = handoff.capture(fallbackPage?.takeIf { fallbackInFront() }, trip, main, done)
 
         private fun handleFromHost(m: JSONObject) {
             when (m.optString("type")) {
@@ -1359,7 +1352,7 @@ class VitroEngine(
             islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
-            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear(); overviewHome = null
+            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear(); overviewHome = null; edited.forget()
         }
 
         /**
@@ -1416,7 +1409,7 @@ class VitroEngine(
             // fade with it, show again.
             val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
             LoadWhenSized.cancel(fp.view) // not loaded during the fade back over a page the curtain gave up on (#2884)
-            curtain.back(left && fp.view.visibility == View.VISIBLE) {
+            trip.back(left && fp.view.visibility == View.VISIBLE) {
                 islandSurfaces.show()
                 // Ask while Gecko still has a surface. The native view already covers it.
                 if (left) recorder.leave {
@@ -1437,7 +1430,7 @@ class VitroEngine(
          * engine's too (its lockdown allows the dashboard's origin), so the page's WebSocket and its external auth are
          * Home Assistant's own, and its frontend extras (an integration's panel or script) load where HA serves them.
          */
-        private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1, decision: WebFallback.Decision? = null) {
+        private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1, title: String? = null, decision: WebFallback.Decision? = null) {
             recorder.frontend(url, newDocument = true)
             Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
@@ -1452,10 +1445,10 @@ class VitroEngine(
             // A More-Info sheet doesn't wait behind Home Assistant's page to show again over the dashboard.
             vitroView.closeMoreInfo()
             fallbackFront = true
-            // The native view stays over the page until it paints; then it goes, its islands stop painting under the
+            // The native view stays over the page until it's ready; then it goes, its islands stop painting under the
             // fallback's page, and Android 6 stops showing their surfaces.
-            curtain.forward(vitroView.visibility == View.VISIBLE && vitroView.dashboardShown, beforeFade = { islandSurfaces.hide(vitroView) },
-                fadeCancelled = { islandSurfaces.show() }) {
+            trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), vitroView.visibility == View.VISIBLE && vitroView.dashboardShown,
+                cancel = ::goBack, beforeFade = { islandSurfaces.hide(vitroView) }, fadeCancelled = { islandSurfaces.show() }) {
                 vitroView.visibility = View.GONE
                 vitroView.dashboardShown = false
                 islandSurfaces.hide(vitroView)
@@ -1464,7 +1457,6 @@ class VitroEngine(
             // Each page Vitro sends the fallback starts with no history: Back goes through this page's own, then Vitro's.
             if (!fallbackFresh) fp.restart()
             fallbackFresh = false
-            fallbackPainted = false
             LoadWhenSized.replace(fp.view) { fp.load(url) } // HA boots at the window's size, not 0×0 (#2884)
         }
 
@@ -1528,6 +1520,12 @@ class VitroEngine(
             val v = d.views.getOrNull(d.viewIndex(view, currentUserId())) ?: return null
             return vitroView.fallbackReason(v)?.let { VitroDrawing.frontend(v, it) to v.index }
         }
+
+        /** Whether Vitro draws what [url] opens, now that its dashboard is [config]: not one that is HA's for another reason. */
+        private fun drawsEdited(url: String, config: DashboardConfig): Boolean = !frontendPanel(url) && !StrategyPanels.webOnly(url) &&
+            !HomeDashboardStrategy.webOnly(url, client?.haConfig) &&
+            webDashboardReasons[OAuth.origin(url) to LovelaceParser.parseRoute(url).first] != VitroDrawing.ADMIN_ONLY &&
+            vitroView.drawsWith(url, config, currentUserId())
 
         /** Why the page signals ready once the current view is built (it waits for its first states), or null. */
         private var readyOnBuild: String? = null
@@ -1769,6 +1767,8 @@ class VitroEngine(
                 // it's no return target, and the native view before it stays the way back.
                 if (nativeActive) readyWhenBuilt("vitro") else lastNativeUrl = previousNative
             }
+
+            override fun onDashboardEdited(urlPath: String?) = post { edited.updated(urlPath) }
 
             override fun onDashboardRefused(urlPath: String?) {
                 Log.i(logTag, "Dashboard ${if (urlPath == null) "(default)" else "…"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")

@@ -10,11 +10,13 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -81,7 +83,10 @@ class HandoffTripTest {
 
     /** A document of HA's page, with the helper in it. */
     private inner class Document(override val url: String, override val topLevel: Boolean = true) : PagePort {
-        override fun post(message: JSONObject) {}
+        // The recorder's reads, which a page left behind answers before it goes.
+        override fun post(message: JSONObject) {
+            if (message.has("seq")) frontend.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")))
+        }
         fun says(type: String) { frontend.onPortMessage(this, JSONObject().put("type", type)); idle() }
     }
 
@@ -148,6 +153,14 @@ class HandoffTripTest {
         left.says("ready")
         left.says("startFailed")
         covered("the cancelled page's word")
+        page.goBack()
+        settleHandoff()
+        open("$base/energy")
+        left.says("ready")
+        covered("the first visit's word, on the same page")
+        page.goBack()
+        settleHandoff()
+        open("$base/todo")
         // Its connection can come late too.
         Document("$base/energy").also { frontend.onConnect(it) }.says("ready")
         covered("a late connection of the cancelled page")
@@ -192,9 +205,68 @@ class HandoffTripTest {
         edited("web-test")
         uncovered("the editor is open")
         frontend.onLocationChange("$base/web-test/home")
-        awaitCondition("back by itself", tick = { idle() }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
+        awaitCondition("back by itself", tick = { after(50) }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
         awaitCondition("the edited dashboard", tick = { idle() }) { native.dashboard?.views?.singleOrNull()?.title == "Home" }
         assertTrue(page.canGoBack)
+    }
+
+    @Test fun anotherTabOfTheSameDashboardAndLeavingTheEditorComeBack() {
+        // HA's page went to the dashboard for its editor; its own tabs and "Done" lead to a view Vitro draws.
+        for ((from, to) in listOf("$living?edit=1" to living, "$living?edit=1" to "$base/wall-test/wall")) {
+            open("$base/energy")
+            document("$base/energy").says("ready")
+            uncovered("energy")
+            frontend.onLocationChange(from)
+            idle()
+            uncovered("the editor is open")
+            frontend.onLocationChange(to)
+            settleHandoff()
+            assertEquals(to, View.VISIBLE, native.visibility)
+            assertEquals(to, View.GONE, fp.view.visibility)
+            assertEquals(to, page.let { host.locations.last() })
+        }
+    }
+
+    @Test fun theDashboardComesBackWhereItWasScrolledTo() {
+        // A short window, so the view scrolls, through every layout of the trip.
+        page.view.layoutParams = page.view.layoutParams.apply { width = 320; height = 120 }
+        // A panel is in touch mode, where no view takes the focus by itself (and is scrolled to) as the dashboard shows.
+        native.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        idle()
+        val scroll = generateSequence(listOf<View>(native)) { l -> l.flatMap { v -> (v as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty() }.ifEmpty { null } }
+            .flatten().filterIsInstance<ScrollView>().first { it.isShown && it.canScrollVertically(1) }
+        scroll.scrollTo(0, 40)
+        assertEquals(40, scroll.scrollY)
+        open("$base/energy")
+        document("$base/energy").says("ready")
+        uncovered("energy")
+        page.goBack()
+        settleHandoff(); idle()
+        assertTrue(scroll.isShown)
+        assertEquals(40, scroll.scrollY)
+    }
+
+    @Test fun theVeilSaysWhatIsOpening() {
+        server.otherPanels = mapOf("energy" to "energy")
+        server.panelTitles = mapOf("energy" to "energy", "web-test" to "Upstairs")
+        server.pushPanelsUpdated()
+        after(500)
+        HaText.install("de", mapOf("panel.energy" to "Energie", "panel.config" to "Einstellungen"))
+        try {
+            for ((url, name) in listOf("$base/energy" to "Energie", "$base/config/areas" to "Einstellungen", "$base/web-test/home" to "Upstairs", "https://example.com/energy" to null)) {
+                open(url)
+                fun veil() = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().singleOrNull() }
+                awaitCondition("the veil for $url", tick = { after(50) }) { veil() != null }
+                val veil = veil()!!
+                assertEquals(url, if (name == null) "Opening page" else "Opening $name", veil.label.text.toString())
+                page.goBack()
+                settleHandoff()
+            }
+        } finally {
+            HaText.reset()
+        }
+        val dialog = FrontendVisit(null, dev.glassworks.engine.vitro.compat.WebFallback.Decision("a dialog"), dialog = "more-info-entity-id=light.lounge_lamp&more-info-view=info")
+        assertEquals("Lounge Lamp", dialog.title(native))
     }
 
     @Test fun eachTripIsTimedInTheLogWithoutSayingWhere() {

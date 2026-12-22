@@ -725,12 +725,30 @@
       requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sendReady(why), PAINT_MARGIN_MS)));
     } catch (e) { sendReady(why); }
   }
+  // A start HA can't finish by itself says why on its launch screen, and waits there: no connection (with its retry), a
+  // database upgrade, or an old browser it asks about. Whatever covers the page has to go then. Only that it happened is
+  // said, never the text.
+  const START_CHECK_MS = 500;
+  function startStuck(ls) {
+    try {
+      const info = ls.querySelector("ha-init-page");
+      const page = info && (info.wrappedJSObject || info);
+      return !!(page && (page.error || page.migration)) || !!ls.querySelector(".ha-launch-screen-actions");
+    } catch (e) { return false; }
+  }
+  function watchStart() {
+    const ls = document.getElementById("ha-launch-screen");
+    if (!ls || readySent) return;
+    if (!startStuck(ls)) { setTimeout(watchStart, START_CHECK_MS); return; }
+    try { if (port) port.postMessage({ type: "startFailed" }); } catch (e) { /* port gone */ }
+  }
   function watchLaunchScreen() {
     const ls = document.getElementById("ha-launch-screen");
     if (!ls || !ls.parentNode) { dropLaunchStyle(); readyAfterPaint("page"); return; }
     // Home Assistant's frontend is loading: the app waits longer for it before giving up (a cold load
     // on the S1 can take well over 15 s).
     try { if (port) port.postMessage({ type: "launch" }); } catch (e) { /* port gone */ }
+    setTimeout(watchStart, START_CHECK_MS);
     const obs = new MutationObserver(() => {
       if (!document.getElementById("ha-launch-screen")) { obs.disconnect(); dropLaunchStyle(); readyAfterPaint("removed"); }
     });

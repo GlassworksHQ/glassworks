@@ -998,6 +998,7 @@ class VitroEngineTest {
         val page = readyPage()
         page.load("$base/config/dashboard")
         val fp = fallback.pages.single()
+        idle()
 
         fallback.pages.single().canGoBack = true
         page.goBack()
@@ -1533,7 +1534,7 @@ class VitroEngineTest {
         // Once HA's page has painted, its own picture.
         val painted = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         fp.picture = painted
-        unpainted.opens.single().host.onFirstPaint()
+        unpainted.opens.single().host.run { onFirstPaint(); readyPage("$base/todo") }
         idle()
         var after: Bitmap? = null
         page.capture { after = it }

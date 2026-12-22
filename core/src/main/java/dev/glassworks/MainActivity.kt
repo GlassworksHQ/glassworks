@@ -880,10 +880,17 @@ open class MainActivity : Activity() {
 
     /** The loading bar, [LOADING_BAR_DELAY_MS] after a page change started: one ready by then shows nothing. */
     private val showLoadingBar = Runnable {
+        // One sign of loading at a time: due until the page's own has gone, then shown if the page is still loading.
+        if (page?.showsLoading == true && !isDestroyed && !loadingOverlay.isShowing) return@Runnable waitWithLoadingBar()
         loadingBarDue = false
         if (isDestroyed || loadingOverlay.isShowing) return@Runnable
         Log.i(TAG, "Loading bar shown (${SystemClock.uptimeMillis() - pageStartedAt} ms after the page started)")
         loadingBar.show()
+    }
+
+    private fun waitWithLoadingBar() {
+        loadingBarDue = true
+        handler.postDelayed(showLoadingBar, LOADING_BAR_DELAY_MS)
     }
 
     private fun hideLoadingBar(reason: String?) {
@@ -1719,10 +1726,10 @@ open class MainActivity : Activity() {
                     // A page change over a page on screen: keep it, as a browser does, with the bar if it takes a moment.
                     // A browser's next document paints its own first screen before it's ready: hold a picture of this one.
                     if (page?.keepsPageThroughLoad == false) holdPage(url)
+                    if (page?.showsLoading == true && loadingBar.isShowing) loadingBar.hide()
                     // A burst of starts keeps the first one's delay, and a bar already up stays up.
                     if (!loadingOverlay.isShowing && !loadingBar.isShowing && !loadingBarDue) {
-                        loadingBarDue = true
-                        handler.postDelayed(showLoadingBar, LOADING_BAR_DELAY_MS)
+                        waitWithLoadingBar()
                     }
                 } else {
                     showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))

@@ -21,7 +21,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   let frames = [];
   let now = 0;
   let observer = null;
-  let launch = launchScreen ? { id: "ha-launch-screen", parentNode: {} } : null;
+  // HA's launch screen: what its info box holds, by selector ([launchHolds]).
+  const launchHolds = {};
+  let launch = launchScreen ? { id: "ha-launch-screen", parentNode: {}, querySelector: (sel) => launchHolds[sel] ?? null } : null;
   const domListeners = {};
   const toPage = [];
   const appended = [];
@@ -101,7 +103,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    posted, toPage, window, appended, events, items, gets, huiRoot, huiElement,
+    launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement,
     emit(type, detail, source) {
       for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail }, composedPath: () => [{ localName: source }] });
     },
@@ -191,6 +193,40 @@ test("config/get tells the frontend the app has its own splash screen", () => {
   const reply = p.toPage.find((m) => m.id === 1);
   assert.equal(reply.success, true);
   assert.equal(reply.result.hasSplashscreen, true);
+});
+
+test("a start Home Assistant can't finish says so once, and never why", () => {
+  const stuck = {
+    "ha-init-page": [{ wrappedJSObject: { error: true } }, { wrappedJSObject: { migration: true } }],
+    ".ha-launch-screen-actions": [{}],
+  };
+  for (const [selector, states] of Object.entries(stuck)) {
+    for (const state of states) {
+      const p = page();
+      p.domContentLoaded();
+      // A normal start has the same element, still loading.
+      p.launchHolds["ha-init-page"] = { wrappedJSObject: { error: false, migration: false } };
+      p.advance(5000);
+      const failed = () => p.posted.filter((m) => m.type === "startFailed");
+      assert.equal(failed().length, 0);
+      p.launchHolds[selector] = state;
+      p.advance(500);
+      p.advance(5000);
+      assert.deepEqual(failed(), [{ type: "startFailed" }]);
+      // It went on after all: ready as ever.
+      p.removeLaunchScreen(); p.frame(); p.frame(); p.advance(150);
+      assert.equal(p.ready().length, 1);
+    }
+  }
+});
+
+test("a finished start never says it failed", () => {
+  const p = page();
+  p.domContentLoaded();
+  p.removeLaunchScreen(); p.frame(); p.frame(); p.advance(150);
+  p.launchHolds["ha-init-page"] = { wrappedJSObject: { error: true } };
+  p.advance(60_000);
+  assert.equal(p.posted.filter((m) => m.type === "startFailed").length, 0);
 });
 
 test("a page without a launch screen is ready once it has painted", () => {
