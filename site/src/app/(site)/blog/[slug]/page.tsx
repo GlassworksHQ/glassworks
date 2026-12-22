@@ -7,6 +7,7 @@ import { EditGlyph } from "@/components/Glyphs";
 import { JsonLd } from "@/components/JsonLd";
 import { Mark } from "@/components/Mark";
 import { DraftFlag, PostCover, longDate } from "@/components/blog/PostBits";
+import { ClientText } from "@/i18n/ClientText";
 import { VitroBlindTest } from "@/components/blog/VitroBlindTest";
 import { getPosts } from "@/lib/docs";
 import { ALL_POSTS } from "@/lib/blog/posts";
@@ -113,14 +114,14 @@ function PostBody({ slug, html }: { slug: string; html: string }) {
     return (
       <>
         <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
-        <VitroBlindTest />
+        <ClientText lang="en" ns="blind"><VitroBlindTest /></ClientText>
       </>
     );
   }
   return (
     <>
       <div className="md" dangerouslySetInnerHTML={{ __html: html.slice(0, match.index) }} />
-      <VitroBlindTest />
+      <ClientText lang="en" ns="blind"><VitroBlindTest /></ClientText>
       <div className="md" dangerouslySetInnerHTML={{ __html: html.slice(match.index) }} />
     </>
   );

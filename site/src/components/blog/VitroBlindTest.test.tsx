@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { ClientText } from "@/i18n/ClientText";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildShareText, ENABLED_BONUS_ROUNDS, VITRO_BLIND_ROUNDS, VitroBlindTest } from "./VitroBlindTest";
 
@@ -31,7 +32,7 @@ const buttonByText = (needle: string) => {
 
 describe("VitroBlindTest", () => {
   it("plays through all 5 still rounds + scrolling and app-restart bonus rounds, toggles 10x pixel diff, and reports final score", () => {
-    render(<VitroBlindTest />);
+    render(<ClientText lang="en" ns="blind"><VitroBlindTest /></ClientText>);
     expect(host.textContent).toContain("Browser or Vitro?");
     expect(host.textContent).toContain("Thermostat");
 
@@ -72,7 +73,7 @@ describe("VitroBlindTest", () => {
   });
 
   it("formats share text with score, squares, bonus icons, and anchor URL", () => {
-    const share = buildShareText([true, false, true, true, false], [true, true]);
+    const share = buildShareText("Browser or Vitro?", [true, false, true, true, false], [true, true]);
     expect(share).toContain("Browser or Vitro? 3/5 (+ ⚡⚡)");
     expect(share).toContain("🟩🟥🟩🟩🟥 ⚡⚡");
     expect(share).toContain("https://www.glassworks.dev/blog/vitro#browser-or-vitro");

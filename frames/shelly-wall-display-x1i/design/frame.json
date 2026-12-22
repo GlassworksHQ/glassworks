@@ -170,7 +170,7 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "1 GB RAM on Android 11: keep dashboards light on the web engine or enable Vitro in Settings → Labs. Verified on real hardware through stock Shelly 2.8.7 (rear pinhole RockUSB Loader, full backup & Undo back to stock Shelly Stargate, patched boot, Stargate Device Owner guard, RRO overlays, reboot persistence, compact square setup UI, proximity & ambient light sensors).",
+  "ratingsNote": "1 GB RAM on Android 11: keep dashboards light on the web engine or enable Vitro in Settings → Home Assistant & dashboard. Verified on real hardware through stock Shelly 2.8.7 (rear pinhole RockUSB Loader, full backup & Undo back to stock Shelly Stargate, patched boot, Stargate Device Owner guard, RRO overlays, reboot persistence, compact square setup UI, proximity & ambient light sensors).",
   "credits": [
     {
       "id": "magisk",

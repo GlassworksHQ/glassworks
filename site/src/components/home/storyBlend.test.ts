@@ -1,7 +1,36 @@
 import { describe, expect, it } from "vitest";
 import { geometry, type FrameModel, type TubePart } from "@glassworks/frame-card";
 import { blendModels, blendViews } from "./storyBlend";
-import { BEDSIDE_DISPLAY, ROUND_DIAL, SQUARE_SWITCH, WIDE_DISPLAY } from "./storyModels";
+import { WIDE_DISPLAY } from "./storyModels";
+
+const LOOK = { sides: WIDE_DISPLAY.sides, face: WIDE_DISPLAY.face, dark: WIDE_DISPLAY.dark };
+const SQUARE_SWITCH: FrameModel = {
+  body: { shape: "rect", width: 86, height: 86, depth: 9, radius: 4 },
+  bezel: 5,
+  screen: { radius: 2 },
+  ...LOOK,
+  finish: "glass",
+  mount: "wall",
+};
+
+const ROUND_DIAL: FrameModel = {
+  body: { shape: "rect", width: 84, height: 84, depth: 12, radius: 42 },
+  bezel: 6,
+  screen: { radius: 36 },
+  ...LOOK,
+  finish: "glass",
+  mount: "wall",
+};
+
+const BEDSIDE_DISPLAY: FrameModel = {
+  body: { shape: "rect", width: 180, height: 90, depth: 14, radius: 9 },
+  bezel: 6,
+  screen: { radius: 3 },
+  ...LOOK,
+  finish: "glass",
+  mount: "desk",
+  lean: 16,
+};
 
 describe("the home story's device transitions", () => {
   it("keeps the original models at the holds, including their dock and theme", () => {

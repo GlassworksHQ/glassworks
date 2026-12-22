@@ -22,7 +22,7 @@ Where they are:
 - Kotlin: every `<module>/src/main/resources/dev/glassworks/i18n/<name>/`, asked for through a `Catalog("<name>")`
   bound to a name in that module's code (`private val T = Catalog("timers")`, then `T("timers.board.title", ...)`); a
   file that binds the name asks its own catalog, so two files of a module can each call theirs T.
-- Web: each `--web CATALOGS=SOURCES` pair (default: Kiln's, once it exists), a folder of `<namespace>/<lang>.json`
+- Web: each `--web CATALOGS=SOURCES` pair (default: Kiln's and the site's, where they exist), a folder of `<namespace>/<lang>.json`
   asked for as `t('key')` or `t("key", {...})` anywhere under SOURCES.
 
 A key is asked for by its literal, the call's first argument: a key built at run time can't be checked, so the code
@@ -49,6 +49,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LANGUAGES = ROOT / 'pane-api/src/main/resources/dev/glassworks/i18n/languages.json'
 RATCHET = Path(__file__).resolve().parent / 'ratchet.json'
 WEB_DEFAULT = ('kiln/apps/kiln/src/i18n/catalogs', 'kiln/apps/kiln/src')
+# glassworks.dev's, whose pages are rendered on the server: it imports its catalogs itself, with no loaders to generate.
+WEB_SITE = ('site/src/i18n/catalogs', 'site/src')
 SKIP_DIRS = {'build', 'node_modules', '.gradle', '.git', '.next', 'dumps', '.kotlin'}
 
 
@@ -837,7 +839,7 @@ def main(argv=None) -> int:
     ap.add_argument('--kotlin', type=Path, action='append',
                     help="a folder to find Kotlin modules' catalogs under (default: the repo)")
     ap.add_argument('--web', action='append', metavar='CATALOGS=SOURCES',
-                    help=f'a web catalog root and the code that asks for its keys (default: {"=".join(WEB_DEFAULT)}, if there)')
+                    help=f'a web catalog root and the code that asks for its keys (default: {"=".join(WEB_DEFAULT)} and {"=".join(WEB_SITE)}, if there)')
     ap.add_argument('--update-loaders', action='store_true', help='regenerate Kiln and frame word imports')
     ap.add_argument('--no-web', action='store_true', help='check no web catalogs')
     ap.add_argument('--languages', type=Path, default=None, help='languages.json (default: pane-api\'s)')
@@ -852,7 +854,7 @@ def main(argv=None) -> int:
     problems = []
     for k in a.kotlin or [root]:
         problems += check_catalogs(kotlin_catalogs(k.resolve()), languages, root)
-    webs = [] if a.no_web else a.web if a.web is not None else ['='.join(WEB_DEFAULT)]
+    webs = [] if a.no_web else a.web if a.web is not None else ['='.join(WEB_DEFAULT), '='.join(WEB_SITE)]
     for w in webs:
         cats, _, src = w.partition('=')
         cats_p, src_p = root / cats, root / (src or cats)

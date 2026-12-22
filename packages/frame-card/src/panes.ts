@@ -103,6 +103,8 @@ export interface PaneSupport {
   derived: boolean;
   /** why, for a derived rating */
   reason?: string;
+  /** the same as `reason`, for a page in another language to say: the frame it belongs to, or the hardware words */
+  because?: { kind: 'only'; frame: string } | { kind: 'nothing' } | { kind: 'needs' | 'has'; words: readonly string[] };
 }
 
 /** The frame's rating of a pane, under the pane's id or an old alias of it. */
@@ -124,16 +126,16 @@ export function paneSupport(f: FrameDesign, pane: PaneInfo, frameName?: (id: str
   if (own) return { support: own.support, note: own.note, derived: false };
   if (pane.frame && pane.frame !== f.id) {
     const name = frameName?.(pane.frame);
-    return { support: 'no', derived: true, reason: name ? `Only on the ${name}.` : `Only on the ${pane.frame} frame.` };
+    return { support: 'no', derived: true, because: { kind: 'only', frame: pane.frame }, reason: name ? `Only on the ${name}.` : `Only on the ${pane.frame} frame.` };
   }
   if (pane.requires.length === 0) {
-    return { support: ships(f.status) ? pane.status : 'planned', derived: true, reason: 'Needs no special hardware.' };
+    return { support: ships(f.status) ? pane.status : 'planned', derived: true, because: { kind: 'nothing' }, reason: 'Needs no special hardware.' };
   }
   const needs = capabilityText(pane.requires);
-  if (!f.provides) return { support: 'depends', derived: true, reason: `Needs ${needs}.` };
+  if (!f.provides) return { support: 'depends', derived: true, because: { kind: 'needs', words: pane.requires }, reason: `Needs ${needs}.` };
   const missing = pane.requires.filter((r) => !f.provides!.includes(r));
-  if (missing.length) return { support: 'no', derived: true, reason: `Needs ${capabilityText(missing)}.` };
-  return { support: ships(f.status) ? pane.status : 'planned', derived: true, reason: `Has ${needs}.` };
+  if (missing.length) return { support: 'no', derived: true, because: { kind: 'needs', words: missing }, reason: `Needs ${capabilityText(missing)}.` };
+  return { support: ships(f.status) ? pane.status : 'planned', derived: true, because: { kind: 'has', words: pane.requires }, reason: `Has ${needs}.` };
 }
 
 /** Every pane, with how the frame runs it. */

@@ -9,6 +9,7 @@ import { blueprints, isCore, releaseName } from "@/lib/blueprints";
 import { RECIPES } from "@/lib/recipes";
 import { pageMetadata } from "@/lib/seo";
 import { panes } from "@/lib/site";
+import { ClientText } from "@/i18n/ClientText";
 import s from "./blueprints.module.css";
 
 export const metadata = pageMetadata({
@@ -100,7 +101,7 @@ export default async function BlueprintsPage() {
         <RecipeList recipes={RECIPES} />
       </section>
 
-      <VitroAudit />
+      <ClientText lang="en" ns="audit"><VitroAudit /></ClientText>
     </>
   );
 }

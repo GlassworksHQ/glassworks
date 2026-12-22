@@ -110,24 +110,24 @@ describe('a frame and a pane', () => {
   });
 
   it('keeps a frame pane to its own frame', () => {
-    expect(paneSupport(f({ id: 'other' }), pane({ frame: 'aqara-s1-plus' }))).toEqual({ support: 'no', derived: true, reason: 'Only on the aqara-s1-plus frame.' });
+    expect(paneSupport(f({ id: 'other' }), pane({ frame: 'aqara-s1-plus' }))).toEqual({ support: 'no', derived: true, because: { kind: 'only', frame: 'aqara-s1-plus' }, reason: 'Only on the aqara-s1-plus frame.' });
     expect(paneSupport(f({ id: 'other' }), pane({ frame: 'aqara-s1-plus' }), (id) => (id === 'aqara-s1-plus' ? 'Aqara S1 Plus' : undefined)).reason).toBe('Only on the Aqara S1 Plus.');
     expect(paneSupport(f({ id: 'aqara-s1-plus' }), pane({ frame: 'aqara-s1-plus' }))).toMatchObject({ support: 'beta', derived: true });
   });
 
   it('says no, and what is missing, when the frame lacks a requirement', () => {
     expect(paneSupport(f({ provides: ['speaker'] }), pane({ requires: ['microphone', 'speaker'] })))
-      .toEqual({ support: 'no', derived: true, reason: 'Needs a microphone.' });
+      .toEqual({ support: 'no', derived: true, because: { kind: 'needs', words: ['microphone'] }, reason: 'Needs a microphone.' });
   });
 
   it('says depends when the frame lists no hardware (it varies by device)', () => {
-    expect(paneSupport(f({}), pane({ requires: ['microphone'] }))).toEqual({ support: 'depends', derived: true, reason: 'Needs a microphone.' });
+    expect(paneSupport(f({}), pane({ requires: ['microphone'] }))).toEqual({ support: 'depends', derived: true, because: { kind: 'needs', words: ['microphone'] }, reason: 'Needs a microphone.' });
   });
 
   it('runs at the pane\'s stage when the frame ships and has what it needs', () => {
     expect(paneSupport(f({ provides: ['microphone'] }), pane({ requires: ['microphone'], status: 'alpha' })))
-      .toEqual({ support: 'alpha', derived: true, reason: 'Has a microphone.' });
-    expect(paneSupport(f({}), pane({ status: 'alpha' }))).toEqual({ support: 'alpha', derived: true, reason: 'Needs no special hardware.' });
+      .toEqual({ support: 'alpha', derived: true, because: { kind: 'has', words: ['microphone'] }, reason: 'Has a microphone.' });
+    expect(paneSupport(f({}), pane({ status: 'alpha' }))).toEqual({ support: 'alpha', derived: true, because: { kind: 'nothing' }, reason: 'Needs no special hardware.' });
   });
 
   it('is planned while the frame itself doesn\'t ship', () => {

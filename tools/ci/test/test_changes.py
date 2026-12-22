@@ -69,6 +69,13 @@ class PrTypes(unittest.TestCase):
         self.assertIn('site', running('engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json'))
         self.assertNotIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt'))
 
+    def test_the_shard_catalog_and_the_app_text_the_shards_page_shows_run_site(self):
+        self.assertIn('site', running('shards/catalog.json'))
+        self.assertIn('site', running('shards/photos/src/main/shard/icon.svg'))
+        self.assertIn('site', running('core/src/main/resources/dev/glassworks/i18n/shards/de.json'))
+        self.assertIn('site', running('kiln/packages/i18n/src/message.ts'))
+        self.assertNotIn('site', running('core/src/main/resources/dev/glassworks/i18n/settings/de.json'))
+
     def test_kiln_runs_web_only(self):
         self.assertEqual(running('kiln/apps/kiln/src/wizard/Flow.tsx'), {'web'})
 

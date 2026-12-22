@@ -1,6 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { STORY_FRAME, timesText, timeText, type StoryFacts } from "@/lib/vitroPage";
+import { linkIn } from "@/i18n/langs";
+import { decimal } from "@/i18n/numbers";
+import { lines, rich } from "@/i18n/rich";
+import { textFor } from "@/i18n/text";
 import s from "./VitroStory.module.css";
 
 // The light follows the actual bevels in the artwork. The unlit artwork is
@@ -28,15 +32,17 @@ function Glass() {
   );
 }
 
-export function VitroStory({ facts }: { facts: StoryFacts }) {
+export function VitroStory({ facts, lang }: { facts: StoryFacts; lang: string }) {
+  const t = textFor(lang);
+  const num = (text: string) => decimal(lang, text);
   const { web, vitro, frame } = facts;
   // The browser compositor scrolls faster than the underlying page redraws.
   // The on-screen rate is estimated from the side-by-side recording.
   const browserFps = 23;
   const metrics = [
-    [timesText(web.usableMs, vitro.usableMs), "faster to load", timeText(web.usableMs), timeText(vitro.usableMs)],
-    [timesText(vitro.scrollFps, browserFps), "smoother scrolling", `~${browserFps} fps`, `${Math.round(vitro.scrollFps)} fps`],
-    [`${Math.round((1 - vitro.ramMb / web.ramMb) * 100)}%`, "less idle memory", `${web.ramMb.toLocaleString("en-US")} MB`, `${vitro.ramMb} MB`],
+    ["load", num(timesText(web.usableMs, vitro.usableMs)), num(timeText(web.usableMs)), num(timeText(vitro.usableMs))],
+    ["scroll", num(timesText(vitro.scrollFps, browserFps)), `~${browserFps} fps`, `${Math.round(vitro.scrollFps)} fps`],
+    ["memory", `${Math.round((1 - vitro.ramMb / web.ramMb) * 100)}%`, `${web.ramMb.toLocaleString(lang)} MB`, `${vitro.ramMb} MB`],
   ];
   return (
     <section className={s.hero} aria-labelledby="vitro-title">
@@ -44,15 +50,15 @@ export function VitroStory({ facts }: { facts: StoryFacts }) {
         <div className={s.copy}>
           <div className={s.brand}>
             <Image src="/brand/vitro.svg" alt="" width={42} height={42} />
-            Vitro <a href="#try">Try the beta ↓</a>
+            Vitro <a href="#try">{t("vitro.hero.try")} ↓</a>
           </div>
-          <h1 id="vitro-title">Your dashboard,<br />at native speed.</h1>
-          <p>Vitro draws supported cards directly on your Android tablet or wall panel. Keep building your dashboard in Home Assistant, just as you do today.</p>
+          <h1 id="vitro-title">{lines(t("vitro.hero.title"))}</h1>
+          <p>{t("vitro.hero.lede")}</p>
           <div className={s.actions}>
-            <a href="#vitro-check">Check your dashboard <span aria-hidden="true">↓</span></a>
+            <a href="#vitro-check">{t("vitro.hero.check")} <span aria-hidden="true">↓</span></a>
             <a href="#comparison">
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path d="M5 3 15 9 5 15Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" fill="none" /></svg>
-              Watch the comparison
+              {t("vitro.hero.watch")}
             </a>
           </div>
         </div>
@@ -60,14 +66,14 @@ export function VitroStory({ facts }: { facts: StoryFacts }) {
       </div>
       <div className={s.proof}>
         <dl>
-          {metrics.map(([gain, label, before, after]) => (
-            <div key={label}>
-              <dt><strong>{gain}</strong> {label}</dt>
-              <dd><span className={s.srOnly}>Browser </span>{before} <span aria-hidden="true">→</span> <b><span className={s.srOnly}>Vitro </span>{after}</b></dd>
+          {metrics.map(([id, gain, before, after]) => (
+            <div key={id}>
+              <dt>{rich(t, `story.vitro.${id}`, { factor: <strong>{gain}</strong> })}</dt>
+              <dd><span className={s.srOnly}>{t("vitro.browser")} </span>{before} <span aria-hidden="true">→</span> <b><span className={s.srOnly}>Vitro </span>{after}</b></dd>
             </div>
           ))}
         </dl>
-        <p>Browser vs. Vitro on the <Link href={`/frames/${STORY_FRAME}`}>{frame}</Link>. Load and scroll tests used 120 cards and four live cameras.</p>
+        <p>{rich(t, "vitro.hero.note", { frame: <Link href={linkIn(lang, `/frames/${STORY_FRAME}`)}>{frame}</Link> })}</p>
       </div>
     </section>
   );

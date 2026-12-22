@@ -7,9 +7,9 @@ On a video call you can see who's at the door. The panel sends sound only. Offic
 Glassworks' shard key and read **From Glassworks**; the builds this repo makes for testing are signed with each
 developer's own key.
 
-It's a shard, an add-on for the panel ([shards](../../docs/design/shards/README.md)). Install it on the panel's Manage
-page (upload the `.gwp` or paste its link; a Home Assistant administrator has to be signed in), then turn it on under
-**Shards** in the panel's settings or on Manage. Nothing is installed in Home Assistant: it reaches the intercom through
+It's a shard, an add-on for the panel ([shards](../../docs/design/shards/README.md)). Open **Shards**
+in the panel's settings or in Manage, and choose **Install and enable** for Intercom. Glassworks restarts to run it. In
+the Google Play version it's already in the app: just turn it on. Nothing is installed in Home Assistant: it reaches the intercom through
 the panel's ESPHome device.
 
 ## What it does
