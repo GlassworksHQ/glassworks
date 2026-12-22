@@ -251,6 +251,11 @@ and `pr.yml`) and `:engine-vitro` (`pr.yml`), so edits to other workflows do not
 unrelated modules. `vitro-parity-generated` also skips reinstalling Chromium when its `vitro-islands` cache hit
 already holds `chrome-headless-shell`.
 
+**PRs read shared caches instead of duplicating them.** `vitro-locale-frontend-*`, `vitro-parity-fake-*` (shard 0
+only), and `setup-gradle` across `pr.yml` restore the shared caches on pull requests and save only on non-PR runs
+(`push` to `main`, nightly `schedule`, `workflow_dispatch`), keeping the repository under GitHub's 10 GB cache cap
+so PR-scoped copies do not evict `main`'s caches.
+
 ## Reruns
 
 A download that fails on one runner tends to keep failing there. On #631's runs (2026-11-19) the plugin portal and
