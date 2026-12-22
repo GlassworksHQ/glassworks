@@ -157,12 +157,13 @@ class VisualParityWave2Test {
 
     @Test
     fun bothCardsAreTierTwo() {
-        // bar-card 3.2.0's options Vitro draws stay native with its script a resource or not; one it doesn't (the
-        // change animation) goes to the island when the script is there.
+        // bar-card 3.2.0's options Vitro draws stay native with its script a resource or not; one it doesn't
+        // (entity_row) goes to the island when the script is there.
         val bar = "custom:bar-card"
         assertEquals("$bar is Tier 2", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar"}"""), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
         assertEquals("$bar with its script", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x"}""")))
-        assertEquals("$bar animated", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x", "animation": {"state": "on"}}""")))
+        assertEquals("$bar animated", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x", "animation": {"state": "on"}}""")))
+        assertEquals("$bar entity_row", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "$bar", "entity": "sensor.x", "entity_row": true}""")))
         // modern-circular-gauge 0.15.0's standard ring is drawn natively, its script a resource or not.
         val gauge = """{"type": "custom:modern-circular-gauge", "entity": "sensor.x"}"""
         assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card(gauge)))
