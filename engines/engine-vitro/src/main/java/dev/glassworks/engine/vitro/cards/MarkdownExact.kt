@@ -193,7 +193,8 @@ class MdStack {
                 v.breakStrategy = v.breakStrategy
                 true
             } ?: false
-            is FrameLayout -> v.getChildAt(0)?.let { give(it, f + v.paddingTop) } ?: false
+            // Its content too: the frame would take the content's last measure at the same width.
+            is FrameLayout -> v.getChildAt(0)?.let { c -> give(c, f + v.paddingTop).also { if (it) c.forceLayout() } } ?: false
             else -> false
         }
     }
