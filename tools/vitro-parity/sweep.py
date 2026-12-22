@@ -862,7 +862,7 @@ def on_disk():
 
 def same_inputs(old, new):
     """Whether a committed case draws from the same inputs as a new one: its route can be kept."""
-    keys = ("card", "view_config", "fixture", "dark", "theme")
+    keys = ("card", "view_config", "fixture", "dark", "theme", "theme_vars")
     return all(old.get(k) == new.get(k) for k in keys)
 
 

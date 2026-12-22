@@ -23,7 +23,7 @@ import dev.glassworks.engine.vitro.cards.CardBuild
 import dev.glassworks.engine.vitro.cards.CardBuilder
 import dev.glassworks.engine.vitro.cards.CardHost
 import dev.glassworks.engine.vitro.cards.CardSpecs
-import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.cssBlockText
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.lineBox
@@ -294,7 +294,10 @@ private val buildFrames = ThreadLocal<ArrayList<View>?>()
 internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (View) -> Unit, root: View): View {
     val title = card.title?.takeIf { it.isNotEmpty() } ?: return root.also(pad)
     val exact = root is ExactStackColumn
-    return (if (exact) ExactStackColumn(context) else LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }).apply {
+    return (if (exact) TitledStackColumn(context) else TitledColumn(context)).apply {
+        // CSS `overflow: visible`, as [ExactStackColumn] and the grid.
+        clipChildren = false
+        clipToPadding = false
         pad(this)
         val header = stackTitle(ctx, title)
         // Its 24 and 16 px paddings, and its line box: 1.2 times its font size, as [stackTitle] sets it.
@@ -307,14 +310,15 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
 /**
  * The stacks' `h1.card-header`: `--ha-card-header-font-size` (24 px) in the normal weight, `line-height:
  * var(--ha-line-height-condensed)` (1.2), `letter-spacing: -0.012em`, `padding: 24px 16px 16px`, in
- * `--ha-card-header-color` (the primary text color), aligned by `--ha-stack-title-text-align` (start). It wraps.
+ * `--ha-card-header-color` (the primary text color), aligned by `--ha-stack-title-text-align` (start). It wraps between
+ * words, and a word wider than the stack runs on past it ([dev.glassworks.engine.vitro.cards.CssBlockText]).
  */
 internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextView {
     val vars = ctx.theme.vars + ctx.cardVars
     fun v(name: String) = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0).trim() }?.takeIf { it.isNotEmpty() }
     val size = v("ha-card-header-font-size")?.let { ThemeResolver.parseDimensionDp(it, 24f) } ?: 24f
     val color = v("ha-card-header-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
-    return cssText(ctx, size, color).apply {
+    return cssBlockText(ctx, size, color).apply {
         text = title
         setCssLetterSpacing(-0.012f)
         textAlignment = when (v("ha-stack-title-text-align")?.lowercase()) {

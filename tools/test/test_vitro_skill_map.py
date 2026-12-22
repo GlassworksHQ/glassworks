@@ -17,6 +17,7 @@ class VitroSkillMapTest(unittest.TestCase):
     def test_new_rules_and_nested_reasons_reach_the_reference(self):
         rules = json.loads(generator.OPTIONS.read_text(encoding="utf-8"))
         defs = rules["defs"]
+        defs["columnCount"]["range"][1] = 48
         rules["cards"]["example-core"] = {}
         rules["cards"]["custom:example-card"] = {}
         defs["tileFeature"]["cases"]["example-feature"] = {
@@ -30,6 +31,7 @@ class VitroSkillMapTest(unittest.TestCase):
         rules["view"]["keys"]["type"]["values"].append("example-view")
         rules["cards"]["example-core"]["why"] = "example | reason"
         rendered = generator.render(generator.MAP.read_text(encoding="utf-8"), rules)
+        self.assertIn("`max_columns` (whole numbers from 1 to 48)", rendered)
         for token in ("example-core", "custom:example-card", "example-feature", "example-style",
                       "example-chip", "example-wrapper", "example_domain", "example-view"):
             self.assertIn(f"`{token}`", rendered)

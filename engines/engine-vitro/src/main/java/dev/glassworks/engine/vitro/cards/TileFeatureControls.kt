@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,7 +16,10 @@ import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -31,7 +35,14 @@ internal fun supports(s: EntityState?, bit: Int): Boolean =
     ((s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and bit != 0
 
 /** One `ha-control-button` of a [ButtonGroup]: [key] names it, [onTap] runs unless it's [disabled]. */
-internal class GroupButton(val key: String, val icon: String, val label: String, val disabled: Boolean, val onTap: () -> Unit)
+internal class GroupButton(
+    val key: String,
+    val icon: String,
+    val label: String,
+    val disabled: Boolean,
+    val activeColor: Int? = null,
+    val onTap: () -> Unit,
+)
 
 /**
  * HA's `ha-control-button-group` of `ha-control-button`s as the card features style them (`card-feature-styles.ts`):
@@ -40,7 +51,7 @@ internal class GroupButton(val key: String, val icon: String, val label: String,
  * `--disabled-text-color`, and sends nothing. The group is a flex row: its first button on the right in a right-to-left
  * page ([MirrorLinearLayout], #3104).
  */
-internal class ButtonGroup(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
+internal class ButtonGroup(private val ctx: VitroCardContext, private val noStretch: Boolean = false, private val lineIcons: Boolean = false) : MirrorLinearLayout(ctx.context) {
     private var keys: List<String>? = null
     private val views = ArrayList<Pair<FrameLayout, MdiIconView>>()
     private var current: List<GroupButton> = emptyList()
@@ -49,16 +60,68 @@ internal class ButtonGroup(private val ctx: VitroCardContext) : MirrorLinearLayo
         orientation = HORIZONTAL
     }
 
+    private val spill = if (noStretch) CardSpill(this) else null
+    private val spillTouch = SpillTouch(this)
+    private var overflows = false
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (spill == null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // Inline area controls prefer 48 CSS px each. The slotted buttons flex down to the
+        // intrinsic 20 px icon, then overflow from the start edge of the end-aligned group.
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
+        val natural = ctx.px(48f) * childCount + gaps
+        val minimum = ctx.px(20f) * childCount + gaps
+        setPaddingRelative((width - natural).coerceAtLeast(0), 0, 0, 0)
+        clipToPadding = false
+        super.onMeasure(MeasureSpec.makeMeasureSpec(maxOf(width, minimum), MeasureSpec.EXACTLY), heightMeasureSpec)
+        setMeasuredDimension(width, measuredHeight)
+        overflows = width < minimum
+        updateSpill()
+    }
+
+    private fun updateSpill() {
+        if (overflows) {
+            spill?.spill()
+            spillTouch.start()
+        } else {
+            spill?.unspill()
+            spillTouch.stop()
+        }
+    }
+
+    // A cached view comes back at the same size, with nothing in it measured again.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // Measured before it was here, it knew only the boxes round it then.
+        spillTouch.stop()
+        updateSpill()
+    }
+
+    override fun onDetachedFromWindow() {
+        spill?.unspill()
+        spillTouch.stop()
+        super.onDetachedFromWindow()
+    }
+
     fun bind(buttons: List<GroupButton>) {
+        val previous = current
         current = buttons
         val k = buttons.map { it.key }
+        var restoreFocus = -1
         if (k != keys) {
+            // A newly available control can move the focused button. Match by key and occurrence.
+            val focused = indexOfChild(focusedChild)
+            previous.getOrNull(focused)?.let { button ->
+                val occurrence = previous.take(focused).count { it.key == button.key }
+                restoreFocus = k.indices.filter { k[it] == button.key }.getOrNull(occurrence) ?: -1
+            }
             keys = k
             removeAllViews()
             views.clear()
             buttons.forEachIndexed { i, _ ->
                 val icon = MdiIconView(ctx.context).apply { alpha = 0.95f }
-                val box = FrameLayout(ctx.context).apply {
+                val box = (if (lineIcons) LineIconBox(ctx) else FrameLayout(ctx.context)).apply {
                     background = featureFill(ctx)
                     applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
                     isFocusable = true
@@ -76,7 +139,12 @@ internal class ButtonGroup(private val ctx: VitroCardContext) : MirrorLinearLayo
             box.contentDescription = b.label
             box.isEnabled = !b.disabled
             box.isClickable = !b.disabled
-            icon.setIcon(b.icon, if (b.disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
+            if (b.activeColor != null || previous.getOrNull(i)?.activeColor != null) {
+                val color = b.activeColor ?: ctx.theme.color("disabled-color")
+                (box.background as GradientDrawable).setColor(CardSurface.withAlpha(color, 0.2f))
+            }
+            icon.setIcon(b.icon, b.activeColor ?: if (b.disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
+            if (i == restoreFocus && box.isEnabled) box.requestFocus()
         }
     }
 }

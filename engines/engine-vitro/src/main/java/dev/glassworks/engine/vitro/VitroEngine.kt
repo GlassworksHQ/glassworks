@@ -78,6 +78,8 @@ import dev.glassworks.web.HaPageStorage
 import org.json.JSONArray
 import org.json.JSONObject
 
+private enum class PageVisit { LOAD, PUSH, REPLACE }
+
 /**
  * Vitro: experimental native Android Lovelace rendering [Engine] for Glassworks.
  *
@@ -915,8 +917,6 @@ class VitroEngine(
             // And for the dashboard's Lovelace resources, which decide its islands and whether it goes to HA's frontend:
             // one answer per server, so only a cold start (or another HA) waits, and only when they land after the config.
             vitroView.holdFirstBuildForResourcesMs = FIRST_RESOURCES_WAIT_MS
-            // A dashboard still visible while another loads may neither report its location nor open a dialog.
-            fun ownsRoute() = displayedDashboard == (currentOrigin to currentDashboardPath)
             vitroView.onViewSelected = selected@{ v ->
                 // An empty filter subscribes to every entity, which auto-entities' runtime filters need.
                 selectedFollowsAll = CardRouter.followsAllEntities(v) || v.index in walkedViews
@@ -991,10 +991,14 @@ class VitroEngine(
             main.post { host.onConnect(port) }
         }
 
-        override fun load(url: String) {
+        // A dashboard still visible while another loads no longer owns the page.
+        private fun ownsRoute() = displayedDashboard == (currentOrigin to currentDashboardPath)
+
+        override fun load(url: String) = loadPage(url, PageVisit.LOAD)
+
+        private fun loadPage(url: String, visit: PageVisit) {
             // A navigation queued before the activity went away: a new client here would outlive the page.
             if (disposed) return
-            assist.close()
             // A path (`/history`) is one on Home Assistant: no engine loads a bare path, and the legacy one's lockdown
             // refuses it for its missing origin. The core sends URLs; a path that reaches here goes on HA's origin too.
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
@@ -1003,22 +1007,26 @@ class VitroEngine(
                     Log.w(logTag, "Not a URL, nor a path on a known Home Assistant: nothing loads")
                     return
                 }
-                if (resolved != url) {
-                    load(resolved)
-                    return
-                }
+                if (resolved != url) return loadPage(resolved, visit)
             }
             val redirected = host.redirect(url)
             if (redirected != null) {
                 if (redirected == "about:blank") return
-                load(redirected)
+                return loadPage(redirected, visit)
+            }
+            if (visit != PageVisit.LOAD && sameDocumentFragment(currentUrl, url) && nativeActive && ownsRoute() &&
+                !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl) {
+                currentUrl = url
+                lastNativeUrl = url
+                host.onLocationChange(url)
                 return
             }
+            assist.close()
             handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()
             finishToolbarVisit()
-            currentUrl?.let { if (it != url) remember(it) }
+            if (visit != PageVisit.REPLACE) currentUrl?.let { if (it != url) remember(it) }
             currentUrl = url
 
             NativePanels.close(vitroView)
@@ -1315,10 +1323,7 @@ class VitroEngine(
                 }
                 "navigate" -> {
                     val u = m.optString("url", "").ifEmpty { return }
-                    main.post {
-                        if (m.optBoolean("replace", false)) currentUrl = null
-                        load(u)
-                    }
+                    main.post { loadPage(u, if (m.optBoolean("replace", false)) PageVisit.REPLACE else PageVisit.PUSH) }
                 }
             }
         }
@@ -1328,15 +1333,8 @@ class VitroEngine(
          * true})` (`navigation_replace`), so the page it leaves is no step in the history and back skips it.
          */
         private fun navigateInPlace(path: String, replace: Boolean = false) {
-            // Anything else is a path on Home Assistant, its query and fragment kept. One with another scheme stays a
-            // path there (`/javascript:…`), as before: it never runs in the page.
-            val url = if (path.startsWith("http://") || path.startsWith("https://")) {
-                path
-            } else {
-                FrontendUrls.pathOn(currentOrigin, path) ?: return
-            }
-            if (replace) currentUrl = null // the page left isn't a step to come back to
-            load(url)
+            val url = cardActionUrl(currentOrigin, path) ?: return
+            loadPage(url, if (replace) PageVisit.REPLACE else PageVisit.PUSH)
         }
 
         /**

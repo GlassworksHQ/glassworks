@@ -122,6 +122,32 @@ class InkWeightTest {
     private val violet = 0xff2d1e55.toInt()
     private val gold = 0xfff6ca75.toInt()
 
+    @Test fun theSamePixelsOverAGradientWeighTheSame() {
+        // Run 50898182920, b630b, w150 (#3458): "E v e ni" over artwork, the text boxes a row apart over the same pixels,
+        // none more than two levels off. One paper sample sat at the reader's own cut and counted on one side only.
+        val ink = 0xff9b9b9b.toInt()
+        fun pixels(side: String) = ImageIO.read(requireNotNull(javaClass.getResource("dusk-$side.png"))).let { it.getRGB(0, 0, 17, it.height, null, 0, 17) }
+        val web = pixels("web")
+        val vitro = pixels("vitro")
+        val rows = web.size / 17
+        fun run(top: Int) = ParityGates.Run("E v e ni", "E v e ni", 1, intArrayOf(0, top, 17, rows - 1), 12.0, 400, ink)
+        fun ratio(left: IntArray, leftTop: Int, right: IntArray, rightTop: Int): Double {
+            val a = run(leftTop)
+            val b = run(rightTop)
+            val (w, v) = requireNotNull(ParityGates.pairedProfiles(ParityGates.TextPair(a, b, emptyList()), left, 17, rows, right, 17, rows, 1.5f, listOf(a), listOf(b)))
+            return requireNotNull(v).weight / requireNotNull(w).weight
+        }
+        assertEquals(1.0, ratio(web, 0, vitro, 1), 0.0)
+        assertEquals(1.0, ratio(vitro, 1, web, 0), 0.0)
+        // A stroke a pixel wider on the same gradient is still heavier.
+        fun away(p: Int) = listOf(16, 8, 0).sumOf { k -> ((p shr k and 255) - (ink shr k and 255)).let { it * it } }
+        val heavier = IntArray(vitro.size) { i -> if (i % 17 == 0 || away(vitro[i]) <= away(vitro[i - 1])) vitro[i] else vitro[i - 1] }
+        assertTrue(ratio(web, 0, heavier, 1) - 1 > DeviceParityReportTest.weightTolerance("E v e ni"))
+        // Nor does one pixel a shade off let the rest pass as the same picture: both are read as they are.
+        val off = vitro.copyOf().also { it[2 * 17 + 2] += 0x030303 }
+        assertTrue(kotlin.math.abs(ratio(web, 0, off, 1) - 1) > DeviceParityReportTest.weightTolerance("E v e ni"))
+    }
+
     @Test fun aThickerHorizontalStrokeShowsOnLightAndColoredFields() {
         fun checkStroke(a: Int, b: Int, ink: Int) {
             fun stroke(rows: Int) = IntArray(100) { if (it < 48) a else if (it < 100 - rows * 10) b else ink }
@@ -532,22 +558,45 @@ class InkWeightTest {
         assertEquals(marked to plain, stems(bars, stemCrop(45)))
     }
 
-    private fun twoRowBar(shade: Int) = patch(6..12, 9..10, shade).apply {
+    private fun bar(shade: Int, height: Int = 2, x: IntRange = 6..12) = patch(x, 9 until 9 + height, shade).apply {
         for (row in 0..19) fill(0xff1c1c1c.toInt(), row * 50 + 20, row * 50 + 50)
     }
 
     @Test fun aMissingTwoRowBarStillFailsWeight() {
-        val plain = twoRowBar(28)
-        val marked = twoRowBar(130)
+        val plain = bar(28)
+        val marked = bar(130)
         val (a, b) = stems(plain, marked)
         assertEquals(14 * 102 / 227.0, b.mass - a.mass, 1e-9)
         assertTrue(1 - a.weight / b.weight > ParityGates.MAX_WEIGHT)
         assertEquals(b to a, stems(marked, plain))
     }
 
+    @Test fun aCrossbarThickEnoughToLookLikePaperAddsWeightBetweenTheStems() {
+        val plain = bar(28)
+        for (height in 3..4) for (shade in listOf(130, 135, 142)) {
+            val marked = bar(shade, height)
+            val (a, b) = stems(plain, marked)
+            assertEquals(13, a.width)
+            assertEquals(a.width, b.width)
+            assertEquals(7 * height * (shade - 28) / 227.0, b.mass - a.mass, 1e-9)
+            assertEquals(b.mass / a.mass, b.weight / a.weight, 1e-9)
+            assertTrue(1 - a.weight / b.weight > ParityGates.MAX_WEIGHT)
+            assertEquals(b to a, stems(marked, plain))
+        }
+    }
+
+    @Test fun aDetachedOrDimmerPatchBetweenTheStemsIsStillPaper() {
+        val plain = bar(28)
+        for (patch in listOf(bar(130, 3, 7..11), bar(130, 3, 6..11), bar(130, 3, 7..12), bar(96, 3))) {
+            val (a, b) = stems(plain, patch)
+            assertEquals(a.weight, b.weight, 1e-9)
+            assertEquals(b to a, stems(patch, plain))
+        }
+    }
+
     @Test fun aTwoRowBarCanBeBrighterThanTheAdjacentFringe() {
-        val faint = twoRowBar(130)
-        val bright = twoRowBar(131)
+        val faint = bar(130)
+        val bright = bar(131)
         val (a, b) = stems(faint, bright)
         assertEquals(14 / 227.0, b.mass - a.mass, 1e-9)
         assertTrue(b.weight / a.weight - 1 in 0.0..0.001)
@@ -636,6 +685,23 @@ class InkWeightTest {
         assertEquals(32 + 16 * 102 / 227.0, result.mass, 1e-9)
     }
 
+    @Test fun aSquareAtTheFringeShadeCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5, 130))
+
+    @Test fun aChipBrighterThanTheFringeCannotHideHeavierStems() {
+        checkPaper(patch(10..12, 4..5, 135))
+        checkPaper(patch(6..8, 4..5, 135))
+    }
+
+    @Test fun aShortBrightStrokeStillCountsWhenItIsTheOnlyDifference() {
+        for ((x, shade) in listOf(10..11 to 130, 10..12 to 135, 6..8 to 135, 0..1 to 130, 36..38 to 135)) {
+            val marked = patch(x, 4..5, shade)
+            val plain = stemCrop(45)
+            val (a, b) = stems(plain, marked)
+            assertEquals(2 * x.count() * (shade - 28) / 227.0, b.mass - a.mass, 1e-9)
+            assertEquals(b to a, stems(marked, plain))
+        }
+    }
+
     @Test fun aChipOnlyTwoRowsHighCannotHideHeavierStems() = checkPaper(patch(10..11, 4..5))
     @Test fun aPanelBesideAnAntialiasedEdgeLeavesTheEdgeInPlace() {
         // A one-column fill cannot borrow the stem's adjacent fringe as its counterpart.
@@ -718,4 +784,22 @@ class InkWeightTest {
 
     @Test fun greenShadesUnderWhiteStemsStillExposeOnePixelOfExtraInk() =
         checkShadeSwap(0xff154824.toInt(), 0xff1b5030.toInt(), 0xff823941.toInt(), 0xffffffff.toInt(), 0xff91aa95.toInt())
+
+    @Test fun crossbarRestorationNeverLowersValidLocalCoverage() {
+        // #3466 review: local paper 28 beside stems (core 39, fringe 33) under a crop whose modal background is 31.
+        // Restoring the crossbar with the crop-wide paper must never lower the local-paper-28 coverage already measured.
+        fun gray(v: Int) = (0xff shl 24) or (v shl 16) or (v shl 8) or v
+        val pixels = IntArray(50 * 20) { gray(31) }
+        for (y in 2..6) {
+            for (x in 0..19) pixels[y * 50 + x] = gray(28)
+            for (x in listOf(4, 14)) pixels[y * 50 + x] = gray(39)
+            for (x in listOf(3, 5, 13, 15)) pixels[y * 50 + x] = gray(33)
+        }
+        for (y in 3..5) for (x in 6..12) pixels[y * 50 + x] = gray(if (x % 2 == 0) 34 else 37)
+        for (y in 15..19) for (x in 40..49) pixels[y * 50 + x] = gray(90)
+        val p = requireNotNull(ParityGates.inkProfile(pixels, 50, 20, intArrayOf(0, 0, 50, 20), gray(39)))
+        assertEquals(13, p.width)
+        // Local paper 28 gives mass 33.0 over effective width 11 + 2 * (5 / 11) = 131 / 11 -> weight 2.770992 (not 2.577608 from paper 30).
+        assertEquals(33.0 / (13 - 2 + 2.0 * (5.0 / 11.0)), requireNotNull(p.localWeight), 1e-6)
+    }
 }

@@ -364,6 +364,7 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
     /** A section's params: they carry its exact-top fraction ([ExactOrigin.ofY]), which its rows round from (#3009). */
     class SectionParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
         override var originFractionY = 0f
+        internal var remeasureY = false
 
         constructor(source: ViewGroup.LayoutParams) : super(source)
         constructor(source: LinearLayout.LayoutParams) : super(source)
@@ -391,11 +392,34 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
         else -> SectionParams(p)
     }
 
+    private var settlingY = false
+    private val layOutAgainY = ArrayList<View>()
+
+    override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+        if (settlingY) {
+            val lp = child.layoutParams as? SectionParams
+            if (lp == null || !lp.remeasureY) return
+            lp.remeasureY = false
+        }
+        super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+    }
+
     // Each section's exact-top fraction, which its rows round from: a new one measures them again (#3009). As tall as
     // its sections' exact heights, which [onLayout] moves them by (#3007 review).
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        ExactHeight.settleFractionsY(this) { super.onMeasure(widthMeasureSpec, heightMeasureSpec) }
+        ExactHeight.settleFractionsY(
+            this,
+            onLayOutAgain = { c -> if (c !in layOutAgainY) layOutAgainY += c },
+            onRemeasure = { c -> (c.layoutParams as? SectionParams)?.remeasureY = true },
+        ) {
+            settlingY = true
+            try {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            } finally {
+                settlingY = false
+            }
+        }
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         val grow = ExactHeight.grownBy(this)
         if (grow != 0) setMeasuredDimension(measuredWidth, measuredHeight + grow)
@@ -405,6 +429,8 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         ExactHeight.stack(this)
+        for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
+        layOutAgainY.clear()
     }
 }
 

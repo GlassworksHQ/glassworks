@@ -514,15 +514,22 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
         when (type) {
             "template" -> {
-                var iconName = "mdi:home"
+                var iconName = ""
                 var iconColor: Int? = null
-                fun paintIcon() = icon.setIcon(iconName.ifBlank { "mdi:home" }, iconColor ?: st.textColor)
-                bindChipField(c, "content", eid) { setLabel(it) }
-                bindChipField(c, "icon", eid) { iconName = it; icon.visibility = if (it.isBlank()) GONE else VISIBLE; syncGap(); paintIcon() }
-                bindChipField(c, "icon_color", eid) { iconColor = MushroomColors.parse(it, ctx.theme); paintIcon() }
-                if (c.text("icon").isNullOrBlank()) icon.visibility = GONE
-                syncGap()
-                paintIcon()
+                fun paintIcon() {
+                    icon.setIcon(iconName, iconColor ?: st.textColor)
+                    icon.picture = ctx.mushroomWeatherIcon(iconName)
+                    icon.visibility = when {
+                        iconName.isBlank() -> GONE
+                        // ha-state-icon keeps its flex slot for a bare name without a weather picture.
+                        icon.picture == null && ':' !in iconName -> INVISIBLE
+                        else -> VISIBLE
+                    }
+                    syncGap()
+                }
+                bindChipField(c, "content") { setLabel(it) }
+                bindChipField(c, "icon") { iconName = it; paintIcon() }
+                bindChipField(c, "icon_color") { iconColor = MushroomColors.parse(it, ctx.theme); paintIcon() }
             }
             "back", "menu", "action" -> {
                 val fallback = when (type) {
@@ -594,16 +601,12 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     }
 
     /** Applies a chip field now when static, or every time HA re-renders it when it is a template. */
-    private fun bindChipField(c: JSONObject, key: String, entityId: String?, apply: (String) -> Unit) {
+    private fun bindChipField(c: JSONObject, key: String, apply: (String) -> Unit) {
         // A key left empty in YAML (JSON null) is no value, not the text "null" (#1659).
         val raw = if (c.isNull(key)) "" else c.optString(key, "")
         if (isTemplate(raw)) {
             apply("")
-            bind {
-                ctx.subscribeTemplate(withEntityVariable(raw, entityId)) { rendered ->
-                    ctx.main.post { apply(rendered.trim()) }
-                }
-            }
+            bind { ctx.subscribeMushroomField(raw, c) { apply(it.trim()) } }
         } else {
             apply(raw)
         }

@@ -875,7 +875,7 @@ data class CardConfig(
         return out
     }
 
-    fun gridColumns(): Int = raw.optInt("columns", 3).coerceIn(1, 6)
+    fun gridColumns(): Int = raw.optInt("columns", 3).coerceAtLeast(1)
     fun gridOptionsColumns(): Int? = raw.optJSONObject("grid_options")?.let { g ->
         if (g.has("columns") && !g.isNull("columns")) g.optInt("columns", 0).takeIf { it > 0 } else null
     }
@@ -1030,7 +1030,7 @@ object CardRouter {
 
     internal fun scanFollowsAllEntities(view: ViewConfig): Boolean {
         view.scans.incrementAndGet()
-        // An area card's sensors, alerts and camera are its area's entities, known only from HA's registries.
+        // An area card's sensors, alerts, controls and camera are its area's entities, known only from HA's registries.
         // A shopping list card without an entity shows the first to-do list it finds.
         fun walk(c: CardConfig): Boolean = c.type in FOLLOWS_ALL_TYPES || c.childCards.any(::walk) ||
             (c.type == "shopping-list" && c.entity == null) ||
@@ -1212,7 +1212,7 @@ object LovelaceParser {
             type = inferredType,
             theme = raw.text("theme"),
             background = raw.text("background"),
-            maxColumns = raw.optInt("max_columns", 4).coerceIn(1, 6),
+            maxColumns = raw.optInt("max_columns", 4).coerceAtLeast(1),
             sections = sections,
             cards = cards,
             badges = badges,
@@ -1348,10 +1348,10 @@ object AreaCardConfig {
     fun displayType(raw: JSONObject): String =
         raw.optString("display_type", "").ifEmpty { if (raw.optBoolean("show_camera", false)) "camera" else "picture" }
 
-    /** True when the card reads its area's entities (sensors, alerts, its camera), not only HA's registries. */
+    /** True when the card reads its area's sensors, alerts, controls or camera, not only HA's registries. */
     fun readsAreaEntities(raw: JSONObject): Boolean =
         (raw.optJSONArray("sensor_classes")?.length() ?: 0) > 0 || (raw.optJSONArray("alert_classes")?.length() ?: 0) > 0 ||
-            displayType(raw) == "camera"
+            displayType(raw) == "camera" || (raw.optJSONArray("features")?.length() ?: 0) > 0
 }
 
 /**

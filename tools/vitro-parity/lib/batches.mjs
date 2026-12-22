@@ -7,9 +7,8 @@
 // density, as tall as an API 29 emulator draws reliably), and every card is drawn at each of [WIDTHS]. A Sections
 // view does the sizing, as HA's frontend and Vitro both lay it out: a theme pins its six columns to [GRID]
 // (`--ha-view-sections-column-min-width` = max-width), and each width is a section of its own `column_span`, 1 to 4.
-// Its card fills the section (`grid_options.columns: full`), so the card is that wide on both sides. Six columns and
-// four-column sections are as far as Vitro lays out (its compat rule hands a view of more to HA's frontend), so the
-// widths are a series of one column's step, and the canvas is narrow and tall.
+// Its card fills the section (`grid_options.columns: full`), so the card is that wide on both sides. Six columns
+// fit this canvas. Vitro accepts wider views too, but a section still spans at most four columns here.
 //
 // The rules that keep a batch's cards from changing each other:
 //   - One card per section: a case's four sections, three cases' at a time, fill whole rows of the six columns
@@ -187,6 +186,47 @@ export function gridTheme(theme, themes = {}) {
   return { name: `${theme} · ${GRID_THEME}`, vars: { ...(themes[theme] || {}), ...GRID_VARS } };
 }
 
+/** Where a case's own theme is named ([caseTheme]): the case's id follows. */
+export const CASE_THEME_PREFIX = 'Parity case ';
+
+/**
+ * A card case's own theme (#3438): its `theme_vars` (HA's theme format: no leading `--`) over its named `theme`'s
+ * variables, or over HA's default with none, as a theme named after the case. The fake HA serves it only while that
+ * case is current (POST /vitro-parity/case `themes`), so the shared themes every reference is drawn with
+ * (refs/shared.json) stay as they are and a themed case needs only its own capture. Vitro's host render adds the same
+ * theme ([ParityCase.themesFor]), and the device run lists every case's in its home. A named theme with `modes` keeps
+ * them, so a mode's own variable still wins over the case's, as in HA. Null for a case with no `theme_vars`; throws for
+ * a case that isn't a card (a view, dashboard or panel picks its own theme).
+ */
+export function caseTheme(c, themes = {}) {
+  const vars = c.theme_vars;
+  if (vars == null) return null;
+  if (typeof vars !== 'object' || Array.isArray(vars) || !Object.keys(vars).length) throw new Error(`${c.id}: \`theme_vars\` is an object of theme variables`);
+  if (!c.card) throw new Error(`${c.id}: \`theme_vars\` is for a card case; a view, dashboard or panel picks its own theme`);
+  for (const [k, v] of Object.entries(vars)) {
+    if (k.startsWith('--') || typeof v !== 'string') throw new Error(`${c.id}: theme variable ${k} is written as HA's themes write it: no leading --, a string value`);
+  }
+  return { name: `${CASE_THEME_PREFIX}${c.id}`, vars: { ...(c.theme ? themes[c.theme] || {} : {}), ...vars } };
+}
+
+/** The theme a card case's view names: its own ([caseTheme]), else its `theme`, else none. */
+export const viewThemeOf = (c) => caseTheme(c)?.name ?? c.theme ?? null;
+
+/** [themes] (`frontend/get_themes`' `themes`) with each of [cases]' own themes ([caseTheme]) added. */
+export function withCaseThemes(cases, themes = {}) {
+  const out = { ...themes };
+  for (const c of cases) {
+    const own = caseTheme(c, themes);
+    if (own) {
+      if (Object.hasOwn(themes, own.name)) {
+        throw new Error(`${c.id}: case theme ${own.name} collides with a shared theme of the same name`);
+      }
+      out[own.name] = own.vars;
+    }
+  }
+  return out;
+}
+
 /**
  * The cases' custom:button-card templates, as one dashboard's `button_card_templates`: button-card reads them at the top
  * of the dashboard, both where HA's references are captured (capture.mjs) and on the device (device.mjs). A dashboard
@@ -291,7 +331,7 @@ export function batchKey(c) {
   if (c.toast) return `toast:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
-    dark: c.dark !== false, theme: c.theme || null,
+    dark: c.dark !== false, theme: viewThemeOf(c),
     // A single page visits one warm-up view before entering this batch.
     ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
@@ -849,7 +889,7 @@ export function batchView(id, cases, onlyWidth) {
     path: id,
     type: 'sections',
     max_columns: columns,
-    theme: gridTheme(c0.theme).name,
+    theme: gridTheme(viewThemeOf(c0)).name,
     sections: order.map((s) => ({ type: 'grid', column_span: s.span, cards: [sizedCard(cases.find((c) => c.id === s.case).card, s.span)] })),
   };
 }

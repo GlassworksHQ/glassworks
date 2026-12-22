@@ -56,6 +56,32 @@ class GlanceTitleScriptTest {
     }
 
     /**
+     * A wrapped title moved to another fraction of a px without the card being measured again (#3487): it's set anew each
+     * time, and has to be broken and marked anew too. `glance-title-arabic` at 150 px lost its mark, and ran from the right.
+     */
+    @Test fun aWrappedTitleKeepsItsSideAndItsLinesAtEveryFraction() {
+        for (text in listOf("الإلكترونيات المنزلية", "התאורה בקומה העליונה", "Elektroinstallationsraum im Keller")) {
+            val raw = JSONObject().put("type", "glance").put("title", text).put("entities", org.json.JSONArray())
+            val card = GlanceCardView(ctx(), CardConfig("glance", raw))
+            val params = dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1)
+            card.layoutParams = params
+            card.measure(MeasureSpec.makeMeasureSpec(225, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            card.layout(0, 0, 225, card.measuredHeight)
+            val title = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.CssBlockText>().single()
+            fun shown() = Triple(title.text.toString(), (0 until title.lineCount).map { title.layout.getLineLeft(it) }, title.layout.getParagraphDirection(0))
+            val first = shown()
+            assertTrue("$text wraps", title.lineCount > 1)
+            assertEquals("$text starts at the left", android.text.Layout.DIR_LEFT_TO_RIGHT to 0f, first.third to first.second.max())
+            for ((k, fraction) in listOf(0.2f, 0.4f, 0.2f, 0.6f, 0f).withIndex()) {
+                params.originFractionY = fraction
+                // Laid out a px further down, as a card under another one that grew: its bounds change, its measure doesn't.
+                card.layout(0, k + 1, 225, k + 1 + card.measuredHeight)
+                assertEquals("$text at $fraction, the ${k + 1}. move", first, shown())
+            }
+        }
+    }
+
+    /**
      * The title draws Arabic in the elegant Noto Naskh Arabic, as GeckoView does: its glyphs sit lower on the baseline
      * than the compact "UI" face's (here at 36 px, ink top 4 px and bottom 5 px lower), on the same line metrics.
      */

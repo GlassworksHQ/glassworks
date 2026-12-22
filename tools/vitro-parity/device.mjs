@@ -39,7 +39,7 @@ import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { ScreenGuard } from './lib/screenguard.mjs';
 import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
-import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
@@ -295,8 +295,9 @@ async function main() {
   /** The run's fake across HA releases (#2882), set once the first fake has its home (ReleaseFakes). */
   let fakes = null;
   const views = new Map(mine.map((b) => [b.id, b]));
-  // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
-  const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
+  // HA's themes and every case's own (#3438), with the grid theme over each (lib/batches.mjs): every card screen's view
+  // picks one.
+  const themes = { ...(home.themes || {}), themes: withGridThemes(withCaseThemes(cases, home.themes?.themes || {})) };
   const fakePort = new URL(fake.origin).port;
   const startView = (b) => warmup(b.id, byId.get(b.cases[0]).warmup_card);
   // With no fake given (a redraw's recovery), the one that serves once any switch under way is done (ReleaseFakes):

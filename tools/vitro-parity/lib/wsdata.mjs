@@ -62,13 +62,26 @@ const recorded = (msg) => RECORDED_TYPES.has(msg.type) || (msg.type === 'subscri
  * Subscriptions whose first answer is what the card draws: the capture waits for it. The logbook sends its history
  * in parts (`partial: true`), so it waits for the part that ends it.
  */
-const FIRST_EVENT = new Set(['todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
+const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
+
+// HA accepts a strict render without report_errors and sends no event when the template fails. Only the fake HA knows
+// that no event will come, and says so on its answer (`no_event`, fakehome.py): a wait here couldn't tell it from a slow
+// result. Kept beside the calls, out of the recording.
+const noEventComes = new WeakSet();
 
 /** The subscriptions in [calls] still waiting for the event a card draws, by type. */
 export const pendingFirstEvents = (calls) =>
   calls.filter((c) => FIRST_EVENT.has(c.request?.type) && !('error' in c) &&
+    !noEventComes.has(c) &&
     !(c.events || []).some((ev) => c.request.type !== 'logbook/event_stream' || !(ev && ev.partial)))
     .map((c) => c.request.type);
+
+// Even a field that reads no card variables can differ from the ordinary text map under strict
+// rendering. Keep every title and template chip subscription, only from the fake home.
+function mushroomRender(msg) {
+  const type = msg.variables?.config?.type;
+  return msg.type === 'render_template' && (type === 'template' || type === 'custom:mushroom-title-card');
+}
 
 /**
  * The page's recorder. `socket()` gives each WebSocket its own `sent(msg)` / `received(msg)` pair (message ids are
@@ -76,7 +89,7 @@ export const pendingFirstEvents = (calls) =>
  * asked for since the last `reset()`, from every socket, in order: `{ request, result?, error?, events }`, the request
  * without its id. `reset()` starts a new case: answers to an earlier case's ids are dropped from then on.
  */
-export function wsRecorder() {
+export function wsRecorder({ fake = false } = {}) {
   const sockets = new Set();
   let calls = [];
   return {
@@ -98,7 +111,7 @@ export function wsRecorder() {
             byId.set(msg.id, 'brands/access_token');
             return;
           }
-          if (!recorded(msg) || typeof msg.id !== 'number') return;
+          if (typeof msg.id !== 'number' || !(recorded(msg) || (fake && mushroomRender(msg)))) return;
           const { id, ...request } = msg;
           const call = { request, events: [] };
           byId.set(id, call);
@@ -116,8 +129,10 @@ export function wsRecorder() {
             return;
           }
           if (msg.type === 'result') {
-            if (msg.success) call.result = msg.result ?? null;
-            else call.error = msg.error ?? { code: 'unknown' };
+            if (msg.success) {
+              call.result = msg.result ?? null;
+              if (msg.no_event) noEventComes.add(call);
+            } else call.error = msg.error ?? { code: 'unknown' };
           } else if (msg.type === 'event') {
             call.events.push(msg.event ?? null);
           }
@@ -132,7 +147,7 @@ const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period',
 
 /** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
 // A home's energy preferences and `energy/info` name its meters: as private as its repairs.
-const PRIVATE_TYPES = new Set(['repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info']);
+const PRIVATE_TYPES = new Set(['render_template', 'repairs/list_issues', 'config_entries/flow/subscribe', 'energy/get_prefs', 'energy/info']);
 const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 
 /**

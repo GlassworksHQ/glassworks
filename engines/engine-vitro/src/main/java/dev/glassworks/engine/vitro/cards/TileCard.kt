@@ -101,9 +101,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // ha-tile-info's spans (`text-overflow: ellipsis; overflow: hidden; white-space: nowrap`, ha-tile-info.ts:130-138, the
     // same in a vertical tile; Mushroom's state-info the same, src/shared/state-info.ts:43-61): cut where GeckoView cuts
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
-    private val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
-    private val titleView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
-    private val stateView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
+    internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
+    internal val titleView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    internal val stateView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR)
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
     private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
@@ -181,10 +181,10 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal val missingWarning: View? get() = entityNotFoundView
 
     /** The tile's primary sits in HA's 32 px fixed-info-height box ([buildTile]). */
-    private var fixedInfoTitle = false
+    internal var fixedInfoTitle = false
 
     /** HA's tile's `ha-tile-container` (its info row and features), placed against the card's edge in [measureCard]. */
-    private var tileContainer: LinearLayout? = null
+    internal var tileContainer: LinearLayout? = null
     internal var featureTracks: TileFeatureViews? = null
     internal val containerMarginPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
 
@@ -194,7 +194,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. Internal for TileCardFeatures.kt. */
     internal var inlineFeatures: View? = null
 
-    /** The tile's exact height at its own height ([tileExactHeightPx], #2475). */
     override val exactHeightPx: Float get() = tileExactHeightPx(ctx, tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
 
     private var minContentPx = -1
@@ -238,7 +237,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * exactly. A vertical card in a grid row, whose padding card-mod sets, drew its icon and info a px low (device
      * parity run: `mushroom-template-vertical-grid`, w498 ink 15.4 %), and its centered neighbor didn't.
      */
-    override fun layOutFromOriginY() { if (isTile && mushroom == null) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileIconY(this, iconFrame, iconBadge, ctx, containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f), tileLinesExactPx(ctx, verticalInfo, fixedInfoTitle, titleView, stateView)); if (isTile && mushroom == null && !verticalInfo) dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileTextY(this, titleView, stateView, containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f), tileLinePx(ctx, null)); readTrendGraphOrigins() }
+    override fun layOutFromOriginY() { if (isTile && mushroom == null) alignTileOriginY(ctx, iconFrame, iconBadge, verticalInfo, fixedInfoTitle, titleView, stateView); readTrendGraphOrigins() }
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         if (!verticalInfo) tileContainer?.let {
@@ -371,12 +370,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
             }
         }
-        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
         // A box that changed asks for a layout of the lines: they measure again with it. The whole card, not the lines
         // alone: whether a line takes Gecko's cut depends on each measure its row gives it in a pass (an earlier, looser
         // spec sets [GeckoCutText]'s Gecko state, which the last, exact one uses), so a line measured again by itself at
         // its last spec keeps Android's "…" instead (tried 2026-12-04: "Upstairs G…" for GeckoView's "Upstairs Gu…").
-        if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
     }
 
     /**

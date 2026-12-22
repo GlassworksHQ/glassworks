@@ -10,9 +10,10 @@ HTTP on 127.0.0.1:
                             corpus's fixtures/ folder is (served at /local/vitro-harness-fixtures/). Answers {"now", "release", "ha"}:
                             the HA release this fake serves (#2882)
   POST /vitro-parity/transition {"states": {entity_id: state | null}}: a transition case's change, pushed to the page
-  POST /vitro-parity/case   {"id", "fixture", "resources"?}: the case whose fixture the home serves from now on (its
-                            states, registries, history, statistics, to-do items, logbook, forecast, calendar events),
-                            and its own stylesheets (device.mjs: a screen's `resources`, `type: css` files under
+  POST /vitro-parity/case   {"id", "fixture", "resources"?, "themes"?}: the case whose fixture the home serves from now
+                            on (its states, registries, history, statistics, to-do items, logbook, forecast, calendar
+                            events), its own theme (`themes`: {name: variables}, lib/batches.mjs caseTheme), one of HA's
+                            themes beside the shared ones until the next case (#3438), and its own stylesheets (device.mjs: a screen's `resources`, `type: css` files under
                             /local/vitro-harness-fixtures/), listed after the cards' as Lovelace resources until the
                             next case; the host capture adds them to its page itself and sends none
   POST /vitro-parity/held   {"now"}: the instant (ms) the device run holds the current screen's clocks at, or null
@@ -70,7 +71,7 @@ CARDS = _cards.load()
 # The home's shared inputs (POST /vitro-parity/home) and the current case (POST /vitro-parity/case).
 HOME = {"now": 1794500880.0, "config": {}, "themes": {"themes": {}, "default_theme": "default", "default_dark_theme": None},
         "user": {"id": "parity-user", "name": "Parity"}, "fixtures_dir": None, "dashboard": {"views": []}}
-CASE = {"id": None, "fixture": {}, "resources": []}
+CASE = {"id": None, "fixture": {}, "resources": [], "themes": {}}
 FAKE_BRANDS_TOKEN = "fixture"  # nosec B105 - Test-only marker shared with the fake brands proxy, not a credential.
 # The instant (ms) the device run holds the current screen's clocks at (POST /vitro-parity/held), or None.
 HELD = {"now": None}
@@ -875,12 +876,13 @@ class _States:
         return iter(sorted((_TemplateState(s) for s in self._sts.values()), key=lambda x: x.entity_id))
 
 
-def render_template(template, variables=None):
+def render_template(template, variables=None, *, strict=False):
     import jinja2
     sts = states()
     from jinja2.sandbox import SandboxedEnvironment
     # Sandboxed: anything that reaches the fake's port can send a template, and a plain environment would run Python.
-    env = SandboxedEnvironment(undefined=jinja2.ChainableUndefined, extensions=["jinja2.ext.loopcontrols"])
+    undefined = jinja2.StrictUndefined if strict else jinja2.ChainableUndefined
+    env = SandboxedEnvironment(undefined=undefined, extensions=["jinja2.ext.loopcontrols"])
     attr = lambda e, a: (sts.get(e) or {}).get("attributes", {}).get(a)  # noqa: E731
     now = lambda: datetime.datetime.fromtimestamp(NOW, tz())  # noqa: E731
     helpers = {
@@ -915,11 +917,16 @@ def _sub(c, m, *events):
 
 
 def _render_template(c, m):
+    from jinja2 import TemplateError
     try:
-        out = render_template(m["template"], m.get("variables"))
+        out = render_template(m["template"], m.get("variables"), strict=m.get("strict", False))
     except Exception as e:     # noqa: BLE001 - HA answers a broken template with an error, not a dropped socket
         if m.get("report_errors"):
             return c.result(m["id"], None, success=False, error={"code": "template_error", "message": str(e)})
+        # HA accepts the subscription but sends no event on a strict template error without report_errors. Its page
+        # can't tell that from a slow result; `no_event`, which it ignores, tells the capture's recorder (lib/wsdata.mjs).
+        if m.get("strict") and isinstance(e, TemplateError):
+            return c.send({"id": m["id"], "type": "result", "success": True, "result": None, "no_event": True})
         return _sub(c, m, {"error": str(e), "level": "ERROR"})
     _sub(c, m, {"result": out, "listeners": {"all": False, "domains": [], "entities": sorted(states()), "time": False}})
 
@@ -1091,10 +1098,18 @@ def _const(fn):
     return lambda c, m: c.result(m["id"], fn())
 
 
+def themes():
+    """frontend/get_themes: the shared themes (home.json), and the current case's own beside them (#3438)."""
+    own = CASE.get("themes") or {}
+    if not own:
+        return HOME["themes"]
+    return {**HOME["themes"], "themes": {**(HOME["themes"].get("themes") or {}), **own}}
+
+
 HANDLERS = {
     "auth/current_user": _const(user),
     "config/auth/list": _const(users),
-    "frontend/get_themes": _const(lambda: HOME["themes"]),
+    "frontend/get_themes": _const(themes),
     "lovelace/resources": _const(lambda: _cards.resources(CARDS) + CASE["resources"]),
     "config/entity_registry/list_for_display": _const(registry),
     "config/entity_registry/list": _const(registry_full),
@@ -1433,6 +1448,7 @@ def http_post(path, body):
         HELD["now"] = None
         CASE["resources"] = case_resources(doc.get("resources"))
         CASE["dashboard"] = doc.get("dashboard")
+        CASE["themes"] = doc.get("themes") or {}
         set_case(doc["id"], doc.get("fixture"), _hub(), chunks=chunks)
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states), **stamp}).encode(), "application/json"
     if path == "/vitro-parity/transition":

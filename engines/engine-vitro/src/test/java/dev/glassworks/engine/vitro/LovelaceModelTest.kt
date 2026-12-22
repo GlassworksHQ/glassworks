@@ -131,7 +131,7 @@ class LovelaceModelTest {
         assertEquals("sections", view("""{"sections": [{"type": "grid", "cards": []}]}""").type)
         assertEquals("masonry", view("""{"cards": []}""").type)
         assertEquals("sidebar", view("""{"type": "sidebar", "cards": []}""").type) // explicit type wins
-        assertEquals(6, view("""{"max_columns": 99}""").maxColumns) // clamped
+        assertEquals(99, view("""{"max_columns": 99}""").maxColumns)
         assertEquals(1, view("""{"max_columns": 0}""").maxColumns)
     }
 
@@ -185,7 +185,7 @@ class LovelaceModelTest {
         assertEquals(listOf("tile"), cond.childCards.map { it.type })
 
         val grid = card("""{"type": "grid", "columns": 9, "cards": [{"type": "tile"}]}""")
-        assertEquals(6, grid.gridColumns()) // clamped
+        assertEquals(9, grid.gridColumns())
         assertEquals(3, card("""{"type": "grid"}""").gridColumns()) // default
         assertEquals(1, card("""{"type": "grid", "columns": 0}""").gridColumns())
 
@@ -991,9 +991,14 @@ class LovelaceModelTest {
         assertEquals(0.35f, PictureElementsCardView.parsePercent("35%"), 1e-6f)
         assertEquals(0.125f, PictureElementsCardView.parsePercent(" 12.5 % "), 1e-6f)
         assertEquals(0f, PictureElementsCardView.parsePercent("0%"), 1e-6f)
-        for (bad in listOf(null, "", "35", "120px", "abc%", "150%", "-5%")) {
+        // Past the card, as HA places it (#3335).
+        assertEquals(1.5f, PictureElementsCardView.parsePercent("150%"), 1e-6f)
+        assertEquals(-0.05f, PictureElementsCardView.parsePercent("-5%"), 1e-6f)
+        for (bad in listOf(null, "", "35", "120px", "abc%")) {
             assertEquals("$bad", 0.5f, PictureElementsCardView.parsePercent(bad), 1e-6f)
         }
+        assertEquals(120f, PictureElementsCardView.cssPx(" 120px ")!!, 1e-6f)
+        assertNull(PictureElementsCardView.cssPx("35%"))
         assertEquals(9f / 16f, PictureElementsCardView.parseAspectRatio("16:9")!!, 1e-6f)
         assertEquals(0.75f, PictureElementsCardView.parseAspectRatio("4x3")!!, 1e-6f)
         assertEquals(0.56f, PictureElementsCardView.parseAspectRatio("56%")!!, 1e-6f)

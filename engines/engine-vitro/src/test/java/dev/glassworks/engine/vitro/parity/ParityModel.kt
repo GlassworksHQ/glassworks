@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.cards.withEntityVariable
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
@@ -279,7 +280,31 @@ data class ParityCase(
     val recorder: JSONObject? = null,
     /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
     val frontendFixture: JSONObject? = null,
+    /**
+     * The case's own theme variables (`theme_vars`, #3438), HA's theme format: over its [theme]'s, as a theme named
+     * after the case ([viewTheme], [themesFor]). capture.mjs has the fake HA serve the same theme while it captures the
+     * case (lib/batches.mjs caseTheme), so the shared themes stay as they are.
+     */
+    val themeVars: JSONObject? = null,
 ) {
+    /** The theme the case's view names: its own when it has [themeVars] (lib/batches.mjs viewThemeOf), else [theme]. */
+    val viewTheme: String? get() = if (themeVars != null) "$CASE_THEME_PREFIX$id" else theme
+
+    /**
+     * HA's themes ([shared]: `frontend/get_themes`' answer, refs/shared.json) with the case's own added, as the fake HA
+     * answered while it was captured: [themeVars] over its [theme]'s variables (HA's default with none). A copy; the
+     * shared themes themselves are [shared] as given, for a case with none.
+     */
+    fun themesFor(shared: JSONObject): JSONObject {
+        val own = themeVars ?: return shared
+        val out = JSONObject(shared.toString())
+        val all = out.optJSONObject("themes") ?: JSONObject().also { out.put("themes", it) }
+        val vars = theme?.let { all.optJSONObject(it) }?.let { JSONObject(it.toString()) } ?: JSONObject()
+        for (k in own.keys()) vars.put(k, own.get(k))
+        all.put("$CASE_THEME_PREFIX$id", vars)
+        return out
+    }
+
     /** Mount with the same saved selections for route classification and rendering. */
     fun recorderQuery(now: Long): HistoryQuery {
         val items = JSONObject()
@@ -306,11 +331,14 @@ data class ParityCase(
         if (span > 1) section.put("column_span", span)
         val view = JSONObject().put("title", id).put("path", id).put("type", "sections").put("max_columns", span)
             .put("sections", JSONArray().put(section))
-        theme?.let { view.put("theme", it) }
+        viewTheme?.let { view.put("theme", it) }
         return out.put("views", JSONArray().put(view))
     }
 
     companion object {
+        /** Where a case's own theme is named, its id after it: lib/batches.mjs CASE_THEME_PREFIX. */
+        const val CASE_THEME_PREFIX = "Parity case "
+
         fun loadAll(root: File): List<ParityCase> {
             val dir = File(root, "corpus")
             val files = dir.listFiles { f -> f.name.endsWith(".json") }?.sortedBy { it.name }.orEmpty()
@@ -368,6 +396,20 @@ data class ParityCase(
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
                 frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
+                themeVars = if (!o.has("theme_vars") || o.isNull("theme_vars")) {
+                    null
+                } else {
+                    val vars = o.opt("theme_vars") as? JSONObject
+                        ?: throw IllegalArgumentException("$id: `theme_vars` is an object of theme variables")
+                    require(vars.length() > 0) { "$id: `theme_vars` is an object of theme variables" }
+                    require(o.optJSONObject("card") != null) { "$id: `theme_vars` is for a card case; a view, dashboard or panel picks its own theme" }
+                    for (k in vars.keys()) {
+                        require(!k.startsWith("--") && vars.opt(k) is String) {
+                            "$id: theme variable $k is written as HA's themes write it: no leading --, a string value"
+                        }
+                    }
+                    vars
+                },
                 compareRouteOnly = when (val c = o.optString("compare", "render")) {
                     "render" -> false
                     "route" -> true.also {
@@ -647,6 +689,15 @@ class ParityWs(recorded: JSONArray?) {
         return calls.lastOrNull { canonical(it.getJSONObject("request")) == want }
     }
 
+    // A new Mushroom recording covers every field, including strict renders with no event.
+    // A different request must surface as unmatched, even if the old text map has the same key.
+    private val hasMushroomCalls = calls.any { isMushroomRender(it.getJSONObject("request")) }
+
+    fun templateKey(msg: JSONObject): String? {
+        if (hasMushroomCalls && isMushroomRender(msg)) return null
+        return islandTemplate(msg)?.takeIf { find(msg) == null }
+    }
+
     /** A one-shot command: its recorded result, or its recorded error. */
     fun call(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         val hit = find(msg)
@@ -759,18 +810,33 @@ class ParityWs(recorded: JSONArray?) {
     }
 
     companion object {
+        private val MUSHROOM_CONTEXT = Regex("""\b(user|config|area)\b""")
+        private fun isMushroomRender(msg: JSONObject): Boolean {
+            if (msg.optString("type") != "render_template") return false
+            val type = msg.optJSONObject("variables")?.optJSONObject("config")?.optString("type")
+            return type == "template" || type == "custom:mushroom-title-card"
+        }
+
         private val TEMPLATE_KEYS = setOf("id", "type", "template", "variables", "entity_ids", "strict", "timeout", "report_errors")
 
         /**
-         * The template of an island card's own `render_template` subscription ([msg]), when HA's rendering of the bare
-         * template is its answer: the reference's `templates` hold what HA rendered for it without the card's
-         * variables, so one that names a variable it passes (Mushroom's `config`, `user`, `entity`) isn't. Null otherwise.
+         * The text key in the reference's `templates` for [msg], or null when replay needs the exact call.
+         * Older chip recordings bind the entity in the key itself. Other card variables require the full request.
          */
         fun islandTemplate(msg: JSONObject): String? {
             if (msg.optString("type") != "render_template" || !msg.keys().asSequence().all { it in TEMPLATE_KEYS }) return null
             val tpl = msg.opt("template") as? String ?: return null
-            val vars = msg.optJSONObject("variables")?.keys()?.asSequence()?.toList().orEmpty()
-            return tpl.takeIf { vars.none { v -> Regex("\\b" + Regex.escape(v) + "\\b").containsMatchIn(it) } }
+            val variables = msg.optJSONObject("variables")
+            val type = variables?.optJSONObject("config")?.optString("type")
+            // Older text maps cannot supply the signed-in user, the config or strict undefined area.
+            val chip = type == "template"
+            if (isMushroomRender(msg) && MUSHROOM_CONTEXT.containsMatchIn(tpl)) return null
+            val entity = if (chip) variables.opt("entity") as? String else null
+            for (key in variables?.keys()?.asSequence().orEmpty()) {
+                if (key == "entity" && entity != null) continue
+                if (Regex("\\b" + Regex.escape(key) + "\\b").containsMatchIn(tpl)) return null
+            }
+            return withEntityVariable(tpl, entity)
         }
 
         /** HA's `render_template` event for [result]: what a card reads (`result`), and no listeners to follow. */

@@ -84,6 +84,8 @@ data class CardModStyle(
     val fixedHeight: String? = null,
     /** `min-height:` on the card, raw CSS, or null for none (`auto`, `0`): read where the card's CSS height matters. */
     val minHeight: String? = null,
+    /** `max-height:` on the card, raw CSS, or null for none (`none`, `auto`, `initial`, `unset`). */
+    val maxHeight: String? = null,
     /**
      * `position: fixed` itself (not `absolute`): the viewport is the containing block, so a card whose own `ha-card`
      * is `height: 100%` is as tall as the screen.
@@ -904,7 +906,8 @@ object ThemeResolver {
             return argb(parseAlpha(m.groupValues[4]), channel(1) ?: return null, channel(2) ?: return null, channel(3) ?: return null)
         }
         HSLA_PATTERN.matchEntire(s)?.let { m ->
-            val h = ((m.groupValues[1].toDoubleOrNull() ?: return null) % 360.0 + 360.0) % 360.0
+            // A hue too big for a double is no color: its NaN would reach roundToInt.
+            val h = ((m.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null) % 360.0 + 360.0) % 360.0
             val sat = (m.groupValues[2].toDoubleOrNull() ?: return null) / 100.0
             val light = (m.groupValues[3].toDoubleOrNull() ?: return null) / 100.0
             val a = parseAlpha(m.groupValues.getOrNull(4))
@@ -1263,6 +1266,7 @@ object ThemeResolver {
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
             minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
+            maxHeight = prop("max-height")?.takeUnless { it.trim().lowercase(Locale.ROOT).let { v -> v in NO_INSET || v == "none" } },
             fixedToViewport = position == "fixed",
             fixedCenterY = centerY,
             fixedCenterX = centerX,

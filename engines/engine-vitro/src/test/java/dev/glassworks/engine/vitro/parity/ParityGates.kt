@@ -520,7 +520,27 @@ object ParityGates {
             val missing = Profile(0.0, 0, 0, unjudged = reason)
             return missing to missing
         }
-        return profiles
+        val (w, vp) = profiles
+        if (!local || w == null || vp == null || !samePicture(web, ww, wh, wb, vitro, vw, vh, vb)) return profiles
+        return w to vp.copy(localWeight = w.weight)
+    }
+
+    /**
+     * Whether two runs' boxes, over both images at one place, hold the same pixels ([LocalInk.same]): on the screen, or box
+     * on box. A row over a gradient takes its paper from the nearest sample, so a pixel two levels off that tips one sample
+     * over a cut can move a run's weight by several percent. The same picture has one weight, whichever samples each side
+     * kept (#3458).
+     */
+    private fun samePicture(a: IntArray, aw: Int, ah: Int, ab: IntArray, b: IntArray, bw: Int, bh: Int, bb: IntArray): Boolean {
+        fun at(dx: Int, dy: Int): Boolean {
+            val x = min(ab[0], bb[0] - dx)
+            val y = min(ab[1], bb[1] - dy)
+            val right = max(ab[0] + ab[2], bb[0] - dx + bb[2])
+            val bottom = max(ab[1] + ab[3], bb[1] - dy + bb[3])
+            if (min(min(x, y), min(x + dx, y + dy)) < 0 || right > aw || bottom > ah || right + dx > bw || bottom + dy > bh) return false
+            return (y until bottom).all { j -> (x until right).all { i -> LocalInk.same(a[j * aw + i], b[(j + dy) * bw + i + dx]) } }
+        }
+        return at(0, 0) || at(bb[0] - ab[0], bb[1] - ab[1])
     }
 
     /** Cumulative ink share inside each column, interpolating across its width. */

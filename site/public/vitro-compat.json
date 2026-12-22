@@ -838,6 +838,10 @@
     "version": 1,
     "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
     "defs": {
+      "navigationPath": {
+        "pattern": "^(?:/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$",
+        "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor)"
+      },
       "configString": {
         "pattern": "^",
         "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"
@@ -909,10 +913,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page in HA"
-              },
+              "navigation_path": "@navigationPath",
               "navigation_replace": "any",
               "confirmation": "@confirmation"
             }
@@ -1016,10 +1017,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page in HA"
-              },
+              "navigation_path": "@navigationPath",
               "navigation_replace": "any",
               "confirmation": "@confirmation"
             }
@@ -1090,10 +1088,7 @@
           "navigate": {
             "keys": {
               "action": "any",
-              "navigation_path": {
-                "pattern": "^/",
-                "why": "a path that isn't absolute resolves against the current page"
-              }
+              "navigation_path": "@navigationPath"
             }
           },
           "url": {
@@ -2902,16 +2897,113 @@
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
         "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%"
       },
-      "percent": {
-        "pattern": "^\\s*(100(\\.0+)?|\\d{1,2}(\\.\\d+)?)%\\s*$",
-        "why": "Vitro places an element by a 0-100% left/top only"
+      "elementPosition": {
+        "pattern": "^[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro places an element by a left/top in % or px only, up to six digits before the point"
+      },
+      "cssPx": {
+        "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px[ \\t\\n\\r\\f]*$",
+        "why": "Vitro reads a length in px only, up to six digits before the point"
+      },
+      "cssColorLiteral": {
+        "pattern": "^[ \\t\\n\\r\\f]*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\)|hsla?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg)?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\))[ \\t\\n\\r\\f]*$",
+        "why": "Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only"
       },
       "elementStyle": {
         "keys": {
-          "left": "@percent",
-          "top": "@percent"
+          "left": "@elementPosition",
+          "top": "@elementPosition",
+          "opacity": {
+            "range": [
+              0,
+              1
+            ]
+          },
+          "width": {
+            "gap": "Vitro doesn't size an element yet"
+          },
+          "height": {
+            "gap": "Vitro doesn't size an element yet"
+          },
+          "transform": {
+            "gap": "Vitro doesn't transform an element"
+          }
         },
-        "why": "Vitro reads only the element's left and top"
+        "why": "Vitro reads only the element's left, top and opacity"
+      },
+      "stateIconStyle": {
+        "keys": {
+          "left": "@elementPosition",
+          "top": "@elementPosition",
+          "opacity": {
+            "range": [
+              0,
+              1
+            ]
+          },
+          "--mdc-icon-size": "@cssPx",
+          "color": {
+            "gap": "a state icon's color is its state badge's, which this style doesn't reach"
+          },
+          "width": {
+            "gap": "Vitro doesn't size an element yet"
+          },
+          "height": {
+            "gap": "Vitro doesn't size an element yet"
+          },
+          "transform": {
+            "gap": "Vitro doesn't transform an element"
+          }
+        },
+        "why": "Vitro reads only a state icon's left, top, opacity and --mdc-icon-size"
+      },
+      "iconElementStyle": {
+        "keys": {
+          "left": "@elementPosition",
+          "top": "@elementPosition",
+          "opacity": {
+            "range": [
+              0,
+              1
+            ]
+          },
+          "--mdc-icon-size": "@cssPx",
+          "color": "@cssColorLiteral",
+          "width": {
+            "gap": "Vitro doesn't size an element yet"
+          },
+          "height": {
+            "gap": "Vitro doesn't size an element yet"
+          },
+          "transform": {
+            "gap": "Vitro doesn't transform an element"
+          }
+        },
+        "why": "Vitro reads only an icon's left, top, opacity, --mdc-icon-size and color"
+      },
+      "stateLabelStyle": {
+        "keys": {
+          "left": "@elementPosition",
+          "top": "@elementPosition",
+          "opacity": {
+            "range": [
+              0,
+              1
+            ]
+          },
+          "font-size": "@cssPx",
+          "color": "@cssColorLiteral",
+          "width": {
+            "gap": "Vitro doesn't size an element yet"
+          },
+          "height": {
+            "gap": "Vitro doesn't size an element yet"
+          },
+          "transform": {
+            "gap": "Vitro doesn't transform an element"
+          }
+        },
+        "why": "Vitro reads only a state label's left, top, opacity, font-size and color"
       },
       "unboundAction": {
         "by": "action",
@@ -2957,6 +3049,45 @@
           }
         ]
       },
+      "serviceButton": {
+        "anyOf": [
+          {
+            "keys": {
+              "type": "any",
+              "title": "text",
+              "action": "@serviceButtonAction",
+              "service": "@serviceButtonAction",
+              "data": "any",
+              "service_data": "any",
+              "target": "any",
+              "style": "@elementStyle"
+            },
+            "required": [
+              "action"
+            ]
+          },
+          {
+            "keys": {
+              "type": "any",
+              "title": "text",
+              "action": "@serviceButtonAction",
+              "service": "@serviceButtonAction",
+              "data": "any",
+              "service_data": "any",
+              "target": "any",
+              "style": "@elementStyle"
+            },
+            "required": [
+              "service"
+            ]
+          }
+        ],
+        "why": "HA's service button needs an action or a service"
+      },
+      "serviceButtonAction": {
+        "pattern": "^[^.]+\\.[^.]",
+        "why": "HA's service button shows an error for an action without a domain and an action name"
+      },
       "pictureElement": {
         "by": "type",
         "default": "(none)",
@@ -2972,12 +3103,12 @@
               "icon": "any",
               "state_color": {
                 "values": [
-                  true
-                ],
-                "why": "Vitro always colors the icon by state"
+                  true,
+                  false
+                ]
               },
               "title": "text",
-              "style": "@elementStyle",
+              "style": "@stateIconStyle",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
@@ -2995,7 +3126,7 @@
               "prefix": "text",
               "suffix": "text",
               "title": "text",
-              "style": "@elementStyle",
+              "style": "@stateLabelStyle",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
@@ -3006,18 +3137,33 @@
               "type": "any",
               "icon": "any",
               "title": "text",
-              "style": "@elementStyle",
+              "style": "@iconElementStyle",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
             }
           },
           "state-badge": {
-            "gap": "HA draws a label badge with the name under it; Vitro draws the circle only"
+            "keys": {
+              "type": "any",
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "name": "text",
+              "title": "text",
+              "style": "@elementStyle",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            },
+            "required": [
+              "entity"
+            ]
           },
-          "service-button": {
-            "gap": "Vitro's pill and its 'Run' default aren't HA's ha-call-service-button"
-          },
+          "service-button": "@serviceButton",
+          "action-button": "@serviceButton",
           "image": {
             "gap": "image elements aren't drawn"
           },
@@ -3375,23 +3521,6 @@
           "modules": "any"
         }
       },
-      "mushroomTemplate": {
-        "why": "a template reading user, config or area renders differently without Mushroom's variables",
-        "anyOf": [
-          {
-            "pattern": "^(?![\\s\\S]*(\\{\\{|\\{%))[\\s\\S]*$"
-          },
-          {
-            "pattern": "^(?![\\s\\S]*\\b(user|config|area)\\b)[\\s\\S]*$"
-          }
-        ],
-        "note": "Mushroom renders templates with the variables config and user (plus entity, and area on the template card), strict; Vitro's render_template gets only `entity` (a {% set %} prefix), so a template that reads user, config or area renders differently"
-      },
-      "mushroomTemplateIcon": {
-        "why": "as mushroomTemplate; an icon `weather-<name>` (no mdi: prefix) outside Mushroom's 14 weather pictures is a bare name ha-state-icon draws nothing for, and Vitro a stand-in glyph",
-        "note": "An icon `weather-<condition>` for one of Mushroom's weatherSVGs (sunny, cloudy, ...) draws Mushroom's weather picture, natively too (TileCardView.buildMushroomTemplate)",
-        "pattern": "^(?!weather-(?!(?:clear-night|cloudy|fog|lightning|lightning-rainy|partlycloudy|pouring|rainy|hail|snowy|snowy-rainy|sunny|windy|windy-variant)$))(?:(?![\\s\\S]*(\\{\\{|\\{%))|(?![\\s\\S]*\\b(user|config|area)\\b))[\\s\\S]*$"
-      },
       "mushroomRgbColor": {
         "why": "Vitro reads Mushroom's color names and #hex only",
         "anyOf": [
@@ -3432,7 +3561,7 @@
         "anyOf": [
           "@mushroomRgbColor",
           {
-            "pattern": "^(?=[\\s\\S]*(\\{\\{|\\{%))(?![\\s\\S]*\\b(user|config|area)\\b)[\\s\\S]*$"
+            "pattern": "^[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"
           }
         ]
       },
@@ -3478,7 +3607,7 @@
         "anyOf": [
           "@mushroomCssColor",
           {
-            "pattern": "^(?=[\\s\\S]*(\\{\\{|\\{%))(?![\\s\\S]*\\b(user|config|area)\\b)[\\s\\S]*$"
+            "pattern": "^[\\s\\S]*(\\{\\{|\\{%)[\\s\\S]*$"
           }
         ]
       },
@@ -3525,8 +3654,8 @@
                   "*"
                 ]
               },
-              "content": "@mushroomTemplate",
-              "icon": "@mushroomTemplateIcon",
+              "content": "@configString",
+              "icon": "@configString",
               "icon_color": "@mushroomTemplateRgbColor",
               "card_mod": "@mushroomChipCardMod",
               "tap_action": "@action",
@@ -4891,6 +5020,15 @@
           "padding": "@cssBox"
         }
       },
+      "columnCount": {
+        "range": [
+          1,
+          2147483647
+        ],
+        "integer": true,
+        "numberOnly": true,
+        "why": "the column count must be a positive whole number"
+      },
       "layoutCardColumns": {
         "keys": {
           "width": {
@@ -5087,17 +5225,7 @@
               false
             ]
           },
-          "columns": {
-            "values": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6
-            ],
-            "why": "Vitro lays out 1 to 6 whole columns"
-          },
+          "columns": "@columnCount",
           "state_color": {
             "values": [
               true
@@ -5994,10 +6122,7 @@
           "area": "text",
           "name": "text",
           "color": "@cssColor",
-          "navigation_path": {
-            "pattern": "^/",
-            "why": "a path that isn't absolute resolves against the current page in HA"
-          },
+          "navigation_path": "@navigationPath",
           "display_type": {
             "values": [
               "picture",
@@ -6019,7 +6144,28 @@
           },
           "features": {
             "list": {
-              "gap": "area card features aren't drawn yet"
+              "by": "type",
+              "cases": {
+                "area-controls": {
+                  "keys": {
+                    "type": "any",
+                    "controls": {
+                      "list": {
+                        "anyOf": [
+                          "text",
+                          {
+                            "keys": {
+                              "entity_id": "text"
+                            }
+                          }
+                        ]
+                      },
+                      "array": true,
+                      "why": "HA maps the controls array and cannot map a single string or object"
+                    }
+                  }
+                }
+              }
             }
           },
           "features_position": {
@@ -6258,21 +6404,12 @@
           "title": "any",
           "square": "any",
           "columns": {
-            "values": [
+            "range": [
               1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              "1",
-              "2",
-              "3",
-              "4",
-              "5",
-              "6"
+              2147483647
             ],
-            "why": "Vitro clamps the grid to 1-6 whole columns"
+            "integer": true,
+            "why": "the grid's repeat count must be a positive integer"
           }
         }
       },
@@ -6538,8 +6675,8 @@
       },
       "custom:mushroom-title-card": {
         "keys": {
-          "title": "@mushroomTemplate",
-          "subtitle": "@mushroomTemplate",
+          "title": "@configString",
+          "subtitle": "@configString",
           "alignment": {
             "values": [
               "start",
@@ -8142,9 +8279,7 @@
               "navigate": {
                 "keys": {
                   "action": "any",
-                  "navigation_path": {
-                    "pattern": "^/"
-                  },
+                  "navigation_path": "@navigationPath",
                   "haptic": "any"
                 }
               },
@@ -8494,17 +8629,7 @@
         "badges": {
           "list": "@badge"
         },
-        "max_columns": {
-          "values": [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6
-          ],
-          "why": "Vitro clamps to 1-6 whole columns"
-        },
+        "max_columns": "@columnCount",
         "subview": "@displayFlag",
         "back_path": "text",
         "visible": {

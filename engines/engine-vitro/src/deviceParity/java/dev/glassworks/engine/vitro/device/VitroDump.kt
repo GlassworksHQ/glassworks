@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
+import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.isBidiControl
@@ -192,7 +193,7 @@ object VitroDump {
     // A text field's value (an input_number box, an input_text row) isn't read: HA's is an `<input>`'s value, which holds
     // no text node for the web probe to measure, so reading Vitro's alone would report it as text the web doesn't show.
     private fun drawnTexts(slot: View): List<Drawn> = all(slot)
-        .filter { (it is TextView && it !is android.widget.EditText || it is EntityRowView) && it.width > 0 && it.height > 0 && shown(it, slot) }
+        .filter { (it is TextView && it !is android.widget.EditText || it is EntityRowView || it is PictureStateBadge) && it.width > 0 && it.height > 0 && shown(it, slot) }
         .flatMap { v ->
             when (v) {
                 // A view that draws its text a fraction of a px off its layout, or clips it at a fractional edge (Bubble's
@@ -206,6 +207,9 @@ object VitroDump {
                     // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
                     .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.clipLeft, it.clipTop, it.clipLeft + it.clipWidth, it.clipTop + it.clipHeight),
                         it.exact?.clipRightPx, it.exact, lineShift = it.lineShift) }
+                // A picture-elements state badge draws its name on its canvas: read where it draws it.
+                is PictureStateBadge -> v.drawnTexts().map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint,
+                    Rect(it.clipLeft, it.clipTop, it.clipLeft + it.clipWidth, it.clipTop + it.clipHeight), null, null) }
                 else -> emptyList()
             }
         }.toList()

@@ -59,13 +59,13 @@ Two cases need extra care.
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
-**Picture elements** — `conditional`, `icon`, `state-icon`, `state-label`
+**Picture elements** — `action-button`, `conditional`, `icon`, `service-button`, `state-badge`, `state-icon`, `state-label`
 
 ## Views and conditions
 
 **View types** — `custom:grid-layout`, `custom:horizontal-layout`, `custom:masonry-layout`, `custom:vertical-layout`, `masonry`, `panel`, `sections`, `sidebar`
 
-**`max_columns`** — `1`, `2`, `3`, `4`, `5`, `6`
+`max_columns` (whole numbers from 1 to 2,147,483,647)
 
 **Section `column_span`** — `1`, `2`, `3`, `4`
 
@@ -267,8 +267,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true`, `state_filter`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
-- `glance` — `color`, `columns: 1 | 2 | 3 | 4 | 5 | 6`, `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true`, `title`
-- `grid` — `cards`, `columns: 1 | 2 | 3 | 4 | 5 | 6 | "1" | "2" | "3" | "4" | "5" | "6"`, `square`, `title`
+- `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true`, `title`
+- `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
 - `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
@@ -306,17 +306,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 
 | Rule | Reason |
 | --- | --- |
+| `defs.navigationPath.why` | Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor) |
 | `defs.configString.why` | HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it |
 | `defs.action.cases.fire-dom-event.keys.home_panel.keys.type.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
 | `defs.action.cases.fire-dom-event.keys.home_panel.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
 | `defs.action.cases.fire-dom-event.why` | a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page |
-| `defs.action.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
 | `defs.namePart.why` | a name part HA's name picker doesn't write |
 | `defs.entitylessAction.why` | a card without an entity has nothing to toggle or show More-Info for |
-| `defs.entitylessAction.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
 | `defs.noAction.why` | Vitro doesn't run this action on this card |
 | `defs.miniGraphAction.why` | mini-graph-card runs only more-info, navigate, url and call-service (handleClick.js) |
-| `defs.miniGraphAction.cases.navigate.keys.navigation_path.why` | a path that isn't absolute resolves against the current page |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
@@ -370,13 +368,30 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.imageUrl.dataImage.otherwise.why` | a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
-| `defs.percent.why` | Vitro places an element by a 0-100% left/top only |
-| `defs.elementStyle.why` | Vitro reads only the element's left and top |
+| `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only, up to six digits before the point |
+| `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |
+| `defs.cssColorLiteral.why` | Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only |
+| `defs.elementStyle.keys.width.gap` | Vitro doesn't size an element yet |
+| `defs.elementStyle.keys.height.gap` | Vitro doesn't size an element yet |
+| `defs.elementStyle.keys.transform.gap` | Vitro doesn't transform an element |
+| `defs.elementStyle.why` | Vitro reads only the element's left, top and opacity |
+| `defs.stateIconStyle.keys.color.gap` | a state icon's color is its state badge's, which this style doesn't reach |
+| `defs.stateIconStyle.keys.width.gap` | Vitro doesn't size an element yet |
+| `defs.stateIconStyle.keys.height.gap` | Vitro doesn't size an element yet |
+| `defs.stateIconStyle.keys.transform.gap` | Vitro doesn't transform an element |
+| `defs.stateIconStyle.why` | Vitro reads only a state icon's left, top, opacity and --mdc-icon-size |
+| `defs.iconElementStyle.keys.width.gap` | Vitro doesn't size an element yet |
+| `defs.iconElementStyle.keys.height.gap` | Vitro doesn't size an element yet |
+| `defs.iconElementStyle.keys.transform.gap` | Vitro doesn't transform an element |
+| `defs.iconElementStyle.why` | Vitro reads only an icon's left, top, opacity, --mdc-icon-size and color |
+| `defs.stateLabelStyle.keys.width.gap` | Vitro doesn't size an element yet |
+| `defs.stateLabelStyle.keys.height.gap` | Vitro doesn't size an element yet |
+| `defs.stateLabelStyle.keys.transform.gap` | Vitro doesn't transform an element |
+| `defs.stateLabelStyle.why` | Vitro reads only a state label's left, top, opacity, font-size and color |
 | `defs.unboundAction.why` | the picture card binds no actions natively (it has no entity to bind them to) |
 | `defs.pictureGlanceEntity.anyOf[1].keys.show_state.why` | Vitro draws no state under the icons |
-| `defs.pictureElement.cases.state-icon.keys.state_color.why` | Vitro always colors the icon by state |
-| `defs.pictureElement.cases.state-badge.gap` | HA draws a label badge with the name under it; Vitro draws the circle only |
-| `defs.pictureElement.cases.service-button.gap` | Vitro's pill and its 'Run' default aren't HA's ha-call-service-button |
+| `defs.serviceButton.why` | HA's service button needs an action or a service |
+| `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
 | `defs.pictureElement.cases.image.gap` | image elements aren't drawn |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
@@ -391,8 +406,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSeparatorGridOptions.keys.rows.why` | a row size Vitro doesn't lay out |
 | `defs.bubbleButton.keys.entity.why` | Bubble colors a climate, humidifier or water heater icon by its mode and counts a timer down its own way |
 | `defs.bubbleButton.keys.attribute.why` | Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way |
-| `defs.mushroomTemplate.why` | a template reading user, config or area renders differently without Mushroom's variables |
-| `defs.mushroomTemplateIcon.why` | as mushroomTemplate; an icon `weather-<name>` (no mdi: prefix) outside Mushroom's 14 weather pictures is a bare name ha-state-icon draws nothing for, and Vitro a stand-in glyph |
 | `defs.mushroomRgbColor.why` | Vitro reads Mushroom's color names and #hex only |
 | `defs.mushroomCssColor.why` | the template card (Mushroom 5) uses HA's computeCssColor: a theme color name or any CSS color |
 | `defs.mushroomChipInner.why` | a chip type Vitro doesn't draw as Mushroom does (a chip without `type` is an error in Mushroom) |
@@ -432,6 +445,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssBox.why` | paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does |
 | `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
 | `defs.layoutCardGrid.keys.grid-gap.why` | one px value; Vitro uses the first number for both row and column gap |
+| `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | 0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1 |
 | `defs.layoutCardColumns.keys.min_height.why` | 0 is falsy in layout-card (default 5); Vitro uses 0 |
 | `cards.tile.keys.entity.why` | HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain |
@@ -439,7 +453,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.entities.keys.show_header_toggle.why` | Vitro shows the header toggle only under a title |
 | `cards.entities.keys.state_color.why` | Vitro always colors an active row's icon |
 | `cards.entities.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `cards.glance.keys.columns.why` | Vitro lays out 1 to 6 whole columns |
 | `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
 | `cards.statistics-graph.keys.period.why` | the month axis isn't drawn |
@@ -459,15 +472,14 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.picture-entity.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.picture-glance.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.picture-glance.keys.show_state.why` | Vitro draws no state under the icons |
-| `cards.area.keys.navigation_path.why` | a path that isn't absolute resolves against the current page in HA |
-| `cards.area.keys.features.list.gap` | area card features aren't drawn yet |
+| `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.empty-state.keys.icon_color.why` | an empty color is none, the icon in --secondary-text-color |
 | `cards.empty-state.keys.buttons.list.keys.appearance.why` | Vitro draws HA's accent (the default), filled and plain buttons |
 | `cards.empty-state.keys.buttons.list.keys.variant.why` | Vitro draws HA's brand buttons |
 | `cards.empty-state.keys.buttons.list.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
-| `cards.grid.keys.columns.why` | Vitro clamps the grid to 1-6 whole columns |
+| `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |
 | `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |
 | `cards.custom:mushroom-vacuum-card.keys.commands.why` | same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure |
 | `cards.custom:bubble-card.why` | a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does |
@@ -495,7 +507,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view) |
 | `view.keys.background.why` | the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image) |
-| `view.keys.max_columns.why` | Vitro clamps to 1-6 whole columns |
 | `view.keys.visible.why` | only the tab bar reads it; the view is drawn the same |
 | `view.keys.show_icon_and_title.why` | only the tab bar reads it; the view is drawn the same |
 | `view.keys.footer.gap` | the view footer isn't drawn |

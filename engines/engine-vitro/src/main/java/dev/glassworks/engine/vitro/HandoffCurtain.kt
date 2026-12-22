@@ -268,7 +268,8 @@ internal class HandoffVeil(context: Context, dark: Boolean, flowing: Boolean) : 
 /**
  * The Glassworks mark (glassworks.dev/brand `mark-on-dark.svg`, `mark-on-light.svg`): three panes of glass, the top one
  * lit sky to violet, the two under it outlined at 45% and 20%. [flowing], the brand's "flow" (2.4 s, a loop): the light
- * runs up the stack, each pane lit in turn from the bottom. Still, the mark as supplied.
+ * runs up the stack, each pane lit in turn from the bottom, and fades from the top back to the bottom before the next
+ * run. Still, the mark as supplied.
  */
 internal class GlassMarkView(context: Context, private val dark: Boolean, private val flowing: Boolean) : View(context) {
     private val panes = PANES.map { parse(it) }
@@ -321,14 +322,26 @@ internal class GlassMarkView(context: Context, private val dark: Boolean, privat
 
         /**
          * How lit pane [i] (0 at the bottom) is at [phase] of the flow: the light climbs the three panes over the
-         * loop's first part and rests on the top one, as the still mark has it, before it starts again.
+         * loop's first part ([CLIMB]) and rests on the top one, as the still mark has it, until [REST]. Then it fades
+         * from the top to the bottom, so the loop ends lit exactly as it starts.
          */
         fun glow(phase: Float, i: Int): Float {
-            val climb = phase / 0.75f * 2f
-            val at = if (phase < 0.75f) climb else 2f
-            val g = max(0f, 1f - abs(at - i))
-            return if (i == 2) max(g, 0.35f) else g
+            val back = ((phase - REST) / (1f - REST)).coerceIn(0f, 1f)
+            // Eased at both ends, so the light leaves the top and reaches the bottom without a jolt.
+            val returned = back * back * (3f - 2f * back)
+            val climbing = max(0f, 1f - abs(minOf(phase / CLIMB, 1f) * 2f - i))
+            return when (i) {
+                0 -> climbing + returned
+                2 -> max(climbing, TOP_AT_LEAST) - (1f - TOP_AT_LEAST) * returned
+                else -> climbing
+            }
         }
+
+        private const val CLIMB = 0.75f
+        private const val REST = 0.8f
+
+        /** The top pane is the mark's lit one, and never goes darker than this. */
+        private const val TOP_AT_LEAST = 0.35f
 
         /** The mark's three panes, bottom to top, from `mark-on-dark.svg` (only M, L and Z). */
         private val PANES = listOf(

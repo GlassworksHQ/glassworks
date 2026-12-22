@@ -3,6 +3,7 @@
 The parity harness's home for the fake HA (fakehome.py): fixture times, history, statistics, templates, HA core's
 texts and icons, and the WebSocket answers the cards read, without a browser or a download. Also checks the committed
 corpus: every case has a fixture that covers the entities its card names, and nothing in it looks real."""
+import copy
 import datetime
 import fnmatch
 import json
@@ -36,7 +37,10 @@ class Conn:
         self.out.append({"id": mid, "type": "result", "success": success, ("result" if success else "error"): result if success else error})
 
     def event(self, mid, ev):
-        self.out.append({"id": mid, "type": "event", "event": ev})
+        self.send({"id": mid, "type": "event", "event": ev})
+
+    def send(self, msg):
+        self.out.append(msg)
 
 
 def load(path):
@@ -59,7 +63,7 @@ def call(msg):
 class Home(unittest.TestCase):
     def setUp(self):
         H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "user": {"id": "parity-user", "name": "Parity"}})
-        H.CASE.update(id=None, fixture={})
+        H.CASE.update(id=None, fixture={}, themes={})
 
     def case(self, fx):
         H.CASE.update(id="t", fixture=fx)
@@ -352,6 +356,15 @@ class Home(unittest.TestCase):
         bad = call({"type": "render_template", "template": "{{ 1 / 0 }}", "report_errors": True})
         self.assertFalse(bad[0]["success"])
 
+    def test_accepted_strict_template_can_have_no_first_event(self):
+        req = {"type": "render_template", "template": "Hi {{ area }}", "strict": True}
+        ack, = call(req)
+        # `no_event` is for the recorder: HA's own answer doesn't say so, and its page ignores the key.
+        self.assertEqual(ack, {"id": 1, "type": "result", "success": True, "result": None, "no_event": True})
+        self.assertNotIn("no_event", call(dict(req, strict=False))[0])
+        self.assertEqual(call(dict(req, strict=False))[1]["event"]["result"], "Hi ")
+        self.assertEqual(call(dict(req, variables={"area": "Hall"}))[1]["event"]["result"], "Hi Hall")
+
     def test_ha_core_texts_and_icons(self):
         tr = H.translations("entity_component", ["humidifier", "alarm_control_panel"])
         self.assertEqual(tr["component.humidifier.entity_component._.state.on"], "On")
@@ -540,6 +553,28 @@ class Home(unittest.TestCase):
         self.assertEqual((code, ctype), (200, "image/png"))
         self.assertEqual(H.http_get("/local/vitro-harness-fixtures/../home.json", {})[0], 404)
         self.assertIsNone(H.http_get("/lovelace/0", {}))
+
+    def test_a_cases_own_theme_is_served_beside_the_shared_ones_until_the_next_case(self):
+        # #3438: capture.mjs reads the shared themes before any case, and posts a themed case's own with the case.
+        shared = {"themes": {"Glass": {"primary-color": "red"}}, "default_theme": "default", "default_dark_theme": None}
+        old = H.HOME["themes"]
+        H.set_home({"themes": copy.deepcopy(shared)})
+        import fakeha
+        hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
+        try:
+            self.assertEqual(call({"type": "frontend/get_themes"})[0]["result"], shared)
+            own = {"Parity case c": {"ha-section-grid-row-height": "64px"}}
+            H.http_post("/vitro-parity/case", json.dumps({"id": "c", "fixture": {}, "themes": own}))
+            got = call({"type": "frontend/get_themes"})[0]["result"]
+            self.assertEqual(got["themes"], {**shared["themes"], **own})
+            self.assertEqual(got["default_theme"], "default")
+            # The shared themes themselves are untouched, and the next case has none of its own.
+            self.assertEqual(H.HOME["themes"], shared)
+            H.http_post("/vitro-parity/case", json.dumps({"id": "next", "fixture": {}}))
+            self.assertEqual(call({"type": "frontend/get_themes"})[0]["result"], shared)
+        finally:
+            fakeha.Handler.hub = hub
+            H.HOME["themes"] = old
 
     def test_the_held_instant_a_screen_holds_its_pages_at(self):
         # The device run holds a screen's clocks (POST /vitro-parity/held as each engine's screen begins), and HA's page
@@ -1134,11 +1169,12 @@ SERVICE_NAME = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
 
 def without_action_names(v):
-    """[v] without its actions' literal service names (`perform_action: light.turn_on`): a service is no entity. A
-    template there (button-card's `[[[ … ]]]`) stays, with the entities it reads."""
+    """[v] without its actions' literal service names (`perform_action: light.turn_on`, or a picture-elements service
+    button's `action: light.turn_off`): a service is no entity. An action type (`action: more-info`) has no dot, so it
+    never reads as one. A template there (button-card's `[[[ … ]]]`) stays, with the entities it reads."""
     if isinstance(v, dict):
         return {k: without_action_names(x) for k, x in v.items()
-                if not (k in ("perform_action", "service") and isinstance(x, str) and SERVICE_NAME.match(x))}
+                if not (k in ("perform_action", "service", "action") and isinstance(x, str) and SERVICE_NAME.match(x))}
     if isinstance(v, list):
         return [without_action_names(x) for x in v]
     return v
@@ -1151,6 +1187,9 @@ class ActionNamesTest(unittest.TestCase):
         named = set(ID.findall(json.dumps(without_action_names(card))))
         self.assertEqual(without_action_names(card)["tap_action"], {})
         self.assertIn("light.kitchen", named)
+        # A service button's `action` is a service too; an action type stays (it names no entity).
+        button = {"type": "service-button", "action": "light.turn_off", "tap_action": {"action": "more-info"}}
+        self.assertEqual(without_action_names(button), {"type": "service-button", "tap_action": {"action": "more-info"}})
 
 
 class Corpus(unittest.TestCase):

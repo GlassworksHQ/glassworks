@@ -168,6 +168,29 @@ class ParityHarnessSelfTest {
         assertEquals(Color.MAGENTA, c.getPixel(9, 9))
     }
 
+    @Test
+    fun aCasesOwnThemeIsItsThemeVarsOverItsNamedTheme() {
+        // #3438: capture.mjs has the fake HA serve the case's own theme (lib/batches.mjs caseTheme); the host render adds
+        // the same one to the shared themes, and the case's view names it.
+        val shared = JSONObject("""{"themes": {"Glass": {"primary-color": "red", "ha-section-grid-row-gap": "4px"}}, "default_theme": "default"}""")
+        val vars = JSONObject("""{"ha-section-grid-row-height": "64px", "ha-section-grid-row-gap": "12px"}""")
+        val plain = case("c")
+        assertTrue("no theme of its own: the shared themes as they are", plain.themesFor(shared) === shared)
+        assertFalse(plain.dashboardJson(File(".")).getJSONArray("views").getJSONObject(0).has("theme"))
+        val own = plain.copy(themeVars = vars)
+        val themes = own.themesFor(shared)
+        assertEquals("""{"ha-section-grid-row-height":"64px","ha-section-grid-row-gap":"12px"}""", themes.getJSONObject("themes").getJSONObject("Parity case c").toString())
+        assertEquals("default", themes.getString("default_theme"))
+        assertFalse("the shared themes are a copy", shared.getJSONObject("themes").has("Parity case c"))
+        assertEquals("Parity case c", own.dashboardJson(File(".")).getJSONArray("views").getJSONObject(0).getString("theme"))
+        // Over a named theme's variables: the case's win, the rest stay.
+        val over = own.copy(theme = "Glass").themesFor(shared).getJSONObject("themes").getJSONObject("Parity case c")
+        assertEquals("red", over.getString("primary-color"))
+        assertEquals("12px", over.getString("ha-section-grid-row-gap"))
+        assertEquals("Parity case c", own.copy(theme = "Glass").viewTheme)
+        assertEquals("Glass", plain.copy(theme = "Glass").viewTheme)
+    }
+
     // ---- verdicts and the baseline ----
 
     private val frame = ParityFrame("s1", "S1", 960, 480, 1.5f, "w960dp-h480dp-land-hdpi")
@@ -465,6 +488,27 @@ class ParityHarnessSelfTest {
         val ids = setOf("s1", "tablet", "mirror")
         assertEquals(listOf("sl"), ParityCase.parse("x", JSONObject().put("frames", org.json.JSONArray().put("sl").put("tablet"))).unknownFrames(ids))
         assertTrue(ParityCase.parse("x", JSONObject()).unknownFrames(ids).isEmpty())
+    }
+
+    @Test
+    fun themeVarsValidationMatchesBatchesJs() {
+        // #3466 review: absent theme_vars is valid, while a present non-object (such as []), non-string value, empty
+        // object or key starting with `--` must be rejected just as batches.mjs does.
+        val card = JSONObject().put("type", "tile").put("entity", "sensor.a")
+        assertEquals(null, ParityCase.parse("plain", JSONObject().put("card", card)).themeVars)
+        assertEquals(
+            "64px",
+            ParityCase.parse("ok", JSONObject().put("card", card).put("theme_vars", JSONObject().put("ha-section-grid-row-height", "64px")))
+                .themeVars?.getString("ha-section-grid-row-height"),
+        )
+        fun refused(o: JSONObject) = runCatching { ParityCase.parse("bad", o) }.isFailure
+        assertTrue("array", refused(JSONObject().put("card", card).put("theme_vars", org.json.JSONArray())))
+        assertTrue("string", refused(JSONObject().put("card", card).put("theme_vars", "red")))
+        assertTrue("empty object", refused(JSONObject().put("card", card).put("theme_vars", JSONObject())))
+        assertTrue("leading --", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("--primary-color", "red"))))
+        assertTrue("non-string value", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("primary-color", 42))))
+        assertTrue("boolean value", refused(JSONObject().put("card", card).put("theme_vars", JSONObject().put("primary-color", true))))
+        assertTrue("non-card case", refused(JSONObject().put("view_config", JSONObject().put("cards", org.json.JSONArray())).put("theme_vars", JSONObject().put("primary-color", "red"))))
     }
 
     @Test
