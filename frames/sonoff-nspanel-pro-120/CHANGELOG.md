@@ -9,6 +9,91 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+**Install the Photos and Intercom shards (beta), use the panel in eight more languages (drafts), pick Vitro (beta) during setup, add your own wake word, and open Vitro dashboards faster.**
+
+Everything since 0.5.1 in one release, the 1.2.0 beta included. The [Aqara S1 Plus
+changelog](https://github.com/GlassworksHQ/glassworks/blob/main/CHANGELOG.md) lists the small Vitro fixes one by one,
+under 1.2.0-beta.1. The version number jumps from 0.5.1 to 1.2.0 to match the other Glassworks apps.
+
+### Added
+
+- **Shards (beta): add-ons for the panel, starting with Photos and Intercom.** Install them from the **Shards** page,
+  on the panel or in Manage. They start turned off.
+  - **Photos** shows a clock over your pictures while the screen is idle, from Home Assistant's media or an Immich
+    album.
+  - **Intercom** lets panels call each other, encrypted, with no server to set up. It also rings, answers and places
+    calls with a SIP door station or phone system, and shows the door's H.264 video. The panel sends audio only. Home
+    Assistant sees who rang, and can call, answer and hang up.
+  - A Home Assistant administrator can also install a shard from someone they trust, in Manage, with a file or a link.
+    Manage shows who published it and what it uses first. Developers can [write their
+    own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
+- **Eight more languages, as draft translations.** Setup, Settings, the Manage page and the panel's own screens can
+  show German, French, Spanish, Italian, Brazilian Portuguese, Dutch, Polish or Swedish. They follow your Home
+  Assistant profile's language, or Android's. What Home Assistant sees stays English, so automations keep working.
+  Corrections are welcome.
+- **Choose Vitro (beta) during setup.** Vitro draws your dashboard with Android views instead of a browser. Setup asks
+  for the engine and the dashboard to open, and says how much of its first view Vitro can draw. Vitro moved out of
+  Labs, to **Settings → Home Assistant & dashboard**. Browser stays the default.
+- **Add your own wake word.** On Manage, paste the address of an ESPHome `micro_wake_word` manifest. The word then
+  shows up in Home Assistant next to the four built-in ones. (#3217)
+- **Undo in Kiln also puts the panel's original radio firmware back,** before it hands the panel back to the vendor's
+  app. (#3450)
+- **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
+  - **Floorplans** made with picture-elements cards: images, state badges, service buttons and conditional elements,
+    with their sizes, colors and transforms. (#3401, #3414, #3492)
+  - **Tiles and areas:** climate fan, preset and swing modes on tiles, and light, fan, cover and switch controls on
+    area cards. (#3400, #3382)
+  - **Stacks:** `stack-in-card` and `vertical-stack-in-card` with dividers, conditional or filtered cards, fixed rows,
+    and more `keep` combinations. (#3494, #3538)
+  - **Other cards:** empty-state buttons, grids and glance cards with more than six columns, and more cards with less
+    common settings. (#3498, #3453, #3302, #3405, #3407, #3412, #3413, #3415, #3419)
+  - **Sidebar:** hold the Home Assistant title or the menu button to open Home Assistant's sidebar editor. (#2833)
+
+### Changed
+
+- **Vitro dashboards open faster on slower panels.** The app compiles Vitro's code ahead of time, and Vitro does less
+  layout work. On this panel, a heavy test dashboard went from 12.5 to 7.3 seconds. (#3057, #3077, #3081, #3202,
+  #3204)
+- **Moving between Vitro and Home Assistant's own pages is one smooth step.** A screen in your theme's colors says
+  what's opening, and you can cancel. The dashboard comes back to Vitro by itself once Vitro can draw it, never while
+  you're editing, and it opens with the cards you just changed. The keyboard closes when you leave the page. (#3466,
+  #3491, #3536)
+- **Vitro's calendar matches Home Assistant's.** The day and list views look the same, tapping an event shows its
+  details, and each calendar has its own color. The card moves to the new day at midnight and says when a calendar
+  can't be read. Month views use each language's own formats. (#3495, #3197, #3238)
+- **The panel returns to its saved dashboard when the screen times out.** To keep another page on screen, turn off
+  **Return to dashboard when idle** in Screen settings. (#3145)
+
+### Fixed
+
+- **Cards line up with Home Assistant in many more places.** Titles, icons, labels, switches and buttons were often a
+  pixel or two off, and so were cards further down a dashboard. This covers tiles, stacks, Mushroom, Bubble Card,
+  button-card, Markdown, graphs, media players, weather and the alarm panel. (#3066, #3178, #3235, #3298, #3309,
+  #3321, #3326, #3408, #3437, #3501, #3535)
+- **Hebrew and Arabic dashboards mirror as in Home Assistant.** Cards, More Info, menus, History and Activity run from
+  the right, and names, numbers and punctuation stay on the correct side. (#3035, #3056, #3085, #3095, #3110, #3152,
+  #3270, #3293, #3294, #3382)
+- **More Info, dialogs, History and Activity look and work more like Home Assistant's.** That includes lock and alarm
+  code prompts, light, cover and camera controls, target filters, and history that starts at the first recorded state.
+  (#3015, #3022, #3067, #3069, #3270)
+- **Taps do what they do in Home Assistant.** Mushroom cards and chips toggle or open More Info, a partly open cover
+  or valve closes, and dragging a list in a calendar or logbook card scrolls the list. (#3505, #3495)
+- **Themes, fonts and card-mod styles look right in more places.** Colors, Markdown code and lists, card shadows and
+  borders follow Home Assistant, cards in stacks aren't cut off at the edge, and tiles resize with their card-mod
+  template. (#3192, #3307, #3382, #3498, #3538)
+- **Conditional cards, rows and Mushroom chips follow the window's width,** and Mushroom templates can use `user` and
+  `config`. (#3429, #3433, #3453)
+- **Area cameras play live, and stalled snapshots recover.** Area cards refresh their picture every 10 seconds, play
+  live video if you choose it, and pause off screen. (#3330, #3428)
+- **The sidebar stays shown after a restart when Full screen is off,** and it comes back when you turn off Hide
+  sidebar. Relative links open in Vitro. (#2893, #3398, #3453)
+- **Swipe cards stay on the page you picked with `reset_after: 0`,** headings show template braces as you typed them,
+  and opening a menu no longer highlights its first action. (#3406, #3416, #3312)
+- **The settings menu closes when a timer rings or Assist appears.** If you open it again, it stays open.
+- **The setup steps no longer snap back while you swipe.** (#3329)
+
 ## [1.2.0-beta.1] - 2026-12-21
 
 **Beta of Glassworks 1.2: official Photos and Intercom shards, draft translations, faster Vitro with RTL support, and custom wake words.**
