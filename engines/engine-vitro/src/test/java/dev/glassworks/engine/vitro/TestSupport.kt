@@ -891,8 +891,12 @@ class QuietDocument(override val url: String) : PagePort {
     override fun post(message: JSONObject) {}
 }
 
-/** The page at [url] says it can be used (#3454). */
-fun PageHost.readyPage(url: String) = onPortMessage(QuietDocument(url), JSONObject().put("type", "ready"))
+/** The page at [url] starts and loads, as GeckoView reports of every document, then says it can be used (#3454). */
+fun PageHost.readyPage(url: String) {
+    onPageStart(url)
+    onPageStop(true)
+    onPortMessage(QuietDocument(url), JSONObject().put("type", "ready"))
+}
 
 /**
  * Runs the main looper on past the hand-off's fade (#1892): coming back from HA's frontend, the native view fades in over

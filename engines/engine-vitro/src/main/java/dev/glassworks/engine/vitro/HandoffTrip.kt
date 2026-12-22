@@ -100,8 +100,13 @@ internal class HandoffTrip(
         if (paintedAt == 0L) paintedAt = now()
     }
 
+    /**
+     * A page's helper connected. GeckoView starts a page before its document is there, and each trip loads in a session of
+     * its own ([VitroEngine]'s openInFallback), so one that connects before this trip's page started is an earlier trip's,
+     * even at the same address, and stays that once this one starts.
+     */
     fun connected(port: PagePort) {
-        if (isThisTrips(port)) document = port
+        if (!began) left += port else if (isThisTrips(port)) document = port
     }
 
     fun says(port: PagePort, type: String) {

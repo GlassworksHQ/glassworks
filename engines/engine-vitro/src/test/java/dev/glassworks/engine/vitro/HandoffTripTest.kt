@@ -197,6 +197,24 @@ class HandoffTripTest {
         uncovered("this trip's")
     }
 
+    @Test fun aHelperThatConnectsBeforeThisTripsPageStartsIsTheLastVisits() {
+        // The same page again: the address doesn't tell the two visits apart, only that this one hasn't started yet.
+        open("$base/energy")
+        frontend.onPageStart("$base/energy")
+        page.goBack()
+        settleHandoff()
+        open("$base/energy")
+        val late = Document("$base/energy").also { frontend.onConnect(it) }
+        late.says("ready")
+        late.says("startFailed")
+        covered("the first visit's helper, connected late")
+        frontend.onPageStart("$base/energy")
+        late.says("ready")
+        covered("nor once this visit's page has started")
+        document("$base/energy").says("ready")
+        uncovered("this visit's")
+    }
+
     @Test fun backWhileItLoadsCancelsAndNothingOpensLaterByItself() {
         open("$base/energy")
         val doc = document("$base/energy")

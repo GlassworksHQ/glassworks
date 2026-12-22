@@ -881,15 +881,27 @@ open class MainActivity : Activity() {
     /** The loading bar, [LOADING_BAR_DELAY_MS] after a page change started: one ready by then shows nothing. */
     private val showLoadingBar = Runnable {
         // One sign of loading at a time: due until the page's own has gone, then shown if the page is still loading.
-        if (page?.showsLoading == true && !isDestroyed && !loadingOverlay.isShowing) return@Runnable waitWithLoadingBar()
+        if (page?.showsLoading == true && !isDestroyed && !loadingOverlay.isShowing) {
+            if (loadingBar.isShowing) loadingBar.hide()
+            return@Runnable waitWithLoadingBar()
+        }
         loadingBarDue = false
         if (isDestroyed || loadingOverlay.isShowing) return@Runnable
-        Log.i(TAG, "Loading bar shown (${SystemClock.uptimeMillis() - pageStartedAt} ms after the page started)")
-        loadingBar.show()
+        if (!loadingBar.isShowing) {
+            Log.i(TAG, "Loading bar shown (${SystemClock.uptimeMillis() - pageStartedAt} ms after the page started)")
+            loadingBar.show()
+        }
+        // The page's own sign can come up under it, before any page starts (Vitro opening one of Home Assistant's).
+        lookAgainAtLoadingBar()
     }
 
     private fun waitWithLoadingBar() {
         loadingBarDue = true
+        lookAgainAtLoadingBar()
+    }
+
+    private fun lookAgainAtLoadingBar() {
+        handler.removeCallbacks(showLoadingBar)
         handler.postDelayed(showLoadingBar, LOADING_BAR_DELAY_MS)
     }
 

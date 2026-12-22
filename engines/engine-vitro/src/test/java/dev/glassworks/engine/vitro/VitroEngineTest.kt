@@ -773,7 +773,7 @@ class VitroEngineTest {
         page.load("$base/auth/authorize?client_id=abc&redirect_uri=def")
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
         assertTrue("no ready behind the fallback", host.messages("ready").isEmpty())
-        assertTrue(host.pageStops.isEmpty())
+        assertEquals("only the fallback's own page stopped", 1, host.pageStops.size)
         // Back to the dashboard: its view is built, so it's ready at once.
         page.load("$base/wall-test/living")
         assertEquals("view", host.messages("ready").single().getString("why"))
@@ -829,7 +829,7 @@ class VitroEngineTest {
         assertEquals(View.VISIBLE, fp.view.visibility)
         assertEquals(View.GONE, vv.visibility)
         assertEquals(2, (page.view as ViewGroup).childCount)
-        assertFalse("the fallback reports its own page starts", host.pageStarts.contains(signIn))
+        assertEquals("the fallback reports its own page starts, and Vitro none for it", 1, host.pageStarts.count { it == signIn })
 
         // A second non-dashboard page reuses the one fallback page.
         val blueprint = "$base/config/blueprint/import"

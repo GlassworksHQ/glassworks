@@ -1402,13 +1402,15 @@ class VitroFallbackReturnTest {
     }
 
     @Test fun aSlowDialogImportOutlivesTheDocumentLoadAndTheIdleCheck() {
-        val fb = RecordingEngine()
+        val fb = RecordingEngine(paints = false)
         val page = readyPage(fb)
         vitroView(page).openMoreInfo("person.alex")
         val fp = fb.fallbackPage()
         val ha = fb.fallbackOpen().host
         val target = fp.loads.single()
         ha.onPageStart(target)
+        ha.onFirstPaint()
+        ha.onPortMessage(QuietDocument(target), JSONObject().put("type", "ready")) // its document is still loading
         ha.onLocationChange(target)
         ha.onLocationChange(living)
         val clock = shadowOf(Looper.getMainLooper())

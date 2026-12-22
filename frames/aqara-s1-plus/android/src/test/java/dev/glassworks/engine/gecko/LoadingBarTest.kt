@@ -138,6 +138,28 @@ class LoadingBarTest {
     }
 
     @Test
+    fun `a bar already up gives way as soon as the page says it itself, before another page starts`() = harness().use { h ->
+        h.shown()
+        var says = false
+        h.pageSaysLoading { says }
+        h.progress.onPageStart(h.session, other)
+        h.advance(delay)
+        assertTrue(h.loadingBar.isShowing)
+        // Vitro's "Opening Energy" comes up at the tap: its page starts only once the browser gets to it.
+        says = true
+        h.advance(delay)
+        assertFalse("one sign of loading", h.loadingBar.isShowing)
+        h.advance(delay * 10)
+        assertFalse(h.loadingBar.isShowing)
+        says = false
+        h.advance(delay)
+        assertTrue("still loading", h.loadingBar.isShowing)
+        h.ready(other)
+        h.advance(delay * 10)
+        assertFalse("nothing left waiting", h.loadingBar.isShowing)
+    }
+
+    @Test
     fun `a page that never says it's drawn loses the bar with the fallback`() = harness().use { h ->
         h.shown()
         h.progress.onPageStart(h.session, other)
