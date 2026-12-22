@@ -1184,6 +1184,111 @@ class AbsoluteQueryLinkTest {
         assertEquals(patio, host.locations.last())
     }
 
+    @Test fun emptyDashboardNonInfoMoreInfoQueryLinkOpensOriginalLinkInFrontend() {
+        server.dashboards.put(JSONObject().put("url_path", "empty-dash").put("title", "Empty"))
+        server.dashboardConfigs = server.dashboardConfigs + ("empty-dash" to JSONObject("""{"title":"Empty","views":[]}"""))
+
+        val fb = RecordingEngine()
+        val assistRequests = mutableListOf<Boolean>()
+        host.assist = { assistRequests.add(it) }
+        val page = readyPage(fb, start)
+        val emptyDash = "$base/empty-dash"
+
+        // 1. Non-info More Info tab on an empty dashboard (no ViewConfig): must hand the original link to HA's frontend.
+        val historyLink = "$emptyDash?more-info-entity-id=light.lounge_lamp&more-info-view=history"
+        tapNavigate(page, "/empty-dash?more-info-entity-id=light.lounge_lamp&more-info-view=history")
+        awaitMain("empty dashboard More Info tab opened fallback") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertEquals(listOf(historyLink), fp.loads.toList())
+        assertFallback(page, fp)
+
+        // Closing the dialog in HA hands back to native empty-dash, and Back returns to start.
+        fpHost.onLocationChange(historyLink)
+        fpHost.onLocationChange(emptyDash)
+        idle()
+        fpHost.onLocationChange(historyLink)
+        fpHost.onLocationChange(emptyDash)
+        awaitMain("handed back to empty-dash") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(emptyDash, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals(start, host.locations.last())
+
+        // 2. Combined `?conversation=1` + non-info tab on empty dashboard: forward both params to HA, no native Assist.
+        val combined = "$emptyDash?conversation=1&more-info-entity-id=light.lounge_lamp&more-info-view=history"
+        tapNavigate(page, "/empty-dash?conversation=1&more-info-entity-id=light.lounge_lamp&more-info-view=history")
+        awaitMain("combined empty-dash link opened fallback") { fp.loads.size == 2 }
+        assertEquals(combined, fp.loads.last())
+        assertTrue("Assist must not open natively when empty dashboard hands off to HA", assistRequests.isEmpty())
+    }
+
+    @Test fun conversationWithScriptMoreInfoWaitsForScriptRoutingDecision() {
+        server.initialEntities.put("script.with_fields", JSONObject("""{"s":"off","a":{"friendly_name":"With Fields"}}"""))
+        server.initialEntities.put("script.plain", JSONObject("""{"s":"off","a":{"friendly_name":"Plain"}}"""))
+        server.services = JSONObject(
+            """{"script":{"with_fields":{"fields":{"msg":{"name":"Message"}}},"plain":{"fields":{}}}}""",
+        )
+
+        // 1. Script with fields + `?conversation=1`: Assist must NOT open while `get_services` is pending or after
+        // HA handoff; HA's frontend must receive BOTH `conversation=1` and `more-info-entity-id=script.with_fields`.
+        server.holdTypes += "get_services"
+        val fb1 = RecordingEngine()
+        val assist1 = mutableListOf<Boolean>()
+        host.assist = { assist1.add(it) }
+        val page1 = readyPage(fb1, start)
+        tapNavigate(page1, "/wall-test/living?conversation=1&more-info-entity-id=script.with_fields")
+        awaitMain("get_services requested for script.with_fields") { server.commands("get_services").isNotEmpty() }
+        idle()
+        assertTrue("Assist must wait until script routing decides", assist1.isEmpty())
+        assertTrue("fallback waits until script routing decides", fb1.opens.none { it.background == Color.BLACK })
+
+        server.release("get_services")
+        awaitMain("script with fields handed off to fallback") { fb1.opens.any { it.background == Color.BLACK } }
+        idle()
+        assertTrue("Assist must not open in Vitro when script hands off to HA", assist1.isEmpty())
+        assertEquals(
+            listOf("$living?conversation=1&more-info-entity-id=script.with_fields"),
+            fb1.fallbackPage().loads.toList(),
+        )
+
+        // 2. Script without fields + `?conversation=1`: Assist waits for `get_services`, then opens alongside native sheet.
+        server.holdTypes += "get_services"
+        val fb2 = RecordingEngine()
+        val assist2 = mutableListOf<Boolean>()
+        host.assist = { assist2.add(it) }
+        val page2 = readyPage(fb2, start)
+        val vv2 = vitroView(page2)
+        val priorCount = server.commands("get_services").size
+        tapNavigate(page2, "/wall-test/living?conversation=1&more-info-entity-id=script.plain")
+        awaitMain("get_services requested for script.plain") { server.commands("get_services").size > priorCount }
+        idle()
+        assertTrue("Assist must wait while plain script lookup is pending", assist2.isEmpty())
+        assertNull("sheet not open before get_services answers", vv2.openSheet)
+
+        server.release("get_services")
+        awaitMain("plain script opened native sheet and Assist") { vv2.openSheet != null && assist2.size == 1 }
+        assertTrue("no fallback for plain script", fb2.opens.none { it.background == Color.BLACK })
+        assertEquals(listOf(false), assist2)
+
+        // 3. Switching header tab while `get_services` is in flight cancels the pending Assist.
+        server.holdTypes += "get_services"
+        val fb3 = RecordingEngine()
+        val assist3 = mutableListOf<Boolean>()
+        host.assist = { assist3.add(it) }
+        val page3 = readyPage(fb3, start)
+        val vv3 = vitroView(page3)
+        val priorCount3 = server.commands("get_services").size
+        tapNavigate(page3, "/wall-test/living?conversation=1&more-info-entity-id=script.plain")
+        awaitMain("get_services requested before tab switch") { server.commands("get_services").size > priorCount3 }
+        assertTrue(vv3.openViewAsTab("other"))
+        idle()
+        server.release("get_services")
+        idle()
+        assertTrue("Assist must not fire after user switched tabs", assist3.isEmpty())
+    }
+
     private companion object {
         const val WALL_DASHBOARD = """{
             "title": "Wall",

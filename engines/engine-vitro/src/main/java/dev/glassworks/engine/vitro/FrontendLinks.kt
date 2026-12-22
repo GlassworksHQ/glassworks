@@ -269,6 +269,7 @@ internal class FrontendLinkState(private val main: Handler) {
     private var pending: FrontendLinks.QueryLink.Actions? = null
     private var pendingSourceUrl: String? = null
     private var pendingTargetUrl: String? = null
+    private var deliveryGeneration = 0
 
     fun clear() {
         popUpView = null
@@ -278,6 +279,7 @@ internal class FrontendLinkState(private val main: Handler) {
 
     /** Drops any armed `?conversation=1` / `?more-info-entity-id=...` (e.g. when the user switches header tabs). */
     fun clearPending() {
+        deliveryGeneration++
         pending = null
         pendingSourceUrl = null
         pendingTargetUrl = null
@@ -553,6 +555,7 @@ internal class FrontendLinkState(private val main: Handler) {
         displayed: Pair<String?, String?>?,
         userId: String?,
         isNative: () -> Boolean,
+        openInFrontend: (url: String, reason: String) -> Unit,
         openAssist: () -> Unit,
     ) {
         val action = pending ?: return
@@ -563,22 +566,42 @@ internal class FrontendLinkState(private val main: Handler) {
         if (cfg.views.isNotEmpty() && cfg.viewIndex(viewPath, userId) != view.currentViewIndex) return
 
         val source = pendingSourceUrl
+        val gen = ++deliveryGeneration
         pending = null
         pendingSourceUrl = null
         pendingTargetUrl = null
 
         val entityId = action.moreInfoEntityId
-        if (entityId != null) {
+        if (entityId == null) {
+            if (action.conversation && isNative()) openAssist()
+            return
+        }
+        val tab = action.moreInfoView
+        if (tab != null) {
+            val reason = T("vitro.handoff.page_tab", "tab" to tab)
             // If More Info hands off to HA while `?conversation=1` was also present, forward both params to HA.
             if (action.conversation) pendingSourceUrl = source
-            try {
-                val tab = action.moreInfoView
-                if (tab == null) view.openMoreInfo(entityId)
-                else view.moreInfoInFrontend(entityId, tab, T("vitro.handoff.page_tab", "tab" to tab))
+            val handedOff = try {
+                view.moreInfoInFrontend(entityId, tab, reason)
             } finally {
-                pendingSourceUrl = null
+                if (pendingSourceUrl == source) pendingSourceUrl = null
+            }
+            if (!handedOff) openInFrontend(source ?: target, reason)
+            return
+        }
+        view.openMoreInfo(entityId, null) { toFrontend, open ->
+            if (gen != deliveryGeneration) return@openMoreInfo
+            if (toFrontend) {
+                if (action.conversation) pendingSourceUrl = source
+                try {
+                    open()
+                } finally {
+                    if (pendingSourceUrl == source) pendingSourceUrl = null
+                }
+            } else {
+                open()
+                if (gen == deliveryGeneration && action.conversation && isNative()) openAssist()
             }
         }
-        if (action.conversation && isNative()) openAssist()
     }
 }
