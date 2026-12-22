@@ -420,7 +420,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.mushroomChipInner.cases.back.why` | back-chip.ts binds its own tap and reads no action from the config |
 | `defs.mushroomChipInner.cases.menu.why` | menu-chip.ts binds its own tap and reads no action from the config |
 | `defs.mushroomChipCardMod.keys.style.why` | a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro) |
-| `defs.autoEntitiesValue.why` | a match Vitro doesn't evaluate as auto-entities does |
 | `defs.autoEntitiesState.why` | auto-entities also matches the translated state; Vitro matches the raw state only |
 | `defs.mcgName.anyOf[0].why` | modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here |
 | `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma or space rgb()/hsl(), hwb(), CSS names and a var() of the theme |

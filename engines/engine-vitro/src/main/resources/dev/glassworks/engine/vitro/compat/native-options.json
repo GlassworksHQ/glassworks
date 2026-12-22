@@ -1647,14 +1647,7 @@
       }
     },
     "autoEntitiesValue": {
-      "why": "a match Vitro doesn't evaluate as auto-entities does",
-      "anyOf": [
-        {"pattern": "^(?:<=|>=|==|<|>|=)\\s*-?\\d+(?:\\.\\d+)?\\s*$"},
-        {
-          "pattern": "^(?!\\s*[<>=!])(?!\\$\\$)(?!.*[mhdMHD]\\s+[aA][gG][oO]\\s*$)(?:/.*/|(?!/)[^*]*|(?!/)[^*+?()\\[\\]{}|^$\\\\]*\\*[^+?()\\[\\]{}|^$\\\\]*)$"
-        }
-      ],
-      "note": "auto-entities 1.16.1 value match (Me): a numeric comparison, a /regex/, a * glob or an exact string. Left out: `!=` and `!` (parseFloat of '=5' is NaN, so the real card matches everything), comparisons with a non-number, a leading space before an operator (Vitro's COMPARE trims it, the real card doesn't), `$$` (JSON.stringify), 'N m/h/d ago', a value starting with / but not ending with it, and globs with regex characters (the real card doesn't escape them, Vitro does). Strings only: the real card compares a number or boolean with ===, Vitro coerces it"
+      "anyOf": ["text", {"values": [true, false]}, {"range": [null, null]}]
     },
     "autoEntitiesState": {
       "why": "auto-entities also matches the translated state; Vitro matches the raw state only",

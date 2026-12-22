@@ -11,7 +11,9 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Edge cases of `custom:auto-entities` sorting, pass-through rows, value matching, and translated states (#3370). */
@@ -146,5 +148,66 @@ class AutoEntitiesParityEdgeCasesTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun matchValueFollowsAutoEntitiesMatchTsSemantics() {
+        val nowMs = 1_795_608_000_000L // 2026-11-26T12:00:00Z
+        val clock = { nowMs }
+
+        // $$ JSON.stringify prefix (arrays, objects, globs over stringified values, booleans).
+        assertTrue(AutoEntitiesFilter.matchValue("$$[1,2]", listOf(1, 2), clock))
+        assertTrue(AutoEntitiesFilter.matchValue("$$*office*", mapOf("room" to "home office"), clock))
+        assertTrue(AutoEntitiesFilter.matchValue("$$true", true, clock))
+        assertFalse(AutoEntitiesFilter.matchValue("$$[1,2]", listOf(1, 3), clock))
+
+        // N m/h/d ago timestamp diffs against `now`.
+        val fiveMinAgo = "2026-11-26T11:55:00Z"
+        val threeHoursAgo = "2026-11-26T09:00:00Z"
+        val twoDaysAgo = "2026-11-24T12:00:00Z"
+        assertTrue(AutoEntitiesFilter.matchValue("< 10 m ago", fiveMinAgo, clock))
+        assertFalse(AutoEntitiesFilter.matchValue("> 10 m ago", fiveMinAgo, clock))
+        assertTrue(AutoEntitiesFilter.matchValue("> 2 h ago", threeHoursAgo, clock))
+        assertFalse(AutoEntitiesFilter.matchValue("< 2 h ago", threeHoursAgo, clock))
+        assertTrue(AutoEntitiesFilter.matchValue("> 1 d ago", twoDaysAgo, clock))
+        assertFalse(AutoEntitiesFilter.matchValue("< 1 d ago", twoDaysAgo, clock))
+
+        // `!=` and `!`: auto-entities checks `startsWith("!=")` then `startsWith("!")` sequentially, so `!= 5`
+        // runs `parseFloat("= 5") = NaN` and `x != NaN` is true for every value (match.ts:75,81).
+        assertTrue(AutoEntitiesFilter.matchValue("!= 5", "5", clock))
+        assertTrue(AutoEntitiesFilter.matchValue("!= 5", "10", clock))
+        assertFalse(AutoEntitiesFilter.matchValue("!5", "5", clock))
+        assertTrue(AutoEntitiesFilter.matchValue("!5", "10", clock))
+
+        // Leading space suppresses operator startsWith and falls back to strict string equality.
+        assertFalse(AutoEntitiesFilter.matchValue(" < 5", "2", clock))
+        assertTrue(AutoEntitiesFilter.matchValue(" < 5", " < 5", clock))
+
+        // Strict `===` for numbers and booleans (no string coercion).
+        assertTrue(AutoEntitiesFilter.matchValue(5, 5, clock))
+        assertFalse(AutoEntitiesFilter.matchValue(5, "5", clock))
+        assertTrue(AutoEntitiesFilter.matchValue(true, true, clock))
+        assertFalse(AutoEntitiesFilter.matchValue(true, "on", clock))
+
+        // Duplicate attribute keys (`brightness 1`, `brightness 2`) strip everything from the first space.
+        val st = store(
+            EntityState("light.dim", "on", mapOf("brightness" to 80)),
+            EntityState("light.bright", "on", mapOf("brightness" to 240)),
+        )
+        assertEquals(
+            listOf("light.dim"),
+            ids("""{"filter":{"include":[{"attributes":{"brightness 1":"> 10","brightness 2":"< 200"}}]}}""", st),
+        )
+
+        // Invalid regex under `not:` still matches nothing.
+        assertEquals(
+            emptyList<String>(),
+            ids("""{"filter":{"include":[{"domain":"light","not":{"entity_id":"/[unclosed/"}}]}}""", st),
+        )
+
+        // Compat: widened autoEntitiesValue accepts !=, $$, m ago, booleans and numbers natively.
+        assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"domain":"light","name":"!= Kitchen"}]}}"""))))
+        assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"attributes":{"rgb_color":"$$[255,0,0]","last_seen":"< 10 m ago"}}]}}"""))))
+        assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"domain":"sensor","entity_id":"/[a-z]+/"}]}}"""))))
     }
 }

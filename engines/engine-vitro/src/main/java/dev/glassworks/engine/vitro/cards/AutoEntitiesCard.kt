@@ -8,11 +8,13 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -52,8 +54,16 @@ object AutoEntitiesFilter {
     /** The rule keys Vitro evaluates; the compatibility check reports the others. */
     internal val RULE_KEYS = setOf("domain", "entity_id", "state", "name", "attributes", "group", "not", "or", "and", "options", "sort")
 
+    /** Sentinel distinguishing a missing attribute/property (`undefined` in JS) from an explicit `null`. */
+    private val UNDEFINED = Any()
+
     /** [states] in HA's `hass.states` order ([EntityStore.ordered]): unsorted matches keep it. */
-    fun evaluate(raw: JSONObject, states: Collection<EntityState>, lookup: (String) -> EntityState?): List<Match> {
+    fun evaluate(
+        raw: JSONObject,
+        states: Collection<EntityState>,
+        lookup: (String) -> EntityState?,
+        now: () -> Long = VitroClock::now,
+    ): List<Match> {
         val out = ArrayList<Match>()
         // Plain `entities:` first, as auto-entities lists them — passing through entries without `entity` (section/divider).
         raw.optJSONArray("entities")?.let { arr ->
@@ -83,7 +93,7 @@ object AutoEntitiesFilter {
                 continue
             }
             val opts = rule.optJSONObject("options")
-            var ruleMatches = ordered.filter { matches(rule, it, lookup) }.map { Match(it.entityId, opts) }
+            var ruleMatches = ordered.filter { matches(rule, it, lookup, now) }.map { Match(it.entityId, opts) }
             // A rule's own `sort` (and its `count`) applies to its matches before they join the others.
             rule.optJSONObject("sort")?.let { ruleMatches = sort(ruleMatches, it, lookup) }
             out += ruleMatches
@@ -93,7 +103,7 @@ object AutoEntitiesFilter {
             if (!m.isEntity) true
             else {
                 val s = lookup(m.entityId)
-                s == null || exclude.none { matches(it, s, lookup) }
+                s == null || exclude.none { matches(it, s, lookup, now) }
             }
         }
         val globalSort = raw.optJSONObject("sort")
@@ -122,27 +132,32 @@ object AutoEntitiesFilter {
     private fun rules(arr: JSONArray?): List<JSONObject> =
         if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
 
-    fun matches(rule: JSONObject, s: EntityState, lookup: (String) -> EntityState?): Boolean {
+    fun matches(
+        rule: JSONObject,
+        s: EntityState,
+        lookup: (String) -> EntityState?,
+        now: () -> Long = VitroClock::now,
+    ): Boolean {
         val keys = rule.keys().asSequence().toList()
         if (keys.none { it != "options" && it != "sort" }) return false
         for (k in keys) {
             val v = rule.opt(k)
             val ok = when (k) {
                 "options", "sort" -> true
-                "domain" -> matchValue(v, s.domain)
-                "entity_id" -> matchValue(v, s.entityId)
-                "state" -> matchValue(v, s.state)
+                "domain" -> matchValue(v, s.domain, now)
+                "entity_id" -> matchValue(v, s.entityId, now)
+                "state" -> matchValue(v, s.state, now)
                 // The `friendly_name` attribute itself (`entity.attributes?.friendly_name`): an entity without one
                 // has no name to match, never the one Vitro makes up from its id.
-                "name" -> matchValue(v, s.attributes["friendly_name"] as? String)
+                "name" -> matchValue(v, if (s.attributes.containsKey("friendly_name")) s.attributes["friendly_name"] else UNDEFINED, now)
                 "attributes" -> (v as? JSONObject)?.let { attrs ->
-                    attrs.keys().asSequence().all { a -> matchValue(attrs.opt(a), attributeString(s, a)) }
+                    attrs.keys().asSequence().all { a -> matchValue(attrs.opt(a), attributeRaw(s, a.substringBefore(' ')), now) }
                 } ?: false
                 "group" -> (lookup(v?.toString().orEmpty())?.attributes?.get("entity_id") as? List<*>)?.any { it?.toString() == s.entityId } == true
                 // `not` over a rule Vitro can't evaluate is no match either, never everything.
-                "not" -> (v as? JSONObject)?.let { supported(it) && !matches(it, s, lookup) } ?: false
-                "or" -> (v as? JSONArray)?.let { arr -> (0 until arr.length()).any { i -> arr.optJSONObject(i)?.let { matches(it, s, lookup) } == true } } ?: false
-                "and" -> (v as? JSONArray)?.let { arr -> (0 until arr.length()).all { i -> arr.optJSONObject(i)?.let { matches(it, s, lookup) } == true } } ?: false
+                "not" -> (v as? JSONObject)?.let { supported(it) && !matches(it, s, lookup, now) } ?: false
+                "or" -> (v as? JSONArray)?.let { arr -> (0 until arr.length()).any { i -> arr.optJSONObject(i)?.let { matches(it, s, lookup, now) } == true } } ?: false
+                "and" -> (v as? JSONArray)?.let { arr -> (0 until arr.length()).all { i -> arr.optJSONObject(i)?.let { matches(it, s, lookup, now) } == true } } ?: false
                 else -> false
             }
             if (!ok) return false
@@ -174,8 +189,19 @@ object AutoEntitiesFilter {
      */
     private fun isPattern(v: Any?): Boolean {
         if (v !is String) return v is Number || v is Boolean
-        if (v.length >= 2 && v.startsWith("/") && v.endsWith("/")) return compiled(v.substring(1, v.length - 1)) != null
-        if ('*' in v) return globRegex(v) != null
+        val pat = if (v.startsWith("$$")) v.substring(2) else v
+        if (pat.startsWith("/") && pat.endsWith("/")) {
+            val body = if (pat.length <= 2) "" else pat.substring(1, pat.length - 1)
+            return compiled(body) != null
+        }
+        if ('*' in pat) {
+            return if (pat.startsWith("/")) {
+                val body = if (pat.length <= 2) "" else pat.substring(1, pat.length - 1)
+                compiled(body) != null
+            } else {
+                globRegex(pat) != null
+            }
+        }
         return true
     }
 
@@ -208,50 +234,125 @@ object AutoEntitiesFilter {
      */
     private fun found(re: Regex?, value: String): Boolean = re != null && runCatching { re.containsMatchIn(value) }.getOrNull() == true
 
-    /** An attribute as text, `a:b` reaching into a nested map. */
-    private fun attributeString(s: EntityState, key: String): String? {
+    /** Raw attribute value at `a:b`, [UNDEFINED] when a segment is missing, or `null` for an explicit JSON `null`. */
+    private fun attributeRaw(s: EntityState, key: String): Any? {
         var cur: Any? = s.attributes
         for (part in key.split(':')) {
-            cur = (cur as? Map<*, *>)?.get(part) ?: return null
+            val map = cur as? Map<*, *> ?: return UNDEFINED
+            if (!map.containsKey(part)) return UNDEFINED
+            cur = map[part]
         }
-        return cur?.toString()
+        return if (cur === JSONObject.NULL) null else cur
     }
 
-    private val COMPARE = Regex("""^\s*(<=|>=|==|!=|<|>|=)\s*(.*)$""")
+    /** An attribute as text, `a:b` reaching into a nested map (for `sort: { method: attribute }`). */
+    private fun attributeString(s: EntityState, key: String): String? {
+        val raw = attributeRaw(s, key)
+        return if (raw === UNDEFINED || raw == null) null else raw.toString()
+    }
 
-    /** auto-entities' value match: exact, glob, `/regex/`, or a comparison; JSON true/false read as on/off. */
-    fun matchValue(pattern: Any?, value: String?): Boolean {
-        if (value == null) return false
-        val p = when (pattern) {
-            null, JSONObject.NULL -> return false
-            // YAML reads `on` as true: a boolean pattern matches a state's on/off and an attribute's true/false.
-            true -> return value == "on" || value == "true"
-            false -> return value == "off" || value == "false"
-            is Number -> {
-                val d = value.toDoubleOrNull()
-                return if (d != null) d == pattern.toDouble() else value == pattern.toString()
+    private val AGO_SUFFIX = Regex("""([mhd])\s+ago\s*$""", RegexOption.IGNORE_CASE)
+
+    /** JS `JSON.stringify` for `$$`-prefixed patterns (`match.ts:10-12`). */
+    private fun jsonStringify(v: Any?): Any? = when (v) {
+        UNDEFINED -> UNDEFINED
+        null, JSONObject.NULL -> "null"
+        is Boolean -> v.toString()
+        is Double -> if (v.isNaN() || v.isInfinite()) "null" else VisibilityCondition.jsNumber(v)
+        is Float -> if (v.isNaN() || v.isInfinite()) "null" else VisibilityCondition.jsNumber(v.toDouble())
+        is Number -> v.toString()
+        is String -> JSONObject.quote(v)
+        is JSONObject -> v.toString()
+        is JSONArray -> v.toString()
+        is Map<*, *> -> v.entries.filter { it.value !== UNDEFINED }.joinToString(",", "{", "}") { (k, x) ->
+            JSONObject.quote(k.toString()) + ":" + jsonStringify(x)
+        }
+        is List<*> -> v.joinToString(",", "[", "]") { x -> if (x === UNDEFINED) "null" else jsonStringify(x).toString() }
+        else -> JSONObject.quote(v.toString())
+    }
+
+    /** Parses an ISO-8601 timestamp or numeric epoch ms as JS `new Date(value).getTime()`, or null if invalid. */
+    private fun parseTimestampMs(v: Any?): Long? = when (v) {
+        null, UNDEFINED -> null
+        is Number -> v.toDouble().takeIf { !it.isNaN() && !it.isInfinite() }?.toLong()
+        is String -> runCatching { java.time.Instant.parse(v).toEpochMilli() }.getOrNull()
+            ?: runCatching { java.time.OffsetDateTime.parse(v).toInstant().toEpochMilli() }.getOrNull()
+        else -> null
+    }
+
+    /** JavaScript strict equality (`===`) for scalars (`match.ts:86,89`). */
+    private fun jsStrictEqual(a: Any?, b: Any?): Boolean = when {
+        a === UNDEFINED || b === UNDEFINED -> a === b
+        a == null || b == null -> a == null && b == null
+        a is Number && b is Number -> a.toDouble() == b.toDouble()
+        a is String && b is String -> a == b
+        a is Boolean && b is Boolean -> a == b
+        else -> false
+    }
+
+    /**
+     * Exact port of auto-entities 1.16.1 `matcher` (`src/match.ts`): `$$` JSON.stringify, `/regex/` and unescaped `*`
+     * globs, `N m/h/d ago` timestamp diffs, sequential `startsWith` numeric comparisons (`<=`, `>=`, `==`, `!=`, `<`,
+     * `>`, `!`, `=`) via JS `parseFloat` without trimming leading spaces, and strict `===` fallback.
+     */
+    fun matchValue(pattern: Any?, value: Any?, now: () -> Long = VitroClock::now): Boolean {
+        val rawValue = if (value === JSONObject.NULL) null else value
+        val rawPattern = if (pattern === JSONObject.NULL) null else pattern
+        val transforms = ArrayList<(Any?) -> Any?>()
+        val matchers = ArrayList<(Any?) -> Boolean>()
+
+        if (rawPattern is String) {
+            var pat = rawPattern
+            if (pat.startsWith("$$")) {
+                pat = pat.substring(2)
+                transforms += ::jsonStringify
             }
-            else -> pattern.toString()
-        }
-        if (p.length >= 2 && p.startsWith("/") && p.endsWith("/")) {
-            return found(compiled(p.substring(1, p.length - 1)), value)
-        }
-        COMPARE.find(p)?.let { m ->
-            val op = m.groupValues[1]
-            val rhs = m.groupValues[2].trim()
-            val a = value.toDoubleOrNull()
-            val b = rhs.toDoubleOrNull()
-            return when (op) {
-                "==", "=" -> if (a != null && b != null) a == b else value == rhs
-                "!=" -> if (a != null && b != null) a != b else value != rhs
-                else -> {
-                    if (a == null || b == null) return false
-                    when (op) { "<" -> a < b; "<=" -> a <= b; ">" -> a > b; else -> a >= b }
+            if ((pat.startsWith("/") && pat.endsWith("/")) || '*' in pat) {
+                val re = if (!pat.startsWith("/")) {
+                    val globBody = "^" + pat.replace("*", ".*") + "\\z"
+                    pat = "/^" + pat.replace("*", ".*") + "$/"
+                    compiled(globBody)
+                } else {
+                    val body = if (pat.length <= 2) "" else pat.substring(1, pat.length - 1)
+                    compiled(body)
+                }
+                matchers += { v -> v is String && found(re, v) }
+            }
+            val ago = AGO_SUFFIX.find(pat)
+            if (ago != null) {
+                val unit = ago.groupValues[1].lowercase(Locale.ROOT)
+                pat = pat.replaceFirst(ago.value, "")
+                transforms += { v ->
+                    val ts = parseTimestampMs(v)
+                    if (ts == null) Double.NaN
+                    else {
+                        val mins = (now() - ts) / 60_000.0
+                        when (unit) {
+                            "h" -> mins / 60.0
+                            "d" -> mins / 1440.0
+                            else -> mins
+                        }
+                    }
                 }
             }
+            if (pat.startsWith("<=")) { val p = jsParseFloat(pat.substring(2)); matchers += { v -> jsParseFloat(v) <= p } }
+            if (pat.startsWith(">=")) { val p = jsParseFloat(pat.substring(2)); matchers += { v -> jsParseFloat(v) >= p } }
+            if (pat.startsWith("==")) { val p = jsParseFloat(pat.substring(2)); matchers += { v -> jsParseFloat(v) == p } }
+            if (pat.startsWith("!=")) { val p = jsParseFloat(pat.substring(2)); matchers += { v -> jsParseFloat(v) != p } }
+            if (pat.startsWith("<")) { val p = jsParseFloat(pat.substring(1)); matchers += { v -> jsParseFloat(v) < p } }
+            if (pat.startsWith(">")) { val p = jsParseFloat(pat.substring(1)); matchers += { v -> jsParseFloat(v) > p } }
+            if (pat.startsWith("!")) { val p = jsParseFloat(pat.substring(1)); matchers += { v -> jsParseFloat(v) != p } }
+            if (pat.startsWith("=")) { val p = jsParseFloat(pat.substring(1)); matchers += { v -> jsParseFloat(v) == p } }
+            val finalPat = pat
+            matchers += { v -> jsStrictEqual(v, finalPat) }
+        } else {
+            matchers += { v -> jsStrictEqual(v, rawPattern) }
         }
-        if ('*' in p && found(globRegex(p), value)) return true
-        return value == p
+
+        var transformed: Any? = rawValue
+        for (t in transforms) transformed = t(transformed)
+        if (transformed === UNDEFINED) return false
+        return matchers.any { it(transformed) }
     }
 
     /**
@@ -462,7 +563,7 @@ class AutoEntitiesCardView(
      * page stays), the card draws what it matched as it can.
      */
     fun refresh() {
-        val matches = AutoEntitiesFilter.evaluate(config.raw, ctx.store.ordered(), ctx.store::get)
+        val matches = AutoEntitiesFilter.evaluate(config.raw, ctx.store.ordered(), ctx.store::get, ctx.now)
         matchedEntities = matches.filter { it.isEntity }.map { it.entityId }
         val hidden = (matches.isEmpty() || matches.all { it.isHiddenRow() }) && !config.raw.optBoolean("show_empty", true)
         val sig = when {
