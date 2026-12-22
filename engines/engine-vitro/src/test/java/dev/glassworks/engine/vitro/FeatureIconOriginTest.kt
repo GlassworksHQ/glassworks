@@ -75,7 +75,9 @@ class FeatureIconOriginTest {
 
     private fun View.all(): List<View> = listOf(this) + ((this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).all() } } ?: emptyList())
 
-    private fun features(vararg f: String) = f.joinToString(",", "[", "]") { if (it.startsWith("{")) it else """{"type":"$it","style":"icons"}""" }
+    private fun features(vararg f: String) = features(f.asList())
+
+    private fun features(f: List<String>) = f.joinToString(",", "[", "]") { if (it.startsWith("{")) it else """{"type":"$it","style":"icons"}""" }
 
     private fun tile(features: String, more: String = "") = """{"type":"tile","entity":"climate.hall","features":$features$more}"""
 
@@ -98,11 +100,11 @@ class FeatureIconOriginTest {
         .filter { i -> generateSequence(i as View) { it.parent as? View }.takeWhile { it !== card }.any { it.javaClass.simpleName in setOf("HaControlSelect", "ControlNumberButtons") || it is dev.glassworks.engine.vitro.cards.HaSelectMenuBox } }
         .map { i -> generateSequence(i as View) { it.parent as View }.takeWhile { it !== card }.sumOf { (it.top + it.translationY).toDouble() }.toInt() }.distinct()
 
-    private val four = arrayOf("climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes")
+    private val four = listOf("climate-fan-modes", "climate-preset-modes", "climate-swing-modes", "climate-swing-horizontal-modes")
 
     @Test fun aTilesModeIconsSitWhereHasIconLineDoes() {
         // GeckoView on run 50894824645: 162.45, 243.45, 324.45 and 405.45.
-        assertEquals(listOf(162, 243, 324, 405), tops(laid(tile(features(*four)), rows = 5)))
+        assertEquals(listOf(162, 243, 324, 405), tops(laid(tile(features(four)), rows = 5)))
         // A row's own height, vertical, and beside the info: 101.45 and 181; 228.45; 28.45; 35.95 over 116 and 117.45.
         assertEquals(listOf(101, 181), tops(laid(tile(features("climate-fan-modes", "climate-hvac-modes")), rows = 0)))
         assertEquals(listOf(28), tops(laid(tile(features("climate-fan-modes"), ""","features_position":"inline""""), rows = 1)))

@@ -48,7 +48,9 @@ class ParityPositionTest {
         .put("slot", 0).put("text", text).put("size", 14).put("clipped", clipped)
         .put("x", left).put("y", center - 8).put("w", 100).put("h", 16)
 
-    private fun measure(vararg texts: JSONObject): ParityMeasure {
+    private fun measure(vararg texts: JSONObject) = measure(texts.asList())
+
+    private fun measure(texts: List<JSONObject>): ParityMeasure {
         slot.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
         slot.layout(0, 0, 240, 1200)
         val rect = CssRect(0.0, 0.0, 240.0, 1200.0)
@@ -111,15 +113,15 @@ class ParityPositionTest {
         label("22.0 °C", 220)
         val view = slot.getChildAt(1) as TextView
         val unit = view.paint.measureText("22.0 ").toInt()
-        val dial = arrayOf(ha("22", 100).put("size", 44), ha(".0", 110, 60).put("size", 18.48), ha("°C", 90, 60).put("size", 14.52))
-        val still = measure(*dial, ha("22.0", 240), ha("°C", 240, unit))
+        val dial = listOf(ha("22", 100).put("size", 44), ha(".0", 110, 60).put("size", 18.48), ha("°C", 90, 60).put("size", 14.52))
+        val still = measure(dial + ha("22.0", 240) + ha("°C", 240, unit))
         assertEquals(emptyList<String>(), still.over(Threshold()))
         assertEquals(listOf(true, true, true, false, false), still.texts.map { it.described })
         // The label moved off its row is still a failure, and so is one HA doesn't have.
         view.translationY = 20f
-        assertTrue(measure(*dial, ha("22.0", 240), ha("°C", 240, unit)).over(Threshold()).isNotEmpty())
+        assertTrue(measure(dial + ha("22.0", 240) + ha("°C", 240, unit)).over(Threshold()).isNotEmpty())
         view.translationY = 0f
-        assertTrue(measure(*dial).over(Threshold()).isNotEmpty())
+        assertTrue(measure(dial).over(Threshold()).isNotEmpty())
     }
 
     @Test
@@ -128,14 +130,14 @@ class ParityPositionTest {
         label("22.0 °C", 280)
         val view = slot.getChildAt(1) as TextView
         val unit = view.paint.measureText("22.0 ").toInt()
-        val dial = arrayOf(ha("22", 100).put("size", 44), ha(".0", 110, 60).put("size", 18.48), ha("°C", 90, 60).put("size", 14.52), ha("24.5 °C", 140))
-        val second = arrayOf(ha("22.0", 300), ha("°C", 300, unit))
-        assertEquals(emptyList<String>(), measure(*dial, *second).over(Threshold()))
+        val dial = listOf(ha("22", 100).put("size", 44), ha(".0", 110, 60).put("size", 18.48), ha("°C", 90, 60).put("size", 14.52), ha("24.5 °C", 140))
+        val second = listOf(ha("22.0", 300), ha("°C", 300, unit))
+        assertEquals(emptyList<String>(), measure(dial + second).over(Threshold()))
         // HA has two "22.0 °C" labels under the dial and Vitro only the second: the dial's own texts used its words up.
-        assertTrue(measure(*dial, ha("22.0", 240), ha("°C", 240, unit), *second).over(Threshold()).isNotEmpty())
+        assertTrue(measure(dial + ha("22.0", 240) + ha("°C", 240, unit) + second).over(Threshold()).isNotEmpty())
         // The only label missing: nothing left in the description for it either.
         slot.removeView(view)
-        assertTrue(measure(*dial, *second).over(Threshold()).isNotEmpty())
+        assertTrue(measure(dial + second).over(Threshold()).isNotEmpty())
     }
 
     @Test
