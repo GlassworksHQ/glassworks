@@ -495,11 +495,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private val days = ArrayList<Long>()
         private val moreLinks = ArrayList<TextView?>()
 
-        /** A bar's part in one week: its columns, whether the event starts and ends there, its level, its pieces. */
-        private inner class Bar(val event: CalendarEvent, val row: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean) {
+        private inner class Bar(val event: CalendarEvent, val row: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean, val time: String?, val order: Int) {
             var level = 0
             val pieces = ArrayList<View>()
-            /** Each shown piece's columns, start and end (rounded) flags, as the last measure found. */
+            /** Each shown piece's columns, start/end flags and level, as the last measure found. */
             val runs = ArrayList<IntArray>()
         }
 
@@ -512,8 +511,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private val bars = ArrayList<Bar>()
         private val dots = ArrayList<Dot>()
 
-        /** A desktop timed event ([CalendarTimedEvent]): its week, column and level, and whether it shows. */
-        private inner class Timed(val event: CalendarEvent, val row: Int, val col: Int, val view: CalendarTimedEvent) {
+        private inner class Timed(val event: CalendarEvent, val row: Int, val col: Int, val view: CalendarTimedEvent, val order: Int) {
             var level = 0
             var shown = false
         }
@@ -557,6 +555,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         /** Per day: how many bar levels show (all when [fits]), and whether everything fits. */
         private val shownLevels = IntArray(cols * rows)
         private val fits = BooleanArray(cols * rows)
+        private val packedHidden = IntArray(cols * rows) { -1 }
 
         init {
             setWillNotDraw(false)
@@ -607,6 +606,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // Each day's levels in use. Narrow, strict order: an event goes under everything before it on its days.
                 val taken = List(cols) { HashSet<Int>() }
                 val dotCount = IntArray(cols)
+                var rowOrder = 0
                 for (e in all) {
                     if (!overlaps(e, rowStart, rowEnd)) continue
                     val cs = (0 until cols).filter { c -> overlaps(e, days[r * cols + c], addDays(days[r * cols + c], 1, tz)) }
@@ -616,17 +616,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                         val past = addDays(days[r * cols + c], 1, tz) <= today
                         if (desktop) {
                             val v = timedView(e).also { if (past) it.alpha = 0.5f }
-                            timed += Timed(e, r, c, v).apply { level = placeLevel(taken, c, c, strict = false) }
+                            timed += Timed(e, r, c, v, rowOrder++).apply { level = placeLevel(taken, c, c, strict = false) }
                             continue
                         }
                         val v = dotView(e).also { if (past) it.alpha = 0.5f }
                         dots += Dot(e, r, c, v).apply { index = dotCount[c]++ }
                     } else {
-                        val bar = Bar(e, r, cs.first(), cs.last(), e.startMs >= rowStart, e.endMs <= rowEnd)
+                        val isStart = e.startMs >= rowStart
+                        val time = if (cols == 1) hours(e, rowStart, rowEnd, tz, sliced = false) else timeText(e.startMs, tz).takeIf { !e.allDay && isStart }
+                        val bar = Bar(e, r, cs.first(), cs.last(), isStart, e.endMs <= rowEnd, time, rowOrder++)
                         bar.level = placeLevel(taken, cs.first(), cs.last(), strict = !desktop)
-                        // At most one piece every other day in a week.
-                        val time = if (cols == 1) hours(e, rowStart, rowEnd, tz, sliced = false) else timeText(e.startMs, tz).takeIf { !e.allDay && bar.isStart }
-                        repeat((cs.size + 1) / 2) { bar.pieces += opens(if (cols == 1 || time != null) CalendarBar(ctx, time?.let { barView(e, it, Inter.BOLD) }, barView(e)) else barView(e), e, time) }
+                        repeat((cs.size + 1) / 2) { bar.pieces += newBarPiece(e, time) }
                         bars += bar
                     }
                 }
@@ -658,6 +658,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 for (c in 0 until cols) moreLinks[r * cols + c]?.let { weeks.addView(it) }
             }
         }
+
+        private fun newBarPiece(e: CalendarEvent, time: String?): View =
+            opens(if (cols == 1 || time != null) CalendarBar(ctx, time?.let { barView(e, it, Inter.BOLD) }, barView(e)) else barView(e), e, time)
 
         /** FullCalendar's dot event: timed, starting and ending within one day (HA's `isDotEvent`). */
         private fun isDot(e: CalendarEvent): Boolean = !e.allDay && startOfDay(e.startMs, tz) == startOfDay(maxOf(e.startMs, e.endMs - 1), tz)
@@ -849,12 +852,11 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /** How many of day [i]'s events its "+N" link counts: every one it doesn't show. */
         private fun hiddenCount(i: Int): Int {
-            val r = i / cols
-            val c = i % cols
-            val dayBars = bars.filter { it.row == r && c in it.from..it.to }
-            val dayDots = dots.count { it.row == r && it.col == c }
+            if (packedHidden[i] >= 0) return packedHidden[i]
+            val r = i / cols; val c = i % cols
             if (fits[i]) return 0
-            return dayBars.count { it.level >= shownLevels[i] } + dayDots + timed.count { it.row == r && it.col == c && it.level >= shownLevels[i] }
+            return bars.count { it.row == r && c in it.from..it.to && it.level >= shownLevels[i] } +
+                dots.count { it.row == r && it.col == c } + timed.count { it.row == r && it.col == c && it.level >= shownLevels[i] }
         }
 
         /** What day [i]'s events take, CSS px: its levels, then its dots. */
@@ -884,45 +886,46 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /** Which bar levels and dots show on each day, and the pieces each bar is cut into. */
         private fun placeEvents(colCss: Float) {
-            for (i in 0 until cols * rows) {
-                val r = i / cols
-                val c = i % cols
-                val levels = levelsOf(i)
-                // `computeFgDims`: the shortest day's `main` box, a pixel and the week's own line (the box's, in the last) short of it.
-                val room = rowHs[r] - (if (r == rows - 1) 0f else lineCss) - rowDayTops[r] - 1f
-                // FullCalendar fits what it measures (buildPixelLimitedLayout, a7fc0962.js:1330): each event's harness.
-                // HA's narrow month sets a dot's harness 3 px tall and the day's last one 9 px (ha-full-calendar.ts, the
-                // `:has(> .ha-fc-dot-event)` rules), so a day's dots take 3 px each and 6 more, however they wrap.
-                fits[i] = autoHeight || eventsCss(i, levels) <= room + 0.01f
-                // The desktop link has no 6 px over it: that padding is HA's narrow month's (ha-full-calendar.ts:1046-1048).
-                val link = if (narrow) NARROW_LINK else if (desktop) LINK - NARROW_LINK_PAD else LINK
-                shownLevels[i] = if (fits[i]) levels else (0..levels).last { k -> levelTop(k) + link <= room + 0.01f || k == 0 }
-            }
-            dots.forEach { d -> d.shown = fits[d.row * cols + d.col] }
-            timed.forEach { t -> t.shown = t.level < shownLevels[t.row * cols + t.col]; t.view.visibility = if (t.shown) VISIBLE else GONE }
-            for (b in bars) {
-                b.runs.clear()
-                var c = b.from
-                while (c <= b.to) {
-                    if (b.level >= shownLevels[b.row * cols + c]) { c++; continue }
-                    val from = c
-                    while (c + 1 <= b.to && b.level < shownLevels[b.row * cols + c + 1]) c++
-                    b.runs += intArrayOf(from, c, if (from == b.from && b.isStart) 1 else 0, if (c == b.to && b.isEnd) 1 else 0)
-                    c++
+            if (desktop && !autoHeight && cols > 1) {
+                bars.forEach { it.runs.clear() }
+                timed.forEach { it.shown = false; it.view.visibility = GONE }
+                for (r in 0 until rows) {
+                    val room = rowHs[r] - (if (r == rows - 1) 0f else lineCss) - rowDayTops[r] - 1f
+                    val items = bars.filter { it.row == r }.map { CalendarWeekPacking.Item<Any>(it, it.order, it.from, it.to, it.isStart, it.isEnd) } +
+                        timed.filter { it.row == r }.map { CalendarWeekPacking.Item<Any>(it, it.order, it.col, it.col, true, true) }
+                    CalendarWeekPacking.packWeek(cols, items, barCss + 1f, room, LINK - NARROW_LINK_PAD, { ref, run ->
+                        if (ref is Bar) ref.runs += run else if (ref is Timed) { ref.level = run[4]; ref.shown = true; ref.view.visibility = VISIBLE }
+                    }) { c, shown, hidden -> val i = r * cols + c; shownLevels[i] = shown; packedHidden[i] = hidden; fits[i] = hidden == 0 }
                 }
-                b.pieces.forEachIndexed { k, p -> p.visibility = if (k < b.runs.size) VISIBLE else GONE }
+            } else {
+                packedHidden.fill(-1)
+                for (i in 0 until cols * rows) {
+                    val r = i / cols; val levels = levelsOf(i)
+                    val room = rowHs[r] - (if (r == rows - 1) 0f else lineCss) - rowDayTops[r] - 1f
+                    fits[i] = autoHeight || eventsCss(i, levels) <= room + 0.01f
+                    val link = if (narrow) NARROW_LINK else if (desktop) LINK - NARROW_LINK_PAD else LINK
+                    shownLevels[i] = if (fits[i]) levels else (0..levels).last { k -> levelTop(k) + link <= room + 0.01f || k == 0 }
+                }
+                dots.forEach { d -> d.shown = fits[d.row * cols + d.col] }
+                timed.forEach { t -> t.shown = t.level < shownLevels[t.row * cols + t.col]; t.view.visibility = if (t.shown) VISIBLE else GONE }
+                bars.forEach { b -> CalendarWeekPacking.sliceBarRuns(b.from, b.to, b.isStart, b.isEnd, b.level, b.row * cols, shownLevels, b.runs) }
+            }
+            val rtl = pageRtl(this); val r = ctx.dp * 4f
+            for (b in bars) {
+                while (b.pieces.size < b.runs.size) {
+                    val p = newBarPiece(b.event, b.time)
+                    b.pieces += p; weeks.addView(p, b.pieces.getOrNull(b.pieces.size - 2)?.let { weeks.indexOfChild(it) + 1 } ?: weeks.childCount)
+                }
+                val color = colorOf(b.event.calendarId)
                 b.pieces.forEachIndexed { k, p ->
-                    val run = b.runs.getOrNull(k) ?: return@forEachIndexed
-                    val r = ctx.dp * 4f
-                    val rtl = pageRtl(this)
+                    val run = b.runs.getOrNull(k)
+                    p.visibility = if (run != null) VISIBLE else GONE
+                    if (run == null) return@forEachIndexed
                     val left = if (rtl) (if (run[3] == 1) r else 0f) else (if (run[2] == 1) r else 0f)
                     val right = if (rtl) (if (run[2] == 1) r else 0f) else (if (run[3] == 1) r else 0f)
-                    val color = colorOf(b.event.calendarId)
                     p.background = if (b.event.tentative) TentativeEvent.bar(ctx, color, left > 0f, right > 0f) else GradientDrawable().apply {
-                        cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
-                        setColor(color)
+                        cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left); setColor(color)
                     }
-                    // `.ha-fc-day-past .ha-fc-event`: a piece that starts on a past day.
                     p.alpha = if (addDays(days[b.row * cols + run[0]], 1, tz) <= today) 0.5f else 1f
                 }
             }
@@ -1045,7 +1048,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 bar.runs.forEachIndexed { k, run ->
                     val ltrLeft = cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
                     val x = if (rtl) width - ltrLeft - barWidth(run, cell) * dp else ltrLeft
-                    val y = rowY(bar.row) + (rowDayTops[bar.row] + levelTop(bar.level)) * dp
+                    val y = rowY(bar.row) + (rowDayTops[bar.row] + levelTop(run[4])) * dp
                     (bar.pieces[k] as? CalendarBar)?.lineTop = y - y.roundToInt() + (lineCss + 1f) * dp
                     put(bar.pieces[k], x, y, y + (if (cols == 1) dayEventCss(true) else barCss) * dp)
                 }
