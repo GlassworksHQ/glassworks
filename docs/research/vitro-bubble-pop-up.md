@@ -1,11 +1,11 @@
 ---
-topic: vitro
+topic: display
 evidence: verified
 ---
 
 # Bubble Card's pop-ups drawn natively: what does a pop-up look like, and when is it open?
 
-**Status (2026-12-22): working in tests, not yet on a panel.** Vitro opens and closes Bubble Card 3.4.3's pop-ups itself, in both config formats, when it can draw everything in them. The others still open in Home Assistant's frontend (#3456).
+**Status (2026-12-22): working in tests, and opened on an S1 and an XL with made-up data; not yet tried there with a real dashboard.** Vitro opens and closes Bubble Card 3.4.3's pop-ups itself, in both config formats, when it can draw everything in them. The others still open in Home Assistant's frontend (#3456).
 
 Device: none (host measurements in Chromium at 1.5x). Tools: Bubble Card 3.4.3, frontend 20261125.5, `tools/vitro-parity`.
 
