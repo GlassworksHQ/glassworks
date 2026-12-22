@@ -2,7 +2,7 @@
 // screen from Shelly's launcher (disabled for user 0, never uninstalled), make it the home activity so Android shows no
 // chooser, then the person's settings. Undo's "keep its settings" gives the screen back the same way, in reverse.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { Steps, applySettings, dropAdmin, grantPermissions, otherLaunchers, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { HOME, VENDOR_ADMIN, VENDOR_APPS, XL_APP } from './app';
 
@@ -69,10 +69,11 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   const home = await homeActivity(p);
   if (home !== HOME && home !== brief(HOME)) throw new Error(`Android still opens ${home || 'nothing'} for the home screen, not Glassworks`);
   r.detail(`home: ${home}`);
+  const others = await otherLaunchers(r, XL_APP, VENDOR_APPS);
   o.onPhase?.({ step: 'prefs' });
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, XL_APP);
-  return {};
+  return others.length ? { otherLaunchers: others } : {};
 }
 
 /**

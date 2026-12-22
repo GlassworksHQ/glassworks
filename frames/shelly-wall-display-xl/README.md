@@ -74,6 +74,9 @@ What works today:
   and settings (from there, use Factory reset in Shelly's own settings to start fresh while keeping Shelly Cloud
   provisioning intact), and offers a **Restore boot only** escape hatch on the Remove Glassworks step if Android won't
   start. Details in [hardware.md](research/hardware.md).
+  Use a USB-C to USB-A cable and a USB port with power to spare. Many computer ports are too weak once Android turns
+  the 10.1" screen on, and the panel then keeps restarting. Connect it through a
+  powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected.
 - **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
   Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
   you approve or revoke USB computers in Manage → Security.

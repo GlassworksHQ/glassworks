@@ -38,8 +38,8 @@
       "total": "cirka 10 minuter"
     },
     "recoveryNote": {
-      "title": "Använd en USB-C-till-USB-A-kabel",
-      "body": "Undvik USB-C-till-USB-C-kablar — de kan ge panelen spänningsfall under flashningen."
+      "title": "Använd en USB-C-till-USB-A-kabel och en stark USB-port",
+      "body": "Undvik USB-C-till-USB-C-kablar — de kan ge panelen spänningsfall under flashningen. Många USB-portar på datorer är också för svaga när Android tänder skärmen. Om panelen startar om gång på gång då, anslut den via en USB-hubb med egen strömförsörjning som ger 5 V / 3 A, eller sätt den på sitt strömsatta väggfäste och låt USB-C sitta kvar."
     },
     "recoverySteps": [
       "**Stäng av panelen** — ta loss den från väggfästet och dra ur USB-C-kabeln.",
@@ -86,7 +86,7 @@
   },
   "picker": {
     "needs": [
-      "En USB-C-till-USB-A-datakabel (USB-C-till-USB-C-kablar kan ge panelen spänningsfall)",
+      "En USB-C-till-USB-A-datakabel (USB-C-till-USB-C-kablar kan ge panelen spänningsfall), helst via en USB-hubb med egen strömförsörjning på 5 V / 3 A",
       "Inget att öppna: den övre ramknappen startar installationsprogrammet"
     ],
     "wayBack": "Kiln säkerhetskopierar panelen innan något skrivs, och med Ångra återställer du dess ursprungliga programvara."
