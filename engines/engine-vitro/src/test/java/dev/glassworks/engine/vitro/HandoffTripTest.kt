@@ -228,6 +228,38 @@ class HandoffTripTest {
         }
     }
 
+    /** `ready` leaves its frame 150 ms to reach the glass. A page that reloads itself in that time isn't shown half loaded. */
+    @Test fun aPageThatReloadsRightAfterItsReadyStaysCovered() {
+        fun ready(doc: Document, settleMs: Long = 150) { frontend.onPortMessage(doc, JSONObject().put("type", "ready").put("settleMs", settleMs)); idle() }
+        for (starts in listOf(true, false)) {
+            open("$base/energy")
+            after(1_000)
+            ready(document("$base/energy"))
+            after(100)
+            // The reload is seen as its load starts, or only once its helper connects.
+            val again = Document("$base/energy")
+            if (starts) { frontend.onPageStart("$base/energy"); after(3_000) }
+            frontend.onConnect(again)
+            covered("the reloaded page isn't there yet")
+            again.says("launch")
+            after(5_000)
+            covered("nor while it starts")
+            ready(again)
+            after(140)
+            assertTrue("its own frame isn't there yet", page.keepsPageThroughLoad)
+            after(20)
+            uncovered("ready")
+            page.goBack()
+            settleHandoff()
+        }
+        // A page can't ask for longer than a second.
+        open("$base/energy")
+        after(1_000)
+        ready(document("$base/energy"), settleMs = 600_000)
+        after(1_000)
+        uncovered("at most a second")
+    }
+
     @Test fun aHelperThatConnectsBeforeThisTripsPageStartsIsTheLastVisits() {
         // The same page again: the address doesn't tell the two visits apart, only that this one hasn't started yet.
         open("$base/energy")
