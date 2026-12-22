@@ -7,7 +7,7 @@
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardOptionReasons, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -665,6 +665,15 @@ const isOldStack = (card: Obj): boolean => POP_UP_STACKS.has(cardType(card)) && 
 /** Closed, a pop-up (and an old one's whole stack) draws nothing: what's in it counts only once its link opens it. */
 const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 
+/** A sub-button that takes its card's `select` or `input_select` entity is a menu, which Vitro doesn't draw (BubbleSubButtons.menuReason). */
+function bubbleMenuReason(card: Obj): string | null {
+  if (!/^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "")) return null;
+  const given = card.sub_button;
+  const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
+  const buttons = items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
+  return buttons.some((b) => b.entity == null && b.sub_button_type == null) ? gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", "bubbleSubMenu") : null;
+}
+
 /** A pop-up with a `trigger` opens by itself, which needs Bubble's own script. */
 function opensItself(card: Obj): boolean {
   const popUps: Obj[] = isPopUp(card) ? [card] : Array.isArray(card.cards) ? card.cards.filter(isObj).filter(isOldPopUp) : [];
@@ -699,7 +708,7 @@ function popUpReason(card: Obj): string | null {
   const cards = Array.isArray(card.cards) ? card.cards.filter(isObj) : [];
   const popUps = isPopUp(card) ? [card] : cards.filter(isOldPopUp);
   for (const p of popUps) {
-    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0];
+    const own = cardOptionReasons(NATIVE_OPTIONS, BUBBLE, p, HA_READS)[0] ?? bubbleMenuReason(p);
     if (own) return own;
   }
   const needsFrontend = (c: Obj): string | null => {
@@ -830,6 +839,11 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
     case "custom:button-card":
       for (const r of buttonCardReasons(card, buttonCardTemplates)) reasons.add(`button-card ${r}`);
       break;
+    case BUBBLE: {
+      const menu = bubbleMenuReason(card);
+      if (menu) reasons.add(menu);
+      break;
+    }
     case "custom:swipe-card": {
       const params = isObj(card.parameters) ? card.parameters : {};
       for (const k of Object.keys(params)) if (!SWIPE_PARAMETERS.has(k)) reasons.add("swipe-card has a Swiper parameter Vitro doesn't run natively");

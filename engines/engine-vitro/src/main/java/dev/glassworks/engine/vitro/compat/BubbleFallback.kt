@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
+import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
@@ -33,6 +34,7 @@ object BubbleFallback {
     /** Why [popUp] opens in HA's frontend, by its config and [scripts], or null when Vitro draws it with everything in it. */
     internal fun popUpReason(popUp: BubblePopUp, scripts: IslandScripts, hashes: Set<String>? = null): String? =
         popUp.card.unsupportedOptions.firstOrNull()
+            ?: BubbleSubButtons.menuReason(popUp.card.raw)
             ?: if (scripts.bubbleModules) T("vitro.handoff.pop_up_modules") else null
             ?: popUp.content.firstNotNullOfOrNull {
                 WebFallback.cardReason(it) ?: find(it, scripts)

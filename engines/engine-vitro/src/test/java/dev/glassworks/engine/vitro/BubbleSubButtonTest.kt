@@ -1,0 +1,184 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.MotionEvent
+import android.view.View
+import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
+import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/** A Bubble card's sub-buttons (#3544): what each says and does, when it shows, and that it follows its entity. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class)
+class BubbleSubButtonTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val did = ArrayList<String>()
+    private val now = 1_764_000_000_000L
+    private val store = EntityStore().apply {
+        put(this, "light.lamp", "off", "Lamp")
+        put(this, "switch.fan", "on", "Fan")
+        put(this, "sensor.power", "132", "Power", "unit_of_measurement" to "W", "device_class" to "power")
+    }
+
+    private fun put(s: EntityStore, id: String, state: String, name: String, vararg attrs: Pair<String, Any?>) =
+        s.putLocal(EntityState(id, state, mapOf("friendly_name" to name, *attrs), lastChanged = (now - 180_000) / 1000.0))
+
+    private fun ctx(dark: Boolean = true) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, now = { now },
+        callService = { domain, service, data, target -> did += "$domain.$service ${data?.optString("entity_id").orEmpty().ifEmpty { target?.optString("entity_id").orEmpty() }}" },
+        navigate = { did += "to $it" }, openMoreInfo = { did += "info $it" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun json(sub: String, type: String = "button", more: String = "") =
+        """{"type": "custom:bubble-card", "card_type": "$type", ${if (type == "button") """"entity": "light.lamp", """ else ""}"name": "Hall", $more "sub_button": $sub}"""
+
+    private fun show(sub: String, type: String = "button", more: String = "", dark: Boolean = true): BubbleCardView {
+        val v = BubbleCardView(ctx(dark), LovelaceParser.parseCard(JSONObject(json(sub, type, more))))
+        activity.setContentView(v)
+        lay(v)
+        return v
+    }
+
+    private fun lay(v: View) {
+        ShadowLooper.idleMainLooper()
+        v.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    private fun BubbleCardView.subs(): List<BubbleSubButtonView> = subLayer!!.views.values.toList()
+    private fun BubbleSubButtonView.says() = ParityViews.all(this).filterIsInstance<BubbleTextLine>().single().wholeText.toString().replace('\u00a0', ' ')
+    private fun BubbleSubButtonView.icon() = ParityViews.all(this).filterIsInstance<MdiIconView>().single()
+
+    private fun says(sub: String) = show("[$sub]").subs().single().says()
+
+    @Test fun itSaysWhatItsOptionsAskFor() {
+        assertEquals("", says("""{"entity": "switch.fan"}"""))
+        assertEquals("Fan", says("""{"entity": "switch.fan", "show_name": true}"""))
+        assertEquals("Its card's entity", "Lamp · Off", says("""{"show_name": true, "show_state": true}"""))
+        assertEquals("its own name, a capital first", "Vent · On", says("""{"entity": "switch.fan", "name": "vent", "show_name": true, "show_state": true}"""))
+        assertEquals("the times before the attribute", "132 W · 3 minutes ago · Power", says("""{"entity": "sensor.power", "show_state": true, "show_attribute": true, "attribute": "friendly_name", "show_last_changed": true}"""))
+        assertEquals("Fan · On · 3 minutes ago", says("""{"entity": "switch.fan", "state_content": ["name", "state", "last-changed"], "show_state": false}"""))
+        assertEquals("nothing there: the state", "On", says("""{"entity": "switch.fan", "state_content": "speed"}"""))
+        assertEquals("", says("""{"entity": "switch.none", "show_state": true}"""))
+    }
+
+    @Test fun itFollowsItsEntityAndItsConditions() {
+        val v = show("""[{"entity": "sensor.power", "show_state": true}, {"icon": "mdi:eye", "visibility": [{"condition": "state", "entity": "switch.fan", "state": "off"}]}, {"entity": "switch.fan", "show_icon": false}]""")
+        val (power, eye, empty) = v.subs()
+        assertEquals("132 W", power.says())
+        assertEquals("its condition isn't met", View.GONE, eye.visibility)
+        assertEquals("nothing to show", View.GONE, empty.visibility)
+        val left = power.left
+        put(store, "sensor.power", "1320", "Power", "unit_of_measurement" to "W", "device_class" to "power")
+        put(store, "switch.fan", "off", "Fan")
+        lay(v)
+        assertEquals("1,320 W", power.says())
+        assertEquals(View.VISIBLE, eye.visibility)
+        assertTrue("the first moved over for it", power.left < left)
+        assertEquals("8 px from the end", 400 - 8, eye.right)
+    }
+
+    @Test fun itHidesWithAnUnavailableCardOnlyWhenAskedTo() {
+        put(store, "light.lamp", "unavailable", "Lamp")
+        val (one, two) = show("""[{"entity": "switch.fan", "hide_when_parent_unavailable": true}, {"entity": "switch.fan"}]""").subs()
+        assertEquals(listOf(View.GONE, View.VISIBLE), listOf(one.visibility, two.visibility))
+    }
+
+    @Test fun aTapDoesItsOwnActionAndOneBesideItTheCards() {
+        val v = show("""[{"entity": "switch.fan"}, {"entity": "switch.fan", "tap_action": {"action": "toggle"}}, {"icon": "mdi:cog", "tap_action": {"action": "navigate", "navigation_path": "/setup"}},
+            {"icon": "mdi:minus", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "double_tap_action": {"action": "none"}}]""")
+        fun tap(x: Int, y: Int) {
+            for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(0, 0, a, x.toFloat(), y.toFloat(), 0).let { v.dispatchTouchEvent(it); it.recycle() }
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        }
+        for (s in v.subs()) tap((s.left + s.right) / 2, 25)
+        assertEquals("more info by default; the last does nothing, nor does the card for it", listOf("info switch.fan", "homeassistant.toggle switch.fan", "to /setup"), did.map { it.replace("switch.toggle", "homeassistant.toggle") })
+        did.clear()
+        tap(v.subs().first().left - 4, 25)
+        assertEquals("the card's button", 1, did.size)
+        assertTrue(did.single(), "light.lamp" in did.single())
+    }
+
+    @Test fun alongTheBottomOneWithoutAnActionLetsTheCardHaveTheTap() {
+        val none = """"tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "double_tap_action": {"action": "none"}"""
+        val v = show("""{"bottom": [{"icon": "mdi:minus", $none}]}""", more = """"card_layout": "large", "rows": 2, """)
+        assertFalse(v.subs().single().isClickable)
+        assertTrue("at the end of the card it keeps it", show("""[{"icon": "mdi:minus", $none}]""").subs().single().isClickable)
+    }
+
+    @Test fun talkBackHearsWhatItIs() {
+        val (named, silent) = show("""[{"icon": "mdi:cog", "name": "Setup"}, {"entity": "switch.fan"}]""").subs()
+        fun label(v: View) = v.createAccessibilityNodeInfo().let { it.contentDescription ?: it.text }?.toString()
+        assertEquals("Setup", label(named))
+        assertEquals("Fan", label(silent))
+    }
+
+    @Test fun theViewSubscribesWhatTheyShowAndCheck() {
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [${json("""{"main": [{"group": [{"entity": "switch.fan"}]}], "bottom": [{"visibility": [{"condition": "numeric_state", "entity": "sensor.power", "above": 3}]}]}""")}]}"""))
+        assertTrue(CardRouter.referencedEntities(view).containsAll(listOf("light.lamp", "switch.fan", "sensor.power")))
+    }
+
+    /** The colors Bubble gives the device case's sub-buttons in Firefox, in both themes. */
+    @Test fun itsColorsAreBubbles() {
+        val case = JSONObject(java.io.File(dev.glassworks.testing.RepoFiles.root, "engines/engine-vitro/src/test/parity/corpus/bubble-card-sub-buttons-dark.json").readText())
+        val states = case.getJSONObject("fixture").getJSONObject("states")
+        for (id in states.keys()) states.getJSONObject(id).let { s -> put(store, id, s.getString("state"), id, *s.getJSONObject("attributes").let { a -> a.keys().asSequence().map { it to a.get(it) } }.toList().toTypedArray()) }
+        val cards = case.getJSONObject("view_config").getJSONArray("cards")
+        val bubble = JSONObject(javaClass.getResource("/dev/glassworks/engine/vitro/bubble-sub-buttons.json")!!.readText()).getJSONObject("colors")
+        fun hex(c: Int?) = c?.let { "#%08x".format(it) }
+        for (dark in listOf(true, false)) for (i in 0 until cards.length()) {
+            val v = BubbleCardView(ctx(dark), LovelaceParser.parseCard(cards.getJSONObject(i)))
+            lay(v)
+            val got = v.subs().filter { it.visibility == View.VISIBLE }.map { s ->
+                val fill = (s.background as? android.graphics.drawable.GradientDrawable)?.color?.defaultColor
+                listOf(hex(fill), hex(ParityViews.all(s).filterIsInstance<BubbleTextLine>().single().currentTextColor))
+            }
+            val want = bubble.getJSONArray(if (dark) "dark" else "light").getJSONArray(i)
+            assertEquals("card $i, dark $dark", (0 until want.length()).map { k -> want.getJSONArray(k).let { w -> listOf(w.optString(0).takeUnless { w.isNull(0) }, w.getString(1)) } }, got)
+        }
+    }
+
+    @Test fun anIconAloneIsLargerAndEachPartStandsWhereItDoesOnTheCard() {
+        val (alone, beside, named) = show("""[{"icon": "mdi:cog"}, {"icon": "mdi:cog", "name": "Setup", "show_name": true}, {"entity": "switch.fan", "show_name": true, "show_icon": false}]""").subs()
+        fun BubbleSubButtonView.at() = icon().let { listOf(it.left, it.top, it.width, it.height) }
+        assertEquals(listOf(8, 8, 20, 20), alone.at())
+        assertEquals(36, alone.width)
+        assertEquals(listOf(8, 10, 16, 16), beside.at())
+        assertEquals(View.GONE, named.icon().visibility)
+    }
+
+    @Test fun aLongLineScrollsInAButtonWithAWidth() {
+        val sub = show("""[{"entity": "switch.fan", "name": "A very long name for a fan", "show_name": true, "width": 80}]""").subs().single()
+        assertEquals(80, sub.width)
+        val line = ParityViews.all(sub).filterIsInstance<BubbleTextLine>().single()
+        assertEquals("80 less its padding, icon and gap", 80 - 16 - 20, line.width)
+        assertTrue(line.naturalWidth() > line.width)
+    }
+}

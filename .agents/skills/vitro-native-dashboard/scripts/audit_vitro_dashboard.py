@@ -527,6 +527,13 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     return w.reasons
 
 
+def gap_reason(ctype: str, key: str, name: str) -> str:
+    """Why `key` of a card isn't drawn, as the declaration's `defs` say it (NativeOptions.gapReason)."""
+    w = _Walk(f"`{ctype}`", None)
+    w.check("", f"@{name}", key, None)
+    return w.reasons[0]
+
+
 def view_option_reasons(view: dict) -> list[str]:
     """What a view's own config holds that Vitro doesn't draw as HA does (NativeOptions.viewReasons)."""
     w = _Walk("the view", set(HA_READS["view"]) if "view" in HA_READS else None)
@@ -700,6 +707,18 @@ SWIPE_CARD_PARAMETERS = {
     "pagination", "loop", "slidesPerView", "spaceBetween", "centeredSlides", "initialSlide", "autoplay",
     "speed", "grabCursor", "keyboard", "mousewheel", "simulateTouch", "observer", "observeParents", "roundLengths",
 }
+
+
+def bubble_menu_reason(card: dict) -> str | None:
+    """A sub-button that takes its card's select entity is a menu, which Vitro doesn't draw (BubbleSubButtons.menuReason)."""
+    if not re.match(r"(input_)?select\.", card["entity"] if isinstance(card.get("entity"), str) else ""):
+        return None
+    given = card.get("sub_button")
+    sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
+    items = [b for section in sections if isinstance(section, list) for b in section]
+    buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
+    menu = any(isinstance(b, dict) and b.get("entity") is None and b.get("sub_button_type") is None for b in buttons)
+    return gap_reason("custom:bubble-card", "sub_button", "bubbleSubMenu") if menu else None
 
 
 def swipe_card_reason(card: dict) -> str | None:
@@ -1340,6 +1359,10 @@ def option_reasons(card: dict, ctype: str) -> list[str]:
         reason = button_card_reason(card, TEMPLATES)
         if reason:
             out.append(f"button-card with {reason}")
+    if ctype == "custom:bubble-card":
+        reason = bubble_menu_reason(card)
+        if reason:
+            out.append(reason)
     if ctype == "custom:swipe-card":
         reason = swipe_card_reason(card)
         if reason:
@@ -1578,7 +1601,7 @@ def has_stray_link(value, hashes: set[str]) -> bool:
 def pop_up_reason(card: dict) -> str | None:
     """Why a pop-up opens in HA's frontend, or None when Vitro draws it and all its cards (PopUpHost.reason)."""
     for p in pop_ups_of(card):
-        own = native_option_reasons(p, "custom:bubble-card")
+        own = native_option_reasons(p, "custom:bubble-card") or [r for r in [bubble_menu_reason(p)] if r]
         if own:
             return own[0]
     for c in as_list(card.get("cards")):
