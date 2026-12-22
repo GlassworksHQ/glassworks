@@ -181,21 +181,29 @@ class VerticalStackInCardView(
             child.raw.optJSONObject("grid_options")?.opt("columns")?.toString()?.trim()?.toFloatOrNull()?.takeIf { it >= 0f } ?: 1f
 
         /**
-         * Children whose inner cards `_styleCard` (vertical-stack-in-card.js:229-278) leaves with their own borders
-         * and shadows on HA's page:
-         * - HA's stacks and grid: `_styleCard` runs once the stack renders, before its `hui-card`s build their cards
+         * Children whose `ha-card` (or inner cards) `_styleCard` (vertical-stack-in-card.js:229-278) leaves with their
+         * own borders and shadows on a fresh Home Assistant page load:
+         * - `grid` (always-loaded): `_styleCard` runs once the grid renders, before its `hui-card`s build their cards
          *   (parity case `vertical-stack-in-card-nested`).
-         * - `conditional` and `entity-filter`: both are in HA's `LAZY_LOAD_TYPES` (`create-card-element.ts`), so on a
-         *   fresh page load `_styleCard` runs on the un-upgraded element before its chunk loads (`ll-upgrade` doesn't
-         *   re-run `_styleCard`), and dynamic changes after first draw never re-run `_styleCard` either.
+         * - Every native core card in HA's `LAZY_LOAD_TYPES` (`create-card-element.ts`, pinned frontend 20261125.6,
+         *   #3480): on a fresh page load `helpers.createCardElement` returns an un-upgraded element without
+         *   `updateComplete`, so `_styleCard` runs immediately on an empty element before the chunk loads (`ll-upgrade`
+         *   does not re-run `_styleCard`). Every `ALWAYS_LOADED_TYPES` card (`button`, `entities`, `entity`,
+         *   `entity-button`, `glance`, `heading`, `light`, `section`, `sensor`, `thermostat`, `tile`,
+         *   `weather-forecast`) is already upgraded and gets `border: none; box-shadow: none` inline.
          * - `custom:auto-entities`: builds its inner card asynchronously after its first `updateComplete`, so
          *   `_styleCard` sees only empty comment nodes and never styles its initial or rebuilt inner cards.
          * - `custom:layout-card`: its shadow root holds `<grid-layout>` / `<masonry-layout>` (no `ha-card`, `#root`,
          *   or `#card`), so `_styleCard` returns without touching any child card.
          */
         val UNSTYLED_CHILDREN = setOf(
-            "vertical-stack", "horizontal-stack", "grid",
-            "conditional", "entity-filter",
+            "grid",
+            "alarm-panel", "alert", "area", "calendar", "clock", "conditional", "date",
+            "discovered-devices", "empty-state", "entity-filter", "gauge", "history-graph",
+            "home-summary", "horizontal-stack", "humidifier", "iframe", "logbook", "markdown",
+            "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
+            "plant-status", "repairs", "shopping-list", "shortcut", "starting", "statistic",
+            "statistics-graph", "todo-list", "toggle-group", "updates", "vertical-stack",
             "custom:auto-entities", "custom:layout-card",
         )
 
