@@ -38,6 +38,8 @@ under 1.2.0-beta.1.
   Labs, to **Settings → Home Assistant & dashboard**. Browser stays the default.
 - **Add your own wake word.** On Manage, paste the address of an ESPHome `micro_wake_word` manifest. The word then
   shows up in Home Assistant next to the four built-in ones. (#3217)
+- **Kiln helps more when you install.** It says what to do when a USB port is too weak to power the panel, and names
+  other apps that may open over Glassworks. (#3561)
 - **The Screen, Camera and Notifications pages offer their Home Assistant blueprints,** as on the Aqara S1 Plus.
   (#2832)
 - **Switch the panel's relay on screen while Home Assistant is unreachable.** A tab appears on the right edge when Home
@@ -87,6 +89,8 @@ under 1.2.0-beta.1.
   #3235, #3298, #3309, #3321, #3326, #3408, #3437, #3501, #3535)
 - **Cards under a row or a grid card line up, and older Bubble Card pop-ups no longer spill onto the dashboard.** A view with
   such a pop-up opens in Home Assistant's frontend. (#3542)
+- **The panel no longer shows up in Home Assistant as `localhost`.** If Shelly never gave it a name, it now uses its
+  Glassworks name. You may have to restart the panel to see it. (#3561)
 - **Hebrew and Arabic dashboards mirror as in Home Assistant.** Cards, More Info, menus, History and Activity run from
   the right, and names, numbers and punctuation stay on the correct side. (#3035, #3056, #3085, #3095, #3110, #3152,
   #3270, #3293, #3294, #3382)
