@@ -1077,6 +1077,83 @@ class StackInCardGaugePortTest {
         assertEquals("stripped border-radius stays 0 after card_mod re-apply", 0f, bg.cornerRadius, 0f)
     }
 
+    @Test
+    fun verticalStackInCardLeavesLazyLoadedCoreCardsBorderedAndStripsAlwaysLoaded() {
+        // #3480: on a fresh HA page load (pinned frontend create-card-element.ts), every LAZY_LOAD_TYPES core card
+        // lacks `updateComplete` when vertical-stack-in-card calls `_styleCard`, so it keeps its own ha-card border
+        // and shadow; every non-grid ALWAYS_LOADED_TYPES card is already upgraded and gets `border: none; box-shadow: none`.
+        val lazyCoreTypes = listOf(
+            "alarm-panel", "alert", "area", "calendar", "clock", "conditional", "date",
+            "discovered-devices", "empty-state", "entity-filter", "gauge", "history-graph",
+            "home-summary", "horizontal-stack", "humidifier", "iframe", "logbook", "markdown",
+            "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
+            "plant-status", "repairs", "shopping-list", "shortcut", "starting", "statistic",
+            "statistics-graph", "todo-list", "toggle-group", "updates", "vertical-stack",
+        )
+        val alwaysLoadedStyledTypes = listOf(
+            "button", "entities", "entity", "entity-button", "glance", "heading",
+            "light", "section", "sensor", "thermostat", "tile", "weather-forecast",
+        )
+        val st = EntityStore()
+        val shadowStyle = """"card_mod": {"style": "ha-card { box-shadow: 0 2px 4px rgba(0,0,0,0.4); }"}"""
+        val allTypes = lazyCoreTypes + alwaysLoadedStyledTypes
+        val cardsJson = allTypes.joinToString(",") { """{"type": "$it", $shadowStyle}""" }
+        val stack = VerticalStackInCardView(
+            context(st),
+            card("""{"type": "custom:vertical-stack-in-card", "cards": [$cardsJson]}"""),
+            builder(st),
+        )
+        assertEquals(allTypes.size, stack.children.size)
+        for ((i, type) in lazyCoreTypes.withIndex()) {
+            val surface = stack.children[i] as CardSurface
+            assertTrue("lazy-loaded `$type` keeps borderless=false", !surface.borderless)
+            assertTrue("lazy-loaded `$type` keeps its border", surface.drawnBorderSides.sum() > 0)
+            assertTrue("lazy-loaded `$type` keeps its shadow", surface.elevation > 0f)
+        }
+        for ((j, type) in alwaysLoadedStyledTypes.withIndex()) {
+            val surface = stack.children[lazyCoreTypes.size + j] as CardSurface
+            assertTrue("always-loaded `$type` is borderless", surface.borderless)
+            assertEquals("always-loaded `$type` loses its border", 0, surface.drawnBorderSides.sum())
+            assertEquals("always-loaded `$type` loses its shadow", 0f, surface.elevation, 0f)
+        }
+    }
+
+    @Test
+    fun verticalStackInCardRealGaugeAndMarkdownKeepBordersWhileTileLosesItsBorder() {
+        // #3480: end-to-end check with real Vitro card renderers inside vertical-stack-in-card.
+        val st = EntityStore().apply {
+            putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Light A")))
+            putLocal(EntityState("sensor.ink", "74", mapOf("friendly_name" to "Black ink", "unit_of_measurement" to "%")))
+        }
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:vertical-stack-in-card", "title": "Status", "cards": [
+                            {"type": "tile", "entity": "light.a"},
+                            {"type": "gauge", "entity": "sensor.ink", "name": "Black ink"},
+                            {"type": "markdown", "content": "Hello **world**"}
+                        ]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(452)
+        val vsic = vv.all().filterIsInstance<VerticalStackInCardView>().single()
+        assertEquals(3, vsic.children.size)
+        val tile = vsic.children[0] as CardSurface
+        val gauge = vsic.children[1] as CardSurface
+        val markdown = vsic.children[2] as CardSurface
+        assertTrue("always-loaded tile loses its border", tile.borderless && tile.drawnBorderSides.sum() == 0)
+        assertTrue("lazy-loaded gauge keeps its border", !gauge.borderless && gauge.drawnBorderSides.sum() > 0)
+        assertTrue("lazy-loaded markdown keeps its border", !markdown.borderless && markdown.drawnBorderSides.sum() > 0)
+    }
+
     private fun View.all(): List<View> {
         val out = ArrayList<View>()
         out += this
