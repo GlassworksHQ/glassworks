@@ -444,6 +444,19 @@ class EntityRows3aTest {
     }
 
     @Test fun attributeRowTimeFormatWrapsAndLeftAlignsOnNarrowInputRow() {
+        // The brightness is read as milliseconds after 1970: "4:00 PM" the day before in Los Angeles, midnight in UTC.
+        val zone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+        HaLocale.deviceZoneChanged(null)
+        try {
+            anAttributesTimeWraps()
+        } finally {
+            TimeZone.setDefault(zone)
+            HaLocale.deviceZoneChanged(null)
+        }
+    }
+
+    private fun anAttributesTimeWraps() {
         put("light.desk", "on", "friendly_name" to "Kitchen Pendant", "brightness" to 166)
         val dp = activity.resources.displayMetrics.density
         val timeCard = entities("""{"type": "attribute", "entity": "light.desk", "attribute": "brightness", "time_format": "time"}""")

@@ -43,7 +43,7 @@ internal object ViewBadge {
      * `--badge-color`: the badge's own [color] while the entity is active; else a light's own, else the state's, else the
      * primary color while active. Grey for the rest.
      */
-    fun color(ctx: VitroCardContext, s: EntityState, color: String?): Int {
+    fun iconColor(ctx: VitroCardContext, s: EntityState, color: String?): Int {
         if (color != null) return (if (HaStateActive.of(s)) HaStateColor.cssColor(ctx, color) else null) ?: ctx.theme.stateInactiveColor
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
         if (s.domain == "light" && rgb != null && rgb.size >= 3) return HaStateColor.contrastLightColor(rgb[0], rgb[1], rgb[2])
@@ -127,7 +127,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
         ctx.showRelativeOr(state, s.takeIf { value != null }, value ?: label.orEmpty(), ticking)
         // An icon-only badge is still a button: named after its entity for TalkBack.
         pill.contentDescription = if (label == null && value == null) s?.displayName ?: eid else null
-        if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), s?.let { ViewBadge.color(ctx, it, color) } ?: theme.stateInactiveColor)
+        if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), s?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor)
     }
     // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
     var rendered = store[eid]

@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DrawsInBox
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showTimestampOr
@@ -285,8 +286,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
 }
 
 /** One item of a glance: its icon gives way to the entity's picture, a 40 px `state-badge` round the icon's middle. */
-private class GlanceItem(private val ctx: VitroCardContext, private val icon: View) : LinearLayout(ctx.context) {
+private class GlanceItem(private val ctx: VitroCardContext, private val icon: View) : LinearLayout(ctx.context), DrawsInBox {
     private var picture: EntityRowSupport.RowBadgePicture? = null
+    private val pictureBox = Rect()
 
     fun setPicture(url: String?, corners: Float) {
         if (url == null && picture == null) return
@@ -294,10 +296,21 @@ private class GlanceItem(private val ctx: VitroCardContext, private val icon: Vi
             .also { picture = it }).bind(ctx, url, corners)
     }
 
+    /** The picture's box, before there's one too: one that comes later asks for no layout, and the card decides its clip in one. */
+    override val drawnBox: Rect?
+        get() {
+            if (icon.parent !== this) return null
+            val size = ctx.px(40f)
+            val left = icon.left + (icon.width - size) / 2
+            val top = icon.top + (icon.height - size) / 2
+            pictureBox.set(left, top, left + size, top + size)
+            return pictureBox
+        }
+
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        val size = ctx.px(40f)
-        picture?.draw(canvas, icon.left + (icon.width - size) / 2, icon.top + (icon.height - size) / 2, size)
+        val picture = picture ?: return
+        drawnBox?.let { picture.draw(canvas, it.left, it.top, it.width()) }
     }
 }
 

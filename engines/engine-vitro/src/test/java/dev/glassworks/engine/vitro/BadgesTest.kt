@@ -126,7 +126,7 @@ class BadgesTest {
     }
 
     @Test fun aBadgesColorIsForAnActiveEntity() {
-        fun color(id: String, state: String, own: String?, vararg attrs: Pair<String, Any?>) = ViewBadge.color(ctx, EntityState(id, state, mapOf(*attrs)), own)
+        fun color(id: String, state: String, own: String?, vararg attrs: Pair<String, Any?>) = ViewBadge.iconColor(ctx, EntityState(id, state, mapOf(*attrs)), own)
         val theme = ctx.theme
         assertEquals(theme.stateInactiveColor, color("switch.a", "off", "red"))
         assertEquals(0xFFF44336.toInt(), color("switch.a", "on", "red"))
