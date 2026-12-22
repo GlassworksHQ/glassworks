@@ -11,6 +11,30 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Added
+
+- **Floorplans made with picture-elements cards draw more elements natively.** Vitro now draws `state-badge`, `service-button` and `conditional` elements. It also draws pixel positions, opacity, icon sizes, colors, label font sizes and `state_color: false`. These no longer open the view in Home Assistant’s frontend. (#3401, #3414)
+- **Tiles draw Home Assistant’s climate fan, preset and swing mode features natively.** A tile with `climate-fan-modes`, `climate-preset-modes`, `climate-swing-modes` or `climate-swing-horizontal-modes` shows its dropdown or icons as Home Assistant does. (#3400)
+
+### Fixed
+
+- **More Info, History, Activity and menus mirror in right-to-left languages.** In Hebrew and Arabic, More Info rows, select menus, number controls and Last triggered start on the right, and names keep their numbers and punctuation on the same side as in Home Assistant. History and Activity’s date controls, target picker and filters follow the page direction too, and so do numbered states and card menus. (#3270, #3273, #3274, #3275, #3282, #3284, #3293, #3294)
+- **More Info history starts at the first recorded state.** With less than a day of data, the timeline or line chart fills the plot without a blank stretch at the start. (#3270)
+- **The sidebar stays shown after a restart when Full screen is off.** Turning Full screen off, or using Home Assistant’s Hide HA header switch, only kept the sidebar until the app restarted. (#3398)
+- **Vitro follows relative dashboard links.** A link such as `kitchen` opens that view of the dashboard on screen, without switching to Home Assistant’s frontend. (#3453)
+- **Grids, glance cards and sections with more than six columns stay native.** TalkBack also reads the name of a glance item whose name is hidden, and icons in very narrow button grids no longer sit a few pixels too high. (#3453)
+- **Mushroom titles and template chips can use `user` and `config`.** A greeting such as `Hi {{ user }}` shows the signed-in name, and a line with no result takes no space. (#3453)
+- **Area cameras play natively, and stalled snapshots recover.** Area cards refresh snapshots every 10 seconds, play live video when you choose it, and pause when the picture leaves the screen. On area and picture cards, a stalled image no longer leaves an old frame up while the camera answers newer requests. (#3330, #3428)
+- **Conditional cards, rows and Mushroom chips follow the window width.** Rotating a dashboard or resizing split screen shows or hides them right away. (#3429, #3433)
+- **More cards stay native with less common settings.** This covers custom icon colors on glance cards, zero or negative forecast slots on weather cards, fractional Markdown card sizes, very fine volume steps on Mini Media Player, Jinja comments in Markdown, weblink rows with new-tab or download options, and quoted or cleared display flags. (#3302, #3405, #3407, #3412, #3413, #3415, #3419)
+- **Markdown cards line up with Home Assistant, lists in tables included.** Lines, links and list items no longer drift a pixel or two, table cells show every list item, and a row holding a list is no longer too tall. (#3235, #3299, #3307)
+- **Cards, tile icons and media controls line up more precisely.** Cards below history graphs, to-do lists, entities cards, Bubble Cards and horizontal stacks no longer sit up to a pixel off, and neither do tile icons or a media player’s controls and progress bar. (#3298, #3309, #3319, #3321, #3326, #3408)
+- **Bubble Card follows a theme’s section row size.** In a sections view, a large button or separator is as tall as the theme’s rows and gaps say, instead of always using 56 px rows. (#3437)
+- **Swipe cards stay on the selected page with `reset_after: 0`.** When a delay is set, it starts when you lift your finger. (#3406)
+- **Headings and section titles show template braces as written.** Text such as `{{ states('sensor.x') }}` appears exactly as typed, as in Home Assistant. (#3416)
+- **Tapping a Vitro menu no longer highlights its first action.** The dashboard and camera menus still show the focus ring when you open them with a keyboard or D-pad. (#3312)
+- **Panels with 1 GB of memory no longer run out of memory and restart in a loop.** They now run the web engine in fewer processes, and the Shelly Wall Display X1i starts with Vitro. The setup steps no longer snap back while you swipe, and the Glassworks boot screen text shows in every system language on the Shelly Wall Displays and Mirror 1.1. (#3329)
+
 ## [1.2.0-beta.1] - 2026-12-21
 
 **Shards (beta) with official Photos and Intercom, draft translations, faster Vitro with RTL support, and custom wake words.**
