@@ -291,6 +291,14 @@ data class ViewImageBackground(
             return out
         }
 
+        private val FALLBACK_URL = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
+
+        /** Parses a CSS `background` string via [parseCss], falling back to extracting a bare `url(...)` with default styling. */
+        fun parseCssOrUrl(spec: String, fallbackColor: Int): ViewImageBackground? =
+            parseCss(spec, fallbackColor) ?: FALLBACK_URL.find(spec)?.let { m ->
+                ViewImageBackground(m.groupValues[1].trim(), fallbackColor)
+            }
+
         private fun hasTopLevelComma(s: String): Boolean {
             var depth = 0
             var quote = '\u0000'
