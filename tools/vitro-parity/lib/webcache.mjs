@@ -112,11 +112,19 @@ export function isWebCacheEligible(batch) {
   return true;
 }
 
+/** Whether [batch] actually involves a camera entity (rather than inheriting a stale 5-min transport record). */
+export function hasBatchCamera(batch) {
+  if (!batch) return false;
+  if (typeof batch.more_info === 'string' && batch.more_info.startsWith('camera.')) return true;
+  const states = batch.fixture?.states;
+  return !!(states && typeof states === 'object' && Object.keys(states).some((id) => id.startsWith('camera.')));
+}
+
 /** Whether a completed `web` result may be stored in the cache. */
 export function isCacheableWebResult(batch, webJson) {
   if (!isWebCacheEligible(batch) || !webJson || typeof webJson !== 'object') return false;
   if (webJson.ready !== true || webJson.blank === true || webJson.loaded === false) return false;
-  if (webJson.fakeCameras) return false;
+  if (hasBatchCamera(batch)) return false;
   if (!Array.isArray(webJson.dump?.slots)) return false;
   if (batch.overflow) return false;
   const dpr = webJson.dump.dpr ?? (batch.canvas || CANVAS).density;
@@ -135,13 +143,19 @@ function normalizedView(batch) {
   return { ...v, ...(sameTitle ? { title: '<batch>' } : {}), ...(samePath ? { path: '<batch>' } : {}) };
 }
 
-/** Chrome dashboard without the synthetic batch id (`b000`, ...) that `planBatches` writes into `views[0].path`. */
+/** Chrome dashboard without synthetic batch ids (`b000` on view 0, `b000-1` etc. on later views) written by `planBatches`. */
 function normalizedChromeDashboard(batch) {
   const cd = batch.chrome_dashboard;
   if (!cd || typeof cd !== 'object' || !batch.id || !Array.isArray(cd.views)) return cd ?? null;
-  const v0 = cd.views[0];
-  if (!v0 || v0.path !== batch.id) return cd;
-  return { ...cd, views: [{ ...v0, path: '<batch>' }, ...cd.views.slice(1)] };
+  let changed = false;
+  const views = cd.views.map((v, idx) => {
+    if (!v || typeof v !== 'object') return v;
+    const expected = idx === 0 ? batch.id : `${batch.id}-${idx}`;
+    if (v.path !== expected) return v;
+    changed = true;
+    return { ...v, path: idx === 0 ? '<batch>' : `<batch>-${idx}` };
+  });
+  return changed ? { ...cd, views } : cd;
 }
 
 /** Content-addressed key for one screen's `web` render. Never includes `batch.id`. */

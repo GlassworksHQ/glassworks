@@ -733,16 +733,17 @@ class CoreParityTest {
         store.putLocal(EntityState("input_number.volume", "9", mapOf("min" to 0, "max" to 10, "step" to 1, "unit_of_measurement" to "dB")))
         store.putLocal(EntityState("counter.cups", "3", mapOf("step" to 1)))
         val calls = ArrayList<Call>()
+        val (minus, plus) = listOf("decrement", "increment").map { dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.$it") }
         val t = tile(store, calls, "input_number.volume", """{"type": "numeric-input", "style": "buttons"}""")
         assertTrue(t.all().filterIsInstance<TextView>().any { it.text.toString() == "9\u00A0dB" })
-        t.byDescription("Increase").performClick()
+        t.byDescription(plus).performClick()
         assertEquals("input_number.set_value input_number.volume", calls.last().toString())
         // getDouble, not getLong: 10.9 must not pass as 10.
         assertEquals(10.0, calls.last().data!!.getDouble("value"), 0.0)
         val before = calls.size
-        t.byDescription("Increase").performClick() // already at max: nothing, or the max again
+        t.byDescription(plus).performClick() // already at max: nothing, or the max again
         assertTrue(calls.drop(before).all { it.data!!.getDouble("value") == 10.0 })
-        t.byDescription("Decrease").performClick()
+        t.byDescription(minus).performClick()
         assertEquals(9.0, calls.last().data!!.getDouble("value"), 0.0)
 
         // hui-numeric-input-card-feature only supports input_number and number (counters use counter-actions).

@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 
@@ -79,11 +80,13 @@ internal fun exactPaddingBottomPx(card: View, ctx: VitroCardContext): Double {
  * [stepIconInsetAu] under its top: 20.85 px at 1.5x, 120.35 under a 2-row tile's top, where GeckoView's own boxes have
  * it. GeckoView rounds that from the tile's exact top, so from a fraction of 0.15 it draws the icon a px lower. The other
  * features' 20 px icons are flex items in the middle of their 42 px, at whole px, which no fraction moves. A whole top
- * draws the icon where the box lays it out, and so does a tile whose exact height isn't known ([exactFeatureSlot]).
+ * draws the icon where the box lays it out, and so does a tile whose exact height isn't known ([exactFeatureSlot]). A
+ * thermostat's or humidifier's rows start at a whole px, where the icon is a px lower ([placeStepIcon]).
  */
 internal class StepIconBox(private val ctx: VitroCardContext) : CssCenterBox(ctx.context), ReadsTileOriginY {
     override fun readOriginY(card: View) {
         val icon = getChildAt(0) ?: return
+        if (card is ThermostatCardView) return (icon as MdiIconView).placeStepIcon(ctx, card, this)
         val shift = shift(card).toFloat()
         if (icon.translationY != shift) icon.translationY = shift
     }
@@ -126,35 +129,15 @@ internal fun stepIconInsetAu(ctx: VitroCardContext): Int {
 }
 
 /**
- * An `area-controls` button's icon (`ha-control-button` around a ha-domain-icon or ha-state-icon). The 20 px svg isn't the
- * flex item: its ha-icon is, a block whose one line holds it beside the strut of the card's 14 px font, so it sits
- * 17.95 px into the 42 CSS px button at 1.5x, not at its middle, 16.5. GeckoView rounds that from the card's exact top:
- * 117.45, 309.45 and 213.45 in the compact, picture and vertical cards of run 50898182920. Beside the info the button is
- * 36 CSS px and the icon 13.45 into it.
+ * An `area-controls` button (`ha-control-button` around a ha-domain-icon or ha-state-icon): its icon isn't in the row's
+ * middle but on an `ha-icon`'s line, under it, as an attribute mode's is ([FeatureIconInsets]). 117.45, 309.45 and 213.45
+ * in the compact, picture and vertical cards of run 50898182920. Beside the info the button is 36 CSS px, the icon 13.45
+ * into it.
  */
-internal class LineIconBox(private val ctx: VitroCardContext) : FrameLayout(ctx.context), ReadsTileOriginY {
+internal class LineIconBox(ctx: VitroCardContext) : FrameLayout(ctx.context), ReadsTileOriginY {
+    private val insets = FeatureIconInsets(ctx, VitroFonts.familyFor(ctx.theme))
+
     override fun readOriginY(card: View) {
-        val icon = getChildAt(0) ?: return
-        val surface = card as? CardSurface ?: return
-        val top = GeckoSnap.topIn(this, card)
-        // ha-tile-container starts a fraction of a px from where the views do, its -1 px margin past the snapped border.
-        val over = surface.drawnBorderBottomPx - ctx.theme.cardBorderWidthDp * ctx.dp
-        val exact = top + (over - kotlin.math.floor(over + 0.5f)).toDouble() + inset(height).toDouble() / GeckoSnap.perPx(ctx.dp)
-        val at = ExactOrigin.snap(ExactOrigin.ofY(card), exact) - top
-        if (icon.top != at) icon.offsetTopAndBottom(at - icon.top)
-    }
-
-    private var insetHeight = -1
-    private var insetAu = 0
-
-    private fun inset(height: Int): Int {
-        if (height == insetHeight) return insetAu
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = VitroFonts.typeface(ctx.context, 500, 14f, fontFamily = VitroFonts.familyFor(ctx.theme))
-            textSize = 14f * ctx.dp
-        }
-        insetAu = SpecialRows.iconInsetAu(paint, ctx.dp, height / ctx.dp, iconCss = 20f)
-        insetHeight = height
-        return insetAu
+        (getChildAt(0) as? MdiIconView)?.let { insets.place(it, card, this, haIcon = true) }
     }
 }

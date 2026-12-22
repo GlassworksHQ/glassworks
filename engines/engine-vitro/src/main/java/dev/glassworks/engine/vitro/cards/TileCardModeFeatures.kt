@@ -75,7 +75,14 @@ internal fun buildSelectMenuControl(
     var leading: MdiIconView? = null
     lateinit var arrow: MdiIconView
     // `.select-anchor` is a flex row: the icon on the right in a right-to-left page and the arrow on the left (#3104).
-    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)) {
+    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
+        private val insets = FeatureIconInsets(ctx)
+
+        // `.icon` is a flex box, so its icon is in the row's middle whatever draws it.
+        override fun readOriginY(card: View) {
+            for (i in 0 until childCount) (getChildAt(i) as? MdiIconView)?.let { insets.place(it, card, this) }
+        }
+
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
             mirrorChildren(this)
@@ -400,7 +407,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
  * `ha-control-select` (`style: icons`, default) or `ha-control-select-menu` (`style: dropdown`) with the current
  * mode's icon (falling back to `mdi:thermostat` when no option matches).
  */
-internal fun TileCardView.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
+internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "icons" }
     val configured = cfg?.optJSONArray("hvac_modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
 
@@ -425,7 +432,7 @@ internal fun TileCardView.buildClimateHvacModesFeature(cfg: JSONObject?, entityI
             if (cur.state == "unavailable") return@buildSelectMenuControl
             val modes = hvacModeOptions(cur, configured)
             val labels = modes.map { it to (HaDisplay.stateLabel(cur.copy(state = it)) ?: it) }
-            anchor.showOptions(ctx.theme, labels, cur.state, ::pickMode)
+            anchor.showOptions(ctx.theme, labels, cur.state, ::hvacModeIcon, ::pickMode)
         }
         featureBinders += { s ->
             val supported = s != null && s.domain == "climate"

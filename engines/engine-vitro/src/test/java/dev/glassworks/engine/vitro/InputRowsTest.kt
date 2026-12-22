@@ -438,6 +438,78 @@ class InputRowsTest {
         assertEquals("the minute's number stays selected", 0 to 2, time.editors[1].let { it.selectionStart to it.selectionEnd })
     }
 
+    /** The rows are drawn again after the focus went, before the fields' own turn to send: what was typed still goes out (#3577). */
+    @Test fun rowsDrawnAgainAsTheirFieldIsLeftKeepWhatWasTyped() {
+        val (card) = textAndTime()
+        fun leave(input: EditText, typed: String, meanwhile: EntityState) {
+            typeIn(input, typed)
+            store.putLocal(meanwhile)
+            input.clearFocus()
+            idle()
+        }
+        leave(one<HaInputField>(card).editor, "Back at nine", EntityState("input_text.note", "Back at seven", mapOf("friendly_name" to "Row", "min" to 0, "max" to 100)))
+        assertEquals(listOf("input_text.set_value(value=Back at nine)"), calls)
+        calls.clear()
+        leave(one<DateTimeFields>(card).time.editors[0], "7", EntityState("time.alarm", "06:50:30", mapOf("friendly_name" to "Row")))
+        assertEquals(listOf("time.set_value(time=07:45:30)"), calls)
+    }
+
+    /** A field only tapped, with a new value from HA meanwhile: the old one isn't sent back, and the new one shows. */
+    @Test fun anUntouchedFieldSendsNothingWhenLeftAfterHaChangedTheValue() {
+        val (card) = textAndTime()
+        val text = one<HaInputField>(card)
+        val time = one<DateTimeFields>(card).time
+        for ((input, change) in listOf(
+            text.editor to { put("input_text.note", "Back at seven", "min" to 0, "max" to 100) },
+            time.editors[0] to { put("time.alarm", "08:50:30") },
+        )) {
+            assertTrue(input.requestFocus())
+            change()
+            input.clearFocus()
+            idle()
+        }
+        assertEquals(emptyList<String>(), calls)
+        assertEquals("Back at seven", text.text)
+        assertEquals("08" to "50", time.texts[0].padStart(2, '0') to time.texts[1])
+    }
+
+    /** The hour only tapped, a new time from HA meanwhile, then AM or PM picked: it's the new time's half that changes. */
+    @Test fun pickingAmOrPmWithNothingTypedKeepsHasNewTime() {
+        put("time.alarm", "06:45:30")
+        val time = one<DateTimeFields>(card("time.alarm")).time
+        assertTrue(time.editors[0].requestFocus())
+        put("time.alarm", "08:50:30")
+        assertEquals("the focused field keeps what it showed", "45", time.texts[1])
+        time.type(2, "PM")
+        idle()
+        assertEquals(listOf("time.set_value(time=20:50:30)"), calls)
+        assertEquals("50", time.texts[1])
+        // With an hour typed, that's the one that goes.
+        calls.clear()
+        typeIn(time.editors[0], "7")
+        time.type(2, "AM")
+        idle()
+        assertEquals(listOf("time.set_value(time=07:50:30)"), calls)
+    }
+
+    /** The same for a date and time in one row: its time only tapped, then its date's dialog opened and cancelled. */
+    @Test fun anUntouchedDateAndTimeSendNothingAfterHaChangedThem() {
+        fun party(day: Int, hour: Int) = put("input_datetime.party", "2026-11-$day $hour:05:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to day)
+        party(20, 13)
+        val fields = one<DateTimeFields>(card("input_datetime.party"))
+        assertTrue(fields.time.editors[0].requestFocus())
+        party(21, 15)
+        fields.time.editors[0].clearFocus()
+        idle()
+        fields.date.performClick()
+        party(22, 16)
+        fields.dialog!!.view!!.buttons.getValue("ui.common.cancel").performClick()
+        idle()
+        assertEquals(emptyList<String>(), calls)
+        assertEquals("4", fields.time.texts[0].trimStart('0'))
+        assertTrue(fields.date.text, "22" in fields.date.text)
+    }
+
     @Test fun doneSendsOnceAndLeaves() {
         val (card) = textAndTime()
         val text = one<HaInputField>(card)

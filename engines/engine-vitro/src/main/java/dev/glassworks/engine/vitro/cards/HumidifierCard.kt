@@ -11,7 +11,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 /**
  * Native HA `humidifier` card (`hui-humidifier-card`): laid out as the thermostat card (a title row, the 262 px dial
  * with `−` / `+` in its opening, the ⋮ for more-info), with HA's humidity control in the dial
- * ([ThermostatDialView.humidifier]). HA draws a bar under it only for `features`, which fall back to HA's frontend.
+ * ([ThermostatDialView.humidifier]) and its `features` under it ([CardFeaturesBox]).
  */
 class HumidifierCardView(ctx: VitroCardContext, config: CardConfig) : ThermostatCardView(ctx, config)
 

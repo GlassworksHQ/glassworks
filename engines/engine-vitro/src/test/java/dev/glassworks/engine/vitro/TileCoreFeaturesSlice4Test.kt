@@ -138,7 +138,10 @@ class TileCoreFeaturesSlice4Test {
     private fun View.shownSelectOptions(): List<View> =
         all().filter { it.isShown && it.parent is HaControlSelect }
 
-    private fun sliderProgress(slider: View, value: Float) {
+    /** Sets the slider [percent] of the way, in the range it tells TalkBack (a temperature's is its steps). */
+    private fun sliderProgress(slider: View, percent: Float) {
+        val range = slider.createAccessibilityNodeInfo().rangeInfo
+        val value = range.min + percent / 100f * (range.max - range.min)
         val args = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) }
         assertTrue(slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, args))
     }
@@ -658,7 +661,7 @@ class TileCoreFeaturesSlice4Test {
             number,
         )
         assertTrue(buttonsView.all().filterIsInstance<HaHorizontalSliderView>().none { it.isShown })
-        val inc = buttonsView.shownWith("Increase")
+        val inc = buttonsView.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))
         assertNotNull(inc)
         val btnValue = (inc!!.parent as ViewGroup).getChildAt(1) as TextView
         assertEquals(1, btnValue.maxLines)
@@ -692,7 +695,7 @@ class TileCoreFeaturesSlice4Test {
             """{"type": "tile", "entity": "number.inverted", "features": [{"type": "numeric-input", "style": "buttons"}]}""",
             invertedNum,
         )
-        invView.shownWith("Increase")!!.performClick()
+        invView.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))!!.performClick()
         assertEquals("number.set_value", calls.single().let { "${it.domain}.${it.service}" })
         assertEquals(10L, calls.single().data.getLong("value"))
     }
