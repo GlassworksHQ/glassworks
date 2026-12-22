@@ -85,6 +85,8 @@ below lists its own one by one.
 
 - **The first Home Assistant page after an app update no longer says "Unable to connect".** The app loads that page again
   once its updated helper is ready. (#3572)
+- **The dashboard starts faster on a newly installed panel.** The panel now prepares the app for speed in the background,
+  a minute or two after Kiln installs it. Before, that only happened with the first update. (#3560)
 - **Cards line up with Home Assistant in many more places.** Titles, icons, labels, switches and buttons were often a
   pixel or two off, and so were cards further down a dashboard. This covers tiles, stacks, Mushroom, Bubble Card,
   button-card, Markdown, graphs, media players, weather and the alarm panel. (#2751, #2765, #2841, #3066, #3178,

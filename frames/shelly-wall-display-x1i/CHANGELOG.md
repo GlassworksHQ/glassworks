@@ -66,6 +66,8 @@ them.
 
 - **The first Home Assistant page after an app update no longer says "Unable to connect".** The app loads that page again
   once its updated helper is ready. (#3572)
+- **The dashboard starts faster on a newly installed panel.** The panel now prepares the app for speed in the background,
+  a minute or two after Kiln installs it. Before, that only happened with the first update. (#3560)
 - **The panel no longer runs out of memory and restarts in a loop.** When you use the browser engine, it now runs in
   fewer processes. The setup steps no longer snap back while you swipe. (#3329)
 - **Cards line up with Home Assistant in many more places.** Titles, icons, labels and buttons were often a pixel or
