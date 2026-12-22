@@ -65,6 +65,21 @@ object HaFormat {
         return if (unit.isNullOrEmpty()) n else "$n${blankBeforeUnit(unit, locale)}$unit"
     }
 
+    /** `formatNumber(value, locale, {style: "currency", currency})`: two decimals at most; null for a code that isn't one. */
+    fun formatCurrency(value: Double, code: String, locale: FrontendLocale = HaLocale.current): String? = runCatching {
+        // `none`: en-US without grouping.
+        val none = locale.numberFormat == "none"
+        val format = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag(if (none) "en-US" else numberLocale(locale) ?: systemTag()))
+        val currency = java.util.Currency.getInstance(code.uppercase(java.util.Locale.ROOT))
+        format.currency = currency
+        if (none) format.isGroupingUsed = false
+        // Intl rounds half away from zero.
+        format.roundingMode = java.math.RoundingMode.HALF_UP
+        format.minimumFractionDigits = currency.defaultFractionDigits.coerceIn(0, 2)
+        format.maximumFractionDigits = 2
+        format.format(BigDecimal(value.toString()))
+    }.getOrNull()
+
     /** HA's `getDefaultFormatOptions` and `Intl.NumberFormat`'s format. */
     private fun format(data: HaIntl.Data, num: Any?, value: Double, options: NumberOptions?): String {
         var max = options?.maximumFractionDigits ?: 2

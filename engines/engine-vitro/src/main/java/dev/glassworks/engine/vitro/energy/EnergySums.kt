@@ -9,15 +9,15 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One of a statistic's periods (`recorder/statistics_during_period`): its start and end (epoch ms) and its `change`. */
-class StatisticValue(val start: Long, val end: Long, val change: Double?) {
+/** One of a statistic's periods (`recorder/statistics_during_period`): its start and end (epoch ms) and its `change`, or its `mean`. */
+class StatisticValue(val start: Long, val end: Long, val change: Double?, val mean: Double? = null) {
     companion object {
         /** A period as `recorder/statistics_during_period` answers it, or null without a start. */
         fun parse(o: JSONObject): StatisticValue? {
             val start = (o.opt("start") as? Number)?.toLong() ?: return null
             val end = (o.opt("end") as? Number)?.toLong() ?: start
             val change = (o.opt("change") as? Number)?.toDouble()
-            return StatisticValue(start, end, change)
+            return StatisticValue(start, end, change, (o.opt("mean") as? Number)?.toDouble())
         }
 
         /** `recorder/statistics_during_period`'s answer: each statistic's periods, in its order. */
@@ -314,6 +314,9 @@ object EnergySums {
         }
         return HaFormat.formatNumberWithUnit(v, picked, locale, options)
     }
+
+    /** `formatNumberWithUnit(value, "kWh", locale)`: two decimals at most, as the charts' legends and totals have it. */
+    fun kWh(value: Double, locale: FrontendLocale): String = HaFormat.formatNumberWithUnit(value, "kWh", locale, HaFormat.NumberOptions(maximumFractionDigits = 2))
 
     /** The unit [formatConsumptionShort] writes [consumption] in. */
     fun shortUnit(consumption: Double?, unit: String): String = inUnit(consumption, unit, null).second
