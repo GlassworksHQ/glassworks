@@ -4,9 +4,13 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.i18n.Catalog
@@ -25,14 +29,35 @@ internal object FrontendLinks {
     private const val PARAM_CONVERSATION = "conversation"
     private const val PARAM_MORE_INFO = "more-info-entity-id"
     private const val PARAM_MORE_INFO_VIEW = "more-info-view"
+    private const val HEX = "0123456789ABCDEF"
+
+    /**
+     * Non-`info` `more-info-view` tabs recognized by HA 20261125.6 (`more-info-view.ts` &
+     * `more-info-query-params.ts:32`); any other value falls back to `info` in HA.
+     */
+    private val NON_INFO_MORE_INFO_VIEWS = setOf("history", "settings", "related", "add_to", "details")
 
     /** Why Labs says HA's frontend shows the view while a Bubble Card pop-up is open. */
     fun popUpReason(): String = T("vitro.fallback.popUp")
 
-    /** The raw `#…` fragment of [url], or null when absent or bare `#` (`location.hash` is empty). */
+    /**
+     * The `#…` fragment of [url] encoded with the WHATWG URL fragment percent-encode set (matching browser
+     * `location.hash`), or null when absent or bare `#` (`location.hash` is empty).
+     */
     fun fragmentOf(url: String): String? {
         val i = url.indexOf('#')
-        return if (i >= 0 && i + 1 < url.length) url.substring(i) else null
+        if (i < 0 || i + 1 >= url.length) return null
+        val bytes = url.substring(i + 1).toByteArray(Charsets.UTF_8)
+        val sb = StringBuilder(bytes.size + 1).append('#')
+        for (b in bytes) {
+            val u = b.toInt() and 0xFF
+            if (u <= 0x1F || u > 0x7E || u == 0x20 || u == 0x22 || u == 0x3C || u == 0x3E || u == 0x60) {
+                sb.append('%').append(HEX[u ushr 4]).append(HEX[u and 0x0F])
+            } else {
+                sb.append(u.toChar())
+            }
+        }
+        return sb.toString()
     }
 
     /** [url] without its `#…` fragment. */
@@ -41,11 +66,36 @@ internal object FrontendLinks {
     /**
      * True when [url]'s fragment opens a Bubble Card pop-up on [view] and the dashboard loads Bubble Card ([scripts]).
      * Bubble Card 3.4.3 registers each pop-up by its raw `hash` string and matches `location.hash` verbatim (leading `#`,
-     * raw percent-encoding, case-sensitive; missing or empty `hash` never registers).
+     * WHATWG fragment percent-encoding, case-sensitive; missing or empty `hash` never registers).
      */
     fun opensPopUp(url: String?, view: ViewConfig, scripts: IslandScripts): Boolean {
         val hash = url?.let(::fragmentOf) ?: return false
         if (!scripts.provides(BUBBLE_CARD)) return false
+        return CardRouter.viewRoots(view).any { hasPopUp(it.card, hash) }
+    }
+
+    /**
+     * Like [opensPopUp], but verifies [url] actually targets [view] on [displayedDash] so a header tab tap never
+     * matches a stale fragment from the previous view. [requireScript] is false when HA is already drawing [view]
+     * (e.g. an unsupported card or `BubbleFallback` for `extra_module_url` setups) so `#hash` is preserved.
+     */
+    fun opensPopUpForView(
+        url: String?,
+        view: ViewConfig,
+        dashboard: DashboardConfig?,
+        userId: String?,
+        displayedDash: String?,
+        scripts: IslandScripts,
+        requireScript: Boolean = true,
+    ): Boolean {
+        val u = url ?: return false
+        if (!LovelaceParser.isDashboardUrl(u)) return false
+        val (dash, viewPath) = LovelaceParser.parseRoute(u)
+        if (dash != displayedDash) return false
+        val target = dashboard?.views?.getOrNull(dashboard.viewIndex(viewPath, userId)) ?: return false
+        if (target.index != view.index) return false
+        val hash = fragmentOf(u) ?: return false
+        if (requireScript && !scripts.provides(BUBBLE_CARD)) return false
         return CardRouter.viewRoots(view).any { hasPopUp(it.card, hash) }
     }
 
@@ -76,6 +126,20 @@ internal object FrontendLinks {
 
     private fun decodeQuery(s: String): String = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
 
+    /** True when [url] carries `edit=1` as a parsed query parameter. */
+    fun hasEditParam(url: String): Boolean = queryParams(url).firstOrNull { it.first == PARAM_EDIT }?.second == "1"
+
+    /**
+     * Whether HA allows `?edit=1` to open the dashboard editor for [url]: HA 20261125.6 (`hui-root.ts:791`) requires
+     * `user.is_admin && lovelace.mode === "storage"`. Defaults to true while user or panels are not yet known.
+     */
+    fun canEdit(url: String, currentOrigin: String?, client: HaDashboardClient?): Boolean {
+        val c = client?.takeIf { OAuth.origin(url) == currentOrigin } ?: return true
+        if (c.currentUser.takeIf { it.has("is_admin") }?.optBoolean("is_admin") == false) return false
+        if (c.panels()?.yamlDashboard(LovelaceParser.parseRoute(url).first) == true) return false
+        return true
+    }
+
     /** Removes every query parameter in [names] from [url], keeping all other query parameters and any `#fragment`. */
     fun withoutQueryParams(url: String, vararg names: String): String {
         val hashIdx = url.indexOf('#')
@@ -99,114 +163,263 @@ internal object FrontendLinks {
         /** `?edit=1`: opens HA's dashboard editor (`hui-root.ts:789`). */
         data class Edit(override val cleanUrl: String) : QueryLink()
 
-        /** `?conversation=1`: clears param and opens Assist (`hui-root.ts:794`). */
-        data class Conversation(override val cleanUrl: String) : QueryLink()
-
-        /** `?more-info-entity-id=...` (+ optional `more-info-view`): clears params and opens More Info. */
-        data class MoreInfo(override val cleanUrl: String, val entityId: String, val moreInfoView: String?) : QueryLink()
+        /**
+         * Native query actions stripped from the URL on load: `?conversation=1` (`hui-root.ts:794`) and/or
+         * `?more-info-entity-id=...` (`more-info-query-params.ts:20-35`). Also carries a stripped-only `?edit=1`
+         * when the user is non-admin or the dashboard is YAML mode (`hasAction == false`).
+         */
+        data class Actions(
+            override val cleanUrl: String,
+            val conversation: Boolean = false,
+            val moreInfoEntityId: String? = null,
+            val moreInfoView: String? = null,
+        ) : QueryLink() {
+            val hasAction: Boolean get() = conversation || moreInfoEntityId != null
+        }
     }
 
     /**
      * What HA's dashboard frontend opens from [url]'s parsed query parameters, or null when none match.
      * Matches HA 20261125.6 (`hui-root.ts:789-798`, `more-info-query-params.ts:20-35`): `edit=1` wins over
-     * `conversation=1`; `more-info-entity-id` requires a non-empty value.
+     * `conversation=1`; `more-info-entity-id` runs independently and requires a non-empty value; unknown
+     * `more-info-view` values map to `info` (null).
      */
-    fun queryLink(url: String): QueryLink? {
+    fun queryLink(url: String, canEdit: Boolean = true): QueryLink? {
         val params = queryParams(url)
         if (params.isEmpty()) return null
-        if (params.firstOrNull { it.first == PARAM_EDIT }?.second == "1") {
-            return QueryLink.Edit(withoutQueryParams(url, PARAM_EDIT))
-        }
-        if (params.firstOrNull { it.first == PARAM_CONVERSATION }?.second == "1") {
-            return QueryLink.Conversation(withoutQueryParams(url, PARAM_CONVERSATION))
-        }
+        val hasEdit = params.firstOrNull { it.first == PARAM_EDIT }?.second == "1"
+        if (hasEdit && canEdit) return QueryLink.Edit(withoutQueryParams(url, PARAM_EDIT))
+        val conversation = !hasEdit && params.firstOrNull { it.first == PARAM_CONVERSATION }?.second == "1"
         val entity = params.firstOrNull { it.first == PARAM_MORE_INFO }?.second?.ifEmpty { null }
-        if (entity != null) {
-            val tab = params.firstOrNull { it.first == PARAM_MORE_INFO_VIEW }?.second?.ifEmpty { null }
-            return QueryLink.MoreInfo(withoutQueryParams(url, PARAM_MORE_INFO, PARAM_MORE_INFO_VIEW), entity, tab)
+        val tab = if (entity != null) {
+            params.firstOrNull { it.first == PARAM_MORE_INFO_VIEW }?.second?.ifEmpty { null }
+                ?.takeIf { it in NON_INFO_MORE_INFO_VIEWS }
+        } else {
+            null
         }
-        return null
+        if (!hasEdit && !conversation && entity == null) return null
+        val drop = ArrayList<String>(4)
+        if (hasEdit) drop += PARAM_EDIT
+        if (conversation) drop += PARAM_CONVERSATION
+        if (entity != null) {
+            drop += PARAM_MORE_INFO
+            drop += PARAM_MORE_INFO_VIEW
+        }
+        return QueryLink.Actions(withoutQueryParams(url, *drop.toTypedArray()), conversation, entity, tab)
     }
 }
 
 /** Per-page state for Bubble pop-up fragments and Lovelace query links while a visit is in flight. Main thread. */
 internal class FrontendLinkState {
+    private enum class EditStage { NONE, INITIAL, CLEARED, ACTIVE }
+
     /** Bare view URL of an open Bubble Card pop-up in HA's frontend, or null. */
     var popUpView: String? = null
-    /** Bare view URL of an open `?edit=1` visit in HA's frontend (HA clears `?edit=1` on load), or null. */
+
+    /** Bare view URL of an open `?edit=1` visit in HA's frontend, or null. */
     var editView: String? = null
+    private var editStage = EditStage.NONE
+    private var editOrigin: String? = null
+    private var editDash: String? = null
     private var editArrived = false
-    private var pending: FrontendLinks.QueryLink? = null
+    private var clearedUrl: String? = null
+
+    /** Set when `?edit=1` exits via Done so `handBack.schedule` cleans history; cleared if leaving to a non-dashboard. */
+    private var editClosedView: String? = null
+
+    private var pending: FrontendLinks.QueryLink.Actions? = null
     private var pendingSourceUrl: String? = null
+    private var pendingTargetUrl: String? = null
 
     fun clear() {
         popUpView = null
-        editView = null
-        editArrived = false
+        clearEdit()
         pending = null
         pendingSourceUrl = null
+        pendingTargetUrl = null
+    }
+
+    private fun clearEdit() {
+        editView = null
+        editStage = EditStage.NONE
+        editOrigin = null
+        editDash = null
+        editArrived = false
+        clearedUrl = null
+        editClosedView = null
     }
 
     /**
-     * Classifies [url] at the start of a load. Returns the URL Vitro should record/navigate to: for `?edit=1` the
-     * original URL (with [editView] armed so HA clearing `?edit=1` does not hand back), and for `?conversation=1` /
-     * `?more-info-entity-id=...` the stripped URL (with [pending] armed until the target native view is ready).
+     * Returns [currentUrl] if it should be pushed to Back history before a new load, or null when the page is leaving
+     * an open pop-up, edit visit, or frontend workflow URL that Back must never reopen.
      */
-    fun begin(url: String, isNativeDashboard: Boolean): String {
-        val link = if (isNativeDashboard) FrontendLinks.queryLink(url) else null
-        if (link is FrontendLinks.QueryLink.Edit) {
-            editView = link.cleanUrl
+    fun urlForHistory(currentUrl: String?): String? {
+        if (currentUrl == null) return null
+        if (popUpView != null || editView != null || editClosedView != null) return null
+        if (FallbackReturn.inFrontendWorkflow(currentUrl)) return null
+        return currentUrl
+    }
+
+    /**
+     * Classifies [url] at the start of a load. When [keepPending] is true (Overview -> Home redirect, sign-in retry,
+     * restart) an armed native query action survives and binds to the new target [url].
+     */
+    fun begin(url: String, isNativeDashboard: Boolean, canEdit: Boolean = true, keepPending: Boolean = false): String {
+        popUpView = null
+        clearEdit()
+        if (keepPending && pending != null) {
+            pendingTargetUrl = url
+            val q = pendingSourceUrl?.substringBefore('#')?.substringAfter('?', "")?.takeIf { it.isNotEmpty() }
+            if (q != null) pendingSourceUrl = "${url.substringBefore('#').substringBefore('?')}?$q"
             return url
         }
-        if (link != null) {
-            pending = link
-            pendingSourceUrl = url
+        pending = null
+        pendingSourceUrl = null
+        pendingTargetUrl = null
+        val link = if (isNativeDashboard) FrontendLinks.queryLink(url, canEdit) else null
+        if (link is FrontendLinks.QueryLink.Edit) {
+            editView = link.cleanUrl
+            editStage = EditStage.INITIAL
+            editOrigin = OAuth.origin(link.cleanUrl)
+            editDash = LovelaceParser.parseRoute(link.cleanUrl).first
+            return url
+        }
+        if (link is FrontendLinks.QueryLink.Actions) {
+            if (link.hasAction) {
+                pending = link
+                pendingSourceUrl = url
+                pendingTargetUrl = link.cleanUrl
+            }
             return link.cleanUrl
         }
         return url
     }
 
-    /** True while HA's frontend is still on the view that `?edit=1` opened (after HA clears `?edit=1`). */
-    fun holdsEdit(url: String): Boolean {
-        val edit = editView ?: return false
-        if (!samePage(edit, url)) return false
-        editArrived = true
-        return true
+    private fun isSameEditDashboard(url: String): Boolean =
+        OAuth.origin(url) == editOrigin && LovelaceParser.isDashboardUrl(url) &&
+            LovelaceParser.parseRoute(url).first == editDash
+
+    private fun closeEdit(lastView: String) {
+        editClosedView = lastView
+        editView = null
+        editStage = EditStage.NONE
+        editOrigin = null
+        editDash = null
+        editArrived = false
+        clearedUrl = null
     }
 
-    /** Clears [editView] once HA navigates away after arrival (ignoring a fresh session's initial `about:blank`). */
-    fun leftEdit(url: String?) {
-        val edit = editView ?: return
-        if (editArrived && url != null && !samePage(edit, url)) {
-            editView = null
-            editArrived = false
+    /**
+     * Tracks HA's `?edit=1` lifecycle (`hui-root.ts:789` clears `edit`, then `ha-panel-lovelace.ts:526` re-adds
+     * `?edit=1` for storage dashboards and removes it on Done). Returns true while HA is still inside the editor;
+     * returns false on Done (or leaving the dashboard) so `handsBack` or `edited.look()` runs.
+     */
+    fun holdsEdit(url: String): Boolean {
+        val edit = editView ?: return false
+        if (url == "about:blank") return false
+        val sameDash = isSameEditDashboard(url)
+        val hasEdit = FrontendLinks.hasEditParam(url)
+        return when (editStage) {
+            EditStage.NONE -> false
+            EditStage.INITIAL -> when {
+                sameDash && hasEdit -> {
+                    editArrived = true
+                    editView = FrontendLinks.withoutQueryParams(url, "edit")
+                    true
+                }
+                sameDash -> {
+                    editArrived = true
+                    editStage = EditStage.CLEARED
+                    clearedUrl = url
+                    editView = url
+                    true
+                }
+                editArrived -> {
+                    closeEdit(edit)
+                    false
+                }
+                else -> false
+            }
+            EditStage.CLEARED -> when {
+                sameDash && hasEdit -> {
+                    editStage = EditStage.ACTIVE
+                    editView = FrontendLinks.withoutQueryParams(url, "edit")
+                    clearedUrl = null
+                    true
+                }
+                sameDash && clearedUrl != null && samePage(clearedUrl!!, url) -> true
+                else -> {
+                    closeEdit(edit)
+                    false
+                }
+            }
+            EditStage.ACTIVE -> when {
+                sameDash && hasEdit -> {
+                    editView = FrontendLinks.withoutQueryParams(url, "edit")
+                    true
+                }
+                else -> {
+                    closeEdit(edit)
+                    false
+                }
+            }
         }
     }
 
+    /** Consumes [editClosedView] after a non-hand-back navigation (e.g. leaving the editor for `/energy`). */
+    fun consumeClosedEdit(): Boolean {
+        if (editClosedView == null) return false
+        editClosedView = null
+        return true
+    }
+
     /** Bare view to return to on cold-start Back or clean up from history on hand-back. */
-    val returnView: String? get() = popUpView ?: editView
+    val returnView: String? get() = popUpView ?: editView ?: editClosedView
 
     /** If a pending query link's target dashboard/view fell back to HA's frontend, hand HA the original query URL. */
     fun takeFallbackUrl(url: String): String {
         val source = pendingSourceUrl
         pending = null
         pendingSourceUrl = null
+        pendingTargetUrl = null
         return source ?: url
     }
 
-    /** Runs a pending `?conversation=1` or `?more-info-entity-id=...` once the native view is ready. */
-    fun deliver(view: VitroView, openAssist: () -> Unit) {
+    /**
+     * Runs a pending `?conversation=1` and/or `?more-info-entity-id=...` once the target native dashboard and view
+     * are actually on screen. Does not consume [pending] if [displayed] / [view] still belong to a previous route.
+     */
+    fun deliver(
+        view: VitroView,
+        displayed: Pair<String?, String?>?,
+        userId: String?,
+        isNative: () -> Boolean,
+        openAssist: () -> Unit,
+    ) {
         val action = pending ?: return
+        val target = pendingTargetUrl ?: return
+        val (dash, viewPath) = LovelaceParser.parseRoute(target)
+        if (displayed != (OAuth.origin(target) to dash)) return
+        val cfg = view.dashboard ?: return
+        if (cfg.views.isNotEmpty() && cfg.viewIndex(viewPath, userId) != view.currentViewIndex) return
+
+        val source = pendingSourceUrl
         pending = null
         pendingSourceUrl = null
-        when (action) {
-            is FrontendLinks.QueryLink.Conversation -> openAssist()
-            is FrontendLinks.QueryLink.MoreInfo -> {
+        pendingTargetUrl = null
+
+        val entityId = action.moreInfoEntityId
+        if (entityId != null) {
+            // If More Info hands off to HA while `?conversation=1` was also present, forward both params to HA.
+            if (action.conversation) pendingSourceUrl = source
+            try {
                 val tab = action.moreInfoView
-                if (tab == null || tab == "info") view.openMoreInfo(action.entityId)
-                else view.moreInfoInFrontend(action.entityId, tab, T("vitro.fallback.moreInfoTab", "tab" to tab))
+                if (tab == null) view.openMoreInfo(entityId)
+                else view.moreInfoInFrontend(entityId, tab, T("vitro.fallback.moreInfoTab", "tab" to tab))
+            } finally {
+                pendingSourceUrl = null
             }
-            is FrontendLinks.QueryLink.Edit -> Unit
         }
+        if (action.conversation && isNative()) openAssist()
     }
 }

@@ -67,7 +67,8 @@
     return;
   }
   const params = new URLSearchParams(location.search);
-  const disabledByUrl = params.get("kiosk") === "0" || params.has("edit");
+  const kioskDisabled = params.get("kiosk") === "0";
+  const disabledByUrl = kioskDisabled || params.has("edit");
 
   let cfg = { hideHeader: true, hideSidebar: true, pageStorage: false };
 
@@ -159,9 +160,11 @@
     const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
     const hui = sr(panel) && sr(panel).querySelector("hui-root");
     const huiRoot = sr(hui);
-    // Don't hide the toolbar while the dashboard is being edited.
-    const editing = huiRoot && huiRoot.querySelector(".edit-mode, hui-editor, .header.edit-mode");
-    if (cfg.hideHeader && !disabledByUrl && !editing) addStyle(huiRoot, "glassworks-hui", HUI_CSS);
+    // Don't hide the toolbar while the dashboard is being edited, but re-apply kiosk hiding once editing ends
+    // on a page opened with ?edit=1.
+    const editing = new URLSearchParams(location.search).get("edit") === "1" ||
+      Boolean(huiRoot && huiRoot.querySelector(".edit-mode, hui-editor, .header.edit-mode"));
+    if (cfg.hideHeader && !kioskDisabled && !editing) addStyle(huiRoot, "glassworks-hui", HUI_CSS);
     else removeStyle(huiRoot, "glassworks-hui");
   }
 

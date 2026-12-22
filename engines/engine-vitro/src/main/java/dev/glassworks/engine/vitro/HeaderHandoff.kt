@@ -52,6 +52,7 @@ internal data class FrontendVisit(
     val action: HeaderAction? = null,
     val dialog: String? = null,
     val linkUrl: String? = null,
+    val popUpOnly: Boolean = false,
 ) {
     fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
@@ -71,12 +72,23 @@ internal fun VitroView.bindSidebar(
 /** What a card on this view can ask of its page: its own history, and the header's menu button. */
 internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) })
 
-internal fun VitroView.bindFrontend(refresh: () -> Unit, pageUrl: () -> String?, open: (FrontendVisit) -> Unit) {
-    onWebView = { view, decision -> open(FrontendVisit(view, decision)) }
+internal fun VitroView.bindFrontend(
+    refresh: () -> Unit,
+    pageUrl: () -> String?,
+    displayedDash: () -> String?,
+    open: (FrontendVisit) -> Unit,
+) {
+    onWebView = { view, decision ->
+        val url = pageUrl()
+        val link = url?.takeIf {
+            FrontendLinks.opensPopUpForView(it, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList), requireScript = false)
+        }
+        open(FrontendVisit(view, decision, linkUrl = link))
+    }
     onViewLink = { view ->
         val url = pageUrl()
-        FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList)).also { match ->
-            if (match && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url))
+        FrontendLinks.opensPopUpForView(url, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList)).also { match ->
+            if (match && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url, popUpOnly = true))
         }
     }
     onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->

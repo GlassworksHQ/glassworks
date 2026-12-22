@@ -262,11 +262,65 @@ class PopUpLinkHandoffTest {
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
 
-        // Explicit load (reload) of `$living#kitchen` from native `living` opens the pop-up again.
+        // Explicit load of `$living#kitchen` from native `living` opens the pop-up again;
+        // calling `page.reload()` while on the pop-up returns to the native view cleanly.
         page.load("$living#kitchen")
         settleHandoff()
         assertFallback(page, fp)
         assertEquals(listOf("$living#kitchen", "$living#kitchen"), fp.loads.toList())
+        page.reload()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+    }
+
+    @Test fun hostNavigationAwayFromOpenPopUpKeepsPopUpOutOfBackHistory() {
+        // Finding 2d: `living#kitchen` open, host navigates to `other`, Back -> `living` (never `living#kitchen`).
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living")
+        awaitMain("on living") { host.locations.lastOrNull() == living }
+        tapNavigate(page, "/wall-test/living#kitchen")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        assertFallback(page, fp)
+
+        page.load(other)
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        assertEquals("Back from other goes to living, not living#kitchen", living, host.locations.last())
+        assertEquals("pop-up was not reopened", listOf("$living#kitchen"), fp.loads.toList())
+    }
+
+    @Test fun fragmentPreservedWhenHaDrawsTargetViewAndHeaderTabTapDoesNotMatchStaleFragment() {
+        // Finding 3: a view HA already draws (unsupported card) that also has a `#kitchen` pop-up keeps `#kitchen`.
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/web-popup#kitchen")
+        awaitMain("web-popup opened in fallback") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        assertEquals(listOf("$base/wall-test/web-popup#kitchen"), fp.loads.toList())
+
+        // Finding 4: sitting on `other#kitchen` (unmatched fragment on `other`), tapping the header tab for `living`
+        // (which has `#kitchen`) must open native `living`, NOT hand off `other#kitchen` to HA.
+        page.load(other)
+        settleHandoff()
+        tapNavigate(page, "#kitchen")
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals("$other#kitchen", host.locations.last())
+        val loadsBeforeTab = fp.loads.size
+        assertTrue(vitroView(page).openViewAsTab("living"))
+        idle()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals("header tab opened native living", living, host.locations.last())
+        assertEquals("header tab did not trigger fallback", loadsBeforeTab, fp.loads.size)
     }
 
     @Test fun navigationReplaceWithPopUpSkipsReplacedViewInBackHistory() {
@@ -354,18 +408,17 @@ class PopUpLinkHandoffTest {
         assertEquals(start, host.locations.last())
     }
 
-    @Test fun fragmentWithoutBubbleResourceStaysNativeWhenViewIsNative() {
+    @Test fun fragmentWithoutBubbleResourceDoesNotUsePopUpHandoffAndPreservesFragmentOnBubbleFallback() {
         server.resources = JSONArray()
         val fb = RecordingEngine()
         val page = readyPage(fb, start)
-        // Without Bubble in resources, a view with no Bubble card stays native on any fragment,
-        // and FrontendLinks.opensPopUp returns false even for a view containing a pop-up config.
-        tapNavigate(page, "/wall-test/other#kitchen")
-        settleHandoff()
-        assertTrue("native view stays native without Bubble in resources", fb.opens.none { it.background == Color.BLACK })
-        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        // Without Bubble in resources, `living` (which contains a Bubble pop-up card) goes to HA via BubbleFallback
+        // (for `extra_module_url` setups), NOT FrontendLinks.popUpReason(), and keeps `#kitchen` (Finding 3).
         val livingView = LovelaceParser.parseDashboard(JSONObject(WALL_DASHBOARD)).views[2]
         assertFalse(FrontendLinks.opensPopUp("$living#kitchen", livingView, IslandScripts.of(emptyList())))
+        tapNavigate(page, "/wall-test/living#kitchen")
+        awaitMain("BubbleFallback opened living#kitchen") { fb.opens.any { it.background == Color.BLACK } }
+        assertEquals(listOf("$living#kitchen"), fb.fallbackPage().loads.toList())
     }
 
     @Test fun bubbleHashMatchingFollowsBubble343SemanticsAndWalksContainers() {
@@ -377,9 +430,11 @@ class PopUpLinkHandoffTest {
             return LovelaceParser.parseDashboard(JSONObject("""{"views":[$body]}""")).views.single()
         }
 
-        // Exact Bubble 3.4.3 semantics: leading '#', raw encoding, case-sensitive, missing/empty/unprefixed never match.
+        // Exact Bubble 3.4.3 semantics: leading '#', browser-encoded location.hash, case-sensitive, missing/empty/unprefixed never match.
         val edgeView = viewOf("""[
             {"type":"custom:bubble-card","card_type":"pop-up","hash":"#lights%20on"},
+            {"type":"custom:bubble-card","card_type":"pop-up","hash":"#k\u00fcche"},
+            {"type":"custom:bubble-card","card_type":"pop-up","hash":"#k%C3%BCche-enc"},
             {"type":"custom:bubble-card","card_type":"pop-up","hash":"missing-sharp"},
             {"type":"custom:bubble-card","card_type":"pop-up","hash":""},
             {"type":"custom:bubble-card","card_type":"pop-up","hash":null},
@@ -389,7 +444,8 @@ class PopUpLinkHandoffTest {
         assertTrue(FrontendLinks.opensPopUp("$living#lights%20on", edgeView, withBubble))
         assertFalse("missing Bubble resource", FrontendLinks.opensPopUp("$living#lights%20on", edgeView, withoutBubble))
         assertFalse("case sensitive", FrontendLinks.opensPopUp("$living#Lights%20on", edgeView, withBubble))
-        assertFalse("raw encoding (not decoded)", FrontendLinks.opensPopUp("$living#lights on", edgeView, withBubble))
+        assertFalse("non-ASCII config #küche never matches browser location.hash (#k%C3%BCche)", FrontendLinks.opensPopUp("$living#k\u00fcche", edgeView, withBubble))
+        assertTrue("browser-encoded config #k%C3%BCche-enc matches #küche-enc", FrontendLinks.opensPopUp("$living#k\u00fcche-enc", edgeView, withBubble))
         assertFalse("unprefixed config hash never matches", FrontendLinks.opensPopUp("$living#missing-sharp", edgeView, withBubble))
         assertFalse("bare # has empty location.hash", FrontendLinks.opensPopUp("$living#", edgeView, withBubble))
         assertFalse("no fragment", FrontendLinks.opensPopUp(living, edgeView, withBubble))
@@ -421,6 +477,13 @@ class PopUpLinkHandoffTest {
                 {"title": "Other", "path": "other", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
                 {"title": "Living", "path": "living", "cards": [
                     {"type": "tile", "entity": "light.lounge_lamp"},
+                    {"type": "vertical-stack", "cards": [
+                        {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"},
+                        {"type": "tile", "entity": "light.lounge_lamp"}
+                    ]}
+                ]},
+                {"title": "Web PopUp", "path": "web-popup", "cards": [
+                    {"type": "energy-usage-graph"},
                     {"type": "vertical-stack", "cards": [
                         {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen"},
                         {"type": "tile", "entity": "light.lounge_lamp"}

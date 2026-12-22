@@ -368,13 +368,14 @@ class VitroEngine(
                         val closed = closedView ?: linkState.returnView
                         if (closed != null) {
                             currentUrl = null
-                            if (samePage(url, closed) && history.lastOrNull()?.let { samePage(it, closed) } == true) history.removeLast()
+                            if (history.lastOrNull()?.let { landsOn(url, it, displayedDashboard, vitroView.dashboard, currentUserId()) } == true) history.removeLast()
                         }
                         load(url)
                     }
                     return
                 }
-                linkState.leftEdit(url); edited.look()
+                if (linkState.consumeClosedEdit()) currentUrl = null
+                edited.look()
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
@@ -893,14 +894,14 @@ class VitroEngine(
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload, { currentUrl }) { visit ->
+            vitroView.bindFrontend(::reload, { currentUrl }, { displayedDashboard?.second }) { visit ->
                 if (disposed || !nativeActive || !ownsRoute()) return@bindFrontend
                 val v = visit.view
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
                 val url = buildViewUrl(currentOrigin, currentDashboardPath, path) ?: return@bindFrontend
                 leaveNativeDashboard()
                 toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
-                linkState.popUpView = visit.linkUrl?.let(FrontendLinks::withoutFragment)
+                linkState.popUpView = if (visit.popUpOnly) visit.linkUrl?.let(FrontendLinks::withoutFragment) else null
                 val target = visit.target(url)
                 if (visit.dialog != null) {
                     currentUrl?.let(::remember)
@@ -909,7 +910,7 @@ class VitroEngine(
                 currentUrl = target
                 if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason))
                 else openInFallback(target, VitroDrawing.frontend(v, visit.decision.reason), v.index, visit.title(vitroView),
-                    decision = if (visit.action == null && visit.dialog == null && visit.linkUrl == null) visit.decision else null)
+                    decision = if (visit.action == null && visit.dialog == null && !visit.popUpOnly) visit.decision else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
@@ -945,7 +946,7 @@ class VitroEngine(
 
         override fun load(url: String) = loadPage(url, PageVisit.LOAD)
 
-        private fun loadPage(url: String, visit: PageVisit) {
+        private fun loadPage(url: String, visit: PageVisit, keepPending: Boolean = false) {
             // A navigation queued before the activity went away: a new client here would outlive the page.
             if (disposed) return
             // A path (`/history`) is one on Home Assistant: no engine loads a bare path, and the legacy one's lockdown
@@ -956,12 +957,12 @@ class VitroEngine(
                     Log.w(logTag, "Not a URL, nor a path on a known Home Assistant: nothing loads")
                     return
                 }
-                if (resolved != url) return loadPage(resolved, visit)
+                if (resolved != url) return loadPage(resolved, visit, keepPending)
             }
             val redirected = host.redirect(url)
             if (redirected != null) {
                 if (redirected == "about:blank") return
-                return loadPage(redirected, visit)
+                return loadPage(redirected, visit, keepPending)
             }
             if (visit != PageVisit.LOAD && sameDocumentFragment(currentUrl, url) && nativeActive && ownsRoute() &&
                 !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl && !isWebView(url)) {
@@ -971,14 +972,15 @@ class VitroEngine(
                 return
             }
             assist.close()
-            handBack.clear(); linkState.clear()
+            val prevUrl = linkState.urlForHistory(currentUrl); readyOnBuild = null
+            handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()
             finishToolbarVisit()
             val dash = LovelaceParser.isDashboardUrl(url) && onPanelsHa(url) && !frontendPanel(url) && !StrategyPanels.webOnly(url) &&
                 !HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
-            val pageUrl = linkState.begin(url, dash)
-            if (visit != PageVisit.REPLACE) currentUrl?.let { if (it != pageUrl) remember(it) }
+            val pageUrl = linkState.begin(url, dash, FrontendLinks.canEdit(url, currentOrigin, client), keepPending)
+            if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) remember(it) }
             currentUrl = pageUrl
 
             NativePanels.close(vitroView)
@@ -1243,7 +1245,7 @@ class VitroEngine(
             client?.close()
             client = null
             currentOrigin = null
-            currentUrl?.let(::load)
+            currentUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
         }
 
         override fun post(message: JSONObject) {
@@ -1317,7 +1319,7 @@ class VitroEngine(
             val history = NativePanels.isOpen(vitroView)
             dropClient(currentOrigin ?: return)
             forgetServer()
-            if (nativeActive || history) currentUrl?.let(::load)
+            if (nativeActive || history) currentUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
         }
 
         /** With no client the request could never be sent. Report it immediately with HA's toast. */
@@ -1513,7 +1515,7 @@ class VitroEngine(
             }
             host.onPageStop(true)
             host.onPortMessage(port, JSONObject().put("type", "ready").put("why", why))
-            if (nativeActive && !disposed) linkState.deliver(vitroView) { currentUrl?.let { assist.open(it, false, "last_used", client) } }
+            if (nativeActive && !disposed) linkState.deliver(vitroView, displayedDashboard, currentUserId(), { nativeActive && !disposed }) { currentUrl?.let { assist.open(it, false, "last_used", client) } }
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
@@ -1599,7 +1601,7 @@ class VitroEngine(
                     dropClient(base)
                     host.onLocationChange("$base/auth/authorize")
                     if (tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
-                        if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { load(it) } finally { signInRetry = false } }
+                        if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { loadPage(it, PageVisit.LOAD, keepPending = true) } finally { signInRetry = false } }
                     }
                 }
             }
@@ -1763,7 +1765,7 @@ class VitroEngine(
 
             // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws, and Back and Reload go to (#1855).
             override fun onSentToHomePanel(urlPath: String?) = warm.forgetDashboard(urlPath).also {
-                post { if (urlPath == currentDashboardPath) { overviewHome = currentOrigin; currentUrl?.let(HomeDashboardStrategy::sentHome)?.let { navigateInPlace(it, replace = true) } } }
+                post { if (urlPath == currentDashboardPath) { overviewHome = currentOrigin; currentUrl?.let(HomeDashboardStrategy::sentHome)?.let { loadPage(it, PageVisit.REPLACE, keepPending = true) } } }
             }
 
             override fun onDisconnected(reason: String) {

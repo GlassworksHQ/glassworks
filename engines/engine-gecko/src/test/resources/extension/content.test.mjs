@@ -504,6 +504,16 @@ test("the kiosk's header style stays off in edit mode and on a page opened with 
   assert.deepEqual(kioskCss({ search: "?kiosk=0" }), []);
 });
 
+test("a page opened with ?edit=1 hides the header again once edit mode ends", () => {
+  const p = page({ search: "?edit=1", hui: true, editing: true });
+  p.send({ type: "config", config: { hideHeader: true, hideSidebar: true } });
+  assert.deepEqual(p.huiStyles(), []);
+  p.location.search = "";
+  p.edit(false);
+  p.send({ type: "config", config: { hideHeader: true, hideSidebar: true } });
+  assert.equal(p.huiStyles().length, 1);
+});
+
 test("the parity harness, its device extension and the showcase hide the header with the kiosk's own CSS", () => {
   // Vitro's references are HA as the kiosk shows it: a copy that kept the old rule would capture subviews without
   // their toolbar, and Vitro's would then differ from its references (#1001).
