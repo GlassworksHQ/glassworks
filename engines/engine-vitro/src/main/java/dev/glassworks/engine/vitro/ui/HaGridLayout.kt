@@ -280,7 +280,7 @@ internal class HaGridLayout(
      * the two agree), and isn't measured a second time for it. Otherwise it keeps the one it had, as before. The first
      * row's top is 0 both ways. Measure only.
      */
-    private fun presetFractionY(lp: LayoutParams, k: Int, row: Int, cells: List<Pair<Int, Int>>, items: List<HaCssGrid.Item>) {
+    private fun presetFractionY(child: View, lp: LayoutParams, k: Int, row: Int, cells: List<Pair<Int, Int>>, items: List<HaCssGrid.Item>) {
         for (j in k until cells.size) if (cells[j].first < row) return
         for (j in items.indices) {
             val it = items[j]
@@ -297,7 +297,12 @@ internal class HaGridLayout(
         }
         val fy = ExactOrigin.ofY(this)
         if (ExactOrigin.snap(fy, top) != wholeTop) return
-        lp.originFractionY = ExactOrigin.fraction(fy + paddingTop + top)
+        val f = ExactOrigin.fraction(fy + paddingTop + top)
+        if (lp.originFractionY == f) return
+        lp.originFractionY = f
+        // One that asked for this measure itself, with a new fraction too: what reads it inside hasn't asked, and would
+        // answer from its last one (a player's name row, whose exact height was then lost).
+        ExactOrigin.remeasureY(child)
     }
 
     /**
@@ -382,7 +387,7 @@ internal class HaGridLayout(
                 whole = lp.naturalMainHeight
                 exact = lp.naturalExact
             } else {
-                if (lp != null && readsFractionInMeasure(child)) presetFractionY(lp, k, row, cells, items)
+                if (lp != null && readsFractionInMeasure(child)) presetFractionY(child, lp, k, row, cells, items)
                 guard(child, "measure") { child.measure(ws, hs) }
                 val height = child.measuredHeight
                 whole = fixed ?: ExactHeight.mainOf(child, height)

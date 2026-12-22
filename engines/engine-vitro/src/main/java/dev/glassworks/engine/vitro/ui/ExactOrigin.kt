@@ -141,19 +141,27 @@ internal object ExactOrigin {
      * stopped the next real request in there on its way up (a tile in a stack-in-card whose entity HA removed never
      * measured its "Entity not found").
      */
-    fun relayoutY(v: View): Boolean = if (readsFractionInMeasure(v)) forceY(v) else laysOutFromY(v)
+    fun relayoutY(v: View): Boolean = if (readsFractionInMeasure(v)) markY(v, fractionOnly = true) else laysOutFromY(v)
+
+    /**
+     * [relayoutY] for a card about to be measured for the first time in a pass, for whatever reason: a grid or a stack in it
+     * measures all of its cards then, not only the ones that read the fraction. For one [readsFractionInMeasure] is true of.
+     */
+    fun remeasureY(v: View) {
+        markY(v, fractionOnly = false)
+    }
 
     private fun laysOutFromY(v: View): Boolean =
         v is LaysOutFromOriginY || v is ViewGroup && (0 until v.childCount).any { laysOutFromY(v.getChildAt(it)) }
 
-    private fun forceY(v: View): Boolean {
+    private fun markY(v: View, fractionOnly: Boolean): Boolean {
         if (v is HandsOnOriginY) {
             v.forceLayout()
-            v.fractionOnly = true
+            if (fractionOnly) v.fractionOnly = true
             return true
         }
         var reads = v is MeasuresFromOriginY || v is LaysOutFromOriginY
-        if (v is ViewGroup) for (i in 0 until v.childCount) if (forceY(v.getChildAt(i))) reads = true
+        if (v is ViewGroup) for (i in 0 until v.childCount) if (markY(v.getChildAt(i), fractionOnly)) reads = true
         if (reads) v.forceLayout()
         return reads
     }
