@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.drawsShadow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -725,32 +726,9 @@ class StackInCardGaugePortTest {
     }
 
     @Test
-    fun stackInCardKeepBoxShadowRequiresOpaqueBackgroundAndCastsOutline() {
-        // #3377 review finding 1: `keep: { box_shadow: true }` without `background: true` cannot cast a shadow around
-        // a transparent card natively (HaCardDrawable's outline alpha is 0) and falls back; with `background: true` it
-        // stays native and preserves both elevation and a non-transparent outline.
-        assertTrue(
-            "box_shadow without background falls back",
-            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
-                "custom:stack-in-card",
-                JSONObject("""{"type": "custom:stack-in-card", "keep": {"box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
-            ).isNotEmpty(),
-        )
-        assertTrue(
-            "box_shadow with background: false falls back",
-            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
-                "custom:stack-in-card",
-                JSONObject("""{"type": "custom:stack-in-card", "keep": {"background": false, "box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
-            ).isNotEmpty(),
-        )
-        assertTrue(
-            "box_shadow with background: true stays native",
-            dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons(
-                "custom:stack-in-card",
-                JSONObject("""{"type": "custom:stack-in-card", "keep": {"background": true, "box_shadow": true}, "cards": [{"type": "tile", "entity": "light.a"}]}"""),
-            ).isEmpty(),
-        )
-
+    fun stackInCardKeepsEachCardsShadowWithOrWithoutItsBackground() {
+        // #3377: with `background: true` each card keeps its elevation and an outline that casts it. #3533: without it
+        // the cards are see-through, and draw their `box-shadow` themselves.
         val st = EntityStore()
         val catalog = ThemeCatalog(
             defaultTheme = "elevated",
@@ -798,6 +776,32 @@ class StackInCardGaugePortTest {
             ),
             build,
         )
+        val seeThrough = StackInCardView(
+            ctx,
+            card(
+                """{"type": "custom:stack-in-card", "keep": {"box_shadow": true}, "cards": [
+                   {"type": "tile", "entity": "light.a"},
+                   {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { background: red; box-shadow: 0px 4px 12px rgba(0,0,0,0.4); }"}},
+                   {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { box-shadow: none; }"}}]}""",
+            ),
+            build,
+        )
+        assertEquals("the theme's, the card's own, and none", listOf(true, true, false), seeThrough.children.map { (it as CardSurface).drawsShadow })
+        assertTrue("no elevation under a see-through card", seeThrough.children.all { it.elevation == 0f })
+        // stack-in-card's own `ha-card` has `overflow: hidden`: round cards stay inside its corners, their shadows don't.
+        for ((shadow, clips) in listOf("0px 4px 12px red" to true, "none" to false)) {
+            val stack = StackInCardView(
+                ctx,
+                card(
+                    """{"type": "custom:stack-in-card", "keep": {"box_shadow": true, "border_radius": true}, "cards": [
+                       {"type": "tile", "entity": "light.a", "card_mod": {"style": "ha-card { box-shadow: $shadow; }"}}]}""",
+                ),
+                build,
+            )
+            stack.layoutAt(400)
+            stack.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(stack.width, stack.height, android.graphics.Bitmap.Config.ARGB_8888)))
+            assertEquals("box-shadow: $shadow", clips, stack.clipToOutline)
+        }
         assertEquals("stripped theme elevation is 0", 0f, stripped.children[0].elevation, 0f)
         assertEquals("stripped card_mod elevation is 0", 0f, stripped.children[1].elevation, 0f)
     }
@@ -1071,6 +1075,88 @@ class StackInCardGaugePortTest {
         val bg = child.background as GradientDrawable
         assertEquals("kept background updates from card_mod", 0xFF112233.toInt(), bg.color!!.defaultColor)
         assertEquals("stripped border-radius stays 0 after card_mod re-apply", 0f, bg.cornerRadius, 0f)
+    }
+
+    @Test
+    fun verticalStackInCardLeavesLazyLoadedCoreCardsBorderedAndStripsAlwaysLoaded() {
+        // #3480: on a fresh HA page load (pinned frontend create-card-element.ts), only the 12 non-grid
+        // ALWAYS_LOADED_TYPES core cards (plus custom cards outside auto-entities/layout-card) get
+        // `border: none; box-shadow: none`; every other built-in card (`grid` and every LAZY_LOAD_TYPES card,
+        // including any future native core card added to VitroSupport.CORE_CARD_TYPES) keeps its border and shadow.
+        val alwaysLoadedStyledTypes = listOf(
+            "button", "entities", "entity", "entity-button", "glance", "heading",
+            "light", "section", "sensor", "thermostat", "tile", "weather-forecast",
+        )
+        val unstyledCoreTypes = (dev.glassworks.engine.vitro.compat.VitroSupport.CORE_CARD_TYPES - alwaysLoadedStyledTypes.toSet()).sorted()
+        assertTrue("covers lazy-loaded core cards plus grid", unstyledCoreTypes.containsAll(listOf("gauge", "markdown", "grid")))
+        val unstyledCustomTypes = listOf("custom:auto-entities", "custom:layout-card")
+        val styledCustomTypes = listOf("custom:mushroom-entity-card", "custom:bubble-card")
+        val st = EntityStore()
+        val shadowStyle = """"card_mod": {"style": "ha-card { box-shadow: 0 2px 4px rgba(0,0,0,0.4); }"}"""
+        val unstyledTypes = unstyledCoreTypes + unstyledCustomTypes + listOf("energy-distribution")
+        val styledTypes = alwaysLoadedStyledTypes + styledCustomTypes
+        val cardsJson = (unstyledTypes.map { """{"type": "$it", $shadowStyle}""" } +
+            styledTypes.map { """{"type": "$it", $shadowStyle}""" } +
+            listOf("""{$shadowStyle}""")).joinToString(",")
+        val stack = VerticalStackInCardView(
+            context(st),
+            card("""{"type": "custom:vertical-stack-in-card", "cards": [$cardsJson]}"""),
+            builder(st),
+        )
+        assertEquals(unstyledTypes.size + styledTypes.size + 1, stack.children.size)
+        for ((i, type) in unstyledTypes.withIndex()) {
+            val surface = stack.children[i] as CardSurface
+            assertTrue("unstyled `$type` keeps borderless=false", !surface.borderless)
+            assertTrue("unstyled `$type` keeps its border", surface.drawnBorderSides.sum() > 0)
+            assertTrue("unstyled `$type` keeps its shadow", surface.elevation > 0f)
+        }
+        for ((j, type) in styledTypes.withIndex()) {
+            val surface = stack.children[unstyledTypes.size + j] as CardSurface
+            assertTrue("styled `$type` is borderless", surface.borderless)
+            assertEquals("styled `$type` loses its border", 0, surface.drawnBorderSides.sum())
+            assertEquals("styled `$type` loses its shadow", 0f, surface.elevation, 0f)
+        }
+        // A card with no `type` defaults to `entities` (in ALWAYS_LOADED_TYPES) and still loses its border/shadow.
+        val noType = stack.children.last() as CardSurface
+        assertTrue("card with no type is borderless", noType.borderless)
+        assertEquals("card with no type loses its border", 0, noType.drawnBorderSides.sum())
+        assertEquals("card with no type loses its shadow", 0f, noType.elevation, 0f)
+    }
+
+    @Test
+    fun verticalStackInCardRealGaugeAndMarkdownKeepBordersWhileTileLosesItsBorder() {
+        // #3480: end-to-end check with real Vitro card renderers inside vertical-stack-in-card.
+        val st = EntityStore().apply {
+            putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Light A")))
+            putLocal(EntityState("sensor.ink", "74", mapOf("friendly_name" to "Black ink", "unit_of_measurement" to "%")))
+        }
+        val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, st, Color.BLACK)
+        vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+        vv.holdFirstBuildForStatesMs = 0
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views": [{"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [
+                        {"type": "custom:vertical-stack-in-card", "title": "Status", "cards": [
+                            {"type": "tile", "entity": "light.a"},
+                            {"type": "gauge", "entity": "sensor.ink", "name": "Black ink"},
+                            {"type": "markdown", "content": "Hello **world**"}
+                        ]}
+                    ]}]}]}""",
+                ),
+            ),
+            null,
+        )
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        vv.layoutAt(452)
+        val vsic = vv.all().filterIsInstance<VerticalStackInCardView>().single()
+        assertEquals(3, vsic.children.size)
+        val tile = vsic.children[0] as CardSurface
+        val gauge = vsic.children[1] as CardSurface
+        val markdown = vsic.children[2] as CardSurface
+        assertTrue("always-loaded tile loses its border", tile.borderless && tile.drawnBorderSides.sum() == 0)
+        assertTrue("lazy-loaded gauge keeps its border", !gauge.borderless && gauge.drawnBorderSides.sum() > 0)
+        assertTrue("lazy-loaded markdown keeps its border", !markdown.borderless && markdown.drawnBorderSides.sum() > 0)
     }
 
     private fun View.all(): List<View> {
