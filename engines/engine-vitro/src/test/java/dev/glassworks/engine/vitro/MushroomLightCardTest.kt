@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -20,6 +21,8 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -37,7 +40,8 @@ import org.robolectric.shadows.ShadowLooper.idleMainLooper
 class MushroomLightCardTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
-    private val ctx by lazy { testContext(activity, store) }
+    private var themed: ResolvedTheme? = null
+    private val ctx get() = testContext(activity, store, themed ?: testTheme())
 
     private fun put(state: String, vararg attributes: Pair<String, Any?>) {
         store.putLocal(EntityState("light.desk", state, mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("hs"), "brightness" to 128) + attributes))
@@ -121,6 +125,40 @@ class MushroomLightCardTest {
         assertTrue(icon.topIn(card) + icon.height <= name.topIn(card))
         assertTrue(name.topIn(card) + name.height < slider.topIn(card))
         assertTrue("under the whole info, not beside it", slider.width > card.width * 3 / 4)
+    }
+
+    /** The icon's disc, Mushroom's `.shape`. */
+    private fun View.disc() = generateSequence(requireNotNull(icon()) as View) { it.parent as? View }.firstNotNullOf { it.background as? GradientDrawable }.color!!.defaultColor
+
+    @Test fun theDiscIsAQuarterOfTheLightsOwnColorAndAFifthOfMushrooms() {
+        for (options in listOf("", ""","show_brightness_control":true""")) {
+            put("on", "rgb_color" to listOf(255, 129, 40))
+            assertEquals(options, 0.25f, Color.alpha(build(""","use_light_color":true$options""").disc()) / 255f, 0.005f)
+            assertEquals(options, 51, Color.alpha(build(options).disc()))
+            // renderIcon asks only for an `rgb_color`: without one the shape keeps `--rgb-state-light` at 0.2.
+            put("on", "color_temp_kelvin" to 2700)
+            assertEquals(options, 51, Color.alpha(build(""","use_light_color":true$options""").disc()))
+        }
+    }
+
+    @Test fun aThemesOwnLightColorReachesTheCard() {
+        put("on")
+        themed = testTheme(catalog = ThemeCatalog(themes = mapOf("Lights" to ThemeCatalog.ThemeDefinition(base = mapOf("mush-rgb-state-light" to "10, 20, 30")))), name = "Lights")
+        for (options in listOf("", ""","show_brightness_control":true""", ""","layout":"vertical"""")) {
+            assertEquals(options, Color.rgb(10, 20, 30), requireNotNull(build(options).icon()).tintColor)
+        }
+    }
+
+    @Test fun aMissingLightShowsItsIdEvenWithItsNameHidden() {
+        store.markSnapshot(emptySet())
+        for (options in listOf(""","hide_name":true""", ""","hide_name":true,"layout":"vertical"""")) {
+            assertEquals(options, listOf("light.desk", "Entity not found"), build(options).texts())
+        }
+        assertEquals("no info box at all", emptyList<String>(), build(""","hide_name":true,"hide_state":true""").texts())
+        // It comes back without its name.
+        val card = build(""","hide_name":true""")
+        put("on")
+        assertEquals(listOf("50%"), card.texts())
     }
 
     @Test fun useLightColorKeepsMushroomsContrast() {

@@ -67,7 +67,7 @@ internal fun VitroView.bindSidebar(
 }
 
 /** What a card on this view can ask of its page: its own history, and the header's menu button. */
-internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle() })
+internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) })
 
 internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -> Unit) {
     onWebView = { view, decision -> open(FrontendVisit(view, decision)) }

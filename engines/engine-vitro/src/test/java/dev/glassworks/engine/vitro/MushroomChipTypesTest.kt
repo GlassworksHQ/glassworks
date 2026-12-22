@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -15,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
@@ -27,9 +29,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import java.time.Duration
 
 /** Mushroom 5.3.0's light and alarm-control-panel chips (`src/cards/chips-card/chips/`): what they do, say and look like. */
 @RunWith(RobolectricTestRunner::class)
@@ -44,7 +48,9 @@ class MushroomChipTypesTest {
         store,
         callService = { domain, service, data, _ -> events += "$domain.$service ${data?.opt("entity_id")}" },
         openMoreInfo = { events += "more-info $it" },
+        now = { clock },
     ))
+    private var clock = 1_800_000_000_000L
     private val scale = AnimatorScale.reader
 
     @After fun restore() { AnimatorScale.reader = scale }
@@ -109,6 +115,35 @@ class MushroomChipTypesTest {
         assertEquals("Lamp", chip(""""type":"light","entity":"light.a","name":"Lamp","content_info":"name"""").text)
         assertEquals(null, chip(""""type":"light","entity":"light.a","content_info":"none"""").text)
         assertEquals("House", chip(""""type":"alarm-control-panel","entity":"alarm_control_panel.a","name":"House","content_info":"name"""").text)
+    }
+
+    @Test fun aRelativeTimeOnAChipKeepsCounting() {
+        for (type in listOf("light", "entity", "alarm-control-panel")) for (info in listOf("last-changed", "last-updated")) {
+            clock = 1_800_000_000_000L
+            store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Name"), lastChanged = clock / 1000.0, lastUpdated = clock / 1000.0))
+            val chip = chip(""""type":"$type","entity":"light.a","content_info":"$info"""")
+            assertEquals("$type $info", "Now", chip.text)
+            clock += 5 * 60_000L
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            assertEquals("$type $info", "5 minutes ago", chip.text)
+        }
+    }
+
+    @Test fun anIconAloneIsNamedForTalkBack() {
+        put("light.a", "on")
+        put("alarm_control_panel.a", "disarmed")
+        for ((type, entity) in listOf("light" to "light.a", "alarm-control-panel" to "alarm_control_panel.a")) {
+            assertEquals(type, "Name", chip(""""type":"$type","entity":"$entity","content_info":"none"""").contentDescription)
+            assertEquals(type, "House", chip(""""type":"$type","entity":"$entity","name":"House","content_info":"none"""").contentDescription)
+            assertEquals("an empty name says nothing", "Name", chip(""""type":"$type","entity":"$entity","name":"","content_info":"name"""").contentDescription)
+        }
+        try {
+            HaText.install("de", mapOf("ui.common.back" to "Zurück", "ui.sidebar.sidebar_toggle" to "Seitenleiste umschalten"))
+            assertEquals("Zurück", chip(""""type":"back"""").contentDescription)
+            assertEquals("Seitenleiste umschalten", chip(""""type":"menu"""").contentDescription)
+        } finally {
+            HaText.reset()
+        }
     }
 
     @Test fun anAlarmChipTakesMushroomsStateColorAndOpensMoreInfo() {

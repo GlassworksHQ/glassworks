@@ -138,14 +138,37 @@ class MushroomPageChipsTest {
         }
     }
 
-    @Test fun menuOpensNothingInAKioskWithoutHeaderOrSidebar() {
+    @Test fun menuOpensTheDrawerInAKioskWithoutHeaderOrSidebar() {
         open("home", hideHeader = true, hideSidebar = true)
-        tap(1)
-        // Not even until the next layout: an open drawer takes the dashboard's focus.
-        assertFalse(view.sidebar.open)
-        layout()
-        assertFalse(view.sidebar.open)
         assertEquals(View.GONE, view.sidebar.visibility)
+        tap(1)
+        // Until it's closed: a layout, a refresh and the kiosk's settings sent again leave it open.
+        repeat(2) { layout(); assertTrue(view.sidebar.open) }
+        view.sidebar.refresh()
+        view.applyKiosk(JSONObject().put("hideHeader", true).put("hideSidebar", true))
+        layout()
+        assertTrue(view.sidebar.open)
+        assertEquals(View.VISIBLE, view.sidebar.visibility)
+        tap(1); layout()
+        assertFalse("the chip again", view.sidebar.open)
+        tap(1); layout()
+        page.goBack(); layout()
+        assertFalse("Back", view.sidebar.open)
+        tap(1); layout()
+        go("other"); layout()
+        assertFalse("another view", view.sidebar.open)
+    }
+
+    @Test fun nothingButTheChipOpensTheDrawerInThatKiosk() {
+        open("home", hideHeader = true, hideSidebar = true)
+        fun stays(why: String) { layout(); assertFalse(why, view.sidebar.open); assertEquals(why, View.GONE, view.sidebar.visibility) }
+        stays("at first")
+        view.sidebar.toggle()
+        stays("the header's own button")
+        // Having been opened by the chip doesn't let anything else open it later.
+        tap(1); layout(); tap(1)
+        view.sidebar.toggle()
+        stays("after the chip closed it")
     }
 
     @Test fun neitherChipHasAnActionOfItsOwnOrAHold() {

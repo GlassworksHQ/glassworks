@@ -389,7 +389,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             return
         }
         controls.visibility = GONE
+        // renderNotFound's own info: the id over "Entity not found", whatever the card hides.
         primary.text = eid.orEmpty()
+        primary.visibility = VISIBLE
         secondary.visibility = VISIBLE
         secondary.text = "Entity not found"
         shapePicture.visibility = GONE
@@ -435,11 +437,11 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected abstract fun render(s: EntityState?)
 
     /**
-     * Tints the shape icon: [color] at full strength on a 20% disc while [active], else Mushroom's `.shape.disabled`
+     * Tints the shape icon: [color] at full strength on a disc of it at [disc] while [active], else Mushroom's `.shape.disabled`
      * ([setShapeDisabled]): every card's `renderIcon` sets `.disabled=${!active}` (`isActive`, `isAvailable` for
      * the lock), whose `--icon-color-disabled` and `--shape-color-disabled` no inline color reaches.
      */
-    protected fun setShape(iconName: String, color: Int, active: Boolean) {
+    protected fun setShape(iconName: String, color: Int, active: Boolean, disc: Float = 0.2f) {
         if (!active) {
             setShapeDisabled(iconName)
             return
@@ -454,7 +456,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             } else {
                 shape = GradientDrawable.OVAL
             }
-            setColor(CardSurface.withAlpha(tint, 0.2f))
+            setColor(CardSurface.withAlpha(tint, disc))
         }
     }
 
@@ -528,8 +530,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val relative = when (info) {
             // Mushroom's `state` info: a timestamp sensor's, a button's or a scene's state relative, as its other cards draw it.
             "state" -> dev.glassworks.engine.vitro.ui.TimestampText.MUSHROOM
-            "last-changed" -> lastChangedRelative
-            "last-updated" -> lastUpdatedRelative
+            "last-changed" -> dev.glassworks.engine.vitro.ui.TimestampText.LAST_CHANGED
+            "last-updated" -> dev.glassworks.engine.vitro.ui.TimestampText.LAST_UPDATED
             else -> noRelative
         }
         val otherwise = when (info) {
@@ -541,14 +543,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         view.visibility = if (info == "none" || view.text.isNullOrEmpty()) GONE else VISIBLE
     }
 
-    // One instance each, so a line's ticker carries on from one state to the next (TimestampText.show).
+    // One instance, so a line's ticker carries on from one state to the next (TimestampText.show).
     private val noRelative: (EntityState, Long) -> String? = { _, _ -> null }
-    private val lastChangedRelative: (EntityState, Long) -> String? = { st, now ->
-        HaRelativeTime.format((st.lastChanged * 1000).toLong(), now, capitalize = true)
-    }
-    private val lastUpdatedRelative: (EntityState, Long) -> String? = { st, now ->
-        HaRelativeTime.format((st.lastUpdated * 1000).toLong(), now, capitalize = true)
-    }
 
     /** Shows Mushroom's badge on the shape: [icon] (white) on a [color] disc; null hides it. */
     protected fun setBadge(icon: String?, color: Int) {

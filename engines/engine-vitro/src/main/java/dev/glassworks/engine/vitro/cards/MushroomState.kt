@@ -35,13 +35,13 @@ internal fun mushroomActive(s: EntityState): Boolean {
  * (orange, or the light's own color with `use_light_color`) while on, the fan card `--rgb-state-fan` (green) while on,
  * the cover card `--rgb-state-cover-open` (blue) while open or opening.
  */
-internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: EntityState?, theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int? {
+internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: EntityState?, ctx: VitroCardContext): Int? {
     if (s == null) return null
-    fun named(name: String, fallback: Long) = MushroomColors.parse(name, theme) ?: fallback.toInt()
+    fun named(name: String, fallback: Long) = MushroomColors.parse(name, ctx.theme) ?: fallback.toInt()
     return when (type) {
         "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") named("blue", 0xFF2196F3) else null
         "custom:mushroom-light-card" -> if (!mushroomActive(s)) null
-            else (if (raw.optBoolean("use_light_color", false)) s.mushroomOwnColor() else null) ?: named("orange", 0xFFFF9800)
+            else (if (raw.optBoolean("use_light_color", false)) s.mushroomOwnColor() else null) ?: mushroomLightColor(ctx)
         "custom:mushroom-fan-card" -> if (mushroomActive(s)) named("green", 0xFF4CAF50) else null
         else -> if (mushroomActive(s)) named("blue", 0xFF2196F3) else null
     }
@@ -64,6 +64,13 @@ internal fun mushroomStateLine(type: String, s: EntityState): String {
         else -> plain
     }
 }
+
+/**
+ * How opaque an icon's disc is: 20%, or 25% on Mushroom's light card in the light's own color (its `renderIcon`, with
+ * `use_light_color` and an `rgb_color`).
+ */
+internal fun mushroomDisc(type: String, raw: JSONObject, s: EntityState?): Float =
+    if (type == "custom:mushroom-light-card" && s?.attributes?.get("rgb_color") != null && raw.optBoolean("use_light_color", false)) 0.25f else 0.2f
 
 /** Mushroom's `--rgb-state-light` (`--mush-rgb-state-light`, else its orange): a light that is on. */
 internal fun mushroomLightColor(ctx: VitroCardContext): Int =

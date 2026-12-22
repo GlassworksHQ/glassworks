@@ -820,7 +820,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private fun tintIcon(color: Int, shape: Boolean) {
         if (blinkColor != null) return
         iconBadge.tintColor = color
-        if (shape) badgeOval.setColor(withAlpha(color, 0.2f))
+        if (shape) badgeOval.setColor(withAlpha(color, mushroomDisc(config.type, config.raw, config.entity?.let { ctx.store[it] })))
     }
 
     /** hui-tile-card's `_computeIconLabel` for an icon whose action is `toggle`. */
@@ -1071,7 +1071,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             val inset = ctx.px(6f)
             iconWrap.setPadding(inset, inset, inset, inset)
             iconBadge.setIcon(iconName, iconBadge.tintColor)
-            tintBadge(mushroomIconColor(config.type, config.raw, s, ctx.theme) ?: mushroomDisabled)
+            tintBadge(mushroomIconColor(config.type, config.raw, s, ctx) ?: mushroomDisabled)
             return
         }
         if (domain in BARE_ICON_DOMAINS) {

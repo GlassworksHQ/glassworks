@@ -298,7 +298,7 @@ class PlainConfigParityTest {
         // Mushroom 5.3.0's renderIcon (HA's references: mushroom-cover-closing, mushroom-entity-timestamp).
         val theme = ThemeResolver.resolve(ThemeCatalog(), true)
         fun color(type: String, s: EntityState, raw: String = "{}") =
-            dev.glassworks.engine.vitro.cards.mushroomIconColor(type, JSONObject(raw), s, theme)
+            dev.glassworks.engine.vitro.cards.mushroomIconColor(type, JSONObject(raw), s, testContext(activity, store, theme))
         val blue = 0xFF2196F3.toInt()
         assertNull("a closing cover is grey", color("custom:mushroom-cover-card", EntityState("cover.b", "closing", emptyMap())))
         assertEquals(blue, color("custom:mushroom-cover-card", EntityState("cover.b", "opening", emptyMap())))

@@ -28,7 +28,7 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     )
     private val row = controlRow()
     private var activeControl: String? = null
-    private val slider = mushroomSlider(ORANGE) { frac -> commit(frac) }
+    private val slider = mushroomSlider(mushroomLightColor(ctx)) { frac -> commit(frac) }
     private val switchButtons = LinkedHashMap<String, View>()
 
     init {
@@ -83,9 +83,9 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
 
     override fun render(s: EntityState?) {
         val on = s?.isActive == true
-        val color = (if (config.raw.optBoolean("use_light_color", false)) s?.mushroomOwnColor() else null) ?: ORANGE
+        val color = (if (config.raw.optBoolean("use_light_color", false)) s?.mushroomOwnColor() else null) ?: mushroomLightColor(ctx)
         val icon = MdiIcons.resolveIconName(null, s)
-        if (on) setShape(icon, color, true) else setShapeDisabled(icon)
+        if (on) setShape(icon, color, true, mushroomDisc(config.type, config.raw, s)) else setShapeDisabled(icon)
         val brightness = (s?.attributes?.get("brightness") as? Number)?.toDouble()
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
         val available = controlsFor(s)
@@ -135,8 +135,6 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     private fun EntityState.on(vararg attributes: Pair<String, Any?>) = copy(state = "on", attributes = this.attributes + attributes)
 
     private companion object {
-        /** `--rgb-state-light`: Mushroom's orange. */
-        val ORANGE = 0xFFFF9800.toInt()
         val COLOR_MODES = setOf("hs", "rgb", "rgbw", "rgbww", "xy")
         val CONTROL_ICONS = mapOf("brightness_control" to "mdi:brightness-4", "color_temp_control" to "mdi:thermometer", "color_control" to "mdi:palette")
         /** The brightness control's `mushroom-slider`: `min=1`, the default `max` of 100. */
