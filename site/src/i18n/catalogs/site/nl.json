@@ -451,7 +451,7 @@
   "vitro.seo.title": "Vitro: native Home Assistant-dashboards voor Android",
   "vitro.seo.description": "Vitro tekent ondersteunde Home Assistant-kaarten native op Android-tablets en wandpanelen. Check je dashboard en vergelijk gemeten laadtijden, scrollen en geheugengebruik.",
   "vitro.hacs.weather": "stilstaande weericonen",
-  "vitro.hacs.bubble": "scheiding en knoppen",
+  "vitro.hacs.bubble": "scheiding, knoppen en pop-ups",
   "vitro.hacs.button": "zonder JS-templates",
   "vitro.cards": "Bekijk {core} ingebouwde en {hacs} aangepaste kaarten",
   "vitro.cards.core": "Vitro ondersteunt de indelingen secties, masonry, paneel en zijbalk. Webpaginakaarten openen hun pagina nog steeds in een webweergave.",

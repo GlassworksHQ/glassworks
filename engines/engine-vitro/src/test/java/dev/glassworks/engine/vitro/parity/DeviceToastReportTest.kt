@@ -339,7 +339,7 @@ class DeviceToastReportTest {
         assertTrue("neither side showed the pop-up" in failure { runReport(overlay = "popup", dropWebToast = true, dropVitroToast = true) })
     }
 
-    /** Vitro draws no pop-up yet: a pop-up screen's dump has no slot, and never the cards of the view under it. */
+    /** With no pop-up open, a pop-up screen's dump has no slot, and never the cards of the view under it. */
     @Test
     fun aPopUpDumpHoldsNothingOfTheViewUnderIt() {
         val (host, _) = layoutVitro()

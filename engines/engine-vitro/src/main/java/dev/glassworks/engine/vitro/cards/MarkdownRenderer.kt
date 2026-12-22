@@ -875,8 +875,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val vars = ctx.theme.vars
         display = "block"
         fontSize = MdCascade.length(MdCascade.resolveVars(vars["ha-font-size-m"] ?: "14px", emptyMap(), vars) ?: "14px", 16f, 0f) ?: 14f
-        lineHeightFactor = (vars["ha-line-height-normal"] ?: "1.6").trim().toFloatOrNull() ?: 1.6f
-        lineHeight = lineHeightFactor * fontSize
+        if (!ctx.scope.normalLines) {
+            lineHeightFactor = (vars["ha-line-height-normal"] ?: "1.6").trim().toFloatOrNull() ?: 1.6f
+            lineHeight = lineHeightFactor * fontSize
+        }
         color = ctx.theme.primaryTextColor
         custom = emptyMap()
     }

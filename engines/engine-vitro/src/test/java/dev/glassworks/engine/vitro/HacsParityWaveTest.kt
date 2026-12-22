@@ -112,7 +112,7 @@ class HacsParityWaveTest {
         assertEquals("M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z", MdiIcons.pathDataFor("mdi:circle"))
         assertTrue(MdiIcons.names().size >= 7447)
         assertFalse(MdiIcons.has("mdi:definitely-not-an-icon"))
-        assertEquals(MdiIcons.pathDataFor("home"), MdiIcons.pathDataFor("mdi:definitely-not-an-icon"))
+        assertEquals("", MdiIcons.pathDataFor("mdi:definitely-not-an-icon"))
         // Registered glyphs still win over the catalog.
         MdiIcons.register("mdi:vitro-wave-test", "M0 0L24 24H0Z")
         assertEquals("M0 0L24 24H0Z", MdiIcons.pathDataFor("vitro-wave-test"))

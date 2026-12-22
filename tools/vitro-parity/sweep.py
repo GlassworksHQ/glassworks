@@ -666,6 +666,16 @@ def join_fixture(fx, expect, pairs, area=None):
     return cfx, dict(expect or {}, **{e: sfx["states"][e]["state"] for e in eids})
 
 
+def read_by_other_bubble_card(target, card, spec):
+    """The Bubble Card types that alone read a field ("pop-up"), or None when the base's own type or shared code reads it
+    too. `custom:bubble-card` is one element for all of them, each `card_type` with its files in src/cards/<type>, so such
+    a field changes nothing on the base. The open pop-up is drawn by the device run's `bubble-pop-up-*` cases."""
+    if target != "card:custom:bubble-card":
+        return None
+    types = {m.group(1) if (m := re.match(r"src/cards/([\w-]+)/", r)) else None for r in spec.get("reads") or [None]}
+    return None if None in types or card.get("card_type") in types else " and ".join(sorted(types))
+
+
 def draws_nothing(target, card):
     """A config HA (and Vitro) draws as nothing at all, so the capture has no card to crop: a chips card with no
     chips, a mod-card without `card:` (empty transparent `<ha-card modcard>`), or a chip whose one chip is a spacer or
@@ -754,6 +764,11 @@ def plan(native=None):
                 rec = {"target": target, "field": f, "arm": a["value"], "claimed": f in claimed}
                 if BEHAVIOR.search(f) or spec["kind"] == "action" or ((target, f) in BEHAVIOR_FIELDS and a["value"] != "$unset"):
                     rec["skip"] = "behavior: changes what a tap does, not the drawing"
+                    arms.append(rec)
+                    continue
+                other = read_by_other_bubble_card(target, card, spec)
+                if other:
+                    rec["skip"] = f"only Bubble's {other} reads it, and the base is a {card['card_type']}: it would draw the base"
                     arms.append(rec)
                     continue
                 obj = inner(target, card)

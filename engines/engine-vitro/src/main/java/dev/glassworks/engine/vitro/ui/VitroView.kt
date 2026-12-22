@@ -40,7 +40,6 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
-import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
@@ -278,6 +277,9 @@ class VitroView(
     var onWebView: ((ViewConfig, WebFallback.Decision) -> Unit)? = null
     internal var onViewLink: ((ViewConfig) -> Boolean)? = null
 
+    /** The Bubble Card pop-up open over the view, if any. */
+    internal val popUps = PopUpHost(this)
+
     /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
     internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
 
@@ -511,7 +513,7 @@ class VitroView(
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (header.menu.close() || backFromMoreInfo()) return true
+        if (header.menu.close() || backFromMoreInfo() || popUps.close()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -536,6 +538,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()
+        popUps.reset()
         dashboard = null
         viewBackStack.clear()
         viewCache.forgetViewState()
@@ -704,23 +707,6 @@ class VitroView(
         val handled = super.dispatchTouchEvent(ev)
         c.touched(ev)
         return handled
-    }
-
-    /**
-     * Keep keyboard and TalkBack focus off the page behind a modal drawer, menu or More Info sheet.
-     */
-    internal fun blockDashboardFocus(block: Boolean) {
-        val mode = if (block) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        val a11y = if (block) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        for (v in listOfNotNull(shell, overlayLayer, nativePanel)) {
-            v.descendantFocusability = mode
-            v.importantForAccessibility = a11y
-        }
-        val coverDock = block && !sidebar.open
-        sidebar.descendantFocusability = if (coverDock) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
-        backdrop.importantForAccessibility = a11y
-        statusLabel.importantForAccessibility = a11y
     }
 
     /**

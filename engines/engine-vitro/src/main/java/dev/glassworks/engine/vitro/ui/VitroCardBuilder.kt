@@ -133,6 +133,8 @@ internal fun VitroView.buildCard(
     islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid? = null,
     ignoreStackCardMod: Boolean = false,
 ): View {
+    // A closed pop-up: no place in the layout, whatever its conditions say ([wrapVisibility]).
+    if (card.drawsNothing) return View(context).apply { visibility = GONE }
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
     val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
     split.cardStart()
@@ -513,7 +515,7 @@ internal fun VitroView.wrapVisibility(
     extra: List<VisibilityCondition> = emptyList(),
 ): View {
     val conds = extra + card.visibility + card.conditionalConditions()
-    if (conds.isEmpty()) return view
+    if (conds.isEmpty() || card.drawsNothing) return view
     val transitionMs = layoutStyle(card, ctx).transitionOpacityMs
     return wrapConditions(conds, view, ctx, transitionMs)
 }

@@ -451,7 +451,7 @@
   "vitro.seo.title": "Vitro: nativa Home Assistant-instrumentpaneler för Android",
   "vitro.seo.description": "Vitro ritar Home Assistant-kort som stöds nativt på Android-surfplattor och väggpaneler. Kolla din instrumentpanel och jämför uppmätta laddningstider, rullning och minnesanvändning.",
   "vitro.hacs.weather": "stillastående väderikoner",
-  "vitro.hacs.bubble": "avdelare och knappar",
+  "vitro.hacs.bubble": "avdelare, knappar och popup-fönster",
   "vitro.hacs.button": "utan JS-mallar",
   "vitro.cards": "Utforska {core} inbyggda kort och {hacs} anpassade kort",
   "vitro.cards.core": "Vitro stöder layouterna sektioner, masonry, panel och sidofält. Webbsidekort öppnar fortfarande sina sidor i en webbvy.",

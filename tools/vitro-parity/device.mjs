@@ -600,7 +600,7 @@ async function main() {
           });
           current.webCacheKey = cacheKey;
           if (webCacheRead) {
-            const hit = readWebCache(webCacheDir, cacheKey);
+            const hit = readWebCache(webCacheDir, cacheKey, current);
             if (hit) {
               const dir = join(out, current.id);
               mkdirSync(dir, { recursive: true });
