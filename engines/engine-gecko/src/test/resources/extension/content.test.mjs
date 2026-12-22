@@ -224,7 +224,7 @@ const dashboard = (cards) => el("ha-panel-home", { shadow: [el("style"), el("hui
   ? [el("hui-view", { children: [el("hui-sections-view", { shadow: [el("div", { children: [
     el("hui-section", { children: [el("hui-grid-section", { shadow: cards })] })] })] })] })] : [] })] })] });
 /** A card [height] high; [defined]: its code is here. */
-const card = (height, { shown = true, defined = true } = {}) => el("hui-card", { shown, children: [Object.assign(el("hui-tile-card", { height }), { matches: (sel) => sel === ":defined" && defined })] });
+const card = (height, { shown = true, defined = true, name = "hui-tile-card" } = {}) => el("hui-card", { shown, children: [Object.assign(el(name, { height }), { matches: (sel) => sel === ":defined" && defined })] });
 
 test("an empty page is never ready: it waits for the panel, its data and its cards", () => {
   // HA drops its launch screen 5 s into a slow panel's start, drawn or not.
@@ -253,6 +253,27 @@ test("an empty page is never ready: it waits for the panel, its data and its car
       p.frame(() => assert.deepEqual(p.ready(), [], what));
       assert.equal(p.ready().length, 1, `${what}, then ${after.localName}`);
     }
+  }
+});
+
+test("once the panel is ready, cards with nothing to show don't hold the page, and code still to come does", () => {
+  const styles = card(0, { name: "kiosk-styles" }); // a custom card that only styles the view
+  const late = card(56, { defined: false });
+  const missing = card(0, { name: "hui-error-card" }); // HA's stand-in for a custom card, unseen for 2 s
+  const cases = [
+    [[card(40), styles, styles, styles], true, "one card and three that never show anything"],
+    [[card(40), late, late, late], false, "built-in cards whose code is still to come"],
+    [[card(40), missing, missing], false, "custom cards whose file is still to come"],
+    [[card(40), card(80, { name: "hui-error-card" }), card(80, { name: "hui-error-card" })], true, "a missing file, once HA says so"],
+    [[styles, styles], false, "nothing at all to see"],
+  ];
+  for (const [cards, ready, what] of cases) {
+    const p = page({ haPanel: () => dashboard(cards) });
+    p.domContentLoaded();
+    p.removeLaunchScreen();
+    p.panelReady();
+    p.frame();
+    assert.equal(p.ready().length, ready ? 1 : 0, what);
   }
 });
 

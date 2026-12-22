@@ -1039,6 +1039,21 @@ test('a url action opens as a native card\'s does, never in the card\'s own page
   assert.deepEqual(page.sent('action'), [{ type: 'action', action, entity: 'light.lounge' }]);
 });
 
+test('an assist action opens Vitro\'s Assist, on a tap, a hold and a double tap', async () => {
+  const page = await openPage({ card: plainCard });
+  const actions = {
+    tap: { action: 'assist' },
+    hold: { action: 'assist', pipeline_id: 'preferred', start_listening: true },
+    double_tap: { action: 'assist', pipeline_id: '01kitchen', start_listening: false },
+  };
+  const config = { entity: 'light.lounge' };
+  for (const [gesture, action] of Object.entries(actions)) config[gesture + '_action'] = action;
+  for (const gesture of Object.keys(actions)) {
+    for (const fn of page.listeners['hass-action'] || []) fn({ detail: { config, action: gesture } });
+  }
+  assert.deepEqual(page.sent('action'), Object.values(actions).map((action) => ({ type: 'action', action, entity: 'light.lounge' })));
+});
+
 test('a card that draws nothing collapses once it rendered, and not before', async () => {
   // A wrapper with no match (a state-switch, a conditional): its host takes no room.
   const empty = (el) => {

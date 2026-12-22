@@ -84,6 +84,13 @@ internal class HandoffTrip(
         if (!url.startsWith("http")) return
         began = true
         urls += url
+        startsOver()
+    }
+
+    /** Another document takes the place of this trip's before it was shown: what that one said doesn't count. */
+    private fun startsOver() {
+        curtain.startsOver()
+        if (curtain.covering) readyAt = 0L
     }
 
     /** GeckoView says where a server's redirect led only as the page's location. */
@@ -107,7 +114,10 @@ internal class HandoffTrip(
      * even at the same address, and stays that once this one starts.
      */
     fun connected(port: PagePort) {
-        if (!began) left += port else if (isThisTrips(port)) document = port
+        if (!began) left += port else if (isThisTrips(port)) {
+            if (port !== document) startsOver()
+            document = port
+        }
     }
 
     /** [settleMs]: how much later its last frame is on the glass, with `ready`. */

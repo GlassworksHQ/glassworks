@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif; }
+  .canvas {
+    position: relative; width: 1600px; height: 900px; padding: 68px 92px 0;
+    background:
+      radial-gradient(640px 520px at 26% 52%, rgba(56, 189, 248, 0.16), transparent 64%),
+      radial-gradient(640px 520px at 74% 52%, rgba(251, 146, 60, 0.18), transparent 64%),
+      linear-gradient(180deg, #0d0c24 0%, #171439 62%, #110f28 62%, #0a0918 100%);
+    color: #fff;
+  }
+  .shelf { position: absolute; left: 0; right: 0; top: 616px; height: 4px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent); }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 50px; }
+  .eyebrow { font-size: 14px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #fcd34d; margin-bottom: 10px; }
+  h2 { font-size: 44px; font-weight: 730; letter-spacing: -0.025em; }
+  .note { font-size: 18px; color: rgba(226,232,240,0.72); }
+  .row { display: flex; justify-content: center; gap: 120px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; align-items: center; }
+  .device {
+    width: 390px; height: 390px; border-radius: 20px; padding: 34px;
+    box-shadow: 0 38px 80px rgba(0,0,0,0.58), inset 0 1px 0 rgba(255,255,255,0.3);
+    position: relative;
+  }
+  .x1i { background: linear-gradient(145deg, #f3f4f6, #d4d7de); }
+  .gen2 { background: linear-gradient(145deg, #2e313d, #171820); border: 1px solid rgba(255,255,255,0.14); }
+  .scr {
+    width: 100%; height: 100%; border-radius: 10px; background: #101218;
+    padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+  }
+  .scr-top { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: rgba(255,255,255,0.72); }
+  .time { font-size: 32px; font-weight: 680; color: #fff; letter-spacing: -0.03em; }
+  .dial-box {
+    flex: 1; border-radius: 14px; background: #191c25; border: 1px solid rgba(255,255,255,0.07);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 22px;
+  }
+  .ring {
+    width: 104px; height: 104px; border-radius: 50%;
+    background: conic-gradient(#fb923c 0deg 235deg, rgba(255,255,255,0.1) 235deg 360deg);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ring-in { width: 82px; height: 82px; border-radius: 50%; background: #191c25; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring-t { font-size: 23px; font-weight: 700; }
+  .ring-l { font-size: 10px; color: #fdba74; text-transform: uppercase; letter-spacing: 0.05em; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile {
+    background: #191c25; border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .tile-on { background: rgba(251, 191, 36, 0.14); border-color: rgba(251, 191, 36, 0.35); }
+  .tile-blue { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.35); }
+  .tl { font-size: 13px; font-weight: 620; color: #fff; }
+  .ts { font-size: 11px; color: rgba(255,255,255,0.62); }
+  .meta { margin-top: 52px; text-align: center; max-width: 440px; }
+  .m-name { font-size: 25px; font-weight: 700; margin-bottom: 10px; display: inline-flex; align-items: center; gap: 10px; }
+  .alpha { font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: rgba(251,191,36,0.16); border: 1px solid rgba(251,191,36,0.42); color: #fcd34d; }
+  .m-specs { font-size: 16px; color: rgba(226,232,240,0.78); line-height: 1.5; }
+  .m-tag { margin-top: 12px; display: inline-block; font-size: 13.5px; font-weight: 600; color: #7dd3fc; font-family: ui-monospace, "SF Mono", monospace; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="head">
+    <div>
+      <div class="eyebrow">New 4-inch square wall panels</div>
+      <h2>Shelly X1i &amp; SONOFF NSPanel Pro (Gen 2)</h2>
+    </div>
+    <div class="note">Kiln USB install · Undo restores radio firmware</div>
+  </div>
+  <div class="shelf"></div>
+  <div class="row">
+    <div class="col">
+      <div class="device x1i">
+        <div class="scr">
+          <div class="scr-top"><span class="time">19:30</span><span>21.2 °C</span></div>
+          <div class="dial-box">
+            <div class="ring"><div class="ring-in"><span class="ring-t">21°</span><span class="ring-l">Heat</span></div></div>
+            <div style="text-align:right">
+              <div style="font-size:15px;font-weight:620">Living room</div>
+              <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:4px">Vitro Beta</div>
+            </div>
+          </div>
+          <div class="tiles">
+            <div class="tile tile-on"><span class="tl">Relay 1</span><span class="ts">On</span></div>
+            <div class="tile"><span class="tl">Relay 2</span><span class="ts">Off</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="meta">
+        <div class="m-name">Shelly Wall Display X1i <span class="alpha">Alpha</span></div>
+        <div class="m-specs">4" 720×720 · 1- or 2-relay base · Wi-Fi 6<br>Installs over USB without opening the case</div>
+        <div class="m-tag">kiln.glassworks.dev/shelly-wall-display-x1i</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="device gen2">
+        <div class="scr">
+          <div class="scr-top"><span class="time">19:30</span><span>Thread</span></div>
+          <div class="dial-box">
+            <div class="ring" style="background:conic-gradient(#38bdf8 0deg 260deg, rgba(255,255,255,0.1) 260deg 360deg)"><div class="ring-in"><span class="ring-t">68%</span><span class="ring-l" style="color:#7dd3fc">Mesh</span></div></div>
+            <div style="text-align:right">
+              <div style="font-size:15px;font-weight:620">Hallway</div>
+              <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:4px">EFR32MG24</div>
+            </div>
+          </div>
+          <div class="tiles">
+            <div class="tile tile-blue"><span class="tl">Zigbee / Thread</span><span class="ts">5 roles</span></div>
+            <div class="tile"><span class="tl">Dual relays</span><span class="ts">Offline OK</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="meta">
+        <div class="m-name">SONOFF NSPanel Pro (Gen 2) <span class="alpha">Alpha</span></div>
+        <div class="m-specs">4" 480×480 · 2 GB RAM · Android 11<br>Dual relays · Zigbee &amp; Thread radio</div>
+        <div class="m-tag">kiln.glassworks.dev/sonoff-nspanel-pro-gen2</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
