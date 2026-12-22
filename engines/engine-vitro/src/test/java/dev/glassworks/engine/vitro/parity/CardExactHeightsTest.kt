@@ -165,6 +165,38 @@ class CardExactHeightsTest {
         assertEquals(emptyList<String>(), off)
     }
 
+    @Test fun aPictureKeepsItsHeightHoweverOftenItsCardIsLaidOut() {
+        // A card above changes height: this one moves, laid out again without a measure, a px taller or not.
+        val root = ParityFiles.committed
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        val cases = ParityCase.loadAll(root).associateBy { it.id }
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        fun rendered(id: String): View {
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val card = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(cases.getValue(id), ParityReference.find(root, frame, cases.getValue(id)), drawBitmap = false).slotViews.first()
+            (card.parent as? ViewGroup)?.removeView(card)
+            return card.at(activity, 486)
+        }
+        val floorplan = """{"type":"picture-elements","image":"/local/none.png","aspect_ratio":"16:9","elements":[]}"""
+        val cards = listOf("picture-data-png", "mini-graph-card", "s-mini-media-player-artwork-cover").map { it to rendered(it) } +
+            ("picture-elements" to screen().let { dev.glassworks.engine.vitro.cards.PictureElementsCardView(context(it), config(floorplan)).at(it, 486) })
+        val off = ArrayList<String>()
+        for ((id, card) in cards) {
+            fun heights(top: Int, extra: Int): List<Int> {
+                card.layout(0, top, card.measuredWidth, top + card.measuredHeight + extra)
+                return ParityViews.all(card).drop(1).filter { it.isShown && it.width > 0 }.map { it.height }.toList()
+            }
+            val own = heights(0, 0)
+            val taller = heights(10, 1)
+            assertTrue("$id: its picture reaches the bottom, and nothing else grows: $own $taller", taller != own && taller.zip(own).all { (t, o) -> t - o in 0..1 })
+            val then = listOf("again" to heights(20, 1), "a third time" to heights(30, 1))
+            for ((what, h) in then) if (h != taller) off += "$id $what: $taller became $h"
+            val back = heights(40, 0)
+            if (back != own) off += "$id at its own height: $own became $back"
+        }
+        assertEquals(emptyList<String>(), off)
+    }
+
     @Test fun aFloorplanReachesTheBottomOfACardLaidOutAPxTaller() {
         val activity = screen()
         val card = dev.glassworks.engine.vitro.cards.PictureElementsCardView(context(activity), config("""{"type":"picture-elements","image":"/local/none.png","aspect_ratio":"16:9","elements":[]}"""))

@@ -37,12 +37,16 @@ internal inline fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
 /**
  * Makes this view, whose bottom is the card's, reach it in a card [extra] px taller than it measured: a grid lays a card
  * whose exact height rounds up a px taller, and doesn't measure it again (#3305). A picture would leave that px bare.
+ * Called after the view is placed at its measured height, which stays its own: a card that only moves is laid out again
+ * without a measure, and must come out the same each time.
  */
 internal fun View.reachDown(extra: Int) {
     if (extra <= 0 || visibility == View.GONE) return
-    val (l, t, w, h) = listOf(left, top, width, height + extra)
-    measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-    layout(l, t, l + w, t + h)
+    val own = measuredHeight
+    fun measureAt(h: Int) = measure(View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+    measureAt(own + extra) // for what's inside it
+    layout(left, top, right, top + own + extra)
+    measureAt(own)
 }
 
 /** The x-height of [text]'s font from its glyph's outline, device px, unrounded (getTextBounds rounds the ink). */
