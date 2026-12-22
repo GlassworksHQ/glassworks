@@ -22,6 +22,7 @@ import org.json.JSONObject
 internal class HeaderHandoff(val url: String, private val action: HeaderAction) {
     private var document: PagePort? = null
     private var sentTo: PagePort? = null
+    val isEdit get() = action == HeaderAction.EDIT
     val reloadResources get() = sentTo != null && action == HeaderAction.RELOAD
 
     fun connect(port: PagePort) {

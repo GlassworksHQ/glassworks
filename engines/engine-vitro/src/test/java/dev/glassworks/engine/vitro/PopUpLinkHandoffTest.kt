@@ -425,6 +425,49 @@ class PopUpLinkHandoffTest {
         assertEquals(start, host.locations.last())
     }
 
+    @Test fun linkInsideCrossViewPopUpToThirdViewReturnsToPlainPopUpViewOnBack() {
+        // From native A (`start`) open cross-view `B#kitchen` (`living#kitchen`, Vitro draws `living`),
+        // tap a link inside the pop-up to native C (`other`) -> Back must go to plain `living`, then `start`.
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+
+        tapNavigate(page, "/wall-test/living#kitchen")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        assertFallback(page, fp)
+
+        fpHost.onLocationChange(other)
+        awaitMain("handed back to native other") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        assertEquals("Back from C goes to plain B (living), not A", living, host.locations.last())
+        assertEquals("pop-up was not reopened", listOf("$living#kitchen"), fp.loads.toList())
+
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        assertEquals("second Back goes to A (start)", start, host.locations.last())
+        assertFalse("no extra history entries left", page.canGoBack)
+
+        // Closing the pop-up directly from A -> B#kitchen -> B still goes straight to A on Back with no doubled B.
+        tapNavigate(page, "/wall-test/living#kitchen")
+        settleHandoff()
+        assertFallback(page, fp)
+        fpHost.onLocationChange(living)
+        awaitMain("back to native living") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals("closing pop-up then Back goes to A without doubling B", start, host.locations.last())
+        assertFalse("no doubled B in history", page.canGoBack)
+    }
+
     @Test fun fragmentWithoutBubbleResourceDoesNotUsePopUpHandoffAndPreservesFragmentOnBubbleFallback() {
         server.resources = JSONArray()
         val fb = RecordingEngine()

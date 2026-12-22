@@ -346,9 +346,15 @@ class VitroEngine(
                 if (url != null) {
                     fallbackLocation = url; trip.moved(url)
                     recorder.frontend(url)
-                    // HA's dialog or `?edit=1` opens over the same dashboard. Its initial load isn't a return.
-                    if (toolbarVisit?.let { samePage(it.url, url) } == true || linkState.holdsEdit(url, trip) { if (!disposed && fallbackInFront()) linkState.finishEditIfIdle(fallbackLocation)?.let(::finishEdit) }) return
+                    // HA's dialog opens over the same dashboard. Its initial load isn't a return.
+                    val prevToolbar = toolbarVisit
+                    if (prevToolbar != null && samePage(prevToolbar.url, url)) return
                     finishToolbarVisit()
+                    if (prevToolbar?.isEdit == true && linkState.adoptPencilUnusedEntities(prevToolbar.url, url)) return
+                    if (linkState.holdsEdit(url, proxyOrigin, ::isWebDashboard, trip) { if (!disposed && fallbackInFront()) linkState.finishEditIfIdle(fallbackLocation)?.let(::finishEdit) }) {
+                        if (FrontendLinks.hasEditParam(url)) host.onLocationChange(url)
+                        return
+                    }
                 }
                 // HA's router finishing the arrow's move (`/`, then the default panel) keeps it; any other location drops it.
                 if (pendingBack && url != null && FallbackReturn.isRoot(url, proxyOrigin)) return
@@ -447,10 +453,12 @@ class VitroEngine(
         private var toolbarVisit: HeaderHandoff? = null
         private val linkState = FrontendLinkState(main)
 
+        private fun sameDisplayedView(a: String, b: String) = landsOn(a, b, displayedDashboard, vitroView.dashboard, currentUserId())
+
         private fun handBackNow(url: String, closedView: String?) {
             Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
-            if ((closedView ?: linkState.returnView) != null) {
-                currentUrl = null; if (history.lastOrNull()?.let { landsOn(url, it, displayedDashboard, vitroView.dashboard, currentUserId()) } == true) history.removeLast()
+            if (linkState.clearsHistoryOnHandBack(url, closedView, ::sameDisplayedView)) {
+                currentUrl = null; if (history.lastOrNull()?.let { sameDisplayedView(url, it) } == true) history.removeLast()
             }
             load(url)
         }
@@ -515,11 +523,7 @@ class VitroEngine(
                 frontendPanel(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
         }
 
-        /**
-         * True when [url] opens a view of the dashboard on screen that goes to HA's frontend: no way back, it'd only go there again.
-         */
-        private fun isWebView(url: String): Boolean =
-            displayedDashboard == (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) && vitroView.leavesToFrontend(url, currentUserId())
+        private fun isWebView(url: String): Boolean = FrontendLinks.isWebView(url, vitroView, displayedDashboard, currentUserId())
 
         /** The signed-in Home Assistant user's id, or null while it isn't known. */
         private fun currentUserId(): String? = client?.currentUser?.optString("id", "")?.ifEmpty { null }
@@ -884,6 +888,7 @@ class VitroEngine(
                 val path = buildViewUrl(currentOrigin, currentDashboardPath, selectedPath)
                 if (path != null) lastNativeUrl = path
                 if (path != null && path != currentUrl) {
+                    linkState.followSelectedView(path, ::sameDisplayedView)
                     currentUrl = path
                     host.onLocationChange(path)
                 }
@@ -972,7 +977,7 @@ class VitroEngine(
                 return
             }
             assist.close()
-            val prevUrl = linkState.urlForHistory(currentUrl, fallbackInFront(), handBack.active); readyOnBuild = null
+            val prevUrl = linkState.urlForHistory(currentUrl, fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); readyOnBuild = null
             handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()

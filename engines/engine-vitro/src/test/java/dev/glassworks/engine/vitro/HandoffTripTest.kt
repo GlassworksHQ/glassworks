@@ -557,15 +557,20 @@ class HandoffTripTest {
     }
 
     @Test fun anotherTabOfTheSameDashboardAndLeavingTheEditorComeBack() {
-        // HA's page went to the dashboard for its editor; its own tabs and "Done" lead to a view Vitro draws.
+        // HA's page went to the dashboard for its editor; its own tabs and "Done" wait for the page to confirm
+        // editing ended (`frontendIdle`, not HA's strip-and-restore), then return to the view Vitro draws.
         for ((from, to) in listOf("$living?edit=1" to living, "$living?edit=1" to "$base/wall-test/wall")) {
             open("$base/energy")
-            document("$base/energy").says("ready")
+            val doc = document("$base/energy").also { it.says("ready") }
             uncovered("energy")
             frontend.onLocationChange(from)
             idle()
             uncovered("the editor is open")
             frontend.onLocationChange(to)
+            idle()
+            uncovered("bare URL waits for frontendIdle in case HA is stripping and restoring ?edit=1")
+            assertTrue("the page is asked", "whenIdle" in doc.asked)
+            doc.says("frontendIdle")
             settleHandoff()
             assertEquals(to, View.VISIBLE, native.visibility)
             assertEquals(to, View.GONE, fp.view.visibility)

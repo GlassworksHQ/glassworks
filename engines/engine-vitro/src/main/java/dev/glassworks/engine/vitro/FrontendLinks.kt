@@ -14,7 +14,9 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.i18n.Catalog
 import java.net.URLDecoder
 
@@ -130,6 +132,21 @@ internal object FrontendLinks {
 
     /** True when [url] carries `edit=1` as a parsed query parameter. */
     fun hasEditParam(url: String): Boolean = queryParams(url).firstOrNull { it.first == PARAM_EDIT }?.second == "1"
+
+    /** True when [url] is HA's dashboard unused-entities route (`/<dash>/hass-unused-entities`, `hui-root.ts:1082`). */
+    fun isUnusedEntitiesUrl(url: String): Boolean {
+        val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().trim('/')
+        if (path.substringAfter('/', "").substringBefore('/') != "hass-unused-entities") return false
+        val origin = OAuth.origin(url) ?: return false
+        return LovelaceParser.isDashboardUrl("$origin/${path.substringBefore('/')}")
+    }
+
+    /**
+     * True when [url] opens a view of the dashboard on screen that Vitro sends to HA's frontend (a strategy, a card
+     * or row it doesn't draw: [WebFallback], or a Bubble Card pop-up fragment).
+     */
+    fun isWebView(url: String, view: VitroView, displayed: Pair<String?, String?>?, userId: String?): Boolean =
+        displayed == (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) && view.leavesToFrontend(url, userId)
 
     /**
      * Whether HA allows `?edit=1` to open the dashboard editor for [url]: HA 20261125.6 (`hui-root.ts:791`) requires
@@ -271,13 +288,21 @@ internal class FrontendLinkState(private val main: Handler) {
 
     /**
      * Returns [currentUrl] as it should be pushed to Back history before a new load, or null when the page is leaving
-     * an open pop-up-only visit, edit visit, frontend More Info dialog, or auth callback that Back must never reopen.
-     * For a dashboard view HA draws anyway, strips transient pop-up fragments and query actions so Back returns to
-     * the plain view instead of reopening them or skipping the view.
+     * an edit visit, frontend More Info dialog, or auth callback that Back must never reopen. When leaving an open
+     * pop-up-only visit for another view, returns the pop-up's plain view (unless [previousHistory] already lands on
+     * it) so Back returns to the plain view instead of skipping it or reopening the pop-up. For a dashboard view HA
+     * draws anyway, strips transient pop-up fragments and query actions so Back returns to the plain view.
      */
-    fun urlForHistory(currentUrl: String?, fromFallback: Boolean = false, dialogOpen: Boolean = false): String? {
+    fun urlForHistory(
+        currentUrl: String?,
+        fromFallback: Boolean = false,
+        dialogOpen: Boolean = false,
+        previousHistory: String? = null,
+        sameView: (String, String) -> Boolean = ::samePage,
+    ): String? {
         if (currentUrl == null) return null
-        if (popUpView != null || editView != null || editClosedView != null || dialogOpen) return null
+        if (editView != null || editClosedView != null || dialogOpen) return null
+        popUpView?.let { popUp -> return popUp.takeUnless { previousHistory != null && sameView(it, previousHistory) } }
         if (FrontendLinks.queryParams(currentUrl).any { it.first == "auth_callback" }) return null
         if (LovelaceParser.isDashboardUrl(currentUrl)) {
             val clean = FrontendLinks.withoutQueryParams(
@@ -287,6 +312,22 @@ internal class FrontendLinkState(private val main: Handler) {
         }
         if (FallbackReturn.inFrontendWorkflow(currentUrl)) return null
         return currentUrl
+    }
+
+    /** True when handing back to [url] closes a dialog, edit visit, or pop-up on its own view (don't push to Back). */
+    fun clearsHistoryOnHandBack(url: String, closedView: String?, sameView: (String, String) -> Boolean): Boolean =
+        closedView != null || editView != null || editClosedView != null || popUpView?.let { sameView(url, it) } == true
+
+    /**
+     * Moves an armed native query action's target along when [VitroView.onViewSelected] canonicalizes the view URL
+     * (e.g. `/wall-test` or `/wall-test/0` -> `/wall-test/start`) so a sign-in retry or restart still matches it.
+     */
+    fun followSelectedView(url: String, sameView: (String, String) -> Boolean) {
+        val prev = pendingTargetUrl ?: return
+        if (pending == null || samePage(url, prev) || !sameView(url, prev)) return
+        pendingTargetUrl = url
+        val q = pendingSourceUrl?.substringBefore('#')?.substringAfter('?', "")?.takeIf { it.isNotEmpty() }
+        if (q != null) pendingSourceUrl = "${url.substringBefore('#').substringBefore('?')}?$q"
     }
 
     /**
@@ -328,7 +369,8 @@ internal class FrontendLinkState(private val main: Handler) {
     }
 
     private fun isSameEditDashboard(url: String): Boolean =
-        OAuth.origin(url) == editOrigin && LovelaceParser.isDashboardUrl(url) &&
+        editOrigin != null && OAuth.origin(url)?.let { VitroCardContext.sameOrigin(it, editOrigin) } == true &&
+            (LovelaceParser.isDashboardUrl(url) || FrontendLinks.isUnusedEntitiesUrl(url)) &&
             LovelaceParser.parseRoute(url).first == editDash
 
     private fun closeEdit(lastView: String) {
@@ -341,30 +383,72 @@ internal class FrontendLinkState(private val main: Handler) {
         editBarePending = false
     }
 
+    /** Continues tracking a native-pencil edit visit when HA leaves the original view for its unused-entities route. */
+    fun adoptPencilUnusedEntities(fromUrl: String, url: String): Boolean {
+        val origin = OAuth.origin(fromUrl) ?: return false
+        if (!FrontendLinks.isUnusedEntitiesUrl(url) || OAuth.origin(url)?.let { VitroCardContext.sameOrigin(it, origin) } != true) return false
+        val dash = LovelaceParser.parseRoute(fromUrl).first
+        if (LovelaceParser.parseRoute(url).first != dash) return false
+        cancelEditTimer()
+        editClosedView = null
+        editView = FrontendLinks.withoutQueryParams(fromUrl, "edit")
+        editOrigin = origin
+        editDash = dash
+        editArrived = true
+        editBarePending = false
+        return true
+    }
+
     /**
      * Tracks an `?edit=1` visit on HA's page (`hui-root.ts:789`, `ha-panel-lovelace.ts:526`).
      * HA strips and restores `?edit=1` on every `location-changed` during editing (switching view tabs, filling in a
-     * root link's view, closing the raw config editor, reloading), so a bare URL on the same dashboard never ends the
-     * visit by itself. Instead we ask the page helper (`whenIdle`) to confirm editing has actually ended, and fall
-     * back to a short timer only when no helper is connected so a silent page cannot strand the user.
+     * root link's view, closing the raw config editor, reloading, returning from unused entities or another panel, or
+     * redirecting `/?edit=1` to the default dashboard), so any dashboard address with `edit=1` starts or resumes the
+     * visit and a bare URL on that dashboard waits for the page helper (`whenIdle`) to confirm editing ended, falling
+     * back to a short timer only when no helper is connected.
      */
-    fun holdsEdit(url: String, trip: HandoffTrip, onNoHelperIdle: () -> Unit): Boolean {
-        val edit = editView ?: return false
+    fun holdsEdit(
+        url: String,
+        proxyOrigin: String?,
+        isWebDashboard: (String) -> Boolean,
+        trip: HandoffTrip,
+        onNoHelperIdle: () -> Unit,
+    ): Boolean {
         if (url == "about:blank") return false
-        if (isSameEditDashboard(url)) {
+        val origin = OAuth.origin(url)
+        val bare = FrontendLinks.withoutQueryParams(url, "edit")
+        if (origin != null && VitroCardContext.sameOrigin(origin, proxyOrigin) &&
+            LovelaceParser.isDashboardUrl(url) && FrontendLinks.hasEditParam(url) && !isWebDashboard(bare)
+        ) {
+            cancelEditTimer()
+            editClosedView = null
+            editView = bare
+            editOrigin = origin
+            editDash = LovelaceParser.parseRoute(bare).first
             editArrived = true
-            editView = FrontendLinks.withoutQueryParams(url, "edit")
-            if (FrontendLinks.hasEditParam(url)) {
+            editBarePending = false
+            return true
+        }
+        val edit = editView ?: return false
+        if (isSameEditDashboard(url)) {
+            if (FrontendLinks.isUnusedEntitiesUrl(url)) {
+                editArrived = true
                 editBarePending = false
                 cancelEditTimer()
+                return true
+            }
+            if (FallbackReturn.inFrontendWorkflow(url)) {
+                closeEdit(edit)
+                return false
+            }
+            editArrived = true
+            editView = bare
+            editBarePending = true
+            if (trip.hasDocument) {
+                cancelEditTimer()
+                trip.askWhenIdle()
             } else {
-                editBarePending = true
-                if (trip.hasDocument) {
-                    cancelEditTimer()
-                    trip.askWhenIdle()
-                } else {
-                    armEditTimer(onNoHelperIdle)
-                }
+                armEditTimer(onNoHelperIdle)
             }
             return true
         }
@@ -397,7 +481,7 @@ internal class FrontendLinkState(private val main: Handler) {
     fun finishEditIfIdle(location: String?): String? {
         val edit = editView ?: return null
         val url = location ?: edit
-        if (!isSameEditDashboard(url) || FallbackReturn.inFrontendWorkflow(url)) return null
+        if (!isSameEditDashboard(url) || FrontendLinks.isUnusedEntitiesUrl(url) || FallbackReturn.inFrontendWorkflow(url)) return null
         closeEdit(url)
         return url
     }

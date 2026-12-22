@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -782,6 +783,240 @@ class AbsoluteQueryLinkTest {
         after(1_500)
         awaitMain("page2 restarted on other") { host.locations.lastOrNull() == other && vv2.currentViewBuilt }
         assertNull("dropped More Info must not open on other after restart/sign-in", vv2.openSheet)
+    }
+
+    @Test fun editModeSurvivesUnusedEntitiesAndStripRestore() {
+        // 1A: Unused entities (`/wall-test/hass-unused-entities`, still edit mode per hui-root.ts:1082) ->
+        // view tab or Back emits `living?edit=1`, `living` (strip), `living?edit=1` (restore).
+        val fbA = RecordingEngine(paints = false)
+        val pageA = readyPage(fbA, start)
+        tapNavigate(pageA, "/wall-test/living?edit=1")
+        awaitMain("1A fallback opened") { fbA.opens.any { it.background == Color.BLACK } }
+        val fpA = fbA.fallbackPage()
+        val fpAHost = fbA.fallbackOpen().host
+        val docA = connectHelper(fpAHost, "$living?edit=1")
+        fpAHost.onLocationChange("$living?edit=1")
+        fpAHost.onLocationChange(living)
+        fpAHost.onLocationChange("$living?edit=1")
+        docA.says("ready")
+        assertFallback(pageA, fpA)
+
+        fpAHost.onLocationChange("$base/wall-test/hass-unused-entities")
+        idle()
+        after(3_000)
+        assertFallback(pageA, fpA)
+        fpAHost.onLocationChange("$living?edit=1")
+        fpAHost.onLocationChange(living)
+        idle()
+        after(3_000)
+        assertFallback(pageA, fpA)
+        fpAHost.onLocationChange("$living?edit=1")
+        idle()
+        assertFallback(pageA, fpA)
+        fpAHost.onLocationChange(living)
+        docA.says("frontendIdle")
+        awaitMain("1A handed back to living on Done") { vitroView(pageA).visibility == View.VISIBLE }
+        assertNative(pageA, fpA)
+        assertEquals(living, host.locations.last())
+        pageA.goBack()
+        idle()
+        assertEquals("1A Back returns to start", start, host.locations.last())
+    }
+
+    @Test fun editModeSurvivesAwayToEnergyAndBackAndKeepsNoHelperTimer() {
+        // 1B: Away to Energy in sidebar and Back to `living?edit=1` -> HA repeats strip and restore;
+        // plus leaving editor for a bare view Vitro draws still hands back, and no-helper timer applies on resume.
+        val fbB = RecordingEngine(paints = false)
+        val pageB = readyPage(fbB, start)
+        tapNavigate(pageB, "/wall-test/living?edit=1")
+        awaitMain("1B fallback opened") { fbB.opens.any { it.background == Color.BLACK } }
+        val fpB = fbB.fallbackPage()
+        val fpBHost = fbB.fallbackOpen().host
+        val docB = connectHelper(fpBHost, "$living?edit=1")
+        fpBHost.onLocationChange("$living?edit=1")
+        fpBHost.onLocationChange(living)
+        fpBHost.onLocationChange("$living?edit=1")
+        docB.says("ready")
+        assertFallback(pageB, fpB)
+
+        fpBHost.onLocationChange("$base/energy")
+        idle()
+        assertFallback(pageB, fpB)
+        fpBHost.onLocationChange("$living?edit=1")
+        fpBHost.onLocationChange(living)
+        idle()
+        after(3_000)
+        assertFallback(pageB, fpB)
+        fpBHost.onLocationChange("$living?edit=1")
+        idle()
+        assertFallback(pageB, fpB)
+        fpBHost.onLocationChange(living)
+        docB.says("frontendIdle")
+        awaitMain("1B handed back to living on Done") { vitroView(pageB).visibility == View.VISIBLE }
+        assertNative(pageB, fpB)
+        assertEquals(living, host.locations.last())
+
+        // Leaving editor for Energy then a bare native view still hands back immediately.
+        tapNavigate(pageB, "/wall-test/living?edit=1")
+        idle()
+        val docB2 = connectHelper(fpBHost, "$living?edit=1")
+        fpBHost.onLocationChange("$living?edit=1")
+        docB2.says("ready")
+        fpBHost.onLocationChange("$base/energy")
+        idle()
+        fpBHost.onLocationChange(other)
+        awaitMain("1B bare view after energy hands back") { vitroView(pageB).visibility == View.VISIBLE }
+        assertNative(pageB, fpB)
+        assertEquals(other, host.locations.last())
+
+        // No-helper timer still applies when edit resumes after Energy.
+        val fbNh = RecordingEngine(paints = false)
+        val pageNh = readyPage(fbNh, start)
+        tapNavigate(pageNh, "/wall-test/living?edit=1")
+        awaitMain("1B no-helper opened") { fbNh.opens.any { it.background == Color.BLACK } }
+        val fpNh = fbNh.fallbackPage()
+        val fpNhHost = fbNh.fallbackOpen().host
+        fpNhHost.onLocationChange("$living?edit=1")
+        fpNhHost.onLocationChange("$base/energy")
+        after(11_000)
+        assertFallback(pageNh, fpNh)
+        fpNhHost.onLocationChange("$living?edit=1")
+        fpNhHost.onLocationChange(living)
+        after(200)
+        fpNhHost.onLocationChange("$living?edit=1")
+        after(3_000)
+        assertFallback(pageNh, fpNh)
+        fpNhHost.onLocationChange(living)
+        after(2_500)
+        awaitMain("1B no-helper resumed edit hands back after timer") { vitroView(pageNh).visibility == View.VISIBLE }
+        assertNative(pageNh, fpNh)
+    }
+
+    @Test fun editModeSurvivesDefaultPanelRedirectFromRoot() {
+        // 1C: `/?edit=1` redirected by HA's default panel router (`hass-router-page.ts:136`) to `/wall-test?edit=1`.
+        val fbC = RecordingEngine(paints = false)
+        val pageC = readyPage(fbC, start)
+        tapNavigate(pageC, "/?edit=1")
+        awaitMain("1C fallback opened") { fbC.opens.any { it.background == Color.BLACK } }
+        val fpC = fbC.fallbackPage()
+        val fpCHost = fbC.fallbackOpen().host
+        val docC = connectHelper(fpCHost, "$base/?edit=1")
+        fpCHost.onLocationChange("$base/?edit=1")
+        fpCHost.onLocationChange("$base/wall-test?edit=1")
+        fpCHost.onLocationChange("$start?edit=1")
+        docC.says("ready")
+        fpCHost.onLocationChange(start)
+        idle()
+        after(3_000)
+        assertFallback(pageC, fpC)
+        fpCHost.onLocationChange("$start?edit=1")
+        idle()
+        assertFallback(pageC, fpC)
+        fpCHost.onLocationChange(start)
+        docC.says("frontendIdle")
+        awaitMain("1C handed back to start on Done") { vitroView(pageC).visibility == View.VISIBLE }
+        assertNative(pageC, fpC)
+        assertEquals(start, host.locations.last())
+    }
+
+    @Test fun nativePencilEditSurvivesUnusedEntitiesAndAwayToEnergy() {
+        // 1D: Native pencil (`HeaderAction.EDIT`) through unused entities (A) and away-to-Energy-and-back (B).
+        val fbP = RecordingEngine(paints = false)
+        val pageP = readyPage(fbP, start)
+        tapNavigate(pageP, "/wall-test/living")
+        awaitMain("1D on living") { host.locations.lastOrNull() == living }
+        vitroView(pageP).header.invokeAction(HeaderAction.EDIT)
+        idle()
+        val fpP = fbP.fallbackPage()
+        val fpPHost = fbP.fallbackOpen().host
+        val docP1 = connectHelper(fpPHost, living)
+        docP1.says("ready")
+        fpPHost.onLocationChange("$living?edit=1")
+        fpPHost.onLocationChange("$base/wall-test/hass-unused-entities")
+        idle()
+        fpPHost.onLocationChange("$living?edit=1")
+        fpPHost.onLocationChange(living)
+        idle()
+        after(3_000)
+        assertFallback(pageP, fpP)
+        fpPHost.onLocationChange("$living?edit=1")
+        idle()
+        assertFallback(pageP, fpP)
+        fpPHost.onLocationChange(living)
+        docP1.says("frontendIdle")
+        awaitMain("1D pencil+unused-entities handed back on Done") { vitroView(pageP).visibility == View.VISIBLE }
+        assertNative(pageP, fpP)
+        assertEquals(living, host.locations.last())
+
+        // Pencil -> Energy -> Back to `living?edit=1` -> strip & restore -> Done.
+        vitroView(pageP).header.invokeAction(HeaderAction.EDIT)
+        idle()
+        val docP2 = connectHelper(fpPHost, living)
+        docP2.says("ready")
+        fpPHost.onLocationChange("$living?edit=1")
+        fpPHost.onLocationChange("$base/energy")
+        idle()
+        fpPHost.onLocationChange("$living?edit=1")
+        fpPHost.onLocationChange(living)
+        idle()
+        after(3_000)
+        assertFallback(pageP, fpP)
+        fpPHost.onLocationChange("$living?edit=1")
+        idle()
+        assertFallback(pageP, fpP)
+        fpPHost.onLocationChange(living)
+        docP2.says("frontendIdle")
+        awaitMain("1D pencil+energy handed back on Done") { vitroView(pageP).visibility == View.VISIBLE }
+        assertNative(pageP, fpP)
+        assertEquals(living, host.locations.last())
+    }
+
+    @Test fun signInRetryPreservesPendingQueryActionAfterViewCanonicalizationAndTabTapStillDropsIt() {
+        // 1. `/wall-test?conversation=1` (no view path): onViewSelected canonicalizes currentUrl to `/wall-test/start`
+        // before states arrive; a sign-in retry / restart must still deliver Assist on `start`.
+        server.holdEntitySnapshot = true
+        val fb1 = RecordingEngine()
+        val assist1 = mutableListOf<Boolean>()
+        host.assist = { assist1.add(it) }
+        val page1 = page(engine(fb1))
+        page1.load("$base/wall-test?conversation=1")
+        awaitMain("canonicalized to /wall-test/start while states held") { host.locations.lastOrNull() == start }
+        assertEquals("Assist waits for build", 0, assist1.size)
+        page1.restart()
+        server.holdEntitySnapshot = false
+        after(1_500)
+        awaitMain("Assist delivered after restart on canonicalized /wall-test/start") { assist1.size == 1 }
+        assertEquals(start, host.locations.last())
+
+        // 2. `/wall-test/0?more-info-entity-id=light.lounge_lamp` (view opened by index when view 0 has path `start`):
+        // onViewSelected canonicalizes currentUrl to `/wall-test/start`; restart must still open More Info.
+        server.holdEntitySnapshot = true
+        val fb2 = RecordingEngine()
+        val page2 = page(engine(fb2))
+        page2.load("$base/wall-test/0?more-info-entity-id=light.lounge_lamp")
+        awaitMain("index view canonicalized to /wall-test/start") { host.locations.lastOrNull() == start }
+        assertNull("sheet waits for build", vitroView(page2).openSheet)
+        page2.restart()
+        server.holdEntitySnapshot = false
+        after(1_500)
+        awaitMain("More Info opened after restart on index view") { vitroView(page2).openSheet != null }
+        assertEquals(start, host.locations.last())
+
+        // 3. A real tab tap after canonicalization still drops the pending action.
+        server.holdEntitySnapshot = true
+        val fb3 = RecordingEngine()
+        val assist3 = mutableListOf<Boolean>()
+        host.assist = { assist3.add(it) }
+        val page3 = page(engine(fb3))
+        page3.load("$base/wall-test?conversation=1")
+        awaitMain("page3 canonicalized to start") { host.locations.lastOrNull() == start }
+        assertTrue(vitroView(page3).openViewAsTab("other"))
+        idle()
+        page3.restart()
+        server.holdEntitySnapshot = false
+        after(1_500)
+        awaitMain("page3 built other") { host.locations.lastOrNull() == other && vitroView(page3).currentViewBuilt }
+        assertEquals("real tab tap still drops pending Assist", 0, assist3.size)
     }
 
     private companion object {
