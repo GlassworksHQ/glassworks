@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
@@ -15,7 +14,6 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
@@ -27,8 +25,8 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -47,7 +45,6 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.ExactHeight
-import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** Native HA `todo-list` card (`hui-todo-list-card`): live items, checkboxes, completed section and add row. */
 class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
@@ -82,9 +79,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private var unavailable = false
 
-    /** The list's `supported_features` (CREATE 1, DELETE 2, UPDATE 4, MOVE 8): what HA offers on it. */
+    /** The list's `supported_features` (CREATE 1, DELETE 2, UPDATE 4, MOVE 8, …): what HA offers on it. */
     private var features = 0
-    private val sortMode = config.raw.optString("display_order", "none").ifEmpty { "none" }
+    private val sortMode = config.raw.text("display_order") ?: "none"
+    /** `item_tap_action`: `edit` (HA's default) opens the edit dialog on row tap; `toggle` toggles completion. */
+    private val itemTapAction = config.raw.text("item_tap_action") ?: "edit"
+    internal var editDialog: TodoItemEditDialog? = null
+        private set
 
     /**
      * hui-todo-list-card as measured in HA: the add field on top (a 56 px filled input with its + button, 16 px
@@ -238,7 +239,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (!itemsLive) fetch(eid)
         }
         subscribeItems(eid)
-        track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe); endRead() }
+        track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe); endRead(); editDialog?.close(); editDialog = null }
     }
 
     /**
@@ -265,6 +266,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         itemsSub = null
         ctx.main.removeCallbacks(resubscribe)
         endRead()
+        editDialog?.close()
+        editDialog = null
         // A read already on its way lands on nothing.
         fetchGeneration++
     }
@@ -338,8 +341,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun toggle(item: TodoItem) {
         val eid = config.entity ?: return
         // A row just added has no Home Assistant uid yet: nothing to update until the list comes back with it. An
-        // unavailable list takes no change (its rows are disabled; a tap already on its way lands here).
-        if (item.pending || unavailable) return
+        // unavailable list or one without UPDATE_TODO_ITEM takes no change (hui-todo-list-card.ts:937-941).
+        if (item.pending || unavailable || features and UPDATE == 0) return
         val now = !item.completed
         val flipped = item.copy(completed = now)
         items = items.map { if (it.uid == item.uid) flipped else it }
@@ -356,6 +359,28 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
             fetch(eid)
         }
+    }
+
+    private fun openEditDialog(item: TodoItem) {
+        val eid = config.entity ?: return
+        if (item.pending || unavailable || editDialog != null) return
+        editDialog = TodoItemEditDialog(
+            ctx,
+            eid,
+            item,
+            features,
+            onSaved = { updated ->
+                items = items.map { if (it.uid == updated.uid) updated else it }
+                fetchGeneration++
+                renderItems()
+            },
+            onDeleted = { deleted ->
+                items = items.filter { it.uid != deleted.uid }
+                fetchGeneration++
+                renderItems()
+            },
+            onClosed = { editDialog = null },
+        ).takeIf { it.show() }
     }
 
     /** `todo.<service>` with HA's answer: a rejected write runs [onFailed] on the main thread. */
@@ -389,7 +414,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * (unsorted), the clear menu with DELETE.
      */
     private fun applyFeatures(s: EntityState?) {
-        features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
+        val next = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
+        val updateChanged = (next and UPDATE != 0) != (features and UPDATE != 0)
+        features = next
         addRow.visibility = if (!hideCreate && features and CREATE != 0) VISIBLE else GONE
         activeHeader.getChildAt(1).visibility = if (features and MOVE != 0 && sortMode == "none") VISIBLE else GONE
         completedHeader.getChildAt(1).visibility = if (features and DELETE != 0) VISIBLE else GONE
@@ -397,7 +424,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val px = headerPx(h)
             (h.layoutParams as? LinearLayout.LayoutParams)?.takeIf { it.height != px }?.let { it.height = px; h.layoutParams = it }
         }
-        snapList()
+        if (updateChanged && items.isNotEmpty()) renderItems() else snapList()
     }
 
     /** The rows [renderItems] put in each box, CSS px each ([rowHeightCss]), for [snapList]. */
@@ -481,8 +508,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun renderItems() {
         activeBox.removeAllViews()
         completedBox.removeAllViews()
-        val active = items.filter { !it.completed }
-        val done = items.filter { it.completed }
+        val active = sortTodoItems(items.filter { !it.completed }, sortMode)
+        val done = sortTodoItems(items.filter { it.completed }, sortMode)
         active.forEach { activeBox.addView(itemRow(it), LinearLayout.LayoutParams(MATCH_PARENT, rowHeight(it))) }
         activeRowsCss = FloatArray(active.size) { rowHeightCss(active[it]) }
         activeHeader.visibility = if (active.isNotEmpty()) VISIBLE else GONE
@@ -502,18 +529,23 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** ha-check-list-item: 20 px in, a 20 px square checkbox, 8 px, then the summary (struck through when done). */
     private fun itemRow(item: TodoItem): View {
+        val toggles = itemTapAction == "toggle"
+        val canUpdate = features and UPDATE != 0
         val row = if (modern) TodoItemRow(ctx.context, item.completed) else LinearLayout(ctx.context)
         row.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(20f), 0, ctx.px(20f), 0)
-            setGuardedClickListener { toggle(item) }
+            setGuardedClickListener { if (toggles) toggle(item) else openEditDialog(item) }
             // ha-list-item-option and its ha-checkbox are `disabled` while the list is unavailable.
             isClickable = !unavailable
             isEnabled = !unavailable
         }
-        // ha-check-list-item: a checkbox named by its summary, checked once done.
-        dev.glassworks.engine.vitro.ui.VitroAccess.role(row, dev.glassworks.engine.vitro.ui.A11yRole.CHECKBOX) { item.completed }
+        if (toggles) {
+            VitroAccess.role(row, A11yRole.CHECKBOX) { item.completed }
+        } else {
+            VitroAccess.role(row, A11yRole.BUTTON)
+        }
         val box = if (modern) HaCheckbox(ctx, item.completed, mixed = false) else FrameLayout(ctx.context).apply {
             background = GradientDrawable().apply {
                 cornerRadius = 4f * ctx.dp
@@ -523,7 +555,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (item.completed) addView(MdiIconView(ctx.context).apply { setIcon("mdi:check-bold", Color.WHITE) },
                 FrameLayout.LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
         }
-        if (unavailable) box.alpha = 0.5f
+        if (unavailable || !canUpdate) box.alpha = 0.5f
+        if (!toggles) {
+            val checkLabel = item.summary.ifEmpty { HaText.ui("ui.components.todo.item.completed") }
+            VitroAccess.role(box, A11yRole.CHECKBOX, checkLabel) { item.completed }
+            val boxActive = !unavailable && canUpdate
+            box.setGuardedClickListener { toggle(item) }
+            box.isClickable = boxActive
+            box.isEnabled = boxActive
+            box.isFocusable = boxActive
+        }
         row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(if (modern) 24f else 8f) })
         // A one-line row's summary is clipped at its box with no "…": the ellipsis is on the item's text box, and the
         // summary sits in `.column`, a block of its own inside it, which the ellipsis never reaches (GeckoCutText.clip).
@@ -613,52 +654,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     /**
-     * A todo item's `.due` line: a flex row centered on its items, a clock of [iconPx] (4 px of margin after it) and the
-     * time. Both shrink (`flex-shrink: 1`, each by its share of its width) when they don't fit the column, the clock
-     * down to nothing and the time down to its longest word, so a clock in a narrow card is smaller and its time
-     * gets the room (HA's "10 hours ago" keeps "10 hours" on a line in a 61 px column; a fixed 14 px clock wraps it).
-     * [nowrap]: the time's text doesn't wrap (before 2026.12), so its least width is its whole width.
-     */
-    private class DueRow(context: Context, private val iconPx: Int, private val gapPx: Int, private val nowrap: Boolean = false) :
-        ViewGroup(context) {
-        private var iconW = iconPx
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val width = MeasureSpec.getSize(widthMeasureSpec)
-            val icon = getChildAt(0)
-            val time = getChildAt(1) as TextView
-            val basis = floatArrayOf(iconPx.toFloat(), PlantReadingsRow.maxContent(time))
-            val min = floatArrayOf(0f, if (nowrap) basis[1] else PlantReadingsRow.minContent(time).coerceAtMost(basis[1]))
-            val widths = PlantReadingsRow.flexShrink(basis, min, (width - gapPx).toFloat())
-            iconW = Math.round(widths[0])
-            val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            icon.measure(MeasureSpec.makeMeasureSpec(iconW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconPx, MeasureSpec.EXACTLY))
-            time.measure(MeasureSpec.makeMeasureSpec(kotlin.math.ceil(widths[1]).toInt(), MeasureSpec.EXACTLY), unspecified)
-            // A line of its own height (2026.12: wrap content); before 2026.12 the column gives each line 21 px (#2936).
-            setMeasuredDimension(width, resolveSize(maxOf(iconPx, time.measuredHeight), heightMeasureSpec))
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val h = b - t
-            val icon = getChildAt(0)
-            val time = getChildAt(1)
-            val iconTop = (h - icon.measuredHeight) / 2
-            val timeTop = (h - time.measuredHeight) / 2
-            // Right to left the flex row runs from the end: the clock at the right edge, the time to its left (#2936).
-            if (pageRtl(this)) {
-                val w = r - l
-                icon.layout(w - icon.measuredWidth, iconTop, w, iconTop + icon.measuredHeight)
-                val timeRight = w - icon.measuredWidth - gapPx
-                time.layout(timeRight - time.measuredWidth, timeTop, timeRight, timeTop + time.measuredHeight)
-                return
-            }
-            icon.layout(0, iconTop, icon.measuredWidth, iconTop + icon.measuredHeight)
-            val timeLeft = icon.measuredWidth + gapPx
-            time.layout(timeLeft, timeTop, timeLeft + time.measuredWidth, timeTop + time.measuredHeight)
-        }
-    }
-
-    /**
      * Each wrapping row's height from the lines its texts take at the card's width, as HA's rows grow with their wrapped
      * lines: 24 + 16 px around a 22.4 px line per summary line and 19.2 px per description or due line. Run after a
      * measure, when the texts have their layouts; true when a row's height changed (the card measures again).
@@ -719,17 +714,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private fun dueText(item: TodoItem): Pair<String, Boolean>? {
         val raw = item.due ?: return null
+        val dueMs = todoDueMs(raw) ?: return null
         val tz = HaLocale.deviceTimeZone()
-        val dateOnly = 'T' !in raw
-        val dueMs = if (dateOnly) {
-            val parts = raw.split('-').mapNotNull { it.toIntOrNull() }
-            if (parts.size < 3) return null
-            Calendar.getInstance(tz).apply { clear(); set(parts[0], parts[1] - 1, parts[2], 23, 59, 59); set(Calendar.MILLISECOND, 999) }.timeInMillis
-        } else {
-            (EntityStore.parseTimestamp(raw) * 1000).toLong().takeIf { it > 0 } ?: return null
-        }
         val now = ctx.now()
-        val today = dateOnly && Calendar.getInstance(tz).run {
+        val today = 'T' !in raw && Calendar.getInstance(tz).run {
             timeInMillis = now
             val d = get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
             timeInMillis = dueMs
@@ -767,6 +755,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private const val CHECKED = 0xFF009AC7.toInt()
         private const val CREATE = 1
         private const val DELETE = 2
+        private const val UPDATE = 4
         private const val MOVE = 8
 
         /** Reads `{ items: [{ uid, summary, status }] }`, a `todo/item/subscribe` event. */
@@ -777,7 +766,14 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val summary = o.optString("summary", "")
                 val uid = o.optString("uid", "").ifEmpty { summary }
                 fun str(k: String) = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
-                if (uid.isEmpty()) null else TodoItem(uid, summary, o.optString("status") == "completed", due = str("due"), description = str("description"))
+                if (uid.isEmpty()) null else TodoItem(
+                    uid,
+                    summary,
+                    o.optString("status") == "completed",
+                    due = str("due"),
+                    description = str("description"),
+                    completedTime = str("completed"),
+                )
             }
         }
     }

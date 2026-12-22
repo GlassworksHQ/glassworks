@@ -1,0 +1,407 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
+import dev.glassworks.engine.vitro.cards.TodoItemRow
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.cards.sortTodoItems
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaCheckbox
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.TimeZone
+
+/**
+ * To-do list card `display_order` sorting and `item_tap_action` (`edit` default vs `toggle`) (#3352):
+ * - All five documented `display_order` modes match HA's `_sortItems` (including numeric case-insensitive alpha sort
+ *   and undated items last in `duedate_asc`, first in `duedate_desc`).
+ * - Default `item_tap_action` opens `TodoItemEditDialog` on row tap while the checkbox still toggles directly;
+ *   `item_tap_action: toggle` toggles on any row tap.
+ * - The edit dialog reuses `HaInputField` (`FieldLeave`), `DatePickerDialog` (`MonthGrid` + clear), `HaTimeField` and
+ *   `HaConfirmDialog` (destructive delete confirmation), gates controls on `supported_features`, and never sends
+ *   half-typed text when the dialog or card leaves.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class TodoOrderAndEditTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val wsCalls = ArrayList<JSONObject>()
+    private var wsResult: (JSONObject) -> Triple<Boolean, Any?, JSONObject?> = { Triple(true, JSONObject(), null) }
+
+    @Before
+    fun reset() {
+        HaConfirmDialog.forget()
+        wsCalls.clear()
+        wsResult = { Triple(true, JSONObject(), null) }
+    }
+
+    private fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun descendants(view: View): Sequence<View> = sequence {
+        yield(view)
+        if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+    }
+
+    private fun attachCard(
+        configJson: String,
+        features: Int = 127,
+        state: String = "3",
+        items: List<TodoItem> = sampleItems(),
+    ): Pair<FrameLayout, TodoListCardView> {
+        val store = EntityStore().apply {
+            putLocal(EntityState("todo.chores", state, mapOf("friendly_name" to "Chores", "supported_features" to features)))
+        }
+        val ctx = VitroCardContext(
+            context = activity,
+            haBase = FakeHaServer.BASE,
+            store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> },
+            callWs = { msg, done ->
+                wsCalls += msg
+                val (ok, res, err) = wsResult(msg)
+                done(ok, res, err)
+            },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
+            subscribeWs = { _, _, _ -> ({}) },
+            now = { 1_795_608_000_000L }, // 2026-11-26T12:00:00Z
+        )
+        val config: CardConfig = LovelaceParser.parseCard(JSONObject(configJson))
+        val host = FrameLayout(activity)
+        val card = TodoListCardView(ctx, config)
+        activity.setContentView(host)
+        host.addView(card)
+        idle()
+        card.setItemsForTest(items)
+        card.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        return host to card
+    }
+
+    private fun sampleItems(): List<TodoItem> = listOf(
+        TodoItem("u1", "Task 10", completed = false, due = "2026-11-30", description = "Check attic"),
+        TodoItem("u2", "Buy milk", completed = false, due = null, description = null),
+        TodoItem("u3", "Task 2", completed = false, due = "2026-11-27T09:30:00Z", description = null),
+        TodoItem("u4", "apple pie", completed = false, due = "2026-11-28"),
+        TodoItem("u5", "Wipe stove", completed = true, due = null, completedTime = "2026-11-25T15:00:00Z"),
+        TodoItem("u6", "Clean sink", completed = true, due = "2026-11-24"),
+    )
+
+    private fun activeSummaries(card: TodoListCardView): List<String> =
+        descendants(card).filterIsInstance<TodoItemRow>()
+            .map { it.summary.text.toString() }
+            .toList()
+
+    // ---- display_order sorting ----
+
+    @Test
+    fun sortNonePreservesServerOrder() {
+        val items = sampleItems().filter { !it.completed }
+        assertEquals(listOf("Task 10", "Buy milk", "Task 2", "apple pie"), sortTodoItems(items, "none").map { it.summary })
+    }
+
+    @Test
+    fun sortAlphaAscAndDescAreCaseInsensitiveAndNumeric() {
+        val items = sampleItems().filter { !it.completed }
+        assertEquals(
+            listOf("apple pie", "Buy milk", "Task 2", "Task 10"),
+            sortTodoItems(items, "alpha_asc").map { it.summary },
+        )
+        assertEquals(
+            listOf("Task 10", "Task 2", "Buy milk", "apple pie"),
+            sortTodoItems(items, "alpha_desc").map { it.summary },
+        )
+    }
+
+    @Test
+    fun sortDueDateAscPutsUndatedLastAndDescPutsUndatedFirstAsHaDoes() {
+        val items = listOf(
+            TodoItem("a", "Later", false, due = "2026-12-05"),
+            TodoItem("b", "Undated 1", false, due = null),
+            TodoItem("c", "Earliest", false, due = "2026-11-27T09:00:00Z"),
+            TodoItem("d", "Undated 2", false, due = null),
+            TodoItem("e", "Middle", false, due = "2026-11-28"),
+        )
+        assertEquals(
+            listOf("Earliest", "Middle", "Later", "Undated 1", "Undated 2"),
+            sortTodoItems(items, "duedate_asc").map { it.summary },
+        )
+        // HA's `_sortItems`: `aDue = _getDueDate(a) ?? Infinity; aDue < bDue ? -(-1) : -1` -> undated first, stable ties.
+        assertEquals(
+            listOf("Undated 1", "Undated 2", "Later", "Middle", "Earliest"),
+            sortTodoItems(items, "duedate_desc").map { it.summary },
+        )
+    }
+
+    @Test
+    fun cardRendersActiveAndCompletedSectionsSortedByDisplayOrder() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores","display_order":"alpha_asc"}""")
+        // Active sorted alphabetically, then completed sorted alphabetically.
+        assertEquals(
+            listOf("apple pie", "Buy milk", "Task 2", "Task 10", "Clean sink", "Wipe stove"),
+            activeSummaries(card),
+        )
+    }
+
+    // ---- item_tap_action: edit (default) vs toggle ----
+
+    @Test
+    fun defaultItemTapOpensEditDialogWhileCheckboxStillTogglesDirectly() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        val firstRow = descendants(card).filterIsInstance<TodoItemRow>().first()
+        val checkbox = firstRow.getChildAt(0) as HaCheckbox
+
+        // Tapping the checkbox toggles completion without opening the edit dialog.
+        assertTrue(checkbox.performClick())
+        idle()
+        assertNull(card.editDialog)
+        val toggleCall = wsCalls.single { it.optString("service") == "update_item" }
+        assertEquals("u1", toggleCall.getJSONObject("service_data").getString("item"))
+        assertEquals("completed", toggleCall.getJSONObject("service_data").getString("status"))
+
+        // Tapping the row body opens the edit dialog instead of toggling again.
+        wsCalls.clear()
+        val activeRow = descendants(card).filterIsInstance<TodoItemRow>().first()
+        assertTrue(activeRow.performClick())
+        idle()
+        assertNotNull(card.editDialog)
+        assertTrue(card.editDialog!!.isShowing)
+        assertTrue("opening the dialog sends no service call", wsCalls.isEmpty())
+    }
+
+    @Test
+    fun itemTapActionToggleTogglesOnRowTapWithoutOpeningDialog() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores","item_tap_action":"toggle"}""")
+        val firstRow = descendants(card).filterIsInstance<TodoItemRow>().first()
+        assertTrue(firstRow.performClick())
+        idle()
+        assertNull(card.editDialog)
+        assertEquals("update_item", wsCalls.single().getString("service"))
+    }
+
+    // ---- Edit dialog: Save, DatePickerDialog + clear, HaTimeField, FieldLeave ----
+
+    @Test
+    fun editDialogSavesSummaryDescriptionCheckboxAndDueDateTime() {
+        val prevTz = HaLocale.deviceTimeZone
+        HaLocale.deviceTimeZone = { TimeZone.getTimeZone("UTC") }
+        try {
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+            val row = descendants(card).filterIsInstance<TodoItemRow>().first()
+            row.performClick()
+            idle()
+            val dlg = card.editDialog!!
+            val v = dlg.view!!
+
+            // Save starts disabled while clean.
+            assertFalse(dlg.isDirty)
+            assertFalse(v.saveButton.isEnabled)
+
+            // Edit summary, description, and checkbox.
+            v.summaryField.editor.setText("Task 10 updated")
+            v.descriptionField!!.editor.setText("Check attic fan")
+            v.checkboxSlot.performClick()
+            idle()
+            assertTrue(dlg.isDirty)
+            assertTrue(v.saveButton.isEnabled)
+
+            // Pick a new due date via DatePickerDialog + MonthGrid, and a time via HaTimeField.
+            v.dateField!!.performClick()
+            idle()
+            val picker = dlg.datePicker!!
+            picker.view!!.month.cell(15).performClick()
+            picker.view!!.buttons["ui.common.ok"]!!.performClick()
+            idle()
+            v.timeField!!.type(0, "14")
+            v.timeField!!.type(1, "45")
+            idle()
+
+            v.saveButton.performClick()
+            idle()
+
+            val call = wsCalls.single { it.optString("service") == "update_item" }
+            val data = call.getJSONObject("service_data")
+            assertEquals("todo.chores", data.getString("entity_id"))
+            assertEquals("u1", data.getString("item"))
+            assertEquals("Task 10 updated", data.getString("rename"))
+            assertEquals("completed", data.getString("status"))
+            assertEquals("Check attic fan", data.getString("description"))
+            assertFalse("due_date omitted when due_datetime is set", data.has("due_date"))
+            assertEquals(
+                TodoItemEditDialog.formatDueInstantUtc(LocalDate.of(2026, 11, 15), "14:45:00", ZoneId.of("UTC")),
+                data.getString("due_datetime"),
+            )
+            assertFalse("dialog closes after save succeeds", dlg.isShowing)
+            assertNull(card.editDialog)
+        } finally {
+            HaLocale.deviceTimeZone = prevTz
+        }
+    }
+
+    @Test
+    fun clearingDueDateAndDescriptionSendsExplicitNullsWhenSupported() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+        idle()
+        val dlg = card.editDialog!!
+        val v = dlg.view!!
+
+        // Clear description.
+        v.descriptionField!!.editor.setText("")
+        // Clear due date using DatePickerDialog's Clear header button.
+        v.dateField!!.performClick()
+        idle()
+        val clearBtn = dlg.datePicker!!.view!!.buttons["ui.dialogs.date-picker.clear"]
+        assertNotNull("can-clear button shown in DatePickerDialog", clearBtn)
+        clearBtn!!.performClick()
+        idle()
+        assertEquals("", v.dateField!!.text)
+
+        v.saveButton.performClick()
+        idle()
+
+        val data = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+        assertTrue("description sent as JSON null", data.isNull("description"))
+        assertTrue("due_date sent as JSON null", data.isNull("due_date"))
+        assertFalse("due_datetime omitted when clearing", data.has("due_datetime"))
+    }
+
+    @Test
+    fun emptySummaryShowsErrorAndDoesNotSendServiceCall() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+        idle()
+        val dlg = card.editDialog!!
+        val v = dlg.view!!
+
+        v.summaryField.editor.setText("")
+        idle()
+        assertTrue(v.saveButton.isEnabled)
+        v.saveButton.performClick()
+        idle()
+
+        assertTrue("no call sent for empty summary", wsCalls.isEmpty())
+        assertEquals(View.VISIBLE, v.errorBox.visibility)
+        assertTrue(v.summaryField.showsInvalid)
+        assertTrue(dlg.isShowing)
+    }
+
+    @Test
+    fun detachingCardMidEditClosesDialogAndNeverSendsHalfTypedText() {
+        val (host, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+        idle()
+        val dlg = card.editDialog!!
+        val v = dlg.view!!
+
+        // Focus and type half-finished edits into summary and description, then detach the card (page left).
+        v.summaryField.editor.requestFocus()
+        v.summaryField.editor.setText("Half typed")
+        v.descriptionField!!.editor.requestFocus()
+        v.descriptionField!!.editor.setText("Partial note")
+        host.removeAllViews()
+        idle(400)
+
+        assertFalse("dialog closed when card detached", dlg.isShowing)
+        assertNull(card.editDialog)
+        assertTrue("half-typed edits were never sent", wsCalls.isEmpty())
+    }
+
+    // ---- Delete confirmation (HA asks first!) ----
+
+    @Test
+    fun deleteAsksDestructiveConfirmationBeforeRemovingItem() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+        idle()
+        val dlg = card.editDialog!!
+        val v = dlg.view!!
+
+        // Clicking Delete opens HaConfirmDialog; no remove_item call yet.
+        v.deleteButton!!.performClick()
+        idle()
+        val confirm = HaConfirmDialog.lastView
+        assertNotNull("delete asks confirmation first", confirm)
+        assertTrue("cancel is focused on destructive confirmation", confirm!!.dismissButton.isFocused)
+        assertTrue("no remove_item before confirmation", wsCalls.isEmpty())
+
+        // Cancelling keeps the edit dialog open and sends nothing.
+        confirm.dismissButton.performClick()
+        idle(400)
+        assertTrue(wsCalls.isEmpty())
+        assertTrue(dlg.isShowing)
+        assertTrue(v.deleteButton!!.isEnabled)
+
+        // Confirming sends todo.remove_item with [uid] and closes the edit dialog.
+        v.deleteButton!!.performClick()
+        idle()
+        HaConfirmDialog.lastView!!.confirmButton.performClick()
+        idle(400)
+
+        val del = wsCalls.single { it.optString("service") == "remove_item" }
+        assertEquals("todo.chores", del.getJSONObject("service_data").getString("entity_id"))
+        assertEquals(JSONArray().put("u1").toString(), del.getJSONObject("service_data").getJSONArray("item").toString())
+        assertFalse(dlg.isShowing)
+        assertNull(card.editDialog)
+    }
+
+    // ---- supported_features gating ----
+
+    @Test
+    fun editDialogHidesOptionalFieldsAndDisablesEditingBySupportedFeatures() {
+        // Only DELETE (2), no UPDATE (4), no DUE_DATE (16), no DUE_DATETIME (32), no DESCRIPTION (64).
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", features = 2)
+        val row = descendants(card).filterIsInstance<TodoItemRow>().first()
+        val checkbox = row.getChildAt(0) as HaCheckbox
+        assertFalse("checkbox disabled without UPDATE_TODO_ITEM", checkbox.isEnabled)
+
+        row.performClick()
+        idle()
+        val v = card.editDialog!!.view!!
+        assertNull("description hidden without SET_DESCRIPTION", v.descriptionField)
+        assertNull("date hidden without SET_DUE_DATE/DATETIME", v.dateField)
+        assertNull("time hidden without SET_DUE_DATETIME", v.timeField)
+        assertFalse("summary disabled without UPDATE", v.summaryField.isEnabled)
+        assertFalse("save disabled without UPDATE", v.saveButton.isEnabled)
+        assertNotNull("delete shown with DELETE", v.deleteButton)
+        assertTrue("delete enabled with DELETE", v.deleteButton!!.isEnabled)
+    }
+}

@@ -294,14 +294,14 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `plant-status` — `entity`, `name`
 - `repairs` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
-- `shopping-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
+- `shopping-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
 - `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `starting` — no additional keys
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
 - `statistics-graph` — `chart_type: line`, `days_to_show`, `energy_date_selection: false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
-- `todo-list` — `display_order: none`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: toggle`, `title`
+- `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
 - `updates` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `vertical-stack` — `cards`, `title`
@@ -364,8 +364,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssHexColor.why` | HA's gauge segment color: theme color name, CSS named color, hex, rgb()/hsl()/hwb(), or HA color var() |
 | `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
 | `defs.clockDatePart.why` | HA 2026.12's presets and separator-comma aren't drawn yet |
-| `defs.todoOptions.keys.display_order.why` | Vitro doesn't sort the items |
-| `defs.todoOptions.keys.item_tap_action.why` | a row tap toggles in Vitro; HA's edit dialog isn't there |
 | `defs.bool.why` | Vitro reads a YAML boolean; HA treats any non-empty string (even "false") as true |
 | `defs.cssNamedOpaque.why` | CSS Color 4 named colors |
 | `defs.cssColorFunction.why` | Vitro parses CSS colors in hex, comma or space rgb()/hsl(), and hwb() |

@@ -344,7 +344,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/TileCardFeatures.kt" to 3,
             "cards/TileCardModeFeatures.kt" to 5,
             "cards/TileCardNumericFeatures.kt" to 2,
-            "cards/TodoListCard.kt" to 4,
+            "cards/TodoListCard.kt" to 3,
             "cards/WeatherCard.kt" to 2,
             "cards/WebIslandBridge.kt" to 3,
             "cards/WebIslandPage.kt" to 3,

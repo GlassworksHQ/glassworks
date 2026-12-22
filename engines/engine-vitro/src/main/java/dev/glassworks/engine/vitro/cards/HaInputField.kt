@@ -9,8 +9,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -54,22 +56,22 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     /** `--ha-color-text-secondary`: a time's ":". */
     val separator = ctx.theme.color("ha-color-text-secondary")
 
-    /** The base: `--ha-color-form-background` with 4 px top corners, 56 px tall. */
-    fun drawBase(canvas: Canvas, left: Int, right: Int) {
+    /** The base: `--ha-color-form-background` with 4 px top corners, 56 px tall (or [heightPx] for a textarea). */
+    fun drawBase(canvas: Canvas, left: Int, right: Int, heightPx: Int = ctx.px(HEIGHT)) {
         fill.setColor(faded(if (disabled) disabledBackground else background))
-        fill.setBounds(left, 0, right, ctx.px(HEIGHT))
+        fill.setBounds(left, 0, right, heightPx)
         fill.draw(canvas)
     }
 
     /** `::part(base)::after`: the 1 px line along the bottom, 2 px in the primary color with focus, red when invalid. */
-    fun drawLine(canvas: Canvas, left: Int, right: Int, focused: Boolean = false, invalid: Boolean = false) {
+    fun drawLine(canvas: Canvas, left: Int, right: Int, focused: Boolean = false, invalid: Boolean = false, heightPx: Int = ctx.px(HEIGHT)) {
         line.color = when {
             disabled -> faded(quiet)
             invalid -> ctx.theme.color("ha-color-border-danger-normal")
             focused -> ctx.theme.primaryColor
             else -> quiet
         }
-        val bottom = ctx.px(HEIGHT).toFloat()
+        val bottom = heightPx.toFloat()
         canvas.drawRect(left.toFloat(), bottom - max(1f, (if (focused) 2f else 1f) * ctx.dp), right.toFloat(), bottom, line)
     }
 
@@ -175,6 +177,7 @@ internal class HaInputField(
     private val icon: String? = null,
     /** Whether what holds the field draws the label itself, over the field's neighbours ([drawLabel]). */
     private val labelOnTop: Boolean = false,
+    private val multiline: Boolean = false,
     private val fieldWidth: (Int) -> Int = { it },
 ) : ViewGroup(ctx.context) {
     private val look = HaInputLook(ctx)
@@ -186,6 +189,7 @@ internal class HaInputField(
     private var disabled = false
     private var rules = Rules()
     private var invalid = false
+    private var binding = false
 
     /** The value last shown: a field that still holds it hasn't changed. */
     private var bound = ""
@@ -194,17 +198,19 @@ internal class HaInputField(
     private var edited = false
     private var settingText = false
     var onChange: ((String) -> Unit)? = null
+    /** Live edits as the user types (`@input`), never fired on programmatic [bind] or [FieldLeave] drop. */
+    var onInput: ((String) -> Unit)? = null
     var onTap: (() -> Unit)? = null
 
     private val leave = FieldLeave(this, left = { commit(); refresh() }, dropped = ::drop)
 
-    /** What a text entity allows: [pattern] is checked as the field is left (`autoValidate`), and [max] while typing. */
-    class Rules(val min: Int = 0, val max: Int? = null, pattern: String? = null, val password: Boolean = false) {
+    /** What a text entity allows: [pattern] and [required] are checked as the field is left (`autoValidate`), and [max] while typing. */
+    class Rules(val min: Int = 0, val max: Int? = null, pattern: String? = null, val password: Boolean = false, val required: Boolean = false) {
         private val source = pattern?.ifEmpty { null }
         private val regex = source?.let { runCatching { Regex(it) }.getOrNull() }
-        fun allows(text: String): Boolean = source == null || text.isEmpty() || (text.length >= min && regex?.matches(text) != false)
-        override fun equals(other: Any?) = other is Rules && other.min == min && other.max == max && other.source == source && other.password == password
-        override fun hashCode() = listOf(min, max, source, password).hashCode()
+        fun allows(text: String): Boolean = (!required || text.isNotEmpty()) && (source == null || text.isEmpty() || (text.length >= min && regex?.matches(text) != false))
+        override fun equals(other: Any?) = other is Rules && other.min == min && other.max == max && other.source == source && other.password == password && other.required == required
+        override fun hashCode() = listOf(min, max, source, password, required).hashCode()
     }
 
     init {
@@ -215,8 +221,13 @@ internal class HaInputField(
         glyph?.let { addView(it) }
         VitroAccess.notAControl(label)
         val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
-        shown.gravity = start or Gravity.CENTER_VERTICAL
+        shown.gravity = start or if (multiline) Gravity.TOP else Gravity.CENTER_VERTICAL
         label.gravity = start or Gravity.TOP // each line of one that wraps
+        if (multiline) {
+            shown.isSingleLine = false
+            shown.minLines = 2
+            shown.maxLines = 6
+        }
         if (typed == null) {
             shown.ellipsize = null
             setGuardedClickListener { if (!disabled) onTap?.invoke() }
@@ -225,28 +236,47 @@ internal class HaInputField(
             VitroAccess.notAControl(this)
             HaInputLook.parksFocus(this)
             typed.setHintTextColor(ctx.theme.color("ha-color-neutral-60"))
-            typed.imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            typed.imeOptions = (if (multiline) EditorInfo.IME_ACTION_NONE else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             typed.setOnFocusChangeListener { _, focused ->
                 if (!focused) leave.lostFocus()
                 runGuarded("change") { refresh() }
             }
-            typed.addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) { if (!settingText) edited = true }
-                override fun afterTextChanged(e: android.text.Editable?) = Unit
-            })
-            typed.setOnEditorActionListener { _, _, _ ->
-                runGuarded("change") { commit(); HaInputLook.blur(typed, this) }
-                true
+            if (!multiline) {
+                typed.setOnEditorActionListener { _, _, _ ->
+                    runGuarded("change") { commit(); HaInputLook.blur(typed, this) }
+                    true
+                }
             }
+            typed.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    if (!settingText) edited = true
+                }
+                override fun afterTextChanged(s: Editable?) {
+                    if (settingText) return
+                    runGuarded("input") {
+                        onInput?.invoke(s?.toString().orEmpty())
+                        refresh()
+                    }
+                }
+            })
         }
         applyRules()
     }
 
     private fun applyRules() {
         val t = typed ?: return
-        t.inputType = InputType.TYPE_CLASS_TEXT or
-            if (rules.password) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val flags = when {
+            rules.password -> InputType.TYPE_TEXT_VARIATION_PASSWORD
+            multiline -> InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            else -> InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        t.inputType = InputType.TYPE_CLASS_TEXT or flags
+        if (multiline) {
+            t.isSingleLine = false
+            t.minLines = 2
+            t.maxLines = 6
+        }
         t.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f) // a password's input type sets a face of its own
         t.filters = rules.max?.let { arrayOf(InputFilter.LengthFilter(it)) } ?: emptyArray()
     }
@@ -281,6 +311,13 @@ internal class HaInputField(
         settingText = true
         try { shown.text = bound } finally { settingText = false }
         edited = false
+    }
+
+    /** Checks [Rules] against the current text and updates the error underline; true when valid. */
+    fun validate(): Boolean {
+        invalid = !rules.allows(shown.text.toString())
+        refresh()
+        return !invalid
     }
 
     /** `_valueChanged`: what was typed goes out once; "unavailable" and "unknown" are no values, and go back. */
@@ -343,7 +380,14 @@ internal class HaInputField(
         val near = ctx.px(16f)
         val far = near + if (glyph != null) ctx.px(24f) else 0
         val rtl = pageRtl(this)
-        shown.setPadding(if (rtl) far else near, if (labeled) ctx.px(12f) else 0, if (rtl) near else far, 0)
+        val topPad = when {
+            multiline && labeled -> ctx.px(26f)
+            multiline -> ctx.px(12f)
+            labeled -> ctx.px(12f)
+            else -> 0
+        }
+        val bottomPad = if (multiline) ctx.px(10f) else 0
+        shown.setPadding(if (rtl) far else near, topPad, if (rtl) near else far, bottomPad)
         requestLayout()
         invalidate()
     }
@@ -352,11 +396,18 @@ internal class HaInputField(
         val w = fieldWidth(MeasureSpec.getSize(widthMeasureSpec))
         fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
         glyph?.measure(exactly(ctx.px(24f)), exactly(ctx.px(24f)))
-        shown.measure(exactly(w), exactly(ctx.px(HaInputLook.HEIGHT)))
+        val minBox = ctx.px(HaInputLook.HEIGHT)
+        if (multiline) {
+            shown.measure(exactly(w), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val boxH = max(minBox, shown.measuredHeight)
+            if (shown.measuredHeight != boxH) shown.measure(exactly(w), exactly(boxH))
+        } else {
+            shown.measure(exactly(w), exactly(minBox))
+        }
         // It wraps in the field's sides, down to its longest word, which runs on past a narrower field.
         val word = labelText.split(' ').maxOf { ceil(label.paint.measureText(it)).toInt() }
         label.measure(MeasureSpec.makeMeasureSpec(max(word, w - 2 * ctx.px(16f)), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        setMeasuredDimension(w, ctx.px(HaInputLook.HEIGHT + 8f))
+        setMeasuredDimension(w, shown.measuredHeight + ctx.px(8f))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -372,9 +423,10 @@ internal class HaInputField(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val boxH = if (multiline) shown.measuredHeight.coerceAtLeast(ctx.px(HaInputLook.HEIGHT)) else ctx.px(HaInputLook.HEIGHT)
         look.disabled = disabled
-        look.drawBase(canvas, 0, width)
-        look.drawLine(canvas, 0, width, typed?.isFocused == true, invalid)
+        look.drawBase(canvas, 0, width, boxH)
+        look.drawLine(canvas, 0, width, typed?.isFocused == true, invalid, boxH)
     }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =

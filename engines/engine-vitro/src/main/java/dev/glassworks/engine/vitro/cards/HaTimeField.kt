@@ -147,6 +147,11 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         half?.show(p.half)
     }
 
+    /** Commits a focused hour or minute edit before an explicit form submit (such as dialog Save). */
+    internal fun commitPending() {
+        if (inputs.any { it.isFocused }) changed()
+    }
+
     /** One of the parts changed: the time goes out once, guarded as a click is; one that's no time of a day goes back. */
     private fun changed(picked: String? = null) {
         if (!binding) runGuarded("change") { if (disabled) show() else commit(picked) }

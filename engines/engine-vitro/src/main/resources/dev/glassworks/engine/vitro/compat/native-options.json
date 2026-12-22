@@ -680,11 +680,10 @@
         "hide_completed": {"values": [true, false]},
         "hide_create": {"values": [true, false]},
         "hide_section_headers": {"values": [false]},
-        "display_order": {"values": ["none"], "why": "Vitro doesn't sort the items"},
-        "item_tap_action": {"values": ["toggle"], "why": "a row tap toggles in Vitro; HA's edit dialog isn't there"}
+        "display_order": {"values": ["none", "alpha_asc", "alpha_desc", "duedate_asc", "duedate_desc"]},
+        "item_tap_action": {"values": ["edit", "toggle"]}
       },
-      "required": ["item_tap_action"],
-      "note": "HA's default (no item_tap_action, or edit) opens the item's edit dialog (hui-todo-list-card.ts:901-906), which Vitro doesn't draw: only `item_tap_action: toggle` is claimed, so a list without it falls back"
+      "note": "HA's default (`item_tap_action` omitted or `edit`) opens Vitro's item edit dialog (`TodoItemEditDialog`); `toggle` toggles completion. Documented `display_order` values are sorted natively; unknown values fall back to HA's frontend."
     },
     "displayFlag": {
       "values": [true, false, "true", "", 0],

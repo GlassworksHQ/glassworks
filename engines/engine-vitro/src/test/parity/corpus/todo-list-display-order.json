@@ -1,0 +1,88 @@
+{
+ "title": "To-do list display_order: duedate_asc and alpha_asc sorted natively",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "todo-list",
+    "entity": "todo.chores",
+    "title": "By due date",
+    "display_order": "duedate_asc"
+   },
+   {
+    "type": "todo-list",
+    "entity": "todo.chores",
+    "title": "Alphabetical",
+    "display_order": "alpha_asc"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "todo.chores": {
+    "state": "4",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 127
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "Task 10",
+     "uid": "item-1",
+     "status": "needs_action",
+     "due": "@D+5",
+     "description": null
+    },
+    {
+     "summary": "Buy milk",
+     "uid": "item-2",
+     "status": "needs_action",
+     "due": null,
+     "description": null
+    },
+    {
+     "summary": "Task 2",
+     "uid": "item-3",
+     "status": "needs_action",
+     "due": "@D+1",
+     "description": null
+    },
+    {
+     "summary": "apple pie",
+     "uid": "item-4",
+     "status": "needs_action",
+     "due": "@D+3",
+     "description": null
+    },
+    {
+     "summary": "Wipe stove",
+     "uid": "item-5",
+     "status": "completed",
+     "due": null,
+     "description": null
+    },
+    {
+     "summary": "Clean sink",
+     "uid": "item-6",
+     "status": "completed",
+     "due": "@D-1",
+     "description": null
+    }
+   ]
+  }
+ }
+}
