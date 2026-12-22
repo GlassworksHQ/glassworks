@@ -131,6 +131,12 @@ class EnergyFlowsTest {
     }
 
     private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
+
+    /** Past the 2 s the power flow leaves between two draws. */
+    private fun later(ms: Long = 2_100) {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        idle()
+    }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun plain(s: CharSequence) = s.toString().replace('\u00A0', ' ').replace('\u202F', ' ')
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { plain(it.text) }
@@ -266,11 +272,11 @@ class EnergyFlowsTest {
         assertTrue("what goes back", "Solar → Grid\n200 W" in said)
         assertEquals(setOf("sensor.car_power"), opened.toSet())
         power(grid = "0", sun = "0", car = "0")
-        idle()
+        later()
         assertEquals(View.GONE, chart(c).visibility)
         assertTrue(texts(c).single().startsWith("There is no data to show."))
         power(grid = "450", sun = "0", car = "0")
-        idle()
+        later()
         assertTrue("Grid\n450 W" in tips(show(c)))
     }
 
@@ -280,16 +286,16 @@ class EnergyFlowsTest {
         val c = show(card("power-sankey"))
         tips(c, last = "Home\n1.3 kW")
         power(grid = "-100", sun = "1500", car = "600")
-        idle()
+        later()
         assertTrue("the flow follows", plain(chart(c).contentDescription).contains("Home 1.4 kW"))
         assertEquals("Home\n1.3 kW", tip())
         // The home is still there, but what it gave back isn't.
         tips(c, last = "Solar → Grid\n100 W")
         power(grid = "0", sun = "1500", car = "600")
-        idle()
+        later()
         assertEquals("Solar → Grid\n100 W", tip())
         power(grid = "0", sun = "0", car = "0")
-        idle()
+        later()
         assertEquals("the box goes with the chart", null, tip())
     }
 
@@ -302,10 +308,10 @@ class EnergyFlowsTest {
         idle()
         tips(energy, last = "Home\n5.55 kWh")
         power(grid = "-100", sun = "1500", car = "600")
-        idle()
+        later()
         assertEquals("Home\n5.55 kWh", tip())
         power(grid = "0", sun = "0", car = "0")
-        idle()
+        later()
         assertEquals("nor when its own chart goes", "Home\n5.55 kWh", tip())
         row.removeView(power)
         idle()
@@ -335,13 +341,55 @@ class EnergyFlowsTest {
         fun drawnAgain(change: () -> Unit): Boolean {
             chart(c).contentDescription = "as it was"
             change()
-            idle()
+            later()
             return chart(c).contentDescription != "as it was"
         }
         assertFalse(drawnAgain { power(grid = "-200", sun = "1500", car = "600") })
         assertFalse("the same in another way", drawnAgain { put("sensor.sun_power", "Roof power", "1500.0", "W") })
         assertTrue(drawnAgain { power(grid = "-200", sun = "1600", car = "600") })
         assertTrue(before != chart(c).contentDescription)
+    }
+
+    /** Twenty-five readings in two seconds: the first and the last are drawn, and nothing else until something changes. */
+    @Test
+    fun busySensorsDrawThePowerFlowEveryTwoSeconds() {
+        val c = show(card("power-sankey"))
+        later()
+        var draws = 0
+        var said = chart(c).contentDescription
+        fun look() {
+            idle()
+            if (chart(c).contentDescription != said) draws++
+            said = chart(c).contentDescription
+        }
+        put("sensor.sun_power", "Roof power", "1501", "W")
+        look()
+        assertEquals("at once after a quiet while", 1, draws)
+        for (i in 2..25) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(75))
+            put("sensor.sun_power", "Roof power", "${1500 + 100 * i}", "W")
+            look()
+        }
+        assertEquals("nothing in between", 1, draws)
+        later()
+        look()
+        assertEquals("the last one too", 2, draws)
+        assertTrue(plain(said), "Home 3.8 kW" in plain(said))
+    }
+
+    /** A dashboard behind something else says nothing to its cards, and tells them once when it's back. */
+    @Test
+    fun aPausedPowerFlowDrawsWhenItIsBack() {
+        val c = show(card("power-sankey"))
+        val before = plain(chart(c).contentDescription)
+        later()
+        c.setCulled(true)
+        power(grid = "-200", sun = "2500", car = "600")
+        later()
+        assertEquals(before, plain(chart(c).contentDescription))
+        c.setCulled(false)
+        later()
+        assertTrue(plain(chart(c).contentDescription), "Home 2.3 kW" in plain(chart(c).contentDescription))
     }
 
     /** No sensor says anything when a room is renamed or a device moved to another: Home Assistant's registries do. */

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -73,8 +74,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         chart.visibility = View.GONE
         chart.onTapAt(this, ::tapped)
-        // A sensor says its power every few seconds and mostly the same: only what changes the flow draws it again.
-        if (power) observeAny(concerns = { it in live }) { if (readings() != drawnFrom) draw() }
+        if (power) observeAny(concerns = { it in live }) { follow() }
         // A room or floor renamed, or a device moved to another.
         observe(EntityStore.DISPLAY_KEY) { draw() }
     }
@@ -97,6 +97,8 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         super.stop()
         ChartTips.close(chart)
         live = emptySet()
+        ctx.main.removeCallbacks(later)
+        waiting = false
     }
 
     override fun show(d: EnergyData) {
@@ -135,9 +137,44 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     private fun readings(): Map<String, Pair<Double?, String?>> = live.associateWith { watts(it) to ctx.store[it]?.friendlyName }
     private var drawnFrom: Map<String, Pair<Double?, String?>>? = null
 
-    private fun draw() {
+    private var drawnAt = 0L
+    private var waiting = false
+    private var missed = false
+    private val later = Runnable {
+        waiting = false
+        guarded("power") { follow() }
+    }
+
+    /**
+     * Draws the power flow for what the sensors say now, unless they say the same: at once after a quiet while, else
+     * [EVERY_MS] after the last time, with all that changed since. Any sensor moves every node and link, and drawing them took
+     * the S1 90 ms: five sensors a second cost it 15 points of the whole panel's CPU (2026-12-22).
+     */
+    private fun follow() {
+        if (paused) {
+            missed = true
+            return
+        }
+        if (readings() == drawnFrom) return
+        val wait = drawnAt + EVERY_MS - SystemClock.uptimeMillis()
+        if (wait <= 0) return draw(live = true)
+        if (!waiting) ctx.main.postDelayed(later, wait)
+        waiting = true
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        if (!paused && missed) {
+            missed = false
+            follow()
+        }
+    }
+
+    /** [live]: only a sensor changed, with the flow on screen. */
+    private fun draw(live: Boolean = false) {
         val d = data ?: return
         if (power) drawnFrom = readings()
+        drawnAt = SystemClock.uptimeMillis()
         val raw = config.raw
         fun on(key: String, default: Boolean) = raw.opt(key).let { if (it == null) default else truthy(it) }
         val input = SankeyInput(
@@ -157,7 +194,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
             return
         }
         val shown = raw.opt("show_values") == true
-        chart.setSizedScene { w, h -> SankeyChart(sankey, vertical, ::written, shown, w, h).also { drawn = it }.scene(ctx) }
+        chart.setSizedScene { w, h -> SankeyChart(sankey, vertical, ::written, shown, w, h).also { drawn = it }.scene(ctx).apply { straight = live } }
     }
 
     private fun written(v: Double): String =
@@ -180,6 +217,9 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     private companion object {
         const val PREFIX = "ui.panel.lovelace.cards.energy."
+
+        /** The most often sensors draw the power flow. */
+        const val EVERY_MS = 2_000L
     }
 }
 
