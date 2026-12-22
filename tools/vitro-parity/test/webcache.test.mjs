@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -150,5 +151,45 @@ test('writeWebCache and readWebCache round-trip cleanly and validate entries', (
     assert.equal(readWebCache(join(dir, 'cache'), key), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The step's first real run failed on its `find`, after every shard had drawn: it had only ever run in the workflow.
+test('webcache-merge.sh gathers every shard\'s screens in one directory, and says how many', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'webcache-merge-'));
+  const slashed = (p) => p.replace(/\\/g, '/');
+  try {
+    const key = (n) => String(n).repeat(40);
+    for (const [shard, keys] of [['webcache-vitro-parity-0', [key(1), key(2)]], ['webcache-vitro-parity-10', [key(3)]], ['webcache-vitro-parity-2', []]]) {
+      const d = join(dir, 'parts', shard);
+      mkdirSync(d, { recursive: true });
+      for (const k of keys) {
+        writeFileSync(join(d, `${k}.png`), k);
+        writeFileSync(join(d, `${k}.json`), JSON.stringify({ ready: true, blank: false, dump: { slots: [] } }));
+      }
+      writeFileSync(join(d, 'left.png.1.tmp'), 'half written');
+    }
+    const out = join(dir, 'web cache');
+    const said = join(dir, 'output');
+    const merge = (parts) => spawnSync('bash', [slashed(join(ROOT, 'tools/vitro-parity/webcache-merge.sh')), slashed(join(dir, parts)), slashed(out)],
+      { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: slashed(said) } });
+    const run = merge('parts');
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /^Merged 3 cached web screen\(s\) \(/);
+    assert.equal(readFileSync(said, 'utf8'), 'count=3\n');
+    assert.deepEqual(readdirSync(out).sort(), [1, 2, 3].flatMap((n) => [`${key(n)}.json`, `${key(n)}.png`]));
+    assert.ok(readWebCache(out, key(3)), 'a merged screen can be read');
+    rmSync(out, { recursive: true });
+    assert.match(merge('nothing here').stdout, /^Merged 0 /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('both workflows that save the web cache merge it with webcache-merge.sh, under the key pull requests read', () => {
+  for (const name of ['pr.yml', 'vitro-web-cache.yml']) {
+    const yml = readFileSync(join(ROOT, '.github/workflows', name), 'utf8');
+    assert.ok(yml.includes('bash tools/vitro-parity/webcache-merge.sh "$RUNNER_TEMP/web-cache-parts" "$RUNNER_TEMP/web-cache"'), name);
+    assert.match(yml, /key: vitro-parity-web-\$\{\{ [a-z.-]+(?:outputs\.web_cache_key|outputs\.key) \}\}-\$\{\{/, name);
   }
 });
