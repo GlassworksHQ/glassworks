@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.BubblePopUp
+import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -92,9 +93,9 @@ internal class BubblePopUpSheet(
         shell.setPaneTitle(raw.text("name") ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
     }
 
-    /** `_hasHeaderContent` (create.js): without an entity, a name or an icon the header holds the close button alone. */
+    /** `_hasHeaderContent` (create.js): without an entity, a name, an icon or a sub-button the header holds the close button alone. */
     private fun hasHeader() = raw.optBoolean("show_header", true) &&
-        listOf("entity", "name", "icon").any { raw.text(it) != null }
+        (listOf("entity", "name", "icon").any { raw.text(it) != null } || BubbleSubButtons.of(raw) != null)
 
     // ---- colors (tools/style.js `convertToRGBA`, and the shell's custom properties)
 

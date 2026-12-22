@@ -401,6 +401,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast, a nested attribute or a time (a calendar's, an input_datetime's or the sun's) its own way |
 | `defs.bubbleSubContent.why` | Bubble writes a template, a nested attribute, a forecast, a time or a device's, area's or floor's name its own way |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
+| `defs.bubbleSubCondition.cases.screen.keys.media_query.why` | Vitro reads a minimum and a maximum width in px here |
 | `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons, not its menus and sliders |
 | `defs.bubbleSubMenu.gap` | a sub-button on a select entity, which opens a menu |
 | `defs.mushroomRgbColor.why` | Vitro reads Mushroom's color names and #hex only |
@@ -467,7 +468,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:mushroom-vacuum-card.keys.commands.why` | vacuum-commands-control.ts draws its own list of commands, in its own order |
 | `cards.custom:bubble-card.why` | a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does |
 | `cards.custom:bubble-card.cases.button.why` | Vitro draws Bubble's switch, state and name buttons, not its slider |
-| `cards.custom:bubble-card.cases.pop-up.keys.sub_button.anyOf[1].keys.bottom.why` | Vitro draws a pop-up header's sub-buttons at its end only |
+| `cards.custom:bubble-card.cases.pop-up.keys.sub_button.anyOf[1].keys.bottom.list.why` | Vitro draws a pop-up header's sub-buttons at its end only |
 | `cards.custom:mini-graph-card.keys.entities.list.anyOf[0].why` | the card graphs numeric states only |
 | `cards.custom:mini-graph-card.keys.entities.list.anyOf[1].keys.entity.why` | the card graphs numeric states only |
 | `cards.custom:mini-graph-card.keys.group_by.why` | a `date` or `hour` group ends the window at the next midnight or hour |

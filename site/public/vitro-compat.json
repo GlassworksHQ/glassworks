@@ -3679,7 +3679,10 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": "any"
+              "media_query": {
+                "pattern": "^\\s*((screen|all)\\s+and\\s+)?\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\)(\\s+and\\s+\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\))*\\s*$",
+                "why": "Vitro reads a minimum and a maximum width in px here"
+              }
             }
           },
           "view_columns": {
@@ -7667,8 +7670,11 @@
                         "array": true
                       },
                       "bottom": {
-                        "values": [],
-                        "why": "Vitro draws a pop-up header's sub-buttons at its end only"
+                        "list": {
+                          "values": [],
+                          "why": "Vitro draws a pop-up header's sub-buttons at its end only"
+                        },
+                        "array": true
                       },
                       "main_layout": "@bubbleSubLayout",
                       "bottom_layout": "any"

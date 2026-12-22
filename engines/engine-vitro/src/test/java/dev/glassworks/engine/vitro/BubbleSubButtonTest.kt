@@ -39,6 +39,10 @@ import org.robolectric.shadows.ShadowLooper
 class BubbleSubButtonTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val did = ArrayList<String>()
+    private var user = JSONObject()
+    private val userWatchers = ArrayList<() -> Unit>()
+    /** How often the clock was read: once a render. */
+    private var renders = 0
     private val now = 1_764_000_000_000L
     private val store = EntityStore().apply {
         put(this, "light.lamp", "off", "Lamp")
@@ -51,7 +55,8 @@ class BubbleSubButtonTest {
 
     private fun ctx(dark: Boolean = true) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
-        accessToken = { FakeHaServer.TOKEN }, now = { now },
+        accessToken = { FakeHaServer.TOKEN }, now = { renders++; now },
+        haUser = { user }, watchToken = { f -> userWatchers += f; { userWatchers -= f } },
         callService = { domain, service, data, target -> did += "$domain.$service ${data?.optString("entity_id").orEmpty().ifEmpty { target?.optString("entity_id").orEmpty() }}" },
         navigate = { did += "to $it" }, openMoreInfo = { did += "info $it" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
@@ -103,6 +108,63 @@ class BubbleSubButtonTest {
         assertEquals(View.VISIBLE, eye.visibility)
         assertTrue("the first moved over for it", power.left < left)
         assertEquals("8 px from the end", 400 - 8, eye.right)
+    }
+
+    @Test fun itFollowsTheWindowsWidthAndTheSignedInUser() {
+        fun shown(v: BubbleCardView) = v.subs().map { it.visibility == View.VISIBLE }
+        val width = activity.resources.configuration.screenWidthDp
+        val v = show("""[{"icon": "mdi:fan", "visibility": [{"condition": "screen", "media_query": "(min-width: ${width + 100}px)"}]},
+            {"icon": "mdi:lamp", "visibility": [{"condition": "user", "users": ["robin"]}]}]""")
+        assertEquals(listOf(false, false), shown(v))
+        user = JSONObject().put("id", "robin")
+        userWatchers.toList().forEach { it() }
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf(false, true), shown(v))
+        org.robolectric.RuntimeEnvironment.setQualifiers("+w${width + 200}dp")
+        v.dispatchConfigurationChanged(activity.resources.configuration)
+        assertEquals(listOf(true, true), shown(v))
+        activity.setContentView(View(activity))
+        ShadowLooper.idleMainLooper()
+        assertEquals("nothing listens once it's gone", 0, userWatchers.size)
+    }
+
+    /** A dashboard's states change all the time: only what a change touches renders, and only what it moves is laid out. */
+    @Test fun aChangeRendersOnlyWhatItTouches() {
+        val one = """{"entity": "sensor.power", "show_state": true}"""
+        renders = 0
+        show("[$one]")
+        val alone = renders
+        renders = 0
+        val v = show("""[$one, {"entity": "switch.fan"}, {"entity": "light.lamp", "show_state": true}, {"icon": "mdi:lamp", "visibility": [{"condition": "state", "entity": "switch.fan", "state": "on"}]}]""")
+        // The last one checks a condition as well, which reads the clock again.
+        assertEquals("each once as they're built", alone + 4, renders)
+
+        var layouts = 0
+        v.viewTreeObserver.addOnGlobalLayoutListener { layouts++ }
+        renders = 0
+        put(store, "sensor.power", "132", "Power", "unit_of_measurement" to "W", "device_class" to "power", "other" to 1)
+        ShadowLooper.idleMainLooper()
+        assertEquals("the one that shows it", 1, renders)
+        assertEquals("nothing moved", 0, layouts)
+        put(store, "sensor.power", "7", "Power", "unit_of_measurement" to "W", "device_class" to "power")
+        ShadowLooper.idleMainLooper()
+        assertEquals("a shorter text", 1, layouts)
+        put(store, "switch.fan", "off", "Fan")
+        ShadowLooper.idleMainLooper()
+        assertEquals("one went away", 2, layouts)
+    }
+
+    /** One's color steps away from its card's when they're nearly the same: it follows the card's too. */
+    @Test fun aSubButtonFollowsItsCardsColor() {
+        val v = show("""[{"entity": "switch.fan"}]""")
+        val before = v.subs().single().background
+        fun color() = (v.subs().single().background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        val off = color()
+        put(store, "light.lamp", "on", "Lamp")
+        ShadowLooper.idleMainLooper()
+        val on = color()
+        assertEquals(show("""[{"entity": "switch.fan"}]""").subs().single().let { (it.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor }, on)
+        assertTrue(before != null && off != 0)
     }
 
     @Test fun itHidesWithAnUnavailableCardOnlyWhenAskedTo() {

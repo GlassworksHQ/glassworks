@@ -175,8 +175,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     /** Renders the sub-buttons now and as anything they show changes. */
     private fun followSubButtons(cardColor: () -> Int?) {
         val layer = subLayer ?: return
-        layer.entities.forEach { id -> observe(id) { layer.render(cardColor()) } }
+        var built = false // each observer runs once as it's added: they render together below
+        (layer.entities + listOfNotNull(config.entity)).forEach { id -> observe(id) { if (built) layer.changed(id, cardColor()) } }
         layer.render(cardColor())
+        built = true
     }
 
     // Declared after every property it reads: Kotlin runs initializers in order.

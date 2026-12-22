@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.windowWidthDp
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -43,8 +44,45 @@ internal class BubbleSubButtonLayer(
     /** Every entity a sub-button shows or its conditions read. */
     val entities: Set<String> = views.values.flatMapTo(LinkedHashSet()) { it.entities }
 
-    /** Renders the sub-buttons. [cardColor]: the card's own state color, which one of theirs steps away from. */
-    fun render(cardColor: Int?) = views.values.forEach { it.render(cardColor) }
+    /** The card's own state color, which one of theirs steps away from. */
+    private var cardColor: Int? = null
+
+    /** Renders the sub-buttons. */
+    fun render(cardColor: Int?) {
+        this.cardColor = cardColor
+        views.values.forEach { it.render(cardColor) }
+    }
+
+    /** [entity] changed: the ones that show or check it render, or all when the card's own color did. */
+    fun changed(entity: String, cardColor: Int?) {
+        if (cardColor != this.cardColor) return render(cardColor)
+        views.values.forEach { if (entity in it.entities) it.render(cardColor) }
+    }
+
+    // ---- conditions on the window's width and on who is signed in, which no entity tells
+
+    private val checksScreen = views.values.any { v -> v.conditions.any { it.dependsOnScreen() } }
+    private val checksUser = views.values.any { v -> v.conditions.any { it.dependsOnUser() } }
+    private var unwatchUser: (() -> Unit)? = null
+    private fun checkAgain() = views.values.forEach { it.check() }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        if (checksScreen) checkAgain()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // The signed-in user's record comes after the dashboard's first build.
+        if (checksUser && unwatchUser == null) unwatchUser = ctx.watchToken { ctx.main.post { checkAgain() } }
+        if (checksScreen || checksUser) checkAgain()
+    }
+
+    override fun onDetachedFromWindow() {
+        unwatchUser?.invoke()
+        unwatchUser = null
+        super.onDetachedFromWindow()
+    }
 
     private val layout = BubbleSubLayout(subs) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
@@ -93,7 +131,7 @@ internal class BubbleSubButtonView(
     private val raw = button.raw
     private val cardEntity = card.text("entity")
     private val entity: String? = raw.text("entity") ?: cardEntity
-    private val conditions = VisibilityCondition.parseList(raw.optJSONArray("visibility") ?: raw.optJSONObject("visibility")?.let { org.json.JSONArray().put(it) })
+    val conditions: List<VisibilityCondition> = VisibilityCondition.parseList(raw.optJSONArray("visibility") ?: raw.optJSONObject("visibility")?.let { org.json.JSONArray().put(it) })
     private val hidesWithCard = raw.optBoolean("hide_when_parent_unavailable", false) && cardEntity != null
     val entities: Set<String> = LinkedHashSet<String>().apply {
         entity?.let(::add)
@@ -147,18 +185,22 @@ internal class BubbleSubButtonView(
         picture(s?.takeIf { showsIcon }?.let(::pictureOf))
         val name = if (!showsIcon) "" else raw.text("icon") ?: s?.let { MdiIcons.resolveIconName(null, it) }.orEmpty()
         if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, look.text); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
+        check()
+    }
+
+    /** Shows it or not. Like every other part, it asks for a new layout only where that changes one. */
+    fun check() {
         val shows = when {
             hidesWithCard && cardEntity?.let { ctx.store[it] }?.state == "unavailable" -> false
             conditions.isNotEmpty() -> conditions.all(::holds)
-            else -> text.isNotEmpty() || showsIcon
+            else -> line.wholeText.isNotEmpty() || showsIcon
         }
         val now = if (shows) VISIBLE else GONE
         if (visibility != now) visibility = now
-        requestLayout()
     }
 
     private fun holds(c: VisibilityCondition) = VisibilityCondition.evaluateAt(
-        c, ctx.now(), { ctx.store[it] }, resources.configuration.screenWidthDp.takeIf { it > 0 } ?: 1024, ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns,
+        c, ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns,
     )
 
     private val ticking: (EntityState, Long) -> String? = { s, now -> text(s, now) }

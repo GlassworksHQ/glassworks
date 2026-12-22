@@ -1209,7 +1209,7 @@
       "cases": {
         "state": {"keys": {"condition": "any", "entity": "any", "entity_id": "any", "state": "any", "state_not": "any", "attribute": "any"}},
         "numeric_state": {"keys": {"condition": "any", "entity": "text", "entity_id": "text", "above": "any", "below": "any", "attribute": "any"}},
-        "screen": {"keys": {"condition": "any", "media_query": "any"}},
+        "screen": {"keys": {"condition": "any", "media_query": {"pattern": "^\\s*((screen|all)\\s+and\\s+)?\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\)(\\s+and\\s+\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\))*\\s*$", "why": "Vitro reads a minimum and a maximum width in px here"}}},
         "view_columns": {"keys": {"condition": "any", "min": {"range": [null, null]}, "max": {"range": [null, null]}}},
         "user": {"keys": {"condition": "any", "users": "any"}},
         "and": {"keys": {"condition": "any", "conditions": "@bubbleSubConditions"}},
@@ -2627,7 +2627,7 @@
             "sub_button": {
               "anyOf": [
                 {"list": "@bubbleSubButton", "array": true},
-                {"keys": {"main": {"list": "@bubbleSubItem", "array": true}, "bottom": {"values": [], "why": "Vitro draws a pop-up header's sub-buttons at its end only"}, "main_layout": "@bubbleSubLayout", "bottom_layout": "any"}}
+                {"keys": {"main": {"list": "@bubbleSubItem", "array": true}, "bottom": {"list": {"values": [], "why": "Vitro draws a pop-up header's sub-buttons at its end only"}, "array": true}, "main_layout": "@bubbleSubLayout", "bottom_layout": "any"}}
               ]
             },
             "entity": "@bubbleEntity",
