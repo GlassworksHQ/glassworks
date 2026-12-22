@@ -15,6 +15,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.DateTimeFields
 import dev.glassworks.engine.vitro.cards.DatePick
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.HaInputField
 import dev.glassworks.engine.vitro.cards.HaTimeInput
 import dev.glassworks.engine.vitro.cards.InputRows
@@ -285,10 +286,13 @@ class InputRowsTest {
         val card = card("input_datetime.day")
         fun names() = all(card).filterIsInstance<TextView>().count { it.isShown && it.text.toString() == "Row" }
         val fields = one<DateTimeFields>(card)
+        val row = all(card).filterIsInstance<EntityRowLayout>().single()
         assertEquals(1, names())
+        assertNull("a shown name is read as it is", row.contentDescription)
         assertFalse(fields.time.isShown)
         put("input_datetime.day", "2026-07-09 10:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 7, "day" to 9)
         assertEquals("the date's label now, and not the row's name", 1, names())
+        assertEquals("a screen reader still hears the row's name", "Row", row.contentDescription?.toString())
         assertTrue(fields.time.isShown)
     }
 
