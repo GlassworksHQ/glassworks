@@ -1579,6 +1579,8 @@ function runAction(config, gesture) {
       if (action && action.url_path) sendBridge({ type: 'action', action, entity: entity || '' });
       break;
     }
+    // Opened as a native card's opens it, with its `pipeline_id` and `start_listening`: this page has no Assist.
+    case 'assist': sendBridge({ type: 'action', action, entity: entity || '' }); break;
     default: break;
   }
 }
