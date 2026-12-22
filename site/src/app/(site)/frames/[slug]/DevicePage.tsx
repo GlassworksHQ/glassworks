@@ -15,7 +15,7 @@ import { downloadLink, frameById, installLink } from "@/lib/frames";
 import { obtainiumLink } from "@/lib/obtainium";
 import { recipesForFrame } from "@/lib/recipes";
 import { POSTS } from "@/lib/blog/posts";
-import { getDocs } from "@/lib/docs";
+import { frameDocs } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
 import { testedLine, tierLabel, frameSeo, ratingKeys, ships, type Support } from "@/lib/frameText";
 import { JsonLd } from "@/components/JsonLd";
@@ -80,9 +80,7 @@ export async function DevicePage({ lang, slug }: { lang: string; slug: string })
   const runs = rows.filter((r) => r.support !== "no");
   const running = rows.filter((r) => ships(r.support)).length;
   const relay = runs.find(row => row.p.frame === d.id && row.p.id === "relay" && ships(row.support));
-  const all = await getDocs();
-  const guides = all.filter((x) => x.frame === d.id && x.section !== "notes" && x.url !== `/docs/frames/${d.id}`);
-  const notes = all.filter((x) => x.frame === d.id && x.section === "notes");
+  const { guides, notes } = await frameDocs(d.id);
   const installGuide = guides.find(g => g.url.endsWith("/install"))?.url ??
     (download ? "/docs/frames/generic-android#install" : undefined);
   const matchingRecipes = recipesForFrame(d);
@@ -291,10 +289,10 @@ export async function DevicePage({ lang, slug }: { lang: string; slug: string })
             </ListCard>
             <ListCard id="frame-docs" title={t("device.docs")} aside={<Link href={`/docs/frames/${d.id}`}>{t("device.docs.all")} ›</Link>}>
               {guides.map((g) => (
-                <Row key={g.url} href={g.url} title={g.label ?? g.title} sub={g.toc.filter((t) => t.depth === 2).slice(0, 3).map((t) => t.text.replace(/\s*\(.*?\)/g, "")).join(", ")} />
+                <Row key={g.url} href={g.url} title={g.title} sub={g.covers} />
               ))}
-              {notes.length > 0 && <Row href={researchUrl(d.id)} title={t("foot.research")} sub={t("device.notes", { count: notes.length })} />}
-              {!guides.length && !notes.length && <Row href={`/docs/frames/${d.id}`} title={t("device.about")} sub={t("device.about.sub")} />}
+              {notes > 0 && <Row href={researchUrl(d.id)} title={t("foot.research")} sub={t("device.notes", { count: notes })} />}
+              {!guides.length && !notes && <Row href={`/docs/frames/${d.id}`} title={t("device.about")} sub={t("device.about.sub")} />}
             </ListCard>
           </div>
         </div>

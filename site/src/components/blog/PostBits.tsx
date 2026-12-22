@@ -8,7 +8,7 @@ export const longDate = (d: string, lang = "en") =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString(lang === "en" ? "en-GB" : lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** The post's cover.webp, or its preview card when it has none. */
-export function PostCover({ post, priority = false, className = "" }: { post: Post; priority?: boolean; className?: string }) {
+export function PostCover({ post, priority = false, className = "" }: { post: Pick<Post, "url" | "cover" | "coverAlt">; priority?: boolean; className?: string }) {
   const src = post.cover ? ASSET_PREFIX + post.cover : `${post.url}/card.png`;
   return (
     <div className={`${b.cover} ${className}`}>

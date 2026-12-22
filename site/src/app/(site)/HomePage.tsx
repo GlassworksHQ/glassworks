@@ -15,7 +15,7 @@ import { panes } from "@/lib/site";
 import { JsonLd } from "@/components/JsonLd";
 import { organizationLd, pageMetadata, softwareLd, websiteLd } from "@/lib/seo";
 import { PostCover, longDate } from "@/components/blog/PostBits";
-import { getPosts } from "@/lib/docs";
+import { POSTS } from "@/lib/blog/posts";
 import { storyFacts, timeText, timesText } from "@/lib/vitroPage";
 import { ClientText } from "@/i18n/ClientText";
 import { linkIn } from "@/i18n/langs";
@@ -35,8 +35,8 @@ export async function HomePage({ lang }: { lang: string }) {
   const t = textFor(lang);
   const at = (href: string) => linkIn(lang, href);
   preload("/sunset.webp", { as: "image", fetchPriority: "high" });
-  const [posts, latest, catalog] = await Promise.all([getPosts(), release(), blueprints()]);
-  const published = posts.filter((post) => !post.draft);
+  const [latest, catalog] = await Promise.all([release(), blueprints()]);
+  const published = POSTS.filter((post) => !post.draft);
   const clarityPost = published.find((p) => p.slug === "clarity");
   const post = published.find((p) => p.date === published[0]?.date && p.slug !== "clarity") ?? published[0];
   // the story draws these frames' own models

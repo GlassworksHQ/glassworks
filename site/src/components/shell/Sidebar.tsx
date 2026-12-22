@@ -7,12 +7,12 @@ import { ThemeToggle } from "./ThemeToggle";
 import { frames, KILN } from "@/lib/frames";
 import { links, panes } from "@/lib/site";
 import { POSTS } from "@/lib/blog/posts";
-import { getPosts } from "@/lib/docs";
+import { hasFreshPost } from "@/lib/docs";
 import s from "./Shell.module.css";
 
 /** The site's one navigation: Manage's sidebar on desktop, the menu's drawer on phones. */
 export async function Sidebar() {
-  const fresh = (await getPosts()).some((p) => p.fresh);
+  const fresh = await hasFreshPost();
   return (
     <>
       <Link href="/" className={s.brand}>

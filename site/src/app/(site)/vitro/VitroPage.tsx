@@ -8,7 +8,7 @@ import { ComparisonFilm } from "@/components/vitro/ComparisonFilm";
 import { VitroStory } from "@/components/vitro/VitroStory";
 import { clarityFor, rubric, vitroFor } from "@/lib/clarity";
 import { frames, installLink, KILN } from "@/lib/frames";
-import { getPosts } from "@/lib/docs";
+import { POSTS } from "@/lib/blog/posts";
 import { links } from "@/lib/site";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
 import { NATIVE_CORE_CARDS, NATIVE_HACS_CARDS, storyFacts, timeText } from "@/lib/vitroPage";
@@ -34,12 +34,11 @@ const HACS_NOTES: Record<string, string> = {
   "custom:button-card": "button",
 };
 
-export async function VitroPage({ lang }: { lang: string }) {
+export function VitroPage({ lang }: { lang: string }) {
   const t = textFor(lang);
   const at = (href: string) => linkIn(lang, href);
   const time = (ms: number) => decimal(lang, timeText(ms));
-  const posts = await getPosts();
-  const post = posts.find((p) => p.slug === "vitro" && !p.draft);
+  const post = POSTS.find((p) => p.slug === "vitro" && !p.draft);
   const facts = storyFacts();
   const letters = [...rubric.grade.letters.map((l) => l.letter), rubric.grade.fallback.letter];
   const engineRows = frames
