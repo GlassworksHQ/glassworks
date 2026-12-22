@@ -63,6 +63,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         navigate: (path: String) -> Unit,
         openMoreInfo: (entityId: String) -> Unit,
         fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
+        fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit =
+            { ids, hours, _, done -> fetchHistory(ids, hours, done) },
         subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
         islandServer: VitroIslandServer? = null,
         openIslandPage: ((url: String) -> Page?)? = null,
@@ -119,6 +121,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             navigate = navigate,
             openMoreInfo = openMoreInfo,
             fetchHistory = fetchHistory,
+            fetchHistoryUntil = fetchHistoryUntil,
             subscribeTemplate = subscribeTemplate,
             islandServer = islandServer,
             openIslandPage = openIslandPage,
@@ -184,6 +187,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val navigate: (path: String) -> Unit get() = session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
+    val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
     val islandServer: VitroIslandServer? get() = session.islandServer
     val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage

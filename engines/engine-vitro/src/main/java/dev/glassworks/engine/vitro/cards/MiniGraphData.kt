@@ -36,16 +36,6 @@ internal object MiniGraphData {
         }
     }
 
-    /**
-     * [history] as the card's own read of the window from [startMs] gives it: the state it opened with stands at its
-     * start. Vitro reads back from now, which is longer for a window that ends later.
-     */
-    fun window(history: List<HistoryPoint>, startMs: Double): List<HistoryPoint> {
-        val first = history.indexOfFirst { it.epochSec * 1000 > startMs }
-        val opened = if (first < 0) history.lastIndex else first - 1
-        return if (opened < 0) history else listOf(HistoryPoint(startMs / 1000, history[opened].value)) + history.drop(opened + 1)
-    }
-
     /** Feeds [history] (ms, in time order) to [graph] as `updateEntity` does: `fixed_value` keeps the last state alone. */
     fun update(graph: MiniGraphGraph, entity: MiniGraphConfig.Entity, history: List<HistoryPoint>, endMs: Double) {
         if (history.isEmpty()) return

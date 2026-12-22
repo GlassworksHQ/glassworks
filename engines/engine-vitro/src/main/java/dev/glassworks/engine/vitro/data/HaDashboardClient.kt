@@ -459,20 +459,20 @@ class HaDashboardClient(
     }
 
     /**
-     * Fetches numeric history points for [entityIds] over the last [hoursToShow] hours, once, with
+     * Fetches numeric history points for [entityIds] over the last [hoursToShow] hours, or those before [until], once, with
      * `history/history_during_period`: the whole window in one answer. (`history/stream`'s first event can leave out
      * a change the recorder hasn't committed yet, which only a later catch-up event carries.) A failed request calls
      * nothing back.
      */
-    fun fetchHistory(entityIds: List<String>, hoursToShow: Int = 24, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) {
+    fun fetchHistory(entityIds: List<String>, hoursToShow: Int = 24, until: Long? = null, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) {
         if (entityIds.isEmpty()) return
         val nowMs = VitroClock.now()
-        val startMs = nowMs - hoursToShow.coerceAtLeast(1) * 3_600_000L
+        val startMs = (until ?: nowMs) - hoursToShow.coerceAtLeast(1) * 3_600_000L
         val msg = JSONObject()
             .put("type", "history/history_during_period")
             .put("entity_ids", JSONArray(entityIds))
             .put("start_time", formatIsoUtc(startMs))
-            .put("end_time", formatIsoUtc(nowMs + 60_000L))
+            .put("end_time", formatIsoUtc(until ?: (nowMs + 60_000L)))
             .put("minimal_response", true)
             .put("no_attributes", true)
             .put("significant_changes_only", false)

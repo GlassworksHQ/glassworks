@@ -759,7 +759,8 @@ class VitroEngine(
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
-            fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
+            fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, onPoints = done) },
+            fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistory(ids, hours, endMs, done) },
             subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
             subscribeWs = { msg, onEvent, onError ->
                 val c = client

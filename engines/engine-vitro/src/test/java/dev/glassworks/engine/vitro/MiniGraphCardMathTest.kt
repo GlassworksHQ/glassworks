@@ -179,13 +179,19 @@ class MiniGraphCardMathTest {
         }
     }
 
+    /** [history] as Home Assistant gives it from [startMs]: the state it opens with stands at its start. */
+    private fun window(history: List<HistoryPoint>, startMs: Double): List<HistoryPoint> {
+        val opened = history.indexOfLast { it.epochSec * 1000 <= startMs }
+        return if (opened < 0) history else listOf(HistoryPoint(startMs / 1000, history[opened].value)) + history.drop(opened + 1)
+    }
+
     /** [draw]ed over the window the card reads: to the next midnight or hour in Chicago, the capture's own zone. */
     private fun grouped(card: String, case: String): Drawn {
         val mg = MiniGraphConfig(JSONObject(card))
         val (now, hist) = history(case)
         val end = MiniGraphData.windowEnd(mg.groupBy, now.toLong(), CHICAGO).toDouble()
         val graphs = MiniGraphData.graphs(mg)
-        mg.entities.forEachIndexed { i, e -> MiniGraphData.update(graphs[i], e, MiniGraphData.window(hist.getValue(e.entity), end - mg.hours * 3_600_000), end) }
+        mg.entities.forEachIndexed { i, e -> MiniGraphData.update(graphs[i], e, window(hist.getValue(e.entity), end - mg.hours * 3_600_000), end) }
         val (b, s) = MiniGraphData.bounds(mg, graphs, doubleArrayOf(0.0, 0.0), doubleArrayOf(0.0, 0.0))
         graphs.forEach { it.min = b[0]; it.max = b[1] }
         return Drawn(mg, graphs, b, s)
@@ -245,14 +251,6 @@ class MiniGraphCardMathTest {
         assertEquals("2026-11-12T17:00:00Z", end("hour", "2026-11-12T16:08:00Z"))
         assertEquals("2026-11-12T16:08:00Z", end("interval", "2026-11-12T16:08:00Z"))
         assertEquals("the day the clocks go back is 25 hours", "2026-11-02T06:00:00Z", end("date", "2026-11-01T05:30:00Z"))
-    }
-
-    @Test
-    fun theStateAWindowOpensWithStandsAtItsStart() {
-        val h = listOf(HistoryPoint(10.0, 1.0), HistoryPoint(20.0, 2.0), HistoryPoint(40.0, 3.0))
-        assertEquals(listOf(HistoryPoint(30.0, 2.0), HistoryPoint(40.0, 3.0)), MiniGraphData.window(h, 30_000.0))
-        assertEquals("nothing before it", h, MiniGraphData.window(h, 5_000.0))
-        assertEquals("nothing in it", listOf(HistoryPoint(50.0, 3.0)), MiniGraphData.window(h, 50_000.0))
     }
 
     @Test

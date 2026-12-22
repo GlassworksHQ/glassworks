@@ -226,7 +226,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         mg.entities.forEachIndexed { i, e ->
             if (!e.showGraph) return@forEachIndexed
             val seq = ++historyRequest[i]
-            ctx.fetchHistory(listOf(e.entity), mg.hours.toInt()) { map ->
+            ctx.fetchHistoryUntil(listOf(e.entity), mg.hours.toInt(), windowEnd()) { map ->
                 val pts = map[e.entity].orEmpty()
                 ctx.main.post {
                     if (gen != historyGeneration || seq <= historyApplied[i]) return@post
@@ -238,12 +238,13 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
     }
 
+    /** Where the graph's window ends: now, or the next midnight or hour in the browser's zone. */
+    private fun windowEnd(): Long = MiniGraphData.windowEnd(mg.groupBy, ctx.now(), HaLocale.deviceTimeZone().toZoneId())
+
     /** `updateData` (`main.js:772-823`) once the histories are in: the graphs, the bounds, the paths and the extrema. */
     private fun applyHistory() {
-        val end = MiniGraphData.windowEnd(mg.groupBy, ctx.now(), HaLocale.deviceTimeZone().toZoneId()).toDouble()
-        val start = end - mg.hours * MiniGraphGraph.ONE_HOUR
-        val shown = history.map { h -> if (mg.groupBy == "date" || mg.groupBy == "hour") h?.let { MiniGraphData.window(it, start) } else h }
-        mg.entities.forEachIndexed { i, e -> shown[i]?.let { MiniGraphData.update(graphs[i], e, it, end) } }
+        val end = windowEnd().toDouble()
+        mg.entities.forEachIndexed { i, e -> history[i]?.let { MiniGraphData.update(graphs[i], e, it, end) } }
         // `renderGraph` waits for every graphed entity's history (`main.js:330-334`).
         if (mg.entities.indices.any { mg.entities[it].showGraph && !graphs[it].hasHistory }) return
         val visible = mg.visibleEntities
@@ -277,7 +278,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // `renderLabels` draws an axis' labels only when a visible entity is on it (main.js:602-620).
         if (visible.any { !mg.entities[it].secondary }) labels.set(formatState(bound[1].toString()), formatState(bound[0].toString()))
         if (visible.any { mg.entities[it].secondary }) labelsSecondary.set(formatState(boundSecondary[1].toString()), formatState(boundSecondary[0].toString()))
-        updateExtrema(shown[0].orEmpty())
+        updateExtrema(history[0].orEmpty())
         render()
     }
 

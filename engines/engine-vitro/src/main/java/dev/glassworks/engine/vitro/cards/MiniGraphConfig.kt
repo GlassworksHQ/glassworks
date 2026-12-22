@@ -65,7 +65,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
     val hours: Double = num(raw.opt("hours_to_show")) ?: 24.0
 
     /** `group_by`: "date" and "hour" end the window at the next midnight or hour ([MiniGraphData.windowEnd]). */
-    val groupBy: String = raw.optString("group_by")
+    val groupBy: String = raw.text("group_by").orEmpty()
     val aggregate: String = raw.optString("aggregate_func").ifEmpty { "avg" }
     val lineWidth: Double = num(raw.opt("line_width")) ?: 5.0
     val smoothing: Boolean? = raw.opt("smoothing") as? Boolean
@@ -91,7 +91,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
     private val show: JSONObject = raw.optJSONObject("show") ?: JSONObject()
 
     /** `show.graph: bar`: a bar an interval, `bar_spacing` apart, instead of the line. */
-    val bars: Boolean = show.optString("graph") == "bar"
+    val bars: Boolean = show.text("graph") == "bar"
     val barSpacing: Double = num(raw.opt("bar_spacing")) ?: 4.0
 
     /** One interval a day or an hour with a [groupBy], and no more than [MAX_BARS] bars (`buildConfig.js:162-179`). */
