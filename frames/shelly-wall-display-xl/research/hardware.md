@@ -840,6 +840,21 @@ That a panel without the property ends up as `localhost` is **read**, not reprod
 (`ShellyXlAgent.nameHost`). A name Shelly gave the panel stays. mDNSResponder reads the host name when it starts, so a
 panel whose `mdnsd` already runs shows the new name after its next restart.
 
+**Other frames.** A host name only helps on Shelly's Android. AOSP's mDNSResponder ignores it: `mDNSPosix.c`,
+`GetUserSpecifiedRFC1034ComputerName`, copies a fixed `"Android"` (read, `android10-release`, `android11-release` and
+`android13-release`). Newer Android's own advertiser makes up `Android_<random>` (read, `MdnsAdvertiser.generateHostname`),
+and `NsdServiceInfo.setHostname` is hidden from apps. The same PTR query on 2026-12-22 found (verified):
+
+| Frame | SRV target |
+|---|---|
+| `aqara-s1-plus` | `Android.local` |
+| `lululemon-mirror` | `mirror-<id>.local` |
+| `sonoff-nspanel-pro-120` | `NSPanelPro.local` |
+| `shelly-wall-display-xl` | `ShellyWallDisplay-<id>.local` |
+
+The X1i has Shelly's Android 11 and a `stargate.rc` too, so its app sets the property the same way; that its
+`stargate.rc` reads it is **untested**. A name for every frame needs an mDNS responder in the app.
+
 **Doesn't matter for:** adding the panel. Home Assistant connects by address, keys the entry by the MAC, and takes the
 node name from the API once connected.
 

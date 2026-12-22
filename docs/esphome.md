@@ -541,7 +541,7 @@ The test suite exercises `EspHomeApiTest` (end-to-end against real `aioesphomeap
 
 ## Limitations / known gaps
 
-- **mDNS hostname target:** mDNS advertises Android's hostname rather than `<node name>.local`; Home Assistant connects via the advertised IP and adopts `DeviceInfoResponse.name` automatically. Until the panel is added, Home Assistant's Discovered list shows that hostname in parentheses after the panel's name.
+- **mDNS hostname target:** mDNS advertises Android's hostname rather than `<node name>.local`; Home Assistant connects via the advertised IP and adopts `DeviceInfoResponse.name` automatically. Until the panel is added, Home Assistant's Discovered list shows that hostname in parentheses after the panel's name. Most Android devices use the fixed name `Android`, or `Android_` and random characters on newer versions, and apps can't change it. Shelly Wall Displays without a hostname get their node name.
 - **URL-based TTS:** Speech responses stream from Home Assistant URLs via ExoPlayer rather than raw PCM API audio (`SPEAKER` flag is not advertised).
 - **One active wake word:** `max_active_wake_words = 1`; custom wake word downloads pushed from Home Assistant are not supported (use the four built-in microWakeWord models).
 - **No acoustic echo cancellation / barge-in:** Wake word detections are paused while listening or speaking; tap the overlay to interrupt.

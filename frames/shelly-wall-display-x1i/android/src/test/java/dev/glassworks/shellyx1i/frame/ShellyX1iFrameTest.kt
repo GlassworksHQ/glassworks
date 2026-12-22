@@ -39,6 +39,21 @@ class ShellyX1iFrameTest {
         assertFalse(ShellyX1iApp.frame(app, "Jenna") is ShellyX1iFrame)
     }
 
+    @Test fun onlyAPanelShellyNeverNamedGetsItsNodeNameAsHostName() {
+        val p = mutableMapOf<String, String>()
+        val props = object : X1iProps {
+            override fun get(name: String) = p[name] ?: ""
+            override fun set(name: String, value: String) { p[name] = value }
+        }
+        val frame = ShellyX1iFrame(app, agent = ShellyX1iAgent(props))
+        frame.onNodeName("shelly-wall-display-x1i-a1b2c3")
+        assertEquals("shelly-wall-display-x1i-a1b2c3", p["persist.mdns.hostname"])
+
+        p["persist.mdns.hostname"] = "ShellyWallDisplay-A1B2C3"
+        frame.onNodeName("shelly-wall-display-x1i-a1b2c3")
+        assertEquals("ShellyWallDisplay-A1B2C3", p["persist.mdns.hostname"])
+    }
+
     @Test fun providesAndAgentMatchFrameJson() {
         val json = frameJson()
         val frame = ShellyX1iFrame(app)

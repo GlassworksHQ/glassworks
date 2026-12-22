@@ -57,8 +57,9 @@ interface Frame {
     val cpuThermalZone: String? get() = null
 
     /**
-     * The device's ESPHome node name is known, before mDNS announces it: for a frame whose Android has no host name of
-     * its own to announce. Runs on the device thread at every start.
+     * The device's ESPHome node name is known, before mDNS announces it: for a frame whose Android announces its
+     * host name and may have none (Shelly's). Stock Android announces a fixed `Android` whatever the host name is, so
+     * setting one there changes nothing. Runs on the device thread at every start.
      */
     fun onNodeName(name: String) {}
 
