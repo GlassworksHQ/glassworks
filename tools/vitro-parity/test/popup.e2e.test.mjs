@@ -98,6 +98,7 @@ test('the device probe opens a Bubble pop-up by its hash and reads it alone, in 
       assert.ok(texts.includes(name) && texts.includes(content), texts.join(', '));
       assert.ok(!open.texts.some((t) => t.visible === other || t.visible === 'On the dashboard'), 'only the open pop-up has texts');
       assert.deepEqual(open.regions.map((g) => g.name), ['popup']);
+      assert.deepEqual(open.texts.filter((t) => t.faded).map((t) => t.visible), [], 'its fade is off at rest, so every text is weighed');
       // It stays open while the run looks again, past the time the link is asked for again, and through a capture. Bubble's
       // notice about its older format comes up in that time (2 s after the cards), and goes.
       await page.waitForTimeout(5500);
@@ -123,6 +124,7 @@ test('the device probe opens a Bubble pop-up by its hash and reads it alone, in 
     assert.ok(top.length > 3 && top.length < 20, `cards 0 to ${top.at(-1)}`);
     assert.deepEqual(top, top.map((_, i) => i), 'the first ones, without a gap');
     assert.ok(long.texts.every((t) => t.box.y < slot.y + slot.h), 'nothing below its bottom edge');
+    assert.ok(long.texts.filter((t) => t.faded).every((t) => t.box.y + t.box.h > slot.y + slot.h - 60 * 1.5), 'only its last rows are under its fade');
     await page.evaluate(() => {
       const all = (root) => [...root.querySelectorAll('*')].flatMap((e) => [e, ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
       const open = all(document).find((e) => e.classList.contains('bubble-pop-up') && e.classList.contains('is-popup-opened'));
