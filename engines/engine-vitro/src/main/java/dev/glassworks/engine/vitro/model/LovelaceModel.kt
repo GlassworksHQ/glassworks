@@ -1064,11 +1064,29 @@ object CardRouter {
         return true
     }
 
+    private fun addMediaImageEntity(raw: Any?, out: MutableSet<String>) {
+        val ref = when (raw) {
+            is String -> raw.trim()
+            is JSONObject -> raw.text("media_content_id")?.trim()
+            else -> null
+        } ?: return
+        if (ref.startsWith("media-source://image/image.")) {
+            val eid = ref.substring(21)
+            if (isEntityId(eid)) out += eid
+        }
+    }
+
     private fun scanElements(arr: JSONArray?, out: MutableSet<String>) {
         if (arr == null) return
         for (i in 0 until arr.length()) {
             val el = arr.optJSONObject(i) ?: continue
             el.optString("entity", "").takeIf { isEntityId(it) }?.let { out += it }
+            addMediaImageEntity(el.opt("image"), out)
+            addMediaImageEntity(el.opt("dark_mode_image"), out)
+            el.optJSONObject("state_image")?.let { map ->
+                val keys = map.keys()
+                while (keys.hasNext()) addMediaImageEntity(map.opt(keys.next()), out)
+            }
             VisibilityCondition.parseList(el.optJSONArray("conditions")).forEach { it.referencedEntities(out) }
             scanElements(el.optJSONArray("elements"), out)
         }
@@ -1096,10 +1114,7 @@ object CardRouter {
     internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
         view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
-        view.backgroundObject?.let { bg ->
-            val ref = bg.optJSONObject("image")?.text("media_content_id") ?: bg.text("image")
-            if (ref != null && ref.startsWith("media-source://image/image.")) out += ref.substring(21)
-        }
+        view.backgroundObject?.let { bg -> addMediaImageEntity(bg.opt("image"), out) }
         fun scanJson(v: Any?) = ConfigEntities.scan(v, out)
         // An action's own `entity` (HA's handleAction: a more-info or toggle of another entity than the card's): the
         // More Info sheet it opens reads that entity from the store.
@@ -1123,6 +1138,7 @@ object CardRouter {
             c.entity?.let { out += it }
             c.entities().forEach { it.referencedEntities(out) }
             actionTargets(c.raw)
+            addMediaImageEntity(c.raw.opt("image"), out)
             c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
             // An entities card's `header` and `footer`: a graph's entity, a picture's actions' entities, and the buttons'
             // chips' entities and actions.

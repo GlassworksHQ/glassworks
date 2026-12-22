@@ -103,9 +103,12 @@ internal object MediaSourceResolver {
     ) {
         val eid = imageEntityId(mediaContentId)
         if (eid != null) {
-            val url = imageEntityUrl(eid, ctx.store[eid])
-            ctx.main.post { done(url) }
-            return
+            val state = ctx.store[eid]
+            if (state != null) {
+                ctx.main.post { done(imageEntityUrl(eid, state)) }
+                return
+            }
+            // Fall through to media_source/resolve_media WS if the image entity isn't in EntityStore yet.
         }
         val epoch = ctx.haConnectionEpoch()
         var cachedUrl: String? = null
@@ -183,20 +186,22 @@ internal object MediaSourceResolver {
         rawImage: String,
         maxDim: Int,
         fullColor: Boolean = true,
+        kind: String = "backdrop",
         done: (DecodedBitmap?) -> Unit,
     ) {
         if (!isMediaSource(rawImage)) {
-            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, onAuthFailure = null, done = done)
+            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, done = done)
             return
         }
-        val isEntity = imageEntityId(rawImage) != null
+        val eid = imageEntityId(rawImage)
         fun attempt(forceRefresh: Boolean) {
+            val resolvedFromStore = eid != null && ctx.store[eid] != null
             resolve(ctx, rawImage, forceRefresh = forceRefresh) { resolvedUrl ->
                 if (resolvedUrl == null) {
                     done(null)
                     return@resolve
                 }
-                val retryOnAuth: (() -> Unit)? = if (!forceRefresh && !isEntity) {
+                val retryOnAuth: (() -> Unit)? = if (!forceRefresh && !resolvedFromStore) {
                     {
                         invalidate(ctx, rawImage)
                         attempt(forceRefresh = true)
@@ -210,6 +215,7 @@ internal object MediaSourceResolver {
                     diagnosticLabel = rawImage,
                     maxDim = maxDim,
                     fullColor = fullColor,
+                    kind = kind,
                     onAuthFailure = retryOnAuth,
                     done = done,
                 )
@@ -224,12 +230,13 @@ internal object MediaSourceResolver {
         diagnosticLabel: String,
         maxDim: Int,
         fullColor: Boolean,
+        kind: String,
         onAuthFailure: (() -> Unit)?,
         done: (DecodedBitmap?) -> Unit,
     ) {
         val trimmed = rawUrl.trim { it <= ' ' }
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) {
-            val load = ImageLoads.start("backdrop", diagnosticLabel)
+            val load = ImageLoads.start(kind, diagnosticLabel)
             val generation = VitroImageCache.generation
             val natural = IntArray(2)
             DataImageLoader.load(trimmed, fullColor, ImagePool.executor, ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural) { bmp ->
@@ -255,7 +262,7 @@ internal object MediaSourceResolver {
             ctx.main.post { done(null) }
             return
         }
-        val load = ImageLoads.start("backdrop", diagnosticLabel)
+        val load = ImageLoads.start(kind, diagnosticLabel)
         val generation = VitroImageCache.generation
         fun deliver(result: DecodedBitmap?) {
             ctx.main.post {

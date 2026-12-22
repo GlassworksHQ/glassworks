@@ -1,0 +1,17 @@
+{
+  "title": "Picture card with { media_content_id } object image",
+  "frames": [
+    "s1"
+  ],
+  "card": {
+    "type": "picture",
+    "image": {
+      "media_content_id": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAIAAAAH5iiXAAAAOElEQVR42mPQjm4hG53MsiYbMYxaPGrxqMWjFo9aTLTFtlVRZKNqvx6y0ajFoxaPWjxq8ajFRCMAc6iQXUrkKSEAAAAASUVORK5CYII=",
+      "media_content_type": "image/png",
+      "metadata": {
+        "title": "photo.png"
+      }
+    },
+    "alt_text": "Living Room"
+  }
+}

@@ -456,6 +456,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
+        if (MediaSourceResolver.isMediaSource(trimmed)) {
+            MediaSourceResolver.loadDirect(this, trimmed, maxDim = MAX_IMAGE_DIM, fullColor = fullColor, kind = "image") { decoded ->
+                done(decoded?.bitmap)
+            }
+            return
+        }
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(null) }; return }

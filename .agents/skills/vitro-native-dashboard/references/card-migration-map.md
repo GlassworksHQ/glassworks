@@ -347,9 +347,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.todoOptions.keys.item_tap_action.why` | a row tap toggles in Vitro; HA's edit dialog isn't there |
 | `defs.bool.why` | Vitro reads a YAML boolean; HA treats any non-empty string (even "false") as true |
 | `defs.cssColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
-| `defs.imageUrl.dataImage.otherwise.why` | a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804) |
+| `defs.imageUrl.dataImage.otherwise.why` | only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
-| `defs.viewBackgroundImage.why` | a view background image must be a URL, supported data: image, or media-source:// id |
+| `defs.mediaImageUrl.why` | Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object) |
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
 | `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only, up to six digits before the point |
 | `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |

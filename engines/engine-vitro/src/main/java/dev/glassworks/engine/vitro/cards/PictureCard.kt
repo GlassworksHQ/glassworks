@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHaActions
@@ -249,11 +250,25 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
 
-        val staticImage = config.raw.text("image")
+        val staticImage = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
         val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
         if (staticImage != null && imageEntity == null) {
-            ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
+            val mediaImageEntity = MediaSourceResolver.imageEntityId(staticImage)
+            if (mediaImageEntity != null) {
+                var mediaGen = 0
+                var lastMediaUrl: String? = null
+                observe(mediaImageEntity) { s ->
+                    val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
+                        ?: if (s == null && lastMediaUrl == null) staticImage else return@observe
+                    if (target == lastMediaUrl) return@observe
+                    lastMediaUrl = target
+                    val gen = ++mediaGen
+                    ctx.loadImage(target, this) { bmp -> if (bmp != null && gen == mediaGen) showBitmap(bmp) }
+                }
+            } else {
+                ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
+            }
         }
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
         // the actions); the other picture cards use `name`.

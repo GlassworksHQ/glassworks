@@ -2643,18 +2643,18 @@
             }
           },
           "otherwise": {
-            "pattern": "^(?![\\x00-\\x20]|[/\\\\][\\t\\n\\r]*[/\\\\]|media-source://|data:)[^\\x00-\\x20]",
-            "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\\\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804)"
+            "pattern": "^(?![\\x00-\\x20]*(?:media-source://|data:))[\\x00-\\x20]*[^\\x00-\\x20]",
+            "why": "only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353)"
           }
         },
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",
         "note": "MdSvg (cards/MarkdownSvg.kt) draws the svg subset; DataImagesTest holds this list to it. HA's generated person initials (generate-lovelace-config.ts) are such an SVG."
       },
-      "viewBackgroundImage": {
+      "mediaImageUrl": {
         "anyOf": [
           "@imageUrl",
           {
-            "pattern": "^media-source://\\S+$"
+            "pattern": "^[\\x00-\\x20]*media-source://\\S+[\\x00-\\x20]*$"
           },
           {
             "keys": {
@@ -2662,7 +2662,7 @@
                 "anyOf": [
                   "@imageUrl",
                   {
-                    "pattern": "^media-source://\\S+$"
+                    "pattern": "^[\\x00-\\x20]*media-source://\\S+[\\x00-\\x20]*$"
                   }
                 ]
               },
@@ -2674,7 +2674,7 @@
             ]
           }
         ],
-        "why": "a view background image must be a URL, supported data: image, or media-source:// id"
+        "why": "Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object)"
       },
       "aspectRatio": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
@@ -2938,8 +2938,8 @@
                       "*"
                     ]
                   },
-                  "image": "@imageUrl",
-                  "dark_mode_image": "@imageUrl",
+                  "image": "@mediaImageUrl",
+                  "dark_mode_image": "@mediaImageUrl",
                   "image_entity": {
                     "entity": [
                       "image"
@@ -2947,7 +2947,7 @@
                   },
                   "state_image": {
                     "keys": {},
-                    "others": "@imageUrl"
+                    "others": "@mediaImageUrl"
                   },
                   "camera_image": {
                     "entity": [
@@ -2981,8 +2981,8 @@
                       "*"
                     ]
                   },
-                  "image": "@imageUrl",
-                  "dark_mode_image": "@imageUrl",
+                  "image": "@mediaImageUrl",
+                  "dark_mode_image": "@mediaImageUrl",
                   "image_entity": {
                     "entity": [
                       "image"
@@ -2990,7 +2990,7 @@
                   },
                   "state_image": {
                     "keys": {},
-                    "others": "@imageUrl"
+                    "others": "@mediaImageUrl"
                   },
                   "camera_image": {
                     "entity": [
@@ -5765,7 +5765,7 @@
       },
       "picture": {
         "keys": {
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "image_entity": {
             "entity": [
               "*"
@@ -5785,7 +5785,7 @@
             ]
           },
           "name": "@name",
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "camera_image": {
             "entity": [
               "camera"
@@ -5823,7 +5823,7 @@
           "entities": {
             "list": "@pictureGlanceEntity"
           },
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "camera_image": {
             "entity": [
               "camera"
@@ -5862,7 +5862,7 @@
       },
       "picture-elements": {
         "keys": {
-          "image": "@imageUrl",
+          "image": "@mediaImageUrl",
           "aspect_ratio": "@aspectRatio",
           "elements": {
             "list": "@pictureElement"
@@ -8379,7 +8379,7 @@
             },
             {
               "keys": {
-                "image": "@viewBackgroundImage",
+                "image": "@mediaImageUrl",
                 "size": {
                   "anyOf": [
                     {
