@@ -210,4 +210,50 @@ class AutoEntitiesParityEdgeCasesTest {
         assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"attributes":{"rgb_color":"$$[255,0,0]","last_seen":"< 10 m ago"}}]}}"""))))
         assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"domain":"sensor","entity_id":"/[a-z]+/"}]}}"""))))
     }
+
+    @Test
+    fun stateFilterMatchesBothRawAndTranslatedStateAndIncludePassThroughStaysNative() {
+        val st = store(
+            EntityState("light.desk", "on", emptyMap()),
+            EntityState("light.hall", "off", emptyMap()),
+            EntityState("binary_sensor.front_door", "on", mapOf("device_class" to "door")),
+            EntityState("binary_sensor.back_door", "off", mapOf("device_class" to "door")),
+            EntityState("sensor.room_temp", "21.5", mapOf("unit_of_measurement" to "°C")),
+        )
+        // Raw state still matches.
+        assertEquals(
+            listOf("light.desk"),
+            ids("""{"filter":{"include":[{"domain":"light","state":"on"}]}}""", st),
+        )
+        // Translated state matches ("On", "/^On$/", binary_sensor door "Open"/"Closed", formatted unit "21.5 °C").
+        assertEquals(
+            listOf("light.desk"),
+            ids("""{"filter":{"include":[{"domain":"light","state":"On"}]}}""", st),
+        )
+        assertEquals(
+            listOf("light.desk"),
+            ids("""{"filter":{"include":[{"domain":"light","state":"/^On$/"}]}}""", st),
+        )
+        assertEquals(
+            listOf("binary_sensor.front_door"),
+            ids("""{"filter":{"include":[{"domain":"binary_sensor","state":"Open"}]}}""", st),
+        )
+        assertEquals(
+            listOf("binary_sensor.back_door"),
+            ids("""{"filter":{"include":[{"domain":"binary_sensor","state":"Closed"}]}}""", st),
+        )
+        assertEquals(
+            listOf("sensor.room_temp"),
+            ids("""{"filter":{"include":[{"domain":"sensor","state":"*°C"}]}}""", st),
+        )
+        // Compat: translated state patterns and filter.include section/divider rows stay native; unknown row falls back.
+        assertNull(WebFallback.cardReason(LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"type":"section","label":"Open"},{"type":"divider"},{"domain":"binary_sensor","state":"Open"},{"domain":"light","state":"/^On$/"}]}}"""))))
+        org.junit.Assert.assertNotNull(
+            WebFallback.cardReason(
+                LovelaceParser.parseCard(
+                    JSONObject("""{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{"include":[{"type":"custom:unknown-row"}]}}"""),
+                ),
+            ),
+        )
+    }
 }

@@ -4907,24 +4907,31 @@
           }
         ]
       },
-      "autoEntitiesState": {
-        "why": "auto-entities also matches the translated state; Vitro matches the raw state only",
-        "anyOf": [
-          {
-            "pattern": "^(?:<=|>=|==|<|>|=)\\s*-?\\d+(?:\\.\\d+)?\\s*$"
+      "autoEntitiesIncludeEntry": {
+        "by": "type",
+        "default": "(rule)",
+        "why": "a pass-through row in filter.include Vitro doesn't draw natively",
+        "cases": {
+          "(rule)": "@autoEntitiesRule",
+          "divider": {
+            "keys": {
+              "type": "any"
+            }
           },
-          {
-            "pattern": "^[a-z0-9_.*-]+$"
+          "section": {
+            "keys": {
+              "type": "any",
+              "label": "text"
+            }
           }
-        ],
-        "note": "the real `state` rule also matches the translated state (formatEntityState: 'On', 'Open', '21.5 °C'); Vitro matches only the raw state. So only numeric comparisons and lowercase raw-state tokens or globs; regexes and capitalized values could target the translation"
+        }
       },
       "autoEntitiesRule": {
         "keys": {
           "domain": "@autoEntitiesValue",
           "entity_id": "@autoEntitiesValue",
           "name": "@autoEntitiesValue",
-          "state": "@autoEntitiesState",
+          "state": "@autoEntitiesValue",
           "attributes": "any",
           "group": {
             "entity": [
@@ -9223,7 +9230,7 @@
           "filter": {
             "keys": {
               "include": {
-                "list": "@autoEntitiesRule"
+                "list": "@autoEntitiesIncludeEntry"
               },
               "exclude": {
                 "list": "@autoEntitiesRule"

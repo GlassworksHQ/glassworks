@@ -146,7 +146,7 @@ object AutoEntitiesFilter {
                 "options", "sort" -> true
                 "domain" -> matchValue(v, s.domain, now)
                 "entity_id" -> matchValue(v, s.entityId, now)
-                "state" -> matchValue(v, s.state, now)
+                "state" -> matchValue(v, s.state, now) || matchValue(v, HaStateDisplay.formatEntityState(s), now)
                 // The `friendly_name` attribute itself (`entity.attributes?.friendly_name`): an entity without one
                 // has no name to match, never the one Vitro makes up from its id.
                 "name" -> matchValue(v, if (s.attributes.containsKey("friendly_name")) s.attributes["friendly_name"] else UNDEFINED, now)
