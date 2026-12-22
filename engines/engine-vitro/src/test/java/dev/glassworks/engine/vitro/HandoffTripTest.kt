@@ -18,6 +18,7 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,6 +45,7 @@ import java.time.Duration
 class HandoffTripTest {
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
+    private var configured = living
     private lateinit var activity: Activity
     private val server = FakeHaServer()
     private val host = RecordingHost()
@@ -56,7 +58,7 @@ class HandoffTripTest {
         server.dashboards = JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "web-test").put("title", "Web"))
         server.dashboardConfigs = mapOf("web-test" to JSONObject("""{"strategy": {"type": "areas"}}"""))
         engine = VitroEngine(
-            fallback = fb, settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living) },
+            fallback = fb, settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = configured) },
             enabled = { true }, tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         )
         page = engine.open(activity, host, Color.BLACK)
@@ -84,7 +86,9 @@ class HandoffTripTest {
     /** A document of HA's page, with the helper in it. */
     private inner class Document(override val url: String, override val topLevel: Boolean = true) : PagePort {
         // The recorder's reads, which a page left behind answers before it goes.
+        val asked = ArrayList<String>()
         override fun post(message: JSONObject) {
+            asked += message.optString("type")
             if (message.has("seq")) frontend.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")))
         }
         fun says(type: String) { frontend.onPortMessage(this, JSONObject().put("type", type)); idle() }
@@ -95,6 +99,30 @@ class HandoffTripTest {
         if (topLevel) frontend.onPageStart(url)
         frontend.onConnect(it)
         idle()
+    }
+
+    /** A dashboard someone turned into one Vitro draws. */
+    private val cards = JSONObject("""{"views": [{"title": "Home", "path": "home", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}""")
+
+    private fun edited(path: String?) {
+        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated").put("data", JSONObject().put("url_path", path ?: JSONObject.NULL)))
+        after(500)
+    }
+
+    /** HA's page is on the strategy dashboard, up and idle. */
+    private fun strategyInHomeAssistant(): Document {
+        open("$base/web-test/home")
+        awaitCondition("left to HA", tick = { idle() }) { fb.opens.any { it.background == Color.BLACK } && native.visibility == View.VISIBLE }
+        return document("$base/web-test/home").also { it.says("ready"); uncovered("a strategy") }
+    }
+
+    /** Vitro asks HA's page whether it can go, and takes the page back only once it says so. */
+    private fun cameBack(doc: Document) {
+        awaitCondition("the page is asked", tick = { after(50) }) { "whenIdle" in doc.asked }
+        after(2_000)
+        uncovered("not before the page says nothing is open")
+        doc.says("frontendIdle")
+        awaitCondition("back by itself", tick = { after(50) }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
     }
 
     private fun open(url: String) { page.load(url); idle() }
@@ -189,15 +217,11 @@ class HandoffTripTest {
     }
 
     @Test fun aDashboardComesBackByItselfOnceAnEditMakesItOneVitroDraws() {
-        open("$base/web-test/home")
-        awaitCondition("left to HA", tick = { idle() }) { fb.opens.any { it.background == Color.BLACK } }
-        document("$base/web-test/home").says("ready")
-        uncovered("a strategy")
-        fun edited(path: String) { server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated").put("data", JSONObject().put("url_path", path))); after(500) }
+        val doc = strategyInHomeAssistant()
 
         edited("web-test")
         uncovered("still a strategy")
-        server.dashboardConfigs = mapOf("web-test" to JSONObject("""{"views": [{"title": "Home", "path": "home", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}"""))
+        server.dashboardConfigs = mapOf("web-test" to cards)
         edited("wall-test")
         uncovered("another dashboard's edit")
         // Saved with the editor open: it stays until the editor closes.
@@ -205,9 +229,152 @@ class HandoffTripTest {
         edited("web-test")
         uncovered("the editor is open")
         frontend.onLocationChange("$base/web-test/home")
-        awaitCondition("back by itself", tick = { after(50) }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
+        cameBack(doc)
         awaitCondition("the edited dashboard", tick = { idle() }) { native.dashboard?.views?.singleOrNull()?.title == "Home" }
         assertTrue(page.canGoBack)
+    }
+
+    @Test fun anEditorOrDialogTheAddressDoesntShowIsNeverInterrupted() {
+        // Take control saves, then opens the editor; the YAML editor of a strategy dashboard never says so in the address.
+        val doc = strategyInHomeAssistant()
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        edited("web-test")
+        after(10_000)
+        uncovered("the page hasn't said nothing is open")
+        document("$base/web-test/home", topLevel = false).says("frontendIdle")
+        after(500)
+        uncovered("a frame's word")
+        // It moves on to another tab while it's open, then closes it.
+        frontend.onLocationChange("$base/web-test/home?edit=1")
+        doc.says("frontendIdle")
+        after(500)
+        uncovered("the address says it's open")
+        frontend.onLocationChange("$base/web-test/home")
+        doc.asked.clear()
+        edited("web-test")
+        cameBack(doc)
+    }
+
+    @Test fun thePencilsVisitIsNeverInterrupted() {
+        native.header.invokeAction(HeaderAction.EDIT)
+        idle()
+        val doc = document(living)
+        doc.says("ready")
+        uncovered("HA's editor, asked for from the native header")
+        val config = JSONObject(FakeHaServer.DASHBOARD_JSON).put("title", "Edited")
+        server.dashboardConfigs = server.dashboardConfigs + ("wall-test" to config)
+        edited("wall-test")
+        after(5_000)
+        doc.says("frontendIdle")
+        after(500)
+        uncovered("the user is editing it")
+        assertFalse("whenIdle" in doc.asked)
+    }
+
+    @Test fun anEditThatCouldntBeReadIsLookedAtAgain() {
+        val doc = strategyInHomeAssistant()
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        server.configError = "home_assistant_error"
+        edited("web-test")
+        after(2_000)
+        uncovered("the read failed")
+        assertFalse("whenIdle" in doc.asked)
+        server.configError = null
+        frontend.onLocationChange("$base/web-test/home")
+        cameBack(doc)
+    }
+
+    @Test fun anEditMadeWhileTheConnectionWasDownIsSeenOnceItIsBack() {
+        val doc = strategyInHomeAssistant()
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("reconnected", tick = { after(500) }) { server.connectUrls.size > before }
+        cameBack(doc)
+    }
+
+    @Test fun anotherWebsiteIsNoDashboardOfThisHomeAssistant() {
+        open("https://example.com/")
+        document("https://example.com/").says("ready")
+        uncovered("a website")
+        val loads = fp.loads.size
+        server.dashboardConfigs = server.dashboardConfigs + ("lovelace" to cards)
+        edited(null)
+        after(2_000)
+        uncovered("the default dashboard's edit is not this page's")
+        assertEquals("the page isn't loaded again", loads, fp.loads.size)
+        assertEquals(0, fp.reloads)
+    }
+
+    @Test fun anEditSeenWhileTheNativeViewIsUpOpensNativelyNextTime() {
+        strategyInHomeAssistant()
+        page.goBack(); settleHandoff()
+        covered("back on the dashboard")
+        val loads = fp.loads.size
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        edited("web-test")
+        covered("nothing moves")
+        open("$base/web-test/home")
+        awaitCondition("drawn natively", tick = { after(50) }) { native.dashboard?.views?.singleOrNull()?.title == "Home" }
+        covered("no trip to HA")
+        assertEquals(loads, fp.loads.size)
+    }
+
+    @Test fun aServersRedirectIsStillThisTripsPage() {
+        // GeckoView says where a redirect went only as the page's location: no second onPageStart.
+        open("$base/energy")
+        frontend.onPageStart("$base/energy")
+        frontend.onLocationChange("https://www.example.com/energy")
+        val doc = Document("https://www.example.com/energy").also { frontend.onConnect(it) }
+        doc.says("launch")
+        covered("loading")
+        doc.says("ready")
+        uncovered("the page it led to")
+        // What a page left behind says of where it is doesn't make it the next trip's.
+        page.goBack(); settleHandoff()
+        open("$base/todo")
+        frontend.onLocationChange("https://www.example.com/energy")
+        Document("https://www.example.com/energy").also { frontend.onConnect(it) }.says("ready")
+        covered("reported before this trip's page began")
+        frontend.onPageStart("$base/todo")
+        frontend.onLocationChange("https://www.example.com/energy")
+        doc.says("ready")
+        covered("a page known to be left behind")
+    }
+
+    @Test fun onlyThisTripsLoadCanFail() {
+        open("$base/energy")
+        frontend.onPageStop(false)
+        covered("the load before it, ended")
+        frontend.onPageStart("$base/energy")
+        frontend.onPageStop(false)
+        uncovered("its own error")
+    }
+
+    @Test fun withNowhereToGoBackToThereIsNoCancelAndBackShowsHomeAssistantsPage() {
+        // The panel is set to a dashboard HA draws: no native dashboard was ever on screen.
+        page.close()
+        configured = "$base/web-test/home"
+        page = engine.open(activity, host, Color.BLACK)
+        activity.setContentView(page.view)
+        page.load(configured)
+        awaitCondition("left to HA", tick = { idle() }) { fb.pages.last().loads.isNotEmpty() }
+        fun shown() = fb.pages.last()
+        fun host() = fb.opens.last().host
+        fun ready(url: String) { host().onPageStart(url); val d = Document(url); host().onConnect(d); host().onPortMessage(d, JSONObject().put("type", "ready")); settleHandoff() }
+        ready(configured)
+        assertEquals(View.GONE, native.visibility)
+        open("$base/energy")
+        ready("$base/energy")
+        page.loadHome(configured)
+        awaitCondition("home again", tick = { idle() }) { shown().loads.last() == configured }
+        assertEquals("the native view covers it", View.VISIBLE, native.visibility)
+        after(HandoffCurtain.CANCEL_AFTER_MS + 500)
+        val veil = (page.view as ViewGroup).run { (0 until childCount).map(::getChildAt).filterIsInstance<HandoffVeil>().single() }
+        assertEquals("nowhere to cancel to", View.INVISIBLE, veil.cancel.visibility)
+        page.goBack(); settleHandoff()
+        assertEquals("Back shows HA's page", View.GONE, native.visibility)
+        assertEquals(View.VISIBLE, shown().view.visibility)
     }
 
     @Test fun anotherTabOfTheSameDashboardAndLeavingTheEditorComeBack() {

@@ -304,6 +304,90 @@ class HandoffCurtainTest {
     }
 
     @Test
+    fun aSecondPageStartsItsOwnWait() {
+        val c = curtain()
+        c.forward(nativeShown = true, title = "Energy", cancel = { settled += "cancel" }) { settled += "first" }
+        c.loading()
+        after(HandoffCurtain.SLOW_AFTER_MS + 500)
+        val veil = c.veil!!
+        assertEquals(View.VISIBLE, veil.slow.visibility)
+        c.forward(nativeShown = true, title = "To-do lists", cancel = { settled += "cancel" }) { settled += "second" }
+        assertEquals("Opening To-do lists", veil.label.text.toString())
+        assertEquals("the first page's slow word went with it", View.INVISIBLE, veil.slow.visibility)
+        assertEquals("the way out stays", View.VISIBLE, veil.cancel.visibility)
+        after(HandoffCurtain.SLOW_AFTER_MS + 500)
+        assertEquals("its own", View.VISIBLE, veil.slow.visibility)
+    }
+
+    @Test
+    fun cancelDoesNothingOnceThePageIsComingIn() {
+        val c = curtain()
+        c.forward(nativeShown = true, cancel = { settled += "cancel" }) { settled += "gone" }
+        after(HandoffCurtain.CANCEL_AFTER_MS + 500)
+        val veil = c.veil!!
+        c.reveal()
+        after(HandoffCurtain.FADE_MS / 2)
+        veil.cancel.performClick()
+        after(HandoffCurtain.FADE_MS)
+        assertEquals(listOf("gone"), settled)
+    }
+
+    /** The native view and HA's page, each with something to press in it. */
+    private inner class Pages {
+        val card = button()
+        val native = FrameLayout(activity).also { it.addView(card); container.addView(it) }
+        val link = button()
+        val page = FrameLayout(activity).apply { isFocusable = true; isFocusableInTouchMode = true; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES; addView(link); container.addView(this) }
+        val curtain = HandoffCurtain(container, native, Handler(Looper.getMainLooper()), look = { HandoffLook.of(testTheme()) }, animating = { animations })
+        private fun button() = View(activity).apply { isFocusable = true; isClickable = true; layoutParams = FrameLayout.LayoutParams(50, 50) }
+        fun hidden() = listOf(native, page).map { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+    }
+
+    @Test
+    fun keysAndTalkBackReachOnlyTheVeilWhileItCovers() {
+        val p = Pages()
+        idle()
+        assertTrue(p.card.requestFocus())
+        p.curtain.forward(nativeShown = true, title = "Energy", cancel = { settled += "cancel" }) { p.native.visibility = View.GONE }
+        // From the start: OK on a D-pad presses whatever has the focus, veil or not.
+        assertNull("the card under it lost the focus", container.findFocus())
+        assertFalse(p.card.requestFocus())
+        assertFalse(p.page.requestFocus())
+        assertFalse(p.link.requestFocus())
+        assertEquals(listOf(true, true), p.hidden())
+        after(HandoffCurtain.CANCEL_AFTER_MS + 500)
+        val veil = p.curtain.veil!!
+        assertEquals("a D-pad's OK cancels", veil.cancel, container.findFocus())
+        assertEquals("Opening Energy", veil.accessibilityPaneTitle?.toString())
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, veil.slow.accessibilityLiveRegion)
+
+        p.curtain.reveal()
+        after(HandoffCurtain.FADE_MS / 2)
+        assertEquals("until it's gone", listOf(true, true), p.hidden())
+        after(HandoffCurtain.FADE_MS)
+        assertEquals(listOf(false, false), p.hidden())
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, p.page.importantForAccessibility)
+        assertTrue("keys go to HA's page", p.page.hasFocus())
+        assertTrue(p.page.isFocusableInTouchMode)
+    }
+
+    @Test
+    fun aCancelledTripGivesTheFocusBackToTheCard() {
+        val p = Pages()
+        idle()
+        p.card.requestFocus()
+        p.curtain.forward(nativeShown = true, cancel = { p.curtain.back(fallbackShown = true) {} }) { settled += "gone" }
+        after(HandoffCurtain.CANCEL_AFTER_MS + 500)
+        // Another page while it covers: still shut, and still the first one's to give back.
+        p.curtain.forward(nativeShown = true, cancel = { p.curtain.back(fallbackShown = true) {} }) { settled += "gone" }
+        assertEquals(listOf(true, true), p.hidden())
+        p.curtain.veil!!.cancel.performClick()
+        assertEquals(listOf(false, false), p.hidden())
+        assertEquals(p.card, container.findFocus())
+        assertEquals(emptyList<String>(), settled)
+    }
+
+    @Test
     fun aPageReadyBeforeThenNeverFlashesACancel() {
         val c = curtain()
         c.forward(nativeShown = true) { settled += "gone" }

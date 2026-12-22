@@ -44,7 +44,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   };
   const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
   const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
-  const lovelace = shadowOf("hui-root", huiElement);
+  // What ha-panel-lovelace shows, by selector: hui-root unless the test puts something else there ([panelHolds]).
+  const panelHolds = { "hui-root": huiElement };
+  const lovelace = { shadowRoot: { querySelector: (sel) => panelHolds[sel] ?? null }, wrappedJSObject: {} };
   // [sidebar]: home-assistant-main's ha-sidebar, beside the panel.
   const main = { shadowRoot: { querySelector: (sel) => (sel === "ha-panel-lovelace" ? lovelace : sel === "ha-sidebar" ? sidebar : null) } };
   main.dispatchEvent = (event) => events.push(event);
@@ -103,7 +105,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement,
+    launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, lovelace, document,
+    location: ctx.location,
+    edit(on) { editing = on; },
     emit(type, detail, source) {
       for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail }, composedPath: () => [{ localName: source }] });
     },
@@ -738,6 +742,71 @@ test("More Info reports Close only for a Vitro hand-off in the top document", ()
   close(p);
   close(p);
   assert.deepEqual(reports(), [{ type: "moreInfoClosed" }]);
+});
+
+test("the app may take the page back only once nothing of the user's is open in it", () => {
+  const start = () => page({ hui: true, search: "" });
+  const idle = (p) => p.posted.filter((m) => m.type === "frontendIdle").length;
+  const field = (localName, more) => ({ localName, ...more });
+  // What each opens, and what closes it.
+  const cases = {
+    "nothing": [() => {}, null],
+    "HA's edit mode": [(p) => p.edit(true), (p) => p.edit(false)],
+    "edit mode not drawn yet": [(p) => { p.lovelace.wrappedJSObject.lovelace = { editMode: true }; }, (p) => { p.lovelace.wrappedJSObject.lovelace.editMode = false; }],
+    "the address's editor": [(p) => { p.location.search = "?edit=1"; }, (p) => { p.location.search = ""; }],
+    "a strategy dashboard's YAML editor": [
+      (p) => { p.panelHolds["hui-editor"] = {}; delete p.panelHolds["hui-root"]; },
+      (p) => { delete p.panelHolds["hui-editor"]; p.panelHolds["hui-root"] = p.huiElement; }],
+    "Take control's dialog": [
+      (p) => p.emit("show-dialog", { dialogTag: "hui-dialog-save-config" }),
+      (p) => {
+        p.emit("dialog-closed", { dialog: "hui-dialog-save-config" }, "custom-card");
+        p.advance(600);
+        assert.equal(idle(p), 0, "a card can't close HA's dialog");
+        p.emit("dialog-closed", { dialog: "hui-dialog-save-config" }, "hui-dialog-save-config");
+      }],
+    "a dialog that closes without its name": [
+      (p) => p.emit("show-dialog", { dialogTag: "dialog-box" }), (p) => p.emit("dialog-closed", {}, "dialog-box")],
+    "a page HA is still loading": [(p) => { delete p.panelHolds["hui-root"]; }, (p) => { p.panelHolds["hass-error-screen"] = {}; }],
+    "a text field": [
+      (p) => { p.document.activeElement = field("home-assistant", { shadowRoot: { activeElement: field("textarea") } }); },
+      (p) => { p.document.activeElement = field("home-assistant", { shadowRoot: { activeElement: null } }); }],
+    "a text input": [(p) => { p.document.activeElement = field("input", { type: "text" }); }, (p) => { p.document.activeElement = field("input", { type: "checkbox" }); }],
+  };
+  for (const [name, [open, close]] of Object.entries(cases)) {
+    const p = start();
+    open(p);
+    p.advance(60_000);
+    assert.equal(idle(p), 0, "nobody asked: " + name);
+    p.send({ type: "whenIdle" });
+    p.send({ type: "whenIdle" });
+    if (close) {
+      p.advance(60_000);
+      assert.equal(idle(p), 0, name);
+      close(p);
+      p.advance(600);
+    }
+    assert.equal(idle(p), 1, "one answer: " + name);
+    p.advance(60_000);
+    assert.equal(idle(p), 1, "and no more by itself: " + name);
+    // Asked again later, it looks again.
+    open(p);
+    p.send({ type: "whenIdle" });
+    assert.equal(idle(p), close ? 1 : 2, "again: " + name);
+  }
+});
+
+test("a frame or a page that isn't HA's never says it can go, and HA's toasts don't hold it", () => {
+  for (const p of [page({ hui: true, frame: true, search: "" }), page({ search: "" }), page({ hass: {}, search: "" })]) {
+    p.send({ type: "whenIdle" });
+    p.advance(60_000);
+    assert.equal(p.posted.filter((m) => m.type === "frontendIdle").length, 0);
+  }
+  // Shown as a dialog, but not one: HA never says it closed.
+  const p = page({ hui: true, search: "" });
+  p.emit("show-dialog", { dialogTag: "notification-manager" });
+  p.send({ type: "whenIdle" });
+  assert.equal(p.posted.filter((m) => m.type === "frontendIdle").length, 1);
 });
 
 test("a native header tap invokes HA's matching overflow action once and waits for nested dialogs", () => {
