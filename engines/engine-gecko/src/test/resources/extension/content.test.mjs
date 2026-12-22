@@ -871,6 +871,43 @@ test("text typed and left in a field holds the page until it's sent, cleared or 
   assert.equal(ask(), 1);
 });
 
+test("text typed on a view HA keeps aside holds the page from the other tabs too", () => {
+  // hui-root.ts keeps the views it showed (_viewCache) and puts the same element back, its text with it.
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  const waived = {};
+  const view = { localName: "hui-view", wrappedJSObject: waived, parentNode: null };
+  const card = { localName: "hui-todo-list-card", parentNode: { host: undefined, parentNode: view } };
+  const add = { localName: "input", type: "text", value: "Milk", isConnected: true, parentNode: { parentNode: null, host: card } };
+  p.huiElement.wrappedJSObject._viewCache = { 0: waived, 1: {} };
+  p.emit("input", null, [add]);
+  add.isConnected = false; // tab B
+  p.send({ type: "whenIdle" });
+  p.advance(5_000);
+  assert.equal(idle(), 0, "kept on the view aside");
+  add.isConnected = true; // back on tab A
+  p.advance(5_000);
+  assert.equal(idle(), 0, "and still there");
+  add.isConnected = false;
+  p.huiElement.wrappedJSObject._viewCache = { 1: {} }; // the dashboard changed: HA dropped it
+  p.advance(600);
+  assert.equal(idle(), 1);
+});
+
+test("a dialog opened again is not taken for the one that went", () => {
+  const p = page({ hui: true, search: "" });
+  const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  p.haHolds["dialog-box"] = {};
+  p.emit("show-dialog", { dialogTag: "dialog-box" });
+  p.send({ type: "whenIdle" });
+  p.advance(600);
+  p.emit("dialog-closed", { dialog: "dialog-box" }, "dialog-box");
+  delete p.haHolds["dialog-box"];
+  p.emit("show-dialog", { dialogTag: "dialog-box" }); // its new element comes a moment later
+  p.advance(600);
+  assert.equal(idle(), 0);
+});
+
 test("a dialog taken off the page without closing doesn't hold it for good", () => {
   const p = page({ hui: true, search: "" });
   const idle = () => p.posted.filter((m) => m.type === "frontendIdle").length;

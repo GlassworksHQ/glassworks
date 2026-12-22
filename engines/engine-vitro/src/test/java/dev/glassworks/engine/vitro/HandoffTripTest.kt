@@ -294,17 +294,99 @@ class HandoffTripTest {
         cameBack(doc)
     }
 
-    @Test fun homeComesBackOnTheNextConnectionAfterItsReadFailed() {
-        server.failAreaRegistry = true
-        open("$base/home")
-        awaitCondition("left to HA", tick = { after(500) }) { fb.opens.any { it.background == Color.BLACK } }
-        val doc = document("$base/home").also { it.says("ready") }
-        uncovered("its areas can't be read")
-        server.failAreaRegistry = false
+    /** HA's page shows [url] because what Vitro reads for it failed ([fail]), then the connection comes back and it doesn't. */
+    private fun failedThenReconnected(url: String, open: String = url, fail: (Boolean) -> Unit): Document {
+        // Home and HA's panels are no dashboards HA stores: asked for the config of one, it has none.
+        server.missingDashboards += listOf("home") + server.otherPanels.keys
+        fail(true)
+        open(url)
+        awaitCondition("$url left to HA", tick = { after(500) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == url }
+        val doc = document(url).also { it.says("ready") }
+        uncovered("its data can't be read")
+        fail(false)
+        if (open != url) { frontend.onLocationChange(open); idle() }
+        val before = server.connectUrls.size
         server.dropConnection()
-        server.awaitReconnect("the page is asked", tick = { after(50) }) { "whenIdle" in doc.asked }
+        server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
+        // What the reconnect asks for, answered in real time.
+        repeat(20) { Thread.sleep(20); after(50) }
+        return doc
+    }
+
+    private fun vitroHasIt(url: String) =
+        awaitCondition("$url again", tick = { after(50) }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
+
+    @Test fun homeComesBackOnTheNextConnectionAfterItsReadFailed() {
+        val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
+        assertTrue("the page is asked", "whenIdle" in doc.asked)
         doc.says("frontendIdle")
-        awaitCondition("Home again", tick = { after(50) }) { native.visibility == View.VISIBLE && fp.view.visibility == View.GONE }
+        vitroHasIt("Home")
+    }
+
+    @Test fun homeStillComesBackWhenItsPageMovesOrLoadsAgainBeforeItCanGo() {
+        val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
+        doc.says("ready")
+        frontend.onLocationChange("$base/home/0")
+        repeat(20) { Thread.sleep(20); after(500) }
+        uncovered("the page hasn't said nothing is open")
+        doc.says("frontendIdle")
+        vitroHasIt("Home")
+    }
+
+    @Test fun homeStillComesBackWithMoreInfoOpenAsTheConnectionReturns() {
+        val doc = failedThenReconnected("$base/home", open = "$base/home?more-info-entity-id=light.lounge_lamp") { server.failAreaRegistry = it }
+        doc.says("frontendIdle")
+        repeat(10) { Thread.sleep(20); after(50) }
+        uncovered("the dialog is open")
+        frontend.onLocationChange("$base/home")
+        repeat(10) { Thread.sleep(20); after(50) }
+        doc.says("frontendIdle")
+        vitroHasIt("Home")
+    }
+
+    @Test fun lightsClimateSecurityAndMaintenanceComeBackTheSameWay() {
+        // An administrator's Security panel has a pencil, and is HA's to draw.
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        server.otherPanels = mapOf("light" to "light", "climate" to "climate", "security" to "security", "maintenance" to "maintenance")
+        server.pushPanelsUpdated()
+        awaitCondition("the panels", tick = { after(50) }) { native.sidebar.panels().any { it.path == "climate" } }
+        for (panel in server.otherPanels.keys) {
+            val url = "$base/$panel?historyBack=1"
+            val doc = failedThenReconnected(url) { server.failStates = it }
+            doc.says("ready")
+            repeat(20) { Thread.sleep(20); after(50) }
+            uncovered("$panel: the page hasn't said nothing is open")
+            doc.says("frontendIdle")
+            vitroHasIt(panel)
+            page.goBack(); settleHandoff()
+        }
+    }
+
+    @Test fun aPanelWithoutItsArrowStaysHomeAssistants() {
+        // `/light` with no historyBack is HA's own page to draw, whatever failed before.
+        server.otherPanels = mapOf("light" to "light")
+        server.pushPanelsUpdated()
+        awaitCondition("the panel", tick = { after(50) }) { native.sidebar.panels().any { it.path == "light" } }
+        val doc = failedThenReconnected("$base/light?historyBack=1", open = "$base/light") { server.failStates = it }
+        doc.says("ready")
+        doc.says("frontendIdle")
+        repeat(20) { Thread.sleep(20); after(50) }
+        uncovered("no arrow")
+        assertEquals(1, fp.loads.size)
+    }
+
+    @Test fun aSecondFailureDoesntSendThePageBackAndForth() {
+        val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
+        server.failAreaRegistry = true
+        doc.says("frontendIdle")
+        awaitCondition("asked again, and HA's once more", tick = { after(500) }) { fp.loads.count { it == "$base/home" } == 2 }
+        val again = document("$base/home").also { it.says("ready") }
+        uncovered("it failed again")
+        repeat(20) { Thread.sleep(20); after(500) }
+        again.says("frontendIdle")
+        repeat(20) { Thread.sleep(20); after(500) }
+        uncovered("it stays until the next connection")
+        assertEquals(2, fp.loads.count { it == "$base/home" })
     }
 
     @Test fun anotherWebsiteIsNoDashboardOfThisHomeAssistant() {

@@ -540,8 +540,8 @@ class VitroEngine(
 
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
         private val edited: EditedDashboards = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } },
-            mine = { toolbarVisit == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) },
-            fetch = { path, done -> client?.readConfig(path) { main.post { if (!disposed) done(it) } } },
+            mine = { toolbarVisit == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) && !frontendPanel(it) && !StrategyPanels.webOnly(it) },
+            fetch = { path, done -> client?.readConfig(path) { config, none -> main.post { if (!disposed) done(config, none) } } },
             draws = ::drawsEdited,
             later = { ms, run -> main.postDelayed({ if (!disposed) run() }, ms) },
             whenIdle = trip::askWhenIdle,
@@ -1402,6 +1402,7 @@ class VitroEngine(
                 publishDrawing()
             }
             fallbackFront = false
+            edited.nativeIsBack()
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
@@ -1522,8 +1523,7 @@ class VitroEngine(
         private fun leadsBack() = toolbarVisit != null || history.any(::drawsNatively) || returnTarget() != null
 
         /** Whether Vitro draws what [url] opens, now that its dashboard is [config]: not one that is HA's for another reason. */
-        private fun drawsEdited(url: String, config: DashboardConfig): Boolean = !frontendPanel(url) && !StrategyPanels.webOnly(url) &&
-            !HomeDashboardStrategy.webOnly(url, client?.haConfig) &&
+        private fun drawsEdited(url: String, config: DashboardConfig): Boolean = !HomeDashboardStrategy.webOnly(url, client?.haConfig) &&
             frontendDashboards.why(OAuth.origin(url) to LovelaceParser.parseRoute(url).first) != VitroDrawing.ADMIN_ONLY &&
             vitroView.drawsWith(url, config, currentUserId())
 

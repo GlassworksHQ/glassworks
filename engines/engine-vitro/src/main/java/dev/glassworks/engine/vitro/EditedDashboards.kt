@@ -22,14 +22,15 @@ import org.json.JSONObject
  * nothing is open ([idle]). A page that doesn't say so keeps the panel.
  *
  * An edit stays to be looked at until Vitro took the page or its config says it's still HA's: not when its config can't be
- * read, or the page moves on meanwhile. Main thread.
+ * read, or the page moves on meanwhile. So does one HA's page shows because its read failed on the last connection. Main thread.
  */
 internal class EditedDashboards(
     /** Where HA's page is now, or null while the native view is in front. */
     private val at: () -> String?,
     /** Whether a URL is one of this Home Assistant's dashboards, and the user isn't there for one of HA's own actions (the pencil). */
     private val mine: (url: String) -> Boolean,
-    private val fetch: (path: String?, done: (DashboardConfig?) -> Unit) -> Unit,
+    /** Reads the config HA has for a dashboard: null when it can't be read, for good when HA has none ([none]). */
+    private val fetch: (path: String?, done: (config: DashboardConfig?, none: Boolean) -> Unit) -> Unit,
     /** Whether Vitro draws what a URL opens, with that config. */
     private val draws: (url: String, config: DashboardConfig) -> Boolean,
     /** Runs something after that many ms. */
@@ -41,6 +42,8 @@ internal class EditedDashboards(
     private val takeBack: (url: String) -> Unit,
 ) {
     private val edited = HashSet<String?>()
+    /** Those Vitro's own read failed for, on a connection that's gone: Vitro's again once the page can go, whatever they are now. */
+    private val failed = HashSet<String?>()
     private var asked = 0
     private var failures = 0
     /** The dashboard Vitro can draw now, while HA's page hasn't said it can go. */
@@ -49,21 +52,27 @@ internal class EditedDashboards(
     /** HA saved the dashboard at [path] (null: the default one). */
     fun updated(path: String?) {
         if (at() == null) return again(path)
+        failed -= path
         edited += path
         look()
     }
 
     /**
-     * The connection is back: an edit made while it was down was never heard of. A dashboard whose config HA had [failed] to
-     * give goes back to Vitro whatever it says now (its client tries more than once), when HA's page can go.
+     * The connection is back: an edit made while it was down was never heard of. A dashboard Vitro's read had [failed] for goes
+     * back to Vitro, which reads it again itself, more than once: HA's config for it is not asked for, as Home and HA's
+     * panels have none.
      */
     fun reconnected(failed: Boolean) {
-        val path = here() ?: return
-        edited += path.value
-        if (!failed) return look()
-        asked++
-        drawable = path
-        whenIdle()
+        val url = at() ?: return
+        // With a dialog open over it too: it's looked at once that closes.
+        if (mine(url)) (if (failed) this.failed else edited) += LovelaceParser.parseRoute(url).first
+        look()
+    }
+
+    /** The native view has the page again, however it came: what HA's page shows next, it shows for a reason of its own. */
+    fun nativeIsBack() {
+        failed.clear()
+        drawable = null
     }
 
     /** HA's page moved, or is up. */
@@ -73,11 +82,19 @@ internal class EditedDashboards(
     }
 
     private fun read() {
-        val path = here()?.takeIf { it.value in edited } ?: return
+        val path = here()?.takeIf { it.value in edited || it.value in failed } ?: return
         val turn = ++asked
+        if (path.value in failed) {
+            drawable = path
+            return whenIdle()
+        }
         drawable = null
-        fetch(path.value) { config ->
+        fetch(path.value) { config, none ->
             if (turn != asked || here() != path) return@fetch
+            if (none) {
+                edited -= path.value
+                return@fetch
+            }
             if (config == null) {
                 // HA is busy or starting: again by itself, a few times, then as the page next moves.
                 RETRY_MS.getOrNull(failures++)?.let { ms -> later(ms) { if (turn == asked) read() } }
@@ -99,12 +116,14 @@ internal class EditedDashboards(
         if (url == null || here() != path) return
         drawable = null
         edited -= path.value
+        failed -= path.value
         takeBack(url)
     }
 
     /** Another Home Assistant or sign-in. */
     fun forget() {
         edited.clear()
+        failed.clear()
         drawable = null
         asked++
     }
@@ -119,11 +138,14 @@ internal class EditedDashboards(
     private fun here(): Path? = at()?.takeIf { mine(it) && !FallbackReturn.inFrontendWorkflow(it) }?.let { Path(LovelaceParser.parseRoute(it).first) }
 }
 
-/** The config HA has now for the dashboard at [path], or null when it gives none. [done] runs on the socket's thread. */
-internal fun HaDashboardClient.readConfig(path: String?, done: (DashboardConfig?) -> Unit) {
+/** The config HA has now for the dashboard at [path], null when it can't be read, or HA has none. [done] runs on the socket's thread. */
+internal fun HaDashboardClient.readConfig(path: String?, done: (config: DashboardConfig?, none: Boolean) -> Unit) {
     val msg = JSONObject().put("type", "lovelace/config").put("force", false)
     if (path != null) msg.put("url_path", path)
-    callWs(msg) { ok, result, _ -> done((result as? JSONObject)?.takeIf { ok }?.let { runCatching { LovelaceParser.parseDashboard(it) }.getOrNull() }) }
+    callWs(msg) { ok, result, error ->
+        val config = (result as? JSONObject)?.takeIf { ok }?.let { runCatching { LovelaceParser.parseDashboard(it) }.getOrNull() }
+        done(config, error?.optString("code") == HaDashboardClient.CONFIG_NOT_FOUND)
+    }
 }
 
 /** Whether Vitro draws the view that [url] opens for [userId], with its dashboard's [config]. */

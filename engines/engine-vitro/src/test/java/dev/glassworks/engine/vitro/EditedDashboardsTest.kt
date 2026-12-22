@@ -27,7 +27,7 @@ class EditedDashboardsTest {
     private var draws = true
 
     /** The reads on their way, answered by the test. */
-    private val reads = ArrayList<Pair<String?, (DashboardConfig?) -> Unit>>()
+    private val reads = ArrayList<Pair<String?, (DashboardConfig?, Boolean) -> Unit>>()
     private val log = ArrayList<String>()
     private val waits = ArrayList<Pair<Long, () -> Unit>>()
     private val edited = EditedDashboards(
@@ -35,7 +35,7 @@ class EditedDashboardsTest {
         later = { ms, again -> waits += ms to again }, whenIdle = { log += "asked" }, again = { log += "again $it" }, takeBack = { log += "back $it" },
     )
 
-    private fun answer(config: DashboardConfig?) = reads.removeAt(0).second(config)
+    private fun answer(config: DashboardConfig?, none: Boolean = false) = reads.removeAt(0).second(config, none)
 
     @Test fun theConfigIsReadThenThePageIsAskedThenItGoesOnce() {
         edited.updated("one")
@@ -140,6 +140,43 @@ class EditedDashboardsTest {
         }
         assertTrue(reads.isEmpty())
         assertEquals(2, log.size)
+    }
+
+    @Test fun oneThatFailedIsAskedForUntilVitroHasThePage() {
+        // Not read: Home and HA's panels have no config HA would give ([HomeDashboardStrategy]).
+        at = "$base/one/a?more-info-entity-id=light.a"
+        edited.reconnected(failed = true)
+        assertTrue("a dialog is open", log.isEmpty())
+        at = "$base/one/b"
+        edited.look()
+        edited.look()
+        edited.reconnected(failed = false)
+        assertEquals(listOf("asked", "asked", "asked"), log)
+        assertTrue(reads.isEmpty())
+        edited.idle()
+        edited.look()
+        assertEquals("once", listOf("asked", "asked", "asked", "back $base/one/b"), log)
+        log.clear()
+        // The native view came back another way, or it's another Home Assistant: HA's next visit there is one of its own.
+        for (gone in listOf(edited::nativeIsBack, edited::forget)) {
+            edited.reconnected(failed = true)
+            gone()
+            log.clear()
+            edited.look()
+            edited.idle()
+            assertTrue(log.isEmpty() && reads.isEmpty())
+        }
+        // An edit since: its config says who draws it now.
+        edited.reconnected(failed = true)
+        edited.updated("one")
+        assertEquals(listOf("one"), reads.map { it.first })
+    }
+
+    @Test fun aDashboardHomeAssistantHasNoConfigForIsNotAskedAgain() {
+        edited.updated("one")
+        answer(null, none = true)
+        edited.look()
+        assertTrue(waits.isEmpty() && reads.isEmpty() && log.isEmpty())
     }
 
     @Test fun anEditBehindTheNativeViewOnlyMakesTheNextVisitAskVitro() {
