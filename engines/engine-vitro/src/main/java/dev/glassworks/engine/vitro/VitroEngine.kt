@@ -262,60 +262,7 @@ class VitroEngine(
             main.post { if (!disposed) client?.networkAvailable() }
         }
         private var stopPageCallbacks: (() -> Unit)? = null
-        /**
-         * What one island's page reports: its own host, so a crashed or killed content process names the island it
-         * took. Only permissions go on to the activity's host.
-         */
-        private inner class IslandHost : PageHost {
-            /** The page this host is for, set once the engine opened it. */
-            var page: Page? = null
-            override fun onPageStart(url: String) {}
-            override fun onPageStop(success: Boolean) {}
-            override fun onFirstPaint() {}
-            override fun onLocationChange(url: String?) {}
-            override fun redirect(url: String): String? = null
-            // The island's page stays the island's: a card's link or `window.open` (a calendar event's link, an `<a
-            // href>`) would load that site at card size with no way back. It opens as a native card's `url` action
-            // does instead ([navigateInPlace]: the panel's page, with back).
-            override fun allowsLoad(url: String): Boolean {
-                // An island document of the island server (`/<cap>/__vitro/island/<id>`), never another of its paths or hosts.
-                if (url == "about:blank" || islandServer.isIslandPage(url)) return true
-                val haPath = islandServer.haPath(url)
-                when {
-                    // Another document the island server proxies from HA (a `/local/help.html`): HA's own page for it,
-                    // with back, never in the card's window, and without the island server's capability.
-                    haPath != null -> main.post { if (!disposed) navigateInPlace(haPath) }
-                    url.startsWith("http://") || url.startsWith("https://") -> main.post { if (!disposed) navigateInPlace(url) }
-                }
-                return false
-            }
-            // The activity's host decides, as for every page (#847). An island document of this app's own island server
-            // (its capability path, never another of its paths, port or host) stands in for the Home Assistant page its
-            // card would be on: trusted when that Home Assistant's origin is (#1923, a camera card's talk button). A
-            // frame of another site inside the island asks for itself, as on HA's page.
-            override fun trusts(url: String): Boolean =
-                host.trusts(url) || (islandServer.isIslandPage(url) && currentOrigin?.let(host::trusts) == true)
-            // The island's page draws nothing again: it never goes to another build of its card, and its card gets a
-            // new one. Islands whose content lives on keep theirs.
-            override fun onContentGone(killed: Boolean) {
-                val dead = page ?: return
-                deadIslandPages += dead
-                if (deadIslandsPosted) return
-                deadIslandsPosted = true
-                main.post {
-                    deadIslandsPosted = false
-                    val pages = deadIslandPages.toSet()
-                    deadIslandPages.clear()
-                    if (disposed) return@post
-                    Log.w(logTag, "${pages.size} island page(s) lost their content process (${if (killed) "killed" else "crashed"}); reopening them unless they keep dying")
-                    vitroView.islandPagesGone(pages)
-                }
-            }
-            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) =
-                host.onAndroidPermissions(permissions, answer)
-            override fun onConnect(port: PagePort) {}
-            override fun onPortMessage(port: PagePort, message: JSONObject) {}
-        }
+        private val islandPages = IslandPages(host, islandServer, main, logTag, { currentOrigin }, { disposed }, { navigateInPlace(it) }) { vitroView.islandPagesGone(it) }
 
         /** The islands to tell when a new token or the signed-in user arrives ([VitroCardContext.watchToken]). Any thread. */
         private val tokenWatchers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
@@ -366,9 +313,6 @@ class VitroEngine(
             return next
         }
 
-        /** Island pages whose content went away this turn ([IslandHost]), handled together. Main thread. */
-        private val deadIslandPages = LinkedHashSet<Page>()
-        private var deadIslandsPosted = false
 
         /**
          * What the fallback page reports, on its way to [host]. Only while it is in front: a page behind the native
@@ -831,7 +775,7 @@ class VitroEngine(
             openIslandPage = { _ ->
                 // Tier 3 islands always run through the wrapped fallback Engine (GeckoView)
                 // for consistent modern CSS/ES2020 support across Android 6, 10, and 15+.
-                val islandHost = IslandHost()
+                val islandHost = islandPages.Host()
                 runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
                     ?.also { islandHost.page = it }
                     // A view rebuilt behind the fallback (a theme change): its islands stay hidden until it shows.
