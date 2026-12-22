@@ -427,10 +427,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stackInCardKeep.why` | stack-in-card reads each flag of keep as true or false |
 | `defs.cssBox.why` | paddingDp reads em/rem as 16 px, unitless numbers as px, and drops negatives; only px and 0 behave as CSS does |
 | `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
-| `defs.layoutCardGrid.keys.grid-gap.why` | one px value; Vitro uses the first number for both row and column gap |
+| `defs.layoutCardGrid.keys.grid-gap.why` | one px value, or two (the rows' gap, then the columns') |
 | `defs.columnCount.why` | the column count must be a positive whole number |
-| `defs.layoutCardColumns.keys.max_cols.why` | 0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1 |
-| `defs.layoutCardColumns.keys.min_height.why` | 0 is falsy in layout-card (default 5); Vitro uses 0 |
+| `defs.layoutCardColumns.keys.max_cols.why` | a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open) |
+| `defs.layoutCardColumns.keys.min_height.why` | a whole number of card-size units (0 is layout-card's default, 5) |
 | `cards.tile.keys.entity.why` | not compared with HA's tile of this domain yet |
 | `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |

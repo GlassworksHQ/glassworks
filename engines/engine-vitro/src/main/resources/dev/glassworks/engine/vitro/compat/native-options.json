@@ -1663,8 +1663,8 @@
           "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
         },
         "grid-gap": {
-          "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)\\s*$",
-          "why": "one px value; Vitro uses the first number for both row and column gap"
+          "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
+          "why": "one px value, or two (the rows' gap, then the columns')"
         },
         "margin": "@cssBox",
         "padding": "@cssBox"
@@ -1676,10 +1676,11 @@
         "width": {"range": [1, null]},
         "max_width": {"range": [1, null]},
         "max_cols": {
-          "range": [1, null],
-          "why": "0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1"
+          "range": [0, null],
+          "integer": true,
+          "why": "a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open)"
         },
-        "min_height": {"range": [1, null], "why": "0 is falsy in layout-card (default 5); Vitro uses 0"},
+        "min_height": {"range": [0, null], "integer": true, "why": "a whole number of card-size units (0 is layout-card's default, 5)"},
         "card_margin": "@cssBox",
         "margin": "@cssBox",
         "padding": "@cssBox"

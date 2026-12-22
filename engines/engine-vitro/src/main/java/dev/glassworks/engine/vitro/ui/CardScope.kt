@@ -64,6 +64,8 @@ data class CardScope(
      * Baked into web islands so plain `<a href="#popup">` links hand off to HA while in-card anchors stay local.
      */
     val popUpHashes: Set<String> = emptySet(),
+    /** Whether Home Assistant's sidebar is open beside the view now: layout-card's default column count depends on it. */
+    val sidebarOpen: () -> Boolean = { false },
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
