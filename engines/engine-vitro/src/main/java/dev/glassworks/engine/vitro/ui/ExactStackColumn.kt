@@ -302,6 +302,7 @@ open class ExactRow(
         internal var naturalExact = Double.NaN
         internal var stretchedTo = -1
         internal var lastGone = false
+        internal var lastOriginFractionY = Float.NaN
 
         constructor(width: Int, height: Int) : super(width, height)
         constructor(width: Int, height: Int, weight: Float) : super(width, height, weight)
@@ -350,6 +351,7 @@ open class ExactRow(
     private var lastWidthSpec = 0
     private var lastMeasuredWidth = 0
     private var wasRequested = BooleanArray(0)
+    private var wasFractionChanged = BooleanArray(0)
 
     private fun forceThroughWrappers(v: View) {
         v.forceLayout()
@@ -381,6 +383,7 @@ open class ExactRow(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val only = fractionOnly
         fractionOnly = false
+        val rowFy = ExactOrigin.ofY(this)
         val fixedHeight = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
         val exactEnabled = reportsExactHeight()
         val fastPath = only && canSkipNormalMeasure(widthMeasureSpec)
@@ -394,6 +397,7 @@ open class ExactRow(
                     stretched += c
                 }
                 if (c.visibility == GONE) continue
+                lp.lastOriginFractionY = rowFy
                 if (readsFractionInMeasure(c)) {
                     ExactOrigin.relayoutY(c)
                     c.measure(
@@ -410,10 +414,19 @@ open class ExactRow(
             }
         } else {
             if (wasRequested.size < childCount) wasRequested = BooleanArray(childCount)
+            if (wasFractionChanged.size < childCount) wasFractionChanged = BooleanArray(childCount)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                wasRequested[i] = c.isLayoutRequested
                 val lp = c.layoutParams as RowParams
+                // Propagate a changed exact-top fraction to visible measure-time readers on the slow path too,
+                // including a child that was hidden while the row's fraction changed and is now shown again.
+                val changedFraction = c.visibility != GONE &&
+                    (only || (!lp.lastOriginFractionY.isNaN() && lp.lastOriginFractionY != rowFy))
+                wasFractionChanged[i] = changedFraction
+                if (changedFraction && readsFractionInMeasure(c)) {
+                    ExactOrigin.relayoutY(c)
+                }
+                wasRequested[i] = c.isLayoutRequested
                 if (c.visibility != GONE && lp.stretchedTo >= 0 && (wasRequested[i] || lp.lastGone)) {
                     forceThroughWrappers(c)
                 }
@@ -436,6 +449,7 @@ open class ExactRow(
                 val wasGone = lp.lastGone
                 lp.lastGone = c.visibility == GONE
                 if (c.visibility == GONE) continue
+                lp.lastOriginFractionY = rowFy
                 if (lp.stretchedTo >= 0 && !wasRequested[i] && !wasGone) {
                     // Android's measure cache may answer (w, UNSPECIFIED) without re-running onMeasure, leaving inner
                     // views stretched: keep the cached natural measurements if dimensions match, else force a real one.
@@ -458,7 +472,7 @@ open class ExactRow(
                     lp.naturalExact = ExactHeight.of(c, c.measuredHeight)
                     lp.stretchedTo = -1
                 }
-                if (only && !readsFractionInMeasure(c) && laysOutFromOriginY(c) && c.isLaidOut && c !in layOutAgainY) {
+                if (wasFractionChanged[i] && !readsFractionInMeasure(c) && laysOutFromOriginY(c) && c.isLaidOut && c !in layOutAgainY) {
                     layOutAgainY += c
                 }
             }

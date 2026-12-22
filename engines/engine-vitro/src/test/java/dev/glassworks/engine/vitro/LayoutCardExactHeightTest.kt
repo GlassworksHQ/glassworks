@@ -1044,7 +1044,7 @@ class LayoutCardExactHeightTest {
 
         // Sequence B: width A -> width B -> width A (column's measure cache still holds width A).
         run {
-            val (grid, _, _) = makePair()
+            val (grid, _, tall) = makePair()
             grid.measure(wA, uSpec)
             grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
             assertEquals(170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
@@ -1053,6 +1053,10 @@ class LayoutCardExactHeightTest {
             grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
             assertEquals(170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
 
+            grid.measure(wA, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            // Requesting a layout on tall after returning to wA forces the row to re-read the un-stretched stack.
+            tall.requestLayout()
             grid.measure(wA, uSpec)
             grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
             assertEquals("sequence B: width A -> B -> A keeps exact height", 170.4, ExactHeight.of(grid, grid.measuredHeight), 0.05)
@@ -1114,6 +1118,150 @@ class LayoutCardExactHeightTest {
         assertEquals("row 1 tall card measured once", 1, row1Tall.measures)
         assertEquals("row 1 tile reader still gets 0.4 fraction on first layout", 0.4f, row1Tall.lastFractionY, 1e-3f)
         assertEquals(170.4, ExactHeight.of(view, view.measuredHeight), 0.05)
+    }
+
+    @Test
+    fun exactRowSlowPathAndHiddenChildPropagateNewFractionToReaders() {
+        val wSpec = MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY)
+        val uSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+        // Case (a): sibling updates in the same pass as a fraction change (slow path in ExactRow).
+        run {
+            val above = StubExactCard(ctx.context, 100, 100.4f)
+            val siblingA = StubExactCard(ctx.context, 38, 38.0f)
+            val readerB = StubOriginMeasureCard(ctx.context, 84, 84.0f)
+            val gridCfg = LovelaceParser.parseCard(
+                JSONObject(
+                    """{
+                        "type":"custom:layout-card",
+                        "layout_type":"custom:grid-layout",
+                        "layout":{"grid-template-columns":"1fr 1fr"},
+                        "cards":[
+                            {"type":"tile","entity":"light.a"},
+                            {"type":"tile","entity":"light.b"}
+                        ]
+                    }""",
+                ),
+            )
+            val grid = LayoutCardView(ctx, gridCfg, { c -> if (c.entity == "light.a") siblingA else readerB }, widthDp = 400)
+            val parent = HaGridLayout(ctx.context, 1, 0, 0, stretch = true).apply {
+                addView(above, HaGridLayout.LayoutParams(1))
+                addView(grid, HaGridLayout.LayoutParams(1))
+            }
+            parent.measure(wSpec, uSpec)
+            parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+            assertEquals(0.4f, readerB.lastFractionY, 1e-3f)
+
+            // Above changes 100.4 -> 100.7 (fraction 0.4 -> -0.3) while sibling A requests layout in the same pass.
+            above.measuredPx = 101
+            above.exactHeightPx = 100.7f
+            above.requestLayout()
+            siblingA.requestLayout()
+            parent.measure(wSpec, uSpec)
+            parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+            assertEquals("case (a): measure-time reader gets new fraction on ExactRow slow path", -0.3f, readerB.lastFractionY, 1e-3f)
+        }
+
+        // Case (b): sibling A hides (making layout-card NaN -> fraction 0) then shows again (slow path back to 0.4).
+        run {
+            val row0 = StubExactCard(ctx.context, 38, 38.4f)
+            val siblingA = StubExactCard(ctx.context, 38, 38.0f)
+            val readerB = StubOriginMeasureCard(ctx.context, 84, 84.0f)
+            val gridCfg = LovelaceParser.parseCard(
+                JSONObject(
+                    """{
+                        "type":"custom:layout-card",
+                        "layout_type":"custom:grid-layout",
+                        "layout":{"grid-template-columns":"1fr 1fr"},
+                        "cards":[
+                            {"type":"tile","entity":"light.r0","view_layout":{"grid-column":"1 / -1"}},
+                            {"type":"tile","entity":"light.a"},
+                            {"type":"tile","entity":"light.b"}
+                        ]
+                    }""",
+                ),
+            )
+            val grid = LayoutCardView(
+                ctx,
+                gridCfg,
+                { c ->
+                    when (c.entity) {
+                        "light.r0" -> row0
+                        "light.a" -> siblingA
+                        else -> readerB
+                    }
+                },
+                widthDp = 400,
+            )
+            grid.measure(wSpec, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals(0.4f, readerB.lastFractionY, 1e-3f)
+
+            siblingA.visibility = View.GONE
+            grid.measure(wSpec, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals("hidden sibling -> NaN layout-card -> fraction 0", 0f, readerB.lastFractionY, 1e-3f)
+
+            siblingA.visibility = View.VISIBLE
+            grid.measure(wSpec, uSpec)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+            assertEquals("case (b): showing sibling restores 0.4 fraction on reader B", 0.4f, readerB.lastFractionY, 1e-3f)
+        }
+
+        // Case (c): tallest nested stack B hides while enclosing fraction changes 0.4 -> 0.2, then shows again.
+        run {
+            val above = StubExactCard(ctx.context, 100, 100.4f)
+            val siblingA = StubExactCard(ctx.context, 38, 38.0f)
+            val innerReader = StubOriginLayoutCard(ctx.context, 84, 84.0f)
+            val vsicCfg = LovelaceParser.parseCard(
+                JSONObject("""{"type":"custom:vertical-stack-in-card","cards":[{"type":"tile","entity":"light.inner"}]}"""),
+            )
+            val stackB = VerticalStackInCardView(ctx, vsicCfg) { innerReader }
+            val gridCfg = LovelaceParser.parseCard(
+                JSONObject(
+                    """{
+                        "type":"custom:layout-card",
+                        "layout_type":"custom:grid-layout",
+                        "layout":{"grid-template-columns":"1fr 1fr"},
+                        "cards":[
+                            {"type":"tile","entity":"light.a"},
+                            {"type":"tile","entity":"light.b"}
+                        ]
+                    }""",
+                ),
+            )
+            val grid = LayoutCardView(ctx, gridCfg, { c -> if (c.entity == "light.a") siblingA else stackB }, widthDp = 400)
+            val parent = HaGridLayout(ctx.context, 1, 0, 0, stretch = true).apply {
+                addView(above, HaGridLayout.LayoutParams(1))
+                addView(grid, HaGridLayout.LayoutParams(1))
+            }
+            parent.measure(wSpec, uSpec)
+            parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+            assertEquals(0.4f, innerReader.lastFractionY, 1e-3f)
+
+            // Hide B and change enclosing fraction 0.4 -> 0.2.
+            stackB.visibility = View.GONE
+            above.exactHeightPx = 100.2f
+            above.requestLayout()
+            parent.measure(wSpec, uSpec)
+            parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+            assertEquals(
+                "no stale layout request left inside hidden stack B",
+                emptyList<String>(),
+                ParityViews.all(stackB).drop(1).filter { it.isLayoutRequested }.map { it.javaClass.simpleName }.toList(),
+            )
+
+            // Show B again: row's fraction is already 0.2 (no change in this pass), so B must still update to 0.2.
+            stackB.visibility = View.VISIBLE
+            parent.measure(wSpec, uSpec)
+            parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+            assertEquals("case (c): re-shown nested stack receives updated 0.2 fraction", 0.2f, innerReader.lastFractionY, 1e-3f)
+            assertEquals(
+                "no stale layout request left after showing stack B",
+                emptyList<String>(),
+                ParityViews.all(stackB).filter { it.isLayoutRequested }.map { it.javaClass.simpleName }.toList(),
+            )
+        }
     }
 
     @Test
