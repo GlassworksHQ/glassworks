@@ -32,9 +32,9 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         private set
 
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
-        val lp = (child.layoutParams as? CarrierParams)?.takeIf { MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY && it.own.stale(child, it.width) }
+        val lp = (child.layoutParams as? CarrierParams)?.takeIf { MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY && it.own.stale(child, it.width, heightSpec) }
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
-        lp?.own?.read(child, lp.width)
+        lp?.own?.read(child, lp.width, heightSpec)
     }
 
     private fun readHeights() {

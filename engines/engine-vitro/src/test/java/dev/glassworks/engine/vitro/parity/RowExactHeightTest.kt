@@ -94,6 +94,34 @@ class RowExactHeightTest {
             FrameLayout(activity).apply { addView(grid) }.pass()
             assertEquals(want, exact(grid), 1e-4)
         }
+        // With no cards there's no row to be as tall as a column: exact at any width, so what's under it stays exact.
+        for (square in listOf(false, true)) {
+            val grid = grid(2, square)
+            FrameLayout(activity).apply { addView(grid) }.pass()
+            assertEquals("square $square", 0f, grid.exactHeightPx, 0f)
+        }
+    }
+
+    @Test fun aCardHeldToALowerHeightHasItsOwnBackWithoutAskingForALayout() {
+        // A panel gives a grid its height, a section lets it be its own: a text clamps to the first.
+        val text = object : View(activity), ExactHeight {
+            override val exactHeightPx get() = if (measuredHeight == 74) 74.4f else measuredHeight.toFloat()
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), resolveSize(74, h))
+        }
+        for (make in listOf<(View) -> View>({ row(it) }, { grid(1, false, it) })) {
+            (text.parent as? ViewGroup)?.removeView(text)
+            val around = make(text)
+            fun height(spec: Int): Double {
+                around.measure(MeasureSpec.makeMeasureSpec(486, MeasureSpec.EXACTLY), spec)
+                around.layout(0, 0, around.measuredWidth, around.measuredHeight)
+                return exact(around)
+            }
+            val low = MeasureSpec.makeMeasureSpec(50, MeasureSpec.AT_MOST)
+            for (pass in 0..1) {
+                assertEquals("${around.javaClass.simpleName}, held, pass $pass", 50.0, height(low), 1e-3)
+                assertEquals("${around.javaClass.simpleName}, its own, pass $pass", 74.4, height(MeasureSpec.UNSPECIFIED), 1e-3)
+            }
+        }
     }
 
     @Test fun itKeepsItsHeightWhenOnlyTheNeighborAsksAgain() {

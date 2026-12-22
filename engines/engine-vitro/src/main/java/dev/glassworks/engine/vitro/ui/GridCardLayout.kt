@@ -98,6 +98,7 @@ class GridCardLayout(
 
     /** Each row's exact height, device px, from its [cards]' own ([OwnHeight.tallest]), or null when one can't be told. */
     private fun exactRows(cards: List<View>, n: Int, width: Int): DoubleArray? {
+        if (cards.isEmpty()) return DoubleArray(0) // a square grid has no `::before` cell to be as tall as either
         val rows = cards.chunked(n)
         if (!square) {
             val each = DoubleArray(rows.size) { r -> OwnHeight.tallest(rows[r].map(::own)) }
@@ -133,9 +134,9 @@ class GridCardLayout(
         fun measureOwn(i: Int) {
             val v = cards[i]
             val w = colRight[i % n] - colLeft[i % n]
-            val stale = own(v).stale(v, w)
+            val stale = own(v).stale(v, w, childHeightSpec)
             v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), childHeightSpec)
-            if (stale) own(v).read(v, w)
+            if (stale) own(v).read(v, w, childHeightSpec)
         }
         val fy = ExactOrigin.ofY(this)
         // Each card from its row's exact top as far as it's known before the measure, so that it's measured once.

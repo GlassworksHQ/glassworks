@@ -218,27 +218,30 @@ interface ExactHeight {
 }
 
 /**
- * A card's height as its row last measured it before stretching it: [px], main's ([ExactHeight.mainOf]) and the exact one
- * ([ExactHeight.of], NaN when it reports none). Kept, because View answers a measure at the same size from its cache, and
- * what's in the card is then still as the stretch left it.
+ * A card's height as its row measured it before stretching it: [px], main's ([ExactHeight.mainOf]) and the exact one
+ * ([ExactHeight.of], NaN when it reports none). Kept for each width and height spec until the card asks for a layout, as
+ * View keeps its measures: it answers one it had before from its cache, and what's in the card is then still as the
+ * stretch left it.
  */
 internal class OwnHeight {
-    private var width = -1
-    var px = 0
-        private set
-    var main = 0
-        private set
-    var exact = Double.NaN
-        private set
+    private class Reading(val width: Int, val heightSpec: Int, val px: Int, val main: Int, val exact: Double)
 
-    /** Whether a measure of [card] at its own height, [w] px wide, changes anything: [read] it after that one only. */
-    fun stale(card: View, w: Int): Boolean = card.isLayoutRequested || w != width
+    private val readings = ArrayList<Reading>(1)
+    private var now: Reading? = null
+    val px: Int get() = now?.px ?: 0
+    val main: Int get() = now?.main ?: 0
+    val exact: Double get() = now?.exact ?: Double.NaN
 
-    fun read(card: View, w: Int) {
-        width = w
-        px = card.measuredHeight
-        main = ExactHeight.mainOf(card, px)
-        exact = ExactHeight.of(card, px)
+    /** Whether nothing is kept for [card] at its own height, [w] px wide under [heightSpec]: [read] it after that measure only. */
+    fun stale(card: View, w: Int, heightSpec: Int): Boolean {
+        if (card.isLayoutRequested) readings.clear()
+        now = readings.firstOrNull { it.width == w && it.heightSpec == heightSpec }
+        return now == null
+    }
+
+    fun read(card: View, w: Int, heightSpec: Int) {
+        val px = card.measuredHeight
+        now = Reading(w, heightSpec, px, ExactHeight.mainOf(card, px), ExactHeight.of(card, px)).also { readings += it }
     }
 
     companion object {
