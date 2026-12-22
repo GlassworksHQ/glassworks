@@ -346,8 +346,8 @@ class VitroEngine(
                 if (url != null) {
                     fallbackLocation = url; trip.moved(url)
                     recorder.frontend(url)
-                    // HA's dialog opens over the same dashboard. Its initial load isn't a return.
-                    if (toolbarVisit?.let { samePage(it.url, url) } == true) return
+                    // HA's dialog or `?edit=1` opens over the same dashboard. Its initial load isn't a return.
+                    if (toolbarVisit?.let { samePage(it.url, url) } == true || linkState.holdsEdit(url)) return
                     finishToolbarVisit()
                 }
                 // HA's router finishing the arrow's move (`/`, then the default panel) keeps it; any other location drops it.
@@ -364,8 +364,8 @@ class VitroEngine(
                     handBack.schedule(url) { closedView ->
                         if (disposed || !fallbackInFront()) return@schedule
                         Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
-                        // A dialog or pop-up closed over this view: Back must not reopen it or visit the view twice.
-                        val closed = closedView ?: popUpView
+                        // A dialog, pop-up or `?edit=1` visit closed over this view: Back must not reopen it or visit the view twice.
+                        val closed = closedView ?: linkState.returnView
                         if (closed != null) {
                             currentUrl = null
                             if (samePage(url, closed) && history.lastOrNull()?.let { samePage(it, closed) } == true) history.removeLast()
@@ -374,7 +374,7 @@ class VitroEngine(
                     }
                     return
                 }
-                edited.look()
+                linkState.leftEdit(url); edited.look()
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
@@ -454,7 +454,7 @@ class VitroEngine(
         private var pendingBack = false
 
         private var toolbarVisit: HeaderHandoff? = null
-        private var popUpView: String? = null
+        private val linkState = FrontendLinkState()
 
         private fun finishToolbarVisit() {
             // HA calls reload_resources before offering Refresh. Either choice (or Back)
@@ -900,7 +900,7 @@ class VitroEngine(
                 val url = buildViewUrl(currentOrigin, currentDashboardPath, path) ?: return@bindFrontend
                 leaveNativeDashboard()
                 toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
-                popUpView = visit.linkUrl?.let(FrontendLinks::withoutFragment)
+                linkState.popUpView = visit.linkUrl?.let(FrontendLinks::withoutFragment)
                 val target = visit.target(url)
                 if (visit.dialog != null) {
                     currentUrl?.let(::remember)
@@ -971,37 +971,37 @@ class VitroEngine(
                 return
             }
             assist.close()
-            handBack.clear(); popUpView = null
+            handBack.clear(); linkState.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()
             finishToolbarVisit()
-            if (visit != PageVisit.REPLACE) currentUrl?.let { if (it != url) remember(it) }
-            currentUrl = url
+            val dash = LovelaceParser.isDashboardUrl(url) && onPanelsHa(url) && !frontendPanel(url) && !StrategyPanels.webOnly(url) &&
+                !HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
+            val pageUrl = linkState.begin(url, dash)
+            if (visit != PageVisit.REPLACE) currentUrl?.let { if (it != pageUrl) remember(it) }
+            currentUrl = pageUrl
 
             NativePanels.close(vitroView)
-            // Only the panel's own Home Assistant has dashboards. Any other address (a card's link to a web page, an
-            // island's) is a page, shown as it is, as HA's frontend opens an outside URL. So is a Home, Lights or Climate panel page Vitro doesn't draw.
-            if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || frontendPanel(url) || StrategyPanels.webOnly(url) ||
-                HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })) {
-                // A config refresh must not reclaim the URL while a recorder panel awaits its preferences.
+            // Only the panel's own Home Assistant has dashboards; `?edit=1` opens HA's editor directly.
+            if (!dash || linkState.editView != null) {
                 leaveNativeDashboard()
-                if (onPanelsHa(url) && openNativePanel(url)) return
+                if (linkState.editView == null && onPanelsHa(url) && openNativePanel(url)) return
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
 
             showVitroLayer()
-            val origin = OAuth.origin(url) ?: run {
+            val origin = OAuth.origin(pageUrl) ?: run {
                 leaveNativeDashboard()
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
             nativeActive = true
-            val (dashPath, viewPath) = LovelaceParser.parseRoute(url)
+            val (dashPath, viewPath) = LovelaceParser.parseRoute(pageUrl)
             clarity.follow(origin, dashPath, viewPath)
             pendingViewPath = viewPath
-            host.onPageStart(url)
-            host.onLocationChange(url)
+            host.onPageStart(pageUrl)
+            host.onLocationChange(pageUrl)
 
             // The core loads the dashboard again after a new sign-in: the client's token check sees it ([signInChanged]).
             if (origin == currentOrigin) client?.refreshToken(force = false) {}
@@ -1018,7 +1018,7 @@ class VitroEngine(
                 // Back to the dashboard on screen: a request for another one still on its way no longer owns the page.
                 currentDashboardPath = dashPath
                 val previousNative = lastNativeUrl
-                lastNativeUrl = url // its config is on screen already
+                lastNativeUrl = pageUrl // its config is on screen already
                 client?.claimDashboard(dashPath)
                 vitroView.navigateToView(viewPath)
                 // A view Vitro doesn't draw left for the fallback, which signals ready itself. It's no return target:
@@ -1173,7 +1173,7 @@ class VitroEngine(
                 // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a
                 // dashboard with no config, a route HA's router replaced with its default panel) is no step back, or
                 // Back would walk the panel through HA's pages, and land on one that strands it.
-                if (!backToNative()) (popUpView ?: returnTarget())?.let { target ->
+                if (!backToNative()) (linkState.returnView ?: returnTarget())?.let { target ->
                     currentUrl = null // the page the panel started on isn't a step to come back to
                     load(target)
                 } ?: curtain.reveal() // nowhere to cancel to: HA's page, as far as it is
@@ -1384,7 +1384,8 @@ class VitroEngine(
          * engine's too (its lockdown allows the dashboard's origin), so the page's WebSocket and its external auth are
          * Home Assistant's own, and its frontend extras (an integration's panel or script) load where HA serves them.
          */
-        private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1, title: String? = null, decision: WebFallback.Decision? = null) {
+        private fun openInFallback(rawUrl: String, why: ViewDrawing, viewIndex: Int = -1, title: String? = null, decision: WebFallback.Decision? = null) {
+            val url = linkState.takeFallbackUrl(rawUrl).also { if (it != rawUrl) currentUrl = it }
             recorder.frontend(url, newDocument = true)
             Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
@@ -1475,7 +1476,7 @@ class VitroEngine(
         }
 
         /** HA's frontend has the page, and there's a native view (or the panel's own dashboard) to go back to from it. */
-        private fun leadsBack() = toolbarVisit != null || popUpView != null || history.any(::drawsNatively) || returnTarget() != null
+        private fun leadsBack() = toolbarVisit != null || linkState.returnView != null || history.any(::drawsNatively) || returnTarget() != null
 
         /** Whether Vitro draws what [url] opens, now that its dashboard is [config]: not one that is HA's for another reason. */
         private fun drawsEdited(url: String, config: DashboardConfig): Boolean = !HomeDashboardStrategy.webOnly(url, client?.haConfig) &&
@@ -1512,6 +1513,7 @@ class VitroEngine(
             }
             host.onPageStop(true)
             host.onPortMessage(port, JSONObject().put("type", "ready").put("why", why))
+            if (nativeActive && !disposed) linkState.deliver(vitroView) { currentUrl?.let { assist.open(it, false, "last_used", client) } }
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */

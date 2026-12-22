@@ -76,7 +76,7 @@ internal fun VitroView.bindFrontend(refresh: () -> Unit, pageUrl: () -> String?,
     onViewLink = { view ->
         val url = pageUrl()
         FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList)).also { match ->
-            if (match && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.POP_UP_REASON), linkUrl = url))
+            if (match && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url))
         }
     }
     onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->
