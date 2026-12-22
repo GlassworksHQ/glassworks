@@ -83,7 +83,12 @@ class DashboardStep(
             if (options == null) {
                 card.title(title)
                 card.body(T("onboarding.dashboard.unavailable"))
-                card.primary(T("onboarding.continue")) { host.next() }
+                card.primary(T("onboarding.continue")) {
+                    // Nothing to pick: Home Assistant's page signed itself in and the app has no sign-in to list with.
+                    // Going on is the answer then, or setup asks for this step forever.
+                    if (!host.preview) markAnswered()
+                    host.next()
+                }
                 return
             }
 
