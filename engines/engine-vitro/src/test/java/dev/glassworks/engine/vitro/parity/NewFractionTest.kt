@@ -36,6 +36,7 @@ class NewFractionTest {
     private val root = ParityFiles.committed
     private val frame = ParityFrame.load().first { it.id == "s1" }
 
+    @Test fun glances() = same("glance-stack-fractional-heights")
     @Test fun lists() = same("rtl-he-markdown-list", "markdown-basic", "markdown-list-cell")
     @Test fun players() = same("t-media-control-state-playing-to-paused", "t-media-control-available-to-unavailable", "mini-media-player-muted")
     @Test fun graphsAndTiles() = same("history-graph-legend-more", "s-logbook-title-living-room", "s-logbook-base", "s-statistics-graph-base", "tile-vertical-in-stack", "vertical-stack-title")

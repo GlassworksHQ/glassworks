@@ -46,11 +46,14 @@ internal class EditedDashboards(
     private val failed = HashSet<String?>()
     private var asked = 0
     private var failures = 0
+    /** What HA answered for one edited while its page is up. Each of its pages is judged by this, and drawn from it ([newer]). */
+    private val newer = HashMap<String?, DashboardConfig>()
     /** The dashboard Vitro can draw now, while HA's page hasn't said it can go. */
     private var drawable: Path? = null
 
     /** HA saved the dashboard at [path] (null: the default one). */
     fun updated(path: String?) {
+        newer -= path // read before this edit
         if (at() == null) return again(path)
         failed -= path
         edited += path
@@ -63,6 +66,7 @@ internal class EditedDashboards(
      * panels have none.
      */
     fun reconnected(failed: Boolean) {
+        newer.clear()
         val url = at() ?: return
         // With a dialog open over it too: it's looked at once that closes.
         if (mine(url)) (if (failed) this.failed else edited) += LovelaceParser.parseRoute(url).first
@@ -82,17 +86,20 @@ internal class EditedDashboards(
     }
 
     private fun read() {
-        val path = here()?.takeIf { it.value in edited || it.value in failed } ?: return
+        val path = here()?.takeIf { it.value in edited || it.value in failed || it.value in newer } ?: return
         val turn = ++asked
         if (path.value in failed) {
             drawable = path
             return whenIdle()
         }
         drawable = null
+        // Another page of a dashboard already read.
+        if (path.value !in edited) return decide(path, newer.getValue(path.value))
         fetch(path.value) { config, none ->
             if (turn != asked || here() != path) return@fetch
             if (none) {
                 edited -= path.value
+                newer -= path.value
                 return@fetch
             }
             if (config == null) {
@@ -100,12 +107,17 @@ internal class EditedDashboards(
                 RETRY_MS.getOrNull(failures++)?.let { ms -> later(ms) { if (turn == asked) read() } }
                 return@fetch
             }
-            if (at()?.let { draws(it, config) } == true) {
-                drawable = path
-                whenIdle()
-            } else {
-                edited -= path.value
-            }
+            newer[path.value] = config
+            decide(path, config)
+        }
+    }
+
+    private fun decide(path: Path, config: DashboardConfig) {
+        if (at()?.let { draws(it, config) } == true) {
+            drawable = path
+            whenIdle()
+        } else {
+            edited -= path.value
         }
     }
 
@@ -118,10 +130,20 @@ internal class EditedDashboards(
         edited -= path.value
         failed -= path.value
         takeBack(url)
+        newer -= path.value // drawn from it now
+    }
+
+    /** The config of the dashboard [url] is of, as edited since Vitro last drew it, or null. HA's page says when it can go ([look]). */
+    fun newer(url: String): DashboardConfig? = newer[LovelaceParser.parseRoute(url).first]
+
+    /** Vitro has HA's config for the dashboard at [path] on screen. */
+    fun shown(path: String?) {
+        newer -= path
     }
 
     /** Another Home Assistant or sign-in. */
     fun forget() {
+        newer.clear()
         edited.clear()
         failed.clear()
         drawable = null
@@ -153,4 +175,10 @@ internal fun VitroView.drawsWith(url: String, config: DashboardConfig, userId: S
     if (WebFallback.dashboardReason(config) != null) return false
     val view = config.views.getOrNull(config.viewIndex(LovelaceParser.parseRoute(url).second, userId)) ?: return false
     return fallbackReason(view) == null
+}
+
+/** Whether the view of the dashboard on screen that [url] opens for [userId] goes to HA's frontend: a strategy, or a card or row Vitro doesn't draw ([WebFallback]). */
+internal fun VitroView.leavesToFrontend(url: String, userId: String?): Boolean {
+    val d = dashboard ?: return false
+    return d.views.getOrNull(d.viewIndex(LovelaceParser.parseRoute(url).second, userId))?.let { fallbackReason(it) } != null
 }
