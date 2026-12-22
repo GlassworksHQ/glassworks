@@ -104,6 +104,15 @@ class ShellyXlAgent(
         null
     }
 
+    /**
+     * Gives the panel [name] as its Android host name when it has none. Stock init sets `localhost`, and only Shelly's
+     * launcher, which an install disables, sets [Names.HOST_NAME]; `stargate.rc` applies the property at once and on
+     * every boot (research/hardware.md, "The panel shows as localhost"). A name Shelly already gave it stays.
+     */
+    fun nameHost(name: String) {
+        if (props.get(Names.HOST_NAME).isBlank()) props.set(Names.HOST_NAME, name)
+    }
+
     /** The root side's names: the S1 frame loader's (contract 5), which the XL's scripts use as they are. */
     object Names {
         const val SERVICE = "glassworks_agent"
@@ -111,6 +120,8 @@ class ShellyXlAgent(
         const val VERSION = "sys.glassworks.agent.version"
         const val TIME_ZONE = "persist.glassworks.timezone"
         const val TIME_ZONE_STATUS = "sys.glassworks.timezone.status"
+        /** Shelly's own (`/system/etc/init/stargate.rc`), not the agent's. */
+        const val HOST_NAME = "persist.mdns.hostname"
         const val PORTAL_STATUS = "sys.glassworks.portal.status"
         const val HOTSPOT_NAME = "persist.glassworks.hotspot_name"
         const val HOTSPOT_NAME_STATUS = "sys.glassworks.hotspot_name.status"

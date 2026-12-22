@@ -51,8 +51,8 @@
       "why": "total: the same steps as the S1's install (back up, patch, write, first start, the app), with a 40 MiB boot and a 128 MiB recovery read over USB 2. No timed run from Kiln yet, so no step shows a time"
     },
     "recoveryNote": {
-      "title": "Use a USB-C to USB-A cable",
-      "body": "Avoid USB-C to USB-C cables — they can brown out the panel during flashing."
+      "title": "Use a USB-C to USB-A cable and a strong USB port",
+      "body": "Avoid USB-C to USB-C cables: they can brown out the panel during flashing. Many computer USB ports are also too weak once Android turns the screen on, so if the panel keeps restarting at that point, connect it through a powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected."
     },
     "recoverySteps": [
       "**Power the panel off** — detach it from the wall base and unplug USB-C.",
@@ -110,7 +110,7 @@
   },
   "picker": {
     "needs": [
-      "A USB-C to USB-A data cable (USB-C to USB-C cables can brown out the panel)",
+      "A USB-C to USB-A data cable (USB-C to USB-C cables can brown out the panel), ideally through a powered 5 V / 3 A USB hub",
       "Nothing to open: the top bezel button starts the installer"
     ],
     "wayBack": "Kiln backs up the panel before writing anything, and Undo restores its original software.",

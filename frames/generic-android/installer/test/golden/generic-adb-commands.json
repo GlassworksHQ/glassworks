@@ -29,7 +29,8 @@
     "setup {\"id\":2,\"op\":\"pairing.arm\"}",
     "close localabstract:s1kiosk_setup",
     "am get-current-user",
-    "dumpsys lock_settings"
+    "dumpsys lock_settings",
+    "getprop ro.build.version.sdk"
   ],
   "api25": [
     "getprop ro.build.version.sdk",
@@ -59,7 +60,9 @@
     "setup {\"id\":2,\"op\":\"pairing.arm\"}",
     "close localabstract:s1kiosk_setup",
     "am get-current-user",
-    "dumpsys lock_settings"
+    "dumpsys lock_settings",
+    "getprop ro.build.version.sdk",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n dev.glassworks.generic_android.legacy/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f dev.glassworks.generic_android.legacy 2>&1)\"' </dev/null >/dev/null 2>&1 &"
   ],
   "api26": [
     "getprop ro.build.version.sdk",
@@ -89,7 +92,9 @@
     "setup {\"id\":2,\"op\":\"pairing.arm\"}",
     "close localabstract:s1kiosk_setup",
     "am get-current-user",
-    "dumpsys lock_settings"
+    "dumpsys lock_settings",
+    "getprop ro.build.version.sdk",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n dev.glassworks.generic_android/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f dev.glassworks.generic_android 2>&1)\"' </dev/null >/dev/null 2>&1 &"
   ],
   "api29": [
     "getprop ro.build.version.sdk",
@@ -119,7 +124,9 @@
     "setup {\"id\":2,\"op\":\"pairing.arm\"}",
     "close localabstract:s1kiosk_setup",
     "am get-current-user",
-    "dumpsys lock_settings"
+    "dumpsys lock_settings",
+    "getprop ro.build.version.sdk",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n dev.glassworks.generic_android/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f dev.glassworks.generic_android 2>&1)\"' </dev/null >/dev/null 2>&1 &"
   ],
   "api34": [
     "getprop ro.build.version.sdk",
@@ -152,6 +159,8 @@
     "setup {\"id\":2,\"op\":\"pairing.arm\"}",
     "close localabstract:s1kiosk_setup",
     "am get-current-user",
-    "dumpsys lock_settings"
+    "dumpsys lock_settings",
+    "getprop ro.build.version.sdk",
+    "nohup sh -c 'i=0; while sleep 20; m=$(sed -n \"s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p\" /proc/meminfo); [ \"${m:-0}\" -lt 307200 ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln \"compile: skipped, low memory\"; exit; }; done; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n dev.glassworks.generic_android/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: $(cmd package compile -m speed-profile -f dev.glassworks.generic_android 2>&1)\"' </dev/null >/dev/null 2>&1 &"
   ]
 }

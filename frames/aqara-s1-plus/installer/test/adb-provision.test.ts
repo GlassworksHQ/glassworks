@@ -66,7 +66,7 @@ describe('provision (install.sh port)', () => {
     expect(steps).toEqual([
       'Device', 'Install kiosk app', 'Permissions', 'Make the kiosk the HOME app',
       'Disable Aqara DND screen-off (the kiosk handles night mode)', 'De-bloat (reversible pm disable-user)',
-      'Keyboard', 'Time zone America/Los_Angeles', 'Start the kiosk',
+      'Keyboard', 'Time zone America/Los_Angeles', 'Start the kiosk', 'Compile the app in the background',
     ]);
     expect(p.cmds).toContain('pm install -r -g /data/local/tmp/glassworks.apk');
     expect(p.cmds).toContain('appops set sh.edm.s1kiosk REQUEST_INSTALL_PACKAGES allow');
@@ -78,7 +78,7 @@ describe('provision (install.sh port)', () => {
     expect(p.cmds).toContain(`ime set 'rkr.simplekeyboard.inputmethod/.latin.LatinIME'`);
     expect(p.cmds).toContain(`service call alarm 3 s16 'America/Los_Angeles'`);
     expect(p.cmds).toContain(`setprop persist.s1kiosk.timezone 'America/Los_Angeles'`);
-    expect(p.cmds.at(-2)).toBe(`am start -n sh.edm.s1kiosk/.MainActivity --es url 'http://ha.local:8123/panel'`);
+    expect(p.cmds.filter((c) => c.startsWith('am start')).at(-1)).toBe(`am start -n sh.edm.s1kiosk/.MainActivity --es url 'http://ha.local:8123/panel'`);
     expect(p.cmds).toContain('rm -f /data/local/tmp/glassworks.apk');
   });
 

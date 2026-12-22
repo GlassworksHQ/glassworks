@@ -81,6 +81,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private var warning: View? = null
     private lateinit var column: LinearLayout
     private var details: CalendarEventDialog? = null
+    private var popover: CalendarMorePopover? = null
 
     private val titleView = label(24f, ctx.theme.primaryTextColor)
     /** ha-full-calendar's header, narrow or wide as HA draws it at the card's width ([desktop]). */
@@ -279,15 +280,21 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun stop() {
         feed.stop()
         midnight.cancel()
+        closeOverlays()
+    }
+
+    private fun closeOverlays() {
         details?.close()
         details = null
+        popover?.dismiss()
+        popover = null
     }
 
     /** Hidden, the card waits: midnight comes when it's back, and its event's details go with it. */
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         midnight.setPaused(paused)
-        if (paused) { details?.close(); details = null } else if (midnight.isScheduled) followToday()
+        if (paused) closeOverlays() else if (midnight.isScheduled) followToday()
     }
 
     /** Whether midnight is posted (tests: nothing is while the card waits). */
@@ -316,6 +323,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     override fun onCardFailed() = stop()
 
     private fun refresh() {
+        popover?.dismiss()
+        popover = null
         refreshChrome()
         if (isAttachedToWindow) subscribe() else renderBody()
     }
@@ -496,12 +505,13 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private val numbers = ArrayList<TextView>()
         private val days = ArrayList<Long>()
         private val moreLinks = ArrayList<TextView?>()
+        private val all = sortEvents(feed.all()).let { s -> if (desktop) s else s.sortedBy { if (isDot(it)) 1 else 0 } }
 
         /** A bar's part in one week: its columns, whether the event starts and ends there, its level, its pieces. */
-        private inner class Bar(val event: CalendarEvent, val row: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean) {
+        private inner class Bar(val event: CalendarEvent, val row: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean, val order: Int) {
             var level = 0
             val pieces = ArrayList<View>()
-            /** Each shown piece's columns, start and end (rounded) flags, as the last measure found. */
+            /** Each shown piece's columns, start/end flags and level, as the last measure found. */
             val runs = ArrayList<IntArray>()
         }
 
@@ -515,7 +525,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private val dots = ArrayList<Dot>()
 
         /** A desktop timed event ([CalendarTimedEvent]): its week, column and level, and whether it shows. */
-        private inner class Timed(val event: CalendarEvent, val row: Int, val col: Int, val view: CalendarTimedEvent) {
+        private inner class Timed(val event: CalendarEvent, val row: Int, val col: Int, val view: CalendarTimedEvent, val order: Int) {
             var level = 0
             var shown = false
         }
@@ -551,12 +561,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * November one under the names (weight -51%, `s-calendar-title-living-room` at 672 px). The grid lays out what's
          * in it, in its own coordinates less [weeksTop].
          */
-        private val weeks = object : ViewGroup(ctx.context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-                setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-
-            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
-        }
+        private val weeks = CalendarWeeksView(ctx.context)
 
         /** Where [weeks] starts in the grid (device px): the weekday row's bottom, where GeckoView snaps the scroller's clip. */
         private val weeksTop get() = (shift + (lineCss + headerCss) * ctx.dp).roundToInt()
@@ -564,6 +569,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         /** Per day: how many bar levels show (all when [fits]), and whether everything fits. */
         private val shownLevels = IntArray(cols * rows)
         private val fits = BooleanArray(cols * rows)
+        private val packedHidden = IntArray(cols * rows) { -1 }
 
         init {
             setWillNotDraw(false)
@@ -596,17 +602,24 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     // Today's centered on its disc; the others are placed at their exact x by [textAt], from the start.
                     gravity = if (isToday) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
                     if (isToday) background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ctx.theme.primaryColor) }
+                    // Virtual day buttons in [CalendarMonthTap] announce the full date; keep the bare number out of TalkBack.
+                    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
             }
+            if (cols > 1) weeks.monthTap = CalendarMonthTap(
+                weeks, cols, rows, ctx.dp, days, rowTops, rowHs, { lineCss }, { cellCss(width) },
+                { shift + (lineCss + headerCss - scrollCss) * ctx.dp - weeksTop },
+                { day -> title(DAY, day, tz) }, { day -> anchor = day; view = DAY; refresh() },
+            )
             // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
             // Its desktop one: FullCalendar's order alone.
-            val all = sortEvents(feed.all()).let { s -> if (desktop) s else s.sortedBy { if (isDot(it)) 1 else 0 } }
             for (r in 0 until rows) {
                 val rowStart = days[r * cols]
                 val rowEnd = addDays(days[r * cols + cols - 1], 1, tz)
                 // Each day's levels in use. Narrow, strict order: an event goes under everything before it on its days.
                 val taken = List(cols) { HashSet<Int>() }
                 val dotCount = IntArray(cols)
+                var rowOrder = 0
                 for (e in all) {
                     if (!overlaps(e, rowStart, rowEnd)) continue
                     val cs = (0 until cols).filter { c -> overlaps(e, days[r * cols + c], addDays(days[r * cols + c], 1, tz)) }
@@ -616,15 +629,15 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                         val past = addDays(days[r * cols + c], 1, tz) <= today
                         if (desktop) {
                             val v = timedView(e).also { if (past) it.alpha = 0.5f }
-                            timed += Timed(e, r, c, v).apply { level = placeLevel(taken, c, c, strict = false) }
+                            timed += Timed(e, r, c, v, rowOrder++).apply { level = placeLevel(taken, c, c, strict = false) }
                             continue
                         }
                         val v = dotView(e).also { if (past) it.alpha = 0.5f }
                         dots += Dot(e, r, c, v).apply { index = dotCount[c]++ }
                     } else {
-                        val bar = Bar(e, r, cs.first(), cs.last(), e.startMs >= rowStart, e.endMs <= rowEnd)
+                        val bar = Bar(e, r, cs.first(), cs.last(), e.startMs >= rowStart, e.endMs <= rowEnd, rowOrder++)
                         bar.level = placeLevel(taken, cs.first(), cs.last(), strict = !desktop)
-                        // At most one piece every other day in a week.
+                        // At most one piece every other day in a week: every split in FullCalendar's packer hides at least one day between visible pieces.
                         val time = if (cols == 1) hours(e, rowStart, rowEnd, tz, sliced = false) else timeText(e.startMs, tz).takeIf { !e.allDay && bar.isStart }
                         repeat((cs.size + 1) / 2) { bar.pieces += opens(if (cols == 1 || time != null) CalendarBar(ctx, time?.let { barView(e, it, Inter.BOLD) }, barView(e)) else barView(e), e, time) }
                         bars += bar
@@ -643,8 +656,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     transformationMethod = PageParagraph
                     if (next <= today) alpha = 0.5f
                     isClickable = true
-                    // HA opens a popover with the day's events. Vitro shows the day, and from there the list, which has them all.
-                    setGuardedClickListener { anchor = day; view = if (cols == 1) LIST else DAY; refresh() }
+                    setGuardedClickListener { popover?.dismiss(); popover = CalendarMorePopover.openForCell(ctx, this@CalendarCardView, weeks, this@MonthGrid, cols > 1, i, day, tz, all.filter { overlaps(it, day, next) }, ::colorOf, ::open) }
                 }
             }
             // HA's page paints the weeks in order, each day's number, events and "+N" link (FullCalendar's DOM), so a
@@ -850,12 +862,13 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /** How many of day [i]'s events its "+N" link counts: every one it doesn't show. */
         private fun hiddenCount(i: Int): Int {
+            if (packedHidden[i] >= 0) return packedHidden[i]
+            if (fits[i]) return 0
             val r = i / cols
             val c = i % cols
-            val dayBars = bars.filter { it.row == r && c in it.from..it.to }
-            val dayDots = dots.count { it.row == r && it.col == c }
-            if (fits[i]) return 0
-            return dayBars.count { it.level >= shownLevels[i] } + dayDots + timed.count { it.row == r && it.col == c && it.level >= shownLevels[i] }
+            return bars.count { it.row == r && c in it.from..it.to && it.level >= shownLevels[i] } +
+                dots.count { it.row == r && it.col == c } +
+                timed.count { it.row == r && it.col == c && it.level >= shownLevels[i] }
         }
 
         /** What day [i]'s events take, CSS px: its levels, then its dots. */
@@ -885,46 +898,59 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /** Which bar levels and dots show on each day, and the pieces each bar is cut into. */
         private fun placeEvents(colCss: Float) {
-            for (i in 0 until cols * rows) {
-                val r = i / cols
-                val c = i % cols
-                val levels = levelsOf(i)
-                // `computeFgDims`: the shortest day's `main` box, a pixel and the week's own line (the box's, in the last) short of it.
-                val room = rowHs[r] - (if (r == rows - 1) 0f else lineCss) - rowDayTops[r] - 1f
-                // FullCalendar fits what it measures (buildPixelLimitedLayout, a7fc0962.js:1330): each event's harness.
-                // HA's narrow month sets a dot's harness 3 px tall and the day's last one 9 px (ha-full-calendar.ts, the
-                // `:has(> .ha-fc-dot-event)` rules), so a day's dots take 3 px each and 6 more, however they wrap.
-                fits[i] = autoHeight || eventsCss(i, levels) <= room + 0.01f
-                // The desktop link has no 6 px over it: that padding is HA's narrow month's (ha-full-calendar.ts:1046-1048).
-                val link = if (narrow) NARROW_LINK else if (desktop) LINK - NARROW_LINK_PAD else LINK
-                shownLevels[i] = if (fits[i]) levels else (0..levels).last { k -> levelTop(k) + link <= room + 0.01f || k == 0 }
-            }
-            dots.forEach { d -> d.shown = fits[d.row * cols + d.col] }
-            timed.forEach { t -> t.shown = t.level < shownLevels[t.row * cols + t.col]; t.view.visibility = if (t.shown) VISIBLE else GONE }
-            for (b in bars) {
-                b.runs.clear()
-                var c = b.from
-                while (c <= b.to) {
-                    if (b.level >= shownLevels[b.row * cols + c]) { c++; continue }
-                    val from = c
-                    while (c + 1 <= b.to && b.level < shownLevels[b.row * cols + c + 1]) c++
-                    b.runs += intArrayOf(from, c, if (from == b.from && b.isStart) 1 else 0, if (c == b.to && b.isEnd) 1 else 0)
-                    c++
+            if (desktop && !autoHeight && cols > 1) {
+                bars.forEach { it.runs.clear() }
+                timed.forEach {
+                    it.shown = false
+                    it.view.visibility = GONE
                 }
-                b.pieces.forEachIndexed { k, p -> p.visibility = if (k < b.runs.size) VISIBLE else GONE }
-                b.pieces.forEachIndexed { k, p ->
-                    val run = b.runs.getOrNull(k) ?: return@forEachIndexed
-                    val r = ctx.dp * 4f
-                    val rtl = pageRtl(this)
-                    val left = if (rtl) (if (run[3] == 1) r else 0f) else (if (run[2] == 1) r else 0f)
-                    val right = if (rtl) (if (run[2] == 1) r else 0f) else (if (run[3] == 1) r else 0f)
-                    val color = colorOf(b.event.calendarId)
-                    p.background = if (b.event.tentative) TentativeEvent.bar(ctx, color, left > 0f, right > 0f) else GradientDrawable().apply {
-                        cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
-                        setColor(color)
+                for (r in 0 until rows) {
+                    // `computeFgDims`: the shortest day's `main` box, a pixel and the week's own line (the box's, in the last) short of it.
+                    val room = rowHs[r] - (if (r == rows - 1) 0f else lineCss) - rowDayTops[r] - 1f
+                    val items = bars.filter { it.row == r }.map { CalendarWeekPacking.Item<Any>(it, it.order, it.from, it.to, it.isStart, it.isEnd) } +
+                        timed.filter { it.row == r }.map { CalendarWeekPacking.Item<Any>(it, it.order, it.col, it.col, true, true) }
+                    // The desktop link has no 6 px over it: that padding is HA's narrow month's (ha-full-calendar.ts:1046-1048).
+                    CalendarWeekPacking.packWeek(cols, items, barCss + 1f, room, LINK - NARROW_LINK_PAD, { ref, run ->
+                        if (ref is Bar) {
+                            ref.runs += run
+                        } else if (ref is Timed) {
+                            ref.level = run[4]
+                            ref.shown = true
+                            ref.view.visibility = VISIBLE
+                        }
+                    }) { c, shown, hidden ->
+                        val i = r * cols + c
+                        shownLevels[i] = shown
+                        packedHidden[i] = hidden
+                        fits[i] = hidden == 0
                     }
-                    // `.ha-fc-day-past .ha-fc-event`: a piece that starts on a past day.
-                    p.alpha = if (addDays(days[b.row * cols + run[0]], 1, tz) <= today) 0.5f else 1f
+                }
+            } else {
+                packedHidden.fill(-1)
+                for (i in 0 until cols * rows) {
+                    val r = i / cols
+                    val levels = levelsOf(i)
+                    // `computeFgDims`: the shortest day's `main` box, a pixel and the week's own line (the box's, in the last) short of it.
+                    val room = rowHs[r] - (if (r == rows - 1) 0f else lineCss) - rowDayTops[r] - 1f
+                    // FullCalendar fits what it measures (buildPixelLimitedLayout, a7fc0962.js:1330): each event's harness.
+                    // HA's narrow month sets a dot's harness 3 px tall and the day's last one 9 px (ha-full-calendar.ts, the
+                    // `:has(> .ha-fc-dot-event)` rules), so a day's dots take 3 px each and 6 more, however they wrap.
+                    fits[i] = autoHeight || eventsCss(i, levels) <= room + 0.01f
+                    // The desktop link has no 6 px over it: that padding is HA's narrow month's (ha-full-calendar.ts:1046-1048).
+                    val link = if (narrow) NARROW_LINK else if (desktop) LINK - NARROW_LINK_PAD else LINK
+                    shownLevels[i] = if (fits[i]) levels else (0..levels).last { k -> levelTop(k) + link <= room + 0.01f || k == 0 }
+                }
+                dots.forEach { d -> d.shown = fits[d.row * cols + d.col] }
+                timed.forEach { t ->
+                    t.shown = t.level < shownLevels[t.row * cols + t.col]
+                    t.view.visibility = if (t.shown) VISIBLE else GONE
+                }
+                bars.forEach { b -> CalendarWeekPacking.sliceBarRuns(b.from, b.to, b.isStart, b.isEnd, b.level, b.row * cols, shownLevels, b.runs) }
+            }
+            val rtl = pageRtl(this)
+            for (b in bars) {
+                CalendarWeekPacking.styleBarPieces(ctx, b.pieces, b.runs, colorOf(b.event.calendarId), b.event.tentative, rtl) { startCol ->
+                    addDays(days[b.row * cols + startCol], 1, tz) <= today
                 }
             }
             for (d in dots) d.view.visibility = if (d.shown) VISIBLE else GONE
@@ -941,23 +967,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // when the month doesn't fit, the first 30.867 and the last 35.2 (device run 2026-12-02).
             val mins = FloatArray(rows) { r -> if (autoHeight) autoRow(r) else rowDayTops[r] + 1f + line }
             // Equal shares, each at least its minimum (a share under one's minimum gives it its minimum).
-            val fixed = BooleanArray(rows)
-            val ext = FloatArray(rows)
-            while (true) {
-                val free = (0 until rows).filter { !fixed[it] }
-                if (free.isEmpty()) break
-                val share = (avail - (0 until rows).filter { fixed[it] }.sumOf { mins[it].toDouble() }.toFloat()) / free.size
-                val over = free.filter { mins[it] > share }
-                if (over.isEmpty()) { free.forEach { ext[it] = share }; break }
-                over.forEach { fixed[it] = true }
-            }
-            for (r in 0 until rows) if (fixed[r]) ext[r] = mins[r]
-            var y = 0f
-            for (r in 0 until rows) {
-                rowTops[r] = y
-                rowHs[r] = if (r == rows - 1) ext[r] - line else ext[r]
-                y += ext[r]
-            }
+            val y = CalendarWeekPacking.distributeWeekRows(mins, avail, line, rowTops, rowHs)
             // What scrolls, in Gecko's lines: the weeks less the last one's line, in the box less its two borders.
             val content = y - line
             val visible = hCss - 2f * line - headerCss
@@ -1046,7 +1056,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 bar.runs.forEachIndexed { k, run ->
                     val ltrLeft = cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
                     val x = if (rtl) width - ltrLeft - barWidth(run, cell) * dp else ltrLeft
-                    val y = rowY(bar.row) + (rowDayTops[bar.row] + levelTop(bar.level)) * dp
+                    val y = rowY(bar.row) + (rowDayTops[bar.row] + levelTop(run[4])) * dp
                     (bar.pieces[k] as? CalendarBar)?.lineTop = y - y.roundToInt() + (lineCss + 1f) * dp
                     put(bar.pieces[k], x, y, y + (if (cols == 1) dayEventCss(true) else barCss) * dp)
                 }
@@ -1088,6 +1098,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // The text where HA's is, unrounded: centered in the day when narrow, else at the link's start.
                 textAt(link, if (narrow) cellX(i % cols) + (cw - textWidth(link)) / 2f else x)
             }
+            popover = CalendarMorePopover.syncWithGrid(popover, weeks, this, cols > 1, days, fits) { i -> all.filter { overlaps(it, days[i], addDays(days[i], 1, tz)) } }
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -1233,18 +1244,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         /** `hui-calendar-card`'s breakpoint: a card this wide (CSS px) or wider draws the calendar `narrow` false. */
         private const val DESKTOP_WIDTH = 870f
 
-        /**
-         * The level a day-row segment over days [from]..[to] takes, [taken] holding each day's levels in use (and
-         * getting this one): FullCalendar's placement (fullcalendar 7.1.5, SegHierarchy). `eventOrderStrict` (HA's
-         * narrow month, ha-full-calendar.ts:465-471) puts it under every segment before it on its days; otherwise it
-         * takes the first level that's free on all of them, filling a gap an earlier, longer one left.
-         */
-        internal fun placeLevel(taken: List<MutableSet<Int>>, from: Int, to: Int, strict: Boolean): Int {
-            val level = if (strict) (from..to).maxOf { c -> (taken[c].maxOrNull() ?: -1) + 1 }
-            else generateSequence(0) { it + 1 }.first { k -> (from..to).none { k in taken[it] } }
-            for (c in from..to) taken[c] += level
-            return level
-        }
+        internal fun placeLevel(taken: List<MutableSet<Int>>, from: Int, to: Int, strict: Boolean): Int =
+            CalendarWeekPacking.placeLevel(taken, from, to, strict)
 
         /** The more link's line, CSS px: 12 narrow (11 px text), 16 wide (12 px). */
         private const val NARROW_LINK_LINE = 12f
@@ -1342,7 +1343,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             compareBy<CalendarEvent> { it.startMs }.thenByDescending { it.endMs - it.startMs }.thenBy { !it.allDay }.thenBy { it.summary },
         )
 
-        private fun overlaps(e: CalendarEvent, dayStart: Long, dayEnd: Long): Boolean =
+        internal fun overlaps(e: CalendarEvent, dayStart: Long, dayEnd: Long): Boolean =
             e.startMs < dayEnd && (e.endMs > dayStart || (e.endMs == e.startMs && e.startMs >= dayStart))
 
         /**
@@ -1375,17 +1376,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * FullCalendar's event time, as HA sets it: the hour and minutes in the calendar's zone, "09:30" on a 24-hour clock. HA formats it
          * with the browser's `Intl` (ha-full-calendar.ts, `_formatEventTime`).
          */
-        private fun timeText(ms: Long, tz: TimeZone): String {
+        internal fun timeText(ms: Long, tz: TimeZone): String {
             val name = if (HaFormat.useAmPm()) "eventTime.h12" else "eventTime.h23"
             val t = HaIntl.of(HaLocale.current.language).dateFormat(name) ?: HaIntl.of("en").dateFormat(name)!!
             return t.format(ms, tz)
         }
 
-        private fun startOfDay(ms: Long, tz: TimeZone): Long =
+        internal fun startOfDay(ms: Long, tz: TimeZone): Long =
             Calendar.getInstance(tz).apply { timeInMillis = ms; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
 
         /** The start of the day [days] after [ms]'s: not its hour, as a day whose clocks skip midnight starts at 01:00. */
-        private fun addDays(ms: Long, days: Int, tz: TimeZone): Long =
+        internal fun addDays(ms: Long, days: Int, tz: TimeZone): Long =
             startOfDay(Calendar.getInstance(tz).apply { timeInMillis = ms; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis, tz)
     }
 }

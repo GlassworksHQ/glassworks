@@ -61,8 +61,8 @@ class CalendarDesktopMonthTest {
         HaLocale.deviceZoneChanged(null)
     }
 
-    /** `calendar-month-bars`' card, [cssWidth] wide and 632 px tall (24 columns, 10 rows), laid out in a window. */
-    private fun card(cssWidth: Int, events: JSONArray = barsEvents()): CalendarCardView {
+    /** `calendar-month-bars`' card, [cssWidth] wide and [cssHeight] px tall, laid out in a window. */
+    private fun card(cssWidth: Int, events: JSONArray = barsEvents(), cssHeight: Int = 632): CalendarCardView {
         val now = java.time.ZonedDateTime.of(2026, 11, 12, 10, 8, 0, 0, java.time.ZoneId.of("America/Chicago")).toInstant().toEpochMilli()
         val store = EntityStore()
         store.putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
@@ -76,7 +76,7 @@ class CalendarDesktopMonthTest {
         )
         val c = CalendarCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "calendar", "entities": ["calendar.family"]}""")))
         val root = FrameLayout(activity)
-        root.addView(c, FrameLayout.LayoutParams((cssWidth * 1.5f).toInt(), (632 * 1.5f).toInt()))
+        root.addView(c, FrameLayout.LayoutParams((cssWidth * 1.5f).toInt(), (cssHeight * 1.5f).toInt()))
         activity.setContentView(root)
         repeat(2) { shadowOf(Looper.getMainLooper()).idle() }
         return c
@@ -224,5 +224,75 @@ class CalendarDesktopMonthTest {
         }
         assertEquals(listOf(0, 1, 2), levels(strict = true))
         assertEquals(listOf(0, 1, 0), levels(strict = false))
+    }
+
+    @Test
+    fun aMultiDayEventHiddenBehindMoreMovesUpOnLaterDays() {
+        // #3475: Alpha and Beta span Sun-Mon (Nov 15-16), pushing Mon-Wed "Trip" (Nov 16-18) to level 2.
+        // At cssHeight = 590 each week fits 1 event + "+N more" (not 2 events), so Sun shows Alpha + "+1 more" and
+        // Mon shows Alpha + "+2 more". On Tue-Wed levels 0..1 are free, so Trip must slice and move up to level 0
+        // with no "+1 more" on Tue or Wed.
+        val events = JSONArray("""[
+          {"summary": "Alpha", "start": "2026-11-15", "end": "2026-11-17"},
+          {"summary": "Beta", "start": "2026-11-15", "end": "2026-11-17"},
+          {"summary": "Trip", "start": "2026-11-16", "end": "2026-11-19"}
+        ]""")
+        val c = card(896, events, cssHeight = 590)
+        val alpha = shown(c, "Alpha").single()
+        val trip = shown(c, "Trip")
+        assertEquals("Trip appears on Tuesday-Wednesday", 1, trip.size)
+        val a = box(c, alpha)
+        val t = box(c, trip.single())
+        assertEquals("Trip moved up to Alpha's level (level 0)", a[1], t[1], 1.5f)
+        assertTrue("Trip starts past Monday", t[0] > a[2])
+        val mores = all(c).filterIsInstance<TextView>().filter { it.isShown && it.tag == "more" }.map { it.text.toString() }
+        assertEquals("only Sunday and Monday have +N more links", listOf("+1 more", "+2 more"), mores)
+    }
+
+    @Test
+    fun aSplitMultiDayBarDrawsEachPieceAtItsOwnLevelOpensTheEventAndAddsNoViewsOnRemeasure() {
+        // Mirrors oracle week `bar-split-across-two-levels` (#3475): Block spans Sun-Wed (Nov 15-18) at level 0,
+        // SplitBar spans Mon-Sat (Nov 16-21), and Crowd1/Crowd2 crowd Wed (Nov 18). At cssHeight = 660 (room ~60 px:
+        // fits 2 bars or 1 bar + "+N more", not 2 bars + "+N more"), Wed's "+3 more" cuts SplitBar into two visible
+        // pieces at DIFFERENT levels: Mon-Tue at level 1 (under Block) and Thu-Sat at level 0 (aligned with Block).
+        val events = JSONArray("""[
+          {"summary": "Block", "start": "2026-11-15", "end": "2026-11-19"},
+          {"summary": "SplitBar", "start": "2026-11-16", "end": "2026-11-22"},
+          {"summary": "Crowd1", "start": "2026-11-18", "end": "2026-11-19"},
+          {"summary": "Crowd2", "start": "2026-11-18", "end": "2026-11-19"}
+        ]""")
+        val c = card(896, events, cssHeight = 660)
+        val block = box(c, shown(c, "Block").single())
+        val pieces = shown(c, "SplitBar").sortedBy { box(c, it)[0] }
+        assertEquals("SplitBar renders two visible pieces", 2, pieces.size)
+        val leftPiece = box(c, pieces[0])
+        val rightPiece = box(c, pieces[1])
+        assertEquals("Mon-Tue piece sits at level 1 under Block", block[1] + 24.19f * 1.5f, leftPiece[1], 1.5f)
+        assertEquals("Thu-Sat piece moves up to level 0 aligned with Block", block[1], rightPiece[1], 1.5f)
+        assertTrue("gap between pieces on crowded Wednesday", rightPiece[0] > leftPiece[2] + 100f)
+        val mores = all(c).filterIsInstance<TextView>().filter { it.isShown && it.tag == "more" }.map { it.text.toString() }
+        assertEquals("only Wednesday has +3 more", listOf("+3 more"), mores)
+
+        // Clicking each piece opens CalendarEventDialog for SplitBar.
+        for ((idx, piece) in pieces.withIndex()) {
+            piece.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertTrue("piece $idx opens event details dialog", dialog != null && dialog.isShowing)
+            val texts = all(dialog!!.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue("piece $idx dialog shows SplitBar (got $texts)", "SplitBar" in texts)
+            dialog.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        // A second measure + layout pass (and a resize and back) adds zero views to the card.
+        val beforeCount = all(c).size
+        val wSpec = View.MeasureSpec.makeMeasureSpec(c.width, View.MeasureSpec.EXACTLY)
+        val hSpec = View.MeasureSpec.makeMeasureSpec(c.height, View.MeasureSpec.EXACTLY)
+        c.measure(wSpec, View.MeasureSpec.makeMeasureSpec((590 * 1.5f).toInt(), View.MeasureSpec.EXACTLY))
+        c.layout(c.left, c.top, c.right, c.top + (590 * 1.5f).toInt())
+        c.measure(wSpec, hSpec)
+        c.layout(c.left, c.top, c.right, c.bottom)
+        assertEquals("remeasuring adds no views", beforeCount, all(c).size)
     }
 }

@@ -428,6 +428,7 @@ class WebIslandCardView(
                         // HA's config as the panel has it now: a page made before it arrived has none.
                         val config = ctx.haConfig().takeIf { it.length() > 0 }
                         if (config != null) send(configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
+                        if (adopted != null) send(JSONObject().put("type", "popUpHashes").put("hashes", org.json.JSONArray(ctx.scope.popUpHashes.sorted())))
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
                         senders += send

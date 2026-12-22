@@ -136,7 +136,7 @@ InstallFlow. Other `?demo=` names jump to one screen (`src/wizard/demo.ts`), for
 `app` and `app-update` (settings before a first install and an update), `app-installing` and
 `app-keyboard` (the install's steps), `wifi` (the panel on Wi-Fi already) and `wifi-new` (it isn't),
 `radio-thread` and `radio-thread-old` (a Thread router on a Glassworks that gets the network from
-Home Assistant, and on 0.4.3, which can't), and `done-old-boot` (Done on a boot image without the root update service,
+Home Assistant, and on 0.4.3, which can't), `done-launchers` (Done when another kiosk app was left on the panel), and `done-old-boot` (Done on a boot image without the root update service,
 so its Silent updates block says each update asks for a tap). The error screen has one name per failure Kiln tells apart
 (`src/wizard/explain.ts`): `error` (it disconnected), `error-written` (after a verified write), `error-no-recovery`,
 `error-secure-boot`, `error-not-this-panel`, `error-usb-unreliable`, `error-download`, `error-release`, `error-no-release`, `error-not-started`, `error-adb-held`,

@@ -504,6 +504,48 @@ test("the kiosk's header style stays off in edit mode and on a page opened with 
   assert.deepEqual(kioskCss({ search: "?kiosk=0" }), []);
 });
 
+test("a page opened with ?edit=1 hides both header and sidebar again once editing ends", () => {
+  const storage = { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"auto"', glassworksDockMigrated: "1" };
+  const p = page({ search: "?edit=1", hui: true, editing: true, storage, hass: { dockedSidebar: "always_hidden" } });
+  p.send({ type: "config", config: { hideHeader: true, hideSidebar: true } });
+  assert.deepEqual(p.huiStyles(), [], "header visible while editing");
+  assert.equal(p.items.dockedSidebar, '"auto"', "sidebar restored while editing");
+  assert.deepEqual(docks(p), ["auto"]);
+
+  // HA's strip-and-restore during editing: search clears briefly while lovelace.editMode stays true.
+  p.location.search = "";
+  p.lovelace.wrappedJSObject.lovelace = { editMode: true };
+  p.edit(false);
+  p.domContentLoaded();
+  assert.deepEqual(p.huiStyles(), [], "header stays visible while editMode is true");
+  assert.equal(p.items.dockedSidebar, '"auto"', "sidebar stays visible while editMode is true");
+
+  // Strategy / raw YAML editor (hui-editor) also keeps kiosk off even without ?edit=1.
+  p.lovelace.wrappedJSObject.lovelace = { editMode: false };
+  p.panelHolds["hui-editor"] = {};
+  p.domContentLoaded();
+  assert.deepEqual(p.huiStyles(), [], "header stays visible while hui-editor is open");
+  assert.equal(p.items.dockedSidebar, '"auto"', "sidebar stays visible while hui-editor is open");
+
+  // Once editing ends (or never started for non-admin/YAML), both header and sidebar re-hide together.
+  delete p.panelHolds["hui-editor"];
+  p.domContentLoaded();
+  assert.equal(p.huiStyles().length, 1, "header hidden again after editing");
+  assert.equal(p.items.dockedSidebar, '"always_hidden"', "sidebar hidden again after editing");
+  assert.equal(p.items.glassworksDockedSidebar, '"auto"', "restorable dock recorded again");
+  assert.deepEqual(docks(p), ["auto", "always_hidden"]);
+});
+
+test("?kiosk=0 keeps both header and sidebar visible even if location.search clears", () => {
+  const storage = { dockedSidebar: '"always_hidden"', glassworksDockedSidebar: '"auto"', glassworksDockMigrated: "1" };
+  const p = page({ search: "?kiosk=0", hui: true, storage, hass: { dockedSidebar: "always_hidden" } });
+  p.send({ type: "config", config: { hideHeader: true, hideSidebar: true } });
+  p.location.search = "";
+  p.domContentLoaded();
+  assert.deepEqual(p.huiStyles(), [], "header stays visible for ?kiosk=0");
+  assert.equal(p.items.dockedSidebar, '"auto"', "sidebar stays visible for ?kiosk=0");
+});
+
 test("the parity harness, its device extension and the showcase hide the header with the kiosk's own CSS", () => {
   // Vitro's references are HA as the kiosk shows it: a copy that kept the old rule would capture subviews without
   // their toolbar, and Vitro's would then differ from its references (#1001).

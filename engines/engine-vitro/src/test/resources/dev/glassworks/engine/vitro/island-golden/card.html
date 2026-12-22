@@ -2151,10 +2151,70 @@ console.log("a+b")
 // The island server's capability: the proxy and the bridge answer only under it (or a request this page's address is
 // the Referer of). The page's address, kept: a card's history.pushState must not take it away (see wireEvents).
 const VITRO_BASE = "/__vitro/cap-golden";
-const VITRO_PAGE = location.pathname + location.search;
+const VITRO_PATH = location.pathname;
+const VITRO_SEARCH = location.search;
+const VITRO_PAGE = VITRO_PATH + VITRO_SEARCH;
+const VITRO_POPUP_HASHES = new Set(JSON.parse("[]"));
 // A path on Home Assistant, as a card means it: this page's own addresses without the capability.
 function vitroHaPath(p) {
   return VITRO_BASE && typeof p === 'string' && (p === VITRO_BASE || p.startsWith(VITRO_BASE + '/')) ? (p.slice(VITRO_BASE.length) || '/') : p;
+}
+const VITRO_ISLAND_PATH = vitroHaPath(VITRO_PATH);
+// Rewrites an absolute URL on this island's own loopback origin (e.g. from hass.hassUrl) to its HA path without the
+// capability prefix, and turns this island page's own path (e.g. location.pathname + '#lights' or '?edit=1') into
+// just its query and fragment before the accidental-leak check (#3506). Other URLs pass through unchanged.
+function vitroStripIslandOrigin(raw) {
+  if (typeof raw !== 'string') return raw;
+  let s = raw.trim();
+  const o = location.origin;
+  if (o && s.toLowerCase().startsWith(o.toLowerCase())) {
+    const rest = s.slice(o.length);
+    if (!rest) return '/';
+    if (rest[0] === '/' || rest[0] === '?' || rest[0] === '#') {
+      s = rest[0] === '/' ? rest : '/' + rest;
+    }
+  }
+  s = vitroHaPath(s);
+  if (VITRO_ISLAND_PATH && s.startsWith(VITRO_ISLAND_PATH)) {
+    const tail = s.slice(VITRO_ISLAND_PATH.length);
+    if (!tail || tail[0] === '?' || tail[0] === '#') {
+      return VITRO_SEARCH && tail.startsWith(VITRO_SEARCH) && (!tail[VITRO_SEARCH.length] || tail[VITRO_SEARCH.length] === '#')
+        ? tail.slice(VITRO_SEARCH.length)
+        : tail;
+    }
+  }
+  return s;
+}
+function vitroDecodePercent(s) {
+  return String(s).replace(/(?:%[0-9a-fA-F][0-9a-fA-F])+/g, (m) => {
+    try { return decodeURIComponent(m); } catch (e) { return m; }
+  });
+}
+function vitroContainsHost(text, host) {
+  let idx = text.indexOf(host);
+  while (idx >= 0) {
+    const ch = text[idx + host.length] || '';
+    if (!/[a-z0-9.-]/.test(ch)) return true;
+    idx = text.indexOf(host, idx + 1);
+  }
+  return false;
+}
+// Stops accidental leaks of the island loopback host, internal __vitro/ path, or capability token (raw or
+// percent-encoded) into navigation targets (#3506). Not a security boundary: cards run in the same page.
+function vitroLeaksIsland(raw) {
+  if (typeof raw !== 'string') return false;
+  const s = raw.trim();
+  if (!s) return false;
+  const d1 = vitroDecodePercent(s);
+  const d2 = vitroDecodePercent(d1);
+  const host = String(location.host || '').toLowerCase();
+  const cap = VITRO_BASE ? VITRO_BASE.slice(1).toLowerCase() : '';
+  for (const f of [s.toLowerCase(), d1.toLowerCase(), d2.toLowerCase()]) {
+    if (f.includes('__vitro/')) return true;
+    if (host && vitroContainsHost(f, host)) return true;
+    if (cap && f.includes(cap)) return true;
+  }
+  return false;
 }
 const rawStates = {};
 let haConfig = {"version":"2026.11.0","components":["light"]};
@@ -3271,6 +3331,9 @@ function connectBridge() {
         hassBase.config = haConfig;
         if (Object.keys(haConfig).length) configArrived();
         if (cardEl) feedCard();
+      } else if (m.type === 'popUpHashes' && Array.isArray(m.hashes)) {
+        VITRO_POPUP_HASHES.clear();
+        for (const h of m.hashes) if (typeof h === 'string') VITRO_POPUP_HASHES.add(h);
       } else if (m.type === 'snapshot' && m.states) {
         // A (re)connect: the whole store, replacing what the island had. Not `complete` while HA hasn't answered for
         // the card's entities yet: the card isn't made with states the store doesn't have yet, and the panel sends
@@ -3586,9 +3649,11 @@ function moreInfo(id) {
 }
 
 function navigateTo(path, replace) {
-  // Never the island's own address: only a dashboard path a card navigated to, or an outside page's full URL, which
-  // Vitro opens as a page (never in this island's own window). `replace`: HA's navigate(path, {replace: true}).
-  if (path && typeof path === 'string' && !path.startsWith('/__vitro/')) sendBridge({ type: 'navigate', path, replace: replace === true });
+  // Strip this island's loopback origin or leading capability prefix first, then drop accidental island leaks.
+  // `replace`: HA's navigate(path, {replace: true}).
+  if (!path || typeof path !== 'string') return;
+  path = vitroStripIslandOrigin(path);
+  if (path && !vitroLeaksIsland(path) && !path.startsWith('/__vitro/')) sendBridge({ type: 'navigate', path, replace: replace === true });
 }
 
 // A link the card's user tapped: the island's window never leaves the card for it. One to another site goes to
@@ -3600,21 +3665,45 @@ function linkTarget(ev) {
     let u;
     try { u = new URL(String(el.href), location.href); } catch (e) { return null; }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    // A fragment of this very document (a card's own table of contents): the browser scrolls to it, as on HA's page.
-    if (u.origin === location.origin && u.pathname === location.pathname && u.search === location.search && u.hash) return null;
+    if (u.origin === location.origin && u.pathname === location.pathname) {
+      if (u.search === location.search) {
+        // A fragment of this very document: route to Vitro only when it matches a Bubble Card pop-up on the view;
+        // any other fragment (including `#`) stays with the browser, while `<a href="">` / `<a href="?">` with no `#`
+        // is cancelled without navigating so it cannot reload the island (#3506).
+        if (u.hash) return VITRO_POPUP_HASHES.has(u.hash) ? u.hash : null;
+        return String(el.href).includes('#') ? null : '';
+      }
+      return u.search + u.hash;
+    }
     return u.origin === location.origin ? vitroHaPath(u.pathname) + u.search + u.hash : u.href;
   }
   return null;
 }
 
+function cleanAction(action) {
+  if (action.action === 'navigate' && typeof action.navigation_path === 'string') {
+    const clean = vitroStripIslandOrigin(action.navigation_path);
+    if (!clean || vitroLeaksIsland(clean)) return null;
+    return clean === action.navigation_path ? action : Object.assign({}, action, { navigation_path: clean });
+  }
+  if (action.action === 'url' && typeof action.url_path === 'string') {
+    const clean = vitroStripIslandOrigin(action.url_path);
+    if (!clean || vitroLeaksIsland(clean)) return null;
+    return clean === action.url_path ? action : Object.assign({}, action, { url_path: clean });
+  }
+  return action;
+}
+
 // HA's handleAction for a `hass-action` event: the card says which gesture, its config says what it does.
 function runAction(config, gesture) {
   if (!config) return;
-  const action = config[(gesture || 'tap') + '_action'] || (gesture === 'tap' || !gesture ? { action: 'more-info' } : null);
+  let action = config[(gesture || 'tap') + '_action'] || (gesture === 'tap' || !gesture ? { action: 'more-info' } : null);
   if (!action) return;
   const entity = action.entity || config.entity;
   // A confirmation is asked natively, as for native cards: Cancel sends nothing.
   if (action.confirmation && action.action !== 'none') {
+    action = cleanAction(action);
+    if (!action) return;
     sendBridge({ type: 'action', action, entity: entity || '' });
     return;
   }
@@ -3630,7 +3719,11 @@ function runAction(config, gesture) {
       break;
     }
     // Opened as a native card's `url` action opens it (the panel's page, with back), never in this card's own page.
-    case 'url': if (action.url_path) sendBridge({ type: 'action', action, entity: entity || '' }); break;
+    case 'url': {
+      action = action.url_path ? cleanAction(action) : null;
+      if (action && action.url_path) sendBridge({ type: 'action', action, entity: entity || '' });
+      break;
+    }
     default: break;
   }
 }
@@ -3645,11 +3738,24 @@ function wireEvents() {
     const d = (ev && ev.detail) || {};
     runAction(d.config, d.action);
   });
-  // HA's navigate(): history.pushState (replaceState with `replace`), then `location-changed` on window.
+  // HA's navigate() and Bubble Card's addHash(): history.pushState/replaceState, then `location-changed` on window.
   window.addEventListener('location-changed', (ev) => {
-    const p = (ev && ev.detail && ev.detail.path) || (vitroHaPath(location.pathname) + location.search);
+    const detailPath = ev && ev.detail && ev.detail.path;
+    const samePage = location.pathname === VITRO_PATH && location.search === VITRO_SEARCH;
+    // Leave a card's own non-pop-up hash (e.g. tab state or TOC anchor) untouched when path & query didn't change.
+    if (!detailPath && samePage && (!location.hash || !VITRO_POPUP_HASHES.has(location.hash))) return;
+    let p;
+    if (detailPath) {
+      p = detailPath;
+    } else if (location.pathname === VITRO_PATH) {
+      const q = location.search !== VITRO_SEARCH ? location.search : '';
+      p = q + location.hash;
+    } else {
+      p = vitroHaPath(location.pathname) + location.search + location.hash;
+    }
     // The page keeps its own address: the one its requests name as their Referer, which holds the capability.
-    if (location.pathname + location.search !== VITRO_PAGE) {
+    // Pop-up hashes are also cleared so tapping the same pop-up trigger a second time still works.
+    if (!samePage || (!detailPath && VITRO_POPUP_HASHES.has(location.hash))) {
       try { history.replaceState(history.state, '', VITRO_PAGE); } catch (e) {}
     }
     navigateTo(vitroHaPath(p), Boolean(ev && ev.detail && ev.detail.replace));
@@ -3662,9 +3768,9 @@ function wireEvents() {
   window.addEventListener('click', (ev) => {
     if (!ev || ev.defaultPrevented || ev.button > 0) return;
     const target = linkTarget(ev);
-    if (!target) return;
+    if (target === null) return;
     ev.preventDefault();
-    navigateTo(target);
+    if (target) navigateTo(target);
   });
 }
 

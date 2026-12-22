@@ -91,6 +91,9 @@ class ShellyXlFrame(
     override fun panes(ctx: PaneContext, device: ScheduledExecutorService): List<Pane> =
         listOf(relay.pane(ctx, device), ClimateSensorsPane(ctx, device))
 
+    /** Home Assistant lists a discovered panel by its Android host name, so an XL without one gets its node name. */
+    override fun onNodeName(name: String) = agent.nameHost(name)
+
     override fun systemSettingsIntents() = listOf(Intent(Settings.ACTION_SETTINGS))
 
     /**

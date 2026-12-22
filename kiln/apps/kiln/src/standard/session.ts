@@ -386,6 +386,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       const res = await this.appStep(opts, at);
       this.hasApp = true;
       this.setUp.ip = res.ip;
+      this.otherLaunchers = res.otherLaunchers;
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
         ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
@@ -476,6 +477,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
   radio(): Promise<void> { return this.setUp.radio(); }
   applyRadio(mode: string): Promise<void> { return this.setUp.applyRadio(mode); }
 
+  /** Apps the App step found that may take the screen from ours, for Done (AppResult). */
+  private otherLaunchers?: string[];
+
   /** Done, with the backup to download when this tab's run saved one. */
   finish(): void {
     const run = ++this.doneRuns;
@@ -492,6 +496,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
           : !this.standard.touch && ip ? cap(t('done.body.onWifiAt', { the, ip }))
           : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
         backup: this.s.backup && describeBackup(this.s.backup),
+        ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
       },
     });
     void this.readUpdates(run);

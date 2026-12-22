@@ -139,7 +139,7 @@ export class FakeXlAndroid implements PanelShell {
   vendorDeviceOwner = false;
   /** Stargate ran with `stargateKillsAdb`: it turned USB debugging off, so adb never answers again. */
   adbOff = false;
-  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; vendorOwnerFails?: string; stargateKillsAdb?: boolean } = {}) {}
+  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; vendorOwnerFails?: string; stargateKillsAdb?: boolean; otherHome?: string } = {}) {}
 
   async push(): Promise<void> {}
 
@@ -161,6 +161,8 @@ export class FakeXlAndroid implements PanelShell {
     if ((m = /^pm enable (\S+)$/.exec(cmd))) { this.disabled.delete(m[1]!); return ok(`Package ${m[1]} new state: enabled\n`); }
     if ((m = /^pm uninstall (\S+)$/.exec(cmd))) { const had = this.installed.delete(m[1]!); if (m[1] === PKG) this.home = undefined; return ok(had ? 'Success\n' : 'Failure [DELETE_FAILED_INTERNAL_ERROR]\n'); }
     if ((m = /^cmd package set-home-activity (\S+)$/.exec(cmd))) { if (!this.o.homeIgnored) this.home = m[1]; return ok('Success\n'); }
+    if (cmd === 'pm list packages -3 -e') return ok([...VENDOR_APPS, PKG, ...(this.o.otherHome ? [this.o.otherHome] : [])].filter((p) => !this.disabled.has(p)).map((p) => `package:${p}\n`).join(''));
+    if (cmd.startsWith('cmd package query-activities --brief') && this.o.otherHome) return ok(`1 activities found:\n  Activity #0:\n    priority=0\n    ${this.o.otherHome}/.Home\n`);
     if (cmd.startsWith('cmd package resolve-activity --brief')) {
       const stargate = this.disabled.has('cloud.shelly.stargate') ? 'com.android.settings/.FallbackHome' : 'cloud.shelly.stargate/.MainActivity';
       return ok(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.home ?? stargate}\n`);

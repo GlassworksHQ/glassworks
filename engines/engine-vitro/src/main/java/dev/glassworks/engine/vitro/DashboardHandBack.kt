@@ -25,6 +25,7 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
     private var pending: Runnable? = null
     private var visit: Visit? = null
     var loading = false
+    val active: Boolean get() = visit != null
     val opening: Boolean get() = visit?.shown == false
 
     fun openDialog(view: String, target: String) {
