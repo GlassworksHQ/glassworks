@@ -613,6 +613,7 @@ class VitroFallbackReturnTest {
         idle()
         val fp = fb.fallbackPage()
         val fpHost = fb.fallbackOpen().host
+        fpHost.onPageStart("$base/energy")
         fpHost.onPageStop(true)
         settleHandoff()
         assertEquals("still covering its unpainted page", View.VISIBLE, vitroView(page).visibility)

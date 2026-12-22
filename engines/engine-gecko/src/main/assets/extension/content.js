@@ -266,6 +266,57 @@
     });
   }
 
+  // Someone edited the dashboard on this page, and Vitro can draw it now: the app asks when HA's page can go. The address
+  // doesn't say so by itself. Take control (hui-dialog-save-config.ts) saves first and opens the editor after that, and a
+  // strategy dashboard's YAML editor (ha-panel-lovelace.ts) is never in it. So look at the page, and answer once, when
+  // nothing of the user's is open. What can't be told counts as open: an edit lost is worse than a page that stays.
+  if (port && window === window.top) {
+    const IDLE_CHECK_MS = 500;
+    const dialogs = new Set();
+    let asked = false;
+    window.addEventListener("show-dialog", (e) => {
+      const tag = e.wrappedJSObject?.detail?.dialogTag;
+      // make-dialog-manager.ts's one dialog that isn't: it never says it closed.
+      if (tag && tag !== "notification-manager") dialogs.add(tag);
+    }, true);
+    window.addEventListener("dialog-closed", (e) => {
+      const path = e.composedPath();
+      const tag = e.wrappedJSObject?.detail?.dialog ?? path[0]?.localName;
+      // From the dialog itself: a card can send the same detail.
+      if (path.some((el) => el?.localName === tag)) dialogs.delete(tag);
+    }, true);
+    const typing = () => {
+      let el = document.activeElement;
+      while (sr(el)?.activeElement) el = sr(el).activeElement;
+      if (!el) return false;
+      if (el.localName === "input") return !["checkbox", "radio", "range", "button"].includes(el.type);
+      return !!el.isContentEditable || ["textarea", "select", "iframe"].includes(el.localName);
+    };
+    const somethingOpen = () => {
+      if (dialogs.size || new URLSearchParams(location.search).has("edit")) return true;
+      const main = sr(document.querySelector("home-assistant"))?.querySelector("home-assistant-main");
+      const panel = sr(main)?.querySelector("ha-panel-lovelace");
+      const shown = sr(panel);
+      if (!shown || shown.querySelector("hui-editor") || panel.wrappedJSObject?.lovelace?.editMode) return true;
+      const root = sr(shown.querySelector("hui-root"));
+      if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hass-error-screen")) return true;
+      return typing();
+    };
+    const answer = () => {
+      if (!port) return;
+      let open = true;
+      try { open = somethingOpen(); } catch (e) { /* HA's page changed under it: look again */ }
+      if (open) { setTimeout(answer, IDLE_CHECK_MS); return; }
+      asked = false;
+      port.postMessage({ type: "frontendIdle" });
+    };
+    portListeners.push((m) => {
+      if (asked || m?.type !== "whenIdle") return;
+      asked = true;
+      answer();
+    });
+  }
+
   // Native hui-root toolbar. Only a command from the app's port can request an action, never a
   // link. Use the rendered controls: HA decides which ones exist for this user and dashboard.
   if (port && window === window.top) {

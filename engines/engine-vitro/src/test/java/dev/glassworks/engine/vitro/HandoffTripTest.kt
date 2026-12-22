@@ -106,7 +106,8 @@ class HandoffTripTest {
 
     private fun edited(path: String?) {
         server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated").put("data", JSONObject().put("url_path", path ?: JSONObject.NULL)))
-        after(500)
+        // The server answers on its own threads, in real time.
+        repeat(20) { Thread.sleep(20); after(50) }
     }
 
     /** HA's page is on the strategy dashboard, up and idle. */
@@ -294,14 +295,16 @@ class HandoffTripTest {
     }
 
     @Test fun anotherWebsiteIsNoDashboardOfThisHomeAssistant() {
-        open("https://example.com/")
-        document("https://example.com/").says("ready")
+        // Its path reads like one of this Home Assistant's dashboards.
+        open("https://example.com/web-test/home")
+        val doc = document("https://example.com/web-test/home").also { it.says("ready") }
         uncovered("a website")
         val loads = fp.loads.size
-        server.dashboardConfigs = server.dashboardConfigs + ("lovelace" to cards)
-        edited(null)
-        after(2_000)
-        uncovered("the default dashboard's edit is not this page's")
+        server.dashboardConfigs = mapOf("web-test" to cards)
+        edited("web-test")
+        doc.says("frontendIdle")
+        uncovered("the dashboard's edit isn't this page's")
+        assertFalse("whenIdle" in doc.asked)
         assertEquals("the page isn't loaded again", loads, fp.loads.size)
         assertEquals(0, fp.reloads)
     }
@@ -417,7 +420,7 @@ class HandoffTripTest {
         server.otherPanels = mapOf("energy" to "energy")
         server.panelTitles = mapOf("energy" to "energy", "web-test" to "Upstairs")
         server.pushPanelsUpdated()
-        after(500)
+        awaitCondition("the new panels", tick = { after(50) }) { native.sidebar.panels().any { it.path == "energy" } }
         HaText.install("de", mapOf("panel.energy" to "Energie", "panel.config" to "Einstellungen"))
         try {
             for ((url, name) in listOf("$base/energy" to "Energie", "$base/config/areas" to "Einstellungen", "$base/web-test/home" to "Upstairs", "https://example.com/energy" to null)) {

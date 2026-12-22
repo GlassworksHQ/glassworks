@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.Platform
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
 import kotlin.math.abs
@@ -89,9 +90,10 @@ internal class HandoffCurtain(
     /** What undoes [fadeStart] when a fade it began is called off ([forward]'s `fadeCancelled`). */
     private var fadeUndo: (() -> Unit)? = null
     private var startedAt = 0L
-    /** What the veil says is opening, and what its Cancel does ([forward]). */
+    /** What the veil says is opening, and what its Cancel does ([forward]); null: nowhere to go back to, so no Cancel. */
     private var title: String? = null
-    private var cancel: () -> Unit = {}
+    private var cancel: (() -> Unit)? = null
+    private val focus = HandoffFocus(container)
 
     /** The fade under way, stepped on the curtain's own clock ([now]) a frame at a time; null when none. */
     private var fade: Runnable? = null
@@ -102,7 +104,7 @@ internal class HandoffCurtain(
     }
 
     private val showVeil = Runnable { if (step == Step.OPENING && veil == null) addVeil() }
-    private val offerCancel = Runnable { if (step == Step.OPENING) veil?.offerCancel(animating(container.context)) }
+    private val offerCancel = Runnable { if (step == Step.OPENING && cancel != null) veil?.offerCancel(animating(container.context)) }
     private val saySlow = Runnable { if (step == Step.OPENING) veil?.saySlow(animating(container.context)) }
     private val cap = Runnable { reveal() }
 
@@ -130,10 +132,11 @@ internal class HandoffCurtain(
      * [settle] runs when it has gone. With the native view not on screen (a page after another of HA's), at once.
      * [beforeFade] runs as it starts to fade out: what can't fade with it (the islands' surfaces) goes then, and
      * [fadeCancelled] brings it back when another page calls that fade off and the native view covers again. [title] is
-     * what opens, as people know it (null: just a page), and [cancel] goes back to the native view.
+     * what opens, as people know it (null: just a page), and [cancel] goes back to the native view (null: there's none
+     * to go back to).
      */
     fun forward(
-        nativeShown: Boolean, title: String? = null, cancel: () -> Unit = {}, beforeFade: () -> Unit = {}, fadeCancelled: () -> Unit = {}, settle: () -> Unit,
+        nativeShown: Boolean, title: String? = null, cancel: (() -> Unit)? = null, beforeFade: () -> Unit = {}, fadeCancelled: () -> Unit = {}, settle: () -> Unit,
     ) {
         this.title = title
         this.cancel = cancel
@@ -151,11 +154,12 @@ internal class HandoffCurtain(
             // The new page's own wait: ready as quickly, it cuts in too.
             startWait()
             native.alpha = 1f
-            veil?.let { it.animate().cancel(); it.alpha = 1f; it.say(title) }
+            veil?.let { it.animate().cancel(); it.alpha = 1f; it.again(title, cancel != null) }
             return
         }
         finish()
         if (!nativeShown) return settle()
+        focus.block()
         this.settle = settle
         fadeStart = beforeFade
         fadeUndo = fadeCancelled
@@ -214,11 +218,16 @@ internal class HandoffCurtain(
         fadeUndo = null
         step = Step.IDLE
         native.alpha = 1f
+        focus.open()
         if (runSettle) s?.invoke()
+        focus.giveBack()
     }
 
     private fun addVeil() {
-        val v = HandoffVeil(container.context, look(), animating(container.context)) { cancel() }
+        val v = HandoffVeil(container.context, look(), animating(container.context)) {
+            // Once HA's page is coming in there's nothing left to cancel: it would step back inside that page.
+            if (step == Step.OPENING) cancel?.invoke()
+        }
         v.say(title)
         veil = v
         v.translationZ = NATIVE_Z * 2
@@ -303,7 +312,7 @@ internal data class HandoffLook(val ground: Int, val ink: Int, val muted: Int) {
 /**
  * The veil over the native view while HA's page loads: the theme's ground, the Glassworks mark ([GlassMarkView]) and what
  * is opening. Under it, a word on a slow page and a Cancel, whose room is there from the start. It takes every touch, so
- * nothing on the native view under it can be pressed on the way out.
+ * nothing on the native view under it can be pressed on the way out ([HandoffFocus] has the keys and TalkBack).
  */
 internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean, onCancel: () -> Unit = {}) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
@@ -319,7 +328,7 @@ internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean
         setBackgroundColor(look.ground)
         column.addView(GlassMarkView(context, look.ink, flowing), LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()))
         label = line(16f, look.muted, 16f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        slow = line(13f, look.muted, 8f).apply { text = T("vitro.handoff.slow"); visibility = INVISIBLE }
+        slow = line(13f, look.muted, 8f).apply { text = T("vitro.handoff.slow"); visibility = INVISIBLE; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
         cancel = line(15f, look.ink, 16f).apply {
             text = HaText.ui("ui.common.cancel").ifBlank { T("vitro.handoff.cancel") }
             setPadding((22 * dp).toInt(), (14 * dp).toInt(), (22 * dp).toInt(), (14 * dp).toInt())
@@ -334,7 +343,6 @@ internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean
             visibility = INVISIBLE
         }
         addView(column, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).apply { val side = (24 * dp).toInt(); setMargins(side, 0, side, 0) })
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         say(null)
     }
 
@@ -350,18 +358,33 @@ internal class HandoffVeil(context: Context, look: HandoffLook, flowing: Boolean
     /** What is opening: [title], or just a page. */
     fun say(title: String?) {
         label.text = if (title == null) T("vitro.handoff.opening_page") else T("vitro.handoff.opening", "name" to title)
-        contentDescription = label.text
+        // TalkBack says it as the veil comes up, and again when it changes.
+        if (Platform.hasAccessibilityPaneTitle) accessibilityPaneTitle = label.text
     }
 
-    fun offerCancel(animate: Boolean) = appear(cancel, animate)
-    fun saySlow(animate: Boolean) = appear(slow, animate)
+    /** Another page while the veil is up: it isn't slow yet, and a Cancel already there stays while it can cancel. */
+    fun again(title: String?, cancellable: Boolean) {
+        say(title)
+        slow.visibility = INVISIBLE
+        if (!cancellable) cancel.visibility = INVISIBLE
+    }
 
-    private fun appear(view: View, animate: Boolean) {
-        if (view.visibility == VISIBLE) return
+    fun offerCancel(animate: Boolean) {
+        if (appear(cancel, animate) && !isInTouchMode) cancel.requestFocus()
+    }
+
+    fun saySlow(animate: Boolean) {
+        // The words were there, unseen, to keep their room: said again, TalkBack reads them.
+        if (appear(slow, animate)) slow.text = slow.text
+    }
+
+    private fun appear(view: View, animate: Boolean): Boolean {
+        if (view.visibility == VISIBLE) return false
         view.visibility = VISIBLE
-        if (!animate) return
-        view.alpha = 0f
-        view.animate().alpha(1f).setDuration(HandoffCurtain.WORD_FADE_IN_MS).start()
+        view.animate().cancel()
+        view.alpha = if (animate) 0f else 1f
+        if (animate) view.animate().alpha(1f).setDuration(HandoffCurtain.WORD_FADE_IN_MS).start()
+        return true
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean = true

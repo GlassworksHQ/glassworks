@@ -1,0 +1,136 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** An edit in HA's page (#3454) stays to be looked at until it was, whatever comes between ([EditedDashboards]). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class EditedDashboardsTest {
+    private val base = "http://192.0.2.10:8123"
+    private var at: String? = "$base/one/a"
+    private var visiting = false
+    private val config = LovelaceParser.parseDashboard(JSONObject("""{"views": []}"""))
+    private var draws = true
+
+    /** The reads on their way, answered by the test. */
+    private val reads = ArrayList<Pair<String?, (DashboardConfig?) -> Unit>>()
+    private val log = ArrayList<String>()
+    private val edited = EditedDashboards(
+        at = { at }, mine = { !visiting && it.startsWith(base) }, fetch = { path, done -> reads += path to done }, draws = { _, _ -> draws },
+        whenIdle = { log += "asked" }, again = { log += "again $it" }, takeBack = { log += "back $it" },
+    )
+
+    private fun answer(config: DashboardConfig?) = reads.removeAt(0).second(config)
+
+    @Test fun theConfigIsReadThenThePageIsAskedThenItGoesOnce() {
+        edited.updated("one")
+        assertEquals(listOf("one"), reads.map { it.first })
+        edited.idle()
+        answer(config)
+        assertEquals("a word from before it was asked is no answer", listOf("asked"), log)
+        edited.idle()
+        edited.idle()
+        edited.look()
+        assertEquals(listOf("asked", "back $base/one/a"), log)
+        assertTrue(reads.isEmpty())
+    }
+
+    @Test fun aReadThatFailedOrWasOvertakenIsMadeAgain() {
+        edited.updated("one")
+        answer(null)
+        assertTrue(log.isEmpty())
+        // Another dashboard's edit, read while the first one's is on its way.
+        edited.look()
+        at = "$base/two/a"
+        edited.updated("two")
+        answer(config)
+        answer(config)
+        assertEquals("only the page on screen", listOf("asked"), log)
+        at = "$base/one/a"
+        edited.look()
+        assertEquals("the first one's is still to be looked at", listOf("one"), reads.map { it.first })
+        edited.idle()
+        assertEquals("an answer about the page before", listOf("asked"), log)
+        answer(config)
+        edited.idle()
+        assertEquals(listOf("asked", "asked", "back $base/one/a"), log)
+    }
+
+    @Test fun thePageMovingOnAsItAnswersKeepsTheEdit() {
+        edited.updated("one")
+        answer(config)
+        for (elsewhere in listOf("$base/one/a?edit=1", "$base/two/a", "https://example.com/one/a", null)) {
+            at = elsewhere
+            edited.idle()
+        }
+        at = "$base/one/a"; visiting = true
+        edited.idle()
+        assertEquals(listOf("asked"), log)
+        visiting = false
+        edited.look()
+        answer(config)
+        edited.idle()
+        assertEquals(listOf("asked", "asked", "back $base/one/a"), log)
+    }
+
+    @Test fun oneThatIsStillHomeAssistantsIsNotReadAgainUntilTheNextEdit() {
+        draws = false
+        edited.updated("one")
+        answer(config)
+        edited.look()
+        assertTrue(reads.isEmpty() && log.isEmpty())
+        edited.updated("one")
+        assertEquals(1, reads.size)
+    }
+
+    @Test fun theConnectionComingBackLooksAtTheDashboardOnScreen() {
+        edited.reconnected()
+        assertEquals(listOf("one"), reads.map { it.first })
+        reads.clear()
+        edited.forget()
+        for (elsewhere in listOf("$base/one/a?edit=1", "https://example.com/one/a", null)) {
+            at = elsewhere
+            edited.reconnected()
+        }
+        assertTrue(reads.isEmpty())
+    }
+
+    @Test fun anEditBehindTheNativeViewOnlyMakesTheNextVisitAskVitro() {
+        at = null
+        edited.updated("one")
+        assertEquals(listOf("again one"), log)
+        at = "$base/one/a"
+        edited.look()
+        assertTrue(reads.isEmpty())
+    }
+
+    @Test fun whatHomeAssistantsFrontendDrawsAndWhy() {
+        val d = FrontendDashboards()
+        val (one, two, admin) = listOf(base to "one", base to "two", base to "admin")
+        d.keep(one, "a strategy")
+        d.fail(two, "an error")
+        d.keep(admin, VitroDrawing.ADMIN_ONLY)
+        assertEquals(listOf("a strategy", "an error", VitroDrawing.ADMIN_ONLY, null), listOf(one, two, admin, base to null).map(d::why))
+        assertEquals(listOf(false, true, false), listOf(one, two, admin).map(d::failed))
+        d.retryFailed()
+        assertEquals("the next connection tries only the one that failed", listOf(true, false, true), listOf(one, two, admin).map { it in d })
+        d.edited(one); d.edited(admin)
+        assertEquals("no edit opens an admin-only one", listOf(false, true), listOf(one, admin).map { it in d })
+        d.clear()
+        assertFalse(admin in d)
+    }
+}

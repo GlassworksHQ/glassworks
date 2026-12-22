@@ -15,49 +15,84 @@ import org.json.JSONObject
 /**
  * A dashboard HA's frontend draws because Vitro couldn't, looked at again once someone edits it (HA's `lovelace_updated`,
  * #3454): when Vitro can draw it now, it takes the page back by itself. Its config is read first, with HA's page still up,
- * so a dashboard that is still HA's never leaves the screen. HA's editor or a dialog open over it is never interrupted:
- * the edit is looked at when that closes ([look]). Main thread.
+ * so a dashboard that is still HA's never leaves the screen.
+ *
+ * Someone's work in HA's page is never interrupted. HA's editors and dialogs aren't always in the address (Take control
+ * saves before it opens the editor, a strategy dashboard's YAML editor never says so), so the page itself has to say that
+ * nothing is open ([idle]). A page that doesn't say so keeps the panel.
+ *
+ * An edit stays to be looked at until Vitro took the page or its config says it's still HA's: not when its config can't be
+ * read, or the page moves on meanwhile. Main thread.
  */
 internal class EditedDashboards(
     /** Where HA's page is now, or null while the native view is in front. */
     private val at: () -> String?,
+    /** Whether a URL is one of this Home Assistant's dashboards, and the user isn't there for one of HA's own actions (the pencil). */
+    private val mine: (url: String) -> Boolean,
     private val fetch: (path: String?, done: (DashboardConfig?) -> Unit) -> Unit,
     /** Whether Vitro draws what a URL opens, with that config. */
     private val draws: (url: String, config: DashboardConfig) -> Boolean,
+    /** Asks HA's page to say once nothing is open in it: [idle]. */
+    private val whenIdle: () -> Unit,
+    /** Edited while the native view is up: the next visit asks Vitro again, whatever it couldn't draw before. */
+    private val again: (path: String?) -> Unit,
     private val takeBack: (url: String) -> Unit,
 ) {
     private val edited = HashSet<String?>()
     private var asked = 0
+    /** The dashboard Vitro can draw now, while HA's page hasn't said it can go. */
+    private var drawable: Path? = null
 
     /** HA saved the dashboard at [path] (null: the default one). */
     fun updated(path: String?) {
+        if (at() == null) return again(path)
         edited += path
         look()
     }
 
-    /** HA's page moved, or its editor or dialog closed. */
+    /** The connection is back: an edit made while it was down was never heard of. */
+    fun reconnected() {
+        here()?.let { edited += it.value }
+        look()
+    }
+
+    /** HA's page moved, or is up. */
     fun look() {
-        val path = here() ?: return
-        if (!edited.remove(path.value)) return
-        val mine = ++asked
+        val path = here()?.takeIf { it.value in edited } ?: return
+        val turn = ++asked
+        drawable = null
         fetch(path.value) { config ->
-            if (mine != asked || config == null) return@fetch
-            // It moved on, or the editor opened again, meanwhile: the edit is still to be looked at.
-            val url = at()
-            if (url == null || here() != path) edited += path.value else if (draws(url, config)) takeBack(url)
+            if (turn != asked || config == null || here() != path) return@fetch
+            if (at()?.let { draws(it, config) } == true) {
+                drawable = path
+                whenIdle()
+            } else {
+                edited -= path.value
+            }
         }
+    }
+
+    /** HA's page says nothing of the user's is open in it, as asked. */
+    fun idle() {
+        val path = drawable ?: return
+        val url = at()
+        if (url == null || here() != path) return
+        drawable = null
+        edited -= path.value
+        takeBack(url)
     }
 
     /** Another Home Assistant or sign-in. */
     fun forget() {
         edited.clear()
+        drawable = null
         asked++
     }
 
     private data class Path(val value: String?)
 
-    /** The dashboard HA's page shows, or null while it's no time to look: not in front, or something open over it. */
-    private fun here(): Path? = at()?.takeUnless(FallbackReturn::inFrontendWorkflow)?.let { Path(LovelaceParser.parseRoute(it).first) }
+    /** The dashboard HA's page shows, or null while it's no time to look: not in front, not ours, or something open over it. */
+    private fun here(): Path? = at()?.takeIf { mine(it) && !FallbackReturn.inFrontendWorkflow(it) }?.let { Path(LovelaceParser.parseRoute(it).first) }
 }
 
 /** The config HA has now for the dashboard at [path], or null when it gives none. [done] runs on the socket's thread. */

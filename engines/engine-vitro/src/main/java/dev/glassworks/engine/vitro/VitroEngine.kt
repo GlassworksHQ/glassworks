@@ -388,7 +388,7 @@ class VitroEngine(
             // A load that stopped isn't a page to use yet: only a failed one uncovers HA's page (its error).
             override fun onPageStop(success: Boolean) {
                 handBack.loading = false
-                if (!success) curtain.reveal()
+                if (!success) trip.failed()
                 if (fallbackInFront()) host.onPageStop(success)
             }
             override fun onFirstPaint() {
@@ -400,7 +400,7 @@ class VitroEngine(
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
                 val from = fallbackLocation
                 if (url != null) {
-                    fallbackLocation = url
+                    fallbackLocation = url; trip.moved(url)
                     recorder.frontend(url)
                     // HA's dialog opens over the same dashboard. Its initial load isn't a return.
                     if (toolbarVisit?.let { samePage(it.url, url) } == true) return
@@ -519,20 +519,9 @@ class VitroEngine(
             toolbarVisit = null
         }
 
-        /** Dashboards (origin and path) whose config Home Assistant didn't have: its frontend draws them, not Vitro. */
-        private val webDashboards = HashSet<Pair<String?, String?>>()
+        private val frontendDashboards = FrontendDashboards()
         /** The origin whose Home Assistant sent Overview to its Home panel ([homeInstead]): Back and Reload go there. */
         private var overviewHome: String? = null
-
-        /**
-         * Dashboards whose config Home Assistant failed to read with an error that may pass (anything but
-         * `config_not_found`, after the client's retries): HA's frontend shows them, with its own error, for now. Unlike
-         * [webDashboards] they are Vitro's again on the next connection or Reload dashboard.
-         */
-        private val failedDashboards = HashSet<Pair<String?, String?>>()
-
-        /** Why each of [webDashboards] and [failedDashboards] is HA's frontend's, for Settings → Labs ([frontendAt]). */
-        private val webDashboardReasons = HashMap<Pair<String?, String?>, String>()
 
         /** The fallback page's latest location: where it was opened, then where Home Assistant's frontend went. */
         private var fallbackLocation: String? = null
@@ -545,14 +534,15 @@ class VitroEngine(
         private fun fallbackInFront(): Boolean = fallbackFront && fallbackPage != null
 
         /** The hand-off between the native view and HA's frontend, so it never looks like the app starting over (#1892). */
-        private val trip = HandoffTrip(HandoffCurtain(container, vitroView, main, { HandoffLook.of(vitroView.headerTheme()) }), { Log.i(logTag, it) })
+        private val trip = HandoffTrip(HandoffCurtain(container, vitroView, main, { HandoffLook.of(vitroView.headerTheme()) }), { Log.i(logTag, it) },
+            onReady = { main.post { edited.look() } }, onIdle = { main.post { edited.idle() } })
         private val curtain get() = trip.curtain
 
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
-        private val edited = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } }, fetch = { path, done -> client?.readConfig(path) { main.post { if (!disposed) done(it) } } }, draws = ::drawsEdited) { url ->
-            val key = OAuth.origin(url) to LovelaceParser.parseRoute(url).first
+        private val edited: EditedDashboards = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } },
+            mine = { toolbarVisit == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) }, whenIdle = trip::askWhenIdle, again = { frontendDashboards.edited(currentOrigin to it) }, fetch = { path, done -> client?.readConfig(path) { main.post { if (!disposed) done(it) } } }, draws = ::drawsEdited) { url ->
             Log.i(logTag, "An edit made this dashboard one Vitro draws: it takes the page back")
-            webDashboards -= key; failedDashboards -= key; forgetDisplayed(key.second) // its views are from before the edit
+            (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { frontendDashboards.edited(it); forgetDisplayed(it.second) } // its views are from before the edit
             load(url)
         }
 
@@ -563,7 +553,7 @@ class VitroEngine(
 
         /** A panel or dashboard that stays in HA's frontend even after a location change. */
         private fun isWebDashboard(url: String): Boolean =
-            (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { it in webDashboards || it in failedDashboards } ||
+            (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) in frontendDashboards ||
                 frontendPanel(url) || isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
 
         /**
@@ -1163,7 +1153,7 @@ class VitroEngine(
         override fun reload() {
             assist.close()
             // Dashboards that failed to read and islands given up after crashes are tried again (#1549), each island once (#1826).
-            failedDashboards.clear()
+            frontendDashboards.retryFailed()
             vitroView.retryIslandGiveUps()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
@@ -1190,7 +1180,7 @@ class VitroEngine(
         // As goBack: from a fallback page, only an entry Vitro draws is a step back (backToNative). A subview always has
         // one (subviewBack), and the page on screen is none (backInHistory).
         override val canGoBack: Boolean
-            get() = if (fallbackInFront()) toolbarVisit != null || fallbackPage?.canGoBack == true || history.any(::drawsNatively) || returnTarget() != null
+            get() = if (fallbackInFront()) fallbackPage?.canGoBack == true || leadsBack()
             else assist.showing || vitroView.sidebar.open || vitroView.header.menu.open || vitroView.onSubview || history.any { it != currentUrl }
 
         /**
@@ -1224,7 +1214,7 @@ class VitroEngine(
                 if (!backToNative()) returnTarget()?.let { target ->
                     currentUrl = null // the page the panel started on isn't a step to come back to
                     load(target)
-                }
+                } ?: curtain.reveal() // nowhere to cancel to: HA's page, as far as it is
                 return
             }
             if (vitroView.sidebar.close() || vitroView.header.menu.close() || vitroView.backFromMoreInfo()) return
@@ -1352,7 +1342,7 @@ class VitroEngine(
             islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
-            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear(); overviewHome = null; edited.forget()
+            frontendDashboards.clear(); overviewHome = null; edited.forget()
         }
 
         /**
@@ -1448,7 +1438,7 @@ class VitroEngine(
             // The native view stays over the page until it's ready; then it goes, its islands stop painting under the
             // fallback's page, and Android 6 stops showing their surfaces.
             trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), vitroView.visibility == View.VISIBLE && vitroView.dashboardShown,
-                cancel = ::goBack, beforeFade = { islandSurfaces.hide(vitroView) }, fadeCancelled = { islandSurfaces.show() }) {
+                cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) }, fadeCancelled = { islandSurfaces.show() }) {
                 vitroView.visibility = View.GONE
                 vitroView.dashboardShown = false
                 islandSurfaces.hide(vitroView)
@@ -1513,18 +1503,20 @@ class VitroEngine(
             val origin = OAuth.origin(url)
             if (origin == null || !LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url)) return VitroDrawing.NOT_A_DASHBOARD_PAGE to -1
             val (dash, view) = LovelaceParser.parseRoute(url)
-            webDashboardReasons[origin to dash]?.takeIf { (origin to dash).let { k -> k in webDashboards || k in failedDashboards } }
-                ?.let { return wholeDashboard(it) to -1 }
+            frontendDashboards.why(origin to dash)?.let { return wholeDashboard(it) to -1 }
             if (displayedDashboard != (origin to dash)) return null
             val d = vitroView.dashboard ?: return null
             val v = d.views.getOrNull(d.viewIndex(view, currentUserId())) ?: return null
             return vitroView.fallbackReason(v)?.let { VitroDrawing.frontend(v, it) to v.index }
         }
 
+        /** HA's frontend has the page, and there's a native view (or the panel's own dashboard) to go back to from it. */
+        private fun leadsBack() = toolbarVisit != null || history.any(::drawsNatively) || returnTarget() != null
+
         /** Whether Vitro draws what [url] opens, now that its dashboard is [config]: not one that is HA's for another reason. */
         private fun drawsEdited(url: String, config: DashboardConfig): Boolean = !frontendPanel(url) && !StrategyPanels.webOnly(url) &&
             !HomeDashboardStrategy.webOnly(url, client?.haConfig) &&
-            webDashboardReasons[OAuth.origin(url) to LovelaceParser.parseRoute(url).first] != VitroDrawing.ADMIN_ONLY &&
+            frontendDashboards.why(OAuth.origin(url) to LovelaceParser.parseRoute(url).first) != VitroDrawing.ADMIN_ONLY &&
             vitroView.drawsWith(url, config, currentUserId())
 
         /** Why the page signals ready once the current view is built (it waits for its first states), or null. */
@@ -1626,11 +1618,11 @@ class VitroEngine(
                     // Where HA's page is now: the user may have moved on from the failed dashboard inside it.
                     // Not while HA's editor or a dialog is open in it: a reload would lose what the user was doing.
                     val retry = (fallbackLocation ?: currentUrl)?.takeIf { url ->
-                        fallbackInFront() && (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) in failedDashboards &&
+                        fallbackInFront() && frontendDashboards.failed(OAuth.origin(url) to LovelaceParser.parseRoute(url).first) &&
                             !FallbackReturn.inFrontendWorkflow(url)
                     }
-                    failedDashboards.clear()
-                    retry?.let(::load)
+                    frontendDashboards.retryFailed()
+                    retry?.let(::load); edited.reconnected()
                     vitroView.setConnectionBanner(null)
                     vitroView.connectionRestored()
                 }
@@ -1709,8 +1701,7 @@ class VitroEngine(
                         warm.forgetDashboard(urlPath)
                         val url = currentUrl
                         // Like a dashboard with no config: HA's frontend draws it, so it's no way back to Vitro.
-                        webDashboards += currentOrigin to urlPath
-                        webDashboardReasons[currentOrigin to urlPath] = reason
+                        frontendDashboards.keep(currentOrigin to urlPath, reason)
                         leaveNativeDashboard()
                         forgetDisplayed(urlPath)
                         url?.let { openInFallback(it, wholeDashboard(reason)) }
@@ -1741,8 +1732,8 @@ class VitroEngine(
                 val anotherDashboard = displayedDashboard != (currentOrigin to urlPath)
                 displayedDashboard = currentOrigin to urlPath
                 // It has a config now (made in HA since it failed): Vitro's to draw again.
-                webDashboards -= currentOrigin to urlPath
-                failedDashboards -= currentOrigin to urlPath; if (urlPath == null) overviewHome = null
+                frontendDashboards -= currentOrigin to urlPath
+                if (urlPath == null) overviewHome = null
                 // Shown natively: a return target now (onViewSelected then narrows it to the view on screen).
                 val previousNative = lastNativeUrl
                 currentUrl?.let { lastNativeUrl = it }
@@ -1779,8 +1770,7 @@ class VitroEngine(
                     // (their profile's, the system's, or Home). The fallback shows exactly that, and hands the page back
                     // if it's a dashboard Vitro draws. It's no way back to Vitro, as a dashboard with no config isn't.
                     val url = currentUrl
-                    webDashboards += currentOrigin to urlPath
-                    webDashboardReasons[currentOrigin to urlPath] = VitroDrawing.ADMIN_ONLY
+                    frontendDashboards.keep(currentOrigin to urlPath, VitroDrawing.ADMIN_ONLY)
                     leaveNativeDashboard()
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(VitroDrawing.ADMIN_ONLY)) }
@@ -1799,10 +1789,9 @@ class VitroEngine(
                     // The fallback owns the page now: a reconnect or lovelace_updated doesn't fetch this dashboard again.
                     // No panel stays HA's for the session; one that failed is Vitro's again on the next connection or Reload.
                     val url = currentUrl
-                    if (code == HaDashboardClient.CONFIG_NOT_FOUND) webDashboards += currentOrigin to urlPath
-                    else failedDashboards += currentOrigin to urlPath
                     val why = if (code == HaDashboardClient.CONFIG_NOT_FOUND) VitroDrawing.NO_CONFIG else VitroDrawing.configFailed(code)
-                    webDashboardReasons[currentOrigin to urlPath] = why
+                    if (code == HaDashboardClient.CONFIG_NOT_FOUND) frontendDashboards.keep(currentOrigin to urlPath, why)
+                    else frontendDashboards.fail(currentOrigin to urlPath, why)
                     leaveNativeDashboard()
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(why)) }

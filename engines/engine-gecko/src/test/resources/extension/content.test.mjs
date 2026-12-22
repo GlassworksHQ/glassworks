@@ -767,7 +767,7 @@ test("the app may take the page back only once nothing of the user's is open in 
       }],
     "a dialog that closes without its name": [
       (p) => p.emit("show-dialog", { dialogTag: "dialog-box" }), (p) => p.emit("dialog-closed", {}, "dialog-box")],
-    "a page HA is still loading": [(p) => { delete p.panelHolds["hui-root"]; }, (p) => { p.panelHolds["hass-error-screen"] = {}; }],
+    "a page HA is still loading": [(p) => { delete p.panelHolds["hui-root"]; delete p.panelHolds["hass-error-screen"]; }, (p) => { p.panelHolds["hass-error-screen"] = {}; }],
     "a text field": [
       (p) => { p.document.activeElement = field("home-assistant", { shadowRoot: { activeElement: field("textarea") } }); },
       (p) => { p.document.activeElement = field("home-assistant", { shadowRoot: { activeElement: null } }); }],
@@ -779,8 +779,8 @@ test("the app may take the page back only once nothing of the user's is open in 
     p.advance(60_000);
     assert.equal(idle(p), 0, "nobody asked: " + name);
     p.send({ type: "whenIdle" });
-    p.send({ type: "whenIdle" });
     if (close) {
+      p.send({ type: "whenIdle" }); // asked twice, it still answers once
       p.advance(60_000);
       assert.equal(idle(p), 0, name);
       close(p);

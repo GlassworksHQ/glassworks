@@ -9,6 +9,7 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -20,7 +21,8 @@ import java.util.WeakHashMap
  *
  * - `launch`: HA's launch screen is up, so HA is on its way and may take its time ([HandoffCurtain.LAUNCH_CAP_MS]);
  * - `ready`: HA drew its panel (`frontend/loaded`), or a page that isn't HA's is loaded;
- * - `startFailed`: HA can't start by itself and says why on its launch screen, which has to be seen.
+ * - `startFailed`: HA can't start by itself and says why on its launch screen, which has to be seen;
+ * - `frontendIdle`: nothing of the user's is open in it, when asked ([askWhenIdle]).
  *
  * Only the top document of this trip's own page counts. A page left behind (cancelled, or replaced by another) can still
  * say it's ready, and its helper can still connect, after the next one started. Main thread.
@@ -28,11 +30,15 @@ import java.util.WeakHashMap
 internal class HandoffTrip(
     val curtain: HandoffCurtain,
     private val log: (String) -> Unit,
+    /** HA's page is up, and it said nothing of the user's is open in it ([askWhenIdle]). */
+    private val onReady: () -> Unit = {},
+    private val onIdle: () -> Unit = {},
     private val now: () -> Long = SystemClock::uptimeMillis,
 ) {
     /** This trip's page: where it was sent, and where its load went from there (a redirect). */
-    private var url: String? = null
-    private var redirected: String? = null
+    private val urls = LinkedHashSet<String>()
+    /** This trip's own load began: what a page says of itself before that is the last one's. */
+    private var began = false
     private var document: PagePort? = null
 
     /** The documents of the trips before, which may still have something to say. */
@@ -48,11 +54,10 @@ internal class HandoffTrip(
 
     /** The native view, when [nativeShown], covers HA's page at [url] until it's ready; [HandoffCurtain.forward] has the rest. */
     fun begin(
-        url: String, title: String?, nativeShown: Boolean, cancel: () -> Unit, beforeFade: () -> Unit, fadeCancelled: () -> Unit, settle: () -> Unit,
+        url: String, title: String?, nativeShown: Boolean, cancel: (() -> Unit)?, beforeFade: () -> Unit, fadeCancelled: () -> Unit, settle: () -> Unit,
     ) {
         leaveDocument()
-        this.url = url
-        redirected = null
+        urls += url
         painted = false
         startedAt = now()
         paintedAt = 0L
@@ -75,7 +80,19 @@ internal class HandoffTrip(
     }
 
     fun started(url: String) {
-        if (url.startsWith("http")) redirected = url
+        if (!url.startsWith("http")) return
+        began = true
+        urls += url
+    }
+
+    /** GeckoView says where a server's redirect led only as the page's location. */
+    fun moved(url: String) {
+        if (began && url.startsWith("http")) urls += url
+    }
+
+    /** A load failed: this trip's shows its error. One from before it ended because this one took its place. */
+    fun failed() {
+        if (began) curtain.reveal()
     }
 
     fun firstPaint() {
@@ -95,20 +112,28 @@ internal class HandoffTrip(
             "ready" -> {
                 if (readyAt == 0L) readyAt = now()
                 curtain.reveal()
+                onReady()
             }
             "startFailed" -> curtain.reveal()
+            "frontendIdle" -> onIdle()
         }
+    }
+
+    /** Asks HA's page to say (once) when nothing of the user's is open in it: no editor, dialog or text being typed. */
+    fun askWhenIdle() {
+        document?.post(JSONObject().put("type", "whenIdle"))
     }
 
     private fun isThisTrips(port: PagePort): Boolean {
         val from = port.url ?: return false
-        return port.topLevel && port !in left && listOfNotNull(url, redirected).any { samePage(it, from) }
+        return port.topLevel && port !in left && urls.any { samePage(it, from) }
     }
 
     private fun leaveDocument() {
         document?.let { left += it }
         document = null
-        url = null
+        urls.clear()
+        began = false
     }
 
     private fun since(at: Long) = if (at == 0L) "none" else "${at - startedAt} ms"
