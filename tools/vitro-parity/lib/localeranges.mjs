@@ -29,7 +29,7 @@ export function assertFirefoxMajor(versionOutput, expectedMajor) {
 
 /**
  * Self-contained browser-side capture of `dateShortRange.{sameMonth,sameYear,otherYear}` for one BCP 47 tag.
- * Serialized into the headless Firefox page (`captureDateShortRange.toString()`), so it uses no outer bindings.
+ * Loaded directly as an ES module by `lib/locale-ranges-capture.html`, so it uses no Node bindings.
  */
 export function captureDateShortRange(tag) {
   const same = (a, b) => {

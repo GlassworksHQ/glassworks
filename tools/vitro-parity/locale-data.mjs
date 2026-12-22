@@ -56,12 +56,12 @@
 // A full `locale-data.mjs` run takes `dateShortRange.*` from Chromium again, so run `--ranges-firefox` right after it.
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { createReadStream, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assertFirefoxMajor, captureDateShortRange, parseGeckoMajor, patchRangeTable } from './lib/localeranges.mjs';
+import { assertFirefoxMajor, parseGeckoMajor, patchRangeTable } from './lib/localeranges.mjs';
 import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -146,23 +146,15 @@ const tableFile = (tag) => {
   return join(OUT, `${tag}.json`);
 };
 
+const CAPTURE_PAGE = join(HERE, 'lib/locale-ranges-capture.html');
+const RANGES_MODULE = join(HERE, 'lib/localeranges.mjs');
+
 if (process.argv.includes('--ranges-firefox')) {
   const geckoMajor = parseGeckoMajor(readFileSync(join(ROOT, 'engines/engine-gecko/build.gradle.kts'), 'utf8'));
   const firefoxBin = process.env.FIREFOX || 'firefox';
   const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor);
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
   const tags = recorded.tags;
-  const html = `<!doctype html><script>
-const captureDateShortRange = ${captureDateShortRange.toString()};
-const tags = ${JSON.stringify(tags)};
-(async () => {
-  const res = {};
-  for (const tag of tags) {
-    try { res[tag] = captureDateShortRange(tag); } catch (e) { res[tag] = { error: String(e) }; }
-  }
-  await fetch('/done', { method: 'POST', body: JSON.stringify(res) });
-})();
-</script>`;
   const profile = mkdtempSync(join(tmpdir(), 'vitro-ff-ranges-'));
   let proc = null;
   let server = null;
@@ -172,7 +164,13 @@ const tags = ${JSON.stringify(tags)};
       server = createServer((req, res) => {
         if (req.url === '/') {
           res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-          res.end(html);
+          createReadStream(CAPTURE_PAGE).pipe(res);
+        } else if (req.url === '/localeranges.mjs') {
+          res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+          createReadStream(RANGES_MODULE).pipe(res);
+        } else if (req.url === '/tags.json') {
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(tags));
         } else if (req.url === '/done' && req.method === 'POST') {
           let body = '';
           req.on('data', (c) => { body += c; });

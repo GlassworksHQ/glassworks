@@ -17,7 +17,7 @@
 //   node tools/vitro-parity/fullcalendar-pack-oracle.mjs
 //   node tools/vitro-parity/fullcalendar-pack-oracle.mjs --check
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -25,6 +25,7 @@ import vm from 'node:vm';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const OUT = join(ROOT, 'engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/calendar/fullcalendar-pack-oracle.json');
+const CHUNK_FINDER = join(HERE, 'lib/frontend_chunk.py');
 
 const FULLCALENDAR_VERSION = '7.1.5';
 const SEED = 0x3475cafe;
@@ -73,16 +74,12 @@ const HAND_CASES = [
 ];
 
 /** Locates and loads FullCalendar's pixel-limited packer and slice-key helper from the pinned frontend chunk. */
-function loadPacker(frontendDir) {
-  const dir = join(frontendDir, 'frontend_latest');
-  const chunks = readdirSync(dir)
-    .filter((f) => f.endsWith('.js'))
-    .map((f) => readFileSync(join(dir, f), 'utf8'))
-    .filter((s) => s.includes('eventSlicing') && s.includes('placementSliceLevels') && s.includes(':slice'));
-  if (chunks.length !== 1) {
-    throw new Error(`expected one chunk with FullCalendar's packer in ${dir}, found ${chunks.length}`);
-  }
-  const src = chunks[0];
+function loadPacker() {
+  const src = execFileSync(
+    'python3',
+    [CHUNK_FINDER, 'eventSlicing', 'placementSliceLevels', ':slice'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
   const startMatch = src.match(/function [a-zA-Z_$][\w$]*\(([a-zA-Z_$][\w$]*),([a-zA-Z_$][\w$]*)\)\{return \1\.start<\2\.end&&\2\.start<\1\.end\}/);
   if (!startMatch) throw new Error('could not locate FullCalendar span-overlap helper');
   const start = startMatch.index;
@@ -223,9 +220,8 @@ function main() {
     process.exit(2);
   }
   const check = process.argv.includes('--check');
-  const FRONTEND = execFileSync('python3', [join(HERE, 'frontend_pin.py')], { encoding: 'utf8' }).trim();
   const FRONTEND_VERSION = execFileSync('python3', [join(HERE, 'frontend_pin.py'), '--version'], { encoding: 'utf8' }).trim();
-  const packer = loadPacker(FRONTEND);
+  const packer = loadPacker();
   const cases = buildCases(packer);
   const json = `${JSON.stringify({ frontend: FRONTEND_VERSION, fullcalendar: FULLCALENDAR_VERSION, seed: `0x${SEED.toString(16)}`, cases })}\n`;
   if (check) {

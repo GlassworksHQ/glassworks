@@ -21,13 +21,14 @@
 //
 //   node tools/vitro-parity/fullcalendar-locales.mjs
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const OUT = join(ROOT, 'engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/calendar/fullcalendar-locales.json');
+const CHUNK_FINDER = join(HERE, 'lib/frontend_chunk.py');
 
 export const EXPECTED_TEMPLATE_COUNT = 35;
 
@@ -125,16 +126,15 @@ function main() {
     console.error('GW_PERF_FRONTEND is set: fullcalendar-locales.mjs reads the pinned frontend only (unset it)');
     process.exit(2);
   }
-  const FRONTEND = execFileSync('python3', [join(HERE, 'frontend_pin.py')], { encoding: 'utf8' }).trim();
   const FRONTEND_VERSION = execFileSync('python3', [join(HERE, 'frontend_pin.py'), '--version'], { encoding: 'utf8' }).trim();
 
   // FullCalendar's English base, as its core declares it; the chunk that holds it also holds locales-all.
   const ENGLISH = '{code:"en",week:{dow:0,doy:4},direction:"ltr"';
-  const dir = join(FRONTEND, 'frontend_latest');
-  const chunks = readdirSync(dir).filter((f) => f.endsWith('.js'))
-    .map((f) => readFileSync(join(dir, f), 'utf8')).filter((s) => s.includes(ENGLISH) && s.includes('{code:"de",'));
-  if (chunks.length !== 1) throw new Error(`expected one chunk with FullCalendar's locales in ${dir}, found ${chunks.length}`);
-  const js = chunks[0];
+  const js = execFileSync(
+    'python3',
+    [CHUNK_FINDER, ENGLISH, '{code:"de",'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
 
   // One object literal per locale, from `{code:"…"` to the next one; the words are plain double-quoted strings there.
   const starts = [...js.matchAll(/\{code:"([a-z]+(?:-[a-z]+)*)",/g)].map((m) => ({ code: m[1], at: m.index }));
