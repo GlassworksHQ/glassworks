@@ -114,9 +114,9 @@ internal fun ParityMeasure.reflowedRows(): Set<TextCheck> = buildSet {
 }
 
 /** Whether [hit] shows [text] about where HA does: its font size to a CSS px, and its row. */
-private fun VitroRender.near(text: RefText, hit: TextMatch, length: Int): Boolean {
+private fun VitroRender.near(text: RefText, hit: TextMatch): Boolean {
     val vt = hit.run
-    val (_, center, size) = rangeMetrics(vt, vt.offsets[hit.start], vt.offsets[hit.start + length - 1])
+    val (_, center, size) = rangeMetrics(vt, vt.offsets[hit.start], vt.offsets[hit.start + hit.length - 1])
     return abs(size - text.size) <= 1.0 && abs(center - slots[text.slot].y - (text.box.y + text.box.h / 2)) <= POSITION_LIMIT
 }
 
@@ -162,8 +162,8 @@ internal fun matchTexts(
         val candidates = runs[slot] ?: continue
         fun elsewhere(i: Int, hit: TextMatch): Boolean {
             val needle = needles[i]
-            return !render.near(texts[i], hit, needle.length) && indices.any { j ->
-                j != i && indexOfFolded(needles[j], needle) >= 0 && render.near(texts[j], hit, needle.length)
+            return !render.near(texts[i], hit) && indices.any { j ->
+                j != i && indexOfFolded(needles[j], needle) >= 0 && render.near(texts[j], hit)
             }
         }
         fun assign(split: Set<Int> = emptySet()): Map<Int, TextMatch> = buildMap {
