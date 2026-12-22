@@ -179,6 +179,82 @@ class MiniGraphCardMathTest {
         }
     }
 
+    /** [draw]ed over the window the card reads: to the next midnight or hour in Chicago, the capture's own zone. */
+    private fun grouped(card: String, case: String): Drawn {
+        val mg = MiniGraphConfig(JSONObject(card))
+        val (now, hist) = history(case)
+        val end = MiniGraphData.windowEnd(mg.groupBy, now.toLong(), CHICAGO).toDouble()
+        val graphs = MiniGraphData.graphs(mg)
+        mg.entities.forEachIndexed { i, e -> MiniGraphData.update(graphs[i], e, MiniGraphData.window(hist.getValue(e.entity), end - mg.hours * 3_600_000), end) }
+        val (b, s) = MiniGraphData.bounds(mg, graphs, doubleArrayOf(0.0, 0.0), doubleArrayOf(0.0, 0.0))
+        graphs.forEach { it.min = b[0]; it.max = b[1] }
+        return Drawn(mg, graphs, b, s)
+    }
+
+    /** What `graph.js`' own `getBars` gave for the same history, run in Node: x, y, height, width and value. */
+    private fun bar(b: MiniGraphGraph.Bars, i: Int) = listOf(b.x[i], b.y[i], b.height[i], b.width, b.v[i])
+
+    private fun assertBar(expected: List<Double>, got: List<Double>) = expected.forEachIndexed { k, v -> assertEquals("$got", v, got[k], 1e-9) }
+
+    @Test
+    fun aBarADayRunsFromMidnightToMidnight() {
+        // corpus/x-census-mini-graph-card-weekly-bars.json: a week's daily maximum.
+        val card = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/corpus/x-census-mini-graph-card-weekly-bars.json").readText().let { JSONObject(it).getJSONObject("card").toString() }
+        val d = grouped(card, "x-census-mini-graph-card-weekly-bars")
+        assertEquals(listOf(0.0, 18.0), d.bound.toList())
+        val b = d.graphs[0].bars(0, 1, d.mg.barSpacing)
+        assertEquals(listOf(12.0, 15.0, 0.0, 9.0, 18.0, 0.0, 14.0), b.v.toList())
+        assertBar(listOf(4.0, 36.66666666666667, 63.33333333333333, 66.85714285714286, 12.0), bar(b, 0))
+        assertBar(listOf(145.71428571428572, 90.0, 10.0, 66.85714285714286, 0.0), bar(b, 2))
+        assertBar(listOf(429.14285714285717, 27.77777777777778, 72.22222222222223, 66.85714285714286, 14.0), bar(b, 6))
+    }
+
+    @Test
+    fun twoEntitiesBarsStandSideBySideAnHour() {
+        val d = grouped(
+            """{"type": "custom:mini-graph-card", "entities": ["sensor.sensor_temperature", "sensor.house_humidity"], "hours_to_show": 24,
+            "group_by": "hour", "bar_spacing": 2, "line_width": 3, "height": 80, "show": {"graph": "bar", "fill": false}}""",
+            "x-census-mini-graph-card-two-axes-labels",
+        )
+        val (temperature, humidity) = d.graphs.mapIndexed { i, g -> g.bars(i, 2, d.mg.barSpacing) }
+        assertEquals(24, temperature.size)
+        assertBar(listOf(2.0, 72.89793473119975, 7.102065268800246, 8.25, 20.998333333333335), bar(temperature, 0))
+        assertBar(listOf(473.5, 72.38120763045877, 7.618792369541225, 8.25, 21.4), bar(temperature, 23))
+        assertBar(listOf(12.25, 8.572915024436384, 71.42708497556362, 8.25, 71.0), bar(humidity, 0))
+        assertBar(listOf(483.75, 13.718745073309158, 66.28125492669085, 8.25, 67.0), bar(humidity, 23))
+    }
+
+    @Test
+    fun aGraphHasNoMoreThan96Bars() {
+        // 24 hours at 4 points an hour for two entities would be 192.
+        val d = grouped(
+            """{"type": "custom:mini-graph-card", "entities": ["sensor.sensor_temperature", "sensor.house_humidity"], "points_per_hour": 4, "show": {"graph": "bar"}}""",
+            "x-census-mini-graph-card-two-axes-labels",
+        )
+        assertEquals(2.0, d.mg.pointsPerHour, 0.0)
+        val b = d.graphs[1].bars(1, 2, d.mg.barSpacing)
+        assertEquals(48, b.size)
+        assertBar(listOf(494.83333333333337, 18.89932637043445, 81.10067362956555, 1.166666666666667, 68.0), bar(b, 47))
+        assertEquals("a line has as many points as it asks for", 4.0, MiniGraphConfig(JSONObject("""{"entities": ["sensor.a", "sensor.b"], "points_per_hour": 4}""")).pointsPerHour, 0.0)
+    }
+
+    @Test
+    fun aGroupsWindowEndsWithTheClocksDayOrHour() {
+        fun end(group: String, at: String) = java.time.Instant.ofEpochMilli(MiniGraphData.windowEnd(group, java.time.Instant.parse(at).toEpochMilli(), CHICAGO)).toString()
+        assertEquals("2026-11-13T06:00:00Z", end("date", "2026-11-12T16:08:00Z"))
+        assertEquals("2026-11-12T17:00:00Z", end("hour", "2026-11-12T16:08:00Z"))
+        assertEquals("2026-11-12T16:08:00Z", end("interval", "2026-11-12T16:08:00Z"))
+        assertEquals("the day the clocks go back is 25 hours", "2026-11-02T06:00:00Z", end("date", "2026-11-01T05:30:00Z"))
+    }
+
+    @Test
+    fun theStateAWindowOpensWithStandsAtItsStart() {
+        val h = listOf(HistoryPoint(10.0, 1.0), HistoryPoint(20.0, 2.0), HistoryPoint(40.0, 3.0))
+        assertEquals(listOf(HistoryPoint(30.0, 2.0), HistoryPoint(40.0, 3.0)), MiniGraphData.window(h, 30_000.0))
+        assertEquals("nothing before it", h, MiniGraphData.window(h, 5_000.0))
+        assertEquals("nothing in it", listOf(HistoryPoint(50.0, 3.0)), MiniGraphData.window(h, 50_000.0))
+    }
+
     @Test
     fun aDenseGraphIsBuiltInPrimitiveArrays() {
         // The densest config native-options.json accepts: 744 hours at 120 points an hour, some 89,000 intervals, with
@@ -220,6 +296,8 @@ class MiniGraphCardMathTest {
     }
 
     private companion object {
+        val CHICAGO: java.time.ZoneId = java.time.ZoneId.of("America/Chicago")
+
         /** The card's line in HA's frontend (the probe's `path.line`'s `d`). */
         const val LINE_D = "M0,90 0,90 Q 0,90 22.727272727272727,87.57831008160034 Q 45.45454545454545,85.15662016320067 " +
             "68.18181818181819,78.3663164947712 Q 90.9090909090909,71.57601282634172 113.63636363636364,62.551628418961826 " +

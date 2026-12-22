@@ -63,7 +63,9 @@ internal class MiniGraphConfig(raw: JSONObject) {
     val fontSizeHeader: Double = num(raw.opt("font_size_header")) ?: FONT_SIZE_HEADER
     val height: Double = num(raw.opt("height")) ?: 100.0
     val hours: Double = num(raw.opt("hours_to_show")) ?: 24.0
-    val pointsPerHour: Double = num(raw.opt("points_per_hour")) ?: 0.5
+
+    /** `group_by`: "date" and "hour" end the window at the next midnight or hour ([MiniGraphData.windowEnd]). */
+    val groupBy: String = raw.optString("group_by")
     val aggregate: String = raw.optString("aggregate_func").ifEmpty { "avg" }
     val lineWidth: Double = num(raw.opt("line_width")) ?: 5.0
     val smoothing: Boolean? = raw.opt("smoothing") as? Boolean
@@ -87,6 +89,16 @@ internal class MiniGraphConfig(raw: JSONObject) {
 
     // `show: { ...DEFAULT_SHOW, ...config.show }` (const.js:35-46).
     private val show: JSONObject = raw.optJSONObject("show") ?: JSONObject()
+
+    /** `show.graph: bar`: a bar an interval, `bar_spacing` apart, instead of the line. */
+    val bars: Boolean = show.optString("graph") == "bar"
+    val barSpacing: Double = num(raw.opt("bar_spacing")) ?: 4.0
+
+    /** One interval a day or an hour with a [groupBy], and no more than [MAX_BARS] bars (`buildConfig.js:162-179`). */
+    val pointsPerHour: Double = run {
+        val points = when (groupBy) { "date" -> 1.0 / 24; "hour" -> 1.0; else -> num(raw.opt("points_per_hour")) ?: 0.5 }
+        if (bars && hours * points * entities.size > MAX_BARS) MAX_BARS / (hours * entities.size) else points
+    }
     val showName: Boolean = truthy(show.opt("name"), true)
     val showIcon: Boolean = truthy(show.opt("icon"), true)
     val showState: Boolean = truthy(show.opt("state"), true)
@@ -116,6 +128,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
     companion object {
         const val FONT_SIZE = 14.0
         const val FONT_SIZE_HEADER = 14.0
+        const val MAX_BARS = 96.0
 
         /** `DEFAULT_COLORS` (`const.js:19-33`). */
         val DEFAULT_COLORS = listOf(

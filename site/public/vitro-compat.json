@@ -7492,9 +7492,11 @@
           "aggregate_func": "@miniGraphAggregate",
           "group_by": {
             "values": [
-              "interval"
+              "interval",
+              "date",
+              "hour"
             ],
-            "why": "a `date` or `hour` group ends the window at the next midnight or hour"
+            "why": "Vitro groups by interval, date or hour"
           },
           "line_width": {
             "range": [
@@ -7609,9 +7611,10 @@
               },
               "graph": {
                 "values": [
-                  "line"
+                  "line",
+                  "bar"
                 ],
-                "why": "Vitro draws the line graph only"
+                "why": "Vitro draws a line or bars; `false` leaves the graph out"
               },
               "fill": {
                 "values": [
@@ -7680,7 +7683,13 @@
             ],
             "note": "mini-graph-card runs no hold action, whatever it says"
           },
-          "double_tap_action": "@miniGraphAction"
+          "double_tap_action": "@miniGraphAction",
+          "bar_spacing": {
+            "range": [
+              0,
+              500
+            ]
+          }
         }
       },
       "custom:clock-weather-card": {

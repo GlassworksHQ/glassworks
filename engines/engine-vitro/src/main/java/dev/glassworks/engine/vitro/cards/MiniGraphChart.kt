@@ -42,6 +42,9 @@ internal class MiniGraphChart(
         val gradient: List<MiniGraphColors.GradientStop>?,
         /** With a [gradient], each point's own color (`renderSvgPoint`, `main.js:451`). */
         val pointColors: IntArray?,
+        /** `show.graph: bar`: its bars in place of the rest, each in its value's own of [barColors] (`renderSvgBars`). */
+        val bars: MiniGraphGraph.Bars? = null,
+        val barColors: IntArray? = null,
     )
 
     private var series: List<Series> = emptyList()
@@ -51,6 +54,7 @@ internal class MiniGraphChart(
     private var fade = false
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val pointFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val pointRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -180,6 +184,7 @@ internal class MiniGraphChart(
             else fillPaint.color = if (fade) 0xFF000000.toInt() else alpha(0xFF000000.toInt(), FILL_OPACITY)
             canvas.drawPath(path, fillPaint)
         }
+        for (s in series) drawBars(canvas, s.bars ?: continue, s.barColors ?: continue)
         // `stroke-width: 0` and `r: 0` draw nothing in the card's SVG, where Android strokes a width of 0 as a one-pixel
         // hairline: with `line_width: 0` there is no line and no point (main.js:439, 459).
         if (lineWidth <= 0.0) return
@@ -200,6 +205,20 @@ internal class MiniGraphChart(
                 canvas.drawCircle(xs[k], ys[k], r, pointFillPaint)
                 canvas.drawCircle(xs[k], ys[k], r, pointRingPaint)
             }
+        }
+    }
+
+    /** `<rect>`s where the browser puts them, their edges between two px too; one with no width or height draws nothing. */
+    private fun drawBars(canvas: Canvas, bars: MiniGraphGraph.Bars, colors: IntArray) {
+        if (bars.width <= 0) return
+        val s = width / MiniGraphGraph.SVG_WIDTH
+        for (i in 0 until bars.size) {
+            if (!(bars.height[i] > 0)) continue
+            barPaint.color = colors[i]
+            canvas.drawRect(
+                (bars.x[i] * s).toFloat(), (bars.y[i] * s).toFloat(),
+                ((bars.x[i] + bars.width) * s).toFloat(), ((bars.y[i] + bars.height[i]) * s).toFloat(), barPaint,
+            )
         }
     }
 

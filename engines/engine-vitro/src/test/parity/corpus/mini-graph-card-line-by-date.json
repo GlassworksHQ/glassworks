@@ -1,0 +1,95 @@
+{
+ "title": "mini-graph-card: a line of a week's daily maximum, with its points and labels",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mini-graph-card",
+  "entities": [
+   "sensor.house_watering_minutes"
+  ],
+  "name": "Watering",
+  "hours_to_show": 168,
+  "group_by": "date",
+  "aggregate_func": "max",
+  "show": {
+   "points": true,
+   "labels": true
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_watering_minutes": {
+    "state": "14",
+    "last_changed": -18000,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "min",
+     "icon": "mdi:sprinkler",
+     "friendly_name": "House Watering Minutes"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_watering_minutes",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Watering Minutes",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_watering_minutes": {
+    "steps": [
+     [
+      "-168h",
+      "0"
+     ],
+     [
+      "-150h",
+      "12"
+     ],
+     [
+      "-149h",
+      "0"
+     ],
+     [
+      "-126h",
+      "15"
+     ],
+     [
+      "-125h",
+      "0"
+     ],
+     [
+      "-78h",
+      "9"
+     ],
+     [
+      "-77h",
+      "0"
+     ],
+     [
+      "-54h",
+      "18"
+     ],
+     [
+      "-53h",
+      "0"
+     ],
+     [
+      "-5h",
+      "14"
+     ]
+    ]
+   }
+  }
+ }
+}
