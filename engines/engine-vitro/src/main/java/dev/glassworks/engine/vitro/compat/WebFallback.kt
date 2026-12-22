@@ -15,8 +15,11 @@ import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /**
  * What Vitro hands to Home Assistant's own frontend (the fallback page) instead of drawing it, so a panel never shows
@@ -45,6 +48,10 @@ import org.json.JSONObject
  * ([wrappedBuiltIn], since islands can't draw HA's built-in cards), and one whose island found it drawing with elements
  * of HA's own frontend that an island page doesn't have ([IslandFrontend], the `learned` reasons of [viewReason]). No
  * card is named here: the config and the island find them themselves.
+ *
+ * - **Bubble Card's older pop-ups** ([holdsOldPopUp]): the pop-up is one card of a stack, and the stack's other cards are
+ *   its content. Bubble takes them all off the page until the pop-up opens. An island has only the pop-up's own card, so
+ *   the content would sit open on the dashboard.
  *
  * - **auto-entities' matches** ([matchedReason], [matchedRowsReason]): auto-entities picks its rows (or cards) at run
  *   time, so its config can't say whether Vitro draws every one. Vitro draws it natively, and when what it matched
@@ -105,6 +112,7 @@ object WebFallback {
         if (type.startsWith("custom:") && type !in VitroSupport.HACS_CARD_TYPES) {
             wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
         }
+        if (holdsOldPopUp(card)) return Decision(T("vitro.fallback.oldPopUp"), "custom:bubble-card")
         if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
@@ -197,6 +205,19 @@ object WebFallback {
     }
 
     internal const val AUTO_ENTITIES = "custom:auto-entities"
+
+    /**
+     * True when [card] is a stack Vitro draws that holds a Bubble Card pop-up without `cards` of its own, the format
+     * before 3.2.0, beside other cards: its content (3.4.3's isStandalonePopUpConfig, cards/pop-up/migration.js, and
+     * prepareStructure, cards/pop-up/create.js).
+     */
+    private fun holdsOldPopUp(card: CardConfig): Boolean {
+        if (card.type !in VitroSupport.CORE_CARD_TYPES && card.type !in VitroSupport.HACS_CARD_TYPES) return false
+        val cards = card.raw.optJSONArray("cards")?.takeIf { it.length() > 1 } ?: return false
+        return (0 until cards.length()).mapNotNull(cards::optJSONObject).any {
+            it.opt("type") == "custom:bubble-card" && it.opt("card_type") == "pop-up" && it.optJSONArray("cards") == null
+        }
+    }
 
     private const val MAX_WRAP_DEPTH = 32
 
