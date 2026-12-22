@@ -451,7 +451,7 @@ class EntityRows3aTest {
         val timeRow = all(timeCard).filterIsInstance<EntityRowView>().single()
         val timeState = timeRow.drawnTexts().last()
         assertEquals("input-row attribute timestamp is left-aligned (ALIGN_NORMAL)", Layout.Alignment.ALIGN_NORMAL, timeState.layout.alignment)
-        assertTrue("row keeps HaFormat U+202F in text while layout wraps it (text='${timeState.text}')", timeState.text.toString().contains('\u202F'))
+        assertEquals("the browser's plain space before PM, where the row wraps", "4:00 PM", timeState.text.toString())
         assertTrue("time wraps to 2 lines at w150 (lines=${timeState.layout.lineCount}, text=${timeState.text})", timeState.layout.lineCount >= 2)
         assertTrue("2-line time row grows past 40dp (h=${timeRow.height / dp})", timeRow.height / dp >= 44f)
 
@@ -1006,11 +1006,11 @@ class EntityRows3aTest {
             for ((fmt, want) in expected) {
                 val sc = entities("""{"type": "simple-entity", "entity": "button.restart", "time_format": "$fmt"}""")
                 layout(sc)
-                val gotSimple = all(sc).filterIsInstance<EntityRowView>().single().stateText.toString().replace('\u202F', ' ')
+                val gotSimple = all(sc).filterIsInstance<EntityRowView>().single().stateText.toString()
                 assertEquals("simple-entity time_format=$fmt", want, gotSimple)
                 val tc = entities("""{"type": "toggle-entity", "entity": "light.desk", "secondary_info": "last_changed", "time_format": "$fmt"}""")
                 layout(tc)
-                val gotToggle = all(tc).filterIsInstance<TextView>().filter { shown(it, tc) }.last { it.text.toString() != "Desk" }.text.toString().replace('\u202F', ' ')
+                val gotToggle = all(tc).filterIsInstance<TextView>().filter { shown(it, tc) }.last { it.text.toString() != "Desk" }.text.toString()
                 assertEquals("toggle-entity time_format=$fmt", want, gotToggle)
             }
             // button is in DOMAINS_INPUT_ROW, so hui-generic-entity-row skips .state { text-align: end } -> start-aligned.

@@ -137,8 +137,8 @@ class HaLocaleTest {
     @Test
     fun theTimeZoneIsThePanelsForLocalAndHasForServer() {
         HaLocale.applyConfig(JSONObject().put("time_zone", "America/New_York"))
-        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
-        assertEquals("4:07 PM", HaFormat.formatTime(evening, locale(zone = "server")))
+        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
+        assertEquals("4:07 PM", HaFormat.formatTime(evening, locale(zone = "server")))
     }
 
     // ---- numbers, one per number_format
@@ -220,10 +220,10 @@ class HaLocaleTest {
 
     @Test
     fun timesAndDatesAreTheLanguages() {
-        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
+        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale()))
         assertEquals("21:07", HaFormat.formatTime(evening, locale(time = "24")))
         assertEquals("21:07", HaFormat.formatTime(evening, locale("de")))
-        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale("de", time = "12")))
+        assertEquals("9:07 PM", HaFormat.formatTime(evening, locale("de", time = "12")))
         assertEquals("January 5, 2023", HaFormat.formatDate(evening, locale()))
         assertEquals("5. Januar 2023", HaFormat.formatDate(evening, locale("de")))
         assertEquals("5 janvier 2023", HaFormat.formatDate(evening, locale("fr")))
@@ -372,6 +372,17 @@ class HaLocaleTest {
     }
 
     // ---- an entity's state, end to end
+
+    /** The narrow no-break space (U+202F) of the browser's locale data: plain in `format()`, kept in `formatToParts()`. */
+    @Test
+    fun aTimeHasABrowsersPlainSpaceBeforeItsPm() {
+        val at = 1_794_496_080_000L // 2026-11-12T15:08Z
+        fun time(tag: String) = HaIntl.of(tag).dateFormat("time.h12")!!
+        assertEquals("3:08 PM", time("en").format(at, utc))
+        assertEquals("3:08 p.m.", time("es-419").format(at, utc).replace('\u00A0', ' '))
+        assertTrue(time("en").parts(at, utc).any { it.first == "literal" && '\u202F' in it.second })
+        assertEquals("November 12, 2026 at 3:08 PM", HaFormat.formatDateTime(at, locale()))
+    }
 
     @Test
     fun aStateIsWrittenInTheUsersLanguageAndFormat() {

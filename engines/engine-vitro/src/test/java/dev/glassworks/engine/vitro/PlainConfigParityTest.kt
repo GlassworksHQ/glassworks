@@ -408,10 +408,10 @@ class PlainConfigParityTest {
         val inThree = NOW + 3 * 3_600_000L
         val sunrise = EntityState("sensor.next_sunrise", iso(inThree), mapOf("device_class" to "timestamp"))
         // computeStateDisplay: formatDateTime in the user's zone.
-        assertEquals("November 12, 2026 at 1:08\u202FPM", sunrise.formattedState())
-        assertEquals("November 12, 2026 at 1:08\u202FPM", sunrise.plainState())
+        assertEquals("November 12, 2026 at 1:08 PM", sunrise.formattedState())
+        assertEquals("November 12, 2026 at 1:08 PM", sunrise.plainState())
         val scene = EntityState("scene.movie", iso(NOW - 2 * 60_000L), emptyMap())
-        assertEquals("November 12, 2026 at 10:06\u202FAM", scene.formattedState())
+        assertEquals("November 12, 2026 at 10:06 AM", scene.formattedState())
         // hui-timestamp-display: relative, capitalized; an uptime as a total.
         assertEquals("In 3 hours", sunrise.timestampDisplay(NOW))
         assertEquals("2 minutes ago", scene.timestampDisplay(NOW))
@@ -427,7 +427,7 @@ class PlainConfigParityTest {
         assertEquals("In 3 hours", odd.timestampDisplay(NOW, anyDomain = true))
         // The date domains: a local date, time or both.
         assertEquals("November 12, 2026", EntityState("input_datetime.day", "2026-11-12", emptyMap()).formattedState())
-        assertEquals("November 12, 2026 at 7:30\u202FAM", EntityState("input_datetime.alarm", "2026-11-12 07:30:00", emptyMap()).formattedState())
+        assertEquals("November 12, 2026 at 7:30 AM", EntityState("input_datetime.alarm", "2026-11-12 07:30:00", emptyMap()).formattedState())
     }
 
     @Test fun rowsGlanceAndTilesDrawATimestampRelativeAndKeepItCurrent() {
@@ -449,7 +449,7 @@ class PlainConfigParityTest {
         put("sensor.up", iso(NOW - 3 * 86_400_000L), "device_class" to "uptime")
         val up = TileCardView(ctx(), card("""{"type": "custom:mushroom-entity-card", "entity": "sensor.up"}"""))
         idle()
-        assertTrue("uptime " + texts(up), "November 9, 2026 at 10:08\u202FAM" in texts(up))
+        assertTrue("uptime " + texts(up), "November 9, 2026 at 10:08 AM" in texts(up))
 
         // On screen, the relative time moves on each second, as hui-timestamp-display redraws it.
         val parent = android.widget.FrameLayout(activity)

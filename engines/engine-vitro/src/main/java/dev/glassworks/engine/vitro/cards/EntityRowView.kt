@@ -552,14 +552,9 @@ internal class EntityRowView(
         var text: CharSequence = ""
             private set
 
-        /**
-         * What the layout is made of: [text], with U+202F before AM/PM turned into a plain space for wrapping
-         * ([HaFormat.blankBeforeUnit] already writes U+00A0 before units so "21.4\u00A0°C" stays together).
-         */
-        private var layoutText: CharSequence = ""
         private var desired = -1
 
-        /** [minContentWidth] of [layoutText], made once per text (the paint doesn't change), or -1 until asked. */
+        /** [minContentWidth] of [text], made once per text (the paint doesn't change), or -1 until asked. */
         private var minContent = -1
         private var layout: Layout? = null
         private var laidWidth = -1
@@ -587,7 +582,6 @@ internal class EntityRowView(
                     isElegantTextHeight = true
                 }
             } else primary
-            relayoutText()
             desired = -1
             minContent = -1
             layout = null
@@ -613,7 +607,7 @@ internal class EntityRowView(
                 // px box fits exactly where the float width does ([cutKeep]'s boxes are whole px, as a TextView's
                 // BoringLayout decides). Only for the very text with no spans, whose width BoringLayout and measureText
                 // agree on.
-                val m = boring.takeIf { boringDir != null && layoutText === text && text !is Spanned }
+                val m = boring.takeIf { boringDir != null && text !is Spanned }
                 plain = m?.width?.toFloat() ?: paint.measureText(text, 0, text.length)
             }
             return plain
@@ -641,11 +635,6 @@ internal class EntityRowView(
             return keptPrefix
         }
 
-        private fun relayoutText() {
-            // HaFormat's ICU tables hold U+202F before AM/PM; keep numeric separators ("1\u202F249\u00A0W") non-breaking.
-            layoutText = if (!ellipsize && text.indexOf('\u202F') >= 0) text.toString().replace(EntityRowSupport.AMPM_NNBSP, " ") else text
-        }
-
         /**
          * The width of the widest unbreakable run, what `min-width: auto` gives a flex item that wraps (the state's
          * `div`): the text broken at its blanks, never at a no-break space, and after a slash where GeckoView's line
@@ -659,7 +648,7 @@ internal class EntityRowView(
         }
 
         private fun widestRun(): Int {
-            val t = layoutText
+            val t = text
             var widest = 0f
             var start = 0
             for (i in 0..t.length) {
@@ -685,10 +674,10 @@ internal class EntityRowView(
             if (boringDir === dir) return boring
             boring = when {
                 // Android 13's TextView asks with its direction and fallback fonts' line heights.
-                Platform.hasBoringFallbackLineSpacing -> Api33.isBoring(layoutText, paint, dir)
+                Platform.hasBoringFallbackLineSpacing -> Api33.isBoring(text, paint, dir)
                 // Before it, the hidden form TextView uses refuses text its direction makes right-to-left first.
-                dir.isRtl(layoutText, 0, layoutText.length) -> null
-                else -> BoringLayout.isBoring(layoutText, paint)
+                dir.isRtl(text, 0, text.length) -> null
+                else -> BoringLayout.isBoring(text, paint)
             }
             boringDir = dir
             desired = -1
@@ -697,7 +686,7 @@ internal class EntityRowView(
 
         /** The width the text wants, rounded up, as a TextView sized to its text takes. */
         fun desiredWidth(dir: TextDirectionHeuristic): Int {
-            if (desired < 0) desired = boring(dir)?.width ?: ceil(Layout.getDesiredWidth(layoutText, paint).toDouble()).toInt()
+            if (desired < 0) desired = boring(dir)?.width ?: ceil(Layout.getDesiredWidth(text, paint).toDouble()).toInt()
             return desired
         }
 
@@ -740,13 +729,13 @@ internal class EntityRowView(
             boring(dir)?.let { m ->
                 if (m.width <= w) {
                     return if (Platform.hasBoringFallbackLineSpacing) {
-                        Api33.make(layoutText, paint, w, alignment, m)
+                        Api33.make(text, paint, w, alignment, m)
                     } else {
-                        BoringLayout.make(layoutText, paint, w, alignment, 1f, 0f, m, false)
+                        BoringLayout.make(text, paint, w, alignment, 1f, 0f, m, false)
                     }
                 }
             }
-            val b = StaticLayout.Builder.obtain(layoutText, 0, layoutText.length, paint, w)
+            val b = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
                 .setAlignment(alignment)
                 .setTextDirection(dir)
                 .setLineSpacing(0f, 1f)
@@ -773,7 +762,7 @@ internal class EntityRowView(
             if (keep == GeckoTextCut.CLIP) return null
             if (keep != GeckoTextCut.WHOLE && EntityRowSupport.ellipsisKerns(text, keep, paint)) return RowTextCut.layout(text.subSequence(0, keep), paint, width, alignment, dir)
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
-            val m = (if (keep == GeckoTextCut.WHOLE && layoutText === text) boring(dir)
+            val m = (if (keep == GeckoTextCut.WHOLE) boring(dir)
                 else if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
             return if (Platform.hasBoringFallbackLineSpacing) Api33.make(shown, paint, width, alignment, m)
                 else BoringLayout.make(shown, paint, width, alignment, 1f, 0f, m, false)

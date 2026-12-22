@@ -166,7 +166,7 @@ class MoreInfoWeatherTest {
         try {
             val v = sheet(2, days = hourlyForecast()).view()
             layoutWeather(v)
-            val onePm = all(v).filterIsInstance<TextView>().single { it.text.toString().replace('\u202F', ' ') == "1:00 PM" }
+            val onePm = all(v).filterIsInstance<TextView>().single { it.text.toString() == "1:00 PM" }
             val layout = onePm.layout
             assertEquals("1:00 PM should wrap onto two lines in a 40px hourly column", 2, layout.lineCount)
             val line0 = onePm.text.subSequence(layout.getLineStart(0), layout.getLineEnd(0)).toString().trim()
@@ -186,7 +186,7 @@ class MoreInfoWeatherTest {
         try {
             val v = sheet(2, days = hourlyForecast()).view()
             layoutWeather(v)
-            val elevenAm = all(v).filterIsInstance<TextView>().single { it.text.toString().replace('\u202F', ' ') == "11:00 AM" }
+            val elevenAm = all(v).filterIsInstance<TextView>().single { it.text.toString() == "11:00 AM" }
             val fm = elevenAm.paint.fontMetrics
             val line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, elevenAm.textSize)[0].toInt()
             assertEquals(2, elevenAm.layout.lineCount)

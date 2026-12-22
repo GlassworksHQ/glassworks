@@ -72,8 +72,6 @@ internal object EntityRowSupport {
     private val DYNAMIC_TOGGLE_DOMAINS = setOf("remote", "vacuum", "alert")
     private val STATES_OFF = setOf("closed", "locked", "off")
     private val TOGGLE_SHOWN_STATES = setOf("on", "off", "unavailable", "unknown")
-    /** Matches U+202F before AM/PM (non-digit) so numeric thousands separators ("1\u202F249 W") stay non-breaking. */
-    val AMPM_NNBSP = Regex("\u202F(?!\\d)")
 
     private val SECONDARY_SUBSTITUTIONS = mapOf(
         "last-changed" to "last_changed",

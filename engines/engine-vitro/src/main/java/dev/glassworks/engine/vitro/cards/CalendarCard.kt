@@ -1373,13 +1373,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /**
          * FullCalendar's event time, as HA sets it: the hour and minutes in the calendar's zone, "09:30" on a 24-hour clock. HA formats it
-         * with the browser's `Intl`, whose English puts a plain space before AM / PM (ha-full-calendar.ts, `_formatEventTime`),
-         * where Vitro's tables hold U+202F.
+         * with the browser's `Intl` (ha-full-calendar.ts, `_formatEventTime`).
          */
         private fun timeText(ms: Long, tz: TimeZone): String {
             val name = if (HaFormat.useAmPm()) "eventTime.h12" else "eventTime.h23"
             val t = HaIntl.of(HaLocale.current.language).dateFormat(name) ?: HaIntl.of("en").dateFormat(name)!!
-            return t.format(ms, tz).replace('\u202F', ' ')
+            return t.format(ms, tz)
         }
 
         private fun startOfDay(ms: Long, tz: TimeZone): Long =

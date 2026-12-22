@@ -313,7 +313,7 @@ class HistoryPanelViewTest {
         val previous = all(view).first { it.contentDescription == HaText.ui("ui.common.previous") }
         val pill = next.parent as ViewGroup
         val label = all(pill).filterIsInstance<TextView>().single()
-        assertEquals("Nov 11, 10:00\u202fAM – Nov 12, 10:00\u202fAM", label.text.toString())
+        assertEquals("Nov 11, 10:00 AM – Nov 12, 10:00 AM", label.text.toString())
         layout(view)
         assertEquals(1, label.lineCount)
         assertEquals(1, previous.left)
