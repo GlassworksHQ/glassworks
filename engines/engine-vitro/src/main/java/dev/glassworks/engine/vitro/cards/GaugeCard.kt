@@ -242,10 +242,10 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         else -> null
     }
 
-    /** HA 2026.12+: `computeCssColor` (theme color names + CSS colors); before 2026.12: raw CSS color. */
+    /** HA 2026.12+: `computeCssColor` (theme color names + CSS colors); before 2026.12: raw CSS color (`var()` included). */
     private fun cssColor(c: String): Int? =
         if (HaRelease.has(HaChange.GAUGE_SEGMENT_THEME_COLOR, ctx.haConfig())) HaStateColor.cssColor(ctx, c)
-        else dev.glassworks.engine.vitro.theme.CssColors.parse(c)
+        else HaStateColor.rawCssColor(ctx, c)
 
 
     private fun parseSegments(arr: JSONArray?): List<Segment>? {

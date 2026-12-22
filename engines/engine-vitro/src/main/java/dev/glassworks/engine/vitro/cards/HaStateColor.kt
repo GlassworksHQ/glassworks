@@ -131,6 +131,12 @@ internal object HaStateColor {
         if (key == "secondary-text") return ctx.theme.secondaryTextColor
         if (key == "disabled-text") return ctx.theme.disabledTextColor
         named(ctx, key)?.let { return it }
+        return rawCssColor(ctx, v)
+    }
+
+    /** Raw CSS color (including `var(...)` resolved against theme/root/card vars), without HA theme color names. */
+    fun rawCssColor(ctx: VitroCardContext, value: String?): Int? {
+        val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (v.startsWith("var(", ignoreCase = true)) {
             val base = HaRootVars.of(ctx.theme.dark)
             val scope = if (ctx.theme.themeDeclared.isEmpty()) base + ctx.theme.vars + ctx.cardVars

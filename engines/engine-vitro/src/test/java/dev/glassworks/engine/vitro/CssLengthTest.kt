@@ -198,4 +198,63 @@ class CssLengthTest {
         assertEquals(6, firstLp.bottomMargin)
         assertEquals(-2, secondLp.topMargin)
     }
+
+    @Test
+    fun layoutCardNegativeSideMarginsPullContentPastEdges() {
+        val c = ctx()
+        val gridCfg = LovelaceParser.parseCard(JSONObject("""{
+            "type": "custom:layout-card",
+            "layout_type": "custom:grid-layout",
+            "layout": {
+                "grid-template-columns": "1fr 1fr",
+                "margin": "0 -8px",
+                "padding": "0"
+            },
+            "cards": [
+                {"type": "button", "entity": "light.kitchen"},
+                {"type": "button", "entity": "light.kitchen"}
+            ]
+        }"""))
+        val grid = LayoutCardView(c, gridCfg, { child -> ButtonCardView(c, child) }, widthDp = 200)
+        activity.setContentView(grid, ViewGroup.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT))
+        shadowOf(Looper.getMainLooper()).idle()
+        grid.measure(
+            View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        assertEquals(-8, grid.paddingLeft)
+        assertEquals(-8, grid.paddingRight)
+        val row = grid.tracks.single()
+        // Row expands by 8 px on each side (width 216, left -8..208), splitting into two 108 px tracks (100 px card + 4+4 px margins).
+        assertEquals(-8, row.left)
+        assertEquals(208, row.right)
+        assertEquals(100, row.getChildAt(0).measuredWidth)
+        assertEquals(100, row.getChildAt(1).measuredWidth)
+
+        val colCfg = LovelaceParser.parseCard(JSONObject("""{
+            "type": "custom:layout-card",
+            "layout_type": "custom:vertical-layout",
+            "layout": {
+                "width": 100,
+                "max_width": 300,
+                "margin": "0 -8px",
+                "padding": "0"
+            },
+            "cards": [
+                {"type": "button", "entity": "light.kitchen"}
+            ]
+        }"""))
+        val cols = LayoutCardView(c, colCfg, { child -> ButtonCardView(c, child) }, widthDp = 200)
+        activity.setContentView(cols, ViewGroup.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT))
+        shadowOf(Looper.getMainLooper()).idle()
+        cols.measure(
+            View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        cols.layout(0, 0, cols.measuredWidth, cols.measuredHeight)
+        assertEquals(-8, cols.paddingLeft)
+        assertEquals(-8, cols.paddingRight)
+        assertEquals(216, cols.tracks.single().measuredWidth)
+    }
 }

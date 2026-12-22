@@ -139,15 +139,23 @@ class CssColor4Test {
 
     @Test
     fun gaugeSegmentColorFollowsHomeAssistantRelease() {
-        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"gauge","entity":"sensor.temp","segments":[{"from":0,"color":"red"},{"from":60,"color":"rgb(255 120 0 / 80%)"}]}"""))
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"gauge","entity":"sensor.temp","segments":[{"from":0,"color":"red"},{"from":40,"color":"var(--error-color)"},{"from":60,"color":"rgb(255 120 0 / 80%)"},{"from":80,"color":"amber"}]}"""))
         val v12 = GaugeCardView(ctx(haVersion = "2026.12.0"), cfg)
         val v11 = GaugeCardView(ctx(haVersion = "2026.11.3"), cfg)
+        val l12 = v12.levels()
+        val l11 = v11.levels()
         // HA 2026.12 uses computeCssColor (`red` -> Material #f44336); 2026.11 uses raw CSS (`red` -> #ff0000).
-        assertEquals(argb(0xFFF44336), v12.levels().first().color)
-        assertEquals(argb(0xFFFF0000), v11.levels().first().color)
+        assertEquals(argb(0xFFF44336), l12[0].color)
+        assertEquals(argb(0xFFFF0000), l11[0].color)
+        // CSS var(--error-color) resolves in both releases (never falls back to info-blue on 2026.11).
+        assertEquals(argb(0xFFDB4437), l12[1].color)
+        assertEquals(argb(0xFFDB4437), l11[1].color)
         // CSS Color 4 literal matches in both releases.
-        assertEquals(argb(0xCCFF7800), v12.levels().last().color)
-        assertEquals(argb(0xCCFF7800), v11.levels().last().color)
+        assertEquals(argb(0xCCFF7800), l12[2].color)
+        assertEquals(argb(0xCCFF7800), l11[2].color)
+        // HA theme name `amber` (not a CSS color) resolves on 2026.12, falls back to info-blue on 2026.11.
+        assertEquals(argb(0xFFFFC107), l12[3].color)
+        assertEquals(GaugeCardView.INFO, l11[3].color)
     }
 
     @Test
