@@ -172,8 +172,8 @@ class MdStack {
                 is MdStacked -> v.stack.exactHeight
                 is MdExactHeight -> v.exactHeightPx
                 is TextView -> spanOf(v)?.exactHeight?.let { it + v.compoundPaddingTop + v.compoundPaddingBottom }
-                is FrameLayout -> v.getChildAt(0)?.takeIf { it.measuredHeight + v.paddingTop + v.paddingBottom == whole }
-                    ?.let { exactOf(it).toFloat() + v.paddingTop + v.paddingBottom }
+                // A list item's content, its marker on the first line of it: a marker that rounds a px taller isn't the item's height.
+                is FrameLayout -> v.getChildAt(0)?.let { exactOf(it).toFloat() + v.paddingTop + v.paddingBottom }
                 else -> null
             }
             return if (exact == null || exact.isNaN() || abs(exact - whole) > 1f) whole.toDouble() else exact.toDouble()
@@ -193,7 +193,8 @@ class MdStack {
                 v.breakStrategy = v.breakStrategy
                 true
             } ?: false
-            is FrameLayout -> v.getChildAt(0)?.let { give(it, f + v.paddingTop) } ?: false
+            // Its content too: the frame would take the content's last measure at the same width.
+            is FrameLayout -> v.getChildAt(0)?.let { c -> give(c, f + v.paddingTop).also { if (it) c.forceLayout() } } ?: false
             else -> false
         }
     }

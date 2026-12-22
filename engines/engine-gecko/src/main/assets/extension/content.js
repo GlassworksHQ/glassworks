@@ -266,6 +266,97 @@
     });
   }
 
+  // Someone edited the dashboard on this page, and Vitro can draw it now: the app asks when HA's page can go. The address
+  // doesn't say by itself that something is open. Take control (hui-dialog-save-config.ts) saves first and opens the editor after that, and a
+  // strategy dashboard's YAML editor (ha-panel-lovelace.ts) is never in it. So look at the page, and answer once, when
+  // nothing of the user's is open. What can't be told counts as open: an edit lost is worse than a page that stays. So it
+  // can say "open" too long (a dialog whose code never loads, a field the user left the focus in, a custom card's field that
+  // keeps its text once it's sent), until that view is gone or the page moves on.
+  if (port && window === window.top) {
+    const IDLE_CHECK_MS = 500;
+    // HA's dashboards, all the ones Vitro draws. Only the first two have a hui-root, the others a view alone.
+    const PANELS = ["lovelace", "home", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
+    const dialogs = new Set();
+    const seen = new Set();
+    const typed = new Set();
+    let asked = false;
+    const opened = (tag) => {
+      // make-dialog-manager.ts's one dialog that isn't: it never says it closed.
+      if (!tag || tag === "notification-manager") return;
+      seen.delete(tag); // the last one's
+      dialogs.add(tag);
+    };
+    window.addEventListener("show-dialog", (e) => opened(e.wrappedJSObject?.detail?.dialogTag), true);
+    // The older way (dialog-manager-mixin.ts), which Take control still uses: a dialog registered with the event that shows it.
+    window.addEventListener("register-dialog", (e) => {
+      const { dialogShowEvent, dialogTag } = e.wrappedJSObject?.detail ?? {};
+      if (typeof dialogShowEvent === "string") window.addEventListener(dialogShowEvent, () => opened(dialogTag), true);
+    }, true);
+    window.addEventListener("dialog-closed", (e) => {
+      const path = e.composedPath();
+      const tag = e.wrappedJSObject?.detail?.dialog ?? path[0]?.localName;
+      // From the dialog itself: a card can send the same detail.
+      if (path.some((el) => el?.localName === tag)) dialogs.delete(tag);
+    }, true);
+    const textField = (el) => el.localName === "input" ? !["checkbox", "radio", "range", "button"].includes(el.type)
+      : el.localName === "textarea" || !!el.isContentEditable;
+    /** Text typed and not sent, wherever the focus is now: a to-do list's next item keeps it when the user taps elsewhere. */
+    const unsent = () => {
+      for (const el of typed) if (!(el.value ?? el.textContent) || !(el.isConnected || keptAside(el))) typed.delete(el);
+      return typed.size > 0;
+    };
+    /** On a view hui-root took off the page but keeps (_viewCache), to put back as it was when its tab is chosen. */
+    const keptAside = (el) => {
+      let view = el;
+      while (view && view.localName !== "hui-view") view = view.parentNode ?? view.host;
+      const root = sr(panelShown())?.querySelector("hui-root");
+      return !!view && Object.values(root?.wrappedJSObject?._viewCache ?? {}).includes(view.wrappedJSObject);
+    };
+    window.addEventListener("input", (e) => {
+      const path = e.composedPath();
+      unsent();
+      // An entity's row sends its text as the field is left, and shows it from then on.
+      if (path[0] && textField(path[0]) && !path.some((el) => el?.localName?.endsWith("-entity-row"))) typed.add(path[0]);
+    }, true);
+    const typing = () => {
+      let el = document.activeElement;
+      while (sr(el)?.activeElement) el = sr(el).activeElement;
+      return !!el && (textField(el) || ["select", "iframe"].includes(el.localName));
+    };
+    const panelShown = () => sr(sr(document.querySelector("home-assistant"))?.querySelector("home-assistant-main"))?.querySelector(PANELS);
+    const dialogOpen = (ha) => {
+      // One taken off the page without closing says it closed once it's off, where nothing here hears it.
+      for (const tag of dialogs) {
+        if (ha.querySelector(tag)) seen.add(tag);
+        else if (seen.delete(tag)) dialogs.delete(tag);
+      }
+      return dialogs.size > 0 || !!window.wrappedJSObject.history?.state?.dialog;
+    };
+    const somethingOpen = () => {
+      const ha = sr(document.querySelector("home-assistant"));
+      if (!ha || dialogOpen(ha) || new URLSearchParams(location.search).has("edit")) return true;
+      const panel = panelShown();
+      const shown = sr(panel);
+      if (!shown || shown.querySelector("hui-editor") || panel.wrappedJSObject?.lovelace?.editMode) return true;
+      const root = sr(shown.querySelector("hui-root"));
+      if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hui-view, hass-error-screen")) return true;
+      return typing() || unsent();
+    };
+    const answer = () => {
+      if (!port) return;
+      let open = true;
+      try { open = somethingOpen(); } catch (e) { /* HA's page changed under it: look again */ }
+      if (open) { setTimeout(answer, IDLE_CHECK_MS); return; }
+      asked = false;
+      port.postMessage({ type: "frontendIdle" });
+    };
+    portListeners.push((m) => {
+      if (asked || m?.type !== "whenIdle") return;
+      asked = true;
+      answer();
+    });
+  }
+
   // Native hui-root toolbar. Only a command from the app's port can request an action, never a
   // link. Use the rendered controls: HA decides which ones exist for this user and dashboard.
   if (port && window === window.top) {
@@ -725,12 +816,30 @@
       requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sendReady(why), PAINT_MARGIN_MS)));
     } catch (e) { sendReady(why); }
   }
+  // A start HA can't finish by itself says why on its launch screen, and waits there: no connection (with its retry), a
+  // database upgrade, or an old browser it asks about. Whatever covers the page has to go then. Only that it happened is
+  // said, never the text.
+  const START_CHECK_MS = 500;
+  function startStuck(ls) {
+    try {
+      const info = ls.querySelector("ha-init-page");
+      const page = info && (info.wrappedJSObject || info);
+      return !!(page && (page.error || page.migration)) || !!ls.querySelector(".ha-launch-screen-actions");
+    } catch (e) { return false; }
+  }
+  function watchStart() {
+    const ls = document.getElementById("ha-launch-screen");
+    if (!ls || readySent) return;
+    if (!startStuck(ls)) { setTimeout(watchStart, START_CHECK_MS); return; }
+    try { if (port) port.postMessage({ type: "startFailed" }); } catch (e) { /* port gone */ }
+  }
   function watchLaunchScreen() {
     const ls = document.getElementById("ha-launch-screen");
     if (!ls || !ls.parentNode) { dropLaunchStyle(); readyAfterPaint("page"); return; }
     // Home Assistant's frontend is loading: the app waits longer for it before giving up (a cold load
     // on the S1 can take well over 15 s).
     try { if (port) port.postMessage({ type: "launch" }); } catch (e) { /* port gone */ }
+    setTimeout(watchStart, START_CHECK_MS);
     const obs = new MutationObserver(() => {
       if (!document.getElementById("ha-launch-screen")) { obs.disconnect(); dropLaunchStyle(); readyAfterPaint("removed"); }
     });

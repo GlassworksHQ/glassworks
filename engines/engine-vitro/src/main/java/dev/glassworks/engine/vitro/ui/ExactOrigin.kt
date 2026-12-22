@@ -49,6 +49,9 @@ internal object ExactOrigin {
 
     private fun units(px: Double): Long = Math.round(px * UNIT)
 
+    /** [px] to the nearest [UNIT]th, which every position GeckoView lays out is a whole number of: NaN stays NaN. */
+    fun whole(px: Double): Double = if (px.isNaN()) px else units(px).toDouble() / UNIT
+
     private fun halfUp(units: Long): Long = Math.floorDiv(units + UNIT / 2, UNIT)
 
     fun roundHalfUp(x: Double): Int = halfUp(units(x)).toInt()
@@ -132,15 +135,33 @@ internal object ExactOrigin {
      * measures ([MeasuresFromOriginY]) or lays out ([LaysOutFromOriginY]), and down to the grids and stacks in [v]
      * ([HandsOnOriginY]), each of which measures again and lays out only the cards whose own fraction it changes. A card
      * that doesn't read it keeps its measure, stretched in its row too (#3235 review). Whether anything in [v] reads it.
+     *
+     * Only a card its parent measures again for it ([readsFractionInMeasure]) is marked for layout. One read only as it's
+     * laid out goes through [layOutReaders], which clears no marks: they stayed on the views down to the reader, and
+     * stopped the next real request in there on its way up (a tile in a stack-in-card whose entity HA removed never
+     * measured its "Entity not found").
      */
-    fun relayoutY(v: View): Boolean {
+    fun relayoutY(v: View): Boolean = if (readsFractionInMeasure(v)) markY(v, fractionOnly = true) else laysOutFromY(v)
+
+    /**
+     * [relayoutY] for a card about to be measured for the first time in a pass, for whatever reason: a grid or a stack in it
+     * measures all of its cards then, not only the ones that read the fraction. For one [readsFractionInMeasure] is true of.
+     */
+    fun remeasureY(v: View) {
+        markY(v, fractionOnly = false)
+    }
+
+    private fun laysOutFromY(v: View): Boolean =
+        v is LaysOutFromOriginY || v is ViewGroup && (0 until v.childCount).any { laysOutFromY(v.getChildAt(it)) }
+
+    private fun markY(v: View, fractionOnly: Boolean): Boolean {
         if (v is HandsOnOriginY) {
             v.forceLayout()
-            v.fractionOnly = true
+            if (fractionOnly) v.fractionOnly = true
             return true
         }
         var reads = v is MeasuresFromOriginY || v is LaysOutFromOriginY
-        if (v is ViewGroup) for (i in 0 until v.childCount) if (relayoutY(v.getChildAt(i))) reads = true
+        if (v is ViewGroup) for (i in 0 until v.childCount) if (markY(v.getChildAt(i), fractionOnly)) reads = true
         if (reads) v.forceLayout()
         return reads
     }

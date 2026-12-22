@@ -168,6 +168,9 @@ class HaDashboardClient(
          */
         fun onDashboardRefused(urlPath: String?) {}
 
+        /** Someone saved the dashboard at [urlPath] (null: the default one), on screen or not (`lovelace_updated`). */
+        fun onDashboardEdited(urlPath: String?) {}
+
         /**
          * Home Assistant has said, on this connection, who the user is and which panels they have ([mayOpen] answers
          * from what it said), after any config that waited for it went to [onDashboardConfig] or [onDashboardRefused].

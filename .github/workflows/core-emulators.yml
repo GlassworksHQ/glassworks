@@ -130,7 +130,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # API 23 (legacy desugaring) and API 26 (standard) save the Gradle cache; API 29 and 34 only read it.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ matrix.api != 23 && matrix.api != 26 }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -309,7 +312,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # API 23 saves the Gradle cache; API 29 only reads it.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ matrix.api != 23 }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:

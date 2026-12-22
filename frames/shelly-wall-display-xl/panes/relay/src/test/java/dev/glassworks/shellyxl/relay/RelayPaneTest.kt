@@ -356,4 +356,75 @@ class RelayPaneTest {
         assertEquals("write must win over concurrent refresh", true, p.relayOn)
         assertEquals(true, hwState)
     }
+
+    @Test fun dualRelayBaseReadsAndWritesBothRelaysIndependently() {
+        val dir = Files.createTempDirectory("strelay-dual").toFile()
+        val f1 = File(dir, "relay1").apply { writeText("0\n") }
+        val f2 = File(dir, "relay2").apply { writeText("1\n") }
+        var writes1 = 0
+        var writes2 = 0
+        val d1 = object : RelayDriver {
+            private val real = SysfsRelayDriver(f1, SysfsRelayDriver.ACTIVE_HIGH_ON, SysfsRelayDriver.ACTIVE_HIGH_OFF)
+            override fun read() = real.read()
+            override fun write(on: Boolean): Boolean { writes1++; return real.write(on) }
+        }
+        val d2 = object : RelayDriver {
+            private val real = SysfsRelayDriver(f2, SysfsRelayDriver.ACTIVE_HIGH_ON, SysfsRelayDriver.ACTIVE_HIGH_OFF)
+            override fun read() = real.read()
+            override fun write(on: Boolean): Boolean { writes2++; return real.write(on) }
+        }
+        val file = RuntimeEnvironment.getApplication().getSharedPreferences("relay-dual-test", Context.MODE_PRIVATE)
+        file.edit().clear().commit()
+        val def = RelayDefinition(file, relay = d1, hasButtons = false, relay2 = d2)
+        val p = RelayPane(ctx, d1, FakeInput(), null, poll = null, leds = emptyList(), config = def.prefs, buttonCount = 0, relay2 = d2)
+
+        assertEquals(
+            listOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            p.entities().map { it.objectId },
+        )
+        assertEquals("Relay 1", p.relayEntity.name)
+        assertEquals("Relay 2", p.relay2Entity!!.name)
+
+        // Start/stop/refresh are strictly read-only on both relays.
+        p.start(); p.refresh(); p.stop()
+        assertEquals(0, writes1)
+        assertEquals(0, writes2)
+        assertEquals(false, p.relayOn)
+        assertEquals(true, p.relay2On)
+
+        // Settings page shows both Relay 1 and Relay 2 status rows and covers relay_2.
+        val section = def.settings(p).single()
+        val infos = section.items.filterIsInstance<SettingsItem.Info>()
+        assertEquals(
+            listOf("Relay 1" to "Off", "Relay 2" to "On", "Wall switch" to "Not changed since the pane started"),
+            infos.map { it.title() to it.detail() },
+        )
+        assertEquals(
+            setOf(RelayPane.RELAY_1, RelayPane.RELAY_2, RelayPane.SWITCH_INPUT_1, RelayPane.WALL_SWITCH_LINK),
+            section.covers,
+        )
+
+        // Writing relay 2 changes only relay 2; writing relay 1 changes only relay 1.
+        p.setRelay2(false)
+        assertEquals("0", f2.readText())
+        assertEquals(false, p.relay2On)
+        assertEquals(false, p.relayOn)
+        assertEquals(0, writes1)
+        assertEquals(1, writes2)
+
+        p.setRelay(true)
+        assertEquals("1", f1.readText())
+        assertEquals(true, p.relayOn)
+        assertEquals(false, p.relay2On)
+        assertEquals(1, writes1)
+        assertEquals(1, writes2)
+
+        // External change on relay 2 is picked up by refresh without writing.
+        val before = published
+        f2.writeText("1\n")
+        p.refresh()
+        assertEquals(true, p.relay2On)
+        assertEquals(before + 1, published)
+        assertEquals(1, writes2)
+    }
 }

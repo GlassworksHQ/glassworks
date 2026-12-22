@@ -93,7 +93,7 @@ test('the attempt count is checked, and one attempt means no retry', (t) => {
 
 test('draw-ci.sh installs its SDK packages through sdk-install.sh and calls sdkmanager nowhere else', () => {
   const draw = readFileSync(DRAW, 'utf8');
-  assert.match(draw, /^bash tools\/vitro-parity\/sdk-install\.sh emulator "\$image"$/m);
+  assert.match(draw, /^ *bash tools\/vitro-parity\/sdk-install\.sh emulator "\$image"$/m);
   const lines = draw.split('\n').filter((l) => !l.trimStart().startsWith('#'));
   assert.deepEqual(lines.filter((l) => /\bsdkmanager\b/.test(l)), []);
   // The boot wait still fails once, with no loop of its own around the emulator start.

@@ -793,8 +793,10 @@ internal class HaBootstrapMetadata(
         fetchResources()
         // 4. Active dashboard config (and live lovelace_updated notifications)
         refetchDashboard()
-        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "lovelace_updated")) {
+        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "lovelace_updated")) { ev ->
             refetchDashboard()
+            val path = ev.optJSONObject("data")?.opt("url_path") as? String
+            listener.onDashboardEdited(path?.takeIf { it.isNotEmpty() && it != DEFAULT_DASHBOARD_PANEL })
         }
     }
 
