@@ -43,7 +43,8 @@ class OfflineRelaysTest {
     }
 
     private var panes: List<Pane> = listOf(RelayPane(2))
-    private val root = FrameLayout(Robolectric.buildActivity(Activity::class.java).setup().get())
+    /** In a window: a view outside one holds its delayed work and its taps. */
+    private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> FrameLayout(a).also(a::setContentView) }
     private val relays = OfflineRelays(root, { panes }, { base }, { checks++; up }, { now }, { it.run() }, { it.run() })
 
     private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true) = repeat(seconds / 2) {
