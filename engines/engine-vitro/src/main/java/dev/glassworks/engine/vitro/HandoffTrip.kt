@@ -124,6 +124,9 @@ internal class HandoffTrip(
         }
     }
 
+    /** True once this trip's top-level helper port has connected. */
+    val hasDocument: Boolean get() = document != null
+
     /** Asks HA's page to say (once) when nothing of the user's is open in it: no editor, dialog or text being typed. */
     fun askWhenIdle() {
         document?.post(JSONObject().put("type", "whenIdle"))

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -174,11 +175,12 @@ internal fun HaDashboardClient.readConfig(path: String?, done: (config: Dashboar
 internal fun VitroView.drawsWith(url: String, config: DashboardConfig, userId: String?): Boolean {
     if (WebFallback.dashboardReason(config) != null) return false
     val view = config.views.getOrNull(config.viewIndex(LovelaceParser.parseRoute(url).second, userId)) ?: return false
-    return fallbackReason(view) == null
+    return fallbackReason(view) == null && !FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList))
 }
 
-/** Whether the view of the dashboard on screen that [url] opens for [userId] goes to HA's frontend: a strategy, or a card or row Vitro doesn't draw ([WebFallback]). */
+/** Whether the view of the dashboard on screen that [url] opens for [userId] goes to HA's frontend: a strategy, a card or row Vitro doesn't draw ([WebFallback]), or a Bubble Card pop-up fragment ([FrontendLinks]). */
 internal fun VitroView.leavesToFrontend(url: String, userId: String?): Boolean {
     val d = dashboard ?: return false
-    return d.views.getOrNull(d.viewIndex(LovelaceParser.parseRoute(url).second, userId))?.let { fallbackReason(it) } != null
+    val view = d.views.getOrNull(d.viewIndex(LovelaceParser.parseRoute(url).second, userId)) ?: return false
+    return fallbackReason(view) != null || FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList))
 }
