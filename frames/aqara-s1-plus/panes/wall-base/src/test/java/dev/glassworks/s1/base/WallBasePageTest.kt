@@ -50,7 +50,14 @@ class WallBasePageTest {
         assertEquals("Overload" to "Power cut for safety", WallBasePage.protection(2))
     }
 
-    /** On a German panel the page is in German; the relays keep their English keys, so Manage copies them between panels. */
+    @Test fun copyingAnotherPanelsSettingsNeverSwitchesARelay() {
+        val rows = WallBasePage.relays(listOf(1, 2), { false }, { null }) { _, _ -> }
+            .filterIsInstance<SettingsItem.Group>().flatMap { it.items }.filterIsInstance<SettingsItem.Switch>()
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.perPanel })
+    }
+
+    /** On a German panel the page is in German; the relays keep their English keys, the same on every panel. */
     @Test fun inGermanTheRelaysKeepTheirEnglishKeys() {
         Language.setProfile("de")
         assertEquals("Verbunden · über die serielle Schnittstelle des Panels" to true, WallBasePage.status(three, BaseBackend.UART))

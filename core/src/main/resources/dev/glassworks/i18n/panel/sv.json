@@ -1,5 +1,10 @@
 {
   "panel.close": "Stäng",
+  "panel.relays.one": "Relä",
+  "panel.relays.title": "Reläer",
+  "panel.relays.relay": "Relä {n}",
+  "panel.relays.detail": "Home Assistant svarar inte. Du kan fortfarande styra panelens egna reläer här.",
+  "panel.relays.unknown": "Kan inte läsas just nu",
   "panel.licenses.title": "Licenser (öppen källkod)",
   "panel.licenses.notices": "Meddelanden: vad som ingår, versioner, källor",
   "panel.licenses.own": "Glassworks-licens (MIT)",

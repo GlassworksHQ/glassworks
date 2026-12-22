@@ -1,5 +1,10 @@
 {
   "panel.close": "Cerrar",
+  "panel.relays.one": "Relé",
+  "panel.relays.title": "Relés",
+  "panel.relays.relay": "Relé {n}",
+  "panel.relays.detail": "Home Assistant no responde. Aquí puedes seguir accionando los relés del propio panel.",
+  "panel.relays.unknown": "No se puede leer ahora mismo",
   "panel.licenses.title": "Licencias de código abierto",
   "panel.licenses.notices": "Notas: qué se incluye, versiones, fuentes",
   "panel.licenses.own": "Licencia de Glassworks (MIT)",

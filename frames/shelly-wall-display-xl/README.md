@@ -160,6 +160,9 @@ All entities stay registered regardless of mode so changing a button or wall swi
 in Home Assistant. The relay keeps its state over a restart of the app or the panel, and Glassworks never switches
 it on its own at boot or during updates.
 
+If Home Assistant stops answering, a small **Relay** tab appears on the panel's right edge within about 25 seconds. Pull it
+out or tap it to switch the relay right there. The relay page in the panel's settings and on the Manage page has the same toggle at any time.
+
 The relay toggle (`0` on, `1` off), bezel button order (`KEY_F1` top through `KEY_F4` bottom), radar keys
 (`KEY_F5` approach, `KEY_F6` clear), and button LEDs (`gpio147`–`150`, active-high top-to-bottom) are all
 verified live on a panel. Only the wired wall switch's (`event5`) closed vs. open key remains to be confirmed

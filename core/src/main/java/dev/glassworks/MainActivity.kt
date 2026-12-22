@@ -27,6 +27,7 @@ import dev.glassworks.engine.TrustedPages
 import dev.glassworks.pane.applyFrom
 import dev.glassworks.pane.intentExtras
 import dev.glassworks.pane.permissionsToAsk
+import dev.glassworks.pane.runningRelays
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
@@ -241,9 +242,17 @@ open class MainActivity : Activity() {
             setupOverlay.tick() // the panes' steps follow their state
             if (resumed) requestRuntimePermissions() // a pane turned on since (from Home Assistant) asks once
             refreshOffline()
+            offlineRelays.tick(hasNetwork(), glassworks.screen.screenOn)
             syncSetupScreenStay()
             handler.postDelayed(this, SETUP_TICK_MS)
         }
+    }
+
+    /** The panel's own relays, on screen while Home Assistant is unreachable (#3524), but not while the panel is being set up. */
+    private val offlineRelays by lazy {
+        dev.glassworks.relays.OfflineRelays(root, { glassworks.panes.runningRelays(panes) },
+            homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
+            overSetup = { setupOverlay.isShowing })
     }
 
     private val presenceSensor by lazy { glassworks.presence.ownSensor(this) }
@@ -1530,6 +1539,7 @@ open class MainActivity : Activity() {
     override fun onBackPressed() {
         // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) { settingsOverlay.back(); return }
+        if (::root.isInitialized && offlineRelays.back()) return
         if (overlays.asReversed().any { it.back() }) return
         if (setupPreview) { closeSetupPreview(); return }
         if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && extensionLayer?.back() == true) return
@@ -1953,6 +1963,7 @@ open class MainActivity : Activity() {
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
         extensionLayer?.detach()
+        if (::root.isInitialized) offlineRelays.destroy()
         overlays.forEach { it.destroy() }
         HaAuth.threadJoin.removeListener(threadJoinListener)
         SetupSignals.removeListener(setupSignalListener)

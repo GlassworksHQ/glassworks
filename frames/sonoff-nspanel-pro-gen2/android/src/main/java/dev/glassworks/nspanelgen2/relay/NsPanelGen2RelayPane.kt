@@ -9,11 +9,12 @@ import android.util.Log
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.frame.Capability
+import dev.glassworks.pane.LocalRelay
+import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
-import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import java.io.File
 import java.util.concurrent.ScheduledExecutorService
@@ -89,7 +90,7 @@ class NsPanelGen2RelayPane(
     private val relays: List<Gen2RelayDriver>,
     private val poll: ScheduledExecutorService?,
     private val pollMs: Long = POLL_MS,
-) : Pane {
+) : Pane, LocalRelays {
     init {
         require(relays.size == CHANNEL_COUNT) { "Expected $CHANNEL_COUNT relays, got ${relays.size}" }
     }
@@ -97,13 +98,14 @@ class NsPanelGen2RelayPane(
     override val id = ID
 
     private val lock = Any()
-    private val states = arrayOfNulls<Boolean>(CHANNEL_COUNT)
+    /** Written under [lock]; read without it, so a slow relay never holds up the screen. */
+    @Volatile private var states: List<Boolean?> = List(CHANNEL_COUNT) { null }
     private var polling: ScheduledFuture<*>? = null
 
     /** Last read state for channel [channel] (`1` or `2`): true = on, false = off, null = unknown. */
-    fun relayOn(channel: Int): Boolean? = synchronized(lock) {
-        states.getOrNull(channel - 1)
-    }
+    fun relayOn(channel: Int): Boolean? = states.getOrNull(channel - 1)
+
+    override val localRelays = (1..CHANNEL_COUNT).map { ch -> LocalRelay(ch, on = { relayOn(ch) }, set = { setRelay(ch, it) }) }
 
     val relay1Entity = SwitchEntity(
         RELAY_1, "Relay 1", ICON, deviceClass = "switch",
@@ -143,7 +145,8 @@ class NsPanelGen2RelayPane(
             if (!driver.write(on)) {
                 Log.w(TAG, "relay $channel: write (${if (on) "on" else "off"}) failed")
             }
-            states[index] = driver.read() ?: states[index]
+            val now = driver.read() ?: states[index]
+            states = states.mapIndexed { i, was -> if (i == index) now else was }
         }
         ctx.publishStates()
     }
@@ -151,15 +154,8 @@ class NsPanelGen2RelayPane(
     /** Reads both relays again and publishes when any state changed. */
     fun refresh() {
         val changed = synchronized(lock) {
-            var any = false
-            for (i in 0 until CHANNEL_COUNT) {
-                val now = relays[i].read()
-                if (now != states[i]) {
-                    states[i] = now
-                    any = true
-                }
-            }
-            any
+            val now = relays.map { it.read() }
+            (now != states).also { states = now }
         }
         if (changed) ctx.publishStates()
     }
@@ -206,10 +202,7 @@ class NsPanelGen2RelayDefinition(
 
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? NsPanelGen2RelayPane ?: return emptyList()
-        val items = listOf(
-            SettingsItem.Info({ "Relay 1" }, { formatState(p.relayOn(1)) }),
-            SettingsItem.Info({ "Relay 2" }, { formatState(p.relayOn(2)) }),
-        )
+        val items = p.localRelays.map { it.setting("Relay ${it.number}", if (it.on() == null) "Unknown" else "") }
         return listOf(SettingsSection(id, TITLE, items, covers = NsPanelGen2RelayPane.OBJECT_IDS.toSet()))
     }
 
@@ -217,11 +210,5 @@ class NsPanelGen2RelayDefinition(
         /** The pane's on/off key in `relay.xml` and the adb extra (`--ez relay_enabled true`). */
         const val KEY_ENABLED = "relay_enabled"
         const val TITLE = "Relays"
-
-        private fun formatState(on: Boolean?): String = when (on) {
-            true -> "On"
-            false -> "Off"
-            null -> "Unknown"
-        }
     }
 }
