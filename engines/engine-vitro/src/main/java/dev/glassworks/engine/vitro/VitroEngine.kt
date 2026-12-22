@@ -415,7 +415,8 @@ class VitroEngine(
                     main.post { if (pendingBack && !disposed && fallbackInFront()) { pendingBack = false; backToNative() } }
                     return
                 }
-                if (url != null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
+                // Not one just edited: its editor may still be open, so HA's page is asked first ([edited]).
+                if (url != null && edited.newer(url) == null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
                     handBack.schedule(url) { closedView ->
                         if (disposed || !fallbackInFront()) return@schedule
                         Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
@@ -560,21 +561,18 @@ class VitroEngine(
         private fun frontendPanel(url: String) = OAuth.origin(url) == currentOrigin && client?.panels()?.frontendPanel(url) == true
 
         /** A panel or dashboard that stays in HA's frontend even after a location change. */
-        private fun isWebDashboard(url: String): Boolean =
-            (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) in frontendDashboards ||
-                frontendPanel(url) || isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
+        private fun isWebDashboard(url: String): Boolean {
+            val key = OAuth.origin(url) to LovelaceParser.parseRoute(url).first
+            val newer = edited.newer(url).takeIf { key.first == currentOrigin }
+            return (if (newer != null) !drawsEdited(url, newer) else key in frontendDashboards || isWebView(url)) ||
+                frontendPanel(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
+        }
 
         /**
-         * True when [url] opens a view of the dashboard on screen that Vitro sends to HA's frontend (a strategy, a card
-         * or row it doesn't draw: [WebFallback]). Like a dashboard with no config, it's no way back to Vitro: handing it
-         * back would only send it to the fallback again.
+         * True when [url] opens a view of the dashboard on screen that goes to HA's frontend: no way back, it'd only go there again.
          */
-        private fun isWebView(url: String): Boolean {
-            val (dash, view) = LovelaceParser.parseRoute(url)
-            if (displayedDashboard != (OAuth.origin(url) to dash)) return false
-            val d = vitroView.dashboard ?: return false
-            return d.views.getOrNull(d.viewIndex(view, currentUserId()))?.let { vitroView.fallbackReason(it) } != null
-        }
+        private fun isWebView(url: String): Boolean =
+            displayedDashboard == (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) && vitroView.leavesToFrontend(url, currentUserId())
 
         /** The signed-in Home Assistant user's id, or null while it isn't known. */
         private fun currentUserId(): String? = client?.currentUser?.optString("id", "")?.ifEmpty { null }
@@ -592,6 +590,7 @@ class VitroEngine(
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
+        private var configured: (String?, DashboardConfig) -> Unit = { _, _ -> } // a dashboard's config, as HA's answer to the client
 
         /** Bumped for every new client: callbacks of a client that was replaced or closed are dropped. */
         @Volatile private var clientGeneration = 0
@@ -1059,6 +1058,13 @@ class VitroEngine(
 
             // The core loads the dashboard again after a new sign-in: the client's token check sees it ([signInChanged]).
             if (origin == currentOrigin) client?.refreshToken(force = false) {}
+            // Edited while HA's page was up: from what HA answered then, never the views from before it.
+            edited.newer(url)?.takeIf { origin == currentOrigin && client != null }?.let { newer ->
+                frontendDashboards.edited(origin to dashPath)
+                currentDashboardPath = dashPath
+                client?.claimDashboard(dashPath)
+                return configured(dashPath, newer)
+            }
             // Same HA origin + same dashboard already shown -> instant in-memory view switch! The shown config's own key
             // counts, not the last request's: that one may still be loading while the old dashboard is on screen.
             if (origin == currentOrigin && displayedDashboard == (origin to dashPath) && vitroView.dashboard != null && client != null) {
@@ -1147,6 +1153,7 @@ class VitroEngine(
             )
             listener.ownClient = wsClient
             client = wsClient
+            configured = listener::onDashboardConfig
             // Islands holding the registries keep them, now from this Home Assistant.
             if (registryFeed.held) registryFeed.attach()
             wsClient.start(dashPath)
@@ -1697,6 +1704,7 @@ class VitroEngine(
                 // A cold start: the view about to be built asks for its states now, not once the main thread gets to it.
                 if (generation == clientGeneration) ownClient?.let { followFirstView(it, urlPath, config) }
                 post {
+                    edited.shown(urlPath)
                     // An older request's answer for a dashboard the page has left must not replace the current one.
                     if (urlPath != currentDashboardPath) return@post
                     // A strategy dashboard has no views to draw: HA's frontend generates them, as it does for a
