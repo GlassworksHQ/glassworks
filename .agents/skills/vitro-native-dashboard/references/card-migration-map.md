@@ -370,6 +370,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.cssColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
 | `defs.imageUrl.dataImage.otherwise.why` | a media-source image (or the object form the UI writes) needs HA's media resolver; a URL with leading whitespace or a protocol-relative one (//host, or with a backslash for either slash: \\host) is resolved by the browser, not by Vitro's loader. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
+| `defs.viewBackgroundImage.why` | a view background image must be a URL, supported data: image, or media-source:// id |
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
 | `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only, up to six digits before the point |
 | `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |
@@ -485,7 +486,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:auto-entities.keys.entities.why` | an entity id, or an entry with one: Vitro drops an entry without `entity` (a section or divider row) that auto-entities passes through |
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw (without a layout_type, layout-card uses HA's own masonry view) |
-| `view.keys.background.why` | the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image) |
+| `view.keys.background.anyOf[1].why` | only a single url() background layer with standard position, size, repeat, attachment and color is drawn natively (multiple url() layers, gradients combined with url(), and var() stay on HA's frontend) |
+| `view.keys.background.anyOf[2].keys.size.why` | Vitro sizes a view background with auto, cover, contain or px/% lengths |
+| `view.keys.background.anyOf[2].keys.alignment.why` | Vitro aligns a view background with HA's 9 grid positions |
+| `view.keys.background.why` | only a single-layer view background (color, gradient, single url() shorthand, or HA's background object) is drawn natively |
 | `view.keys.visible.why` | only the tab bar reads it; the view is drawn the same |
 | `view.keys.show_icon_and_title.why` | only the tab bar reads it; the view is drawn the same |
 | `view.keys.footer.gap` | the view footer isn't drawn |

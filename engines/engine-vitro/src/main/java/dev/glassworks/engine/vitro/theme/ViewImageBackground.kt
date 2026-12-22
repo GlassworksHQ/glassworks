@@ -1,0 +1,321 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.theme
+
+import dev.glassworks.engine.vitro.model.text
+import java.util.Locale
+import org.json.JSONObject
+
+/**
+ * Parsed view or theme image background (#3360): either HA's object form (`{ image, size, alignment, repeat, opacity,
+ * attachment }`, as `hui-view-background` and `hui-view-background-editor` read and write it) or a single-layer CSS
+ * `background` shorthand containing one `url(...)`.
+ *
+ * Known limit: multiple `url(...)` layers and `url(...)` combined with a gradient are left to HA's frontend.
+ */
+data class ViewImageBackground(
+    val image: String,
+    val fallbackColor: Int,
+    /** Explicit background color from CSS shorthand (e.g. `#112233 url(...)`), drawn under the image. */
+    val color: Int? = null,
+    val size: Size = Size.Cover,
+    val alignX: Align = Align.Fraction(0.5f),
+    val alignY: Align = Align.Fraction(0.5f),
+    val repeatX: Boolean = false,
+    val repeatY: Boolean = false,
+    val opacity: Float = 1f,
+    val fixed: Boolean = false,
+) {
+    sealed class Length {
+        data class Px(val cssPx: Float) : Length()
+        data class Percent(val fraction: Float) : Length()
+    }
+
+    sealed class Size {
+        data object Cover : Size()
+        data object Contain : Size()
+        data object Auto : Size()
+        data class Explicit(val width: Length?, val height: Length?) : Size()
+    }
+
+    sealed class Align {
+        /** `0f` = start/top, `0.5f` = center, `1f` = end/bottom (matches CSS `background-position` percentage math). */
+        data class Fraction(val fraction: Float) : Align()
+        data class Px(val cssPx: Float) : Align()
+    }
+
+    companion object {
+        private val URL_TOKEN = Regex("""[uU][rR][lL]\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)""")
+        private val MULTI_URL = Regex("""[uU][rR][lL]\(""")
+        private val GRADIENT = Regex("""-gradient\(""", RegexOption.IGNORE_CASE)
+        private val CSS_VAR = Regex("""\bvar\(""", RegexOption.IGNORE_CASE)
+        private val NUM_UNIT = Regex("""^([-+]?(?:\d+\.?\d*|\.\d+))(px|%|rem|em)?$""", RegexOption.IGNORE_CASE)
+
+        /** Extracts an image URL or `media-source://` id from either a string or `{ media_content_id }`. */
+        fun extractImageRef(raw: Any?): String? = when (raw) {
+            is String -> raw.trim().takeIf { it.isNotEmpty() }
+            is JSONObject -> raw.text("media_content_id")?.trim()?.takeIf { it.isNotEmpty() }
+            else -> null
+        }
+
+        /**
+         * Parses HA's view background object (`hui-view-background.ts`): defaults to `center / cover no-repeat`,
+         * `attachment: scroll`, and full opacity. Returns null when the object has no `image` (HA falls back to the
+         * theme background).
+         */
+        fun parseObject(obj: JSONObject, fallbackColor: Int): ViewImageBackground? {
+            val image = extractImageRef(obj.opt("image")) ?: return null
+            val (alignX, alignY) = parseAlignment(obj.text("alignment") ?: "center")
+                ?: (Align.Fraction(0.5f) to Align.Fraction(0.5f))
+            val size = parseSize(obj.text("size") ?: "cover") ?: Size.Cover
+            val (repeatX, repeatY) = parseRepeat(obj.text("repeat") ?: "no-repeat") ?: (false to false)
+            val fixed = obj.text("attachment")?.trim()?.lowercase(Locale.ROOT) == "fixed"
+            // HA's hui-view-background: `e.opacity ? `${e.opacity}%` : null` (0 or absent leaves opacity at 100%).
+            val rawOpacity = when (val o = obj.opt("opacity")) {
+                is Number -> o.toDouble()
+                is String -> o.trim().toDoubleOrNull()
+                else -> null
+            }
+            val opacity = if (rawOpacity != null && rawOpacity.isFinite() && rawOpacity > 0.0) {
+                (rawOpacity / 100.0).toFloat().coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            return ViewImageBackground(
+                image = image,
+                fallbackColor = fallbackColor,
+                size = size,
+                alignX = alignX,
+                alignY = alignY,
+                repeatX = repeatX,
+                repeatY = repeatY,
+                opacity = opacity,
+                fixed = fixed,
+            )
+        }
+
+        /**
+         * Parses a single-layer CSS `background` shorthand containing one `url(...)`. Returns null for multiple `url()`
+         * layers, `url()` mixed with a gradient, CSS `var()`, or unrecognised keywords/syntax so those stay on fallback.
+         */
+        fun parseCss(spec: String, fallbackColor: Int): ViewImageBackground? {
+            val trimmed = spec.trim()
+            if (trimmed.isEmpty()) return null
+            val urlMatches = MULTI_URL.findAll(trimmed).toList()
+            if (urlMatches.size != 1) return null
+            if (GRADIENT.containsMatchIn(trimmed) || CSS_VAR.containsMatchIn(trimmed)) return null
+            if (hasTopLevelComma(trimmed)) return null
+
+            val match = URL_TOKEN.find(trimmed) ?: return null
+            val url = (match.groupValues[1].ifEmpty { match.groupValues[2].ifEmpty { match.groupValues[3] } }).trim()
+            if (url.isEmpty()) return null
+
+            val rest = (trimmed.substring(0, match.range.first) + " " + trimmed.substring(match.range.last + 1)).trim()
+            val tokens = tokenize(rest)
+
+            // CSS shorthand defaults when omitted: position 0% 0%, size auto, repeat repeat, attachment scroll.
+            var color: Int? = null
+            var repeatX = true
+            var repeatY = true
+            var repeatSeen = false
+            var fixed = false
+            var attachmentSeen = false
+            var size: Size = Size.Auto
+            var sizeSeen = false
+            val posTokens = ArrayList<String>(2)
+
+            var i = 0
+            while (i < tokens.size) {
+                val tok = tokens[i]
+                val low = tok.lowercase(Locale.ROOT)
+                when {
+                    tok == "/" -> {
+                        if (sizeSeen || posTokens.isEmpty()) return null
+                        sizeSeen = true
+                        val sizeParts = ArrayList<String>(2)
+                        i++
+                        while (i < tokens.size && sizeParts.size < 2) {
+                            val next = tokens[i]
+                            val nextLow = next.lowercase(Locale.ROOT)
+                            if (nextLow == "cover" || nextLow == "contain" || nextLow == "auto" || parseLength(next) != null) {
+                                sizeParts += next
+                                i++
+                                if (nextLow == "cover" || nextLow == "contain") break
+                            } else {
+                                break
+                            }
+                        }
+                        size = parseSizeTokens(sizeParts) ?: return null
+                        continue
+                    }
+                    low == "repeat" || low == "no-repeat" || low == "repeat-x" || low == "repeat-y" -> {
+                        if (repeatSeen) return null
+                        repeatSeen = true
+                        val r = parseRepeat(low) ?: return null
+                        repeatX = r.first
+                        repeatY = r.second
+                    }
+                    low == "fixed" || low == "scroll" -> {
+                        if (attachmentSeen) return null
+                        attachmentSeen = true
+                        fixed = low == "fixed"
+                    }
+                    low == "center" || low == "left" || low == "right" || low == "top" || low == "bottom" || parseLength(tok) != null -> {
+                        if (sizeSeen || posTokens.size >= 2) return null
+                        posTokens += tok
+                    }
+                    else -> {
+                        val parsedColor = CssColors.parse(tok) ?: return null
+                        if (color != null) return null
+                        color = parsedColor
+                    }
+                }
+                i++
+            }
+
+            val (alignX, alignY) = if (posTokens.isEmpty()) {
+                Align.Fraction(0f) to Align.Fraction(0f)
+            } else {
+                parsePositionTokens(posTokens) ?: return null
+            }
+
+            return ViewImageBackground(
+                image = url,
+                fallbackColor = fallbackColor,
+                color = color,
+                size = size,
+                alignX = alignX,
+                alignY = alignY,
+                repeatX = repeatX,
+                repeatY = repeatY,
+                opacity = 1f,
+                fixed = fixed,
+            )
+        }
+
+        private fun parseRepeat(raw: String): Pair<Boolean, Boolean>? = when (raw.trim().lowercase(Locale.ROOT)) {
+            "repeat" -> true to true
+            "no-repeat" -> false to false
+            "repeat-x" -> true to false
+            "repeat-y" -> false to true
+            else -> null
+        }
+
+        private fun parseSize(raw: String): Size? = parseSizeTokens(raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() })
+
+        private fun parseSizeTokens(tokens: List<String>): Size? {
+            if (tokens.isEmpty() || tokens.size > 2) return null
+            if (tokens.size == 1) {
+                return when (tokens[0].lowercase(Locale.ROOT)) {
+                    "cover" -> Size.Cover
+                    "contain" -> Size.Contain
+                    "auto" -> Size.Auto
+                    else -> Size.Explicit(parseLength(tokens[0]) ?: return null, null)
+                }
+            }
+            val w = if (tokens[0].equals("auto", ignoreCase = true)) null else (parseLength(tokens[0]) ?: return null)
+            val h = if (tokens[1].equals("auto", ignoreCase = true)) null else (parseLength(tokens[1]) ?: return null)
+            return if (w == null && h == null) Size.Auto else Size.Explicit(w, h)
+        }
+
+        private fun parseAlignment(raw: String): Pair<Align, Align>? =
+            parsePositionTokens(raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() })
+
+        private fun parsePositionTokens(tokens: List<String>): Pair<Align, Align>? {
+            if (tokens.isEmpty() || tokens.size > 2) return null
+            fun axis(t: String): Pair<Char?, Align>? = when (t.lowercase(Locale.ROOT)) {
+                "left" -> 'x' to Align.Fraction(0f)
+                "right" -> 'x' to Align.Fraction(1f)
+                "top" -> 'y' to Align.Fraction(0f)
+                "bottom" -> 'y' to Align.Fraction(1f)
+                "center" -> null to Align.Fraction(0.5f)
+                else -> when (val len = parseLength(t)) {
+                    is Length.Percent -> null to Align.Fraction(len.fraction)
+                    is Length.Px -> null to Align.Px(len.cssPx)
+                    null -> null
+                }
+            }
+            if (tokens.size == 1) {
+                val (ax, v) = axis(tokens[0]) ?: return null
+                return when (ax) {
+                    'y' -> Align.Fraction(0.5f) to v
+                    else -> v to Align.Fraction(0.5f)
+                }
+            }
+            val (ax1, v1) = axis(tokens[0]) ?: return null
+            val (ax2, v2) = axis(tokens[1]) ?: return null
+            return when {
+                ax1 == 'y' && ax2 == 'y' -> null
+                ax1 == 'x' && ax2 == 'x' -> null
+                ax1 == 'y' || ax2 == 'x' -> v2 to v1
+                else -> v1 to v2
+            }
+        }
+
+        private fun parseLength(token: String): Length? {
+            val m = NUM_UNIT.matchEntire(token.trim()) ?: return null
+            val num = m.groupValues[1].toFloatOrNull() ?: return null
+            val unit = m.groupValues[2].lowercase(Locale.ROOT)
+            return when (unit) {
+                "%" -> Length.Percent(num / 100f)
+                "px" -> Length.Px(num)
+                "em", "rem" -> Length.Px(num * 16f)
+                "" -> if (num == 0f) Length.Px(0f) else null
+                else -> null
+            }
+        }
+
+        /** Splits whitespace-delimited tokens while keeping `/` standalone and parenthesised calls (`rgba(...)`) intact. */
+        private fun tokenize(s: String): List<String> {
+            val out = ArrayList<String>()
+            val cur = StringBuilder()
+            var depth = 0
+            fun flush() {
+                if (cur.isNotEmpty()) {
+                    out += cur.toString()
+                    cur.setLength(0)
+                }
+            }
+            for (ch in s) {
+                when {
+                    ch == '(' -> { depth++; cur.append(ch) }
+                    ch == ')' -> { if (depth > 0) depth--; cur.append(ch) }
+                    depth == 0 && ch == '/' -> { flush(); out += "/" }
+                    depth == 0 && ch.isWhitespace() -> flush()
+                    else -> cur.append(ch)
+                }
+            }
+            flush()
+            return out
+        }
+
+        private val FALLBACK_URL = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
+
+        /** Parses a CSS `background` string via [parseCss], falling back to extracting a bare `url(...)` with default styling. */
+        fun parseCssOrUrl(spec: String, fallbackColor: Int): ViewImageBackground? =
+            parseCss(spec, fallbackColor) ?: FALLBACK_URL.find(spec)?.let { m ->
+                ViewImageBackground(m.groupValues[1].trim(), fallbackColor)
+            }
+
+        private fun hasTopLevelComma(s: String): Boolean {
+            var depth = 0
+            var quote = '\u0000'
+            for (ch in s) {
+                if (quote != '\u0000') {
+                    if (ch == quote) quote = '\u0000'
+                    continue
+                }
+                when (ch) {
+                    '\'' -> quote = ch
+                    '"' -> quote = ch
+                    '(' -> depth++
+                    ')' -> if (depth > 0) depth--
+                    ',' -> if (depth == 0) return true
+                }
+            }
+            return false
+        }
+    }
+}

@@ -82,6 +82,20 @@ class SummaryTest(unittest.TestCase):
         md = S.markdown(rep)
         self.assertLess(md.index("**1 case(s) fail.**"), md.index("### Stale"))
 
+    def test_a_card_accepted_one_pixel_off_is_listed_and_never_fails(self):
+        rep = {"source": "device", "results": [
+            {"width": "w324", "case": "tile-a", "status": "shifted", "checks": ["ink"], "reasons": ["ink 19.1%"],
+             "shift": {"px": 1, "text": "drawn 1 px up"}},
+            {"width": "w498", "case": "tile-a", "status": "match", "reasons": []}]}
+        md = S.markdown(rep)
+        self.assertEqual([], S.failing(rep))
+        self.assertIn("1 match, 1 shifted", md)
+        self.assertIn("No case fails.", md)
+        self.assertIn("| `w324/tile-a` | drawn 1 px up |", md)
+        rep["results"].append({"width": "w150", "case": "tile-b", "status": "regression", "reasons": ["ink 30%"]})
+        self.assertIn("| `w324/tile-a` | drawn 1 px up |", S.markdown(rep))
+        self.assertNotIn("Accepted", S.markdown(self.device()))
+
     def test_no_stale_section_without_stale_checks(self):
         self.assertNotIn("Stale", S.markdown({"source": "device", "results": [{"width": "w150", "case": "a", "status": "match", "reasons": []}]}))
 
