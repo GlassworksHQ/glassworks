@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardColumn
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HaMasonry
 import dev.glassworks.engine.vitro.ui.HaToast
@@ -896,6 +897,24 @@ class NativeCardsAndRowsTest {
         assertTrue(main.width > side.width)
         assertTrue((main.width + side.width) / dp <= 952.5f)
         assertEquals(main.right, side.left)
+    }
+
+    /**
+     * HA's own 480 px wide views, captured from 2026.12.2: every card at x 8, 464 wide. The rule that would take the
+     * side margins off at 500 px loses to the margin's own selector, in both views (#3567).
+     */
+    @Test @Config(qualifiers = "w480dp-h900dp-mdpi")
+    fun aNarrowViewKeepsItsCardsSideMargins() {
+        for (type in listOf("masonry", "sidebar")) {
+            val vv = VitroView(activity, store, Color.BLACK)
+            vv.useTestSession()
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "$type", "cards": [
+                {"type": "markdown", "content": "One"}, {"type": "markdown", "content": "Two"}]}]}""")), null)
+            activity.setContentView(vv)
+            idle()
+            val cards = all(vv).filterIsInstance<CardColumn>().flatMap { c -> (0 until c.childCount).map(c::getChildAt) }
+            assertEquals(type, listOf(8 to 464, 8 to 464), cards.map { v -> IntArray(2).also(v::getLocationInWindow)[0] to v.width })
+        }
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp")
