@@ -164,7 +164,7 @@ class ButtonCardExactHeightTest {
         fun masonry(card: View) = MasonryColumnsLayout(activity, 1000).apply { for (v in listOf(card, View(activity), View(activity))) addView(stack(v)) }
         for (n in 1..2) {
             val buttons = List(n) { button(json) }
-            val row = row(*Array(n) { stack(buttons[it]) })
+            val row = row().apply { for (b in buttons) addView(stack(b)) }
             masonry(row).pass(1024)
             assertEquals(341, row.width)
             for (b in buttons) {
