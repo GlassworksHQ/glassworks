@@ -1,0 +1,60 @@
+{
+ "title": "Glance: a date, a time, a datetime, a time helper and an image",
+ "card": {
+  "type": "glance",
+  "entities": [
+   "date.trip",
+   "time.alarm",
+   "datetime.party",
+   "input_datetime.bed",
+   "image.plan"
+  ],
+  "columns": 3
+ },
+ "fixture": {
+  "states": {
+   "date.trip": {
+    "state": "2026-12-05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Trip"
+    }
+   },
+   "time.alarm": {
+    "state": "06:45:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Alarm"
+    }
+   },
+   "datetime.party": {
+    "state": "2026-11-14T19:30:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Party"
+    }
+   },
+   "input_datetime.bed": {
+    "state": "22:15:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": false,
+     "has_time": true,
+     "hour": 22,
+     "minute": 15,
+     "second": 0,
+     "timestamp": 80100,
+     "editable": true,
+     "friendly_name": "Bedtime"
+    }
+   },
+   "image.plan": {
+    "state": "2026-11-12T14:08:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Floor plan"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,345 @@
+{
+ "case": "button-state-times",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "bbd3ef10b5473591a8f1d52c06277385aeae9e85a7e409623019c40351e3abbb",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 297
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 280.06,
+   "type": "hui-grid-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Movie",
+   "x": 59.11,
+   "y": 79.17,
+   "w": 43.09,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "November 10, 2026 at 10:08 AM",
+   "x": 1.92,
+   "y": 98.36,
+   "w": 157.48,
+   "h": 30.11,
+   "size": 12.6,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none",
+   "breaks": [
+    27
+   ],
+   "lh": 15.12
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Feed",
+   "x": 232.66,
+   "y": 79.17,
+   "w": 34.66,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "November 12, 2026 at 7:08 AM",
+   "x": 174.78,
+   "y": 98.36,
+   "w": 150.41,
+   "h": 30.11,
+   "size": 12.6,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none",
+   "breaks": [
+    26
+   ],
+   "lh": 15.12
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Doorbell",
+   "x": 389.63,
+   "y": 79.17,
+   "w": 59.38,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "November 12, 2026 at 9:28 AM",
+   "x": 344.11,
+   "y": 98.36,
+   "w": 150.41,
+   "h": 30.11,
+   "size": 12.6,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none",
+   "breaks": [
+    26
+   ],
+   "lh": 15.12
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Trip",
+   "x": 67.05,
+   "y": 230.75,
+   "w": 27.23,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "December 5, 2026",
+   "x": 30,
+   "y": 249.94,
+   "w": 101.31,
+   "h": 15,
+   "size": 12.6,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedtime",
+   "x": 220.45,
+   "y": 230.75,
+   "w": 59.08,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:15 PM",
+   "x": 223.28,
+   "y": 249.94,
+   "w": 53.41,
+   "h": 15,
+   "size": 12.6,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Floor plan",
+   "x": 383.94,
+   "y": 223.2,
+   "w": 70.75,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "November 12, 2026 at 8:08 AM",
+   "x": 344.11,
+   "y": 242.39,
+   "w": 150.41,
+   "h": 30.11,
+   "size": 12.6,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none",
+   "breaks": [
+    26
+   ],
+   "lh": 15.12
+  }
+ ],
+ "states": {
+  "date.trip": {
+   "s": "2026-12-05",
+   "a": {
+    "friendly_name": "Trip"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "event.doorbell": {
+   "s": "2026-11-12T15:28:00+00:00",
+   "a": {
+    "event_types": [
+     "ring"
+    ],
+    "event_type": "ring",
+    "friendly_name": "Doorbell"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "image.plan": {
+   "s": "2026-11-12T14:08:00+00:00",
+   "a": {
+    "friendly_name": "Floor plan"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_button.feed": {
+   "s": "2026-11-12T13:08:00+00:00",
+   "a": {
+    "friendly_name": "Feed"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_datetime.bed": {
+   "s": "22:15:00",
+   "a": {
+    "has_date": false,
+    "has_time": true,
+    "hour": 22,
+    "minute": 15,
+    "second": 0,
+    "timestamp": 80100,
+    "editable": true,
+    "friendly_name": "Bedtime"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "scene.movie": {
+   "s": "2026-11-10T16:08:00+00:00",
+   "a": {
+    "friendly_name": "Movie"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "date",
+    "event",
+    "image",
+    "input_button",
+    "input_datetime",
+    "scene"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "date": {
+     "_": {
+      "default": "mdi:calendar"
+     }
+    },
+    "event": {
+     "_": {
+      "default": "mdi:eye-check"
+     }
+    },
+    "image": {
+     "_": {
+      "default": "mdi:image"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.event.entity_component._.state_attributes.event_type.name": "Event type",
+    "component.event.entity_component._.state_attributes.event_types.name": "Event types",
+    "component.input_button.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_button.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_button.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_datetime.entity_component._.state_attributes.day.name": "Day",
+    "component.input_datetime.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_datetime.entity_component._.state_attributes.hour.name": "Hour",
+    "component.input_datetime.entity_component._.state_attributes.minute.name": "Minute",
+    "component.input_datetime.entity_component._.state_attributes.month.name": "Month",
+    "component.input_datetime.entity_component._.state_attributes.second.name": "Second",
+    "component.input_datetime.entity_component._.state_attributes.timestamp.name": "Timestamp",
+    "component.input_datetime.entity_component._.state_attributes.year.name": "Year"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

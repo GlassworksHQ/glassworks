@@ -97,12 +97,11 @@ class NativeOptionsTest {
     fun homeAreaBadgesKeepTheirColorsWithoutClaimingUnrelatedOptions() {
         fun badge(id: String, color: String) = JSONObject().put("type", "entity").put("entity", id).put("color", color)
         fun check(b: JSONObject) = route(JSONObject().put("badges", JSONArray().put(b))).first
-        for (color in listOf("red", "indigo")) {
+        for (color in listOf("red", "indigo", "purple")) {
             assertEquals("native", check(badge("sensor.room", color)))
-            assertEquals("frontend", check(badge("switch.room", color)))
+            assertEquals("native", check(badge("switch.room", color)))
             assertEquals("frontend", check(badge("sensor.room", color).put("display_type", "compact")))
         }
-        assertEquals("frontend", check(badge("sensor.room", "purple")))
     }
 
     @Test fun autoEntitiesCountsOnlyIslandsInTheExplicitGrid() {

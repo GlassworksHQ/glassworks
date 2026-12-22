@@ -379,7 +379,7 @@ class EntityRowViewTest {
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(12, 0, 12, 0)
             addView(MdiIconView(activity), 36, 36)
-            setPicture(ctx(), pictureUrl(), square = false)
+            setPicture(ctx(), pictureUrl(), corners = 12f)
         }
         idle()
         // Only LinearLayout has run. No fractional column has called placeAt yet.

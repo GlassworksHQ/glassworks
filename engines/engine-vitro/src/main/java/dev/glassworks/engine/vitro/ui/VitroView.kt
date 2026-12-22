@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -43,7 +42,6 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -1131,10 +1129,9 @@ class VitroView(
         val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(buildBadgeBar(view.badges, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    topMargin = px(8f)
-                    bottomMargin = px(8f)
-                })
+                // hui-masonry-view's `hui-view-badges`: on as many rows as they need, 8 px under the top (4 and 4) and 8
+                // over the first card (4 and the card's own 4, which the cards' container has above them).
+                addView(buildBadgeBar(view.badges, ctx, wrap = true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
                 addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         } else {
@@ -1226,55 +1223,6 @@ class VitroView(
         /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
         internal const val DEFAULT_FADE_MS = 300L
 
-        /** A badge's text: `name · state` when the name shows, else the formatted state (`21.5 °C`, `Closed`). */
-        fun badgeText(badge: CardConfig, s: EntityState?): String {
-            val raw = badge.raw
-            val configured = badge.name(s)?.ifEmpty { null }
-            val name = configured ?: s?.displayName ?: badge.entity.orEmpty()
-            val showName = raw.optBoolean("show_name", configured != null)
-            val showState = raw.defaultOn("show_state")
-            val state = s?.formattedState() ?: "…"
-            return when {
-                showName && showState -> "$name · $state"
-                showName -> name
-                else -> state
-            }
-        }
-
-        /**
-         * A badge's two lines as HA 2026 draws them: `(name, state)`. The name is null unless `show_name` is on
-         * (or a `name` is set); the state is null when `show_state: false`.
-         */
-        fun badgeLines(badge: CardConfig, s: EntityState?): Pair<String?, String?> {
-            val raw = badge.raw
-            val configured = badge.name(s)?.ifEmpty { null }
-            val showName = raw.optBoolean("show_name", configured != null)
-            val showState = raw.defaultOn("show_state")
-            val name = if (showName) configured ?: s?.displayName ?: badge.entity.orEmpty() else null
-            // `show_state: false` hides the state even when no name shows (an icon-only badge).
-            val state = if (showState) s?.formattedState() ?: "…" else null
-            return name to state
-        }
-
-        /** HA's badge icon colors: green for home and locked, red for unlocked, sensor blue, grey when inactive. */
-        fun badgeIconColor(theme: ResolvedTheme, s: EntityState?): Int {
-            if (s == null) return theme.stateIconColor
-            return when (s.domain) {
-                "person", "device_tracker" -> if (s.state == "home") HOME_GREEN else theme.stateInactiveColor
-                "lock" -> when (s.state) {
-                    "locked" -> HOME_GREEN
-                    "unlocked", "open" -> UNLOCKED_RED
-                    else -> theme.stateIconColor
-                }
-                "binary_sensor" -> if (s.state == "on") theme.activeColor("binary_sensor") else theme.stateInactiveColor
-                "sensor" -> SENSOR_BLUE
-                else -> if (s.isActive) theme.activeColor(s.domain) else theme.stateIconColor
-            }
-        }
-
-        const val HOME_GREEN = 0xFF4CAF50.toInt()
-        const val UNLOCKED_RED = 0xFFF44336.toInt()
-        const val SENSOR_BLUE = 0xFF03A9F4.toInt()
         /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
         internal const val MAX_BACK_STACK = 16
     }

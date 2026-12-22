@@ -33,7 +33,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showTimestampOr
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewBadge
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -485,7 +485,7 @@ class PlainConfigParityTest {
         val badge = dash.views.single().badges.single()
         assertEquals(true, badge.raw.optBoolean("show_name"))
         val temp = EntityState("sensor.outdoor", "7.4", mapOf("unit_of_measurement" to "°C", "friendly_name" to "Outdoor"))
-        assertEquals("Outdoor" to "7.4\u00A0°C", VitroView.badgeLines(badge, temp))
+        assertEquals("Outdoor" to "7.4\u00A0°C", ViewBadge.lines(badge, temp))
     }
 
     private companion object {

@@ -193,9 +193,9 @@ internal class EntityRowView(
         invalidate()
     }
 
-    fun setPicture(url: String?, square: Boolean) {
+    fun setPicture(url: String?, corners: Float) {
         if (url == null && badgePicture == null) return
-        (badgePicture ?: EntityRowSupport.RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, square)
+        (badgePicture ?: EntityRowSupport.RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, corners)
     }
 
     /** Shows or hides [switch] on a dynamic toggle row; callers call [commit] afterward. */

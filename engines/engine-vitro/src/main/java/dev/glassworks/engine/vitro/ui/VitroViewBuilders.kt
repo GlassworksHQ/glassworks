@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
 import android.view.View.OnAttachStateChangeListener
-import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout.LayoutParams
@@ -17,25 +16,19 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardSpecs
-import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
-import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
-import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeIconColor
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeLines
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import dev.glassworks.ui.Inter
@@ -204,11 +197,11 @@ internal class SubviewFrame(context: android.content.Context, toolbar: View, val
  * `badges_wrap: wrap`) the pills go on to more rows instead ([BadgeWrapRow]). Either way the pills' row is the
  * returned view's first child.
  */
-internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, fixedHeight: Boolean = false, gravity: Int = Gravity.CENTER, wrap: Boolean = false): View {
+internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, gravity: Int = Gravity.CENTER, wrap: Boolean = false): View {
     if (wrap) {
         val rows = BadgeWrapRow(context, px(8f), gravity and Gravity.HORIZONTAL_GRAVITY_MASK).apply { setPadding(px(8f), 0, px(8f), 0) }
         for (badge in badges) {
-            val pill = buildBadge(badge, ctx, fixedHeight) ?: continue
+            val pill = buildBadge(badge, ctx) ?: continue
             rows.addView(wrapVisibility(badge, pill, ctx))
         }
         return android.widget.FrameLayout(context).apply { addView(rows, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
@@ -221,7 +214,7 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
         setPadding(px(8f), 0, px(8f), 0)
     }
     badges.forEachIndexed { idx, badge ->
-        val pill = buildBadge(badge, ctx, fixedHeight) ?: return@forEachIndexed
+        val pill = buildBadge(badge, ctx) ?: return@forEachIndexed
         row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
             if (idx > 0) marginStart = px(8f)
         })
@@ -232,108 +225,6 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
     }
     scroll.addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     return scroll
-}
-
-/** One badge; [fixedHeight]: ha-badge's `height: var(--ha-badge-size, 36px)`, as a sections view draws it. */
-internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixedHeight: Boolean = false): View? {
-    val eid = badge.entity ?: return null
-    val theme = ctx.theme
-    val pill = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        if (fixedHeight) {
-            minimumHeight = px(36f)
-            setPadding(px(12f), 0, px(12f), 0)
-        } else {
-            minimumHeight = px(38f)
-            setPadding(px(12f), px(6f), px(12f), px(6f))
-        }
-        // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
-        background = HaCardDrawable().apply {
-            cornerRadius = 999f * dp
-            setColor(theme.cardBackgroundColor)
-            setStroke(px(1f).coerceAtLeast(1), theme.cardBorderColor)
-        }
-        isClickable = true
-    }
-    val showIcon = badge.raw.defaultOn("show_icon")
-    val sensorColor = if (eid.startsWith("sensor.")) HaStateColor.cssColor(ctx, badge.raw.text("color")) else null
-    val icon = MdiIconView(context)
-    if (showIcon) pill.addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(8f) })
-    fun line(sp: Float, weight: Int, color: Int) = TextView(context).apply {
-        textSize = sp
-        cssTypeface = VitroFonts.typeface(context, weight, sp)
-        setTextColor(color)
-        includeFontPadding = false
-        maxLines = 1
-    }
-    // HA 2026 stacks the name above the state when the name shows; otherwise the state stands alone.
-    val nameView = line(10f, Inter.REGULAR, theme.secondaryTextColor)
-    val stateView = line(12f, Inter.MEDIUM, theme.primaryTextColor)
-    val texts = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(stateView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(1f) })
-    }
-    pill.addView(texts, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-    val render = { s: EntityState? ->
-        val (name, state) = badgeLines(badge, s)
-        nameView.text = name.orEmpty()
-        nameView.visibility = if (name != null && state != null) VISIBLE else GONE
-        // hui-entity-badge draws its state with state-display: a timestamp relative ("In 3 hours").
-        if (state != null) ctx.showTimestampOr(stateView, s, state, anyDomain = true) else stateView.text = name.orEmpty()
-        // Neither line asked for: no text slot at all.
-        texts.visibility = if (name == null && state == null) GONE else VISIBLE
-        // An icon-only badge is still a button: named after its entity for TalkBack.
-        pill.contentDescription = if (name == null && state == null) s?.displayName ?: eid else null
-        if (showIcon) {
-            // hui-entity-badge._computeStateColor and stateActive: even a zero sensor reading is active.
-            val tint = when {
-                sensorColor == null || s == null -> badgeIconColor(theme, s)
-                s.isUnavailable || s.state == "off" -> theme.stateInactiveColor
-                else -> sensorColor
-            }
-            icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), tint)
-        }
-    }
-    // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
-    var rendered = store[eid]
-    var renderedDisplay = store.displayGeneration
-    render(rendered)
-    val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
-    pill.setOnClickListener { ctx.performAction(tap, eid) }
-    pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
-    pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
-    fun redraw() {
-        rendered = store[eid]
-        renderedDisplay = store.displayGeneration
-        render(rendered)
-    }
-    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
-    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
-    var unsub: (() -> Unit)? = subscribe()
-    pill.endOnDrop {
-        unsub?.invoke()
-        unsub = null
-    }
-    object : OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, or
-            // HA's names and icons for the same state (a renotify that came while it heard nothing).
-            if (unsub == null) unsub = subscribe()
-            if (store[eid] !== rendered || store.displayGeneration != renderedDisplay) redraw()
-        }
-        override fun onViewDetachedFromWindow(v: View) {
-            unsub?.invoke()
-            unsub = null
-        }
-    }.let { l ->
-        pill.addOnAttachStateChangeListener(l)
-        // Already in the window (wrapped where it stands): it listens now.
-        if (pill.isAttachedToWindow) l.onViewAttachedToWindow(pill)
-    }
-    return pill
 }
 
 /**

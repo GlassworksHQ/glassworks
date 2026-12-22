@@ -19,9 +19,11 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -263,6 +265,19 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         unsubs += binder()
     }
 
+    /** Shows and hides the badges again, when one's conditions read the clock or the user; null when none's do. */
+    private var checkTimed: (() -> Unit)? = null
+    private var timedConditions: List<VisibilityCondition> = emptyList()
+
+    /** Runs [checkTimed] as a `time` condition's bound passes, and now and then; it waits while the card isn't shown. */
+    private val timedTick: PausableTimer = PausableTimer(ctx.main) { runTimed() }
+
+    private fun runTimed() {
+        val check = checkTimed ?: return
+        if (!runGuarded("tick") { check() }) return
+        timedTick.schedule(minOf(TIMED_CHECK_MS, VisibilityCondition.msUntilNextTimeBound(timedConditions, ctx.now()) ?: TIMED_CHECK_MS))
+    }
+
     init {
         // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
         endOnDrop {
@@ -391,6 +406,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             }
             checkBadges()
             refreshers += checkBadges
+            timedConditions = conditional.flatMap { (i, _) -> badgeConditions[i] }.filter { it.dependsOnTime() || it.dependsOnUser() }
+            if (timedConditions.isNotEmpty()) checkTimed = checkBadges
             val ids = LinkedHashSet<String>()
             conditional.forEach { (i, _) -> badgeConditions[i].forEach { it.referencedEntities(ids) } }
             ids.forEach { id -> bind { ctx.store.subscribe(id) { ctx.main.post { checkBadges() } } } }
@@ -443,7 +460,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             colorSpec == null || colorSpec == "none" -> null
             colorSpec == "state" -> {
                 val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
-                if (s.domain == "light" && rgb != null && rgb.size >= 3) TileCardView.contrastLightColor(rgb[0], rgb[1], rgb[2])
+                if (s.domain == "light" && rgb != null && rgb.size >= 3) HaStateColor.contrastLightColor(rgb[0], rgb[1], rgb[2])
                 else HaStateColor.of(ctx, s, inactiveDefault = false)
             }
             HaStateActive.of(s) -> HaStateColor.cssColor(ctx, colorSpec)
@@ -547,10 +564,20 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         super.onAttachedToWindow()
         // Bound in the constructor, before attachment: the badges are drawn again, with the current state.
         if (unsubs.isEmpty()) binders.forEach { unsubs += it() } else refreshers.forEach { it() }
+        if (checkTimed != null) {
+            timedTick.setPaused(!isShown)
+            runTimed()
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow && checkTimed != null) timedTick.setPaused(!isShown)
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        timedTick.cancel()
         unsubs.forEach { runCatching { it() } }
         unsubs.clear()
     }
@@ -562,6 +589,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     companion object {
+        /** How often a badge's `user` condition is looked at again, and a `time` one at least. */
+        private const val TIMED_CHECK_MS = 15_000L
+
         private fun JSONArray.indices(): List<Int> = (0 until length()).toList()
 
         /**

@@ -114,8 +114,9 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor(s))
                 val name = config.name(s) ?: s?.displayName ?: eid
                 label.line(name, NAME_PX, NAME_LINE, labelLine)
-                // `show_state && stateObj`: no state, no span.
-                state.line(s?.plainState().orEmpty(), STATE_PX, STATE_LINE, stateLine)
+                // `show_state && stateObj`: no state, no span. A long date and time can wrap before its AM, as in a browser,
+                // which writes a plain space there where Vitro's tables hold ICU's no-break one.
+                state.line(s?.plainState().orEmpty().replace('\u202F', ' '), STATE_PX, STATE_LINE, stateLine)
                 // hui-button-card's `aria-label` is the name, drawn or not (`show_name: false`). An empty name
                 // (`name: ""`, `name: []`) draws nothing, but the button keeps the entity's name for TalkBack.
                 contentDescription = when {
