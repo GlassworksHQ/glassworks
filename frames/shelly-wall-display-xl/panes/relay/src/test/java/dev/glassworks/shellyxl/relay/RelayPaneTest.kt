@@ -9,6 +9,7 @@ import dev.glassworks.esphome.EventEntity
 import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.PanelSignals
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.shellyxl.relay.InputEvent.Companion.DOWN
@@ -539,10 +540,73 @@ class RelayPaneTest {
         assertEquals(false, b.lit(1))
         b.p.stop()
         assertEquals(true, b.lit(1))
-        b.p.start() // still away: it knows, and has read the LED first
+        b.p.homeAssistantAway(true) // on its way while the pane stopped
+        b.p.start()
+        assertEquals("an old outage doesn't count", true, b.lit(1))
+        b.press()
+        assertEquals(0, b.relay.writes)
+        b.p.toggleLed(1) // as it was: Switch mode turned it off
+        b.p.homeAssistantAway(true) // still away, says the next tick
         assertEquals(false, b.lit(1))
         b.p.homeAssistantAway(false)
         assertEquals(true, b.lit(1))
         assertEquals(0, b.relay.writes)
+    }
+
+    /** An LED whose reads and writes can fail. */
+    private class FlakyLed(var lit: Boolean) : LedDriver {
+        var readable = true
+        var writable = true
+        override fun read() = lit.takeIf { readable }
+        override fun write(on: Boolean): Boolean { if (writable) lit = on; return writable }
+    }
+
+    @Test fun theLedIsLeftAloneUntilItsOwnStateIsKnown() {
+        val led = FlakyLed(lit = true).apply { readable = false }
+        val p = RelayPane(ctx, CountingRelay(node("1\n")), null, null, poll = null, leds = listOf(led)).apply { start() }
+        p.homeAssistantAway(true)
+        assertEquals("nothing to go back to yet", true, led.lit)
+        led.readable = true
+        p.refresh(syncRelayLeds = true)
+        assertEquals("now it shows the relay, off", false, led.lit)
+        assertEquals(true, p.ledOn(1))
+        p.homeAssistantAway(false)
+        assertEquals(true, led.lit)
+    }
+
+    @Test fun theBorrowedLedCatchesUpAfterAFailedReadOrWrite() {
+        var state: Boolean? = null
+        val relay = object : RelayDriver {
+            override fun read() = state
+            override fun write(on: Boolean): Boolean { state = on; return true }
+        }
+        val led = FlakyLed(lit = false)
+        val p = RelayPane(ctx, relay, null, null, poll = null, leds = listOf(led)).apply { start() }
+        p.homeAssistantAway(true)
+        state = true
+        p.refresh(syncRelayLeds = true)
+        assertEquals("the relay's first reading", true, led.lit)
+        led.writable = false
+        p.setRelay(false)
+        assertEquals(true, led.lit)
+        led.writable = true
+        p.refresh(syncRelayLeds = true)
+        assertEquals("the relay didn't change since, the LED did", false, led.lit)
+    }
+
+    @Test fun aPressNeverSwitchesTheRelayAfterTheButtonIsGivenBack() {
+        val b = Bench()
+        b.p.homeAssistantAway(true)
+        var writes = -1
+        // The wall switch is unlinked while the press is being handled.
+        PanelSignals.listen(object : PanelSignals.Listener {
+            override fun key(key: String, type: String) { b.cfg.switchLinked = false; b.p.onConfigChanged(); writes = b.relay.writes }
+            override fun playersChanged() {}
+        }, setOf(PanelSignals.Kind.KEYS))
+        try { b.press() } finally { PanelSignals.listen(null, emptySet()) }
+        assertEquals("nothing is switched from then on", writes, b.relay.writes)
+        b.press()
+        assertEquals(writes, b.relay.writes)
+        assertEquals("the next press is Home Assistant's again", listOf("button_1" to "press"), sent.toList())
     }
 }

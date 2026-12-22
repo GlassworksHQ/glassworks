@@ -152,12 +152,13 @@ class RelayPane(
 
     /** Stops listening. The relay and LEDs stay as they are, but for a [borrowed] button's LED, which goes back. */
     override fun stop() {
-        synchronized(lock) { polling?.cancel(false); polling = null; listening = false; borrowLocked() }
+        synchronized(lock) { polling?.cancel(false); polling = null; listening = false; away = false; borrowLocked() }
         wallSwitch?.stop()
         buttons?.stop()
     }
 
-    override fun homeAssistantAway(away: Boolean) = synchronized(lock) { this.away = away; borrowLocked() }
+    /** Not kept by a pane that is stopped: it would act on an old outage once started. The shell says it again while it lasts. */
+    override fun homeAssistantAway(away: Boolean) = synchronized(lock) { this.away = away && listening; borrowLocked() }
 
     /** Takes button 1 for the relay, or gives it back, after anything that decides it changed. */
     private fun borrowLocked() {
@@ -165,7 +166,15 @@ class RelayPane(
         if (borrow == borrowed) return
         borrowed = borrow
         Log.i(TAG, if (borrow) "Home Assistant is away: button 1 switches the relay" else "button 1 is back to its own mode")
-        (if (borrow) relayOn else ledStates[0])?.let { leds.getOrNull(0)?.write(it) }
+        if (borrow) showRelayOnBorrowedLedLocked() else ledStates[0]?.let { leds.getOrNull(0)?.write(it) }
+    }
+
+    /** Lights the [borrowed] LED as the relay is, once its own state is known, so there is one to go back to. */
+    private fun showRelayOnBorrowedLedLocked() {
+        val led = leds.getOrNull(0)?.takeIf { borrowed } ?: return
+        val now = led.read()
+        if (ledStates[0] == null) ledStates[0] = now ?: return
+        relayOn?.let { if (now != it) led.write(it) }
     }
 
     /** Writes relay 1 and mirrors the resulting state to any bezel button in [ButtonMode.RELAY]. */
@@ -186,12 +195,13 @@ class RelayPane(
 
     /** Toggles the relay locally from its current read state. Does nothing if the relay cannot be read. */
     fun toggleRelay() {
-        val toggled = synchronized(lock) {
-            val current = relayOn ?: relay.read() ?: return@synchronized false
-            writeRelayLocked(!current)
-            true
-        }
-        if (toggled) ctx.publishStates()
+        if (synchronized(lock) { toggleRelayLocked() }) ctx.publishStates()
+    }
+
+    private fun toggleRelayLocked(): Boolean {
+        val current = relayOn ?: relay.read() ?: return false
+        writeRelayLocked(!current)
+        return true
     }
 
     /** Writes bezel button LED [n] (`1..4`). */
@@ -252,7 +262,10 @@ class RelayPane(
                 relay2On = nowRelay2
                 any = true
             }
-            any
+            // Every time, not only when the relay changed: a read or write that failed before is made up for here.
+            val own = ledStates.getOrNull(0)
+            showRelayOnBorrowedLedLocked()
+            any || ledStates.getOrNull(0) != own
         }
         if (changed) ctx.publishStates()
     }
@@ -268,7 +281,7 @@ class RelayPane(
         for (n in 1..buttonCount) {
             if (config.buttonMode(n) == ButtonMode.RELAY) writeLedLocked(n, on)
         }
-        if (borrowed) leds.getOrNull(0)?.write(on)
+        showRelayOnBorrowedLedLocked()
     }
 
     private fun writeLedLocked(n: Int, on: Boolean) {
@@ -298,10 +311,11 @@ class RelayPane(
             h
         }
         val (n, type) = hit
-        if (n == 1 && type == ButtonPresses.PRESS && synchronized(lock) { borrowed }) {
+        // Asked and switched under one lock: once the button is given back, a press on its way can't switch the relay.
+        if (n == 1 && type == ButtonPresses.PRESS && synchronized(lock) { borrowed.also { if (it) toggleRelayLocked() } }) {
             // Not sent: a connection that only stalled would deliver it once Home Assistant is back, and switch things twice.
             dev.glassworks.pane.PanelSignals.key(buttonId(n), type)
-            toggleRelay()
+            ctx.publishStates()
             return
         }
         ctx.sendEvent(buttonEntities[n - 1], type)

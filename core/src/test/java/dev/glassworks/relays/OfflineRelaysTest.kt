@@ -276,28 +276,36 @@ class OfflineRelaysTest {
         assertEquals("the old pane's relays are left alone", listOf<Boolean?>(true, false), states.toList())
     }
 
-    @Test fun aRelayPaneHearsOnceWhenHomeAssistantGoesAndComesBack() {
+    @Test fun aRelayPaneHearsWhenHomeAssistantGoesAndComesBack() {
         run(20)
-        assertEquals(listOf(false), heard)
+        assertEquals("once while it is there", listOf(false), heard)
         up = false
         run(40)
-        assertEquals(listOf(false, true), heard)
+        assertEquals(listOf(false, true), changes())
+        heard.clear()
+        run(4)
+        assertEquals("on every tick while it lasts: the pane may have restarted", listOf(true, true), heard)
+        heard.clear()
         panes = listOf(RelayPane(2)) // the device restarted: a new pane has to hear it too
-        run(4)
-        assertEquals(listOf(false, true, true), heard)
+        run(2)
+        assertEquals(listOf(true), heard)
         up = true
-        run(4)
-        assertEquals(listOf(false, true, true, false), heard)
+        run(10)
+        assertEquals(listOf(true, false), changes())
+        assertEquals("once again", 1, heard.count { !it })
         relays.destroy()
-        assertEquals(4, heard.size)
+        assertEquals(1, heard.count { !it })
     }
 
     @Test fun nothingStaysBorrowedWhenTheScreenIsTornDown() {
         up = false
         run(40)
         relays.destroy()
-        assertEquals(listOf(false, true, false), heard)
+        assertEquals(listOf(false, true, false), changes())
     }
+
+    /** What the pane heard, without the repeats. */
+    private fun changes() = heard.filterIndexed { i, away -> i == 0 || away != heard[i - 1] }
 
     @Test fun checksAreRareWhileHomeAssistantAnswers() {
         run(60)
