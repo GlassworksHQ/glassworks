@@ -3164,15 +3164,6 @@ export function mediaArtPending(root, memo, newImage, sample) {
 }
 
 /**
- * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
- * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
- * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
- * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
- * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
- * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
- * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
- */
-/**
  * Puts a mark over the middle of [slot] (a dialog, the screen's one slot) while a probe asks for it (`frameMark: true`),
  * and takes it away on any other: DeviceParityRun's FrameMark waits for both on its screenshots. On a loaded emulator the
  * screen can be seconds behind the page (#3504: HA's camera controls read opacity 0 and stood on every screenshot of a
@@ -3195,6 +3186,15 @@ export function frameMark(opts, slot) {
   return true;
 }
 
+/**
+ * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
+ * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
+ * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
+ * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
+ * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
+ * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
+ * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
+ */
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
     // DeviceParityRun opens a new GeckoPage per web batch. Never stamp an old module map as a new reference.
