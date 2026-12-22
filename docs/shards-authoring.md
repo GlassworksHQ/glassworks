@@ -1,8 +1,8 @@
 # Writing a shard
 
-> **Beta: a developer preview.** Shards are coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> Panels on the 1.2 line install shards from the Manage page. The SDK, the plugin and the package format can still
-> change before 1.2 ships, and none of them is on Maven Central yet.
+> **Beta: a developer preview.** Shards arrived in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)),
+> and panels install yours from the Manage page. The SDK, the plugin and the package format can still change, and none
+> of them is on Maven Central yet.
 
 **Where shards run.** Use the GitHub or Kiln version of Glassworks to test or install a shard.
 The Google Play version can't install a shard: Play lets an app run only code that came with it from Play. It

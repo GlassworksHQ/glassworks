@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { SupportTag } from "./DeviceBits";
+import type { T } from "@/i18n/text";
 import type { Support } from "@/lib/frameText";
 import m from "./Manage.module.css";
 
@@ -97,10 +98,10 @@ export function Chip({ children }: { children: ReactNode }) {
   return <span className={m.chip}>{children}</span>;
 }
 
-export function StageChip({ support }: { support: Support }) {
+export function StageChip({ support, t }: { support: Support; t?: T }) {
   return (
     <span className={m.chip}>
-      <SupportTag support={support} />
+      <SupportTag support={support} t={t} />
     </span>
   );
 }

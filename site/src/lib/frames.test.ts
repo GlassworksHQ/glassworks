@@ -1,9 +1,12 @@
 import type { FrameDesign } from "@glassworks/frame-card";
 import { describe, expect, it } from "vitest";
-import { hardwareTier, ratingFields, ratingText, tierLabel } from "./frameText";
+import { hardwareTier, ratingText, tierLabel } from "./frameText";
+import { textFor } from "../i18n/text";
 import { downloadLink, frameById, frames, heroPanel, installLink } from "./frames";
 
 const fake = (id: string, extra: Partial<FrameDesign>) => ({ id, name: id, install: {}, ...extra }) as FrameDesign;
+
+const t = textFor("en");
 
 describe("heroPanel", () => {
   it("opens on the S1, with Kiln's page for it", () => {
@@ -58,9 +61,9 @@ describe("downloadLink", () => {
 describe("public device tiers", () => {
   it("keeps the Android app separate and distinguishes verified installs from community reports", () => {
     expect(hardwareTier(frameById("generic-android")!)).toBeNull();
-    expect(tierLabel(frameById("google-pixel-tablet")!)).toBe("Frame");
-    expect(tierLabel(frameById("samsung-galaxy-tab-a-10-1-2016")!)).toBe("Tested");
-    expect(tierLabel(frameById("aqara-s1-plus")!)).toBe("Full device frame");
+    expect(tierLabel(t, frameById("google-pixel-tablet")!)).toBe("Frame");
+    expect(tierLabel(t, frameById("samsung-galaxy-tab-a-10-1-2016")!)).toBe("Tested");
+    expect(tierLabel(t, frameById("aqara-s1-plus")!)).toBe("Full device frame");
   });
 });
 
@@ -69,10 +72,10 @@ describe("frame install copy and specs", () => {
     for (const f of frames) {
       expect(f.specs.map((sp) => sp.label), f.id).not.toContain("Root");
     }
-    expect(ratingFields.root.label).toBe("System access");
-    expect(ratingText("root", "required")).toBe("Handled by Kiln");
-    expect(ratingText("root", "yes")).toBe("Handled by Kiln");
-    expect(ratingText("root", "none")).toBe("Not needed");
+    expect(t("rating.root")).toBe("System access");
+    expect(ratingText(t, "root", "required")).toBe("Handled by Kiln");
+    expect(ratingText(t, "root", "yes")).toBe("Handled by Kiln");
+    expect(ratingText(t, "root", "none")).toBe("Not needed");
   });
 
   it("highlights the Shelly Wall Display XL's bezel buttons and LEDs", () => {

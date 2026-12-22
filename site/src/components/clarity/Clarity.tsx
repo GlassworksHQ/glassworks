@@ -29,6 +29,7 @@ import {
   type Clarity,
   type Graded,
 } from "@/lib/clarity";
+import { said, type T } from "@/i18n/text";
 import { CopySnippet } from "@/components/CopySnippet";
 import { manage as m } from "@/components/Manage";
 import { SITE, readmeImage } from "@/lib/site";
@@ -141,15 +142,15 @@ function settledNote(g: Graded["grade"]): string | null {
   return `${cap(and(named.map(([n]) => n)))} ${plural ? "weren't" : "wasn't"} measured fully, but that can't change the letter: ${why}.`;
 }
 
-function Levels({ c }: { c: Graded }) {
+function Levels({ c, lang }: { c: Graded; lang: string }) {
   return (
     <span className={s.levels}>
       {PAGES.map((p) => {
         const lv = pageLevel(c.grade, p);
         return (
           <span key={p} className={`${s.level} ${s[tone(lv)]}`}>
-            <span className={s.levelName}>{pageName(p)}</span>
-            <span className={s.levelValue}>{levelName(lv)}</span>
+            <span className={s.levelName}>{said(lang, pageName(p))}</span>
+            <span className={s.levelValue}>{said(lang, levelName(lv))}</span>
           </span>
         );
       })}
@@ -387,12 +388,13 @@ function EngineBody({ c }: { c: Clarity }) {
 /**
  * The frame page's Clarity panel: the seal and the levels, and the details when opened. With Vitro published for the
  * frame (frame.json's engines), both engines' seals side by side, and tabs for what Vitro changes and each engine's
- * details; without, the frame's grade alone, as before Vitro.
+ * details; without, the frame's grade alone, as before Vitro. The head is in [lang]; the measurements under it are in
+ * English, like the report they come from.
  */
-export function ClarityPanel({ frame, vitroHref, checkHref }: { frame: FrameDesign; vitroHref?: string; checkHref?: string }) {
+export function ClarityPanel({ frame, lang = "en", vitroHref, checkHref }: { frame: FrameDesign; lang?: string; vitroHref?: string; checkHref?: string }) {
   const c = clarityFor(frame.id);
   const v = vitroFor(frame);
-  if (v) return <TwoEngines frame={frame} web={c} vitro={v} vitroHref={vitroHref} checkHref={checkHref} />;
+  if (v) return <TwoEngines frame={frame} lang={lang} web={c} vitro={v} vitroHref={vitroHref} checkHref={checkHref} />;
   const frameId = frame.id;
   if (c.state !== "graded") {
     return (
@@ -405,12 +407,12 @@ export function ClarityPanel({ frame, vitroHref, checkHref }: { frame: FrameDesi
                 <span id="clarity" className={s.word}>
                   {CLARITY}
                 </span>
-                <span className={s.emptyText}>{whyNot(c)}</span>
+                <span className={s.emptyText}>{said(lang, whyNot(c))}</span>
               </span>
             </span>
-            <More />
+            <More lang={lang} />
           </summary>
-          <div className={s.body}>
+          <div className={s.body} lang="en">
             <p className={s.about}>{ABOUT}</p>
             {c.state !== "none" && reportUrl(c.summary) && (
               <p className={s.meta}>
@@ -435,15 +437,15 @@ export function ClarityPanel({ frame, vitroHref, checkHref }: { frame: FrameDesi
                 {CLARITY}
               </span>
               <span className={s.meaning}>
-                {cap(g.meaning ?? "")}
-                {g.provisional && <span className={s.prov}>Provisional</span>}
+                {said(lang, cap(g.meaning ?? ""))}
+                {g.provisional && <span className={s.prov}>{said(lang, "Provisional")}</span>}
               </span>
-              <Levels c={c} />
+              <Levels c={c} lang={lang} />
             </span>
           </span>
-          <More />
+          <More lang={lang} />
         </summary>
-        <div className={s.body}>
+        <div className={s.body} lang="en">
           {notesFor(c.summary) && <p className={s.about}>{notesFor(c.summary)}</p>}
           <Detail c={c} />
           <Facts c={c} />
@@ -465,7 +467,7 @@ export function VitroMark({ size = 16 }: { size?: number }) {
  * A frame's Vitro grade as a chip, lit beside the frame's own: "Vitro A+", or "Vitro, not graded yet" while it is
  * published but not measured. Null when Vitro isn't published for the frame.
  */
-export function VitroChip({ c }: { c: Clarity | null }) {
+export function VitroChip({ c, t }: { c: Clarity | null; t: T }) {
   if (!c) return null;
   return (
     <span className={`${m.chip} ${c.state === "graded" ? s.vitroChip : s.vitroChipOff}`}>
@@ -475,14 +477,14 @@ export function VitroChip({ c }: { c: Clarity | null }) {
           Vitro <b>{c.grade.grade}</b>
         </>
       ) : (
-        "Vitro, not graded yet"
+        t("clarity.vitroNotGraded")
       )}
     </span>
   );
 }
 
 /** One engine's seal and words in the panel's head: its name and tag, what the letter means, the levels */
-function EngineHead({ c, id, name, tag, lit, cta }: { c: Clarity; id: string; name: ReactNode; tag?: string; lit?: boolean; cta?: ReactNode }) {
+function EngineHead({ c, lang, id, name, tag, lit, cta }: { c: Clarity; lang: string; id: string; name: ReactNode; tag?: string; lit?: boolean; cta?: ReactNode }) {
   const graded = c.state === "graded";
   return (
     <span className={`${s.engine} ${lit ? s.engineLit : ""}`}>
@@ -495,13 +497,13 @@ function EngineHead({ c, id, name, tag, lit, cta }: { c: Clarity; id: string; na
         {graded ? (
           <>
             <span className={s.meaning}>
-              {cap(c.grade.meaning ?? "")}
-              {c.grade.provisional && <span className={s.prov}>Provisional</span>}
+              {said(lang, cap(c.grade.meaning ?? ""))}
+              {c.grade.provisional && <span className={s.prov}>{said(lang, "Provisional")}</span>}
             </span>
-            <Levels c={c} />
+            <Levels c={c} lang={lang} />
           </>
         ) : (
-          <span className={s.emptyText}>{whyNot(c)}</span>
+          <span className={s.emptyText}>{said(lang, whyNot(c))}</span>
         )}
         {cta}
       </span>
@@ -510,7 +512,7 @@ function EngineHead({ c, id, name, tag, lit, cta }: { c: Clarity; id: string; na
 }
 
 /** The frame's grade on the web engine, its default, beside its grade on Vitro: both the same size, Vitro's lit */
-function TwoEngines({ frame, web, vitro, vitroHref, checkHref }: { frame: FrameDesign; web: Clarity; vitro: Clarity; vitroHref?: string; checkHref?: string }) {
+function TwoEngines({ frame, lang, web, vitro, vitroHref, checkHref }: { frame: FrameDesign; lang: string; web: Clarity; vitro: Clarity; vitroHref?: string; checkHref?: string }) {
   const maturity = vitroMaturity(frame);
   const both = web.state === "graded" && vitro.state === "graded";
   const views = [
@@ -539,9 +541,10 @@ function TwoEngines({ frame, web, vitro, vitroHref, checkHref }: { frame: FrameD
               {CLARITY}
             </span>
             <span className={s.engines}>
-              <EngineHead c={web} id="panel-web" name="Web engine" tag="Default" />
+              <EngineHead c={web} lang={lang} id="panel-web" name={said(lang, "Web engine")} tag={said(lang, "Default")} />
               <EngineHead
                 c={vitro}
+                lang={lang}
                 id="panel-vitro"
                 lit
                 name={
@@ -555,12 +558,12 @@ function TwoEngines({ frame, web, vitro, vitroHref, checkHref }: { frame: FrameD
                     <span className={s.ctas}>
                       {vitroHref && (
                         <a href={vitroHref} className={s.cta}>
-                          Turn on Vitro <span aria-hidden="true">→</span>
+                          {said(lang, "Turn on Vitro")} <span aria-hidden="true">→</span>
                         </a>
                       )}
                       {checkHref && (
                         <a href={checkHref} className={s.cta}>
-                          Check your YAML <span aria-hidden="true">→</span>
+                          {said(lang, "Check your YAML")} <span aria-hidden="true">→</span>
                         </a>
                       )}
                     </span>
@@ -569,9 +572,9 @@ function TwoEngines({ frame, web, vitro, vitroHref, checkHref }: { frame: FrameD
               />
             </span>
           </span>
-          <More />
+          <More lang={lang} />
         </summary>
-        <div className={s.body}>
+        <div className={s.body} lang="en">
           <EngineTabs views={views} />
           <BadgeSnippet frameId={frame.id} />
         </div>
@@ -687,11 +690,11 @@ function Compare({ web, vitro }: { web: Graded; vitro: Graded }) {
   );
 }
 
-function More() {
+function More({ lang }: { lang: string }) {
   return (
     <span className={s.more} aria-hidden="true">
-      <span className={s.open}>Details</span>
-      <span className={s.close}>Hide</span>
+      <span className={s.open}>{said(lang, "Details")}</span>
+      <span className={s.close}>{said(lang, "Hide")}</span>
       <svg viewBox="0 0 24 24" className={s.chev}>
         <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>

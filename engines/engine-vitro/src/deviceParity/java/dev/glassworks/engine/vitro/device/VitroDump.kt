@@ -516,6 +516,7 @@ object VitroDump {
         wantSidebar: Boolean = false,
         toast: Boolean = false,
         toastId: String? = null,
+        popup: Boolean = false,
         captureStatistics: Boolean = false,
         handedOff: Boolean = false,
     ): JSONObject {
@@ -689,7 +690,16 @@ object VitroDump {
                 appendTextsAndDescribed(t, 0, density, texts, described)
             }
         }
-        if (vv != null && !dialog && !panel && !chrome && !toast) {
+        if (popup && vv != null) {
+            PopUpStep.surface(vv)?.let { p ->
+                val at = screen(p)
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", p.width).put("h", p.height)
+                    .put("type", p.javaClass.simpleName).put("section", -1).put("island", false).put("islandIds", JSONArray()))
+                addViewRegion(regions, "popup", p, false)
+                emitSurfaceContent(p, density, texts, charts, described)
+            }
+        }
+        if (vv != null && !dialog && !panel && !chrome && !toast && !popup) {
             val columns = masonryColumns(vv)
             viewHeaderCard(vv)?.let { addViewRegion(regions, "view-header", it, color = true) }
             for ((i, pair) in slots(vv).withIndex()) {

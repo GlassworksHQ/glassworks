@@ -1,10 +1,12 @@
 import Image from "next/image";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n/client";
 import s from "./VitroDemo.module.css";
 
 type Timing = { web: string; vitro: string; webMs: number; vitroMs: number };
 
 function LoadRace({ benchmark, speed }: { benchmark: Timing; speed: number }) {
+  const t = useT();
   const race = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
@@ -25,9 +27,9 @@ function LoadRace({ benchmark, speed }: { benchmark: Timing; speed: number }) {
   }, []);
 
   return (
-    <div ref={race} className={s.compare} data-playing={playing || undefined} role="group" aria-label={`Replay of measured dashboard load times at ${speed}× speed`}>
+    <div ref={race} className={s.compare} data-playing={playing || undefined} role="group" aria-label={t("home.demo.label", { speed })}>
       {[
-        { name: "Browser", time: benchmark.web, ms: benchmark.webMs },
+        { name: t("home.demo.browser"), time: benchmark.web, ms: benchmark.webMs },
         { name: "Vitro", time: benchmark.vitro, ms: benchmark.vitroMs },
       ].map(({ name, time, ms }) => (
         <figure key={name} style={{ "--duration": `${ms / speed}ms` } as CSSProperties}>
@@ -43,18 +45,19 @@ function LoadRace({ benchmark, speed }: { benchmark: Timing; speed: number }) {
 }
 
 export function VitroDemo({ benchmark }: { benchmark: Timing }) {
+  const t = useT();
   const [speed, setSpeed] = useState(1);
   const [replay, setReplay] = useState(0);
   return (
     <div className={s.demo}>
       <LoadRace key={`${replay}-${speed}`} benchmark={benchmark} speed={speed} />
-      <div className={s.playback} role="group" aria-label="Playback speed and replay">
+      <div className={s.playback} role="group" aria-label={t("home.demo.controls")}>
         {[1, 10].map((rate) => (
           <button key={rate} type="button" aria-pressed={speed === rate} onClick={() => { setSpeed(rate); }}>
             {rate}×
           </button>
         ))}
-        <button type="button" onClick={() => { setReplay(replay + 1); }}>↻ Replay</button>
+        <button type="button" onClick={() => { setReplay(replay + 1); }}>↻ {t("home.demo.replay")}</button>
       </div>
     </div>
   );

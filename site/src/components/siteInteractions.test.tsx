@@ -2,6 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ClientText } from "../i18n/ClientText";
 import { LibraryBrowser } from "../app/(site)/developers/LibraryBrowser";
 import { ComparisonFilm } from "./vitro/ComparisonFilm";
 import { VitroDemo } from "./home/VitroDemo";
@@ -66,7 +67,7 @@ describe("Developer libraries", () => {
 
 describe("Vitro comparison", () => {
   it("seeks the recording by chapter and tracks native player scrubbing", () => {
-    render(<ComparisonFilm />);
+    render(<ClientText lang="en" ns="film"><ComparisonFilm /></ClientText>);
     const video = element<HTMLVideoElement>("video");
     const play = vi.spyOn(video, "play").mockResolvedValue();
     click(button("0:25 Taps"));
@@ -83,7 +84,7 @@ describe("Vitro comparison", () => {
   it("starts and replays without IntersectionObserver", () => {
     vi.useFakeTimers();
     vi.stubGlobal("IntersectionObserver", undefined);
-    render(<VitroDemo benchmark={{ web: "5 s", vitro: "1 s", webMs: 5000, vitroMs: 1000 }} />);
+    render(<ClientText lang="en" ns="home.demo"><VitroDemo benchmark={{ web: "5 s", vitro: "1 s", webMs: 5000, vitroMs: 1000 }} /></ClientText>);
     const advance = () => { act(() => { vi.advanceTimersToNextFrame(); }); };
     advance();
     const first = element('[aria-label*="at 1× speed"]');

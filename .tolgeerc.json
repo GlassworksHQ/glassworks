@@ -5,7 +5,8 @@
   "push": {
     "filesTemplate": [
       "**/src/main/resources/dev/glassworks/i18n/{namespace}/{languageTag}.json",
-      "kiln/apps/kiln/src/i18n/catalogs/{namespace}/{languageTag}.json"
+      "kiln/apps/kiln/src/i18n/catalogs/{namespace}/{languageTag}.json",
+      "site/src/i18n/catalogs/{namespace}/{languageTag}.json"
     ],
     "files": [
       {"path": "shards/photos/src/main/shard/words/en.json", "language": "en", "namespace": "shard-photos"},

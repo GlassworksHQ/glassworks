@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@glassworks/frame-card": "0.0.0",
+    "@glassworks/i18n": "0.0.0",
     "@shikijs/rehype": "4.6.0",
     "github-slugger": "2.0.0",
     "hast-util-to-html": "9.0.6",

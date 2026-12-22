@@ -1,4 +1,6 @@
-import { CLARITY, type Clarity } from "@/lib/clarity";
+import { linkIn } from "@/i18n/langs";
+import { textFor } from "@/i18n/text";
+import type { Clarity } from "@/lib/clarity";
 import c from "./ClarityChart.module.css";
 
 /** One frame's row: its name, its page, and its grade on each engine (null: not shown for that engine) */
@@ -9,7 +11,8 @@ export type ChartRow = { id: string; name: string; web: Clarity; vitro: Clarity 
  * Vitro moves each frame. A frame with no grade on an engine has no dot there. Drawn on the server, so it needs no
  * script; each row links to the frame's page and names both grades for screen readers.
  */
-export function ClarityChart({ rows, letters }: { rows: ChartRow[]; letters: string[] }) {
+export function ClarityChart({ rows, letters, lang }: { rows: ChartRow[]; letters: string[]; lang: string }) {
+  const t = textFor(lang);
   // the scale left to right, worst to best (letters come best first)
   const scale = [...letters].reverse();
   const W = 520;
@@ -25,14 +28,14 @@ export function ClarityChart({ rows, letters }: { rows: ChartRow[]; letters: str
       <figcaption className={c.legend}>
         <span>
           <i className={c.keyWeb} aria-hidden="true" />
-          Web engine
+          {t("clarity.web")}
         </span>
         <span>
           <i className={c.keyVitro} aria-hidden="true" />
           Vitro
         </span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="list" aria-label={`${CLARITY} grade per frame, web engine and Vitro`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="list" aria-label={t("clarity.chart")}>
         <defs>
           <linearGradient id="chart-lit" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="var(--sky)" />
@@ -53,9 +56,10 @@ export function ClarityChart({ rows, letters }: { rows: ChartRow[]; letters: str
           const y = top + rh * i + 16;
           const w = letter(r.web);
           const v = letter(r.vitro);
-          const said = `${r.name}: web engine ${w ?? "not graded"}${r.vitro ? `, Vitro ${v ?? "not graded yet"}` : ""}`;
+          const none = t("clarity.notGraded");
+          const said = r.vitro ? t("clarity.row.both", { name: r.name, web: w ?? none, vitro: v ?? none }) : t("clarity.row", { name: r.name, web: w ?? none });
           return (
-            <a key={r.id} href={`/frames/${r.id}`} className={c.row} role="listitem" aria-label={said}>
+            <a key={r.id} href={linkIn(lang, `/frames/${r.id}`)} className={c.row} role="listitem" aria-label={said}>
               <title>{said}</title>
               <rect className={c.bg} x="0" y={y - 22} width={W} height="44" rx="10" />
               <text className={c.name} x="10" y={y + 4}>

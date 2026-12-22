@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { preload } from "react-dom";
-import { DeviceModel, FrameCardBody, frameCardClass, useTilt, type FrameDesign } from "@glassworks/frame-card";
-import { tierLabel } from "../lib/frameText";
+import { DeviceModel, FrameCardBody, frameCardClass, useTilt, type CardWords, type FrameDesign } from "@glassworks/frame-card";
+import { useLang, useT } from "../i18n/client";
+import { linkIn } from "../i18n/langs";
+import { testedLine, tierLabel } from "../lib/frameText";
 import s from "./FrameCard.module.css";
 
 /** The frame's render on the model's screen, served from frames/ by src/app/(site)/frames/[slug]/render.webp
@@ -17,9 +19,20 @@ export const renderUrl = (f: FrameDesign) => (f.render ? `/frames/${f.id}/render
  */
 export function FrameCard({ f, children }: { f: FrameDesign; children?: React.ReactNode }) {
   const tilt = useTilt<HTMLAnchorElement>();
+  const t = useT();
+  const lang = useLang();
+  const credit = f.credits?.find((c) => c.card);
+  const words: CardWords = {
+    stage: t(`stage.${f.status}`),
+    label: t("card.label", { name: f.name }),
+    expected: t("card.expected"),
+    tag: (key, value) => t(`card.${key}.${value}`),
+    ...(f.tested && { tested: testedLine(t, f.tested) }),
+    ...(credit && { credit: t("card.credit", { project: credit.project.name, who: credit.who.name }) }),
+  };
   return (
-    <Link {...tilt} href={`/frames/${f.id}`} className={`glass ${frameCardClass} ${s.link}`}>
-      <FrameCardBody f={f} kindLabel={tierLabel(f)} as="h3" screen={renderUrl(f)} />
+    <Link {...tilt} href={linkIn(lang, `/frames/${f.id}`)} className={`glass ${frameCardClass} ${s.link}`}>
+      <FrameCardBody f={f} kindLabel={tierLabel(t, f)} words={words} as="h3" screen={renderUrl(f)} />
       {children}
     </Link>
   );
@@ -32,6 +45,7 @@ export function FrameCard({ f, children }: { f: FrameDesign; children?: React.Re
  */
 export function HeroModel({ f }: { f: FrameDesign }) {
   const { ref, onPointerMove, onPointerLeave } = useTilt<HTMLDivElement>();
+  const t = useT();
   const frame = useRef(0);
   const screen = renderUrl(f);
   // in <head>, so the fetch starts before the body is parsed, as next/image's priority did
@@ -56,7 +70,7 @@ export function HeroModel({ f }: { f: FrameDesign }) {
   return (
     <div ref={ref} className={s.hero} onPointerMove={sheen} onPointerLeave={leave}>
       <div className={s.lean}>
-        <DeviceModel id={`${f.id}-hero`} model={f.model} label={`${f.name} running Glassworks, an illustration`} screen={screen} priority />
+        <DeviceModel id={`${f.id}-hero`} model={f.model} label={t("card.illustration", { name: f.name })} screen={screen} priority />
       </div>
     </div>
   );

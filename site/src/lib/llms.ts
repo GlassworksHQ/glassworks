@@ -3,6 +3,7 @@ import { clarityFor, vitroFor } from "./clarity";
 import { SOURCES } from "./docs/sources";
 import { KILN, frames, installLink } from "./frames";
 import libraries from "./libraries.json";
+import { shardLine, shards } from "./shards";
 import { links, panes, SITE } from "./site";
 import { NATIVE_CORE_CARDS, NATIVE_HACS_CARDS } from "./vitroPage";
 
@@ -28,6 +29,8 @@ export function buildLlmsTxt(): string {
     const scope = p.frame ? `, ${p.frame} only` : "";
     return `- [${p.name}](${SITE}/panes/${p.id}) (${STAGE_TEXT[p.status]}${scope}): ${p.does} Needs ${p.needs}.`;
   });
+
+  const shardLines = shards.map((s) => `- [${s.name}](${SITE}/shards/${s.id}) (${s.version}, Android ${s.android}+): ${shardLine("en", s.id)}`);
 
   // A library listed before its README lands (its banner comes first) has no docs page yet: no link until it does.
   const docUrls = new Set(SOURCES.map((s) => s.url));
@@ -77,6 +80,12 @@ ${frameLines.join("\n")}
 ## Panes (Modular Hardware Features)
 
 ${paneLines.join("\n")}
+
+## Shards (optional add-ons, beta)
+
+A shard is a signed add-on an owner installs on the panel, never in Home Assistant. Overview: ${SITE}/shards. The SDK is a developer preview: ${SITE}/docs/shards.
+
+${shardLines.join("\n")}
 
 ## Standalone MIT Libraries
 

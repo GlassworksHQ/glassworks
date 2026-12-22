@@ -24,7 +24,7 @@ class Configuration(unittest.TestCase):
         self.assertCountEqual(check.load_languages().keys() - {'en'}, config['pull']['languages'])
         self.assertIsNone(config['pull']['delimiter'])  # settings.screen.brightness stays one key
         kotlin = {c.folder for c in check.kotlin_catalogs(REPO)}
-        web = {p for p in (REPO / check.WEB_DEFAULT[0]).iterdir() if p.is_dir()}
+        web = {p for w in (check.WEB_DEFAULT, check.WEB_SITE) for p in (REPO / w[0]).iterdir() if p.is_dir()}
         expected = {folder.name: folder for folder in kotlin | web}
         expected.update({name: REPO / path for name, path in SHARDS.items()})
         self.assertEqual(expected, tolgee.catalogs(REPO))
