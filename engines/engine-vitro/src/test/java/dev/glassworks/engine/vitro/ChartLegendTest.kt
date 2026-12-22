@@ -73,8 +73,8 @@ class ChartLegendTest {
                 assertEquals("the first icon at $tenth, touch $touch", Math.floor(first + 0.5 + 1e-6).toInt(), top(icons.first()))
                 // The chip's label is centered in the chip's 36 px, its chevron 4.5 px down.
                 val label = shown.filterIsInstance<TextView>().last()
-                val chip = generateSequence(label as View) { it.parent as? View }.takeWhile { it !== legend }.last()
-                val exactChip = Math.round(chip.top - tenth / 10.0) + tenth / 10.0
+                // Two rows of items over it: 48 px each on HA's page (history-graph.json's icons), 60 on touch.
+                val exactChip = 18 + 2 * (if (touch) 60 else 48) + tenth / 10.0
                 assertEquals("the chip's label at $tenth, touch $touch", Math.floor(exactChip + (36 - label.height) / 2.0 + 0.5 + 1e-6).toInt(), top(label))
                 assertEquals("its chevron at $tenth, touch $touch", Math.floor(exactChip + 5.0 + 1e-6).toInt(), top(icons.last()))
             }

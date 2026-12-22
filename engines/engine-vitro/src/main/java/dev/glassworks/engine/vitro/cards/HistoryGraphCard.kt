@@ -172,9 +172,9 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 val top = start + i * height
                 ExactOrigin.roundHalfUp(top + height) - ExactOrigin.roundHalfUp(top)
             }
-            // Its legend starts at the chart's exact bottom, which the view rounds.
-            val under = if (height == null) 0f else ExactOrigin.fraction(start + (i + 1) * height)
-            lines[i].legendFrom = under
+            // Its legend starts at the chart's exact bottom, which the view rounds. With no exact width the charts are whole
+            // px, and only the title and the card's top move it.
+            lines[i].legendFrom = if (height == null) start.toFloat() else ExactOrigin.fraction(start + (i + 1) * height)
             if (chart.snappedHeightPx == px) continue
             chart.snappedHeightPx = px
             // The content can get the same specs when only a track fraction or the card's top changed.

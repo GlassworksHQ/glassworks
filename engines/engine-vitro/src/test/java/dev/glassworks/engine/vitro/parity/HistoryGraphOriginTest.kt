@@ -16,11 +16,13 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -48,6 +50,32 @@ class HistoryGraphOriginTest {
     @Test fun atTheFirstTenths() = check(1..3)
     @Test fun atTheMiddleTenths() = check(4..6)
     @Test fun atTheLastTenths() = check(7..9)
+
+    @Test fun inAMasonryColumnTheLegendFollowsTheTitlesLines() {
+        // The column's exact width isn't known, so the card reports no exact height and starts on a whole px. Its title's
+        // 43.2 px lines still move what's under them: HA's 86.2 and 408.7 for one line, at 324 and 150 CSS px alike.
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val off = ArrayList<String>()
+        val seen = HashSet<Int>()
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            for (title in listOf("Temperatures", "Temperatures upstairs", "Temperatures upstairs downstairs", "Temperatures upstairs downstairs everywhere")) {
+                val json = JSONObject(root.resolve("corpus/history-graph-legend-more.json").readText()).apply { getJSONObject("card").put("title", title) }
+                val card = render(activity.get(), ParityCase.parse("history-graph-legend-more", json))
+                for (tenth in 0..9) {
+                    val column = column(activity.get(), card, 225, tenth)
+                    fun top(v: View): Int = generateSequence(v) { it.parent as? View }.takeWhile { it !== column }.sumOf { it.top }
+                    val shown = ParityViews.all(card).filter { it.isShown }.toList()
+                    val lines = shown.filterIsInstance<TextView>().first { plain(it.text) == title }.lineCount.also(seen::add)
+                    val from = top(card) + (lines - 1) * 43.2
+                    val got = top(shown.filterIsInstance<ChartView>().single()) to top(ParityViews.all(shown.filterIsInstance<ChartLegendView>().single()).first { it.isShown && it is MdiIconView })
+                    val want = ExactOrigin.roundHalfUp(from + 86.2) to ExactOrigin.roundHalfUp(from + 408.7)
+                    if (got != want) off += "$lines lines at .$tenth: the chart and the first icon at $got, not $want"
+                }
+            }
+        }
+        assertEquals("${off.size} off:\n${off.joinToString("\n")}", emptyList<String>(), off)
+        assertTrue("$seen", seen.containsAll(listOf(1, 2, 3)))
+    }
 
     @Test fun aStatisticsGraphsLegendFollowsItsCardsExactTop() {
         // No capture of its own: the history graph's arithmetic. At 486 px its chart is 200 CSS px, right under the title.
@@ -105,6 +133,25 @@ class HistoryGraphOriginTest {
     private fun plain(t: CharSequence): String = t.filterNot { it == '\u200E' || it == '\u200F' }.map { if (it.isWhitespace()) ' ' else it }.joinToString("")
 
     private fun doubles(o: JSONObject, key: String): List<Double> = o.getJSONArray(key).let { a -> (0 until a.length()).map(a::getDouble) }
+
+    /** [card] in a column [width] px wide, 100 px and a [tenth] down. */
+    private fun column(activity: Activity, card: View, width: Int, tenth: Int): ViewGroup {
+        (card.parent as? ViewGroup)?.removeView(card)
+        val above = object : View(activity), ExactHeight {
+            override val exactHeightPx = 100f + tenth / 10f
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), Math.round(exactHeightPx))
+        }
+        val column = ExactStackColumn(activity).apply {
+            for (v in listOf(above, card)) addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(column, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        repeat(4) {
+            do ShadowLooper.idleMainLooper() while (GraphWork.pending.get() > 0)
+            column.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            column.layout(0, 0, width, column.measuredHeight)
+        }
+        return column
+    }
 
     /** [card] [width] px wide in a section's 36 tracks (497.8 CSS px, as HA's, for a 498 one), 100 px and a [tenth] down. */
     private fun place(activity: Activity, card: View, rows: Int?, width: Int, tenth: Int): HaGridLayout {
