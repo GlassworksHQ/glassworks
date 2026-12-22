@@ -164,7 +164,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
 
     /** `ha-select` of AM and PM, the last 3 px of its end behind the field's (`overflow: hidden`). */
     private inner class Half : ViewGroup(ctx.context) {
-        private val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
+        val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
         private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
         var shown = "AM"
             private set
@@ -216,6 +216,19 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
             return ((HALF_START + HALF_SIDES - 1f) * ctx.dp + h.textWidth).roundToInt()
         }
 
+    /** [naturalWidth] before rounding. */
+    val exactWidth: Float get() = half?.let { (HALF_START + HALF_SIDES - 1f) * ctx.dp + it.textWidth } ?: ((HALF_START + 4f + 3f) * ctx.dp)
+
+    /** How far right of the view, a fraction of a px, the texts are drawn: where GeckoView has them. */
+    var textShift = 0f
+        set(v) { field = v; shiftTexts() }
+
+    private fun shiftTexts() {
+        for (v in inputs + labels + listOfNotNull(half?.text)) v.translationX = textShift
+        // The ":" is centered by its own width, not its view's whole px.
+        separator.translationX = 62f * ctx.dp - Layout.getDesiredWidth(separator.text, separator.paint) / 2f + textShift - separator.left
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
@@ -234,6 +247,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         val x = (62f * ctx.dp - separator.measuredWidth / 2f).roundToInt()
         val y = (ctx.px(HaInputLook.HEIGHT) - separator.measuredHeight) / 2
         separator.layout(x, y, x + separator.measuredWidth, y + separator.measuredHeight)
+        shiftTexts()
         half?.let { val s = ctx.px(HALF_START); it.layout(s, 0, s + it.measuredWidth, it.measuredHeight) }
         clip.reset()
         val c = 4f * ctx.dp

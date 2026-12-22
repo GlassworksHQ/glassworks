@@ -11,9 +11,12 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import org.json.JSONObject
 import java.time.LocalDate
@@ -140,6 +143,32 @@ internal object InputRows {
      */
     class Slots(val width: Int, val dateLeft: Int, val dateWidth: Int, val timeLeft: Int)
 
+    /** How far right of its view each field's text is drawn, a fraction of a px: the date's and the time's ([shifts]). */
+    class Shifts(val date: Float, val time: Float)
+
+    /**
+     * What whole px leave out of where GeckoView draws the fields' texts. Its row is [spare] px wider than Vitro's [row] (a
+     * sections cell's fraction), and a time [timeExact] px wide (306.525 with an "AM") where the view has [time]. The fields
+     * are at the row's end, or, one that's wider than what the icon ([badge]) leaves, at its start, like the date and the time
+     * together. A time's texts count from its left, a date's from its start: the right on a right-to-left page.
+     */
+    fun shifts(both: Boolean, rtl: Boolean, row: Int, spare: Float, badge: Int, date: Int, time: Int, timeExact: Float, gap: Int): Shifts {
+        val wider = timeExact - time
+        if (!both) {
+            // A lone date is as wide as its view.
+            val dateStart = if (date <= row + spare - badge) spare else 0f
+            val timeStart = if (timeExact <= row + spare - badge) spare - wider else 0f
+            return if (rtl) Shifts(spare - dateStart, spare - timeStart - wider) else Shifts(dateStart, timeStart)
+        }
+        val whole = bothSlots(row, badge, date, time, gap)
+        val exactRow = row + spare
+        val width = max(exactRow - badge, min(date + gap + timeExact, exactRow))
+        val dateWidth = min(date.toFloat(), max(0f, width - gap - timeExact))
+        val timeStart = width - timeExact - whole.timeLeft
+        val dateStart = width - timeExact - gap - dateWidth - whole.dateLeft
+        return if (rtl) Shifts(spare - dateStart, spare - timeStart - wider) else Shifts(dateStart, timeStart)
+    }
+
     /** `div.both`: `width: 100%` after the icon ([badge]), its fields at the end, where only the date's gives way, to nothing. */
     fun bothSlots(row: Int, badge: Int, date: Int, time: Int, gap: Int): Slots {
         val width = max(row - badge, min(date + gap + time, row))
@@ -237,6 +266,13 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val s = slots ?: return
+        val hasDate = date.visibility != GONE
+        val card = generateSequence(parent) { it.parent }.filterIsInstance<CardSurface>().firstOrNull()
+        val spare = card?.let { c -> ExactOrigin.exactWidthOf(c)?.let { it - c.width } } ?: 0f
+        InputRows.shifts(
+            both && hasDate, pageRtl(this), rowContentWidth(), spare, ctx.px(40f),
+            if (both) date.naturalWidth else s.dateWidth, time.naturalWidth, time.exactWidth, ctx.px(4f),
+        ).let { date.textShift = it.date; time.textShift = it.time }
         if (date.visibility != GONE) date.layout(s.dateLeft, 0, s.dateLeft + date.measuredWidth, date.measuredHeight)
         if (time.visibility != GONE) time.layout(s.timeLeft, 0, s.timeLeft + time.measuredWidth, time.measuredHeight)
         // `.both` runs from the right on a right-to-left page: the date, then the time to its left.

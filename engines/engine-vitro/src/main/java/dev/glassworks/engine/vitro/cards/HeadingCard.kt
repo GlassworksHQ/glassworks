@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.inlineLeft
@@ -47,6 +48,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -148,9 +150,14 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         clipChildren = true
         addView(badgesRow)
     }
+    private val dp = ctx.dp
     private val gap = ctx.px(8f)
     private val basis = ctx.px(150f)
     private var badgesLeft = 0
+
+    /** Whether the badges are at the row's end, with room to spare; else [badgesStart] is where they start, unrounded. */
+    private var badgesAtEnd = false
+    private var badgesStart = 0f
 
     /**
      * The row's CSS height in device px, unrounded (25.6 CSS px is 38.4 at 1.5x). GeckoView centers the items in it
@@ -202,6 +209,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         content.measure(unspecified, unspecified)
         val maxContent = content.measuredWidth
+        val slack = slack(content)
         if (hasBadges) badges.measure(unspecified, unspecified)
         // The sidebar asks how wide the heading wants to be (AT_MOST) before sharing the free space.
         // Resolve that width before placing the badges at the far edge of the row (#3263).
@@ -219,7 +227,9 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             val badgesW = if (free >= 0) wanted else (inner - contentW - gap).coerceAtLeast(0)
             badges.measure(MeasureSpec.makeMeasureSpec(badgesW, MeasureSpec.EXACTLY), unspecified)
             // space-between: what's left over goes between the two, the badges at the end.
-            badgesLeft = paddingLeft + if (free > 0) inner - badgesW else contentW + gap
+            badgesAtEnd = free > 0
+            badgesStart = paddingLeft + contentW - (if (contentW == maxContent) slack else 0f) + 8f * dp
+            badgesLeft = if (badgesAtEnd) paddingLeft + inner - badgesW else badgesStart.roundToInt()
         }
         content.measure(MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY), unspecified)
         val h = maxOf(content.measuredHeight, if (hasBadges) badges.measuredHeight else 0) + paddingTop + paddingBottom
@@ -235,7 +245,56 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         // right-to-left page.
         val rtl = pageRtl(this)
         place(content, inlineLeft(rtl, r - l, paddingLeft, content.measuredWidth))
-        if (hasBadges) place(badges, inlineLeft(rtl, r - l, badgesLeft, badges.measuredWidth))
+        if (hasBadges) {
+            place(badges, inlineLeft(rtl, r - l, badgesLeft, badges.measuredWidth))
+            settleBadges(rtl)
+        }
+    }
+
+    /** [tv]'s width before its view rounded it up. */
+    private fun exactWidth(tv: TextView): Float = (tv.layout?.takeIf { it.lineCount > 0 }?.getLineMax(0) ?: return tv.measuredWidth.toFloat()) + tv.paddingLeft + tv.paddingRight
+
+    /** What whole px add to the widths of the texts right in [group]. */
+    private fun slack(group: ViewGroup): Float =
+        (0 until group.childCount).map(group::getChildAt).filterIsInstance<TextView>().filter { it.visibility != GONE }.sumOf { (it.measuredWidth - exactWidth(it)).toDouble() }.toFloat()
+
+    /**
+     * The badges where GeckoView draws them. The browser keeps every width's fraction along the row, a text's and the 3 px
+     * between an icon and its state, and draws an icon at the nearest px and a text at its fraction: a Hebrew heading
+     * 324 px wide has its badges' icons at 441.68, 288.85 and 145.42, where whole px put the first two on 441 and 288.
+     */
+    private fun settleBadges(rtl: Boolean) {
+        val space = 3f * dp
+        fun shown(group: ViewGroup) = (0 until group.childCount).map(group::getChildAt).filter { it.visibility != GONE }
+        fun widthOf(v: View): Float = when {
+            v is TextView -> exactWidth(v)
+            // A button badge is one box, its text centered in it.
+            v !is ViewGroup -> v.measuredWidth.toFloat()
+            v.background != null && v.minimumWidth > 0 -> v.measuredWidth - slack(v)
+            else -> shown(v).let { all -> all.sumOf { widthOf(it).toDouble() }.toFloat() + space * (all.size - 1).coerceAtLeast(0) }
+        }
+        val badgeViews = shown(badgesRow)
+        val exactRow = ExactOrigin.exactWidthOf(this) ?: width.toFloat()
+        // How far the next one starts from the row's inline start.
+        var at = if (badgesAtEnd) exactRow - paddingRight - badgeViews.sumOf { widthOf(it).toDouble() }.toFloat() - 8f * dp * (badgeViews.size - 1) else badgesStart
+        /** [v], now at [x] in this row, to where it starts: an icon and a box on a whole px. */
+        fun settle(v: View, x: Int) {
+            val shift = if (rtl) exactRow - at - (x + v.measuredWidth) else at - x
+            v.translationX = if (v is TextView) shift else shift.roundToInt().toFloat()
+        }
+        for (badge in badgeViews) {
+            val x = badges.left + badgesRow.left + badge.left
+            val pill = badge !is ViewGroup || badge.background != null && badge.minimumWidth > 0
+            if (pill) settle(badge, x) else {
+                val start = at
+                for (v in shown(badge as ViewGroup)) {
+                    settle(v, x + v.left)
+                    at += widthOf(v) + space
+                }
+                at = start
+            }
+            at += widthOf(badge) + 8f * dp
+        }
     }
 }
 

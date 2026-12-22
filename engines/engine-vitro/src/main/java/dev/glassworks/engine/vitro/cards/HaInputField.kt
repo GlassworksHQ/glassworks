@@ -207,7 +207,9 @@ internal class HaInputField(
         addView(label)
         glyph?.let { addView(it) }
         VitroAccess.notAControl(label)
-        shown.gravity = (if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL
+        val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+        shown.gravity = start or Gravity.CENTER_VERTICAL
+        label.gravity = start or Gravity.TOP // each line of one that wraps
         if (typed == null) {
             shown.ellipsize = null
             setGuardedClickListener { if (!disabled) onTap?.invoke() }
@@ -236,6 +238,10 @@ internal class HaInputField(
         t.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f) // a password's input type sets a face of its own
         t.filters = rules.max?.let { arrayOf(InputFilter.LengthFilter(it)) } ?: emptyArray()
     }
+
+    /** How far right of its view, a fraction of a px, the text is drawn: where GeckoView has it. */
+    var textShift = 0f
+        set(v) { field = v; label.translationX = v; shown.translationX = v }
 
     /** Shows [value] under [label], named [name] for TalkBack; [hint] stands in for an empty value. */
     fun bind(value: String, label: String, name: String, disabled: Boolean, hint: String = "", rules: Rules = Rules()) {

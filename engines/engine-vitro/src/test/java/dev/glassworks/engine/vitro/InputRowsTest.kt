@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.cards.InputRows
 import dev.glassworks.engine.vitro.cards.MediaPlayerRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -40,6 +42,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.TimeZone
@@ -53,8 +56,14 @@ class InputRowsTest {
     private val calls = ArrayList<String>()
     private val zone = TimeZone.getDefault()
 
-    @Before fun chicago() = TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
-    @After fun back() = TimeZone.setDefault(zone)
+    @Before fun chicago() = at(TimeZone.getTimeZone("America/Chicago"))
+    @After fun back() = at(zone)
+
+    /** The panel's zone, and not the one Vitro kept from an earlier test. */
+    private fun at(zone: TimeZone) {
+        TimeZone.setDefault(zone)
+        HaLocale.deviceZoneChanged(null)
+    }
 
     private val ctx by lazy {
         VitroCardContext(
@@ -280,6 +289,44 @@ class InputRowsTest {
         assertEquals("half the row at most", 146, InputRows.dateWidth(291, 40, 228, 24))
         assertEquals(46, InputRows.dateWidth(117, 40, 228, 24))
         assertEquals(228, InputRows.dateWidth(700, 40, 228, 24))
+    }
+
+    /**
+     * The fraction of a px past Vitro's whole ones where GeckoView draws a date's and a time's texts: the device run of
+     * `entities-date-time-unset` (12 hours) and `rtl-he-entities-input-rows` (24) at its four widths, 1.5 device px a px. A
+     * card 498 px wide is 746.7 device px in its section.
+     */
+    @Test fun theFieldsTextsAreDrawnAtGeckoViewsFractionOfAPx() {
+        val rows = listOf(Triple(958, 0f, 672), Triple(697, -0.3f, 498), Triple(436, 0f, 324), Triple(175, 0f, 150))
+        fun shifts(both: Boolean, rtl: Boolean) = rows.map { (row, spare, _) ->
+            InputRows.shifts(both, rtl, row, spare, 60, 342, if (rtl) 190 else 307, if (rtl) 190.5f else 306.525f, 6)
+        }
+        fun same(what: String, expected: List<Float>, got: List<Float>) = expected.zip(got).forEachIndexed { i, (e, g) -> assertEquals("$what at ${rows[i].third}", e, g, 0.01f) }
+        same("a time", listOf(0.475f, 0.175f, 0.475f, 0f), shifts(both = false, rtl = false).map { it.time })
+        same("a time beside a date", listOf(0.475f, 0f, 0.475f, 0.475f), shifts(both = true, rtl = false).map { it.time })
+        same("a date beside a time", listOf(0.475f, 0f, 0f, 0.475f), shifts(both = true, rtl = false).map { it.date })
+        same("a time, right to left", listOf(0f, 0f, 0f, -0.5f), shifts(both = false, rtl = true).map { it.time })
+        same("a time beside a date, right to left", listOf(0f, 0f, 0f, 0f), shifts(both = true, rtl = true).map { it.time })
+        same("a date beside a time, right to left", listOf(0.5f, 0.5f, 0f, 0.5f), shifts(both = true, rtl = true).map { it.date })
+    }
+
+    /** "Team" over "meeting" in a 32 px field: each line starts at the page's start, the right in a right-to-left one. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real widths, so that it wraps
+    @Test fun aLabelsWrappedLinesStartAtThePagesStart() {
+        for ((language, atRight) in listOf("en" to false, "he" to true)) {
+            HaLocale.set(FrontendLocale(language = language), notify = false)
+            try {
+                put("input_datetime.party", "2026-11-30 13:05:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to 30, "friendly_name" to "Team meeting")
+                val label = all(one<HaInputField>(card("input_datetime.party", width = 150))).filterIsInstance<TextView>().single { it.text.toString() == "Team meeting" }
+                val layout = label.layout
+                assertEquals(2, layout.lineCount)
+                val free = layout.width - layout.getLineMax(0)
+                assertTrue("the first line is the shorter: $free", free > 3f)
+                assertEquals(language, if (atRight) free else 0f, layout.getLineLeft(0), 1f)
+            } finally {
+                HaLocale.set(FrontendLocale(), notify = false)
+            }
+        }
     }
 
     /** GeckoView's 24-hour row 150 px wide (the device run's `entities-date-time-24h`): the date's 32 px box starts 4 px before the time. */

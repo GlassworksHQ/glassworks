@@ -15,10 +15,13 @@ import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.ViewBadge
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -49,8 +52,14 @@ class BadgesTest {
     private var user = JSONObject()
     private val zone = TimeZone.getDefault()
 
-    @Before fun chicago() = TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"))
-    @After fun back() = TimeZone.setDefault(zone)
+    @Before fun chicago() = at(TimeZone.getTimeZone("America/Chicago"))
+    @After fun back() = at(zone)
+
+    /** The panel's zone, and not the one Vitro kept from an earlier test. */
+    private fun at(zone: TimeZone) {
+        TimeZone.setDefault(zone)
+        HaLocale.deviceZoneChanged(null)
+    }
 
     private val ctx by lazy {
         VitroCardContext(
@@ -88,6 +97,46 @@ class BadgesTest {
         assertEquals("Open · 40%", words("valve.garden", "open", "current_position" to 40))
         assertEquals("a closed one's 0% stays out", "Closed", words("valve.boiler", "closed", "current_position" to 0))
         assertEquals("40 minutes ago", words("event.doorbell", "2026-11-12T15:28:00+00:00"))
+    }
+
+    /**
+     * The device run's `rtl-he-heading-badges-domains` at 324 px: the badges run past the row, and GeckoView keeps each
+     * width's fraction from the title's end on, an icon on the nearest px. Whole px put two of the three icons a px left.
+     */
+    @Test fun aHeadingsBadgesKeepTheFractionsOfWhatIsBeforeThem() {
+        put("humidifier.bedroom", "on", "current_humidity" to 42)
+        put("valve.garden", "open", "current_position" to 40)
+        put("event.doorbell", "2026-11-12T15:28:00+00:00")
+        val config = JSONObject("{type: 'heading', heading: 'Air', badges: [{entity: 'humidifier.bedroom'}, {entity: 'valve.garden'}, {entity: 'event.doorbell'}]}")
+        for (rtl in listOf(false, true)) for (width in listOf(486, 1008)) {
+            HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+            try {
+                val card = HeadingCardView(ctx, CardConfig("heading", config))
+                activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+                shadowOf(Looper.getMainLooper()).idle()
+                fun left(v: View): Float = generateSequence(v) { it.parent as? View }.takeWhile { it !== card }.sumOf { (it.left + it.translationX).toDouble() }.toFloat()
+                val items = all(card).filter { it is TextView || it is MdiIconView }
+                val texts = items.filterIsInstance<TextView>()
+                fun wide(v: View) = if (v is TextView) v.layout.getLineMax(0) else 24f
+                assertEquals(7, items.size)
+                // The title, 8 px, then each icon, 3 px, its state and 8 px: from the start, or all at the row's end.
+                val badges = items.drop(1)
+                val total = badges.sumOf { wide(it).toDouble() }.toFloat() + 3 * 4.5f + 2 * 12f
+                val room = width - 12f - wide(texts[0]) - 12f
+                var at = if (total > room) 6f + wide(texts[0]) + 12f else width - 6f - total
+                badges.forEachIndexed { i, v ->
+                    val start = if (rtl) width - left(v) - v.width else left(v)
+                    val what = "$width, rtl $rtl, ${i / 2}"
+                    if (v is TextView) assertEquals(what, at, start, 0.06f) else {
+                        assertEquals("$what: whole px", 0f, left(v) % 1f, 0f)
+                        assertEquals(what, at, start, 0.51f)
+                    }
+                    at += wide(v) + if (i % 2 == 0) 4.5f else 12f
+                }
+            } finally {
+                HaLocale.set(FrontendLocale(), notify = false)
+            }
+        }
     }
 
     @Test fun aTimersBadgeCountsDown() {
