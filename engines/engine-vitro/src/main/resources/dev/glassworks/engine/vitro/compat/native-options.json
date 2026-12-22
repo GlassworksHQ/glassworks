@@ -2957,7 +2957,7 @@
         "jump_amount": {"range": [null, null]},
         "toggle_power": {"values": [true, false]},
         "source": {"values": ["default", "icon", "full"]},
-        "scale": {"range": [1, 1.25], "why": "a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet"},
+        "scale": {"range": [0, null], "exclusive": ["min"], "why": "mini-media-player's `scale` must be a positive number"},
         "hide": {
           "keys": {
             "repeat": {"values": [true, false]},
@@ -2995,7 +2995,8 @@
           "cases": {
             "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}, "haptic": "any"}},
             "navigate": {"keys": {"action": "any", "navigation_path": "@navigationPath", "haptic": "any"}},
-            "url": {"keys": {"action": "any", "url": "any", "haptic": "any"}},
+            "call-service": {"keys": {"action": "any", "service": "text", "service_data": "any", "haptic": "any"}},
+            "url": {"keys": {"action": "any", "url": "any", "new_tab": "any", "haptic": "any"}},
             "none": {"keys": {"action": "any", "haptic": "any"}}
           }
         },

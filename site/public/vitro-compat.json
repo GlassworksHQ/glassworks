@@ -8790,10 +8790,13 @@
           },
           "scale": {
             "range": [
-              1,
-              1.25
+              0,
+              null
             ],
-            "why": "a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet"
+            "exclusive": [
+              "min"
+            ],
+            "why": "mini-media-player's `scale` must be a positive number"
           },
           "hide": {
             "keys": {
@@ -8993,10 +8996,19 @@
                   "haptic": "any"
                 }
               },
+              "call-service": {
+                "keys": {
+                  "action": "any",
+                  "service": "text",
+                  "service_data": "any",
+                  "haptic": "any"
+                }
+              },
               "url": {
                 "keys": {
                   "action": "any",
                   "url": "any",
+                  "new_tab": "any",
                   "haptic": "any"
                 }
               },

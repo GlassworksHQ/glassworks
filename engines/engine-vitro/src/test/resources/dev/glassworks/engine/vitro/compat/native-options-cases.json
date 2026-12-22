@@ -705,6 +705,20 @@
       "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen" } },
     { "what": "mini-media-player taps can navigate relative to the current dashboard", "route": "native",
       "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "tap_action": { "action": "navigate", "navigation_path": "kitchen" } } },
+    { "what": "#3371: mini-media-player call-service and url new_tab tap_actions stay native", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "tap_action": { "action": "call-service", "service": "media_player.media_play_pause", "service_data": { "entity_id": "media_player.kitchen" } } },
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "tap_action": { "action": "url", "url": "https://example.com", "new_tab": true } }
+      ] } },
+    { "what": "#3371: mini-media-player fire-dom-event tap_action goes to island", "route": "island",
+      "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "tap_action": { "action": "fire-dom-event", "browser_mod": { "service": "browser_mod.popup" } } } },
+    { "what": "#3371: mini-media-player scale below 1 and above 1.25 stay native", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "scale": 0.75 },
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "scale": 2 }
+      ] } },
+    { "what": "#3371: mini-media-player non-positive scale goes to island", "route": "island",
+      "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "scale": 0 } },
     { "what": "B5: mini-media-player with material artwork", "route": "island",
       "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "artwork": "material" } },
     { "what": "B5: mini-media-player with an icon from a custom icon pack", "route": "island",
