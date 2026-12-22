@@ -230,7 +230,7 @@ internal fun TileCardView.buildTargetTemperatureFeature(cfg: JSONObject?, entity
             // The page's paragraph: "C° 21.0" in a right-to-left page.
             transformationMethod = PageParagraph
         }
-        fun stepButton(iconName: String, sign: Int) = CssCenterBox(ctx.context).apply {
+        fun stepButton(iconName: String, sign: Int) = StepIconBox(ctx).apply {
             isClickable = true
             isFocusable = true
             applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
@@ -405,7 +405,7 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
         setValue(next)
     }
     val stepIcons = ArrayList<Pair<MdiIconView, String>>()
-    fun stepButton(iconName: String, sign: Int, label: String) = CssCenterBox(ctx.context).apply {
+    fun stepButton(iconName: String, sign: Int, label: String) = StepIconBox(ctx).apply {
         isClickable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
         contentDescription = label

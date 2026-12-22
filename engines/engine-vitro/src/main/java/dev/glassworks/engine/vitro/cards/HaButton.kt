@@ -40,6 +40,9 @@ internal class HaButton(
     }
     private val wraps = wraps
 
+    /** The label: its lines, which a wrapping button spills past its pill ([PictureServiceButton]'s hit area). */
+    internal val labelView: android.view.View get() = label
+
     override fun minContentWidth(): Int {
         if (!wraps) return 0
         val t = label.text.toString()
@@ -107,6 +110,10 @@ internal class HaButton(
     private val spinner = HaSpinner(ctx, 14f, small = true)
     private val fill = GradientDrawable().apply { cornerRadius = 999f * ctx.dp }
     private var loading = false
+    /** [setProgressLook]'s variant while `ha-progress-button` makes the button an accent one, else null. */
+    private var progressVariant: String? = null
+    /** [setProgressLook]'s result: the label and the spinner hidden under the result icon. */
+    private var resultShown = false
 
     init {
         val side = ctx.px(if (small) 13f else 17f)
@@ -215,8 +222,10 @@ internal class HaButton(
         tiny.visibility = VISIBLE
     }
 
-    fun setState(enabled: Boolean, loading: Boolean) {
-        isEnabled = enabled && !loading
+    fun setState(enabled: Boolean, loading: Boolean) = applyLook(enabled, loading, disableWhileLoading = true)
+
+    private fun applyLook(enabled: Boolean, loading: Boolean, disableWhileLoading: Boolean) {
+        isEnabled = enabled && (!disableWhileLoading || !loading)
         this.loading = loading
         fun v(name: String) = ctx.theme.color(name)
         val (bg, fg) = when {
@@ -224,6 +233,10 @@ internal class HaButton(
             // `:host([appearance~="filled"]) .button.disabled` (ha-button.ts): neutral-20 / -50 dark, -95 / -70 light.
             !enabled && filled -> v("ha-color-fill-disabled-normal-resting") to v("ha-color-on-disabled-normal")
             !enabled -> Color.TRANSPARENT to v("ha-color-on-disabled-quiet")
+            // ha-progress-button's accent look: webawesome's `--wa-color-fill-loud` / `--wa-color-on-loud` of the variant.
+            progressVariant == "success" -> v("ha-color-fill-success-loud-resting") to v("ha-color-on-success-loud")
+            progressVariant == "danger" -> v("ha-color-fill-danger-loud-resting") to v("ha-color-on-danger-loud")
+            progressVariant != null -> v("ha-color-fill-primary-loud-resting") to v("ha-color-on-primary-loud")
             accent -> v("ha-color-fill-primary-loud-resting") to v("ha-color-on-primary-loud")
             filled -> filledFill(ctx) to onPrimaryNormal(ctx)
             else -> Color.TRANSPARENT to onPrimaryNormal(ctx)
@@ -236,9 +249,24 @@ internal class HaButton(
         // read 94 in Vitro where HA's page drew 61 on its 28 background.
         alpha = if (enabled) 1f else DISABLED_OPACITY
         // `:host([loading])`: the label keeps its room, hidden; the spinner turns in its place.
-        label.visibility = if (loading) INVISIBLE else VISIBLE
-        spinner.visibility = if (loading) VISIBLE else GONE
+        label.visibility = if (loading || resultShown) INVISIBLE else VISIBLE
+        // `ha-button.result::part(spinner) { visibility: hidden }`: a result hides the spinner too.
+        spinner.visibility = if (loading && !resultShown) VISIBLE else GONE
         startIcon?.let { it.tintColor = fg; it.visibility = label.visibility }
+    }
+
+    /**
+     * `ha-progress-button` (frontend 20261125.5) over this button: while it works or shows a result, the button is an
+     * accent one (`appearance = progress || _result ? "accent"`) in [variant] (`primary`, or `success` / `danger` for the
+     * result). The button stays enabled while [loading] so keyboard/D-pad focus stays on it (as HA's `pointer-events:
+     * none` keeps focus); the caller ignores repeat presses. With [resultShown] the label and the spinner fade out
+     * (`ha-button.result::part(label) { opacity: 0 }`) under the result icon the caller draws. A null [variant] gives
+     * the button its own look back.
+     */
+    fun setProgressLook(variant: String?, resultShown: Boolean, loading: Boolean) {
+        progressVariant = variant
+        this.resultShown = resultShown
+        applyLook(enabled = true, loading = loading, disableWhileLoading = false)
     }
 
     internal companion object {

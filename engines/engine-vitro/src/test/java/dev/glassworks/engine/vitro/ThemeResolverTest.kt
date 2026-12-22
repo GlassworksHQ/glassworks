@@ -342,6 +342,8 @@ class ThemeResolverTest {
         assertEquals(argb(0x80FFFFFF), ThemeResolver.parseColor("hsla(0, 0%, 100%, 0.5)"))
         assertEquals(argb(0xFF336699), ThemeResolver.parseColor("hsl(210deg, 50%, 40%)"))
         assertEquals(argb(0xFFFF0000), ThemeResolver.parseColor("hsl(360, 100%, 50%)")) // hue wraps
+        // CodeRabbit's #3417 review: a hue too big for a double is no color, where NaN reached roundToInt and threw.
+        assertEquals(null, ThemeResolver.parseColor("hsl(1${"0".repeat(400)}, 100%, 50%)"))
     }
 
     @Test
