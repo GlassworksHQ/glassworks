@@ -3,6 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import java.net.URI
+import java.util.zip.CRC32
 
 // Vitro: experimental native Android Lovelace rendering engine for Glassworks.
 // Runs directly on Android 6+ (minSdk 23, including the lululemon Studio Mirror) with zero GeckoView
@@ -97,7 +98,7 @@ tasks.withType<Test>().configureEach {
             val shard = if (name.endsWith(".IslandEndToEndTest")) {
                 0
             } else {
-                (java.util.zip.CRC32().apply { update(name.toByteArray(Charsets.UTF_8)) }.value % total).toInt()
+                (CRC32().apply { update(name.toByteArray(Charsets.UTF_8)) }.value % total).toInt()
             }
             shard != index
         }
