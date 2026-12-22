@@ -175,6 +175,8 @@ class DeviceParityReportTest {
         val islandFrames: String? = null,
         /** Viewport profile (`narrow`, `compact`, `wide`) for a panel or bottom-sheet screen (#2122), or null on default canvas. */
         val viewport: String? = null,
+        /** Set when all it fails is a part of it drawn one device px from HA's place ([PixelShift]). */
+        val shift: PixelShift.Accepted? = null,
     ) {
         /** Where it was drawn, as reports and device-known.json key it: `narrow`/`compact`/`wide`, `w320`, `view`, or `dialog`. */
         val unit: String get() = viewport ?: if (dialog) DIALOG else widthKey(width)
@@ -307,8 +309,8 @@ class DeviceParityReportTest {
             for ((id, width, si) in units) {
                 // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`narrow`/`compact`/`wide`).
                 var islandFrames: String? = null
-                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0) =
-                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames, viewport)
+                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0, shift: PixelShift.Accepted? = null) =
+                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames, viewport, shift)
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
@@ -425,6 +427,9 @@ class DeviceParityReportTest {
                 // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip
                 // (never blindly slot 0 on a multi-slot view) and list any failing slots with their card types.
                 var gates: Gates? = null
+                // The same gates once each slot's one-px moves are undone ([PixelShift]), and those moves.
+                var unshifted: Gates? = null
+                val moves = ArrayList<PixelShift.Move>()
                 var image: String? = null
                 var covered = 0.0
                 var worstSlot: SlotCapture? = null
@@ -494,9 +499,10 @@ class DeviceParityReportTest {
                             p.web.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) },
                             p.vitro?.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) },
                         ) }
-                    val pixel = ParityDiff.compare(ab, cb, sw, sh, (masked + slackCuts).map { b ->
+                    val unread = (masked + slackCuts).map { b ->
                         Rect(floor(b[0] / density).toInt(), floor(b[1] / density).toInt(), ceil((b[0] + b[2]) / density).toInt(), ceil((b[1] + b[3]) / density).toInt())
-                    })
+                    }
+                    val pixel = ParityDiff.compare(ab, cb, sw, sh, unread)
                     if (maskBoxes.isNotEmpty() && n == 0) notes += "masked as the case says: ${caseMaskWhy(id).joinToString("; ")}"
                     // Text Vitro shows and the web doesn't stays in the ink and shape checks: only text both sides show
                     // is left to the text gates. A Vitro run that holds both keeps its matched part masked.
@@ -504,8 +510,8 @@ class DeviceParityReportTest {
                     val textBoxes = (webRuns.mapNotNull { it.box } + textMasks(wd, wi, dpr, vx, vy)).map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
-                    val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
-                        TextEdgeMask.forInk(textBoxes + masked, TextEdgeMask.matched(pairs, wr, vr, m), a, c, cw, ch, sw, sh))
+                    val inkMask = TextEdgeMask.forInk(textBoxes + masked, TextEdgeMask.matched(pairs, wr, vr, m), a, c, cw, ch, sw, sh)
+                    val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs, inkMask)
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
                     val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
@@ -545,6 +551,12 @@ class DeviceParityReportTest {
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
                         chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second)
                     gates = gates?.let { old -> worse(old, g) } ?: g
+                    val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
+                        PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, textBoxes + masked, inkMask)) {
+                            reweigh(g, weighed, wpx, wb.width, wb.height, wr, vpx, vb.width, vb.height, vr, density, webRuns, vitroRuns)
+                        }
+                    accepted?.let { moves += it.moves }
+                    unshifted = (accepted?.gates ?: g).let { next -> unshifted?.let { old -> worse(old, next) } ?: next }
                     fun JSONObject.nonNullType(): String? = if (isNull("type")) null else optString("type").ifBlank { null }
                     val slotType = ws[wi].nonNullType() ?: vs[vi].nonNullType()
                     if (g.checks().isNotEmpty()) failingSlots += Triple(n, slotType, g)
@@ -597,7 +609,8 @@ class DeviceParityReportTest {
                     cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled, covered = covered)
                     continue
                 }
-                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered)
+                val shift = unshifted?.takeIf { slotFinding == null && moves.isNotEmpty() && it.checks().isEmpty() }?.let { PixelShift.Accepted(it, moves) }
+                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered, shift = shift)
             }
         }
         cards += unsettled
@@ -629,6 +642,8 @@ class DeviceParityReportTest {
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
             "; ${skipped.size} not run on the device; report: ${File(outDir, "index.html")}")
+        val shifted = cards.filter { verdicts.getValue(it).status == "shifted" }
+        if (shifted.isNotEmpty()) println("Vitro device parity: accepted, a part one device px from HA's place (PixelShift.MAX_PX): " + shifted.joinToString("; ") { "${it.key}: ${it.shift}" })
         // Loud, not judged: a Vitro screen that drew no frame after its layout is a capture problem the gate can't see
         // through, and hiding it as "unsettled" alone would let a card go unjudged run after run.
         val unframed = cards.filter { it.unsettled?.contains("never drew the layout") == true }
@@ -722,6 +737,31 @@ class DeviceParityReportTest {
             p.web.visible to ((pv.weight / pw.weight - 1) to width)
         }
 
+    /** [g] with its texts weighed again, each line that fails its weight and sits one device px off back in HA's place ([PixelShift]), and those moves. */
+    private fun reweigh(
+        g: Gates, pairs: List<ParityGates.TextPair>, web: IntArray, ww: Int, wh: Int, wr: IntArray, vitro: IntArray, vw: Int, vh: Int, vr: IntArray,
+        density: Float, webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>,
+    ): PixelShift.Accepted? {
+        val px = vitro.copyOf()
+        val moves = ArrayList<PixelShift.Move>()
+        val back = pairs.map { p ->
+            val heavy = profiles(listOf(p), web, ww, wh, vitro, vw, vh, density, webRuns, vitroRuns, WeightCounts()).any { abs(it.second.first) > weightTolerance(it.first) }
+            val move = (if (heavy) PixelShift.lineMove(p, wr, vr) else null) ?: return@map p
+            moves += move
+            PixelShift.putBack(p, move, web, ww, wh, wr, vr, px, vw, vh)
+        }
+        if (moves.isEmpty()) return null
+        val runs = vitroRuns.map { r -> back.getOrNull(pairs.indexOfFirst { it.vitro === r })?.vitro ?: r }
+        // A line put back has to be weighed there: one that can't be isn't excused.
+        val counts = WeightCounts()
+        val lines = back.filterIndexed { i, p -> p !== pairs[i] }
+        if (profiles(lines, web, ww, wh, px, vw, vh, density, webRuns, runs, counts).size < lines.size || counts.unjudged.isNotEmpty()) return null
+        val prof = profiles(back, web, ww, wh, px, vw, vh, density, webRuns, runs, WeightCounts())
+        val weight = worstWeight(prof); val width = worst(prof) { it.second }
+        return PixelShift.Accepted(g.copy(weight = weight?.first, weightText = weight?.second, weightTol = weight?.third ?: ParityGates.MAX_WEIGHT,
+            width = width?.first, widthText = width?.second), moves)
+    }
+
     private fun worst(list: List<Pair<String, Pair<Double, Double>>>, pick: (Pair<Double, Double>) -> Double): Pair<Double, String>? =
         list.maxByOrNull { abs(pick(it.second)) }?.let { pick(it.second) to it.first }
 
@@ -737,7 +777,7 @@ class DeviceParityReportTest {
 
     private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>,
                       staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false, adbRedrawn: Map<String, String> = emptyMap()) {
-        val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
+        val order = listOf("error", "regression", "open", "borderline", "unsettled", "shifted", "match")
         val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE }.thenBy { it.dialog }.thenBy { it.viewport ?: "" })
         // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py and
         // report_issues.py: `width` (w320, or view) where the host's has its frame, and each card's failing `checks`.
@@ -750,6 +790,7 @@ class DeviceParityReportTest {
                 .put("islands", c.islandFrames ?: JSONObject.NULL)
                 .apply {
                     // device-known.json's checks this card passes by a clear margin now: summary.py lists them to remove.
+                    c.shift?.let { put("shift", JSONObject().put("px", it.px).put("text", it.toString()).put("ink", it.gates.ink).put("ssim", it.gates.ssim)) }
                     if (v.stale.isNotEmpty()) put("stale", JSONArray(v.stale)).put("staleEntry", v.staleEntry).put("staleFails", c in staleFails)
                 }
         })
@@ -802,7 +843,7 @@ h1{font-size:20px;margin:0 0 4px}p{color:var(--mu);margin:0 0 16px;max-width:900
 .r{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:0 0 12px}
 .h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}.h b{font-size:15px}.m{color:var(--mu)}
 .s{font-weight:600;padding:1px 8px;border-radius:99px;font-size:12px;background:#e4e4e7;color:#18181b}
-.v-error,.v-regression{background:#fee2e2;color:#991b1b}.v-open,.v-borderline,.v-unsettled{background:#fef3c7;color:#92400e}.v-match{background:#dcfce7;color:#166534}
+.v-error,.v-regression{background:#fee2e2;color:#991b1b}.v-open,.v-borderline,.v-unsettled{background:#fef3c7;color:#92400e}.v-shifted{background:#dbeafe;color:#1e40af}.v-match{background:#dcfce7;color:#166534}
 img{max-width:100%;height:auto;margin-top:8px;border-radius:6px}
 ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
 </style></head><body>""")
@@ -820,7 +861,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 append("</div>")
                 val lines = listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(8) +
                     v.issues.entries.map { "known: ${it.key} (${it.value})" } + v.stale.map { "stale: device-known.json lists $it, which passes by a clear margin now" } +
-                    listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }) + c.notes
+                    listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }, c.shift?.let { "accepted: $it from HA's place, and a match there" }) + c.notes
                 if (lines.isNotEmpty()) append("<ul>").append(lines.joinToString("") { "<li>${esc(it)}</li>" }).append("</ul>")
                 c.image?.let { append("<img loading=\"lazy\" src=\"${esc(it)}\" alt=\"${esc(c.key)}\">") }
                 append("</div>")
@@ -889,7 +930,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
          * check(s) only: failing any unlisted check fails as a regression naming its issue (#2340). A borderline entry
          * (`"level": "borderline"`) excuses only borderline failures of its listed check(s): going past the clear
          * margin ([Card.clearChecks]) or failing another check fails as a regression naming its issue. An unlisted card
-         * fails whenever any gate fails. An unsettled card is reported and not judged.
+         * fails whenever any gate fails. An unsettled card is reported and not judged. A card that fails only because a
+         * part of it sits one device px from HA's place is `shifted`, listed or not: reported, and never a failure.
          */
         fun judge(card: Card): Verdict {
             val listed = entry(card.key)
@@ -900,6 +942,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             // check; a listed check nearer its gate stays (the next run can land on its other side).
             val stale = listed.keys.filter { card.clearlyPasses(it) }.sorted()
             if (checks.isEmpty()) return Verdict("match", emptyMap(), emptyList(), stale, stale.isNotEmpty() && stale.size == listed.size)
+            // Its entry, if the list has one, stays: it's still the same bug once the rule goes ([PixelShift.MAX_PX]).
+            if (card.shift != null) return Verdict("shifted", checks.mapNotNull { c -> listed[c]?.let { c to it } }.toMap(), emptyList(), emptyList())
             // An entry with an unknown/typo "level" value must never fall through to legacy blanket-clear handling.
             if (hasUnknownLevel(card.key)) return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
             val issue = listed.values.firstOrNull { it.isNotBlank() }
@@ -968,8 +1012,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
          * run didn't draw, or drew unsettled, keep theirs.
          */
         fun write(cards: List<Card>) {
-            // An unsettled capture says nothing either way: such a card keeps its entry as it was.
-            val drawn = cards.filter { it.error == null && it.unsettled == null }.associateBy { it.key }
+            // An unsettled capture says nothing either way, and a one-px shift adds nothing: such a card keeps its entry as it was.
+            val drawn = cards.filter { it.error == null && it.unsettled == null && it.shift == null }.associateBy { it.key }
             val out = TreeMap<String, Map<String, String>>()
             val levels = HashMap<String, String>()
             for (k in keys) if (k !in drawn) {
