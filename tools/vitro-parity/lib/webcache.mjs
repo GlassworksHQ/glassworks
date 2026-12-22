@@ -25,14 +25,23 @@ export const WEB_CACHE_SCHEMA = 1;
 export const GLOBAL_INPUTS = [
   'tools/perf/hafrontend.py',
   'tools/perf/fakeha.py',
-  'tools/perf/fakehome.py',
   'tools/perf/dashboards.py',
+  'tools/perf/camera.py',
+  'tools/perf/webrtc.py',
+  'tools/perf/haicons.py',
+  'tools/perf/haicons.json',
+  'tools/vitro-parity/fakehome.py',
+  'tools/vitro-parity/hacore-2026.11.3.json',
+  'tools/vitro-parity/hacore-2026.12.2.json',
   'tools/vitro-parity/frontend_pin.py',
   'tools/vitro-parity/cards.json',
   'tools/vitro-parity/oracle_patches.py',
   'tools/vitro-parity/draw-ci.sh',
   'tools/vitro-parity/lib/batches.mjs',
+  'tools/vitro-parity/lib/localestrings.mjs',
   'tools/vitro-parity/lib/devicepage.mjs',
+  'tools/vitro-parity/lib/harness.mjs',
+  'tools/vitro-parity/lib/slots.mjs',
   'tools/vitro-parity/lib/corpus.mjs',
   'tools/vitro-parity/lib/inter.mjs',
   'tools/vitro-parity/lib/fixtures.mjs',
@@ -44,7 +53,8 @@ export const GLOBAL_INPUTS = [
   'engines/engine-vitro/src/test/parity/home.json',
 ];
 
-const ORACLE_PATCHES_DIR = 'tools/vitro-parity/oracle-patches';
+/** Directories whose every file is an input too: the oracle patches, and the pictures, fonts and sheets cases load. */
+export const GLOBAL_INPUT_DIRS = ['tools/vitro-parity/oracle-patches', 'engines/engine-vitro/src/test/parity/fixtures'];
 
 /** Deterministic JSON stringifier with recursively sorted object keys. */
 export function canonicalJson(value) {
@@ -76,12 +86,13 @@ export function webCacheGlobalHash(root) {
     else h.update('<missing>');
     h.update('\n');
   }
-  const patchRoot = join(root, ORACLE_PATCHES_DIR);
-  for (const full of listFilesSorted(patchRoot)) {
-    const rel = full.slice(root.length + 1).replace(/\\/g, '/');
-    h.update(`file:${rel}\n`);
-    h.update(readFileSync(full));
-    h.update('\n');
+  for (const dir of GLOBAL_INPUT_DIRS) {
+    for (const full of listFilesSorted(join(root, dir))) {
+      const rel = full.slice(root.length + 1).replace(/\\/g, '/');
+      h.update(`file:${rel}\n`);
+      h.update(readFileSync(full));
+      h.update('\n');
+    }
   }
   return h.digest('hex').slice(0, 32);
 }
@@ -150,6 +161,11 @@ export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemp
     templates: viewUsesButtonCardTemplates(batch.view) ? (dashboardTemplates || {}) : {},
   };
   return createHash('sha256').update(canonicalJson(payload)).digest('hex').slice(0, 40);
+}
+
+/** Which of a cached dump's slots the probe had at a whole pixel, in order: Vitro starts those cards from it too (WholeTops). */
+export function webWholeTopsFromDump(dump) {
+  return (Array.isArray(dump?.slots) ? dump.slots : []).map((s) => s?.wholeTop === true);
 }
 
 /** Mirror of CalendarScrollPick.webScrolls(dump) in Kotlin (#1453). */

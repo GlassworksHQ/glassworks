@@ -27,6 +27,14 @@ import { enterCase } from './harness.mjs';
  * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
  * bottom-sheet), and only the texts inside it count; the cards under its scrim aren't slots. No slot until it's open.
  */
+/**
+ * What a probe does to HA's page: a capture's ([capturing]) freezes it and, but for a panel, the chrome or a toast, puts
+ * every card at a whole device pixel. Here, not in device.mjs: it changes what HA draws, so the web cache's key has it.
+ */
+export function probeActions(capturing, screen, toast) {
+  return { freeze: !!capturing, align: !!capturing && !screen?.panel && !screen?.chrome && !toast };
+}
+
 export async function pageProbe(opts, topLevelViewCards) {
   let lockPulse;
   const upComposed = (n) => (n && (n instanceof ShadowRoot || n.nodeType === 11) ? n.host : n && n.parentNode);
