@@ -156,7 +156,7 @@ object ECharts {
         var upper: List<Long> = emptyList()
         val levels = ArrayList<List<Long>>()
         var count = 0
-        for (level in 0..bottom) {
+        for (level in 0..5) {
             val starts = if (upper.isEmpty()) listOf(firstOfUnit(min, level, cal), max) else upper + max
             val out = ArrayList<Long>()
             for (i in 0 until starts.size - 1) {
@@ -187,7 +187,9 @@ object ECharts {
             if (count > target * 1.5 && previous > target / 1.5) break
             levels += merged
             upper = merged
-            if (count > target) break
+            // Stop at the min-interval unit once ticks exist; if an extent shorter than minInterval yielded none at
+            // coarse levels, keep descending (as ECharts' TimeScale.getTicks does when minLevelUnit is "week").
+            if (count > target || (level >= bottom && count > 0)) break
         }
         val all = levels.lastOrNull().orEmpty()
         val maxLevel = levels.size - 1

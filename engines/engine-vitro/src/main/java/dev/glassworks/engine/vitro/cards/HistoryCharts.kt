@@ -245,15 +245,18 @@ object HaLineChart {
             bottom = max(20f, 8f + ChartText.X_LABEL_H)
             right = if (rtl) yPad else 1f
         }
-        val span = (spec.xMax - spec.xMin).toDouble().coerceAtLeast(1.0)
-        val ticks = ECharts.timeTicks(spec.xMin, spec.xMax, minInterval = spec.minInterval)
+        // ECharts' calcNiceForTimeScale expands a zero-span time extent by one day on each side.
+        val xMin = if (spec.xMin == spec.xMax) spec.xMin - ECharts.DAY else spec.xMin
+        val xMax = if (spec.xMin == spec.xMax) spec.xMax + ECharts.DAY else spec.xMax
+        val span = (xMax - xMin).toDouble().coerceAtLeast(1.0)
+        val ticks = ECharts.timeTicks(xMin, xMax, minInterval = spec.minInterval)
         val labelMinutes = spec.labelMinutes ?: floor(span / 60000.0)
         // The grid as configured, before the outer bounds fit it to the labels: `statistics-chart`'s 15/1/1/0 and
         // `state-history-chart-line`'s 15/yWidth/1/20 (swapped left/right in RTL). The time labels' first layout pass runs over it.
         val rawLeft = if (spec.containLabel || rtl) 1f else rawPad
         val rawRight = if (rtl) rawPad else 1f
         val rawWidth = (widthCss - rawRight) - rawLeft
-        fun rawXOf(ms: Double) = rawLeft + (ms - spec.xMin) / span * rawWidth
+        fun rawXOf(ms: Double) = rawLeft + (ms - xMin) / span * rawWidth
         // A time label past the outer bounds (the chart's edges; `statistics-chart`'s grid as configured) shrinks the
         // grid on that side by its overflow over its share of the axis, so that it fits once the grid is narrower
         // (layOutGridByOuterBounds' fillMarginOnOneDimension and applyProportion).
@@ -262,7 +265,7 @@ object HaLineChart {
         var marginLeft = 0.0
         var marginRight = 0.0
         for (l in timeLabelLayout(ticks, { rawXOf(it.toDouble()) }, labelMinutes, period = spec.timeAxisPeriod)) {
-            val p = (l.tick.value - spec.xMin) / span
+            val p = (l.tick.value - xMin) / span
             var over1 = outerLeft - l.left
             var over2 = l.right - outerRight
             if (over1 > 0 && 1 - p > 1e-4) over1 /= (1 - p)
@@ -306,7 +309,7 @@ object HaLineChart {
         val rawTop = 15f
         val rawBottom = if (spec.containLabel) 0f else 20f
         val gridMoved = left != rawLeft || right != rawRight || top != rawTop || bottom != rawBottom
-        fun xOf(ms: Double) = grid.left + (ms - spec.xMin) / span * grid.width()
+        fun xOf(ms: Double) = grid.left + (ms - xMin) / span * grid.width()
         val vSpan = (scale.max - scale.min).takeIf { it != 0.0 } ?: 1.0
         fun yOf(v: Double) = if (inverse) grid.top + (v - scale.min) / vSpan * grid.height() else grid.bottom - (v - scale.min) / vSpan * grid.height()
         val divider = t.dividerColor

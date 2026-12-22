@@ -137,6 +137,34 @@ class StatisticsGraphMonthPeriodTest {
     }
 
     @Test
+    fun periodMonthOnSinglePointOrFewDayWindowStillDrawsMonthTicks() {
+        // One monthly bucket (minX == maxX, as in s-statistics-graph-period-month) expands by ±1 day to a 48 h
+        // extent; with minInterval = 28d and no month/day boundary inside [Oct 2 17:00, Oct 4 17:00] PDT, ECharts
+        // descends to 12 h ticks and HA formats each as the month name.
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+        HaLocale.deviceZoneChanged(null)
+        val bucketStart = 1791072000000L // 2026-10-04T00:00:00Z = 2026-10-03 17:00 PDT
+        val bucketEnd = 1793664000000L
+        val nowMs = 1793700000000L
+        val prepared = prepareMonthData(listOf(bucketStart, bucketEnd), nowMs = nowMs, period = "month")
+        assertEquals(bucketStart, prepared.minX)
+        assertEquals(bucketStart, prepared.maxX)
+
+        val spec = prepared.spec(146f)
+        val scene = HaLineChart.scene(spec, 291f, chartTestContext(nowMs))
+        val xLabels = scene.texts.filter { it.align == Paint.Align.CENTER }
+        assertEquals(listOf("October", "October", "October", "October"), xLabels.map { it.text })
+        assertTrue(xLabels.all { !it.bold })
+
+        // A short 2-day window without a month or day-17 boundary (Oct 2 17:00..Oct 4 17:00 PDT) gets the same 4 ticks.
+        val shortTicks = ECharts.timeTicks(bucketStart - ECharts.DAY, bucketStart + ECharts.DAY, minInterval = 28 * ECharts.DAY)
+        val niceTicks = shortTicks.filter { !it.notNice }
+        assertEquals(4, niceTicks.size)
+        assertTrue(shortTicks.first().notNice)
+        assertTrue(shortTicks.last().notNice)
+    }
+
+    @Test
     fun statisticsGraphCardRequestsMonthPeriodFromRecorder() = withGraphWork {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val wsCalls = ArrayList<JSONObject>()
