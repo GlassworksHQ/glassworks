@@ -1,0 +1,63 @@
+{
+ "title": "Glance: a person, a player, a camera and an update by their pictures, and a tracker by its icon",
+ "card": {
+  "type": "glance",
+  "entities": [
+   "person.alex",
+   "media_player.den",
+   "camera.porch",
+   "update.router",
+   "device_tracker.phone"
+  ],
+  "columns": 3
+ },
+ "fixture": {
+  "states": {
+   "person.alex": {
+    "state": "home",
+    "last_changed": "-5m",
+    "attributes": {
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+     "friendly_name": "Alex"
+    }
+   },
+   "media_player.den": {
+    "state": "playing",
+    "last_changed": "-5m",
+    "attributes": {
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "media_title": "Morning light",
+     "supported_features": 152511,
+     "friendly_name": "Den"
+    }
+   },
+   "camera.porch": {
+    "state": "idle",
+    "last_changed": "-5m",
+    "attributes": {
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png?v=1",
+     "friendly_name": "Porch"
+    }
+   },
+   "update.router": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+     "installed_version": "1.0",
+     "latest_version": "1.1",
+     "in_progress": false,
+     "friendly_name": "Router"
+    }
+   },
+   "device_tracker.phone": {
+    "state": "not_home",
+    "last_changed": "-5m",
+    "attributes": {
+     "source_type": "gps",
+     "friendly_name": "Phone"
+    }
+   }
+  }
+ }
+}

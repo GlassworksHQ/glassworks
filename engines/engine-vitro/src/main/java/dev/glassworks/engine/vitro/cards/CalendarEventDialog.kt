@@ -88,8 +88,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
                 day != HaFormat.formatDate(last) -> "${said(e.startMs)} - ${said(last)}"
                 e.allDay -> day
                 else -> "$day ${HaFormat.formatTime(e.startMs)} - ${HaFormat.formatTime(last)}"
-                // The panel browser's `Intl` puts a plain space before AM / PM, the tables a narrow one.
-            }.replace('\u202F', ' ')
+            }
         }
     }
 

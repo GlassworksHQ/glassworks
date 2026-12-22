@@ -1,0 +1,142 @@
+{
+ "title": "Heading badges shown by the time of day, the weekday and the user (10:08 on a Thursday): Day and Me",
+ "card": {
+  "type": "heading",
+  "heading": "Now",
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "light.day",
+    "visibility": [
+     {
+      "condition": "time",
+      "after": "08:00",
+      "before": "18:00"
+     }
+    ],
+    "color": "state",
+    "state_content": "name"
+   },
+   {
+    "type": "entity",
+    "entity": "light.night",
+    "visibility": [
+     {
+      "condition": "time",
+      "after": "22:00",
+      "before": "06:00"
+     }
+    ],
+    "color": "state",
+    "state_content": "name"
+   },
+   {
+    "type": "entity",
+    "entity": "light.weekend",
+    "visibility": [
+     {
+      "condition": "time",
+      "weekdays": [
+       "sat",
+       "sun"
+      ]
+     }
+    ],
+    "color": "state",
+    "state_content": "name"
+   },
+   {
+    "type": "entity",
+    "entity": "light.me",
+    "visibility": [
+     {
+      "condition": "user",
+      "users": [
+       "parity-user"
+      ]
+     }
+    ],
+    "color": "state",
+    "state_content": "name"
+   },
+   {
+    "type": "entity",
+    "entity": "light.guest",
+    "visibility": [
+     {
+      "condition": "user",
+      "users": [
+       "someone-else"
+      ]
+     }
+    ],
+    "color": "state",
+    "state_content": "name"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.day": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "friendly_name": "Day"
+    }
+   },
+   "light.night": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "friendly_name": "Night"
+    }
+   },
+   "light.weekend": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "friendly_name": "Weekend"
+    }
+   },
+   "light.me": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "friendly_name": "Me"
+    }
+   },
+   "light.guest": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "brightness": 128,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "friendly_name": "Guest"
+    }
+   }
+  }
+ }
+}

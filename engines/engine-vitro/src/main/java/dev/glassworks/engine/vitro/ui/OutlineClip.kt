@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -22,6 +23,12 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/** A plain container that draws something of its own over its children and says where, so [OutlineClip] can test that box. */
+internal interface DrawsInBox {
+    /** The box it may draw in, now or once a picture comes, in its own px; null when it draws nothing. */
+    val drawnBox: Rect?
+}
+
 /**
  * Whether a card's content can draw into its rounded corners ([contentReachesCorners]), so the card needs
  * `clipToOutline` to keep it inside them ([ScrollPath.contentClip]).
@@ -35,7 +42,8 @@ import kotlin.math.sin
  * The test is geometric and conservative. A view whose bounds stay inside the card's rounded rect is fine, whatever it
  * draws (a view's drawing is clipped to its bounds). A view that reaches a corner is fine only if it's a plain
  * container that draws nothing of its own there (no background or foreground outside the card's rounding, no `onDraw`
- * or `dispatchDraw` of its own, no transform or shadow) and all its children pass. Anything else keeps the clip.
+ * or `dispatchDraw` of its own unless it says where ([DrawsInBox]), no transform or shadow) and all its children pass.
+ * Anything else keeps the clip.
  */
 internal object OutlineClip {
     /** How far inside the card's arc content must stay, px: the clip's anti-aliased edge is about a pixel wide. */
@@ -161,6 +169,9 @@ internal object OutlineClip {
         if (v !is ViewGroup) return "leaf " + v.javaClass.simpleName
         if (!plainContainer(v)) return "container " + v.javaClass.simpleName
         if (!drawablesInside(v, l, t, r, b, box)) return "drawable " + v.javaClass.simpleName
+        (v as? DrawsInBox)?.drawnBox?.let { own ->
+            if (!box.containsRoundRect(l + own.left, t + own.top, l + own.right, t + own.bottom, 0f)) return "drawing " + v.javaClass.simpleName
+        }
         val cx = l - v.scrollX
         val cy = t - v.scrollY
         for (i in 0 until v.childCount) {
@@ -196,7 +207,7 @@ internal object OutlineClip {
             return false
         }
         if (v is LinearLayout && v.dividerDrawable != null) return false
-        return !overridesDrawing(v.javaClass, c)
+        return v is DrawsInBox || !overridesDrawing(v.javaClass, c)
     }
 
     private fun drawablesInside(v: View, l: Float, t: Float, r: Float, b: Float, box: Box): Boolean {

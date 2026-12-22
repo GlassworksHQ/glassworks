@@ -259,10 +259,46 @@ class EntityRowControlsTest {
         assertTrue(calls.isEmpty())
     }
 
+    /** Android takes the focus off a field it removes, hides or turns off, and a browser sends no `change` for one. */
+    @Test fun aBoxThatLeavesThePageWhileTypingSendsNothing() {
+        fun number(state: String) = put("input_number.away", state, "min" to 0, "max" to 100, "step" to 1, "mode" to "box", "friendly_name" to "Away")
+        val goes = mapOf<String, (android.widget.FrameLayout, View) -> Unit>(
+            "removed" to { root, card -> root.removeView(card) },
+            "hidden" to { root, _ -> root.visibility = View.GONE },
+            "unavailable" to { _, _ -> number("unavailable") },
+        )
+        for ((how, go) in goes) {
+            number("50")
+            val c = entities("\"input_number.away\"")
+            val root = android.widget.FrameLayout(activity).apply { addView(c) }
+            activity.setContentView(root)
+            idle()
+            val input = all(c).filterIsInstance<EditText>().single()
+            assertTrue(input.requestFocus())
+            input.setText("7")
+            go(root, c)
+            idle()
+            input.clearFocus()
+            idle()
+            assertTrue("$how: ${calls.map { it.third }}", calls.isEmpty())
+        }
+        // The user leaving it sends it.
+        number("50")
+        val c = entities("\"input_number.away\"")
+        val other = EditText(activity)
+        activity.setContentView(android.widget.FrameLayout(activity).apply { addView(c); addView(other) })
+        idle()
+        all(c).filterIsInstance<EditText>().single().run { requestFocus(); setText("7") }
+        other.requestFocus()
+        idle()
+        assertEquals(listOf(7L), calls.map { it.third!!.get("value") })
+    }
+
     @Test fun anUntouchedBoxSendsNothingWhenLeftAfterHaChangedTheValue() {
         put("input_number.away", "20", "min" to 10, "max" to 25, "step" to 1, "mode" to "box", "friendly_name" to "Away")
         val c = entities("\"input_number.away\"")
-        layout(c, 500)
+        activity.setContentView(c)
+        idle()
         val input = all(c).filterIsInstance<EditText>().single()
         input.requestFocus()
         put("input_number.away", "25", "min" to 10, "max" to 25, "step" to 1, "mode" to "box", "friendly_name" to "Away")

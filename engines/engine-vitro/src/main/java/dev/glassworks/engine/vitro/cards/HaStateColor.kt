@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.HaRootVars
@@ -28,6 +29,26 @@ internal object HaStateColor {
         "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer", "timer_list", "update", "vacuum",
         "valve", "water_heater", "weather",
     )
+
+    /**
+     * `hui-tile-card`'s light color: the light's `rgb_color` with a pale one lifted for contrast (HSV saturation
+     * under 0.1 drawn at value 225, under 0.4 raised to 0.4), as `rgb2hex(hsv2rgb(...))` rounds it.
+     */
+    fun contrastLightColor(r: Double, g: Double, b: Double): Int {
+        val v = maxOf(r, g, b)
+        val c = v - minOf(r, g, b)
+        val h0 = if (c == 0.0) 0.0 else when (v) { r -> (g - b) / c; g -> 2 + (b - r) / c; else -> 4 + (r - g) / c }
+        val h = 60 * (if (h0 < 0) h0 + 6 else h0)
+        var sat = if (v == 0.0) 0.0 else c / v
+        var value = v
+        if (sat < 0.4) { if (sat < 0.1) value = 225.0 else sat = 0.4 }
+        fun f(n: Int): Double {
+            val k = (n + h / 60) % 6
+            return value - value * sat * maxOf(minOf(k, 4 - k, 1.0), 0.0)
+        }
+        fun ch(x: Double) = Math.round(x.coerceIn(0.0, 255.0)).toInt()
+        return LightColor.pack(ch(f(5)), ch(f(3)), ch(f(1)))
+    }
 
     /** HA's named colors (`--<name>-color`, `color.globals.ts`). */
     private val NAMED = mapOf(

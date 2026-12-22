@@ -53,7 +53,8 @@ internal class EventEndBox(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // `white-space: nowrap`: lines that don't wrap run on out of a narrow row.
+        super.onMeasure(if (wraps) widthMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightMeasureSpec)
         val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
         var totalH = 0
         for (tv in listOf(whenView, whatView)) {

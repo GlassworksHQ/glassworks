@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -246,9 +247,9 @@ class TileNativeOptionsTest {
         val off = on.copy(state = "off")
         assertEquals(ThemeResolver.resolve(ThemeCatalog(), true).stateInactiveColor, view.tileColor(off))
         // A near-white light is drawn at HSV value 225 for contrast, its slight tint kept, as HA's tile does.
-        assertEquals(0xFFE1E1DD.toInt(), TileCardView.contrastLightColor(255.0, 255.0, 250.0))
+        assertEquals(0xFFE1E1DD.toInt(), HaStateColor.contrastLightColor(255.0, 255.0, 250.0))
         // A pale one gets saturation 0.4.
-        assertEquals(0xFFFF9999.toInt(), TileCardView.contrastLightColor(255.0, 204.0, 204.0))
+        assertEquals(0xFFFF9999.toInt(), HaStateColor.contrastLightColor(255.0, 204.0, 204.0))
     }
 
     @Test
@@ -335,7 +336,7 @@ class TileNativeOptionsTest {
         // `color: state`: the light's own color for its icon; an entity HA doesn't have is a red alert.
         val icons = view.icons().filter { it.isShown }
         assertEquals(2, icons.count { "lightbulb" in it.icon || "alert-circle" in it.icon })
-        assertEquals(TileCardView.contrastLightColor(255.0, 152.0, 9.0), icons.first { "lightbulb" in it.icon }.tintColor)
+        assertEquals(HaStateColor.contrastLightColor(255.0, 152.0, 9.0), icons.first { "lightbulb" in it.icon }.tintColor)
         assertTrue(icons.any { "alert-circle" in it.icon && it.tintColor == 0xFFF44336.toInt() })
     }
 

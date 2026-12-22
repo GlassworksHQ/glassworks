@@ -511,6 +511,14 @@ function hasFixedOverlay(config) {
 }
 
 /**
+ * Stable packing group for a batchable case: its card type (`tile`, `custom:mushroom-light-card`, etc.), so adding,
+ * editing, or removing a case only repacks screens of that card type instead of cascading across unrelated screens.
+ */
+export function batchGroup(c) {
+  return c.card?.type || (c.transition ? 'transition' : 'other');
+}
+
+/**
  * The batches: [{id, key, cases: [id], fixture, view, height, transition?, live_clock?}], in a stable order (`live_clock`:
  * this screen's clocks run, where every other screen's stand at the fake's instant, [holdsClock]). A transition batch's
  * `transition` is its cases' changes merged, entity id to its new state (null: removed), for the run to push after
@@ -520,14 +528,6 @@ function hasFixedOverlay(config) {
  * default [islandArea] with the card's height read back from its row's, [heightOf] over [rowsOf]). A case taller than
  * the budget, or with more island surface than its budget, gets a screen of its own.
  */
-/**
- * Stable packing group for a batchable case: its card type (`tile`, `custom:mushroom-light-card`, etc.), so adding,
- * editing, or removing a case only repacks screens of that card type instead of cascading across unrelated screens.
- */
-export function batchGroup(c) {
-  return c.card?.type || (c.transition ? 'transition' : 'other');
-}
-
 export function planBatches(cases, {
   heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandArea = MAX_ISLAND_AREA,
   islandAreaOf = (c) => islandArea(c, heightOf(c) / rowsOf(c)), gap = 24, prefix = 'b', groupBy = batchGroup,
@@ -919,20 +919,21 @@ export function halves(cases) {
   return [cases.slice(0, m), cases.slice(m)].filter((h) => h.length);
 }
 
-// Per planned screen, in seconds, rounded from #2328's web + Vitro times. Count split retries against
-// their original batch: a packed card screen is more expensive than a single card. Each viewport pays
-// its own cost, so a dialog with two bottom sheets costs 32 + 2 * 25. See README, "On a pull request".
+// Per planned screen, in seconds, rounded from measured web + Vitro times. Two-way camera talk dialogs take ~117–145 s;
+// multi-card batches scale with card count instead of a flat 70 s so heavy card batches and camera talk dialogs spread
+// evenly across shards. Each viewport pays its own cost. See README, "On a pull request".
 export function screenCost(batch) {
-  if (batch.more_info) return batch.viewport ? 25 : 32;
+  if (batch.camera_can_talk || batch.more_info_camera_talk) return 120;
+  if (batch.more_info) return batch.viewport ? 32 : 40;
   if (batch.dialog) return 32;
   if (batch.panel || batch.chrome || batch.toast) return 20;
   if (batch.transition) return 53;
   if (batch.key?.startsWith('view:')) return 48;
-  return batch.cases.length > 1 ? 70 : 32;
+  return batch.cases.length > 1 ? Math.round(Math.min(110, 42 + batch.cases.length * 1.5)) : 32;
 }
 
 export const SCREENS_PER_SHARD = 36;
-const TYPICAL_SECONDS = 40; // 37–41 observed across four full runs. Allow extra shards for costly selections.
+const TYPICAL_SECONDS = 42; // Scaled with the updated screenCost weights so full corpus stays at 29 balanced shards.
 
 /** Deal the heaviest screens first, reversing each round so a shard that took a heavy screen gets a
  * lighter one next. Counts differ by at most one. Keep the original order within each shard. */

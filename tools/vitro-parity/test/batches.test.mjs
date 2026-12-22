@@ -768,6 +768,7 @@ test('every screen kind contributes positive draw time', () => {
     panel: { panel: '/history' }, chrome: { chrome: {} }, toast: { toast: { message: 'Saved' }, viewport: 'wide' },
     transition: { transition: {} },
     dialog: { more_info: 'light.demo' }, sheet: { more_info: 'light.demo', viewport: 'compact' },
+    cameraTalk: { more_info: 'camera.demo', camera_can_talk: true, viewport: 'wide' },
     actionDialog: { dialog: 'confirm' }, actionDialogViewport: { dialog: 'code-number', viewport: 'narrow' },
     view: { key: 'view:example' }, packed: { cases: ['a', 'b'] }, single: { cases: ['a'] },
   };
@@ -775,6 +776,8 @@ test('every screen kind contributes positive draw time', () => {
   assert.equal(screenCost(kinds.toast), 20);
   assert.equal(screenCost(kinds.actionDialog), 32);
   assert.equal(screenCost(kinds.actionDialogViewport), 32);
+  assert.ok(screenCost(kinds.cameraTalk) > screenCost(kinds.dialog));
+  assert.ok(screenCost({ cases: Array.from({ length: 30 }, (_, i) => `c${i}`) }) > screenCost(kinds.packed));
 });
 
 test('both count and cost limit a shard, with a separate charge for each sheet', () => {

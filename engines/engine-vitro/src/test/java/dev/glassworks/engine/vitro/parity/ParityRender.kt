@@ -901,8 +901,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         main.post { onChange(set) }
                         ({ })
                     }) else ({ _ -> ({ }) }),
-                    // The user HA's page drew for: an administrator, unless the reference says it wasn't one.
-                    haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", HOME_USER_NAME) },
+                    // The user HA's page drew for (a `user` condition names its id): an administrator, unless the
+                    // reference says it wasn't one.
+                    haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", HOME_USER_NAME)
+                        .put("id", home.getJSONObject("user").getString("id")) },
                     callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
                     // An island whose card draws with HA's elements the page lacks: on a panel its view goes to HA's frontend.
                     needsFrontend = { _, card, tags, _ -> needsFrontend += "${card.type}: ${tags.joinToString()}" },

@@ -8,7 +8,7 @@ import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaGridSize
-import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewBadge
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,7 +49,7 @@ class StringBooleanTest {
     @Test fun anEmptyDisplayFlagOverridesTheBadgeDefault() {
         fun state(value: String): String? {
             val view = LovelaceParser.parseView(0, JSONObject("""{"badges":[{"type":"entity","entity":"sensor.room","show_state":"$value"}]}"""))
-            return VitroView.badgeLines(view.badges.single(), null).second
+            return ViewBadge.lines(view.badges.single(), null).second
         }
         assertEquals("…", state("true"))
         assertEquals(null, state(""))

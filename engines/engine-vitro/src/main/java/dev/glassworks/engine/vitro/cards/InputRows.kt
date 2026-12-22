@@ -5,14 +5,18 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
+import android.graphics.Canvas
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import org.json.JSONObject
 import java.time.LocalDate
@@ -139,10 +143,36 @@ internal object InputRows {
      */
     class Slots(val width: Int, val dateLeft: Int, val dateWidth: Int, val timeLeft: Int)
 
-    /** `div.both`: `width: 100%` after the icon ([badge]), its fields at the end, where only the date's gives way. */
-    fun bothSlots(row: Int, badge: Int, date: Int, time: Int, gap: Int, least: Int): Slots {
+    /** How far right of its view each field's text is drawn, a fraction of a px: the date's and the time's ([shifts]). */
+    class Shifts(val date: Float, val time: Float)
+
+    /**
+     * What whole px leave out of where GeckoView draws the fields' texts. Its row is [spare] px wider than Vitro's [row] (a
+     * sections cell's fraction), and a time [timeExact] px wide (306.525 with an "AM") where the view has [time]. The fields
+     * are at the row's end, or, one that's wider than what the icon ([badge]) leaves, at its start, like the date and the time
+     * together. A time's texts count from its left, a date's from its start: the right on a right-to-left page.
+     */
+    fun shifts(both: Boolean, rtl: Boolean, row: Int, spare: Float, badge: Int, date: Int, time: Int, timeExact: Float, gap: Int): Shifts {
+        val wider = timeExact - time
+        if (!both) {
+            // A lone date is as wide as its view.
+            val dateStart = if (date <= row + spare - badge) spare else 0f
+            val timeStart = if (timeExact <= row + spare - badge) spare - wider else 0f
+            return if (rtl) Shifts(spare - dateStart, spare - timeStart - wider) else Shifts(dateStart, timeStart)
+        }
+        val whole = bothSlots(row, badge, date, time, gap)
+        val exactRow = row + spare
+        val width = max(exactRow - badge, min(date + gap + timeExact, exactRow))
+        val dateWidth = min(date.toFloat(), max(0f, width - gap - timeExact))
+        val timeStart = width - timeExact - whole.timeLeft
+        val dateStart = width - timeExact - gap - dateWidth - whole.dateLeft
+        return if (rtl) Shifts(spare - dateStart, spare - timeStart - wider) else Shifts(dateStart, timeStart)
+    }
+
+    /** `div.both`: `width: 100%` after the icon ([badge]), its fields at the end, where only the date's gives way, to nothing. */
+    fun bothSlots(row: Int, badge: Int, date: Int, time: Int, gap: Int): Slots {
         val width = max(row - badge, min(date + gap + time, row))
-        val dateWidth = min(date, max(least, width - gap - time))
+        val dateWidth = min(date, max(0, width - gap - time))
         val start = width - time - gap - dateWidth
         return Slots(width, start, dateWidth, start + dateWidth + gap)
     }
@@ -163,7 +193,8 @@ internal object InputRows {
 @SuppressLint("ViewConstructor")
 internal class DateTimeFields(private val ctx: VitroCardContext, private val domain: String, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
     private var dateWidth = 0
-    val date = HaInputField(ctx, icon = "mdi:calendar") { dateWidth }
+    // Its box is never narrower than its sides, 32 px: in a very narrow row they run on under the time.
+    val date = HaInputField(ctx, icon = "mdi:calendar", labelOnTop = true) { max(dateWidth, ctx.px(32f)) }
     val time = HaTimeField(ctx)
     private var both = domain == "datetime"
     private var slots: InputRows.Slots? = null
@@ -174,9 +205,8 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
 
     init {
         clipChildren = false
-        // The date is drawn last: in a very narrow row its label runs on over the time (its `z-index: 1`).
-        addView(time)
         addView(date)
+        addView(time)
         // `hui-generic-entity-row`'s slot stops clicks: a tap beside a field, on a time's ":", isn't the row's.
         isClickable = true
         VitroAccess.notAControl(this)
@@ -218,7 +248,7 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
         val own = if (hasDate) date.naturalWidth else 0
         val timeWidth = if (time.visibility != GONE) time.naturalWidth else 0
         val s = when {
-            both -> InputRows.bothSlots(row, badge, own, timeWidth, ctx.px(4f), ctx.px(32f))
+            both -> InputRows.bothSlots(row, badge, own, timeWidth, ctx.px(4f))
             // An input_datetime's sits in a plain `div`, which keeps it at its own width.
             hasDate -> (if (domain == "date") InputRows.dateWidth(row, badge, own, ctx.px(24f)) else own).let { InputRows.Slots(it, 0, it, 0) }
             else -> InputRows.Slots(timeWidth, 0, 0, 0)
@@ -236,9 +266,22 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val s = slots ?: return
+        val hasDate = date.visibility != GONE
+        val card = generateSequence(parent) { it.parent }.filterIsInstance<CardSurface>().firstOrNull()
+        val spare = card?.let { c -> ExactOrigin.exactWidthOf(c)?.let { it - c.width } } ?: 0f
+        InputRows.shifts(
+            both && hasDate, pageRtl(this), rowContentWidth(), spare, ctx.px(40f),
+            if (both) date.naturalWidth else s.dateWidth, time.naturalWidth, time.exactWidth, ctx.px(4f),
+        ).let { date.textShift = it.date; time.textShift = it.time }
         if (date.visibility != GONE) date.layout(s.dateLeft, 0, s.dateLeft + date.measuredWidth, date.measuredHeight)
         if (time.visibility != GONE) time.layout(s.timeLeft, 0, s.timeLeft + time.measuredWidth, time.measuredHeight)
         // `.both` runs from the right on a right-to-left page: the date, then the time to its left.
         mirrorChildren(this)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        // The date's label has a `z-index: 1`: in a very narrow row it runs on over the time.
+        if (date.visibility == VISIBLE) date.drawLabel(canvas)
     }
 }
