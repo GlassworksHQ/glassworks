@@ -269,23 +269,23 @@ class InlineOptimisticControlsTest {
         // ha-control-number-buttons keeps the value a press set; each press steps from what it shows.
         put("number.target", "5", "min" to 0, "max" to 10, "step" to 1)
         val t = tile("number.target", """{"type": "numeric-input", "style": "buttons"}""")
-        fun button(label: String) = all(t).single { it.contentDescription?.toString() == label }
-        val stepper = button("Increase").parent as ViewGroup
+        fun button(name: String) = all(t).single { it.contentDescription?.toString() == dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.$name") }
+        val stepper = button("increment").parent as ViewGroup
         fun value() = all(stepper).filterIsInstance<TextView>().single().text.toString()
         fun answer(ok: Boolean) { calls.removeAt(0).done(ok); idle() }
-        button("Increase").performClick(); idle()
+        button("increment").performClick(); idle()
         assertEquals("6", value())
         assertEquals(6, calls.single().data.getInt("value"))
         answer(true)
         assertEquals("6", value())
         store.putLocal(ha("number.target", "7")); idle()
         assertEquals("7", value())
-        button("Decrease").performClick(); idle()
+        button("decrement").performClick(); idle()
         assertEquals("6", value())
         answer(false)
         assertEquals("7", value())
         // Two presses before HA answers: the second steps from the first, and stays when the first is turned down.
-        button("Increase").performClick(); button("Increase").performClick(); idle()
+        button("increment").performClick(); button("increment").performClick(); idle()
         assertEquals("9", value())
         assertEquals(listOf(8, 9), calls.map { it.data.getInt("value") })
         answer(false)
@@ -468,7 +468,7 @@ class InlineOptimisticControlsTest {
         all(t).single { it.contentDescription?.toString() == heat }.performClick(); idle()
         put("number.target", "unavailable", "min" to 0, "max" to 10, "step" to 1)
         val n = tile("number.target", """{"type": "numeric-input", "style": "buttons"}""")
-        all(n).single { it.contentDescription?.toString() == "Increase" }.performClick(); idle()
+        all(n).single { it.contentDescription?.toString() == dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment") }.performClick(); idle()
         put("select.mode", "unavailable", "options" to listOf("Day", "Night"))
         val sel = tile("select.mode", """{"type": "select-options"}""")
         all(sel).single { it.contentDescription?.toString() == "Option" }.performClick(); idle()

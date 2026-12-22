@@ -1,0 +1,54 @@
+{
+ "title": "Humidifier: modes on a dehumidifier without them draw nothing but keep their gap, light theme (#3339)",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "expect": {
+  "humidifier.bedroom": "on"
+ },
+ "card": {
+  "type": "humidifier",
+  "entity": "humidifier.bedroom",
+  "features": [
+   {
+    "type": "humidifier-modes"
+   },
+   {
+    "type": "humidifier-toggle"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "humidifier.bedroom": {
+    "state": "on",
+    "last_changed": "-45m",
+    "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "current_humidity": 41,
+     "humidity": 45,
+     "action": "drying",
+     "device_class": "dehumidifier",
+     "friendly_name": "Bedroom Humidifier",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "humidifier.bedroom",
+    "pl": "demo",
+    "di": "dev-humidifier",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-humidifier",
+    "name": "Bedroom Humidifier"
+   }
+  ]
+ }
+}

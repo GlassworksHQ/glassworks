@@ -65,7 +65,7 @@ class BadgesTest {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject() }, now = { now }, haUser = { user },
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject("""{"unit_system": {"temperature": "°C"}}""") }, now = { now }, haUser = { user },
         )
     }
 
@@ -89,11 +89,11 @@ class BadgesTest {
 
     private fun words(id: String, state: String, vararg attrs: Pair<String, Any?>): String? {
         put(id, state, *attrs)
-        return ViewBadge.lines(CardConfig("entity", JSONObject().put("entity", id)), store[id], NOW).second
+        return ViewBadge.lines(CardConfig("entity", JSONObject().put("entity", id)), store[id], NOW, ctx.haConfig()).second
     }
 
     @Test fun aViewBadgeSaysWhatATileDoes() {
-        assertEquals("Heat · 19.5\u00A0°C".replace('\u00A0', ' '), words("climate.hall", "heat", "current_temperature" to 19.5, "temperature_unit" to "°C")?.replace('\u00A0', ' ')?.let { if ("°C" in it) it else "$it °C" })
+        assertEquals("Heat · 19.5 °C", words("climate.hall", "heat", "current_temperature" to 19.5)?.replace('\u00A0', ' '))
         assertEquals("Open · 40%", words("valve.garden", "open", "current_position" to 40))
         assertEquals("a closed one's 0% stays out", "Closed", words("valve.boiler", "closed", "current_position" to 0))
         assertEquals("40 minutes ago", words("event.doorbell", "2026-11-12T15:28:00+00:00"))
@@ -149,6 +149,19 @@ class BadgesTest {
         now += 30_000L
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertEquals(listOf("1:30"), texts(pill))
+    }
+
+    /** Off the screen as HA answers that it has no such entity, a badge says so once it's back (#3577). */
+    @Test fun aBadgeBackOnScreenSaysItsEntityIsMissing() {
+        val pill = badge("{type: 'entity', entity: 'sensor.gone'}")
+        assertEquals("not known yet", listOf("…"), texts(pill))
+        val root = pill.parent as ViewGroup
+        root.removeView(pill)
+        store.markSnapshot(emptySet())
+        shadowOf(Looper.getMainLooper()).idle()
+        root.addView(pill)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("sensor.gone", "Entity not found"), texts(pill))
     }
 
     @Test fun aNameShowsOnlyWhenAsked() {

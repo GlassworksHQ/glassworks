@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.platform.Platform
 import kotlin.math.roundToInt
 
 /**
@@ -128,6 +129,12 @@ internal class HaHorizontalSliderView(
         set(v) { if (field != v) { field = v; invalidate() } }
     private var dragging = false
 
+    /** The entity's own values, which TalkBack reads and keys step through; none for a plain percentage. */
+    var scale: SliderScale? = null
+
+    /** The scale's value the slider shows or is heading to; null without one. */
+    private fun scaleValue(): Double? = scale?.takeIf { active }?.valueAt(shown(targetFraction))
+
     /** Where the fill is heading: the last value set or dragged to, even while it is still animating there. */
     private var targetFraction = 0f
     private var targetColor = accentColor
@@ -222,19 +229,20 @@ internal class HaHorizontalSliderView(
      * a drag is when it's let go (HA's `keyup`); TalkBack's steps are sent at once.
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { 0 }, max = { 100 }, step = { 1 },
+        min = { 0 }, max = { scale?.steps ?: 100 }, step = { 1 },
         mirrored = { mirrored },
-        value = { Math.round(shown(targetFraction) * 100f) },
+        scrollsByStep = { scale != null },
+        value = { scale?.let { it.index(it.valueAt(shown(targetFraction))) } ?: Math.round(shown(targetFraction) * 100f) },
         preview = { v ->
             fractionAnimator?.cancel()
             fractionAnimator = null
-            fraction = shown(v / 100f)
+            fraction = shown(scale?.let { it.fractionOf(it.moved(scaleValue(), v)) } ?: (v / 100f))
             targetFraction = fraction
             active = fraction > 0f || keepBar
             invalidate()
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { v -> onCommit(v / 100f) },
+        commit = { v -> scale?.let { it.set(it.valueAt(shown(targetFraction))) } ?: onCommit(v / 100f) },
         // A cancelled key or focus gone mid-edit: back to HA's value, nothing sent.
         restore = { setValue(boundFraction, boundActive) },
     )
@@ -242,6 +250,10 @@ internal class HaHorizontalSliderView(
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         access.onInitialize(info)
+        val text = scale?.text(scaleValue()) ?: return
+        if (Platform.hasStateDescription) VitroAccess.Api30.setStateDescription(info, text)
+        // Before Android 11 there's no text for a value: it follows the name, as the number buttons' does.
+        else info.contentDescription = "$contentDescription, $text"
     }
 
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =

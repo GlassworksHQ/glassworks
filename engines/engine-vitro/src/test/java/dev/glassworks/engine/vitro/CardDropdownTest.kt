@@ -128,7 +128,10 @@ class CardDropdownTest {
         rows.forEach {
             val label = it.getChildAt(0) as TextView
             assertEquals(Layout.DIR_RIGHT_TO_LEFT, label.layout.getParagraphDirection(0))
-            assertEquals(it.width - it.paddingRight, label.right)
+            // HA draws an option's iconPath before its label: only the climate's modes have one here (#3338).
+            val icon = it.getChildAt(1) as? MdiIconView
+            assertEquals(name == "climate", icon != null)
+            assertEquals(it.width - it.paddingRight, (icon ?: label).right)
         }
         val surface = (popup.contentView as HaDropdown).surface
         when (name) {

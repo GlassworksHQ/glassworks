@@ -313,11 +313,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      *   value) sends no event that would correct it.
      * Overlapping writes to one entity share that delivered state, so neither a refused write nor an accepted one HA
      * never confirmed is ever what another write goes back to. Only the newest write settles; a newer write supersedes
-     * an older one's wait. With no [next] (nothing to show) it only calls. Main thread only.
+     * an older one's wait. With no [next] (nothing to show) it only calls. [answered] hears whether HA took the call,
+     * after a refused write went back. Main thread only.
      */
-    fun callOptimistic(next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null) {
+    fun callOptimistic(
+        next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null, answered: (Boolean) -> Unit = {},
+    ) {
         if (next == null) {
-            callServiceThen(domain, service, data, target) {}
+            callServiceThen(domain, service, data, target) { ok -> main.post { answered(ok) } }
             return
         }
         val id = next.entityId
@@ -336,7 +339,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         store.putLocal(next)
         callServiceThen(domain, service, data, target) { ok ->
             main.post {
-                val p = pending ?: return@post
+                val p = pending ?: return@post answered(ok)
                 p.noteDelivered(store[id])
                 if (p.latest === next && store[id] === next) {
                     if (!ok) {
@@ -354,6 +357,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     }
                 }
                 if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
+                answered(ok)
             }
         }
     }

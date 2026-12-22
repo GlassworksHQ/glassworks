@@ -1,0 +1,278 @@
+{
+ "case": "rtl-he-humidifier-features",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "379d1ebe8beb08b4069b5a0bdae839ea5e00fbc9e5562ea7c7ebe1b01f047249",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 520
+ },
+ "docSize": {
+  "width": 960,
+  "height": 552
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 504,
+   "type": "hui-humidifier-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedroom Humidifier",
+   "x": 178.63,
+   "y": 15,
+   "w": 142.75,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ליחוח",
+   "x": 230.83,
+   "y": 120.77,
+   "w": 38.36,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(33, 150, 243)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45",
+   "x": 219.34,
+   "y": 147.36,
+   "w": 48.92,
+   "h": 52,
+   "size": 44,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 270.27,
+   "y": 173.22,
+   "w": 10.39,
+   "h": 17,
+   "size": 14.52,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "41%",
+   "x": 224.83,
+   "y": 207.63,
+   "w": 30.25,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(33, 150, 243)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "רגיל",
+   "x": 53,
+   "y": 354.5,
+   "w": 25.17,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45",
+   "x": 247.19,
+   "y": 462,
+   "w": 15.92,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 236.91,
+   "y": 462,
+   "w": 10.28,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "humidifier.bedroom": {
+   "s": "on",
+   "a": {
+    "min_humidity": 30,
+    "max_humidity": 80,
+    "available_modes": [
+     "normal",
+     "eco",
+     "sleep"
+    ],
+    "current_humidity": 41,
+    "humidity": 45,
+    "mode": "normal",
+    "action": "humidifying",
+    "device_class": "humidifier",
+    "friendly_name": "Bedroom Humidifier",
+    "supported_features": 1
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "humidifier.bedroom",
+    "pl": "demo",
+    "di": "device-1",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Bedroom Humidifier"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "humidifier"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "humidifier": {
+     "_": {
+      "default": "mdi:air-humidifier",
+      "state": {
+       "off": "mdi:air-humidifier-off"
+      },
+      "state_attributes": {
+       "action": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "drying": "mdi:arrow-down-bold",
+         "humidifying": "mdi:arrow-up-bold",
+         "idle": "mdi:clock-outline",
+         "off": "mdi:power"
+        }
+       },
+       "mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "auto": "mdi:refresh-auto",
+         "away": "mdi:account-arrow-right",
+         "baby": "mdi:baby-carriage",
+         "boost": "mdi:rocket-launch",
+         "comfort": "mdi:sofa",
+         "eco": "mdi:leaf",
+         "home": "mdi:home",
+         "normal": "mdi:water-percent",
+         "sleep": "mdi:power-sleep"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.humidifier.entity_component._.state.off": "כבוי",
+    "component.humidifier.entity_component._.state.on": "מופעל",
+    "component.humidifier.entity_component._.state_attributes.action.name": "פעולה",
+    "component.humidifier.entity_component._.state_attributes.action.state.drying": "ייבוש",
+    "component.humidifier.entity_component._.state_attributes.action.state.humidifying": "ליחוח",
+    "component.humidifier.entity_component._.state_attributes.action.state.idle": "מצב סרק",
+    "component.humidifier.entity_component._.state_attributes.action.state.off": "כבוי",
+    "component.humidifier.entity_component._.state_attributes.available_modes.name": "מצבים זמינים",
+    "component.humidifier.entity_component._.state_attributes.current_humidity.name": "לחות נוכחית",
+    "component.humidifier.entity_component._.state_attributes.humidity.name": "יעד לחות",
+    "component.humidifier.entity_component._.state_attributes.max_humidity.name": "לחות יעד מקסימלית",
+    "component.humidifier.entity_component._.state_attributes.min_humidity.name": "לחות יעד מינימלית",
+    "component.humidifier.entity_component._.state_attributes.mode.name": "מצב",
+    "component.humidifier.entity_component._.state_attributes.mode.state.auto": "אוטומטי",
+    "component.humidifier.entity_component._.state_attributes.mode.state.away": "בחוץ",
+    "component.humidifier.entity_component._.state_attributes.mode.state.baby": "תינוק",
+    "component.humidifier.entity_component._.state_attributes.mode.state.boost": "מוגבר",
+    "component.humidifier.entity_component._.state_attributes.mode.state.comfort": "נוח",
+    "component.humidifier.entity_component._.state_attributes.mode.state.eco": "חסכוני",
+    "component.humidifier.entity_component._.state_attributes.mode.state.home": "בבית",
+    "component.humidifier.entity_component._.state_attributes.mode.state.normal": "רגיל",
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "שינה",
+    "component.humidifier.entity_component.humidifier.name": "מכשיר אדים"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

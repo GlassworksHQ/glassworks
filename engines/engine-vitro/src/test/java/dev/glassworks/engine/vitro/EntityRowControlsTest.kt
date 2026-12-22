@@ -294,6 +294,30 @@ class EntityRowControlsTest {
         assertEquals(listOf(7L), calls.map { it.third!!.get("value") })
     }
 
+    /** The row is drawn again after the focus went, before the field's own turn to send: what was typed still goes out (#3577). */
+    @Test fun aRowDrawnAgainAsItsBoxIsLeftKeepsWhatWasTyped() {
+        fun state(value: String) = EntityState("input_number.away", value, mapOf("min" to 0, "max" to 100, "step" to 1, "mode" to "box", "friendly_name" to "Away"))
+        put("input_number.away", "50", "min" to 0, "max" to 100, "step" to 1, "mode" to "box", "friendly_name" to "Away")
+        val c = entities("\"input_number.away\"")
+        activity.setContentView(c)
+        idle()
+        val input = all(c).filterIsInstance<EditText>().single()
+        assertTrue(input.requestFocus())
+        input.setText("7")
+        store.putLocal(state("51")) // its redraw is waiting as the user leaves
+        input.clearFocus()
+        idle()
+        assertEquals(listOf(7L), calls.map { it.third!!.get("value") })
+        // Turned off in between, it isn't the user's any more.
+        calls.clear()
+        assertTrue(input.requestFocus())
+        input.setText("8")
+        store.putLocal(state("unavailable"))
+        input.clearFocus()
+        idle()
+        assertTrue("${calls.map { it.third }}", calls.isEmpty())
+    }
+
     @Test fun anUntouchedBoxSendsNothingWhenLeftAfterHaChangedTheValue() {
         put("input_number.away", "20", "min" to 10, "max" to 25, "step" to 1, "mode" to "box", "friendly_name" to "Away")
         val c = entities("\"input_number.away\"")

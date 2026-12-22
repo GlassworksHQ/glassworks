@@ -132,6 +132,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
     var rendered = store[eid]
     var renderedDisplay = store.displayGeneration
+    var renderedMissing = store.isMissing(eid)
     render(rendered)
     val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
     pill.setGuardedClickListener { ctx.performAction(tap, eid) }
@@ -140,6 +141,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     fun redraw() {
         rendered = store[eid]
         renderedDisplay = store.displayGeneration
+        renderedMissing = store.isMissing(eid)
         render(rendered)
     }
     fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
@@ -151,10 +153,11 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     }
     object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, or
-            // HA's names and icons for the same state (a renotify that came while it heard nothing).
+            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, HA's
+            // names and icons for the same state (a renotify that came while it heard nothing), or HA's word that it has
+            // no such entity.
             if (unsub == null) unsub = subscribe()
-            if (store[eid] !== rendered || store.displayGeneration != renderedDisplay) redraw()
+            if (store[eid] !== rendered || store.displayGeneration != renderedDisplay || store.isMissing(eid) != renderedMissing) redraw()
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsub?.invoke()
