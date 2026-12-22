@@ -251,6 +251,19 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    @Config(qualifiers = "w721dp-h1280dp-hdpi")
+    fun aChartsLegendStartsAtItsExactBottom() {
+        putTemp()
+        val view = panel("/history?entity_id=$temp&$range")
+        subs[0].onEvent(JSONObject().put("states", JSONObject().put(temp, org.json.JSONArray((0..3).map { JSONObject().put("s", "2$it").put("lu", (nowMs - it * 600_000L) / 1000.0) }))), true)
+        answerStats()
+        layout(view)
+        val chart = charts(view).single()
+        val legend = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartLegendView>().single()
+        assertEquals(chart.heightCss * 1.5f - chart.height, legend.origin(), 1e-3f)
+    }
+
+    @Test
     fun anEmptyAnswerShowsNothingFoundUntilTheTargetsStateFillsIt() {
         val view = panel()
         subs[0].onEvent(JSONObject().put("states", JSONObject()), true)

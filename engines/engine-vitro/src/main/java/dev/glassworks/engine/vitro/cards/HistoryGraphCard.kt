@@ -131,6 +131,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (fixedHeight && slotCharts.isNotEmpty() && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             measureInSlot(this, slotCharts, widthMeasureSpec, heightMeasureSpec, ctx.dp, titleRow) { w, h -> super.measureCard(w, h) }
+            shown?.lines?.forEach { it.legendFrom = ExactOrigin.ofY(this) + (titleRow?.exactExtraPx ?: 0f) }
         } else {
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
         }
@@ -171,6 +172,9 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 val top = start + i * height
                 ExactOrigin.roundHalfUp(top + height) - ExactOrigin.roundHalfUp(top)
             }
+            // Its legend starts at the chart's exact bottom, which the view rounds.
+            val under = if (height == null) 0f else ExactOrigin.fraction(start + (i + 1) * height)
+            lines[i].legendFrom = under
             if (chart.snappedHeightPx == px) continue
             chart.snappedHeightPx = px
             // The content can get the same specs when only a track fraction or the card's top changed.
@@ -477,7 +481,11 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The charts [render] built, so a history with the same kinds and units redraws them where they are. */
     private class ShownCharts(val kinds: List<String>, val timeline: ChartView?, val lines: List<ShownLine>)
-    private class ShownLine(val host: LineChartHost, val legend: ChartLegendView?, val legendBox: View?)
+    private class ShownLine(val host: LineChartHost, val legend: ChartLegendView?, val legendBox: View?) {
+        /** How far the legend's exact top is from its whole px ([snapChartHeights]). */
+        var legendFrom = 0f
+        init { legend?.origin = { legendFrom } }
+    }
 
     private fun entry(child: View, timeline: Boolean, first: Boolean): View = historyEntry(ctx, child, timeline, first)
 

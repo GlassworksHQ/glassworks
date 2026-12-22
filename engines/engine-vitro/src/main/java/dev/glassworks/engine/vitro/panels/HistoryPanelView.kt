@@ -229,8 +229,11 @@ internal class HistoryPanelView(
         for ((spec, legend) in specs) {
             val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val box = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-            box.addView(LineChartHost(ctx, padded), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            val host = LineChartHost(ctx, padded)
+            box.addView(host, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val chips = ChartLegendView(ctx).apply {
+                // From the chart's exact bottom.
+                origin = { spec.heightCss * ctx.dp - host.height }
                 setItems(legend)
                 onLabel = { id -> ctx.openMoreInfo(id) }
             }

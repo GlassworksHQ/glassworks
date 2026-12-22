@@ -61,8 +61,17 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             if (fixedHeight) return Float.NaN
             if (chart.visibility == GONE) return natural
             val width = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
-            return natural - chart.measuredHeight + defaultChartHeight((width - drawnBorderAcrossPx) / ctx.dp - 32f) * ctx.dp
+            return natural - chart.measuredHeight + exactChartPx(width)
         }
+
+    /** The chart's default height in a card [width] device px wide, unrounded, device px. */
+    private fun exactChartPx(width: Float): Float = defaultChartHeight((width - drawnBorderAcrossPx) / ctx.dp - 32f) * ctx.dp
+
+    /** How far the legend's exact top is from its whole px: the card's, the title's line's, and its default chart's. */
+    private fun legendFrom(): Float {
+        val width = if (fixedHeight || chart.visibility == GONE) null else ExactOrigin.exactWidthOf(this)
+        return ExactOrigin.ofY(this) + (titleRow?.exactExtraPx ?: 0f) + (width?.let { exactChartPx(it) - chart.height } ?: 0f)
+    }
 
     init {
         config.title?.let {
@@ -82,6 +91,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         content.addView(info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(60f * ctx.dp)))
         content.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         content.addView(legendBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        legend.origin = ::legendFrom
         legend.onLabel = { id -> ctx.openMoreInfo(id.substringBeforeLast('-').takeIf { ctx.store[it] != null } ?: id) }
         legend.expanded = config.raw.optBoolean("expand_legend", false)
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
