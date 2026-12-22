@@ -148,19 +148,31 @@
         "automation", "fan", "input_boolean", "light", "siren", "switch", "alarm_control_panel", "binary_sensor",
         "calendar", "counter", "plant", "schedule", "sensor", "sun", "todo", "zone", "input_number", "number",
         "input_select", "select", "script", "scene", "button", "input_button", "lock", "cover",
-        "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer"
+        "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
+        "climate", "water_heater", "humidifier", "valve", "text", "input_text", "date", "time", "datetime", "input_datetime",
+        "media_player"
       ],
       "why": "HA draws this domain's row with its own control or picture",
-      "note": "HA draws this domain's row with its own control (valve, climate, water_heater, humidifier, media_player, date/time/text inputs); Vitro would draw a switch or plain state text. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
+      "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
     },
     "rowSecondaryInfo": {
       "list": "text",
       "note": "HA 2026.12 hui-generic-entity-row passes secondary_info straight to state-display after migrateSecondaryInfoConfig: legacy values, last_changed/last_updated/last_triggered, name parts (area_name, device_name, parent_device_name, floor_name), attribute names, empty string/list, and lists of them. device_class is the integration's translated name for the class (computeAttributeValueDisplay), as HaStateDisplay writes it."
     },
-    "rowTimeFormat": {
-      "values": ["relative", "total", "date", "time", "datetime", ""],
-      "why": "a timestamp format Vitro doesn't draw as HA does"
+    "timeFormat": {
+      "anyOf": [
+        {"values": ["relative", "total", "date", "time", "datetime"]},
+        {
+          "keys": {
+            "type": {"values": ["relative", "total", "date", "time", "datetime"]},
+            "style": {"values": ["short", "long"]}
+          },
+          "required": ["type"]
+        }
+      ],
+      "why": "a timestamp format Home Assistant doesn't have"
     },
+    "rowTimeFormat": {"anyOf": ["@timeFormat", {"values": [""]}], "why": "a timestamp format Home Assistant doesn't have"},
     "plainRow": {
       "keys": {
         "entity": "@rowEntity",
@@ -172,8 +184,8 @@
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action",
-        "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-        "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+        "state_color": {"values": [true, false]},
+        "color": "@badgeColor"
       }
     },
     "rowConfig": {
@@ -199,8 +211,8 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-            "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor"
           }
         },
         "simple-entity": {
@@ -214,8 +226,8 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-            "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor"
           }
         },
         "toggle-entity": {
@@ -229,8 +241,8 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-            "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor"
           }
         },
         "button": {
@@ -295,7 +307,7 @@
     "entityRow": {"anyOf": ["@rowEntity", "@rowConfig"]},
     "entitiesHeaderFooter": {
       "by": "type",
-      "why": "Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type",
+      "why": "Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type",
       "cases": {
         "graph": "@graphHeaderFooter",
         "picture": {
@@ -329,20 +341,20 @@
     },
     "glanceEntityId": {
       "entity": [
-        "alarm_control_panel", "alert", "automation", "binary_sensor", "calendar", "climate", "counter", "cover",
-        "fan", "group", "humidifier", "input_boolean", "input_number", "input_select", "input_text", "lawn_mower",
-        "light", "lock", "number", "plant", "remote", "schedule", "script", "select", "sensor", "siren", "sun",
-        "switch", "text", "timer", "todo", "vacuum", "valve", "water_heater", "weather", "zone"
+        "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "climate", "counter", "cover",
+        "event", "fan", "group", "humidifier", "input_boolean", "input_button", "input_number", "input_select", "input_text",
+        "lawn_mower", "light", "lock", "number", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren",
+        "sun", "switch", "text", "timer", "todo", "vacuum", "valve", "water_heater", "weather", "zone"
       ],
-      "why": "HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon"
+      "why": "HA shows this domain's state as a formatted date, or the entity's picture instead of its icon"
     },
-    "glanceColor": {
+    "badgeColor": {
       "anyOf": [
         "@cssColor",
         {"values": ["state", "none", "", "light-grey", "dark-grey", "primary-text", "secondary-text"]},
         {"pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"}
       ],
-      "why": "Glance supports HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
+      "why": "a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
     },
     "glanceEntity": {
       "anyOf": [
@@ -352,10 +364,11 @@
             "entity": "@glanceEntityId",
             "name": "@name",
             "icon": "@icon",
-            "show_state": {"values": [true], "why": "Vitro reads the card's show_state, not an entity's"},
-            "show_last_changed": {"values": [false], "why": "Vitro always shows the state"},
-            "state_color": {"values": [true]},
-            "color": "@glanceColor",
+            "show_state": {"values": [true, false]},
+            "show_last_changed": {"values": [true, false]},
+            "time_format": "@timeFormat",
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor",
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
@@ -625,14 +638,6 @@
     "cssHexColor": {
       "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
       "why": "a CSS name, var() or theme color name is resolved differently from HA's raw CSS"
-    },
-    "graphFooter": {
-      "by": "type",
-      "default": "(none)",
-      "why": "only a graph footer is drawn",
-      "cases": {
-        "graph": "@graphHeaderFooter"
-      }
     },
     "graphHeaderFooter": {
       "keys": {
@@ -1739,13 +1744,13 @@
         "entity": {
           "entity": [
             "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "climate", "counter",
-            "cover", "fan", "group", "humidifier", "input_boolean", "input_button", "input_number", "input_select",
-            "input_text", "lawn_mower", "light", "lock", "media_player", "number", "person", "plant", "remote", "scene", "schedule",
-            "script", "select", "sensor", "siren", "sun", "switch", "text", "timer", "todo", "update", "vacuum",
-            "water_heater", "weather", "zone"
+            "cover", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
+            "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "notify", "number",
+            "person", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text",
+            "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
           ],
-          "why": "HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain",
-          "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*. Still left out: device_tracker (its badge not compared yet), valve, and the other timestamp domains (event, image, ...)"
+          "why": "not compared with HA's tile of this domain yet",
+          "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, and event, image, datetime and notify (relative times) in tile-timestamp-domains"
         },
         "color": "@cssColor",
         "state_content": {"list": "@stateContent"},
@@ -1762,7 +1767,7 @@
         "double_tap_action": "@action",
         "icon_hold_action": "@action",
         "icon_double_tap_action": "@action",
-        "time_format": {"values": ["relative", "total", "date", "time", "datetime"], "why": "an object time format (a type and a style) isn't drawn"}
+        "time_format": "@timeFormat"
       }
     },
     "entities": {
@@ -1771,9 +1776,9 @@
         "entities": {"list": "@entityRow"},
         "header": "@entitiesHeaderFooter",
         "footer": "@entitiesHeaderFooter",
-        "show_header_toggle": {"values": [false], "why": "Vitro shows the header toggle only under a title"},
-        "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-        "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+        "show_header_toggle": {"values": [true, false]},
+        "state_color": {"values": [true, false]},
+        "color": "@badgeColor"
       }
     },
     "glance": {
@@ -1784,8 +1789,8 @@
         "show_state": {"values": [true, false]},
         "show_icon": {"values": [true, false]},
         "columns": "@columnCount",
-        "state_color": {"values": [true]},
-        "color": "@glanceColor"
+        "state_color": {"values": [true, false]},
+        "color": "@badgeColor"
       }
     },
     "button": "@buttonCard",
@@ -1832,7 +1837,7 @@
         "icon": "@icon",
         "state_color": {"values": [false]},
         "unit": "@configString",
-        "footer": "@graphFooter",
+        "footer": "@entitiesHeaderFooter",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"

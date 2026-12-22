@@ -1,0 +1,49 @@
+{
+ "title": "Entities: media players that are off, idle, unavailable or guess their state",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "media_player.bedroom",
+   "media_player.tv",
+   "media_player.office",
+   "media_player.garage"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.bedroom": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "supported_features": 16772,
+     "friendly_name": "Bedroom"
+    }
+   },
+   "media_player.tv": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "assumed_state": true,
+     "supported_features": 20913,
+     "friendly_name": "TV"
+    }
+   },
+   "media_player.office": {
+    "state": "idle",
+    "last_changed": "-5m",
+    "attributes": {
+     "supported_features": 17409,
+     "friendly_name": "Office"
+    }
+   },
+   "media_player.garage": {
+    "state": "unavailable",
+    "last_changed": "-5m",
+    "attributes": {
+     "supported_features": 16772,
+     "friendly_name": "Garage"
+    }
+   }
+  }
+ }
+}

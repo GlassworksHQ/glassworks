@@ -152,26 +152,33 @@ data class ViewConfig(
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
 
-    /** Glance icon colors by inherited theme. Only the config is fixed. The theme can change at runtime. */
-    internal val glanceColors: Map<String?, Set<String>> by lazy {
-        val colors = mutableMapOf<String?, MutableSet<String>>()
+    /**
+     * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
+     * config is fixed. The theme can change at runtime.
+     */
+    internal val iconColors: Map<String?, Map<String, String>> by lazy {
+        val colors = mutableMapOf<String?, MutableMap<String, String>>()
         fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
             val theme = card.theme ?: inherited
-            if (card.type == "glance" && card.raw.optBoolean("show_icon", true)) {
+            if (card.type == "entities" || card.type == "glance" && card.raw.optBoolean("show_icon", true)) {
                 val default = EntityRowConfig.explicitStateColor(card.raw)
                 fun record(override: RowStateColor?) {
                     val color = (override ?: default) as? RowStateColor.Custom ?: return
-                    colors.getOrPut(theme) { mutableSetOf() }.add(color.value)
+                    colors.getOrPut(theme) { mutableMapOf() }.putIfAbsent(color.value, card.type)
+                }
+                fun record(row: EntityRowConfig) {
+                    record(row.stateColor)
+                    row.inner?.let(::record)
                 }
                 // A later match can add an icon without rebuilding the view. Include every possible row template.
                 if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
-                    parent.entities().forEach { record(it.stateColor) }
+                    parent.entities().forEach(::record)
                     val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
                     if (rules != null) for (i in 0 until rules.length()) {
                         record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
                     }
                 } else {
-                    card.entities().forEach { record(it.stateColor) }
+                    card.entities().forEach(::record)
                 }
             }
             CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, theme, card) }
