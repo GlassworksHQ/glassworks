@@ -17,14 +17,14 @@ What's new since 1.1.10. That release already had the draft translations, custom
 ### Added
 
 - **Shards (beta): add-ons for the panel, starting with Photos and Intercom.** Install them from the **Shards** page,
-  on the panel or in Manage. They start turned off. The official ones need 1.2.0 or later.
+  on the panel or in Manage. Installing one turns it on and restarts the app. The official ones need 1.2.0 or later.
   - **Photos** shows a clock over your pictures while the screen is idle, from Home Assistant's media or an Immich
     album.
   - **Intercom** lets panels call each other, encrypted, with no server to set up. It also rings, answers and places
     calls with a SIP door station or phone system, and shows the door's H.264 video. The panel sends audio only. Home
     Assistant sees who rang, and can call, answer and hang up.
   - A Home Assistant administrator can also install a shard from someone they trust, in Manage, with a file or a link.
-    Manage shows who published it and what it uses first. Developers can [write their
+    That one starts turned off. Manage shows who published it and what it uses first. Developers can [write their
     own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
 - **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
   and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)

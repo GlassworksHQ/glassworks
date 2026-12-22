@@ -18,14 +18,14 @@ them.
 ### Added
 
 - **Shards (beta): add-ons for the panel, starting with Photos and Intercom.** Install them from the **Shards** page,
-  on the panel or in Manage. They start turned off.
+  on the panel or in Manage. Installing one turns it on and restarts the app.
   - **Photos** shows a clock over your pictures while the screen is idle, from Home Assistant's media or an Immich
     album.
   - **Intercom** lets panels call each other, encrypted, with no server to set up. It also rings, answers and places
     calls with a SIP door station or phone system, and shows the door's H.264 video. The panel sends audio only. Home
     Assistant sees who rang, and can call, answer and hang up.
   - A Home Assistant administrator can also install a shard from someone they trust, in Manage, with a file or a link.
-    Manage shows who published it and what it uses first. Developers can [write their
+    That one starts turned off. Manage shows who published it and what it uses first. Developers can [write their
     own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
 - **Both relays work on the optional 2-output power base.** They show up in Home Assistant and on the Relay settings
   page. (#3527)

@@ -27,9 +27,9 @@ below lists its own one by one. Both builds get every change unless a line says 
   - **Intercom** lets panels call each other, encrypted, with no server to set up. It also rings, answers and places
     calls with a SIP door station or phone system, and shows the door's H.264 video. The panel sends audio only. Home
     Assistant sees who rang, and can call, answer and hang up.
-  - **In the version from GitHub,** you install them from the **Shards** page, on the device or in Manage, and they
-    start turned off. A Home Assistant administrator can also install one from someone they trust, in Manage, with a
-    file or a link. Developers can [write their
+  - **In the version from GitHub,** you install them from the **Shards** page, on the device or in Manage.
+    Installing one turns it on and restarts the app. A Home Assistant administrator can also install one from someone they trust, in Manage, with a
+    file or a link. That one starts turned off. Developers can [write their
     own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
   - **In the Google Play version,** Photos and Intercom are built in and update with the app. It can't install others.
 - **Eight more languages, as draft translations.** Setup, Settings, the Manage page and the app's own screens can show

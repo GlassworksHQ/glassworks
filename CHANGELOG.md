@@ -18,14 +18,14 @@ below lists its own one by one.
 ### Added
 
 - **Shards (beta): add-ons for the panel, starting with Photos and Intercom.** Install them from the **Shards** page,
-  on the panel or in Manage. They start turned off.
+  on the panel or in Manage. Installing one turns it on and restarts the app.
   - **Photos** shows a clock over your pictures while the screen is idle, from Home Assistant's media or an Immich
     album.
   - **Intercom** lets panels call each other, encrypted, with no server to set up. It also rings, answers and places
     calls with a SIP door station or phone system, and shows the door's H.264 video. The panel sends audio only. Home
     Assistant sees who rang, and can call, answer and hang up.
   - A Home Assistant administrator can also install a shard from someone they trust, in Manage, with a file or a link.
-    Manage shows who published it and what it uses first. Developers can [write their
+    That one starts turned off. Manage shows who published it and what it uses first. Developers can [write their
     own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
 - **Eight more languages, as draft translations.** Kiln, setup, Settings, the Manage page and the panel's own screens
   can show German, French, Spanish, Italian, Brazilian Portuguese, Dutch, Polish or Swedish. They follow your Home
