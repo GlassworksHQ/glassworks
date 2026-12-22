@@ -355,7 +355,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Only engine-vitro saves the Gradle cache; the other shards only read it so they don't duplicate entries.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ matrix.shard != 'engine-vitro' }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -401,9 +404,13 @@ jobs:
           packages: libgbm1
       - name: The island end to end's browser and cards
         if: matrix.shard != 'engine-vitro-transitions'
+        env:
+          ISLANDS_HIT: ${{ steps.vitro-islands.outputs.cache-hit }}
         run: |
           npm ci --prefix tools/vitro-parity
-          node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          if [ "$ISLANDS_HIT" != 'true' ] || ! find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f 2>/dev/null | grep -q .; then
+            node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          fi
           python3 tools/vitro-parity/cards.py fetch
       # The capture's text reader in that Chromium (#1814): what it records of a page, input values included, against
       # what the page draws. Seconds; the scripts job's Node step has no browser and skips it.
@@ -1149,10 +1156,17 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - name: e2fsprogs, which checks the ext4 images @glassworks/ext4 writes
+      - name: Check preinstalled tools
+        id: tools
         run: |
-          command -v e2fsck debugfs mke2fs || { sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends e2fsprogs > /dev/null; }
-          e2fsck -V
+          if command -v e2fsck debugfs mke2fs >/dev/null 2>&1; then echo "e2fsprogs=false" >> "$GITHUB_OUTPUT"; else echo "e2fsprogs=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -x /usr/lib/llvm-18/bin/clang ] && [ -x /usr/lib/llvm-18/bin/llvm-objdump ]; then echo "llvm=false" >> "$GITHUB_OUTPUT"; else echo "llvm=true" >> "$GITHUB_OUTPUT"; fi
+      - name: e2fsprogs, which checks the ext4 images @glassworks/ext4 writes
+        if: steps.tools.outputs.e2fsprogs == 'true'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: e2fsprogs
+      - run: e2fsck -V
       - run: npm run typecheck
       # Run @glassworks/kiln-app (~100 s) in parallel with all other non-site workspaces (~65 s total);
       # site runs its own tests in the site job.
@@ -1180,18 +1194,36 @@ jobs:
           cat "$RUNNER_TEMP/kiln-app-test.log"
           echo "::endgroup::"
           [ "$other_rc" -eq 0 ] && [ "$kiln_rc" -eq 0 ]
+      - name: clang-18 and llvm-18 for FEL routine checks
+        if: steps.tools.outputs.llvm == 'true'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: clang-18 llvm-18
       - name: The FEL routines match their assembly source
         run: |
           llvm=/usr/lib/llvm-18/bin
-          [ -x "$llvm/clang" ] && [ -x "$llvm/llvm-objdump" ] || { sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends clang-18 llvm-18 > /dev/null; }
           "$llvm/clang" --version | head -1
           LLVM=$llvm kiln/packages/fel/scripts/check-routines.sh
       - name: The npm packages, as a consumer gets them (npm-release.yml's dry run)
         run: node tools/release/npm-consumer-check.mjs
       - name: The page s1.edm.sh serves builds
         run: npm run build -w kiln
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: kiln-next-cache
+        with:
+          path: kiln/apps/kiln/.next/cache
+          key: nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('kiln/apps/kiln/src/**', 'kiln/apps/kiln/next.config.*', 'packages/**') }}
+          restore-keys: |
+            nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            nextjs-kiln-${{ runner.os }}-
       - name: Kiln (Next.js) builds
         run: npm run build -w @glassworks/kiln-app
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.kiln-next-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: kiln/apps/kiln/.next/cache
+          key: nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('kiln/apps/kiln/src/**', 'kiln/apps/kiln/next.config.*', 'packages/**') }}
       - name: The panel's setup page in core's assets matches its sources (#34)
         run: |
           npm run build:lan -w @glassworks/kiln-app
@@ -2427,6 +2459,14 @@ jobs:
       # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed: other side closed")
       # failed about one site run in seven on 2026-11-18 and 19, and GitHub answers a 5xx now and then (HTTP 502 on
       # 2026-11-29). Then it builds once more; any other failure, a 403 or 404 included, fails.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: site-next-cache
+        with:
+          path: site/.next/cache
+          key: nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('site/src/**', 'site/next.config.*', 'packages/**') }}
+          restore-keys: |
+            nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            nextjs-site-${{ runner.os }}-
       - name: Builds as Vercel builds it
         run: |
           set -o pipefail
@@ -2439,6 +2479,12 @@ jobs:
           # The blueprints and the latest release read GitHub's Releases API. Unauthenticated, a shared runner
           # IP runs out of its 60 calls an hour (HTTP 403). The workflow's read-only token gets the higher limit.
           GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.site-next-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: site/.next/cache
+          key: nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('site/src/**', 'site/next.config.*', 'packages/**') }}
       - name: Each docs route carries the Markdown and images it renders
         run: npm run check:trace -w site
       - name: SEO check (sitemap, titles, descriptions, canonicals, preview images)
