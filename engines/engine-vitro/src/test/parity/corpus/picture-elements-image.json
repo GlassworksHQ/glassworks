@@ -1,0 +1,147 @@
+{
+ "title": "picture-elements: image elements (static, state_image, dark_mode_image, default off grayscale, filter and aspect_ratio)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAIAAABqhmJGAAABlElEQVR42u3TMQkAAAzEwFfSqWP966uOh4NTEEhmDygVCcDAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgOrAAYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGDAwGBgwMGBgMDBgYMDBgYDAwYGDAwICBodsD0AKzoYY6zEgAAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAARElEQVR42u3XMREAIAwAsSpBNnOFoaQTGhgYCrl7Axk/Rs7WBQAAAADAFcCqOgoAAAAAAAAAAAAA4B2AIwMAAAD4ArABRaIctfW939MAAAAASUVORK5CYII=",
+    "style": {
+     "left": "22%",
+     "top": "28%",
+     "width": "25%"
+    }
+   },
+   {
+    "type": "image",
+    "entity": "light.hall_ceiling",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAARElEQVR42u3XMREAIAwAsSpBNnOFoaQTGhgYCrl7Axk/Rs7WBQAAAADAFcCqOgoAAAAAAAAAAAAA4B2AIwMAAAD4ArABRaIctfW939MAAAAASUVORK5CYII=",
+    "state_image": {
+     "on": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQ0lEQVR42u3WQQ0AIAwAsSlBMcLmhQ8OQAUZkCZnoL+L0dvTBQAAAAAAwPeANbMkAAAAAAAAAIAbAG4UAAAAAADgUBtWF8iTaNHOsQAAAABJRU5ErkJggg==",
+     "off": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQklEQVR42u3XMQ0AIAwAwUpkRnZnZmyABraWXPIGbvwYM1sXAAAAAAAtAXudpwAAAAAAAAAAAAAA/gE4MgAAAIASXRg5JcRxkYhlAAAAAElFTkSuQmCC"
+    },
+    "style": {
+     "left": "72%",
+     "top": "28%",
+     "width": "72px"
+    }
+   },
+   {
+    "type": "image",
+    "entity": "light.bedroom_accent",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAP0lEQVR42u3OMREAQAjEQNQhAu3v5TFBccVmImDrh1VAQEBAQEBAx6DXEzUQEBAQEBAQEBAQEBAQEBAQEFDUC2HlT6BylRjiAAAAAElFTkSuQmCC",
+    "style": {
+     "left": "22%",
+     "top": "72%",
+     "width": "48px"
+    }
+   },
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAP0lEQVR42u3OMREAQAjEQNQhAu3v5TFBccVmImDrh1VAQEBAQEBAx6DXEzUQEBAQEBAQEBAQEBAQEBAQEFDUC2HlT6BylRjiAAAAAElFTkSuQmCC",
+    "filter": "sepia(80%) brightness(1.1)",
+    "aspect_ratio": "2:1",
+    "style": {
+     "left": "50%",
+     "top": "72%",
+     "width": "80px"
+    }
+   },
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQ0lEQVR42u3WQQ0AIAwAsSlBMcLmhQ8OQAUZkCZnoL+L0dvTBQAAAAAAwPeANbMkAAAAAAAAAIAbAG4UAAAAAADgUBtWF8iTaNHOsQAAAABJRU5ErkJggg==",
+    "dark_mode_image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQklEQVR42u3XMQ0AIAwAwUpkRnZnZmyABraWXPIGbvwYM1sXAAAAAAAtAXudpwAAAAAAAAAAAAAA/gE4MgAAAIASXRg5JcRxkYhlAAAAAElFTkSuQmCC",
+    "style": {
+     "left": "80%",
+     "top": "72%",
+     "width": "64px"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_ceiling": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "color_mode": "rgb",
+     "brightness": 255,
+     "rgb_color": [
+      255,
+      120,
+      0
+     ],
+     "friendly_name": "Hall Ceiling",
+     "supported_features": 40
+    }
+   },
+   "light.bedroom_accent": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "friendly_name": "Bedroom Strip Accent",
+     "supported_features": 40
+    }
+   },
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.hall_ceiling",
+    "pl": "zha",
+    "tk": "light",
+    "di": "dev-hall",
+    "en": "Ceiling",
+    "np": "device"
+   },
+   {
+    "ei": "light.bedroom_accent",
+    "pl": "zha",
+    "tk": "light",
+    "di": "dev-bed",
+    "en": "Accent",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hall",
+    "name": "Hall"
+   },
+   {
+    "id": "dev-bed",
+    "name": "Bedroom"
+   },
+   {
+    "id": "dev-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}
