@@ -233,7 +233,7 @@ class OfflineRelaysTest {
     }
 
     @Test fun aProxyWhoseHomeAssistantIsDownIsNoAnswer() {
-        fun answering(status: String): Boolean = ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { s -> // nosemgrep: a loopback socket
+        fun answering(status: String): Boolean = ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { s -> // nosemgrep
             thread(isDaemon = true) {
                 s.accept().use { c ->
                     val r = c.getInputStream().bufferedReader()
@@ -246,7 +246,7 @@ class OfflineRelaysTest {
         assertTrue(answering("200 OK"))
         assertTrue(answering("404 Not Found"))
         assertFalse(answering("502 Bad Gateway"))
-        val closed = ServerSocket(0).use { it.localPort } // nosemgrep: a free port
+        val closed = ServerSocket(0).use { it.localPort } // nosemgrep
         assertFalse(HomeAssistantReach.answers("http://127.0.0.1:$closed"))
     }
 }
