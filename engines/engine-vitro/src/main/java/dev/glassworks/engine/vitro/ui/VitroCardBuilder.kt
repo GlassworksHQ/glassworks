@@ -294,7 +294,7 @@ private val buildFrames = ThreadLocal<ArrayList<View>?>()
 internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (View) -> Unit, root: View): View {
     val title = card.title?.takeIf { it.isNotEmpty() } ?: return root.also(pad)
     val exact = root is ExactStackColumn
-    return (if (exact) ExactStackColumn(context) else LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }).apply {
+    return (if (exact) TitledStackColumn(context) else TitledColumn(context)).apply {
         // CSS `overflow: visible`, as [ExactStackColumn] and the grid.
         clipChildren = false
         clipToPadding = false

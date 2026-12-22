@@ -153,6 +153,53 @@ class AreaControlsSpillTest {
     @Test
     fun aButtonPastTheCardTakesTapsOnARightToLeftPage() = checkSpilledTaps(rtl = true)
 
+    /** A row of [cards] as the dashboard builds it, [width] px wide, drawn. */
+    private fun drawn(width: Int, cards: String): Pair<HorizontalStackRow, android.graphics.Bitmap> {
+        val vitro = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession(); holdFirstBuildForStatesMs = 0 }
+        activity.setContentView(vitro)
+        vitro.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{"type":"horizontal-stack","cards":[$cards]}]}]}""")), null)
+        repeat(3) { ShadowLooper.idleMainLooper(); layOut(vitro, width, 600) }
+        val row = all(vitro).filterIsInstance<HorizontalStackRow>().first()
+        return row to android.graphics.Bitmap.createBitmap(row.width, row.height, android.graphics.Bitmap.Config.ARGB_8888).also { row.draw(android.graphics.Canvas(it)) }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aCardThatSpillsIsDrawnOverTheNextStacksTitleAndTheTitleUnderEveryCard() {
+        // #3382's device run, 150 px: the controls run over the second column's "Den". HA paints the plain title first.
+        for (second in listOf("grid" to ""","columns":1,"square":false""", "vertical-stack" to "")) {
+            fun cards(title: String) = """{"type":"vertical-stack","cards":[$area]},{"type":"${second.first}"${second.second},"title":"$title","cards":[$tile]}"""
+            val (row, bmp) = drawn(150, cards("\u2588\u2588\u2588\u2588"))
+            val (_, bare) = drawn(150, cards("\u00a0"))
+            val title = all(row).filterIsInstance<dev.glassworks.engine.vitro.cards.CssBlockText>().single { "\u2588" in it.text }
+            val box = boxOf(title, row)
+            val ink = title.currentTextColor
+            // Where a control shows without the title, the title's own color never does: it's under the control's.
+            val icons = buttons(row).map { boxOf(it, row) }.filter { Rect.intersects(it, box) }
+            assertTrue("${second.first}: a control over the title: $box ${buttons(row).map { boxOf(it, row) }}", icons.isNotEmpty())
+            var titled = 0
+            for (b in icons) for (y in b.top until minOf(b.bottom, bmp.height)) for (x in maxOf(b.left, 0) until minOf(b.right, bmp.width)) {
+                // Past its round corners the control shows nothing.
+                if (android.graphics.Color.alpha(bare.getPixel(x, y)) >= 32 && bare.getPixel(x, y) != ink && bmp.getPixel(x, y) == ink) titled++
+            }
+            assertEquals("${second.first}: no px of the title is over a control", 0, titled)
+            // Outside the controls it still shows, once.
+            assertTrue("${second.first}: the title itself", (0 until bmp.width).any { x -> (box.top until minOf(box.bottom, bmp.height)).any { y -> bmp.getPixel(x, y) == ink } })
+        }
+    }
+
+    @Test
+    fun aRowWithNothingSpillingLeavesItsTitlesToTheirStacks() {
+        val stacks = """{"type":"grid","columns":1,"square":false,"title":"Den","cards":[$tile]},{"type":"vertical-stack","title":"Attic","cards":[$tile]}"""
+        val (wide, _) = drawn(1200, stacks)
+        assertEquals(listOf(null, null), all(wide).filterIsInstance<dev.glassworks.engine.vitro.ui.TitledStack>().map { it.titleDrawer })
+        val (narrow, _) = drawn(150, """{"type":"vertical-stack","cards":[$area]},$stacks""")
+        assertEquals(listOf(narrow, narrow), all(narrow).filterIsInstance<dev.glassworks.engine.vitro.ui.TitledStack>().map { it.titleDrawer })
+        // The card stops spilling as it's laid out: the row knows on its next measure.
+        repeat(2) { narrow.forceLayout(); layOut(narrow, 3000, 200) }
+        assertEquals("wide again", listOf(null, null), all(narrow).filterIsInstance<dev.glassworks.engine.vitro.ui.TitledStack>().map { it.titleDrawer })
+    }
+
     @Test
     fun aCardThatLeavesAndComesBackStillSpills() {
         val row = row(500)

@@ -67,8 +67,49 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // HA lets a card's overflowing content paint into the gap, e.g. narrow inline area controls.
-        clipChildren = !cardSpills(this)
+        val spills = cardSpills(this)
+        clipChildren = !spills
         clipToPadding = clipChildren
+        for (t in titles) if (t.titleDrawer === this) t.titleDrawer = null
+        titles.clear()
+        if (spills) takeTitles(this)
+    }
+
+    /** The titles of the stacks in this row while a card in it spills: drawn before the cards ([TitledStack]). */
+    private val titles = ArrayList<TitledStack>(0)
+
+    private fun takeTitles(group: android.view.ViewGroup) {
+        for (i in 0 until group.childCount) {
+            val v = group.getChildAt(i)
+            if (v is TitledStack) {
+                v.titleDrawer = this
+                titles += v
+            }
+            // A card's own background is over what the row draws first: a title inside one stays with it.
+            if (v is android.view.ViewGroup && v !is CardSurface) takeTitles(v)
+        }
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        // A row this one is in may have taken them since, to draw under its own cards.
+        for (t in titles) if (t.titleDrawer === this) drawTitle(canvas, t)
+        super.dispatchDraw(canvas)
+    }
+
+    private fun drawTitle(canvas: android.graphics.Canvas, stack: TitledStack) {
+        var x = 0f
+        var y = 0f
+        var v = stack as View
+        while (v !== this) {
+            if (v.visibility != VISIBLE) return
+            x += v.x
+            y += v.y
+            v = v.parent as? View ?: return
+        }
+        canvas.save()
+        canvas.translate(x, y)
+        stack.drawTitle(canvas)
+        canvas.restore()
     }
 
     /**
@@ -88,6 +129,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         mirrorChildren(this, withinPadding = true)
+        // Where the titles are is in this row's own drawing.
+        if (titles.isNotEmpty()) invalidate()
     }
 
     /**
