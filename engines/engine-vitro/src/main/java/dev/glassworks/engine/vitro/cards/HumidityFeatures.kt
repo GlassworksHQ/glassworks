@@ -121,7 +121,7 @@ internal fun FeatureHost.buildTargetHumidityFeature(cfg: JSONObject?, entityId: 
             val v = target
             val lo = min(s)
             val hi = max(s)
-            slider.scale = SliderScale(lo, hi, step(s), "%") { humidity ->
+            slider.scale = SliderScale(lo, hi, step(s), "%", v) { humidity ->
                 ctx.store[entityId]?.takeIf { it.state != "unavailable" && shown(it) }?.let { send(it, humidity) }
             }
             slider.setValue(if (v != null && hi > lo) ((v.coerceIn(lo, hi) - lo) / (hi - lo)).toFloat() else 0f, active = v != null)

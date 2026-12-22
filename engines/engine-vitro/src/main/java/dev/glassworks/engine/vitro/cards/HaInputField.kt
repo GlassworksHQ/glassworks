@@ -285,8 +285,16 @@ internal class HaInputField(
 
     /** `_valueChanged`: what was typed goes out once; "unavailable" and "unknown" are no values, and go back. */
     private fun commit() {
-        val text = typed?.text?.toString() ?: return
-        if (disabled || !edited) return drop()
+        if (typed == null) return
+        if (disabled) return drop()
+        if (!edited) {
+            // Left as it was, or already sent (Done, then the focus goes): the entity's value, checked all the same
+            // (`autoValidate` on every blur).
+            if (typed.text.toString() != bound) showBound()
+            invalid = !rules.allows(typed.text.toString())
+            return refresh()
+        }
+        val text = typed.text.toString()
         edited = false
         invalid = !rules.allows(text)
         if (text == bound) return

@@ -709,5 +709,5 @@ internal fun shownNow(ctx: VitroCardContext, c: CardConfig): Boolean {
 
 internal object LayoutCardSpec : CardSpec(
     type = "custom:layout-card",
-    build = { if (card.raw.has("layout_type")) LayoutCardView(ctx, card, childBuilder) else MasonryLayoutCard(ctx, card, childBuilder) },
+    build = { if (!card.raw.isNull("layout_type")) LayoutCardView(ctx, card, childBuilder) else MasonryLayoutCard(ctx, card, childBuilder) },
 )

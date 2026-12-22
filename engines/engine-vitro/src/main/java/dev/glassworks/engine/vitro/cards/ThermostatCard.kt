@@ -281,7 +281,11 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             dial.onSelect = { styleSteppers() }
             observe(eid) { s ->
                 // hui-thermostat-card and hui-humidifier-card: hui-warning instead of the card while the entity doesn't exist.
-                if (showEntityNotFound(eid, s)) return@observe
+                // Its features go with it (told there's no entity): they come back on what HA has then.
+                if (showEntityNotFound(eid, s)) {
+                    featureBinders.forEach { it(null) }
+                    return@observe
+                }
                 setTitle(config.name(s) ?: s?.displayName ?: eid)
                 featureBinders.forEach { it(s) }
                 if (humid) {

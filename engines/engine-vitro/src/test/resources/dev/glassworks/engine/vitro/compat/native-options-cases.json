@@ -584,6 +584,8 @@
       "card": { "type": "custom:vertical-stack-in-card", "cards": [{ "type": "custom:auto-entities", "card": { "type": "entities" }, "filter": { "include": [{ "domain": "light" }] } }] } },
     { "what": "layout-card: without a layout_type is HA's masonry, whatever the layout says", "route": "native",
       "card": { "type": "custom:layout-card", "layout": "vertical", "column_width": 1000, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
+    { "what": "layout-card: a blank layout_type is none", "route": "native",
+      "card": { "type": "custom:layout-card", "layout_type": null, "cards": [{ "type": "tile", "entity": "light.desk" }] } },
     { "what": "layout-card: a gap for the rows and one for the columns is native", "route": "native",
       "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": { "grid-template-columns": "1fr 1fr", "grid-gap": "8px 24px" }, "cards": [{ "type": "custom:mushroom-entity-card", "entity": "light.desk" }] } },
     { "what": "layout-card: three gaps fail", "route": "island",

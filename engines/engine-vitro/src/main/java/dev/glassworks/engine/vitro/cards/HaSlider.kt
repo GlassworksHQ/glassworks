@@ -131,9 +131,29 @@ internal class HaHorizontalSliderView(
 
     /** The entity's own values, which TalkBack reads and keys step through; none for a plain percentage. */
     var scale: SliderScale? = null
+        set(v) {
+            field = v
+            if (dragging) return
+            if (!access.editing) { exact = v?.value; return }
+            // New limits while a key is held: its value stays, and its place on the track moves.
+            val e = exact ?: return
+            if (v == null) return
+            fraction = shown(v.fractionOf(e))
+            targetFraction = fraction
+            invalidate()
+        }
+
+    /**
+     * The scale's value itself: the entity's ([SliderScale.value]) until a key or TalkBack moves it, then theirs until HA
+     * answers. Null once a finger has it: only the track's fraction knows a drag's.
+     */
+    private var exact: Double? = null
 
     /** The scale's value the slider shows or is heading to; null without one. */
-    private fun scaleValue(): Double? = scale?.takeIf { active }?.valueAt(shown(targetFraction))
+    private fun scaleValue(): Double? = exact ?: scale?.takeIf { active }?.valueAt(shown(targetFraction))
+
+    /** Where the scale counts its steps from: [scaleValue], or the range's start. */
+    private fun SliderScale.at(): Double = bounded(exact ?: valueAt(shown(targetFraction)))
 
     /** Where the fill is heading: the last value set or dragged to, even while it is still animating there. */
     private var targetFraction = 0f
@@ -169,6 +189,7 @@ internal class HaHorizontalSliderView(
         boundActive = active
         // A drag or a key edit keeps what it shows until it ends.
         if (dragging || access.editing) return
+        exact = scale?.value
         val clamped = shown(value.coerceIn(0f, 1f))
         if (clamped == targetFraction && active == this.active) return
         this.active = active
@@ -202,6 +223,7 @@ internal class HaHorizontalSliderView(
     }
 
     private fun dragTo(x: Float, w: Float) {
+        exact = null
         fractionAnimator?.cancel()
         fractionAnimator = null
         fraction = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
@@ -229,20 +251,24 @@ internal class HaHorizontalSliderView(
      * a drag is when it's let go (HA's `keyup`); TalkBack's steps are sent at once.
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { 0 }, max = { scale?.steps ?: 100 }, step = { 1 },
+        min = { 0 }, max = { scale?.let { it.steps(it.at()) } ?: 100 }, step = { 1 },
         mirrored = { mirrored },
         scrollsByStep = { scale != null },
-        value = { scale?.let { it.index(it.valueAt(shown(targetFraction))) } ?: Math.round(shown(targetFraction) * 100f) },
+        value = { scale?.let { it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
         preview = { v ->
             fractionAnimator?.cancel()
             fractionAnimator = null
-            fraction = shown(scale?.let { it.fractionOf(it.moved(scaleValue(), v)) } ?: (v / 100f))
+            exact = scale?.moved(scaleValue(), v)
+            fraction = shown(exact?.let { scale?.fractionOf(it) } ?: (v / 100f))
             targetFraction = fraction
             active = fraction > 0f || keepBar
             invalidate()
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { v -> scale?.let { it.set(it.valueAt(shown(targetFraction))) } ?: onCommit(v / 100f) },
+        commit = { v ->
+            val value = scale?.at()
+            if (value != null) scale?.set?.invoke(value) else onCommit(v / 100f)
+        },
         // A cancelled key or focus gone mid-edit: back to HA's value, nothing sent.
         restore = { setValue(boundFraction, boundActive) },
     )

@@ -640,7 +640,14 @@ object ParityGates {
         if (run.faded) return "faded at its row's end"
         val shown = norm(run.visible)
         val whole = norm(run.text)
-        return "cut at its row's end".takeIf { run.lines == 1 && shown.isNotEmpty() && '…' !in shown && shown != whole && shown in whole }
+        return "cut at its row's end".takeIf { run.lines == 1 && shown.isNotEmpty() && '…' !in shown && shown.length < whole.length && within(shown, whole) }
+    }
+
+    /** Whether [part]'s characters are all in [whole], in their order: a cut in mixed Hebrew and English leaves some from each side. */
+    private fun within(part: String, whole: String): Boolean {
+        var i = 0
+        for (c in whole) if (i < part.length && part[i] == c) i++
+        return i == part.length
     }
 
     /**

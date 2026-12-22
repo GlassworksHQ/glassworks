@@ -472,6 +472,14 @@ class NativeCardsAndRowsTest {
 
     // ---- small cards ----
 
+    @Test fun aBlankLayoutTypeIsNone() {
+        // `layout_type:` with nothing after it is a null: layout-card then uses HA's own masonry view, as without the key.
+        val view = VitroView(activity, store, Color.BLACK).apply { useTestSession() }
+        fun drawn(type: String) = view.buildCard(card("""{"type": "custom:layout-card", $type "cards": [{"type": "tile", "entity": "light.a"}]}"""), ctx(), false)
+        for (none in listOf("", """"layout_type": null,""")) assertTrue(none, all(drawn(none)).any { it is dev.glassworks.engine.vitro.cards.MasonryLayoutCard })
+        assertTrue(all(drawn(""""layout_type": "masonry",""")).any { it is LayoutCardView })
+    }
+
     // hui-statistic-card.ts:155–157,268–273. A type is required, but the unit defaults to the entity's.
     @Test fun blankStatisticTypeIsRejected() {
         val c = card("""{"type":"statistic","entity":"sensor.energy","period":{"calendar":{"period":"month"}},"stat_type":null}""")
