@@ -293,6 +293,18 @@ class EnergyChartsTest {
     }
 
     @Test
+    fun talkBacksTapOnADevicesChartSaysTheOneThatUsedTheMost() {
+        withDevices()
+        // The donut has what no device took, too.
+        for ((shape, most) in listOf("bar" to "Car", "pie" to "Untracked consumption")) {
+            chart(show(card("energy-devices-graph", ",modes:['$shape']"))).performClick()
+            idle()
+            val said = tip().orEmpty()
+            assertTrue("$shape: $said", said.startsWith(most) && "kWh" in said)
+        }
+    }
+
+    @Test
     fun aDevicesChartIsAControlWithItsDevicesInIt() {
         withDevices()
         for (shape in listOf("bar", "pie")) assertTrue(shape, devicesChartIsAControl(shape))

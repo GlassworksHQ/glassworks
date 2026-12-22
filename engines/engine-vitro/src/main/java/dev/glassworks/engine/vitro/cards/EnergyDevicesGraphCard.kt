@@ -82,11 +82,17 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         draw()
     }
 
-    /** A tap on a device's name opens it, one on its bar or slice says what it used and where it is. */
-    private fun tapped(x: Float, y: Float) {
+    /**
+     * A tap on a device's name opens it, one on its bar or slice says what it used and where it is. TalkBack's tap is nowhere
+     * ([onTapAt]): it's told about the device that used the most.
+     */
+    private fun tapped(tapX: Float, tapY: Float) {
         ChartTips.close()
-        names.firstOrNull { it.first.contains(x, y) }?.let { return ctx.openMoreInfo(it.second) }
-        val at = hit(x, y) ?: return
+        val nowhere = tapX.isNaN()
+        val x = if (nowhere) chart.width / ctx.dp / 2f else tapX
+        val y = if (nowhere) chart.height / ctx.dp / 2f else tapY
+        if (!nowhere) names.firstOrNull { it.first.contains(x, y) }?.let { return ctx.openMoreInfo(it.second) }
+        val at = (if (nowhere) shown.firstOrNull()?.let { DeviceScene.Hit(it, false) } else hit(x, y)) ?: return
         val d = at.slice
         val v = (if (at.compared) d.compared else d.value) ?: return
         val locale = HaLocale.current
