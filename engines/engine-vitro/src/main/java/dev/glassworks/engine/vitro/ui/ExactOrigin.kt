@@ -135,15 +135,25 @@ internal object ExactOrigin {
      * measures ([MeasuresFromOriginY]) or lays out ([LaysOutFromOriginY]), and down to the grids and stacks in [v]
      * ([HandsOnOriginY]), each of which measures again and lays out only the cards whose own fraction it changes. A card
      * that doesn't read it keeps its measure, stretched in its row too (#3235 review). Whether anything in [v] reads it.
+     *
+     * Only a card its parent measures again for it ([readsFractionInMeasure]) is marked for layout. One read only as it's
+     * laid out goes through [layOutReaders], which clears no marks: they stayed on the views down to the reader, and
+     * stopped the next real request in there on its way up (a tile in a stack-in-card whose entity HA removed never
+     * measured its "Entity not found").
      */
-    fun relayoutY(v: View): Boolean {
+    fun relayoutY(v: View): Boolean = if (readsFractionInMeasure(v)) forceY(v) else laysOutFromY(v)
+
+    private fun laysOutFromY(v: View): Boolean =
+        v is LaysOutFromOriginY || v is ViewGroup && (0 until v.childCount).any { laysOutFromY(v.getChildAt(it)) }
+
+    private fun forceY(v: View): Boolean {
         if (v is HandsOnOriginY) {
             v.forceLayout()
             v.fractionOnly = true
             return true
         }
         var reads = v is MeasuresFromOriginY || v is LaysOutFromOriginY
-        if (v is ViewGroup) for (i in 0 until v.childCount) if (relayoutY(v.getChildAt(i))) reads = true
+        if (v is ViewGroup) for (i in 0 until v.childCount) if (forceY(v.getChildAt(i))) reads = true
         if (reads) v.forceLayout()
         return reads
     }

@@ -64,6 +64,7 @@ internal class WholeTops(private val page: View, private val web: Web) : ViewTre
             val rounding = own && card is ExactHeight && card.measuredHeight == height - 1 && !readsFractionInMeasure(card)
             if (card.measuredHeight != height && !rounding) measure(MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             card.layout(card.left, card.top, card.right, card.top + height)
+            ExactOrigin.layOutReaders(card)
         }
         given[card] = height
     }
