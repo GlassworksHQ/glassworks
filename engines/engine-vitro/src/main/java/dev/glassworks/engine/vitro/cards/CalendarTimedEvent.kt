@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
@@ -51,6 +52,8 @@ internal class CalendarTimedEvent(
         // Each text one line that never wraps (`white-space: nowrap`): a title or a time wider than its box runs on
         // past it and is clipped there, so "PM" never drops to a second line and out of the event's box.
         for (v in listOf(time, title)) {
+            // In the page's direction: a day view's "09:30 - 10:15" reads from the right in Hebrew.
+            (v as? GeckoCutText)?.pageParagraph = true
             v.maxLines = 1
             v.setHorizontallyScrolling(true)
             addView(v)
