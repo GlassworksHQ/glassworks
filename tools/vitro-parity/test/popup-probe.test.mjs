@@ -35,20 +35,21 @@ test("a pop-up's hash is in its web render's key, and a capture leaves its page 
 /** A page whose address, history and clock the test holds, with one pop-up of [classes] (null: none on the page). */
 function page(classes, now) {
   const events = [];
-  const el = classes && { classList: { contains: (c) => classes.includes(c) }, getBoundingClientRect: () => ({ width: 540, height: 600 }) };
+  const node = (localName, parentElement = null, names = []) => ({ localName, parentElement, classList: { contains: (c) => names.includes(c) }, getRootNode: () => ({}) });
+  const el = classes && { ...node('div', null, classes), getBoundingClientRect: () => ({ left: 0, top: 0, right: 540, bottom: 600, width: 540, height: 600 }) };
   const g = {
     location: { hash: '', href: 'http://ha.invalid/lovelace/0?kiosk' },
     history: { state: { root: true }, pushState(state, _, url) { g.pushed.push([state, url]); g.location.hash = url.slice(url.indexOf('#')); } },
     window: { dispatchEvent: (e) => events.push(e) },
-    document: { querySelectorAll: () => (el ? [{ classList: { contains: () => false }, shadowRoot: { querySelectorAll: () => [el] } }] : []) },
+    document: { getElementById: (id) => (id === 'bubble-card-migration-notice-host' ? g.notice : null), elementFromPoint: (x, y) => g.over?.(x, y, node) ?? el, querySelectorAll: () => (el ? [{ classList: { contains: () => false }, shadowRoot: { querySelectorAll: () => [el] } }] : []) },
     performance: { now: () => now.t },
-    pushed: [], events, el,
+    innerWidth: 1080, innerHeight: 720, pushed: [], events, el, notice: null, over: null,
   };
   return g;
 }
 
 function on(g, fn) {
-  const names = ['location', 'history', 'window', 'document', 'performance'];
+  const names = ['location', 'history', 'window', 'document', 'performance', 'innerWidth', 'innerHeight'];
   const before = names.map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)]);
   for (const n of names) Object.defineProperty(globalThis, n, { value: g[n], configurable: true, writable: true });
   try { return fn(); } finally {
@@ -71,6 +72,18 @@ test("the link is followed once, asked again after 5 s, and never with a detail 
   assert.ok(g.events.every((e) => e.detail === undefined));
 });
 
+test("Bubble's notice about its older format is dismissed first, and nothing is read while it's up", () => {
+  const g = page(['bubble-pop-up', 'is-popup-opened'], { t: 1 });
+  let clicks = 0;
+  g.location.hash = '#kitchen';
+  g.notice = { querySelector: (s) => (s === '[data-dialog="close"][slot="secondaryAction"]' ? { click: () => { clicks += 1; } } : null) };
+  assert.equal(on(g, () => popUpState({ popup: '#kitchen' })), null);
+  assert.equal(clicks, 1);
+  assert.equal(g.events.length + g.pushed.length, 0, 'the link waits for it');
+  g.notice = null;
+  assert.equal(on(g, () => popUpState({ popup: '#kitchen' })).el, g.el);
+});
+
 test('a pop-up counts once it is open and no longer sliding, under its own hash only', () => {
   const state = (classes, hash = '#kitchen') => {
     const g = page(classes, { t: 1 });
@@ -85,6 +98,21 @@ test('a pop-up counts once it is open and no longer sliding, under its own hash 
   assert.equal(state(['bubble-pop-up', 'is-popup-closed'])[0], null);
   assert.equal(state(['bubble-pop-up', 'is-popup-opened'], '#garage')[0], null);
   for (const popup of [undefined, '', 'kitchen', true]) assert.equal(popUpState({ popup }), null);
+});
+
+test("a pop-up under something that isn't the view's own isn't read, and what covers it is named", () => {
+  const read = (over) => {
+    const g = page(['bubble-pop-up', 'is-popup-opened'], { t: 1 });
+    g.location.hash = '#kitchen';
+    g.over = over;
+    const r = on(g, () => popUpState({ popup: '#kitchen' }));
+    return r.cover ?? (r.el === g.el ? 'read' : r);
+  };
+  assert.equal(read(null), 'read');
+  assert.equal(read((x, y, node) => (y > 560 ? node('div', node('ha-toast', node('notification-manager'))) : null)), 'ha-toast');
+  assert.equal(read((x, y, node) => (x > 500 ? node('div', node('body')) : null)), 'div');
+  assert.equal(read((x, y, node) => (y > 560 ? node('div', node('bubble-card', node('hui-root'))) : null)), 'read', "a card of the view, as Bubble's footer");
+  assert.equal(read((x, y, node) => (x < 20 && y < 20 ? node('div', null, ['bubble-backdrop']) : null)), 'read', 'the scrim at a round corner');
 });
 
 test('the driver hands both sides the hash, and the page only once the view has drawn', () => {

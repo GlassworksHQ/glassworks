@@ -776,7 +776,7 @@ async function main() {
         const cameras = cameraRecord(await fetch(`${fake.origin}/clarity/cameras`).then((x) => x.json()).catch(() => null));
         if (cameras) r.fakeCameras = cameras;
         writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
-        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
+        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}${r.dump?.popUpCover ? ` (its pop-up is under a ${r.dump.popUpCover})` : ''}`);
         guard.drew(r.batch, r.engine, r.dump?.slots?.length ?? 0, views.get(r.batch)?.expectSlots);
         if (r.blank) {
           // A capture of one flat fill while the page held cards (DeviceParityRun): the screen is drawn once more.

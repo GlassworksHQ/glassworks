@@ -26,6 +26,43 @@ const CARDS = [
   { type: 'vertical-stack', cards: [popUp('#garage', 'Garage'), inside('Garage door')] },
 ];
 
+/**
+ * What is drawn over the middle of the pop-up in [slot], runs in the page: every element above it, those that let
+ * touches through too (`pointer-events: none`), which the probe's own check can't see. An element with nothing to paint is
+ * looked past: HA keeps an empty layer over every page for its winter effect (`ha-snowflakes`).
+ */
+function drawnOver(slot) {
+  const roots = [document];
+  for (let i = 0; i < roots.length; i++) for (const e of roots[i].querySelectorAll('*')) if (e.shadowRoot) roots.push(e.shadowRoot);
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('*, *::before { pointer-events: auto !important; }');
+  for (const r of roots) r.adoptedStyleSheets = [...r.adoptedStyleSheets, sheet];
+  const paints = (e) => {
+    const st = getComputedStyle(e);
+    return !/^(rgba\(.*, 0\)|transparent)$/.test(st.backgroundColor) || st.backgroundImage !== 'none' || st.boxShadow !== 'none' || parseFloat(st.borderTopWidth) > 0
+      || ['svg', 'path', 'img', 'canvas', 'video'].includes(e.localName) || [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
+  };
+  const top = (root, x, y) => {
+    for (const e of root.elementsFromPoint(x, y)) {
+      if (e.getRootNode() !== root) continue;
+      const hit = (e.shadowRoot && top(e.shadowRoot, x, y)) || (paints(e) && e);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const out = new Set();
+  for (let y = slot.y + 60; y < Math.min(slot.y + slot.h, innerHeight) - 20; y += 40) {
+    for (let x = slot.x + 60; x < slot.x + slot.w - 60; x += 40) {
+      const hit = top(document, x, y);
+      let inside = false;
+      for (let e = hit; e; e = e.assignedSlot || e.parentElement || e.getRootNode().host) if (e.classList?.contains('bubble-pop-up')) inside = true;
+      if (!inside && hit) out.add(hit.localName + (hit.id ? `#${hit.id}` : '') + (typeof hit.className === 'string' && hit.className ? `.${hit.className}` : ''));
+    }
+  }
+  for (const r of roots) r.adoptedStyleSheets = r.adoptedStyleSheets.filter((x) => x !== sheet);
+  return [...out];
+}
+
 test('the device probe opens a Bubble pop-up by its hash and reads it alone, in both formats', { skip }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const fake = await startFake(ROOT, CORPUS, { cards: CARDS });
@@ -54,15 +91,28 @@ test('the device probe opens a Bubble pop-up by its hash and reads it alone, in 
       assert.equal(new URL(page.url()).hash, hash);
       const [slot] = open.slots;
       assert.equal(slot.type, 'bubble-pop-up');
+      assert.ok(!('column' in slot), 'the masonry column of a card behind it');
       assert.ok(slot.w > 300 && slot.h > 300, JSON.stringify(slot));
       const texts = open.texts.filter((t) => t.slot === 0).map((t) => t.visible);
       assert.ok(texts.includes(name) && texts.includes(content), texts.join(', '));
       assert.ok(!open.texts.some((t) => t.visible === other || t.visible === 'On the dashboard'), 'only the open pop-up has texts');
       assert.deepEqual(open.regions.map((g) => g.name), ['popup']);
-      // It stays open while the run looks again, past the time the link is asked for again, and through a capture.
+      // It stays open while the run looks again, past the time the link is asked for again, and through a capture. Bubble's
+      // notice about its older format comes up in that time (2 s after the cards), and goes.
       await page.waitForTimeout(5500);
-      assert.equal((await probe(hash)).slots.length, 1);
-      assert.equal((await probe(hash, true)).slots.length, 1);
+      await settled(hash, (r) => r.slots.length === 1);
+      await page.waitForTimeout(500);
+      const capture = await probe(hash, true);
+      assert.deepEqual([capture.slots.length, capture.popUpCover], [1, null]);
+      assert.deepEqual(await page.evaluate(drawnOver, capture.slots[0]), [], 'something is drawn over the pop-up');
+      // What HA lays over a page is named, and the pop-up isn't read under it.
+      await page.evaluate(() => document.querySelector('home-assistant').dispatchEvent(new CustomEvent('hass-notification', { detail: { message: 'Over the pop-up', duration: -1, dismissable: true } })));
+      const covered = await settled(hash, (r) => r.popUpCover);
+      assert.match(covered.popUpCover, /toast/);
+      assert.equal(covered.slots.length, 0);
+      assert.match((await page.evaluate(drawnOver, capture.slots[0])).join(' '), /toast/, 'the check above sees what is drawn on top');
+      await page.reload();
+      await settled(null, (r) => r.texts.some((t) => t.visible === 'On the dashboard'));
     }
   } finally {
     await browser.close();

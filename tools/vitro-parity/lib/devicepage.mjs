@@ -2053,11 +2053,25 @@ export function actionDialog(opts) {
  * `location-changed` on the window), and asks again every 5 s, since Bubble only listens once its card is set up. Returns
  * `{el}`, the pop-up's own element, once it is open and no longer sliding (Bubble 3.4.3's `is-popup-opened` without
  * `is-opening` or `is-closing`, cards/pop-up/helpers.js). The event carries no detail: with `replace: false` a second one
- * would close the pop-up, as a second tap on its link does. Runs inside HA's page: self-contained, as [pageProbe].
+ * would close the pop-up, as a second tap on its link does.
+ *
+ * A view with a pop-up in Bubble's older format gets a dialog about it 2 s after its cards (`maybeShowMigrationNotice`,
+ * cards/pop-up/migration.js), over any pop-up. Its "Got it, don't show again" button is pressed first, and nothing is
+ * read until it's gone.
+ *
+ * Anything else over the pop-up that isn't the view's own (another dialog, a toast) makes the result `{cover}`, its
+ * element's name, with no `el`: a dump can't show it, only the picture does, so such a screen is never captured. A card
+ * of the view can lie over it as on a panel (Bubble's own footer does). Runs inside HA's page: self-contained, as
+ * [pageProbe].
  */
 export function popUpState(opts) {
   const hash = opts && opts.popup;
   if (typeof hash !== 'string' || !hash.startsWith('#')) return null;
+  const notice = document.getElementById('bubble-card-migration-notice-host');
+  if (notice) {
+    notice.querySelector('[data-dialog="close"][slot="secondaryAction"]')?.click();
+    return null;
+  }
   const open = (root) => {
     if (!root) return null;
     for (const e of root.querySelectorAll('*')) {
@@ -2073,7 +2087,30 @@ export function popUpState(opts) {
   if (el) {
     if (el.classList.contains('is-opening') || el.classList.contains('is-closing')) return null;
     const r = el.getBoundingClientRect();
-    return r.width >= 1 && r.height >= 1 ? { el } : null;
+    if (r.width < 1 || r.height < 1) return null;
+    const over = (x, y) => {
+      let hit = document.elementFromPoint(x, y);
+      while (hit?.shadowRoot) {
+        const inner = hit.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === hit) break;
+        hit = inner;
+      }
+      let name = null;
+      for (let e = hit; e; e = e.assignedSlot || e.parentElement || e.getRootNode().host) {
+        // The pop-up, a card of the view, or the scrim that shows past the pop-up's round corners.
+        if (e === el || e.localName === 'hui-root' || e.classList?.contains('bubble-backdrop')) return null;
+        if (!name && e.localName.includes('-')) name = e.localName;
+      }
+      return hit && (name || hit.localName);
+    };
+    // Every 24 px: closer than the thinnest thing HA lays over a page, a 48 px toast.
+    for (let y = r.top + 12; y < Math.min(r.bottom, innerHeight); y += 24) {
+      for (let x = r.left + 12; x < Math.min(r.right, innerWidth); x += 24) {
+        const cover = over(x, y);
+        if (cover) return { cover };
+      }
+    }
+    return { el };
   }
   if (!asked || asked.hash !== hash || now - asked.at > 5000) {
     window.__gwPopUpAsked = { hash, at: now };
@@ -3162,7 +3199,7 @@ export function probeSource(topLevelViewCards) {
     const art = (${mediaArtPending})(document, window.__gwMediaArt || (window.__gwMediaArt = new WeakMap()), () => new Image());
     r.mediaArtPending = art.pending;
     r.mediaArt = art.cards;
-    if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
+    if (m.columnOf.size && !opts?.popup && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
       // in the same frame.
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
@@ -3176,6 +3213,7 @@ export function probeSource(topLevelViewCards) {
       };
     }
     r.configHold = window.__gwConfigHold || null;
+    if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
     r.masonryPending = m.pending;
     r.masonryRelayouts = m.relayouts;
     r.masonry = m.views;
