@@ -211,7 +211,11 @@ class BubbleSubButtonTest {
     @Test fun itsColorsAreBubbles() {
         val case = JSONObject(java.io.File(dev.glassworks.testing.RepoFiles.root, "engines/engine-vitro/src/test/parity/corpus/bubble-card-sub-buttons-dark.json").readText())
         val states = case.getJSONObject("fixture").getJSONObject("states")
-        for (id in states.keys()) states.getJSONObject(id).let { s -> put(store, id, s.getString("state"), id, *s.getJSONObject("attributes").let { a -> a.keys().asSequence().map { it to a.get(it) } }.toList().toTypedArray()) }
+        for (id in states.keys()) {
+            val state = states.getJSONObject(id)
+            val attributes = state.getJSONObject("attributes").let { a -> a.keys().asSequence().associateWith<String, Any?>(a::get) }
+            store.putLocal(EntityState(id, state.getString("state"), mapOf("friendly_name" to id) + attributes, lastChanged = (now - 180_000) / 1000.0))
+        }
         val cards = case.getJSONObject("view_config").getJSONArray("cards")
         val bubble = JSONObject(javaClass.getResource("/dev/glassworks/engine/vitro/bubble-sub-buttons.json")!!.readText()).getJSONObject("colors")
         fun hex(c: Int?) = c?.let { "#%08x".format(it) }
