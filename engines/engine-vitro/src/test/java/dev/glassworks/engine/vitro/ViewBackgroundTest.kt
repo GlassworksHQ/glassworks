@@ -835,6 +835,128 @@ class ViewBackgroundTest {
     }
 
     @Test
+    fun reconnectRetriesFailedLocalUrlAndImageEntityAndSkipsDataUris() {
+        val png = testPngBytes(12, 8, 0xFF4488CC.toInt())
+        var online = false
+        val localHits = AtomicInteger(0)
+        val entityHits = AtomicInteger(0)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/wall.png") { ex ->
+                localHits.incrementAndGet()
+                if (online) {
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, png.size.toLong())
+                    ex.responseBody.use { it.write(png) }
+                } else {
+                    ex.sendResponseHeaders(503, -1)
+                    ex.close()
+                }
+            }
+            createContext("/api/image_proxy/image.front") { ex ->
+                entityHits.incrementAndGet()
+                if (online) {
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, png.size.toLong())
+                    ex.responseBody.use { it.write(png) }
+                } else {
+                    ex.sendResponseHeaders(503, -1)
+                    ex.close()
+                }
+            }
+            start()
+        }
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+        val store = EntityStore().apply {
+            putLocal(EntityState("image.front", "2026-01-01T00:00:00Z", mapOf("access_token" to "tok")))
+        }
+        val watchers = CopyOnWriteArrayList<(Boolean) -> Unit>()
+        val watchCalls = AtomicInteger(0)
+        val session = VitroSession(
+            haBase = base,
+            store = store,
+            accessToken = { "tok" },
+            callService = { _, _, _, _ -> },
+            callWs = { _, done -> done(false, null, null) },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+            haConnected = { online },
+            watchConnection = { cb ->
+                watchCalls.incrementAndGet()
+                watchers += cb
+                { watchers.remove(cb) }
+            },
+        )
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            this.session = session
+            resourcesList = emptyList()
+        }
+        val dataPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAIAAAAH5iiXAAAAOElEQVR42mPQjm4hG53MsiYbMYxaPGrxqMWjFo9aTLTFtlVRZKNqvx6y0ajFoxaPWjxq8ajFRCMAc6iQXUrkKSEAAAAASUVORK5CYII="
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [
+                        {
+                            "title": "Local",
+                            "path": "local",
+                            "background": {"image": "/local/wall.png", "attachment": "fixed"},
+                            "cards": [{"type": "markdown", "content": "L"}]
+                        },
+                        {
+                            "title": "Entity",
+                            "path": "entity",
+                            "background": {"image": "media-source://image/image.front", "attachment": "fixed"},
+                            "cards": [{"type": "markdown", "content": "E"}]
+                        },
+                        {
+                            "title": "Inline",
+                            "path": "inline",
+                            "background": {"image": "$dataPng", "attachment": "fixed"},
+                            "cards": [{"type": "markdown", "content": "D"}]
+                        }
+                    ]
+                }""",
+            ),
+        )
+
+        // 1. /local/wall.png fails while offline, then appears once after reconnect.
+        vv.setDashboard(dash, "local")
+        drainMain { localHits.get() == 1 && "backdrop" !in ImageLoads.describe() }
+        assertNull(vv.backdropController.activeImageDrawableForTests)
+        online = true
+        watchers.forEach { it(true) }
+        drainMain { vv.backdropController.activeImageDrawableForTests != null }
+        assertEquals(2, localHits.get())
+        // Reconnecting again must not reload an already-loaded /local/ image.
+        watchers.forEach { it(false) }
+        watchers.forEach { it(true) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, localHits.get())
+
+        // 2. image.* entity fails while offline, then appears once after reconnect even though state didn't change.
+        online = false
+        vv.openViewAsTab("entity")
+        drainMain { entityHits.get() == 1 && "backdrop" !in ImageLoads.describe() }
+        assertNull(vv.backdropController.activeImageDrawableForTests)
+        online = true
+        watchers.forEach { it(true) }
+        drainMain { vv.backdropController.activeImageDrawableForTests != null }
+        assertEquals(2, entityHits.get())
+        watchers.forEach { it(false) }
+        watchers.forEach { it(true) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, entityHits.get())
+
+        // 3. Inline data: URI does not register a connection watcher.
+        val beforeWatch = watchCalls.get()
+        vv.openViewAsTab("inline")
+        drainMain { vv.backdropController.activeImageDrawableForTests != null }
+        assertEquals("data: URI must skip watchConnection", beforeWatch, watchCalls.get())
+    }
+
+    @Test
     fun mediaSourceWaitersAreAlwaysAnsweredAcrossEpochChangeLateReplyAndClear() {
         val epoch = AtomicLong(1L)
         val pending = CopyOnWriteArrayList<(Boolean, Any?, JSONObject?) -> Unit>()

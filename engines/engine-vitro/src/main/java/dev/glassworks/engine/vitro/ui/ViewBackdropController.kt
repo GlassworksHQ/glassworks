@@ -12,6 +12,7 @@ import android.view.View.GONE
 import android.view.View.VISIBLE
 import android.view.ViewGroup
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.compat.DataImages
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeBackground
@@ -192,7 +193,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                     shownCacheGen = cacheGen
                     paintImage(cached, style, scrollTarget)
                     if (eid != null) {
-                        watchImageEntity(ctx, eid, entityUrl, style, key, gen, scrollTarget, ::paintImage)
+                        watchImageEntity(ctx, eid, entityUrl, style, key, gen, scrollTarget, ::paintImage) {}
                     }
                     return
                 }
@@ -215,6 +216,7 @@ internal class ViewBackdropController(private val host: VitroView) {
         gen: Int,
         scrollTarget: View?,
         paintImage: (MediaSourceResolver.DecodedBitmap, ViewImageBackground, View?) -> Unit,
+        onLoaded: () -> Unit,
     ) {
         var lastEntityUrl = initialEntityUrl
         entityUnsub = ctx.store.subscribe(eid) { s ->
@@ -224,7 +226,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                 if (nextUrl != null && nextUrl != lastEntityUrl) {
                     lastEntityUrl = nextUrl
                     VitroImageCache.removeBackdrop(key)
-                    fetchAndPaint(ctx, style, key, nextUrl.hashCode(), gen, scrollTarget, paintImage) {}
+                    fetchAndPaint(ctx, style, key, nextUrl.hashCode(), gen, scrollTarget, paintImage, onLoaded)
                 }
             }
         }
@@ -274,15 +276,20 @@ internal class ViewBackdropController(private val host: VitroView) {
 
         // HA's hui-view-background observes `image.*` entity updates for `media-source://image/image.<id>`.
         if (eid != null) {
-            watchImageEntity(ctx, eid, initialEntityUrl, style, key, gen, scrollTarget, paintImage)
-        } else if (MediaSourceResolver.isMediaSource(style.image)) {
-            // Re-resolve after reconnect only when the image did not load yet (never reload one already on screen).
+            watchImageEntity(ctx, eid, initialEntityUrl, style, key, gen, scrollTarget, paintImage, onLoaded)
+        }
+        // Retry any network-backed image (/local/, http(s), media-source://, image.*) after reconnect until it has
+        // loaded once (e.g. panel booted from warm cache before Wi-Fi came up). Skip inline data: URIs.
+        if (!DataImages.isDataUri(style.image.trim())) {
             connUnsub = ctx.watchConnection { connected ->
                 ctx.main.post {
                     if (gen != generation) return@post
                     if (connected && !loaded) {
-                        MediaSourceResolver.invalidate(ctx, style.image)
-                        fetchAndPaint(ctx, style, key, null, gen, scrollTarget, paintImage, onLoaded)
+                        if (eid == null && MediaSourceResolver.isMediaSource(style.image)) {
+                            MediaSourceResolver.invalidate(ctx, style.image)
+                        }
+                        val stamp = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it])?.hashCode() }
+                        fetchAndPaint(ctx, style, key, stamp, gen, scrollTarget, paintImage, onLoaded)
                     }
                 }
             }
