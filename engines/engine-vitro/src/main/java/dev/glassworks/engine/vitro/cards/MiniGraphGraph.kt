@@ -216,6 +216,7 @@ internal class MiniGraphGraph(
     fun fill(line: Path, c: Coords): Path {
         val p = Path(line.ops.size + 3, line.args.size + 4)
         p.append(line)
+        p.closing()
         val bottom = height + marginY * 4
         p.line(width - marginX * 2, bottom)
         p.line(c.x[0], bottom)
@@ -251,12 +252,19 @@ internal class MiniGraphGraph(
         private var o = 0
         private var a = 0
 
+        /** The first of [args] that closes a fill, not a point of its line: past them all for a line. */
+        var closesAt = argCount
+            private set
+
         fun move(x: Double, y: Double) { ops[o++] = MOVE; args[a++] = x; args[a++] = y }
         fun line(x: Double, y: Double) { ops[o++] = LINE; args[a++] = x; args[a++] = y }
         fun quad(cx: Double, cy: Double, x: Double, y: Double) {
             ops[o++] = QUAD; args[a++] = cx; args[a++] = cy; args[a++] = x; args[a++] = y
         }
         fun close() { ops[o++] = CLOSE }
+
+        /** What follows closes the fill along the graph's bottom. */
+        fun closing() { closesAt = a }
 
         /** [other]'s segments, appended. */
         fun append(other: Path) {
