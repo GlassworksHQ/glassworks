@@ -208,8 +208,20 @@ class MediaSourceImageTest {
     @Test
     fun leadingWhitespaceAndProtocolRelativeImageUrlsResolveAndLoad() {
         val png = testPngBytes(8, 8)
+        val haAuth = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        val foreignAuth = java.util.concurrent.CopyOnWriteArrayList<String?>()
         val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/local/a.png") { ex ->
+                haAuth += ex.requestHeaders.getFirst("Authorization")
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        val foreign = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                foreignAuth += ex.requestHeaders.getFirst("Authorization")
                 ex.responseHeaders.add("Content-Type", "image/png")
                 ex.sendResponseHeaders(200, png.size.toLong())
                 ex.responseBody.use { it.write(png) }
@@ -217,35 +229,61 @@ class MediaSourceImageTest {
             start()
         }
         server = srv
-        val hostPort = "127.0.0.1:${srv.address.port}"
-        val base = "http://$hostPort"
+        try {
+            val base = "http://127.0.0.1:${srv.address.port}"
+            val foreignHost = "127.0.0.1:${foreign.address.port}"
 
-        assertEquals("$base/local/a.png", ImageBody.resolve(" /local/a.png", base))
-        assertEquals("http://example.com/a.png", ImageBody.resolve("//example.com/a.png", base))
-        assertEquals("http://example.com/a.png", ImageBody.resolve("/\t/example.com/a.png", base))
-        assertEquals("http://example.com/a.png", ImageBody.resolve("\\\\example.com/a.png", base))
-        assertEquals("http://example.com/a.png", ImageBody.resolve("/\\example.com/a.png", base))
+            assertEquals("$base/local/a.png", ImageBody.resolve(" /local/a.png", base))
+            assertEquals("http://example.com/a.png", ImageBody.resolve("//example.com/a.png", base))
+            assertEquals("http://example.com/a.png", ImageBody.resolve("/\t/example.com/a.png", base))
+            assertEquals("http://example.com/a.png", ImageBody.resolve("\\\\example.com/a.png", base))
+            assertEquals("http://example.com/a.png", ImageBody.resolve("/\\example.com/a.png", base))
 
-        val session = VitroSession(
-            haBase = base,
-            store = EntityStore(),
-            accessToken = { "test-token" },
-            callService = { _, _, _, _ -> },
-            navigate = {},
-            openMoreInfo = {},
-            fetchHistory = { _, _, done -> done(emptyMap()) },
-            subscribeTemplate = { _, _ -> {} },
-        )
-        val ctx = VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), dark = true), ViewBuildTag()))
+            val session = VitroSession(
+                haBase = base,
+                store = EntityStore(),
+                accessToken = { "test-token" },
+                callService = { _, _, _, _ -> },
+                navigate = {},
+                openMoreInfo = {},
+                fetchHistory = { _, _, done -> done(emptyMap()) },
+                subscribeTemplate = { _, _ -> {} },
+            )
+            val ctx = VitroCardContext(session, CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), dark = true), ViewBuildTag()))
 
-        // Leading whitespace + protocol-relative URL actually decode into PictureCardView.
-        val card = PictureCardView(
-            ctx,
-            CardConfig("picture", raw = JSONObject("""{"type":"picture","image":" //$hostPort/local/a.png"}""")),
-        )
-        val iv = firstImageView(card)
-        drainMain { iv.drawable is BitmapDrawable }
-        assertNotNull((iv.drawable as? BitmapDrawable)?.bitmap)
+            // Leading-whitespace path on HA loads and sends HA's token to HA's own origin.
+            val haCard = PictureCardView(
+                ctx,
+                CardConfig("picture", raw = JSONObject().put("type", "picture").put("image", " /local/a.png")),
+            )
+            val haIv = firstImageView(haCard)
+            drainMain { haIv.drawable is BitmapDrawable }
+            assertNotNull((haIv.drawable as? BitmapDrawable)?.bitmap)
+            assertEquals(listOf("Bearer test-token"), haAuth)
+
+            // Every browser-resolved protocol-relative form (including tabs and backslashes) loads from the foreign
+            // origin and never sends HA's token there.
+            val foreignForms = listOf(
+                "//$foreignHost/f1.png",
+                "/\t/$foreignHost/f2.png",
+                "\\\\$foreignHost/f3.png",
+                "/\\$foreignHost/f4.png",
+                " //$foreignHost/f5.png",
+            )
+            for (rawUrl in foreignForms) {
+                val card = PictureCardView(
+                    ctx,
+                    CardConfig("picture", raw = JSONObject().put("type", "picture").put("image", rawUrl)),
+                )
+                val iv = firstImageView(card)
+                drainMain { iv.drawable is BitmapDrawable }
+                assertNotNull("failed to load $rawUrl", (iv.drawable as? BitmapDrawable)?.bitmap)
+            }
+            assertEquals(foreignForms.size, foreignAuth.size)
+            assertTrue("HA token leaked to foreign host: $foreignAuth", foreignAuth.all { it == null })
+        } finally {
+            foreign.stop(0)
+        }
     }
 
     @Test
