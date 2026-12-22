@@ -30,9 +30,10 @@
 // engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale/ (<tag>.json per locale and
 // languages.json) and the test string files. No Home Assistant, no device.
 //
-//   node tools/vitro-parity/locale-data.mjs              # everything: the tables (a browser) and the test strings
-//   node tools/vitro-parity/locale-data.mjs --strings    # the test strings only, no browser
-//   node tools/vitro-parity/locale-data.mjs --check      # fails unless the committed strings are what this makes (CI)
+//   node tools/vitro-parity/locale-data.mjs                  # everything: the tables (a browser) and the test strings (run --ranges-firefox right after so dateShortRange.* comes from Firefox)
+//   node tools/vitro-parity/locale-data.mjs --ranges-firefox # dateShortRange.* only, from Firefox matching GeckoView's major pin
+//   node tools/vitro-parity/locale-data.mjs --strings        # the test strings only, no browser
+//   node tools/vitro-parity/locale-data.mjs --check          # fails unless the committed strings are what this makes (CI)
 //
 // The test strings are every frontend key Vitro's code names (lib/localekeys.mjs: each literal, and BUILT_KEYS, the
 // keys it builds at run time), so never add one to the string files by hand (#1966: lanes did, to strings-en.json
@@ -52,6 +53,7 @@
 // `--ranges-firefox` patches only `dateShortRange.{sameMonth,sameYear,otherYear}` (and any month names they need) from
 // a Firefox release of the same major version as `engines/engine-gecko/build.gradle.kts`'s GeckoView pin (`FIREFOX=<path>`,
 // else `firefox` on PATH), recording its version as `rangesFirefox` in languages.json and refusing any other major version.
+// A full `locale-data.mjs` run takes `dateShortRange.*` from Chromium again, so run `--ranges-firefox` right after it.
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
