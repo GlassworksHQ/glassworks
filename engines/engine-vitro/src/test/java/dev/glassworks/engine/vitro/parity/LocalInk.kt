@@ -251,16 +251,27 @@ internal object LocalInk {
         }
     }
 
+    /**
+     * The core to weigh both sides against when each chose another one, or null when they chose the same or share neither.
+     * A graph line that shows through a stem tints a few of its pixels, and two levels decide whether they support each
+     * other: the tint was then the core on one side only, and the same digits weighed 12% apart.
+     */
+    fun sharedCore(web: ParityGates.Cores, vitro: ParityGates.Cores, color: Int): Int? =
+        if (same(web.chosen, vitro.chosen)) null
+        else listOf(web.chosen, vitro.chosen).filter { web.has(it) && vitro.has(it) }.minByOrNull { distance(it, color) }
+
     /** Use the observed core, even if it is only one pixel wide. Check its direction against the dump. */
     fun profile(
         px: IntArray, w: Int, color: Int, excluded: BooleanArray?, withColumns: Boolean,
-        silhouette: ParityGates.Profile? = null,
+        silhouette: ParityGates.Profile? = null, sharedCore: Int? = null,
     ): ParityGates.Profile? {
         // Prefer a supported stroke to a lone antialiased pixel near the declared color.
-        val core = px.indices.asSequence().filter { i ->
+        val strokes = px.indices.filter { i ->
             (excluded == null || !excluded[i]) && (i >= w && distance(px[i], px[i - w]) <= FLAT ||
                 i % w > 0 && distance(px[i], px[i - 1]) <= FLAT)
-        }.minByOrNull { distance(px[it], color) }?.let { px[it] } ?: return null
+        }.mapTo(LinkedHashSet()) { px[it] }
+        val core = sharedCore ?: strokes.minByOrNull { distance(it, color) } ?: return null
+        val cores = ParityGates.Cores(core, strokes)
         // A tinted stroke can have a flat center. Paper must be at least halfway
         // back toward the background (one quarter of the squared distance). A lone interior patch cannot support both ends of a row.
         // Cap this test by the usual paper contrast: on a two-tone row the farther
@@ -356,8 +367,8 @@ internal object LocalInk {
         val last = edges.indexOfLast { it > 0 }
         val width = if (first == last) 1.0 else last - first - 1 + edges[first] + edges[last]
         // Without a flat patch the luma mask can count the ramp itself as ink.
-        if (supported.isNotEmpty() && silhouette != null) return silhouette.copy(localWeight = mass / width)
+        if (supported.isNotEmpty() && silhouette != null) return silhouette.copy(localWeight = mass / width, cores = cores)
         val shares = if (columns == null) emptyList() else (first..last).map { columns[it] / mass }
-        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, top, shares, localWeight = mass / width)
+        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, top, shares, localWeight = mass / width, cores = cores)
     }
 }

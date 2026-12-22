@@ -262,6 +262,7 @@ object ParityGates {
     data class Profile(
         val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList(),
         private val weightWidth: Double = width.toDouble(), val localWeight: Double? = null, val unjudged: String? = null,
+        val cores: Cores? = null,
     ) {
         val local: Boolean get() = localWeight != null || unjudged != null
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
@@ -367,7 +368,7 @@ object ParityGates {
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
         otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null, forceLocal: Boolean = false,
-        strokes: Strokes? = null,
+        strokes: Strokes? = null, core: Int? = null,
     ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
@@ -382,7 +383,7 @@ object ParityGates {
             if (!local) return Profile(0.0, 0, 0)
             // A tight crop can have more foreground than paper. Local paper
             // then supplies the bounds as well as the weight.
-            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns) }
+            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns, sharedCore = core) }
                 ?: Profile(0.0, 0, 0, unjudged = "insufficient stroke contrast")
         }
         val bg = luma(bgColor)
@@ -440,8 +441,13 @@ object ParityGates {
         val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
-        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile) }
+        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core) }
             ?: profile.copy(unjudged = "insufficient paper or stroke contrast")
+    }
+
+    /** The color a run was weighed against ([chosen]), and every supported color in its box ([LocalInk.profile]). */
+    data class Cores(val chosen: Int, private val supported: Set<Int>) {
+        fun has(color: Int) = supported.any { LocalInk.same(it, color) }
     }
 
     data class Neighbour(val box: IntArray, val color: Int?, val text: String = "")
@@ -475,10 +481,10 @@ object ParityGates {
         val vitroNeighbours = neighbourBoxes(v, vitroRuns)
         val webCrossings = mutableListOf<Crossing>()
         val vitroCrossings = mutableListOf<Crossing>()
-        fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean): Pair<Profile?, Profile?> {
+        fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean, core: Int? = null): Pair<Profile?, Profile?> {
             fun read(left: Strokes, right: Strokes): Pair<Profile?, Profile?> {
-                return inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local, left) to
-                    inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local, right)
+                return inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local, left, core) to
+                    inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local, right, core)
             }
             val webInk = Strokes()
             val vitroInk = Strokes()
@@ -521,8 +527,12 @@ object ParityGates {
             return missing to missing
         }
         val (w, vp) = profiles
-        if (!local || w == null || vp == null || !samePicture(web, ww, wh, wb, vitro, vw, vh, vb)) return profiles
-        return w to vp.copy(localWeight = w.weight)
+        if (!local || w == null || vp == null) return profiles
+        if (samePicture(web, ww, wh, wb, vitro, vw, vh, vb)) return w to vp.copy(localWeight = w.weight)
+        val core = p.web.color?.let { c -> w.cores?.let { a -> vp.cores?.let { b -> LocalInk.sharedCore(a, b, c) } } } ?: return profiles
+        val (a, b) = measure(webNeighbours, vitroNeighbours, true, core)
+        // Only the weight follows from the core.
+        return if (a?.localWeight == null || b?.localWeight == null) profiles else w.copy(localWeight = a.localWeight) to vp.copy(localWeight = b.localWeight)
     }
 
     /**
