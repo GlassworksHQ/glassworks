@@ -88,7 +88,7 @@ class MushroomActionsTest {
         Triple("alarm-control-panel", "alarm_control_panel.a", ""), Triple("number", "number.a", ""), Triple("select", "select.a", ""),
     )
     private val toggles = mapOf(
-        "light" to "light.toggle light.a", "fan" to "fan.toggle fan.a", "cover" to "cover.toggle cover.a",
+        "light" to "light.toggle light.a", "fan" to "fan.toggle fan.a", "cover" to "cover.close_cover cover.a",
         "climate" to "climate.turn_off climate.a", "humidifier" to "humidifier.toggle humidifier.a",
     )
 
@@ -168,6 +168,36 @@ class MushroomActionsTest {
         }
     }
 
+    @Test fun aHoldWithNoActionIsCaughtAndRunsNothing() {
+        // hasAction: an object without an `action` is one, so the action handler takes the long press, never the tap.
+        putAll()
+        for (hold in listOf("{}", """{"action":""}""")) {
+            val views = listOf("light" to "", "light" to ""","show_brightness_control":true""", "vacuum" to "").map { (type, options) ->
+                build("""{"type":"custom:mushroom-$type-card","entity":"$type.a","hold_action":$hold$options}""")
+            } + listOf("template", "light", "entity").map { chip(""""type":"$it","entity":"light.a","content":"Desk","hold_action":$hold""") }
+            for ((i, view) in views.withIndex()) {
+                assertTrue("$hold $i", view.isLongClickable)
+                view.hold()
+                assertEquals("$hold $i", emptyList<String>(), events)
+            }
+        }
+    }
+
+    @Test fun aCoverAndAValveOpenOnlyFromAStateHomeAssistantCountsAsOff() {
+        // toggleEntity: `STATES_OFF.includes(state)` opens, anything else closes, whichever way it last moved.
+        for (domain in listOf("cover", "valve")) {
+            for ((state, service) in listOf("closed" to "open", "open" to "close", "opening" to "close", "closing" to "close", "unknown" to "close")) {
+                put("$domain.a", state, "current_position" to if (state == "closed") 0 else 40)
+                events.clear()
+                ctx.toggleEntity("$domain.a")
+                assertEquals("$domain $state", listOf("$domain.${service}_$domain $domain.a"), events)
+            }
+            events.clear()
+            ctx.toggleEntity("$domain.gone")
+            assertEquals("no state to go by", emptyList<String>(), events)
+        }
+    }
+
     @Test fun aConfiguredActionReplacesTheDefaultAndABlankOneIsHandleActionsOwn() {
         putAll()
         val configured = build("""{"type":"custom:mushroom-light-card","entity":"light.a","tap_action":{"action":"more-info"},
@@ -176,11 +206,13 @@ class MushroomActionsTest {
         assertEquals(listOf("more-info light.a"), events)
         configured.hold()
         assertEquals(listOf("light.toggle light.a"), events)
-        // `{...defaults, ...config}`: a key left empty in YAML replaces the default with null.
+        // `{...defaults, ...config}`: a key left empty in YAML replaces the default with null. handleAction opens More Info
+        // for a null tap. Mushroom's hasAction throws on a null hold, so there is nothing to copy: a hold opens More Info.
         val blank = build("""{"type":"custom:mushroom-light-card","entity":"light.a","tap_action":null,"hold_action":null}""")
         blank.tap()
         assertEquals(listOf("more-info light.a"), events)
-        assertFalse(blank.isLongClickable)
+        blank.hold()
+        assertEquals(listOf("more-info light.a"), events)
         val none = build("""{"type":"custom:mushroom-light-card","entity":"light.a","tap_action":{"action":"none"},"hold_action":{"action":"toggle"}}""")
         none.tap()
         assertEquals(emptyList<String>(), events)

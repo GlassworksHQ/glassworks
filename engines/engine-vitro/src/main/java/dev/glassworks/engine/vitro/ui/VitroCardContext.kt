@@ -369,7 +369,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     fun toggleEntity(entityId: String) {
         val domain = entityId.substringBefore('.')
         val cur = store[entityId]
+        // HA reads the entity's state before anything else: one that isn't there is left alone, not closed.
+        if (cur == null && domain in OPENING_DOMAINS) return
         val (targetDomain, service) = when (domain) {
+            // `cover.toggle` decides by which way the cover last moved. HA's frontend goes by its state (toggle-entity.ts).
+            in OPENING_DOMAINS -> domain to if (cur?.state in STATES_OFF) "open_$domain" else "close_$domain"
             "lock" -> "lock" to if (cur?.state == "locked") "unlock" else "lock"
             // HA's toggleEntity: a script that is off starts; one that's running (or in any other state) stops.
             "script" -> "script" to if (cur == null || cur.state == "off") "turn_on" else "turn_off"
@@ -380,7 +384,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             // Any other domain: HA's turnOnOffEntity, the entity's own domain (a group's `homeassistant`) and `turn_on`
             // from a state in STATES_OFF, else `turn_off` (frontend 20261125.1, turn-on-off-entity.ts).
             else -> (if (domain == "group") "homeassistant" else domain) to
-                if (cur?.state in setOf("closed", "locked", "off")) "turn_on" else "turn_off"
+                if (cur?.state in STATES_OFF) "turn_on" else "turn_off"
         }
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
         val flipped = if (cur != null && domain != "script" && cur.state in setOf("on", "off")) {
@@ -656,6 +660,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
          * [ImageLoads], which names each load counted.
          */
         internal val pendingImageLoads = java.util.concurrent.atomic.AtomicInteger()
+
+        /** The domains whose toggle opens and closes. */
+        private val OPENING_DOMAINS = setOf("cover", "valve")
+
+        /** HA's `STATES_OFF` (`common/const.ts`): its toggle turns these on, and every other state off. */
+        private val STATES_OFF = setOf("closed", "locked", "off")
 
         /**
          * The domains [toggleEntity] switches with their own `toggle` service once a `toggle` action runs. Only which
