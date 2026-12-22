@@ -79,6 +79,8 @@ below lists its own one by one. Both builds get every change unless a line says 
   pixel or two off, and so were cards further down a dashboard. This covers tiles, stacks, Mushroom, Bubble Card,
   button-card, Markdown, graphs, media players, weather and the alarm panel. (#2751, #2765, #2841, #3066, #3178,
   #3235, #3298, #3309, #3321, #3326, #3408, #3437, #3501, #3535)
+- **Cards under a row or a grid card line up, and older Bubble Card pop-ups no longer spill onto the dashboard.** A view with
+  such a pop-up opens in Home Assistant's frontend. (#3542)
 - **Hebrew and Arabic dashboards mirror as in Home Assistant.** Cards, More Info, menus, History and Activity run from
   the right, and names, numbers and punctuation stay on the correct side. (#3035, #3056, #3085, #3095, #3110, #3152,
   #3270, #3293, #3294, #3382)

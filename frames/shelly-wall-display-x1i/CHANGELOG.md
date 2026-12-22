@@ -61,6 +61,8 @@ them.
 - **Cards line up with Home Assistant in many more places.** Titles, icons, labels and buttons were often a pixel or
   two off, and so were cards further down a dashboard. This covers tiles, stacks, Bubble Card, button-card, Markdown,
   graphs and media players. (#3235, #3298, #3309, #3319, #3321, #3326, #3408, #3437, #3501, #3535)
+- **Cards under a row or a grid card line up, and older Bubble Card pop-ups no longer spill onto the dashboard.** A view with
+  such a pop-up opens in Home Assistant's frontend. (#3542)
 - **More of Hebrew and Arabic dashboards mirrors as in Home Assistant:** More Info rows and menus, number controls,
   timer buttons, and History and Activity's dates and filters. (#3270, #3273, #3274, #3275, #3279, #3282, #3284,
   #3293, #3294, #3382)

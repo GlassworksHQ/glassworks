@@ -49,6 +49,8 @@ What's new since 1.1.10. That release already had the draft translations, custom
 
 - **Cards line up with Home Assistant in more places.** Card titles, chart legends, vertical tiles and button-cards
   were often a pixel off, and so were cards under pictures, media players, graphs and gauges. (#3501, #3535)
+- **Cards under a row or a grid card line up, and older Bubble Card pop-ups no longer spill onto the dashboard.** A view with
+  such a pop-up opens in Home Assistant's frontend. (#3542)
 - **Taps do what they do in Home Assistant.** Mushroom cards and chips toggle or open More Info, a partly open cover
   or valve closes, and dragging a list in a calendar or logbook card scrolls the list. (#3505, #3495)
 - **Vitro's alert card shows short times in every language,** and valves that can only open or only close react to a tap.
