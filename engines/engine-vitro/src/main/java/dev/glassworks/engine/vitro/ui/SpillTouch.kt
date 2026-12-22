@@ -78,8 +78,9 @@ internal class SpillTouch(private val group: ViewGroup) {
 
         private fun childAt(group: ViewGroup, x: Int, y: Int): View? = spilledAt(group, x, y)?.takeUnless { covered(it, x, y) }
 
-        private fun spilledAt(group: ViewGroup, x: Int, y: Int): View? =
-            if (group.isShown) (group.childCount - 1 downTo 0).firstNotNullOfOrNull { i -> group.getChildAt(i).takeIf { hit(it, x, y) } } else null
+        /** One that's hidden takes none: it keeps the bounds of its last layout. */
+        private fun spilledAt(group: ViewGroup, x: Int, y: Int): View? = if (!group.isShown) null else
+            (group.childCount - 1 downTo 0).firstNotNullOfOrNull { i -> group.getChildAt(i).takeIf { it.visibility == View.VISIBLE && hit(it, x, y) } }
 
         /** Whether a view drawn after [v], at any level up to [host], is at ([x], [y]) too. */
         private fun covered(v: View, x: Int, y: Int): Boolean {

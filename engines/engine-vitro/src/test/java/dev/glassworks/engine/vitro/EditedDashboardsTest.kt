@@ -50,6 +50,50 @@ class EditedDashboardsTest {
         assertTrue(reads.isEmpty())
     }
 
+    @Test fun whatWasReadIsKeptForTheOtherPagesOfThatDashboard() {
+        draws = false
+        edited.updated("one")
+        answer(config)
+        assertTrue("page a is still Home Assistant's", log.isEmpty())
+        draws = true
+        at = "$base/one/b"
+        edited.look()
+        assertTrue("not read again", reads.isEmpty())
+        assertEquals("page b is asked for, never just taken", listOf("asked"), log)
+        assertEquals(config, edited.newer("$base/one/b"))
+        assertEquals(null, edited.newer("$base/two/b"))
+        edited.idle()
+        assertEquals(listOf("asked", "back $base/one/b"), log)
+        assertEquals("drawn from it", null, edited.newer("$base/one/b"))
+        // Another edit with Vitro's view up, or a connection that was down: what was read is out of date.
+        for (stale in listOf({ at = null; edited.updated("one") }, { edited.reconnected(failed = false) }, { edited.shown("one") })) {
+            draws = false
+            at = "$base/one/a"
+            edited.updated("one")
+            answer(config)
+            stale()
+            assertEquals(null, edited.newer("$base/one/b"))
+            reads.clear()
+        }
+    }
+
+    @Test fun aSecondEditPutsTheFirstOnesAnswerOutOfDate() {
+        draws = false
+        edited.updated("one")
+        answer(config)
+        edited.updated("one")
+        assertEquals("while it's read again", null, edited.newer("$base/one/b"))
+        answer(null)
+        assertEquals("and while that waits for another try", null, edited.newer("$base/one/b"))
+        val second = LovelaceParser.parseDashboard(JSONObject("""{"title": "Second", "views": []}"""))
+        waits.removeAt(0).second()
+        answer(second)
+        assertTrue(edited.newer("$base/one/b") === second)
+        // One of another dashboard leaves it alone.
+        edited.updated("two")
+        assertTrue(edited.newer("$base/one/b") === second)
+    }
+
     @Test fun aReadThatFailedOrWasOvertakenIsMadeAgain() {
         edited.updated("one")
         answer(null)

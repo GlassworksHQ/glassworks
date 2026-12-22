@@ -1629,28 +1629,13 @@
       "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
     },
     "stackInCardKeep": {
-      "by": "background",
-      "default": "false",
-      "why": "stack-in-card's keep.background is true or false",
-      "cases": {
-        "false": {
-          "keys": {
-            "background": {"values": [false]},
-            "border_radius": {"values": [true, false]},
-            "box_shadow": {"values": [false], "why": "a transparent child's kept box-shadow isn't drawn around a see-through surface natively"},
-            "margin": {"values": [true, false]},
-            "outer_padding": {"values": [true, false]}
-          }
-        },
-        "true": {
-          "keys": {
-            "background": {"values": [true]},
-            "border_radius": {"values": [true, false]},
-            "box_shadow": {"values": [true, false]},
-            "margin": {"values": [true, false]},
-            "outer_padding": {"values": [true, false]}
-          }
-        }
+      "why": "stack-in-card reads each flag of keep as true or false",
+      "keys": {
+        "background": {"values": [true, false]},
+        "border_radius": {"values": [true, false]},
+        "box_shadow": {"values": [true, false]},
+        "margin": {"values": [true, false]},
+        "outer_padding": {"values": [true, false]}
       }
     },
     "cssBox": {
@@ -1985,7 +1970,7 @@
       "keys": {
         "entities": {"list": {"entity": ["calendar"]}},
         "title": "text",
-        "initial_view": {"values": ["dayGridMonth"], "why": "the day and list views aren't drawn as HA does"},
+        "initial_view": {"values": ["dayGridMonth", "dayGridDay", "listWeek"]},
         "show_add_event": {"values": [false]},
         "add_event_style": "any",
         "add_event_size": "any"

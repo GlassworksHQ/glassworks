@@ -253,6 +253,8 @@ function capture(tag) {
     weekdayShortDate: { weekday: 'short', month: 'short', day: 'numeric' },
     weekdayShortDateYear: { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' },
     dayNumeric: { day: 'numeric' },
+    // FullCalendar's day view header (createDayHeaderFormatter for one day): "12 Thursday", which Vitro turns around.
+    weekdayDay: { weekday: 'long', day: 'numeric' },
     // The clock card's date parts (clock-date-format.ts), each its own Intl.DateTimeFormat.
     day2: { day: '2-digit' },
     monthNumeric: { month: 'numeric' },
@@ -264,6 +266,8 @@ function capture(tag) {
     timeSeconds: { hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', second: '2-digit' },
     weekdayTime: { weekday: 'long', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
     hour: { hour: 'numeric' },
+    // The calendar's event times (ha-full-calendar.ts, _eventTimeFormatter): "09:30" on a 24-hour clock.
+    eventTime: { hour: h12 ? 'numeric' : '2-digit', minute: h12 ? 'numeric' : '2-digit' },
     dateTime: { year: 'numeric', month: 'long', day: 'numeric', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
     dateTimeShortYear: { year: 'numeric', month: 'short', day: 'numeric', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
     shortDateTime: { month: 'short', day: 'numeric', hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' },
@@ -317,6 +321,46 @@ function capture(tag) {
   for (const [name, opts] of Object.entries(dateOpts)) out.date[name] = template(opts);
   for (const h12 of [true, false]) {
     for (const [name, opts] of Object.entries(timeOpts(h12))) out.date[`${name}.${h12 ? 'h12' : 'h23'}`] = template({ ...opts, hourCycle: h12 ? 'h12' : 'h23' });
+  }
+  // The calendar list's title (Intl's formatRange of dateShort's options): a range within one month, within one year
+  // and over two, each writing what its ends share once. A field of the end's date is marked ">": "{d}.–{>d}. {Mt} {y}".
+  // Its days, months and names are the range's own, which some locales write in another way than one date's.
+  const DAY = 86400000;
+  const range = new Intl.DateTimeFormat(tag, { ...dateOpts.dateShort, timeZone: 'UTC' });
+  const numbers = new Intl.DateTimeFormat(tag, { ...dateOpts.dateNumeric, timeZone: 'UTC' });
+  const number = (ms, type) => Number(toAscii(numbers.formatToParts(ms).find((p) => p.type === type).value));
+  const digits = (v, width) => String(v).padStart(width, '0').replace(/\d/g, (d) => String.fromCodePoint(out.dateZero.codePointAt(0) + Number(d)));
+  const months = Array.from({ length: 12 }, (_, m) => probe + m * 30.5 * DAY + 6 * DAY).reduce((all, ms) => {
+    all[number(ms, 'month') - 1] = range.formatRangeToParts(ms, ms + 2 * DAY).find((p) => p.type === 'month').value;
+    return all;
+  }, []);
+  // Every end's day and month has one digit too, as the probe's do.
+  for (const [name, end] of Object.entries({ sameMonth: probe + 3 * DAY, sameYear: probe + 32 * DAY, otherYear: probe + 398 * DAY })) {
+    const seen = new Set();
+    const tokens = range.formatRangeToParts(probe, end).map((p) => {
+      if (!['year', 'month', 'day'].includes(p.type)) return p.value.replace(/\{/g, '{{');
+      const v = toAscii(p.value);
+      const field = p.type === 'year' ? 'y' : p.type === 'day' ? (v.length === 2 ? 'dd' : 'd') : /^\d+$/.test(v) ? (v.length === 2 ? 'MM' : 'M') : 'Mt';
+      // The second of two is the end's, whatever its `source` says (Chromium calls a Persian range's second month shared).
+      const mark = p.source === 'endRange' || seen.has(p.type) ? '>' : '';
+      seen.add(p.type);
+      return `{${mark}${field}}`;
+    });
+    const fmt = { t: tokens.join('') };
+    if (/\{>?Mt\}/.test(fmt.t)) fmt.months = months;
+    // The template must make the browser's own words for every week of a year.
+    const write = (from, to) => fmt.t.replace(/\{(>?)(y|dd|d|MM|Mt|M)\}/g, (_, e, field) => {
+      const ms = e ? to : from;
+      if (field === 'y') return digits(number(ms, 'year'), 1);
+      if (field[0] === 'd') return digits(number(ms, 'day'), field.length);
+      return field === 'Mt' ? months[number(ms, 'month') - 1] : digits(number(ms, 'month'), field.length);
+    }).replace(/\{\{/g, '{');
+    for (let from = Date.UTC(2026, 0, 1); from < Date.UTC(2027, 0, 1); from += DAY) {
+      const to = from + 6 * DAY;
+      const kind = number(from, 'year') !== number(to, 'year') ? 'otherYear' : number(from, 'month') !== number(to, 'month') ? 'sameYear' : 'sameMonth';
+      if (kind === name && write(from, to) !== range.formatRange(from, to)) throw new Error(`${tag}: the range "${range.formatRange(from, to)}", its template "${fmt.t}" makes "${write(from, to)}"`);
+    }
+    out.date[`dateShortRange.${name}`] = fmt;
   }
   return out;
 }

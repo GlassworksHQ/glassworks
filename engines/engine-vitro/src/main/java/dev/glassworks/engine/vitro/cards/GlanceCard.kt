@@ -55,7 +55,7 @@ private const val TITLE_TOP_CSS = 20f
 private const val TITLE_LINE_HEIGHT = 1.2f
 
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
-class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight {
+class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutFromOriginY {
     private val grid: GlanceGrid
     private val titleText = config.title
     private val header: TextView?
@@ -234,6 +234,16 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
+        snapTitle()
+    }
+
+    /** The title reads the fraction as well as the items: a stack's new one can move it with nothing else changed. */
+    override fun layOutFromOriginY() {
+        snapTitle()
+        grid.layOutFromOriginY()
+    }
+
+    private fun snapTitle() {
         val title = header ?: return
         val dp = ctx.dp
         val start = GeckoSnap.au(ExactOrigin.ofY(this) + TITLE_TOP_CSS * dp, dp)
