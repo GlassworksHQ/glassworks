@@ -1019,6 +1019,171 @@ class AbsoluteQueryLinkTest {
         assertEquals("real tab tap still drops pending Assist", 0, assist3.size)
     }
 
+    @Test fun editModeStaysOpenAcrossWebViewTabAndDeletedWebViewAndStartingOnWebView() {
+        val webView = "$base/wall-test/web-view"
+
+        // 1a. Start editing native `living?edit=1`, switch to tab W (`web-view?edit=1`, a view HA draws on the same
+        // dashboard), then delete W -> HA emits bare `/wall-test` while still editing -> must stay in HA editor.
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living?edit=1")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        val doc = connectHelper(fpHost, "$living?edit=1")
+        fpHost.onLocationChange("$living?edit=1")
+        fpHost.onLocationChange(living)
+        fpHost.onLocationChange("$living?edit=1")
+        doc.says("ready")
+        assertFallback(page, fp)
+
+        fpHost.onLocationChange("$webView?edit=1")
+        idle()
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$base/wall-test")
+        idle()
+        after(3_000)
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$start?edit=1")
+        idle()
+        assertFallback(page, fp)
+        fpHost.onLocationChange(start)
+        doc.says("frontendIdle")
+        awaitMain("handed back to start on Done") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(start, host.locations.last())
+
+        // 1b. Edit starts on W (`web-view`), HA's own pencil enters `web-view?edit=1`, user deletes W -> bare `/wall-test`
+        // must wait for `frontendIdle`; Done on `other` hands back to `other` and Back returns to `web-view` (not skipping it).
+        tapNavigate(page, "/wall-test/web-view")
+        awaitMain("web-view opened in fallback") { fp.loads.lastOrNull() == webView }
+        val doc2 = connectHelper(fpHost, webView)
+        fpHost.onLocationChange(webView)
+        doc2.says("ready")
+        assertFallback(page, fp)
+
+        fpHost.onLocationChange("$webView?edit=1")
+        idle()
+        fpHost.onLocationChange("$base/wall-test")
+        idle()
+        after(3_000)
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$other?edit=1")
+        idle()
+        fpHost.onLocationChange(other)
+        doc2.says("frontendIdle")
+        awaitMain("handed back to other on Done") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+        page.goBack()
+        awaitMain("Back returns to web-view") { fp.loads.lastOrNull() == webView }
+        connectHelper(fpHost, webView).says("ready")
+        assertFallback(page, fp)
+    }
+
+    @Test fun pencilEditRemembersOriginViewWithoutDoublingAndLinkEditSkipsEditInBackHistory() {
+        // 2a. Native `start` -> `living` -> Vitro's pencil -> switch to `other?edit=1` -> Done (`other` + frontendIdle):
+        // Back must go to `living`, then `start`.
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living")
+        awaitMain("on living") { host.locations.lastOrNull() == living }
+        vitroView(page).header.invokeAction(HeaderAction.EDIT)
+        idle()
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        val doc1 = connectHelper(fpHost, living)
+        doc1.says("ready")
+        fpHost.onLocationChange("$living?edit=1")
+        fpHost.onLocationChange("$other?edit=1")
+        fpHost.onLocationChange(other)
+        idle()
+        after(3_000)
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$other?edit=1")
+        fpHost.onLocationChange(other)
+        doc1.says("frontendIdle")
+        awaitMain("handed back to other") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+
+        page.goBack()
+        idle()
+        assertEquals("Back from pencil -> other tab -> Done must go to living", living, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals("second Back returns to start", start, host.locations.last())
+
+        // 2b. Native `start` -> `living` -> pencil -> Unused entities -> `living?edit=1` -> Done on `living`:
+        // Back goes directly to `start` (no doubled `living`).
+        tapNavigate(page, "/wall-test/living")
+        awaitMain("back on living") { host.locations.lastOrNull() == living }
+        vitroView(page).header.invokeAction(HeaderAction.EDIT)
+        idle()
+        val doc2 = connectHelper(fpHost, living)
+        doc2.says("ready")
+        fpHost.onLocationChange("$living?edit=1")
+        fpHost.onLocationChange("$base/wall-test/hass-unused-entities")
+        fpHost.onLocationChange("$living?edit=1")
+        fpHost.onLocationChange(living)
+        doc2.says("frontendIdle")
+        awaitMain("returned to living") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+
+        page.goBack()
+        idle()
+        assertEquals("Back from pencil -> Done on same view goes straight to start without doubling living", start, host.locations.last())
+        assertFalse("no extra history entries left", page.canGoBack)
+
+        // 2c. Link-opened edit (`start` -> `/wall-test/living?edit=1` -> switch to `other?edit=1` -> Done on `other`):
+        // Back skips the edit visit and goes straight to `start`.
+        tapNavigate(page, "/wall-test/living?edit=1")
+        idle()
+        val doc3 = connectHelper(fpHost, "$living?edit=1")
+        fpHost.onLocationChange("$living?edit=1")
+        fpHost.onLocationChange("$other?edit=1")
+        doc3.says("ready")
+        fpHost.onLocationChange(other)
+        doc3.says("frontendIdle")
+        awaitMain("link edit handed back to other") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(other, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals("Back from link-opened edit skips edit and goes to start", start, host.locations.last())
+        assertFalse("no edit entry left in history", page.canGoBack)
+    }
+
+    @Test fun editDoneOnNewlyCreatedViewOpensNewViewInsteadOfFirstView() {
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living?edit=1")
+        awaitMain("fallback opened") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        val doc = connectHelper(fpHost, "$living?edit=1")
+        fpHost.onLocationChange("$living?edit=1")
+        doc.says("ready")
+
+        // User adds a new view `patio` while editing, then taps Done on `/wall-test/patio`.
+        val updated = JSONObject(WALL_DASHBOARD)
+        updated.getJSONArray("views").put(
+            JSONObject("""{"title":"Patio","path":"patio","cards":[{"type":"tile","entity":"light.lounge_lamp"}]}"""),
+        )
+        server.dashboardConfig = updated
+        val patio = "$base/wall-test/patio"
+        fpHost.onLocationChange("$patio?edit=1")
+        fpHost.onLocationChange(patio)
+        doc.says("frontendIdle")
+        awaitMain("handed back to newly created patio view") {
+            vitroView(page).visibility == View.VISIBLE && host.locations.lastOrNull() == patio &&
+                vitroView(page).dashboard?.views?.getOrNull(vitroView(page).currentViewIndex)?.path == "patio"
+        }
+        assertNative(page, fp)
+        assertEquals(patio, host.locations.last())
+    }
+
     private companion object {
         const val WALL_DASHBOARD = """{
             "title": "Wall",

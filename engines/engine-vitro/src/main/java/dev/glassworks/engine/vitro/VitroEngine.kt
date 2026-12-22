@@ -347,11 +347,9 @@ class VitroEngine(
                     fallbackLocation = url; trip.moved(url)
                     recorder.frontend(url)
                     // HA's dialog opens over the same dashboard. Its initial load isn't a return.
-                    val prevToolbar = toolbarVisit
-                    if (prevToolbar != null && samePage(prevToolbar.url, url)) return
+                    if (toolbarVisit?.let { samePage(it.url, url) } == true) return
                     finishToolbarVisit()
-                    if (prevToolbar?.isEdit == true && linkState.adoptPencilUnusedEntities(prevToolbar.url, url)) return
-                    if (linkState.holdsEdit(url, proxyOrigin, ::isWebDashboard, trip) { if (!disposed && fallbackInFront()) linkState.finishEditIfIdle(fallbackLocation)?.let(::finishEdit) }) {
+                    if (linkState.holdsEdit(url, proxyOrigin, ::isWholeWebDashboard, trip) { if (!disposed && fallbackInFront()) linkState.finishEditIfIdle(fallbackLocation)?.let(::finishEdit) }) {
                         if (FrontendLinks.hasEditParam(url)) host.onLocationChange(url)
                         return
                     }
@@ -455,14 +453,15 @@ class VitroEngine(
 
         private fun sameDisplayedView(a: String, b: String) = landsOn(a, b, displayedDashboard, vitroView.dashboard, currentUserId())
 
-        private fun handBackNow(url: String, closedView: String?) {
+        private fun handBackNow(url: String, closedView: String?, forgetDash: Boolean = false) {
             Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
-            if (linkState.clearsHistoryOnHandBack(url, closedView, ::sameDisplayedView)) {
+            if (linkState.clearsHistoryOnHandBack(url, closedView, currentUrl, ::sameDisplayedView)) {
                 currentUrl = null; if (history.lastOrNull()?.let { sameDisplayedView(url, it) } == true) history.removeLast()
             }
+            if (forgetDash) forgetDisplayed(LovelaceParser.parseRoute(url).first)
             load(url)
         }
-        private fun finishEdit(url: String): Unit = if (FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) handBackNow(url, url)
+        private fun finishEdit(url: String): Unit = if (FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) handBackNow(url, null, forgetDash = true)
             else { linkState.consumeClosedEdit(); currentUrl = url; edited.look(); followFrontend(url); host.onLocationChange(url) }
 
         private fun finishToolbarVisit() {
@@ -514,6 +513,10 @@ class VitroEngine(
         private val handoff = HandoffPicture(container, vitroView) { Log.i(logTag, it) }
 
         private fun frontendPanel(url: String) = OAuth.origin(url) == currentOrigin && client?.panels()?.frontendPanel(url) == true
+
+        private fun isWholeWebDashboard(url: String): Boolean =
+            (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) in frontendDashboards ||
+                frontendPanel(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
 
         /** A panel or dashboard that stays in HA's frontend even after a location change. */
         private fun isWebDashboard(url: String): Boolean {
