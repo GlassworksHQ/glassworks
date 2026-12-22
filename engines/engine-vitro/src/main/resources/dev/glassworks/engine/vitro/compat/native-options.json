@@ -148,10 +148,11 @@
         "automation", "fan", "input_boolean", "light", "siren", "switch", "alarm_control_panel", "binary_sensor",
         "calendar", "counter", "plant", "schedule", "sensor", "sun", "todo", "zone", "input_number", "number",
         "input_select", "select", "script", "scene", "button", "input_button", "lock", "cover",
-        "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer"
+        "device_tracker", "person", "group", "remote", "vacuum", "alert", "event", "update", "timer",
+        "climate", "water_heater", "humidifier", "valve"
       ],
       "why": "HA draws this domain's row with its own control or picture",
-      "note": "HA draws this domain's row with its own control (valve, climate, water_heater, humidifier, media_player, date/time/text inputs); Vitro would draw a switch or plain state text. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
+      "note": "HA draws this domain's row with its own control (media_player, weather, date/time/text inputs); Vitro would draw plain state text. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
     },
     "rowSecondaryInfo": {
       "list": "text",
@@ -182,8 +183,8 @@
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action",
-        "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-        "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+        "state_color": {"values": [true, false]},
+        "color": "@badgeColor"
       }
     },
     "rowConfig": {
@@ -209,8 +210,8 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-            "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor"
           }
         },
         "simple-entity": {
@@ -224,8 +225,8 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-            "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor"
           }
         },
         "toggle-entity": {
@@ -239,8 +240,8 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-            "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor"
           }
         },
         "button": {
@@ -305,7 +306,7 @@
     "entityRow": {"anyOf": ["@rowEntity", "@rowConfig"]},
     "entitiesHeaderFooter": {
       "by": "type",
-      "why": "Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type",
+      "why": "Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type",
       "cases": {
         "graph": "@graphHeaderFooter",
         "picture": {
@@ -346,13 +347,13 @@
       ],
       "why": "HA shows this domain's state as a formatted date, or the entity's picture instead of its icon"
     },
-    "glanceColor": {
+    "badgeColor": {
       "anyOf": [
         "@cssColor",
         {"values": ["state", "none", "", "light-grey", "dark-grey", "primary-text", "secondary-text"]},
         {"pattern": "^var\\(--(primary|accent|red|pink|purple|deep-purple|indigo|blue|light-blue|cyan|teal|green|light-green|lime|yellow|amber|orange|deep-orange|brown|light-grey|grey|dark-grey|blue-grey|black|white|primary-text|secondary-text|disabled)-color\\)$"}
       ],
-      "why": "Glance supports HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
+      "why": "a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default"
     },
     "glanceEntity": {
       "anyOf": [
@@ -365,8 +366,8 @@
             "show_state": {"values": [true, false]},
             "show_last_changed": {"values": [true, false]},
             "time_format": "@timeFormat",
-            "state_color": {"values": [true]},
-            "color": "@glanceColor",
+            "state_color": {"values": [true, false]},
+            "color": "@badgeColor",
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
@@ -636,14 +637,6 @@
     "cssHexColor": {
       "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
       "why": "a CSS name, var() or theme color name is resolved differently from HA's raw CSS"
-    },
-    "graphFooter": {
-      "by": "type",
-      "default": "(none)",
-      "why": "only a graph footer is drawn",
-      "cases": {
-        "graph": "@graphHeaderFooter"
-      }
     },
     "graphHeaderFooter": {
       "keys": {
@@ -1742,9 +1735,9 @@
         "entities": {"list": "@entityRow"},
         "header": "@entitiesHeaderFooter",
         "footer": "@entitiesHeaderFooter",
-        "show_header_toggle": {"values": [false], "why": "Vitro shows the header toggle only under a title"},
-        "state_color": {"values": [true], "why": "Vitro always colors an active row's icon"},
-        "color": {"values": ["state"], "why": "Vitro always colors an active row's icon by its state"}
+        "show_header_toggle": {"values": [true, false]},
+        "state_color": {"values": [true, false]},
+        "color": "@badgeColor"
       }
     },
     "glance": {
@@ -1755,8 +1748,8 @@
         "show_state": {"values": [true, false]},
         "show_icon": {"values": [true, false]},
         "columns": "@columnCount",
-        "state_color": {"values": [true]},
-        "color": "@glanceColor"
+        "state_color": {"values": [true, false]},
+        "color": "@badgeColor"
       }
     },
     "button": "@buttonCard",
@@ -1803,7 +1796,7 @@
         "icon": "@icon",
         "state_color": {"values": [false]},
         "unit": "@configString",
-        "footer": "@graphFooter",
+        "footer": "@entitiesHeaderFooter",
         "tap_action": "@action",
         "hold_action": "@action",
         "double_tap_action": "@action"

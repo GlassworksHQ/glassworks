@@ -604,12 +604,23 @@ class GlanceCardTest {
             host.setThemes(palette(value))
             val decision = reason(defaults)
             assertEquals(value, "glance", decision?.cardType)
-            assertEquals(value, "an unsupported theme color for a Glance icon", decision?.reason)
+            assertEquals(value, "an unsupported theme color for an icon", decision?.reason)
             assertEquals(value, "glance", reason("""[{"entity":"switch.patio","color":"var(--red-color)"}]""", "blue")?.cardType)
             assertNull(reason("""[{"entity":"switch.patio","color":"blue"}]"""))
         }
         host.setThemes(palette("tomato"))
         assertNull(reason(defaults))
+    }
+
+    @Test
+    fun entitiesRowsHandAnUnresolvedThemeColorOnToo() {
+        val host = VitroView(activity, EntityStore(), android.graphics.Color.BLACK)
+        host.setThemes(palette("oklch(60% 0.2 30)"))
+        fun type(card: String) = host.fallbackDecision(LovelaceParser.parseView(0, JSONObject("""{"cards":[$card]}""")))?.cardType
+        assertEquals("entities", type("""{"type":"entities","color":"red","entities":["switch.patio"]}"""))
+        assertEquals("entities", type("""{"type":"entities","entities":["light.kitchen",{"entity":"switch.patio","color":"red"}]}"""))
+        assertEquals("entities", type("""{"type":"entities","entities":[{"type":"conditional","conditions":[],"row":{"entity":"switch.patio","color":"red"}}]}"""))
+        assertNull(type("""{"type":"entities","color":"blue","entities":["switch.patio"]}"""))
     }
 
     @Test

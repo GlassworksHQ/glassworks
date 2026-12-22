@@ -53,7 +53,7 @@ Two cases need extra care.
 
 ## Entities rows and picture elements
 
-**Plain row domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `counter`, `cover`, `device_tracker`, `event`, `fan`, `group`, `input_boolean`, `input_button`, `input_number`, `input_select`, `light`, `lock`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `timer`, `todo`, `update`, `vacuum`, `zone`
+**Plain row domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `climate`, `counter`, `cover`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `input_boolean`, `input_button`, `input_number`, `input_select`, `light`, `lock`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `zone`
 
 **Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`
 
@@ -261,12 +261,12 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `date` — `date_format`, `date_size: small | medium | large`, `no_background: true | false`, `time_zone`, `title`
 - `discovered-devices` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `empty-state` — `buttons`, `content`, `content_only: true | false | "true" | "" | 0`, `icon`, `icon_color`, `title`
-- `entities` — `color: state`, `entities`, `footer`, `header`, `show_header_toggle: false`, `state_color: true`, `title`
+- `entities` — `color`, `entities`, `footer`, `header`, `show_header_toggle: true | false`, `state_color: true | false`, `title`
 - `entity` — `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true`, `state_filter`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
-- `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true`, `title`
+- `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true | false`, `title`
 - `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
@@ -320,21 +320,13 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.rowEntity.why` | HA draws this domain's row with its own control or picture |
 | `defs.timeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowTimeFormat.why` | a timestamp format Home Assistant doesn't have |
-| `defs.plainRow.keys.state_color.why` | Vitro always colors an active row's icon |
-| `defs.plainRow.keys.color.why` | Vitro always colors an active row's icon by its state |
 | `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row) |
-| `defs.rowConfig.cases.attribute.keys.state_color.why` | Vitro always colors an active row's icon |
-| `defs.rowConfig.cases.attribute.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `defs.rowConfig.cases.simple-entity.keys.state_color.why` | Vitro always colors an active row's icon |
-| `defs.rowConfig.cases.simple-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `defs.rowConfig.cases.toggle-entity.keys.state_color.why` | Vitro always colors an active row's icon |
-| `defs.rowConfig.cases.toggle-entity.keys.color.why` | Vitro always colors an active row's icon by its state |
-| `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer on an entities card (#861), and no other type |
+| `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |
 | `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.buttonsHeaderEntry.anyOf[1].keys.entity.why` | HA's processConfigEntities throws on an invalid entity id |
 | `defs.glanceEntityId.why` | HA shows this domain's state as a formatted date, or the entity's picture instead of its icon |
-| `defs.glanceColor.why` | Glance supports HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
+| `defs.badgeColor.why` | a row's or glance entity's icon takes HA palette names and their color variables, hex and comma rgb()/hsl(), state, none and the empty default |
 | `defs.stateTextEntity.why` | HA shows this domain's state as a relative time or a formatted date; Vitro would show the raw value |
 | `defs.buttonColor.why` | HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only |
 | `defs.buttonIconHeight.why` | Vitro reads icon_height in px only |
@@ -356,7 +348,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.badgeCondition.why` | a heading badge's time or user condition, which a badge doesn't follow yet |
 | `defs.hexColor.why` | only a plain hex color is read the same as HA's theme2hex |
 | `defs.cssHexColor.why` | a CSS name, var() or theme color name is resolved differently from HA's raw CSS |
-| `defs.graphFooter.why` | only a graph footer is drawn |
 | `defs.graphHeaderFooter.keys.entity.why` | HA shows an error for another domain or an invalid entity id |
 | `defs.clockDatePart.why` | HA 2026.12's presets and separator-comma aren't drawn yet |
 | `defs.todoOptions.keys.display_order.why` | Vitro doesn't sort the items |
@@ -443,9 +434,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardColumns.keys.max_cols.why` | 0 is falsy in layout-card (default 4, or 3 with a docked sidebar); Vitro clamps it to 1 |
 | `defs.layoutCardColumns.keys.min_height.why` | 0 is falsy in layout-card (default 5); Vitro uses 0 |
 | `cards.tile.keys.entity.why` | not compared with HA's tile of this domain yet |
-| `cards.entities.keys.show_header_toggle.why` | Vitro shows the header toggle only under a title |
-| `cards.entities.keys.state_color.why` | Vitro always colors an active row's icon |
-| `cards.entities.keys.color.why` | Vitro always colors an active row's icon by its state |
 | `cards.entity-filter.keys.show_empty.why` | Vitro shows the card when no entity passes |
 | `cards.sensor.keys.entity.why` | HA shows an error for another domain |
 | `cards.statistics-graph.keys.period.why` | the month axis isn't drawn |

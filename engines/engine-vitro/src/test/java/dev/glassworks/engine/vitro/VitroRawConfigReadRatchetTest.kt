@@ -303,7 +303,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/DateCard.kt" to 3,
             "cards/EntitiesCard.kt" to 1,
             "cards/EntitiesHeaderFooter.kt" to 5,
-            "cards/EntityCard.kt" to 2,
+            "cards/EntityCard.kt" to 1,
             "cards/EntityRowControls.kt" to 1,
             "cards/EntityRowSupport.kt" to 1,
             "cards/FullCalendarLocale.kt" to 3,

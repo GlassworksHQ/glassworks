@@ -523,8 +523,8 @@ class NativeCardsAndRowsTest {
         assertNull(WebFallback.cardReason(c))
         c.raw.put("entities", JSONArray().put("cover.new"))
         assertNull(WebFallback.cardReason(c))
-        c.raw.put("entities", JSONArray().put("valve.new"))
-        assertTrue(WebFallback.cardReason(c).orEmpty().contains("valve"))
+        c.raw.put("entities", JSONArray().put("weather.new"))
+        assertTrue(WebFallback.cardReason(c).orEmpty().contains("weather"))
         // Unlike built-ins, custom cards keep arbitrary keys. Only the generated field may be dropped.
         val custom = card("""{"type":"custom:auto-entities","card_param":null,"entities":["light.desk"],
             "card":{"type":"custom:row-list","null":"kept"}}""")

@@ -1,0 +1,25 @@
+{
+ "title": "Entity: a footer with a picture",
+ "card": {
+  "type": "entity",
+  "entity": "sensor.living_room_temperature",
+  "footer": {
+   "type": "picture",
+   "image": "/local/vitro-harness-fixtures/images/album.png"
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "21.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living room temperature"
+    }
+   }
+  }
+ }
+}
