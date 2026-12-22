@@ -80,6 +80,7 @@ class OfflineRelaysTest {
         run(30)
         tap("Relays")
         assertEquals(listOf(true, false), toggles().map { it.checked })
+        assertEquals("the card takes the button's place", 0, views().count { it is TextView && it.isClickable && it.text.toString() == "Relays" })
         toggles()[1].performClick()
         assertEquals(listOf(true, true), states.toList())
         states[1] = false // a base that refused it: the tap holds for a moment, then the toggle says what the relay says

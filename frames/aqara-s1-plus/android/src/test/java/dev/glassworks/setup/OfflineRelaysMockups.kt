@@ -34,12 +34,12 @@ class OfflineRelaysMockups {
 
     private enum class Under { CONNECTING, WIFI, DASHBOARD }
 
-    private fun shot(name: String, under: Under, relays: Int, open: Boolean, w: Int, h: Int, columns: Int = 4) {
+    private fun shot(name: String, under: Under, relays: Int, open: Boolean, w: Int, h: Int, columns: Int = 4, floor: Float = 0f) {
         val a = Mockup.activity()
         val dp = a.resources.displayMetrics.density
         val root = FrameLayout(a)
         root.addView(when (under) {
-            Under.CONNECTING -> LoadingOverlay(a).apply { show(LoadingOverlay.State.Unreachable("homeassistant.local", android.os.SystemClock.elapsedRealtime() + 8_000)) }
+            Under.CONNECTING -> LoadingOverlay(a, scaleFloor = floor).apply { show(LoadingOverlay.State.Unreachable("homeassistant.local", android.os.SystemClock.elapsedRealtime() + 8_000)) }
             Under.WIFI -> SetupOverlay(a, TestFrames.s1(), emptyList()).apply {
                 render(SetupOverlay.Model(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED),
                     haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = null, signedIn = true))
@@ -62,7 +62,7 @@ class OfflineRelaysMockups {
         val overlay = RelaysOverlay(a, { 0L }) { _, _ -> }
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         a.setContentView(root)
-        overlay.show(true, (1..relays).map { n -> LocalRelay(n, { on[n - 1] }, {}) })
+        overlay.show(true, (1..relays).map { n -> LocalRelay(n, { on[n - 1] }, {}) }, overStatusLine = under == Under.CONNECTING)
         if (open) overlay.open()
         Mockup.idle()
         Mockup.save("relays-$name", root, w, h)
@@ -84,7 +84,7 @@ class OfflineRelaysMockups {
 
     @Config(qualifiers = "w480dp-h480dp-mdpi")
     @Test fun square() {
-        shot("gen2-connecting", Under.CONNECTING, 2, open = false, 480, 480)
+        shot("gen2-connecting", Under.CONNECTING, 2, open = false, 480, 480, floor = GEN2_FLOOR)
         shot("gen2-wifi", Under.WIFI, 2, open = false, 480, 480)
         shot("gen2-dashboard", Under.DASHBOARD, 2, open = false, 480, 480, columns = 2)
         shot("gen2-card", Under.DASHBOARD, 2, open = true, 480, 480, columns = 2)
@@ -93,7 +93,13 @@ class OfflineRelaysMockups {
     /** The X1i at 720x720 and 240 dpi. */
     @Config(qualifiers = "w480dp-h480dp-hdpi")
     @Test fun shellyX1i() {
-        shot("x1i-connecting", Under.CONNECTING, 1, open = false, 720, 720)
-        shot("x1i-card", Under.CONNECTING, 1, open = true, 720, 720)
+        shot("x1i-connecting", Under.CONNECTING, 1, open = false, 720, 720, floor = X1I_FLOOR)
+        shot("x1i-card", Under.CONNECTING, 1, open = true, 720, 720, floor = X1I_FLOOR)
+    }
+
+    private companion object {
+        /** Each frame.json's boot.scaleFloor: how large the connecting screen draws on that panel. */
+        const val GEN2_FLOOR = 1.1f
+        const val X1I_FLOOR = 1.1f
     }
 }

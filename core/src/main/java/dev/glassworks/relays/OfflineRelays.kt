@@ -48,14 +48,14 @@ class OfflineRelays(
         Executors.newSingleThreadExecutor { r -> Thread(r, name).apply { isDaemon = true } }.also { owned += it }
 
     /** Every couple of seconds. */
-    fun tick(hasNetwork: Boolean, screenOn: Boolean) {
+    fun tick(hasNetwork: Boolean, screenOn: Boolean, overStatusLine: Boolean = false) {
         val relays = panes().filterIsInstance<LocalRelays>().flatMap { it.localRelays }
         val base = if (relays.isEmpty()) null else homeAssistant()
         if (base != asked) { asked = base; reach.reset() }
         if (base != null && !checking && reach.due(screenOn)) {
             if (hasNetwork) check(base) else reach.checked(false)
         }
-        render(relays, screenOn)
+        render(relays, screenOn, overStatusLine)
     }
 
     private fun check(base: String) {
@@ -69,13 +69,13 @@ class OfflineRelays(
         }
     }
 
-    private fun render(relays: List<LocalRelay>, screenOn: Boolean) {
+    private fun render(relays: List<LocalRelay>, screenOn: Boolean, overStatusLine: Boolean) {
         val due = asked != null && reach.unreachable
         if (due != shown) { shown = due; Log.i(TAG, "Home Assistant ${if (due) "is unreachable: the panel's relays are on screen" else "answers again"}") }
         if (!due && !added) return
         added = true
         if (!screenOn) overlay.close()
-        overlay.show(due, relays)
+        overlay.show(due, relays, overStatusLine)
     }
 
     /** Back was pressed: closes the card, or false when it isn't open. */

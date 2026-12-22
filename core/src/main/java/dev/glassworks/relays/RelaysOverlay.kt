@@ -27,6 +27,8 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
 
     private var relays: List<LocalRelay> = emptyList()
     private var rows: List<Row> = emptyList()
+    private var due = false
+    private var overStatusLine = false
 
     private val button = g.text(16f, Glass.TX, Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
@@ -77,21 +79,33 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
             topMargin = px(16f)
             bottomMargin = px(16f)
         }
+        // The connecting screen's status line runs the width of a small screen: the button sits above it there.
+        val narrow = MeasureSpec.getSize(widthMeasureSpec) < px(NARROW_DP)
+        (button.layoutParams as LayoutParams).bottomMargin = px(if (overStatusLine && narrow) ABOVE_LINE_DP else 16f)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     val isOpen: Boolean get() = scrim.visibility == View.VISIBLE
 
-    /** The button shows for [relays] while [due]. A card already open stays until it is closed, so no toggle goes from under a finger. */
-    fun show(due: Boolean, relays: List<LocalRelay>) {
+    /**
+     * The button shows for [relays] while [due], above the connecting screen's status line when that is up
+     * ([overStatusLine]). A card already open stays until it is closed, so no toggle goes from under a finger.
+     */
+    fun show(due: Boolean, relays: List<LocalRelay>, overStatusLine: Boolean = false) {
+        if (overStatusLine != this.overStatusLine) { this.overStatusLine = overStatusLine; requestLayout() }
         val same = relays.map { it.number } == this.relays.map { it.number }
         this.relays = relays
         if (relays.isEmpty()) close()
-        val shown = due && relays.isNotEmpty()
-        if (shown) button.text = title()
-        button.visibility = if (shown) View.VISIBLE else View.GONE
+        this.due = due && relays.isNotEmpty()
+        if (this.due) button.text = title()
         if (isOpen) { if (same) refresh() else open() }
-        visibility = if (shown || isOpen) View.VISIBLE else View.GONE
+        sync()
+    }
+
+    /** The card takes the button's place while it is open. */
+    private fun sync() {
+        button.visibility = if (due && !isOpen) View.VISIBLE else View.GONE
+        visibility = if (due || isOpen) View.VISIBLE else View.GONE
     }
 
     private fun title() = if (relays.size == 1) T("panel.relays.one") else T("panel.relays.title")
@@ -107,7 +121,7 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
             LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = px(4f) })
         refresh()
         scrim.visibility = View.VISIBLE
-        visibility = View.VISIBLE
+        sync()
     }
 
     private fun row(r: LocalRelay): Row {
@@ -148,7 +162,7 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
         scrim.visibility = View.GONE
         rows = emptyList()
         list.removeAllViews()
-        if (button.visibility != View.VISIBLE) visibility = View.GONE
+        sync()
         return true
     }
 
@@ -156,6 +170,8 @@ class RelaysOverlay(context: Context, private val clock: () -> Long, private val
         /** Longer than a wall base's confirming reads (500 ms and 2 s after the write). */
         const val SETTLE_MS = 3_000L
         private const val SHEET_DP = 420f
+        private const val NARROW_DP = 600f
+        private const val ABOVE_LINE_DP = 64f
         private val CARD = Color.parseColor("#16171c")
     }
 }

@@ -241,7 +241,7 @@ open class MainActivity : Activity() {
             setupOverlay.tick() // the panes' steps follow their state
             if (resumed) requestRuntimePermissions() // a pane turned on since (from Home Assistant) asks once
             refreshOffline()
-            offlineRelays.tick(hasNetwork(), glassworks.screen.screenOn)
+            offlineRelays.tick(hasNetwork(), glassworks.screen.screenOn, overStatusLine = loadingOverlay.isShowing && !setupOverlay.isShowing)
             syncSetupScreenStay()
             handler.postDelayed(this, SETUP_TICK_MS)
         }
