@@ -250,6 +250,9 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     val now = SystemClock.elapsedRealtime()
     // Each dead card once, with the views it was in.
     val lost = LinkedHashMap<String, Pair<CardConfig, MutableSet<Int>>>()
+    // The open pop-up's, which stand over a view but not in it.
+    val inPopUp = popUps.content?.let { islandsIn(it).filter { card -> card.holds(pages) } }.orEmpty()
+    popUps.over?.let { over -> inPopUp.map { it.islandConfig }.forEach { lost.getOrPut(it.raw.toString()) { it to HashSet() }.second += over } }
     for ((index, root) in viewCache) {
         val dead = islandsIn(root) + (viewCache.overlayFrames[index]?.let { islandsIn(it) } ?: emptyList())
         for (card in dead.filter { it.holds(pages) }.map { it.islandConfig }) {
@@ -263,6 +266,8 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     }
     islands.closePooledIn(pages)
     val hit = HashSet<Int>()
+    inPopUp.forEach { it.release() }
+    if (inPopUp.isNotEmpty()) popUps.over?.let { hit += it }
     for ((index, root) in viewCache) {
         val dead = islandsIn(root).filter { it.holds(pages) }
         val pinned = viewCache.overlayFrames[index]?.let { islandsIn(it).filter { card -> card.holds(pages) } }.orEmpty()

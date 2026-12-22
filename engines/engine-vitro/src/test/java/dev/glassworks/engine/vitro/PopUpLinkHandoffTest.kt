@@ -169,6 +169,27 @@ class PopUpLinkHandoffTest {
         assertTrue("HA's frontend was never needed", fb.opens.none { it.background == Color.BLACK })
     }
 
+    /** A card in the pop-up links to History or Activity: Vitro's own panel takes the page, and the pop-up lets go of it. */
+    @Test fun aNativePanelOpenedFromAPopUpClosesIt() {
+        val own = "$base/wall-test/own"
+        // The panels open natively only beside a frontend that runs already: it has their saved filters.
+        val fb = RecordingEngine().also { it.started = settings }
+        val page = readyPage(fb, own)
+        for (path in listOf("/logbook", "/history")) {
+            tapNavigate(page, "/wall-test/own#bath")
+            assertEquals("In the bath", openPopUp(page))
+            tapNavigate(page, path)
+            awaitMain("$path open") { dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(page)) }
+            assertEquals(null, vitroView(page).popUps.sheet)
+            vitroView(page).popUps.onAddress!!.invoke(own) // a close that comes late
+            assertEquals("the panel's address stays", "$base$path", host.locations.last()!!.substringBefore('?'))
+            assertTrue("and the panel", dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vitroView(page)))
+            page.goBack()
+            awaitMain("back on own") { host.locations.last() == own }
+            assertEquals(null, openPopUp(page))
+        }
+    }
+
     @Test fun aPopUpVitroDrawsOpensWithItsViewAndStaysThroughAReload() {
         val own = "$base/wall-test/own"
         val fb = RecordingEngine()

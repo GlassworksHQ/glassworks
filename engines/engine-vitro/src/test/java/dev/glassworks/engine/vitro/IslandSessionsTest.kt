@@ -471,6 +471,23 @@ class IslandSessionsTest {
         assertFalse(islandPages().last().closed)
     }
 
+    /** #3362: a web card in an open pop-up stands over the view, not in it. */
+    @Test fun aDeadIslandInAnOpenPopUpIsBuiltAgain() {
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [{"type": "tile", "entity": "light.lounge_lamp"},
+            {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen",
+             "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}, {"type": "custom:acme-b-card", "entity": "sensor.kitchen_temp"}]}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a#kitchen")
+        awaitMain("the pop-up is open") { readyCount() == 1 && islandPages().size == 2 }
+        val (first, other) = islandPages()
+        hostOf(first).onContentGone(killed = false)
+        idle()
+        assertTrue(first.closed)
+        assertEquals("the dead card has a new page, the other keeps its own", listOf(other, islandPages().last()), openIslandPages())
+        assertTrue("the pop-up is still open", vitroView(p).popUps.sheet != null)
+        assertOnePagePerIsland(p)
+    }
+
     @Test fun repeatedContentProcessKillsStopReopeningAndHandOffToFrontend() {
         server.dashboardConfig = JSONObject("""{"views": [
             {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")

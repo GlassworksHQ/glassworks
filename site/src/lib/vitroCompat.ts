@@ -668,7 +668,8 @@ const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 /** A pop-up with a `trigger` opens by itself, which needs Bubble's own script. */
 function opensItself(card: Obj): boolean {
   const popUps: Obj[] = isPopUp(card) ? [card] : Array.isArray(card.cards) ? card.cards.filter(isObj).filter(isOldPopUp) : [];
-  return popUps.some(({ trigger }) => (Array.isArray(trigger) ? trigger.length > 0 : trigger !== undefined && trigger !== null && trigger !== false && trigger !== ""));
+  // Without a `trigger`, the older `trigger_entity` with its `trigger_state`.
+  return popUps.some(({ trigger, trigger_entity, trigger_state }) => (Array.isArray(trigger) ? trigger.length > 0 : trigger ? true : !!trigger_entity && !!trigger_state));
 }
 
 const buildsOneThatOpensItself = (card: Obj): boolean => (drawsNothing(card) ? opensItself(card) : producedCards(card, true).some(([, c]) => buildsOneThatOpensItself(c)));

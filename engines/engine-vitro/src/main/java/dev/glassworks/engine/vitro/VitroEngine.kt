@@ -902,7 +902,7 @@ class VitroEngine(
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload, { currentUrl }, { displayedDashboard?.second }, ::moveOnPage) { visit ->
+            vitroView.bindFrontend(::reload, { currentUrl }, { displayedDashboard?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }) { visit ->
                 if (disposed || !nativeActive || !ownsRoute()) return@bindFrontend
                 val v = visit.view
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()

@@ -89,6 +89,7 @@ internal class BubblePopUpSheet(
     init {
         addView(scrim, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(shell)
+        shell.setPaneTitle(raw.text("name") ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
     }
 
     /** `_hasHeaderContent` (create.js): without an entity, a name or an icon the header holds the close button alone. */
@@ -177,9 +178,16 @@ internal class BubblePopUpSheet(
         if (dismissed) return
         dismissed = true
         cancelMotion()
-        if (!isAttachedToWindow || !isShown) return onClosed()
+        if (!isAttachedToWindow || !isShown) return finish()
         scrim.animate().alpha(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
-        shell.animate().translationY(shell.height.toFloat()).setDuration(SLIDE_MS).setInterpolator(EASE).withEndAction { onClosed() }.start()
+        shell.animate().translationY(shell.height.toFloat()).setDuration(SLIDE_MS).setInterpolator(EASE).withEndAction { finish() }.start()
+    }
+
+    private var finished = false
+    private fun finish() {
+        if (finished) return
+        finished = true
+        onClosed()
     }
 
     private fun cancelMotion() {
@@ -190,12 +198,15 @@ internal class BubblePopUpSheet(
     override fun closeAfterFailure() {
         dismissed = true
         cancelMotion()
-        onClosed()
+        finish()
     }
 
+    /** A detach cuts the slide short, and a cancelled one never calls back: it ends here, open or closed. */
     override fun onDetachedFromWindow() {
         cancelMotion()
         super.onDetachedFromWindow()
+        // Posted: the window may be in the middle of taking its views away.
+        if (dismissed) ctx.main.post(::finish) else { shell.translationY = 0f; scrim.alpha = 1f }
     }
 
     // ---- touches
@@ -210,7 +221,10 @@ internal class BubblePopUpSheet(
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (dismissed) return true
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) follows = slides(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            drag.reset() // the last touch's, which `slide_to_close` may keep from seeing this press
+            follows = slides(ev)
+        }
         return (follows && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
     }
 

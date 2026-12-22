@@ -32,9 +32,16 @@ internal object BubblePopUps {
     /** True for a card that draws nothing in its view: a pop-up, or the stack of an old one. It keeps no slot either. */
     fun drawsNothing(card: CardConfig): Boolean = isPopUp(card) || isOldStack(card)
 
-    /** Bubble's `trigger`: the pop-up opens by itself while its conditions hold, so its card has to run (cards/pop-up/triggers.js). */
+    /**
+     * Bubble's `trigger`: the pop-up opens by itself while its conditions hold, so its card has to run (cards/pop-up/changes.js,
+     * `changeTriggered`). Without one, the older `trigger_entity` with its `trigger_state` still does.
+     */
     fun opensItself(card: CardConfig): Boolean = (if (isPopUp(card)) listOf(card) else card.childCards.filter(::isOld)).any { c ->
-        when (val t = c.raw.opt("trigger")) { null, JSONObject.NULL, false, "" -> false; is JSONArray -> t.length() > 0; else -> true }
+        when (val t = c.raw.opt("trigger")) {
+            null, JSONObject.NULL, false, "" -> listOf("trigger_entity", "trigger_state").all { c.raw.text(it) != null }
+            is JSONArray -> t.length() > 0
+            else -> true
+        }
     }
 
     /** The cards a pop-up holds itself (the format since 3.2.0); none for any other card. */

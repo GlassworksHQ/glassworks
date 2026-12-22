@@ -1538,10 +1538,13 @@ def pop_ups_of(card: dict) -> list[dict]:
 
 
 def opens_itself(card: dict) -> bool:
-    """A pop-up with a `trigger`, which needs Bubble's own script, in this card or any it builds."""
+    """A pop-up with a `trigger` (or the older `trigger_entity`), which needs Bubble's own script, in this card or any it builds."""
     pop_ups = pop_ups_of(card)
     if pop_ups:
-        return any(p.get("trigger") not in (None, False, "", []) for p in pop_ups)
+        return any(
+            bool(p.get("trigger_entity") and p.get("trigger_state")) if p.get("trigger") in (None, False, "") else p["trigger"] != []
+            for p in pop_ups
+        )
     return any(opens_itself(c) for _, _, c in produced_cards(card, card_type_of(card), True))
 
 

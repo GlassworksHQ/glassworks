@@ -47,6 +47,9 @@ internal class PopUpHost(private val owner: VitroView) {
     /** The cards of the open pop-up, which follow the screen as the view's do. */
     val content: View? get() = open?.content
 
+    /** The view the open pop-up is over, by its index. */
+    val over: Int? get() = open?.view
+
     /** The hash the address of view [index] keeps while its pop-up is open or about to be. */
     fun hashOn(index: Int): String = asked?.takeIf { it.first == index }?.second.orEmpty()
 
@@ -122,17 +125,29 @@ internal class PopUpHost(private val owner: VitroView) {
         s.importantForAccessibility = if (over) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
-    private fun show(view: ViewConfig) = put(view) { it.open() }
+    /** Where the keys were on the dashboard as it opened: they go back there. Null for a touch. */
+    private var focusBefore: View? = null
+
+    private fun show(view: ViewConfig) {
+        focusBefore = if (owner.isInTouchMode) null else owner.findFocus()
+        put(view) {
+            it.open()
+            // As a dialog's: a keyboard lands in it, and TalkBack says its title.
+            if (owner.openSheet == null) it.closeButton.requestFocus()
+        }
+    }
 
     /** The same pop-up from a new config or theme, where it was. */
     private fun replace(old: Open, view: ViewConfig) {
         val y = old.sheet.scrollOffset
+        val at = owner.indexOfChild(old.sheet)
         remove(old, keepIslands = true)
-        put(view) { it.scrollOffset = y }
+        put(view, at) { it.scrollOffset = y }
         owner.closePooledIslands()
     }
 
-    private fun put(view: ViewConfig, then: (BubblePopUpSheet) -> Unit) {
+    /** [at]: its place among the page's layers, else on top but for an open More Info. */
+    private fun put(view: ViewConfig, at: Int = owner.openSheet?.let(owner::indexOfChild) ?: -1, then: (BubblePopUpSheet) -> Unit) {
         val popUp = asked?.second?.let { BubblePopUps.of(view)[it] } ?: return
         val theme = ThemeResolver.resolve(owner.themeCatalog, owner.darkMode, view.theme ?: owner.userThemeName, view.background)
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return
@@ -144,8 +159,8 @@ internal class PopUpHost(private val owner: VitroView) {
             val sheet = BubblePopUpSheet(ctx, popUp, content, onClose = { close() }, onClosed = { drop(made) })
             made = Open(view.index, popUp.hash, sheet, content)
             open = made
-            owner.addView(sheet, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            owner.blockDashboardFocus(false)
+            owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            owner.blockDashboardFocus(owner.openSheet != null)
             then(sheet)
             owner.updateIslandsShown()
             owner.updateCardsHidden()
@@ -176,6 +191,8 @@ internal class PopUpHost(private val owner: VitroView) {
         if (open !== o) return
         remove(o, keepIslands = false)
         owner.blockDashboardFocus(owner.openSheet != null)
+        focusBefore?.takeIf { owner.openSheet == null && it.isShown && !it.isInTouchMode }?.requestFocus()
+        focusBefore = null
     }
 
     private fun remove(o: Open, keepIslands: Boolean) {

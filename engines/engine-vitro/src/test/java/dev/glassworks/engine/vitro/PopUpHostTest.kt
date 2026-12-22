@@ -243,9 +243,79 @@ class PopUpHostTest {
         }
         show(dashboard(new(tile("Inside"), options = """"trigger": [{"condition": "state", "entity": "light.desk", "state": "on"}],""")))
         assertEquals("a Bubble Card pop-up that opens itself (`trigger`)", vv.dashboard!!.views.first().webFallback?.reason)
+        show(dashboard(new(tile("Inside"), options = """"trigger_entity": "light.desk", "trigger_state": "on",""")))
+        assertEquals("the older way", "a Bubble Card pop-up that opens itself (`trigger`)", vv.dashboard!!.views.first().webFallback?.reason)
+    }
+
+    /** The window took the page away in the middle of the slide: its animation never calls back. */
+    @Test fun aPageTakenAwayWhileItClosesLeavesNoSheetBehind() {
+        show(dashboard(new(tile("Inside"))))
+        follow("#kitchen")
+        assertTrue(vv.goBack())
+        assertTrue("still sliding away", sheet().dismissed)
+        activity.setContentView(View(activity))
+        settle()
+        activity.setContentView(vv)
+        settle()
+        assertNull(vv.popUps.sheet)
+        assertTrue("nothing left to take the touches", (0 until vv.childCount).none { vv.getChildAt(it) is BubblePopUpSheet })
+        // Taken away as it opens, it stands open when it's back.
+        url += "#kitchen"
+        vv.popUps.follow(vv.dashboard!!.views[0], url)
+        activity.setContentView(View(activity))
+        settle()
+        activity.setContentView(vv)
+        settle()
+        assertEquals(0f, sheet().shell.translationY)
+    }
+
+    @Test fun aRebuildLeavesItUnderAnOpenMoreInfo() {
+        show(dashboard(new(tile("Inside"))))
+        follow("#kitchen")
+        vv.openMoreInfo("light.desk")
+        settle()
+        val before = sheet()
+        show(dashboard(new(tile("Edited"))))
+        assertNotSame(before, sheet())
+        val info = vv.openSheet!!
+        assertTrue("under More Info", vv.indexOfChild(sheet()) < vv.indexOfChild(info))
+        assertEquals("out of the keys' reach", ViewGroup.FOCUS_BLOCK_DESCENDANTS, sheet().descendantFocusability)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, sheet().importantForAccessibility)
+    }
+
+    @Test fun itIsNamedAndTakesTheKeysAndGivesThemBack() {
+        show(dashboard(new(tile("Inside"))))
+        val on = View(activity).apply { isFocusable = true }
+        (vv.insetViews[1] as ViewGroup).addView(on, 40, 40)
+        settle(8)
+        // A keyboard or a D-pad, not a finger: a touch leaves the focus where it was.
+        fun touching(yes: Boolean) = org.robolectric.util.ReflectionHelpers.setField(org.robolectric.util.ReflectionHelpers.getField<Any>(vv, "mAttachInfo"), "mInTouchMode", yes)
+        touching(false)
+        assertTrue(on.requestFocus())
+        follow("#kitchen")
+        assertEquals("Kitchen", sheet().shell.accessibilityPaneTitle)
+        assertSame(sheet().closeButton, vv.findFocus())
+        assertTrue(vv.goBack())
+        settle()
+        assertSame(on, vv.findFocus())
+    }
+
+    /** `slide_to_close: header`: the header's drag was put back, and the next press is outside. */
+    @Test fun aPressAfterAPutBackDragIsItsOwn() {
+        show(dashboard(new(tile("Inside"), options = """"slide_to_close": "header", """)))
+        follow("#kitchen")
+        val top = sheet().shell.top
+        swipe(top + 30f, top + 90f, ms = 400, held = 200)
+        assertTrue(vv.popUps.sheet != null)
+        tap(10f, top + 200f) // beside its cards: a press by the header is looked at anyway
+        assertNull("a press outside closes it", vv.popUps.sheet)
     }
 
     @Test fun theViewFollowsWhatIsInItsPopUps() {
+        val rows = """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}"""
+        for (popUp in listOf(new(rows), old(rows))) {
+            assertTrue(popUp, dev.glassworks.engine.vitro.model.CardRouter.followsAllEntities(LovelaceParser.parseDashboard(JSONObject(dashboard(popUp))).views.first()))
+        }
         val config = dashboard(new("""{"type": "tile", "entity": "light.desk"}"""))
         assertTrue("light.desk" in LovelaceParser.parseDashboard(JSONObject(config)).views.first().referencedEntities)
     }
