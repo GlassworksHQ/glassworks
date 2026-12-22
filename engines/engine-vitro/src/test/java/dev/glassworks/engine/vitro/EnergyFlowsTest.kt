@@ -350,6 +350,16 @@ class EnergyFlowsTest {
         assertTrue(before != chart(c).contentDescription)
     }
 
+    /** The names' sizes follow the readings: a letter is measured once, and gives the width at any of them. */
+    @Test
+    fun aLetterIsAsWideAsMeasuredAtEverySize() {
+        for (i in 0..200) {
+            val size = 1f + i * 0.0567f
+            for (ch in "Wi.8 ") assertEquals("$ch at $size", dev.glassworks.engine.vitro.cards.ChartView.width("$ch", size).toDouble(), dev.glassworks.engine.vitro.cards.ZrText.charWidth(ch, size), 0.0)
+            assertEquals(size.toDouble(), dev.glassworks.engine.vitro.cards.ZrText.charWidth('\u5BB6', size), 0.0)
+        }
+    }
+
     /** Twenty-five readings in two seconds: the first and the last are drawn, and nothing else until something changes. */
     @Test
     fun busySensorsDrawThePowerFlowEveryTwoSeconds() {

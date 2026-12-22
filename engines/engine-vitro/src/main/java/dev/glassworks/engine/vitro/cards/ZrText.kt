@@ -28,13 +28,14 @@ internal object ZrText {
     /** `measureCharWidth` at [sizeCss] px: an ASCII letter's own width, and for any other that of a Chinese one, as wide as the text is high. */
     fun charWidth(ch: Char, sizeCss: Float = 12f): Double {
         if (ch.code > 127) return sizeCss.toDouble()
-        // Asked for each letter of each name on every draw: worked out once a size.
-        val widths = asciiWidths.getOrPut(sizeCss) { FloatArray(128) { Float.NaN } }
-        if (widths[ch.code].isNaN()) widths[ch.code] = ChartView.width(ch.toString(), sizeCss)
-        return widths[ch.code].toDouble()
+        // Asked for each letter of each name on every draw, at sizes that follow the readings: worked out once for them all.
+        if (asciiWidths[ch.code].isNaN()) asciiWidths[ch.code] = ChartView.width(ch.toString(), EM)
+        return (asciiWidths[ch.code] * sizeCss / EM).toDouble()
     }
 
-    private val asciiWidths = HashMap<Float, FloatArray>()
+    /** Roboto's em, at which [ChartView.width] measures: a width follows from it for any size without rounding. */
+    private const val EM = 2048f
+    private val asciiWidths = FloatArray(128) { Float.NaN }
 
     /**
      * `overflow: "truncate"`: [text] as it is where [room] holds it, else what a guess of its letters' widths and then of
