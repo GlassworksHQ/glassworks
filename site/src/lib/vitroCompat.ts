@@ -653,6 +653,19 @@ function wrappedBuiltIn(card: Obj, depth = 0): string | null {
   return null;
 }
 
+/**
+ * A stack Vitro draws that holds a Bubble Card pop-up without `cards` of its own (the format before 3.2.0) beside other
+ * cards: its content, which only Bubble hides until the pop-up opens (WebFallback.holdsOldPopUp).
+ */
+const holdsOldPopUp = (card: Obj): boolean =>
+  Array.isArray(card.cards) &&
+  card.cards.length > 1 &&
+  card.cards.some((c) => isObj(c) && c.type === "custom:bubble-card" && c.card_type === "pop-up" && !Array.isArray(c.cards));
+
+/** The same in a card Vitro draws, or in any card it builds: WebFallback looks there before an island takes the card whole. */
+const buildsOldPopUp = (card: Obj): boolean =>
+  ((CORE.has(cardType(card)) || HACS.has(cardType(card))) && holdsOldPopUp(card)) || producedCards(card, true).some(([, c]) => buildsOldPopUp(c));
+
 /** True when a card is built in or produces one at any depth: the island can only draw those as summaries. */
 function needsHaFrontend(card: Obj): boolean {
   const type = cardType(card);
@@ -691,6 +704,8 @@ function verdict(card: Obj): Verdict {
     reasons.add(`\`${type}\` is a custom card with no native renderer`);
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }
+  const oldPopUp: Verdict = { native: false, frontend: true, reasons: ["an older Bubble Card pop-up (the rest of its stack is its content, which only Bubble hides)"], notes: [] };
+  if (holdsOldPopUp(card)) return oldPopUp;
   // The strict rule (NativeOptions): an option or value the native card doesn't draw as HA does. A card the island
   // can't draw sends its view to HA's frontend for it (WebFallback); any other card goes to its island.
   const options = cardOptionReasons(NATIVE_OPTIONS, type, card, HA_READS);
@@ -713,6 +728,7 @@ function verdict(card: Obj): Verdict {
     for (const r of reasons) notes.add(`would fall back for ${r}, but ${why}`);
     return { native: true, reasons: [], notes: [...notes] };
   }
+  if (reasons.size > 0 && buildsOldPopUp(card)) return oldPopUp;
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
 }
 

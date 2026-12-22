@@ -38,8 +38,8 @@
       "total": "ongeveer 10 minuten"
     },
     "recoveryNote": {
-      "title": "Gebruik een USB-C-naar-USB-A-kabel",
-      "body": "Vermijd USB-C-naar-USB-C-kabels. Die kunnen tijdens het flashen een spanningsdip in het paneel veroorzaken."
+      "title": "Gebruik een USB-C-naar-USB-A-kabel en een krachtige USB-poort",
+      "body": "Vermijd USB-C-naar-USB-C-kabels. Die kunnen tijdens het flashen een spanningsdip in het paneel veroorzaken. Veel USB-poorten van computers zijn ook te zwak zodra Android het scherm aanzet. Blijft het paneel op dat moment herstarten, sluit het dan aan via een USB-hub met eigen voeding die 5 V / 3 A levert, of zet het op de wandhouder met stroom en laat USB-C aangesloten."
     },
     "recoverySteps": [
       "**Zet het paneel uit**: haal het van de wandhouder en koppel de USB-C-kabel los.",
@@ -86,7 +86,7 @@
   },
   "picker": {
     "needs": [
-      "Een USB-C-naar-USB-A-datakabel (USB-C-naar-USB-C-kabels kunnen een spanningsdip in het paneel veroorzaken)",
+      "Een USB-C-naar-USB-A-datakabel (USB-C-naar-USB-C-kabels kunnen een spanningsdip in het paneel veroorzaken), bij voorkeur via een USB-hub met eigen voeding van 5 V / 3 A",
       "Niets openmaken: de bovenste randknop start het installatieprogramma"
     ],
     "wayBack": "Kiln maakt een back-up van het paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."

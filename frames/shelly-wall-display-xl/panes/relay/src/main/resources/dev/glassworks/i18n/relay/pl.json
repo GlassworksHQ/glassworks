@@ -13,8 +13,6 @@
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Przekaźnik",
   "relay.relay_n": "Przekaźnik {n}",
-  "relay.on": "Wł.",
-  "relay.off": "Wył.",
   "relay.relay.unknown": "Nieznany: nie można odczytać przekaźnika",
   "relay.wall_switch": "Włącznik ścienny",
   "relay.closed": "Zamknięty",

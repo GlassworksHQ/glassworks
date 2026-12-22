@@ -1,0 +1,73 @@
+{
+ "title": "Tiles: phones at home, away and in a zone, with the zone's badge",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "device_tracker.sam_phone"
+   },
+   {
+    "type": "tile",
+    "entity": "device_tracker.alex_phone"
+   },
+   {
+    "type": "tile",
+    "entity": "device_tracker.kim_phone"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "device_tracker.sam_phone": {
+    "state": "home",
+    "last_changed": "-3h",
+    "attributes": {
+     "source_type": "gps",
+     "friendly_name": "Sam's phone"
+    }
+   },
+   "device_tracker.alex_phone": {
+    "state": "not_home",
+    "last_changed": "-25m",
+    "attributes": {
+     "source_type": "gps",
+     "friendly_name": "Alex's phone"
+    }
+   },
+   "device_tracker.kim_phone": {
+    "state": "Work",
+    "last_changed": "-2h",
+    "attributes": {
+     "source_type": "gps",
+     "in_zones": [
+      "zone.work"
+     ],
+     "friendly_name": "Kim's phone"
+    }
+   },
+   "zone.home": {
+    "state": "1",
+    "last_changed": "-3h",
+    "attributes": {
+     "radius": 100,
+     "passive": false,
+     "persons": [],
+     "icon": "mdi:home",
+     "friendly_name": "Home"
+    }
+   },
+   "zone.work": {
+    "state": "1",
+    "last_changed": "-3h",
+    "attributes": {
+     "radius": 100,
+     "passive": false,
+     "persons": [],
+     "icon": "mdi:briefcase",
+     "friendly_name": "Work"
+    }
+   }
+  }
+ }
+}

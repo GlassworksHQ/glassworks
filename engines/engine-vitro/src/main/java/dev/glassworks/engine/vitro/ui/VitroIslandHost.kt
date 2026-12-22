@@ -56,7 +56,7 @@ internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecis
 internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
-        ?: glanceThemeDecision(view)
+        ?: iconThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
@@ -69,14 +69,14 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
         }
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
-private fun VitroView.glanceThemeDecision(view: ViewConfig): WebFallback.Decision? {
+private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
     if (themeCatalog.themes.isEmpty()) return null
-    for ((override, colors) in view.glanceColors) {
+    for ((override, colors) in view.iconColors) {
         val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
         if (name == "default" || name !in themeCatalog.themes) continue
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
-        if (colors.any { HaStateColor.badgeColor(theme, it) == null }) {
-            return WebFallback.Decision(T("vitro.fallback.glanceColor"), "glance")
+        colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
+            return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
         }
     }
     return null

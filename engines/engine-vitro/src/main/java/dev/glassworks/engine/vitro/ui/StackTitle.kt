@@ -33,33 +33,14 @@ private fun titleMoved(stack: View, from: HorizontalStackRow?, to: HorizontalSta
     to?.invalidate()
 }
 
-/** [stackHost]'s column over a vertical stack, which keeps the exact heights. Its first child is the title. */
-internal class TitledStackColumn(context: Context) : ExactStackColumn(context), TitledStack {
+/** [stackHost]'s column, which keeps the exact heights. Its first child is the title. */
+internal class TitledColumn(context: Context) : ExactStackColumn(context), TitledStack {
     override var titleDrawer: HorizontalStackRow? = null
         set(value) {
             val was = field
             field = value
             titleMoved(this, was, value)
         }
-
-    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
-        if (titleDrawer != null && child === getChildAt(0)) false else super.drawChild(canvas, child, drawingTime)
-
-    override fun drawTitle(canvas: Canvas) {
-        super.drawChild(canvas, getChildAt(0) ?: return, drawingTime)
-    }
-}
-
-/** [stackHost]'s column over any other cards (a grid, a horizontal stack). Its first child is the title. */
-internal class TitledColumn(context: Context) : LinearLayout(context), TitledStack {
-    override var titleDrawer: HorizontalStackRow? = null
-        set(value) {
-            val was = field
-            field = value
-            titleMoved(this, was, value)
-        }
-
-    init { orientation = VERTICAL }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
         if (titleDrawer != null && child === getChildAt(0)) false else super.drawChild(canvas, child, drawingTime)

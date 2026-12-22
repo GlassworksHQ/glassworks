@@ -1,0 +1,244 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.runGuarded
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** A row's date and time as its fields show them, null for a field the row doesn't have or that's empty. */
+internal data class RowDateTime(val date: LocalDate?, val time: String?)
+
+/**
+ * The entities rows with a field to type or pick in (frontend 20261125.5): `hui-text-entity-row` and
+ * `hui-input-text-entity-row` (an `ha-input` in the name's place), `hui-date-entity-row`, `hui-time-entity-row`,
+ * `hui-datetime-entity-row` and `hui-input-datetime-entity-row` ([HaInputField] and [HaTimeField], one or both).
+ */
+internal object InputRows {
+    val TEXT = setOf("text", "input_text")
+    val DATES = setOf("date", "time", "datetime", "input_datetime")
+
+    // ---- text, input_text ----
+
+    fun text(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): EntityRowControls.Control {
+        lateinit var field: HaInputField
+        field = HaInputField(ctx) { given -> textWidth(rowContentWidth(), given, field.naturalWidth) }
+        field.onChange = { value ->
+            ctx.callService(row.entity.substringBefore('.'), "set_value", JSONObject().put("entity_id", row.entity).put("value", value), null)
+        }
+        return EntityRowControls.Control(field, hideName = true, rowHeightDp = 64f, update = { s ->
+            fun number(key: String) = (s?.attributes?.get(key) as? Number)?.toInt()
+            field.bind(
+                value = s?.state.orEmpty(),
+                label = if (row.nameFor(s) == "") "" else name(),
+                name = name(),
+                disabled = s == null || s.state == "unavailable",
+                hint = HaText.ui("ui.card.text.empty_value"),
+                rules = HaInputField.Rules(
+                    min = number("min") ?: 0, max = number("max")?.takeIf { it > 0 },
+                    pattern = s?.attributes?.get("pattern") as? String, password = s?.attributes?.get("mode") == "password",
+                ),
+            )
+        })
+    }
+
+    /**
+     * The text field's width, px, in a row [row] wide that has [given] left after its icon: `width: 100%` in a flex row,
+     * it shrinks to its input's own width ([natural]) at least, as far as that is the row's, and runs on past the row.
+     */
+    fun textWidth(row: Int, given: Int, natural: Int): Int = max(given, min(natural, row))
+
+    // ---- date, time, datetime, input_datetime ----
+
+    fun dateTime(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): EntityRowControls.Control {
+        val domain = row.entity.substringBefore('.')
+        val fields = DateTimeFields(ctx, domain, rowContentWidth)
+        fun send(service: String, vararg data: Pair<String, String?>) {
+            val json = JSONObject().put("entity_id", row.entity)
+            for ((key, value) in data) if (value != null) json.put(key, value)
+            ctx.callService(domain, service, json, null)
+        }
+        fun now() = ctx.store[row.entity]
+        fields.date.onTap = { fields.open(now()?.let { read(it).date }) { day ->
+            val s = now()
+            when (domain) {
+                "date" -> send("set_value", "date" to day.toString())
+                "datetime" -> send("set_value", "datetime" to instant(day, s?.let { read(it).time } ?: "00:00:00"))
+                else -> send("set_datetime", "time" to s?.takeIf { has(it, "has_time") }?.state?.substringAfter(' ', "")?.ifEmpty { null }, "date" to day.toString())
+            }
+        } }
+        fields.time.onChange = { time ->
+            val s = now()
+            when (domain) {
+                "time" -> send("set_value", "time" to time)
+                "datetime" -> send("set_value", "datetime" to instant(s?.let { read(it).date } ?: today(ctx), time))
+                else -> send("set_datetime", "time" to time, "date" to s?.takeIf { has(it, "has_date") && !it.isUnavailable }?.state?.substringBefore(' '))
+            }
+        }
+        return EntityRowControls.Control(
+            fields, hideName = domain == "datetime", hidesName = { domain == "datetime" || (it != null && both(it)) },
+            update = { s -> fields.bind(s, if (row.nameFor(s) == "") "" else name(), name()) },
+        )
+    }
+
+    private fun has(s: EntityState, key: String) = s.attributes[key] == true
+
+    /** Whether the row has a date and a time, which take the name's place. */
+    fun both(s: EntityState): Boolean = s.domain == "datetime" || (s.domain == "input_datetime" && has(s, "has_date") && has(s, "has_time"))
+
+    fun hasDate(s: EntityState): Boolean = s.domain == "date" || s.domain == "datetime" || (s.domain == "input_datetime" && has(s, "has_date"))
+    fun hasTime(s: EntityState): Boolean = s.domain == "time" || s.domain == "datetime" || (s.domain == "input_datetime" && has(s, "has_time"))
+
+    /** What the fields show of [s]: a datetime in the panel's own time zone, as HA's page shows it in the browser's. */
+    fun read(s: EntityState): RowDateTime = when (s.domain) {
+        "date" -> RowDateTime(if (s.isUnavailable) null else day(s.state), null)
+        "time" -> RowDateTime(null, if (s.isUnavailable) null else s.state)
+        "datetime" -> runCatching { OffsetDateTime.parse(s.state.replace(' ', 'T')).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
+            .let { at -> RowDateTime(at?.toLocalDate(), at?.toLocalTime()?.format(CLOCK)) }
+        // `stateToIsoDateString`: the attributes, or the first of 1970 without them (an unknown one's field isn't empty).
+        else -> RowDateTime(
+            if (!has(s, "has_date")) null else part(s, "year", 1970).let { y -> runCatching { LocalDate.of(y, part(s, "month", 1), part(s, "day", 1)) }.getOrNull() },
+            if (!has(s, "has_time") || s.state == "unknown") null else if (has(s, "has_date")) s.state.substringAfter(' ', "").ifEmpty { null } else s.state.takeIf { it != "unavailable" },
+        )
+    }
+
+    private fun part(s: EntityState, key: String, otherwise: Int): Int = (s.attributes[key] as? Number)?.toInt()?.takeIf { it != 0 } ?: otherwise
+    private fun day(text: String): LocalDate? = runCatching { LocalDate.parse(text.substringBefore('T')) }.getOrNull()
+    private fun today(ctx: VitroCardContext): LocalDate = java.time.Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    /** `Date.toISOString()` of [day] at [time] in the panel's time zone. */
+    fun instant(day: LocalDate, time: String): String =
+        ZonedDateTime.of(day, LocalTime.parse(time), ZoneId.systemDefault()).withZoneSameInstant(ZoneOffset.UTC).format(ISO)
+
+    private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", java.util.Locale.ROOT)
+    private val ISO: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT)
+
+    /**
+     * Where the fields go, px: [width] of the slot the row shares out, and in it each field's left and width. In a row
+     * [row] wide, [date] and [time] their own widths (0 for a field it doesn't have), [gap] the 4 px between them.
+     */
+    class Slots(val width: Int, val dateLeft: Int, val dateWidth: Int, val timeLeft: Int)
+
+    /** `div.both`: `width: 100%` after the icon ([badge]), its fields at the end, where only the date's gives way. */
+    fun bothSlots(row: Int, badge: Int, date: Int, time: Int, gap: Int, least: Int): Slots {
+        val width = max(row - badge, min(date + gap + time, row))
+        val dateWidth = min(date, max(least, width - gap - time))
+        val start = width - time - gap - dateWidth
+        return Slots(width, start, dateWidth, start + dateWidth + gap)
+    }
+
+    /**
+     * A `date` row's field, px: `max-width: 50%` of the row, and it shrinks beside the name (`.info`: `flex: 1 1 30%`
+     * and 24 px of padding) by its share of what doesn't fit.
+     */
+    fun dateWidth(row: Int, badge: Int, date: Int, padding: Int): Int {
+        val basis = 0.3f * row
+        val over = badge + padding + basis + date - row
+        val shrunk = if (over > 0f) date - over * date / (basis + date) else date.toFloat()
+        return min(shrunk, row / 2f).roundToInt().coerceAtLeast(0)
+    }
+}
+
+/** The date field, the time field or both of a row ([InputRows.dateTime]), side by side at the row's end. */
+@SuppressLint("ViewConstructor")
+internal class DateTimeFields(private val ctx: VitroCardContext, private val domain: String, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
+    private var dateWidth = 0
+    val date = HaInputField(ctx, icon = "mdi:calendar") { dateWidth }
+    val time = HaTimeField(ctx)
+    private var both = domain == "datetime"
+    private var slots: InputRows.Slots? = null
+
+    /** The date dialog while it's open (tests). */
+    internal var dialog: DatePickerDialog? = null
+        private set
+
+    init {
+        clipChildren = false
+        // The date is drawn last: in a very narrow row its label runs on over the time (its `z-index: 1`).
+        addView(time)
+        addView(date)
+        // `hui-generic-entity-row`'s slot stops clicks: a tap beside a field, on a time's ":", isn't the row's.
+        isClickable = true
+        VitroAccess.notAControl(this)
+    }
+
+    fun open(day: LocalDate?, onPick: (LocalDate) -> Unit) {
+        if (dialog != null) return
+        dialog = DatePickerDialog(ctx, day, { picked -> runGuarded("change") { onPick(picked) } }) { dialog = null }.takeIf { it.show() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // In a narrow card the fields run out of the row's start, over its icon, as far as the card's edge.
+        (parent as? ViewGroup)?.clipChildren = false
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        dialog?.close()
+    }
+
+    fun bind(s: EntityState?, label: String, name: String) {
+        val disabled = s == null || s.state == "unavailable"
+        both = if (s == null) domain == "datetime" else InputRows.both(s)
+        val shown = s?.let(InputRows::read) ?: RowDateTime(null, null)
+        val hasDate = if (s == null) domain == "date" || domain == "datetime" else InputRows.hasDate(s)
+        val hasTime = if (s == null) domain == "time" || domain == "datetime" else InputRows.hasTime(s)
+        date.visibility = if (hasDate) VISIBLE else GONE
+        time.visibility = if (hasTime) VISIBLE else GONE
+        date.bind(shown.date?.let { HaFormat.formatDateNumeric(noon(it)) }.orEmpty(), if (both) label else "", name, disabled)
+        time.bind(shown.time, name, disabled)
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val row = rowContentWidth()
+        val badge = ctx.px(40f)
+        val hasDate = date.visibility != GONE
+        val own = if (hasDate) date.naturalWidth else 0
+        val timeWidth = if (time.visibility != GONE) time.naturalWidth else 0
+        val s = when {
+            both -> InputRows.bothSlots(row, badge, own, timeWidth, ctx.px(4f), ctx.px(32f))
+            // An input_datetime's sits in a plain `div`, which keeps it at its own width.
+            hasDate -> (if (domain == "date") InputRows.dateWidth(row, badge, own, ctx.px(24f)) else own).let { InputRows.Slots(it, 0, it, 0) }
+            else -> InputRows.Slots(timeWidth, 0, 0, 0)
+        }
+        slots = s
+        dateWidth = s.dateWidth
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        if (hasDate) {
+            date.forceLayout()
+            date.measure(free, free)
+        }
+        if (timeWidth > 0) time.measure(free, free)
+        setMeasuredDimension(s.width, ctx.px(if (hasDate) HaInputLook.HEIGHT + 8f else HaInputLook.HEIGHT))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val s = slots ?: return
+        if (date.visibility != GONE) date.layout(s.dateLeft, 0, s.dateLeft + date.measuredWidth, date.measuredHeight)
+        if (time.visibility != GONE) time.layout(s.timeLeft, 0, s.timeLeft + time.measuredWidth, time.measuredHeight)
+        // `.both` runs from the right on a right-to-left page: the date, then the time to its left.
+        mirrorChildren(this)
+    }
+}

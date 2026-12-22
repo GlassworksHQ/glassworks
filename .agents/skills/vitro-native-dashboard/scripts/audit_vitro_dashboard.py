@@ -1516,12 +1516,35 @@ def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     return []
 
 
+def holds_old_pop_up(card: dict) -> bool:
+    """WebFallback.holdsOldPopUp: a stack with a Bubble Card pop-up that has no `cards` of its own (the format before
+    3.2.0) beside other cards: its content, which only Bubble hides until the pop-up opens."""
+    cards = card.get("cards")
+    return isinstance(cards, list) and len(cards) > 1 and any(
+        isinstance(c, dict) and c.get("type") == "custom:bubble-card" and c.get("card_type") == "pop-up"
+        and not isinstance(c.get("cards"), list) for c in cards)
+
+
+def builds_old_pop_up(card: dict) -> bool:
+    """The same in a card Vitro draws, or in any card it builds: WebFallback looks there before an island takes the card whole."""
+    ctype = card_type_of(card)
+    return (ctype in NATIVE_CORE_TYPES | NATIVE_HACS_TYPES and holds_old_pop_up(card)) or any(
+        builds_old_pop_up(c) for _, _, c in produced_cards(card, ctype, True))
+
+
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
     ctype = card_type_of(card)
     if card.get("type") in (None, ""):
         warnings.append(f"  WARN  {loc}: no type, so Vitro draws it as an entities card")
+
+    old_pop_up = (f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': an older Bubble Card pop-up "
+                  "(the rest of its stack is its content, which only Bubble hides)")
+    if ctype in NATIVE_CORE_TYPES | NATIVE_HACS_TYPES and holds_old_pop_up(card):
+        counts["tier3"] += 1
+        triggers.append(old_pop_up)
+        return
 
     if ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card)):
         # The island can't draw it: what its native card doesn't draw as HA does sends the view to HA's frontend.
@@ -1574,7 +1597,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: {r} (stays native: the island can't draw built-in cards)")
     elif reasons:
         counts["tier3"] += 1
-        triggers.append(f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
+        triggers.append(old_pop_up if builds_old_pop_up(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
     children = produced_cards(card, ctype, False)

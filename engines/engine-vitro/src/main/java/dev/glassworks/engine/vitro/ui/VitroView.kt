@@ -278,6 +278,7 @@ class VitroView(
      * as it is (a view with no page).
      */
     var onWebView: ((ViewConfig, WebFallback.Decision) -> Unit)? = null
+    internal var onViewLink: ((ViewConfig) -> Boolean)? = null
 
     /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
     internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
@@ -554,10 +555,8 @@ class VitroView(
         warningTheme = null
         preferredDark = null
         effectiveDark = androidDark()
-        backdropGeneration++
-        backdrop.background = null
-        backdrop.visibility = GONE
-        backdrop.setLayerType(LAYER_TYPE_NONE, null)
+        session?.let(MediaSourceResolver::clear)
+        backdropController.clear()
         setBackgroundColor(neutralBackground)
         themeBackdropOnly = false
     }
@@ -1061,7 +1060,7 @@ class VitroView(
      * Bumped by every backdrop change, so an image that loads after a newer backdrop doesn't replace it.
      * Internal so VitroViewRouting.kt can reach it; VitroView owns it.
      */
-    internal var backdropGeneration = 0
+    internal val backdropController = ViewBackdropController(this)
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
@@ -1167,6 +1166,7 @@ class VitroView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         surfaceRecovery.attach()
+        backdropController.reattach()
         tidyMoreInfo()
         scheduleTick()
         // Back on screen after fonts changed elsewhere, or after another dashboard took the font loader (which drops
@@ -1176,6 +1176,7 @@ class VitroView(
     }
 
     override fun onDetachedFromWindow() {
+        backdropController.releaseForDetach()
         scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
         removeCallbacks(periodicTick)

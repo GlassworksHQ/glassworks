@@ -77,6 +77,14 @@ class ParityPositionTest {
         slot.addView(view, FrameLayout.LayoutParams(80, 40).apply { leftMargin = left })
     }
 
+    /** The capture reads no text from a password's box either (`lib/texts.mjs`). */
+    @Test
+    fun aPasswordsBoxHasNoTextToCompare() {
+        editor("4821", 0, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, Gravity.START)
+        editor("Hello", 90, InputType.TYPE_CLASS_TEXT, Gravity.START)
+        assertEquals(listOf("Hello"), measure().extraTexts)
+    }
+
     @Test
     fun translationsPastEightCssPixelsFailOnEitherAxisEvenWithKnownDrift() {
         label("Moved", 0)

@@ -2,7 +2,7 @@
 /* Glassworks helper content script (MIT).
  *
  * - Kiosk mode for Home Assistant: hides the dashboard header (toolbar) and the sidebar.
- *   Disable per page with ?kiosk=0 (or ?edit=1), or globally in the app settings.
+ *   Disable per page with ?kiosk=0, while editing (?edit=1 or edit mode), or globally in the app settings.
  * - Exposes panel state to the page as `window.glassworks` and a `glassworks-state` DOM event.
  *   `window.s1kiosk` and `s1kiosk-state` stay, the same object and event, for dashboards written before (#22).
  * - External auth bridge (only on pages the app loaded with ?external_auth=1, i.e. once the panel
@@ -67,7 +67,8 @@
     return;
   }
   const params = new URLSearchParams(location.search);
-  const disabledByUrl = params.get("kiosk") === "0" || params.has("edit");
+  const kioskDisabled = params.get("kiosk") === "0";
+  const disabledByUrl = kioskDisabled || params.get("edit") === "1";
 
   let cfg = { hideHeader: true, hideSidebar: true, pageStorage: false };
 
@@ -143,25 +144,44 @@
     main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
   }
 
+  function isEditing(panel, huiRoot) {
+    return new URLSearchParams(location.search).get("edit") === "1" ||
+      Boolean(panel?.wrappedJSObject?.lovelace?.editMode) ||
+      Boolean(sr(panel)?.querySelector("hui-editor")) ||
+      Boolean(huiRoot && huiRoot.querySelector(".edit-mode, hui-editor, .header.edit-mode"));
+  }
+
+  function currentEditing() {
+    const ha = document.querySelector("home-assistant");
+    const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
+    const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
+    const huiRoot = sr(sr(panel) && sr(panel).querySelector("hui-root"));
+    return isEditing(panel, huiRoot);
+  }
+
   // The dock HA's running page is still to be told: "always_hidden" while the kiosk hides the sidebar, or the
   // dock it hid once Hide sidebar is off again (#2890).
   let dockWhenReady = null;
+  let configApplied = false;
+  let lastEditing = false;
   function apply() {
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
     const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
+    const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
+    const hui = sr(panel) && sr(panel).querySelector("hui-root");
+    const huiRoot = sr(hui);
+    // Don't hide the toolbar or sidebar while the dashboard is being edited, and re-apply kiosk hiding once
+    // editing ends (or when ?edit=1 couldn't enter edit mode).
+    const editing = isEditing(panel, huiRoot);
+    if (configApplied && editing !== lastEditing) hideSidebar(editing);
     // HA can read its stored preference before the app replies. Its sidebar
     // mixin listens on the running page, including on non-Lovelace panels.
     if (dockWhenReady && main) {
       dockSidebar(main, dockWhenReady);
       dockWhenReady = null;
     }
-    const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
-    const hui = sr(panel) && sr(panel).querySelector("hui-root");
-    const huiRoot = sr(hui);
-    // Don't hide the toolbar while the dashboard is being edited.
-    const editing = huiRoot && huiRoot.querySelector(".edit-mode, hui-editor, .header.edit-mode");
-    if (cfg.hideHeader && !disabledByUrl && !editing) addStyle(huiRoot, "glassworks-hui", HUI_CSS);
+    if (cfg.hideHeader && !kioskDisabled && !editing) addStyle(huiRoot, "glassworks-hui", HUI_CSS);
     else removeStyle(huiRoot, "glassworks-hui");
   }
 
@@ -173,7 +193,8 @@
   // Set by the first run of this code on the page's origin, whatever it found.
   const MIGRATED = "glassworksDockMigrated";
 
-  function hideSidebar() {
+  function hideSidebar(editing = currentEditing()) {
+    lastEditing = editing;
     if (window !== window.top) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
@@ -185,9 +206,9 @@
         if (cfg.hideSidebar && now === HIDDEN) localStorage.setItem(KIOSK_DOCK, "none");
         localStorage.setItem(MIGRATED, "1");
       }
-      // A page opened with ?kiosk=0 or ?edit=1 runs without the kiosk: what it hid comes back there too, and the next
-      // kiosk page hides it again.
-      if (cfg.hideSidebar && !disabledByUrl) {
+      // A page opened with ?kiosk=0 runs without the kiosk, and ?edit=1 / edit mode suspends it while editing:
+      // what it hid comes back then, and hides again once editing ends (or on the next kiosk page).
+      if (cfg.hideSidebar && !kioskDisabled && !editing) {
         dockWhenReady = "always_hidden";
         if (now === HIDDEN) return;
         localStorage.setItem(KIOSK_DOCK, now === null ? "none" : now);
@@ -618,7 +639,8 @@
   function applyConfig(config) {
     if (!config || typeof config !== "object") return;
     cfg = Object.assign(cfg, config);
-    hideSidebar();
+    configApplied = true;
+    hideSidebar(currentEditing());
     apply();
     watchStorageIfWanted();
   }
@@ -800,21 +822,71 @@
   // without that launch screen (the sign-in page, any other page) is ready once its document is.
   // The app fades its screen out over what Gecko last painted, and on the S1 the paint without the
   // launch screen can come well after the DOM change (round 4 panel run: the white splash showed
-  // through the fade). So "ready" waits for two frames to be drawn, and a little more.
+  // through the fade). So "ready" waits until a frame with the panel's cards in it is painted, and asks
+  // the app for a little more (settleMs) while that frame reaches the glass.
+  //
+  // No timer here: Home Assistant keeps this thread full long after its cards are on screen, and Gecko
+  // runs a loading page's timers last. A 150 ms one cost 3.5 s on the S1 and 8 s on the Shelly XL.
   const PAINT_MARGIN_MS = 150;
+  // The launch screen goes 5 s into a slow panel's start whether it has drawn or not
+  // (partial-panel-resolver.ts): what it left is an empty page. This long at most for the cards.
+  const BLANK_MAX_MS = 5000;
   let readySent = false;
   let readyPending = false; // one chain of frames at a time
   function sendReady(why) {
     if (readySent || !port) return;
     readySent = true;
-    try { port.postMessage({ type: "ready", why }); } catch (e) { /* port gone */ }
+    try { port.postMessage({ type: "ready", why, settleMs: PAINT_MARGIN_MS }); } catch (e) { /* port gone */ }
   }
   function readyAfterPaint(why) {
     if (readySent || readyPending) return;
     readyPending = true;
+    const since = performance.now();
+    const frame = () => {
+      if (stillBlank() && performance.now() - since < BLANK_MAX_MS) { requestAnimationFrame(frame); return; }
+      // Gecko paints this frame right after these callbacks: the next task, or the next frame, comes once it has.
+      requestAnimationFrame(() => sendReady(why));
+      const painted = new MessageChannel();
+      painted.port1.onmessage = () => { painted.port1.close(); sendReady(why); };
+      painted.port2.postMessage(0);
+    };
+    try { requestAnimationFrame(frame); } catch (e) { sendReady(why); }
+  }
+  // A panel says when its first render is done (panel-ready.ts, frontend 20261125).
+  let panelSaidReady = false;
+  document.addEventListener("hass-panel-ready", () => { panelSaidReady = true; }, true);
+  /** Whether Home Assistant's page has nothing to show yet: no panel, its spinner, or a dashboard without its cards. */
+  function stillBlank() {
     try {
-      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sendReady(why), PAINT_MARGIN_MS)));
-    } catch (e) { sendReady(why); }
+      const ha = document.querySelector("home-assistant");
+      if (!ha) return false; // the sign-in page, or another site
+      const panel = sr(sr(ha)?.querySelector("home-assistant-main"))?.querySelector("partial-panel-resolver")?.lastElementChild;
+      if (!panel || panel.localName === "hass-loading-screen") return true;
+      const inside = sr(panel);
+      if (!inside) return false; // an add-on's or a custom panel, which draws itself its own way
+      if (inside.querySelector("hass-loading-screen")) return true;
+      const hui = inside.querySelector("hui-root");
+      if (!hui) return !panelSaidReady && !Array.from(inside.children).some((el) => el.localName !== "style");
+      const view = sr(hui)?.querySelector("hui-view");
+      // HA adds a card before its code is here (create-element-base.ts), with a height too where the grid gives it one:
+      // it's drawn once it's defined. One its conditions hide isn't waited for.
+      const cards = view ? cardsIn(view, []).filter((card) => card.getClientRects().length) : [];
+      if (!cards.length) return !panelSaidReady; // a view may have none
+      return cards.filter(drawn).length * 2 < cards.length;
+    } catch (e) { return false; }
+  }
+  function drawn(card) {
+    const own = card.firstElementChild;
+    return !!own && own.matches(":defined") && own.offsetHeight > 0;
+  }
+  /** The dashboard's cards under [node], through the shadow roots of its view and sections. */
+  function cardsIn(node, found) {
+    for (const el of node.children) {
+      if (el.localName === "hui-card") { found.push(el); continue; }
+      if (sr(el)) cardsIn(sr(el), found);
+      cardsIn(el, found);
+    }
+    return found;
   }
   // A start HA can't finish by itself says why on its launch screen, and waits there: no connection (with its retry), a
   // database upgrade, or an old browser it asks about. Whatever covers the page has to go then. Only that it happened is

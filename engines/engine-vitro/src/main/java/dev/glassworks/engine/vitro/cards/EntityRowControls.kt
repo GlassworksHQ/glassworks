@@ -66,7 +66,8 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
  */
 internal object EntityRowControls {
     /** The domains drawn here: HA's `DOMAIN_TO_ELEMENT_TYPE` rows that aren't a toggle. */
-    val DOMAINS: Set<String> = setOf("input_number", "number", "input_select", "select", "script", "scene", "button", "input_button", "lock")
+    val DOMAINS: Set<String> = setOf("input_number", "number", "input_select", "select", "script", "scene", "button", "input_button", "lock", "media_player") +
+        InputRows.TEXT + InputRows.DATES
 
     /**
      * A row's control. [hideName]: the control takes the name's place (HA's `hide-name`, the dropdowns), so the icon is
@@ -82,6 +83,12 @@ internal object EntityRowControls {
          * past it (a slider's thumb, a box wider than what's left). The inline hosts of the other rows aren't clipped.
          */
         val clipsRowEnd: Boolean = false,
+        /** Whether the control takes the name's place now, for a row whose entity decides it. */
+        val hidesName: (EntityState?) -> Boolean = { hideName },
+        /** What goes under the name whatever the row's `secondary_info` asks for (`secondaryText`). */
+        val secondary: ((EntityState?) -> String)? = null,
+        /** A line of its own under the row. */
+        val below: View? = null,
         val update: (EntityState?) -> Unit,
     )
 
@@ -106,6 +113,9 @@ internal object EntityRowControls {
                 ctx.callService(row.entity.substringBefore('.'), "press", JSONObject().put("entity_id", row.entity), null)
             }
             "lock" -> lockControl(ctx, row, name, rowContentWidth)
+            "media_player" -> MediaPlayerRow.build(ctx, row, name, rowContentWidth)
+            in InputRows.TEXT -> InputRows.text(ctx, row, name, rowContentWidth)
+            in InputRows.DATES -> InputRows.dateTime(ctx, row, name, rowContentWidth)
             else -> null
         }
 

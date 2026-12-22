@@ -1,0 +1,69 @@
+{
+ "title": "Entities in Hebrew: a climate's and a humidifier's row",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "climate.living_room",
+   "humidifier.nursery"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "climate.living_room": {
+    "state": "heat",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "preset_mode": "eco",
+     "preset_modes": [
+      "none",
+      "eco"
+     ],
+     "hvac_action": "heating",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "supported_features": 401,
+     "friendly_name": "Living room"
+    }
+   },
+   "humidifier.nursery": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "humidity": 50,
+     "current_humidity": 42,
+     "mode": "sleep",
+     "available_modes": [
+      "normal",
+      "sleep"
+     ],
+     "action": "humidifying",
+     "min_humidity": 20,
+     "max_humidity": 80,
+     "supported_features": 1,
+     "device_class": "humidifier",
+     "friendly_name": "Nursery"
+    }
+   }
+  }
+ }
+}

@@ -74,6 +74,9 @@ What works today:
   and settings (from there, use Factory reset in Shelly's own settings to start fresh while keeping Shelly Cloud
   provisioning intact), and offers a **Restore boot only** escape hatch on the Remove Glassworks step if Android won't
   start. Details in [hardware.md](research/hardware.md).
+  Use a USB-C to USB-A cable and a USB port with power to spare. Many computer ports are too weak once Android turns
+  the 10.1" screen on, and the panel then keeps restarting. Connect it through a
+  powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected.
 - **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
   Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
   you approve or revoke USB computers in Manage → Security.
@@ -159,6 +162,14 @@ switch in Home Assistant.
 All entities stay registered regardless of mode so changing a button or wall switch mode never orphans automations
 in Home Assistant. The relay keeps its state over a restart of the app or the panel, and Glassworks never switches
 it on its own at boot or during updates.
+
+If Home Assistant stops answering, a small **Relay** tab appears on the panel's right edge within about 25 seconds. Pull it
+out or tap it to switch the relay right there. The relay page in the panel's settings and on the Manage page has the same toggle at any time.
+
+While that tab is there, the **top bezel button** switches the relay too, and its LED shows whether the relay is on. This
+works in Button and Switch mode, and Home Assistant doesn't get those presses. When Home Assistant is back, the button and its LED
+go back to how they were. The button keeps its own job if another button is in Relay mode, or if the wall switch isn't
+linked to the relay (a relay with smart bulbs behind it should stay on).
 
 The relay toggle (`0` on, `1` off), bezel button order (`KEY_F1` top through `KEY_F4` bottom), radar keys
 (`KEY_F5` approach, `KEY_F6` clear), and button LEDs (`gpio147`–`150`, active-high top-to-bottom) are all

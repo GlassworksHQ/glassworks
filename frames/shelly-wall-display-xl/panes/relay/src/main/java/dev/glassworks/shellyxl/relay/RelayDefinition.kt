@@ -52,12 +52,12 @@ class RelayDefinition(
     /** Live status plus local linking settings for the wall switch and optional bezel buttons. */
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? RelayPane ?: return emptyList()
-        val items = mutableListOf<SettingsItem>()
-        if (relay2 != null) {
-            items += SettingsItem.Info({ T("relay.relay_n", "n" to "1") }, { onOff(p.relayOn, T("relay.on"), T("relay.off"), T("relay.relay.unknown")) })
-            items += SettingsItem.Info({ T("relay.relay_n", "n" to "2") }, { onOff(p.relay2On, T("relay.on"), T("relay.off"), T("relay.relay.unknown")) })
-        } else {
-            items += SettingsItem.Info({ T("relay.relay") }, { onOff(p.relayOn, T("relay.on"), T("relay.off"), T("relay.relay.unknown")) })
+        // A real toggle each: the panel's settings and the Manage page switch the relays without Home Assistant.
+        val items = p.localRelays.mapTo(mutableListOf<SettingsItem>()) { r ->
+            r.setting(
+                title = if (relay2 == null) T("relay.relay") else T("relay.relay_n", "n" to r.number.toString()),
+                detail = if (r.on() == null) T("relay.relay.unknown") else "",
+            )
         }
         items += SettingsItem.Info({ T("relay.wall_switch") }, { onOff(p.switchClosed, T("relay.closed"), T("relay.open"), T("relay.wall_switch.unknown")) })
         if (hasButtons) {

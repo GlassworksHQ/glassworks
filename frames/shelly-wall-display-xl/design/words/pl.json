@@ -45,8 +45,8 @@
       "total": "około 10 minut"
     },
     "recoveryNote": {
-      "title": "Użyj kabla USB-C do USB-A",
-      "body": "Unikaj kabli USB-C do USB-C — mogą powodować spadki napięcia w panelu podczas wgrywania oprogramowania."
+      "title": "Użyj kabla USB-C do USB-A i mocnego portu USB",
+      "body": "Unikaj kabli USB-C do USB-C — mogą powodować spadki napięcia w panelu podczas wgrywania oprogramowania. Wiele portów USB w komputerach jest też za słabych, gdy Android włącza ekran. Jeśli panel wtedy ciągle uruchamia się ponownie, podłącz go przez hub USB z własnym zasilaniem 5 V / 3 A albo załóż go na zasilany uchwyt ścienny i zostaw podłączony kabel USB-C."
     },
     "recoverySteps": [
       "**Wyłącz panel**: zdejmij go z uchwytu ściennego i odłącz kabel USB-C.",
@@ -93,7 +93,7 @@
   },
   "picker": {
     "needs": [
-      "Kabel USB-C do USB-A do przesyłania danych (kable USB-C do USB-C mogą powodować spadki napięcia w panelu)",
+      "Kabel USB-C do USB-A do przesyłania danych (kable USB-C do USB-C mogą powodować spadki napięcia w panelu), najlepiej przez hub USB z własnym zasilaniem 5 V / 3 A",
       "Nic do otwierania: instalator uruchamia się górnym przyciskiem na ramce"
     ],
     "wayBack": "Kiln wykonuje kopię zapasową panelu, zanim cokolwiek zapisze, a Cofnij przywraca jego oryginalne oprogramowanie."

@@ -67,8 +67,6 @@ class GeckoEngine(
     /** Null in the current engine: pages load anything. The legacy engine's locks them to Home Assistant. */
     private val guard: PageGuard? = GeckoVariant.guard(logTag)
     private var helper: GeckoResult<BuiltIn>? = null
-    /** The first live session got a [helper] that had to be started again, and loaded its page again if needed. */
-    private var lateHelperHandled = false
 
     private fun runtime(context: Context): GeckoRuntime {
         runtime?.let { return it }
@@ -220,17 +218,20 @@ class GeckoEngine(
             s.progressDelegate = progressDelegate
             s.open(runtime(activity))
             forgetUntrustedGrants(runtime(activity), host)
-            helper(activity).accept({ h ->
+            val answer = helper(activity)
+            // A session opened once the helper was up (after a content process crash) has it from its first page.
+            val beforeHelper = helperSettledAt == null
+            answer.accept({ h ->
                 val ext = h?.extension
                 if (ext != null) s.webExtensionController.setMessageDelegate(ext, messageDelegate, extension.nativeApp)
-                // The helper only started now (#1890). A page that began before it has no window.externalApp, and
-                // Home Assistant's frontend gave up on signing in when it found none. Load that page again. Once: the
-                // cached result stays restarted, and a later session (after a content process crash) has the helper.
-                if (h?.restarted == true) main.post {
-                    if (lateHelperHandled || closed || s !== session) return@post
-                    lateHelperHandled = true
+                // The helper only started now: an app update brought a new version, a new install its first, or it had
+                // to be started again (#1890). A page that began before it has no window.externalApp, and Home
+                // Assistant's frontend gave up on signing in when it found none ("Unable to connect"). Load it again.
+                if (beforeHelper && h != null) main.post {
+                    if (!h.startedLate || closed || s !== session) return@post
                     pageBegan?.let {
                         Log.i(logTag, "Helper extension started late; loading the page again")
+                        replacing = true
                         s.loadUri(it)
                     }
                 }
@@ -255,13 +256,14 @@ class GeckoEngine(
             session = null
             shown = null // the new session is empty until it reports a location
             pageBegan = null
+            replacing = false
             canGoBack = false // and has no history
             start()
         }
 
         override fun load(url: String) {
             if (closed) return
-            val g = guard ?: return run { session?.loadUri(url) }
+            val g = guard ?: return ask(url)
             // The app's own load is a page like any other: off the dashboard's origin, it's refused (and noted). With
             // nothing on screen yet, the note has no page to show in, so the guard's words go over the page instead.
             if (!g.allows(PageGuard.Load.PAGE, url)) {
@@ -271,7 +273,13 @@ class GeckoEngine(
                 }
                 return
             }
-            g.whenReady({ if (!closed) { showStuck(null); session?.loadUri(url) } }, { if (!closed) showStuck(it) })
+            g.whenReady({ if (!closed) { showStuck(null); ask(url) } }, { if (!closed) showStuck(it) })
+        }
+
+        private fun ask(url: String) {
+            // The page to load again for a late helper is the newest one asked for, begun or not.
+            if (pageBegan != null) pageBegan = url
+            session?.loadUri(url)
         }
 
         /** Where the page is (onLocationChange), for a guard's refusal of the app's own load. */
@@ -279,6 +287,12 @@ class GeckoEngine(
 
         /** The last web page this session started (onPageStart), to load again if the helper starts after it (#1890). */
         private var pageBegan: String? = null
+
+        /**
+         * That load is on its way. Gecko says the one it takes the place of failed, which it didn't: the host would show
+         * its error screen, and a hand-off would show the page, before the page that comes instead has even started.
+         */
+        private var replacing = false
 
         /** The words over the page are a refusal, which a page that then commits takes away (not a wait). */
         private var refusalShown = false
@@ -460,10 +474,13 @@ class GeckoEngine(
 
         private val progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                replacing = false
                 if (url.startsWith("http://") || url.startsWith("https://")) pageBegan = url
                 host.onPageStart(url)
             }
-            override fun onPageStop(session: GeckoSession, success: Boolean) = host.onPageStop(success)
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (success || !replacing) host.onPageStop(success)
+            }
         }
 
         private val messageDelegate = object : WebExtension.MessageDelegate {

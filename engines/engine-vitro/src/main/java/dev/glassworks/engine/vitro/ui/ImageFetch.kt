@@ -79,20 +79,37 @@ internal class SnapshotFetch {
 
 /** [VitroCardContext.loadImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
 internal fun VitroCardContext.fetchBitmap(
-    fullUrl: String, public: Boolean, fullColor: Boolean, snapshot: SnapshotFetch?, drawSvg: (() -> Bitmap?) -> Unit,
+    fullUrl: String,
+    public: Boolean,
+    fullColor: Boolean,
+    snapshot: SnapshotFetch?,
+    maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
+    naturalSizeOut: IntArray? = null,
+    diagnosticUrl: String = fullUrl,
+    onHttpStatus: ((Int) -> Unit)? = null,
+    drawSvg: (() -> Bitmap?) -> Unit,
 ): Bitmap? =
     runCatching {
         val conn = session.http.open(fullUrl, withToken = !public) { snapshot?.track(this) } ?: return@runCatching null
         try {
+            val code = conn.responseCode
+            onHttpStatus?.invoke(code)
             // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
             // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
             // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
-            if (conn.responseCode in 200..299) {
-                val declared = SvgPicture.declaredSvg(fullUrl, conn.contentType)
+            if (code in 200..299) {
+                val declared = SvgPicture.declaredSvg(diagnosticUrl, conn.contentType)
                 conn.inputStream.use {
-                    ImageBody.decode(snapshot?.cancellable(it) ?: it, conn.contentLength.toLong(), context.cacheDir, fullColor = fullColor) { bytes, length, total ->
+                    ImageBody.decode(
+                        snapshot?.cancellable(it) ?: it,
+                        conn.contentLength.toLong(),
+                        context.cacheDir,
+                        fullColor = fullColor,
+                        maxDim = maxDim,
+                        naturalSizeOut = naturalSizeOut,
+                    ) { bytes, length, total ->
                         // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
-                        SvgPicture.prepare(fullUrl, bytes, length, total, VitroCardContext.MAX_IMAGE_DIM, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                        SvgPicture.prepare(diagnosticUrl, bytes, length, total, maxDim, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
                             ?.let(drawSvg)
                         null
                     }

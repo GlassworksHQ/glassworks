@@ -14,8 +14,6 @@
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relay",
   "relay.relay_n": "Relay {n}",
-  "relay.on": "On",
-  "relay.off": "Off",
   "relay.relay.unknown": "Unknown: the relay can't be read",
   "relay.wall_switch": "Wall switch",
   "relay.closed": "Closed",

@@ -198,12 +198,12 @@ internal object ImageBody {
      */
     fun absolute(raw: String, haBase: String): String = resolve(raw, haBase) ?: browserUrl(raw)
 
-    /** The options that decode the image [bounds] measured within [VitroCardContext.MAX_IMAGE_DIM] on its long edge. */
-    private fun options(bounds: BitmapFactory.Options, fullColor: Boolean): BitmapFactory.Options? {
+    /** The options that decode the image [bounds] measured within [maxDim] on its long edge. */
+    private fun options(bounds: BitmapFactory.Options, fullColor: Boolean, maxDim: Int = VitroCardContext.MAX_IMAGE_DIM): BitmapFactory.Options? {
         val longest = max(bounds.outWidth, bounds.outHeight)
         if (longest <= 0) return null
         var sample = 1
-        while (longest / sample > VitroCardContext.MAX_IMAGE_DIM) sample *= 2
+        while (longest / sample > maxDim) sample *= 2
         return BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
@@ -211,23 +211,42 @@ internal object ImageBody {
     }
 
     /**
-     * An encoded image (the first [length] bytes of [bytes]), downsampled to [VitroCardContext.MAX_IMAGE_DIM] on its long
-     * edge; null when it isn't one.
+     * An encoded image (the first [length] bytes of [bytes]), downsampled to [maxDim] on its long
+     * edge; null when it isn't one. When [naturalSizeOut] has size >= 2, writes intrinsic `(outWidth, outHeight)`.
      */
-    fun decodeBytes(bytes: ByteArray, fullColor: Boolean = false, length: Int = bytes.size): Bitmap? {
+    fun decodeBytes(
+        bytes: ByteArray,
+        fullColor: Boolean = false,
+        length: Int = bytes.size,
+        maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
+        naturalSizeOut: IntArray? = null,
+    ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
-        val opts = options(bounds, fullColor) ?: return null
+        if (naturalSizeOut != null && naturalSizeOut.size >= 2 && bounds.outWidth > 0 && bounds.outHeight > 0) {
+            naturalSizeOut[0] = bounds.outWidth
+            naturalSizeOut[1] = bounds.outHeight
+        }
+        val opts = options(bounds, fullColor, maxDim) ?: return null
         return BitmapFactory.decodeByteArray(bytes, 0, length, opts)?.also {
             VitroImageCache.recordNaturalSize(it, bounds.outWidth, bounds.outHeight)
         }
     }
 
     /** [decodeBytes] of the image in [file], read from the file, never whole into memory. */
-    private fun decodeFile(file: File, fullColor: Boolean): Bitmap? {
+    private fun decodeFile(
+        file: File,
+        fullColor: Boolean,
+        maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
+        naturalSizeOut: IntArray? = null,
+    ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
-        val opts = options(bounds, fullColor) ?: return null
+        if (naturalSizeOut != null && naturalSizeOut.size >= 2 && bounds.outWidth > 0 && bounds.outHeight > 0) {
+            naturalSizeOut[0] = bounds.outWidth
+            naturalSizeOut[1] = bounds.outHeight
+        }
+        val opts = options(bounds, fullColor, maxDim) ?: return null
         return BitmapFactory.decodeFile(file.path, opts)?.also {
             VitroImageCache.recordNaturalSize(it, bounds.outWidth, bounds.outHeight)
         }
@@ -248,6 +267,8 @@ internal object ImageBody {
         spoolMax: Long = MAX_SPOOLED_IMAGE_BYTES,
         fullColor: Boolean,
         reserve: Long = SPOOL_RESERVE_BYTES,
+        maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
+        naturalSizeOut: IntArray? = null,
         // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
         svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
@@ -259,7 +280,7 @@ internal object ImageBody {
         }
         if (expected in 1..max.toLong()) {
             val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
-            return decodeBytes(bytes, fullColor) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
+            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
         val buf = ByteArray(64 shl 10)
         // What came before the spool, grown to [max] at most (#1805): a body that ends within it is decoded from memory,
@@ -272,7 +293,7 @@ internal object ImageBody {
             head = ByteArray(64 shl 10)
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return decodeBytes(head, fullColor, len) ?: svg?.invoke(head, len, len.toLong())
+                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.invoke(head, len, len.toLong())
                 if (len + n > max) {
                     pending = n
                     break
@@ -317,7 +338,7 @@ internal object ImageBody {
                     }
                 }
                 // Not a bitmap: an SVG this big is one Vitro doesn't draw, and [svg] says so from its start alone.
-                return decodeFile(file, fullColor) ?: svg?.let { f ->
+                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.let { f ->
                     val start = ByteArray(4096)
                     val n = file.inputStream().use { it.read(start) }.coerceAtLeast(0)
                     f(start, n, written)

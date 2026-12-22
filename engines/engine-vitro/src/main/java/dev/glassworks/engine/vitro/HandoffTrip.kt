@@ -20,7 +20,7 @@ import java.util.WeakHashMap
  * screen, which has a "Loading..." of its own. The page's helper (content.js) says:
  *
  * - `launch`: HA's launch screen is up, so HA is on its way and may take its time ([HandoffCurtain.LAUNCH_CAP_MS]);
- * - `ready`: HA drew its panel (`frontend/loaded`), or a page that isn't HA's is loaded;
+ * - `ready`: HA's launch screen is gone and its panel's cards are painted, or a page that isn't HA's is loaded;
  * - `startFailed`: HA can't start by itself and says why on its launch screen, which has to be seen;
  * - `frontendIdle`: nothing of the user's is open in it, when asked ([askWhenIdle]).
  *
@@ -54,7 +54,8 @@ internal class HandoffTrip(
 
     /** The native view, when [nativeShown], covers HA's page at [url] until it's ready; [HandoffCurtain.forward] has the rest. */
     fun begin(
-        url: String, title: String?, nativeShown: Boolean, cancel: (() -> Unit)?, beforeFade: () -> Unit, fadeCancelled: () -> Unit, settle: () -> Unit,
+        url: String, title: String?, nativeShown: Boolean, cancel: (() -> Unit)?, beforeFade: () -> Unit, fadeCancelled: () -> Unit, rest: () -> Unit,
+        settle: () -> Unit,
     ) {
         leaveDocument()
         urls += url
@@ -62,7 +63,7 @@ internal class HandoffTrip(
         startedAt = now()
         paintedAt = 0L
         readyAt = 0L
-        curtain.forward(nativeShown, title, cancel, beforeFade, fadeCancelled) {
+        curtain.forward(nativeShown, title, cancel, beforeFade, fadeCancelled, rest) {
             settle()
             if (nativeShown) log("Hand-off: first paint ${since(paintedAt)}, ready ${since(readyAt)}, revealed ${since(now())}")
         }
@@ -109,20 +110,24 @@ internal class HandoffTrip(
         if (!began) left += port else if (isThisTrips(port)) document = port
     }
 
-    fun says(port: PagePort, type: String) {
+    /** [settleMs]: how much later its last frame is on the glass, with `ready`. */
+    fun says(port: PagePort, type: String, settleMs: Long = 0L) {
         if (document == null) connected(port)
         if (port !== document) return
         when (type) {
             "launch" -> curtain.loading()
             "ready" -> {
                 if (readyAt == 0L) readyAt = now()
-                curtain.reveal()
+                curtain.reveal(settleMs)
                 onReady()
             }
             "startFailed" -> curtain.reveal()
             "frontendIdle" -> onIdle()
         }
     }
+
+    /** True once this trip's top-level helper port has connected. */
+    val hasDocument: Boolean get() = document != null
 
     /** Asks HA's page to say (once) when nothing of the user's is open in it: no editor, dialog or text being typed. */
     fun askWhenIdle() {

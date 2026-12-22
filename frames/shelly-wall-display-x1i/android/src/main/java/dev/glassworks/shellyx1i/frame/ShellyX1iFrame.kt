@@ -101,6 +101,9 @@ class ShellyX1iFrame(
     override fun panes(ctx: PaneContext, device: ScheduledExecutorService): List<Pane> =
         listOf(relay.pane(ctx, device))
 
+    /** Home Assistant lists a discovered panel by its Android host name, so an X1i without one gets its node name. */
+    override fun onNodeName(name: String) = agent.nameHost(name)
+
     override fun systemSettingsIntents() = listOf(Intent(Settings.ACTION_SETTINGS))
 
     override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection =

@@ -711,11 +711,65 @@ class EntityRows3aTest {
             "Kitc", shown)
     }
 
+    @Test fun climateRowsSayTheirStateAndTargetOverWhatTheyAreAt() {
+        put("climate.room", "heat", "friendly_name" to "Room", "current_temperature" to 19.5, "temperature" to 21, "preset_mode" to "eco", "hvac_action" to "heating")
+        put("climate.bed", "heat_cool", "friendly_name" to "Bed", "current_temperature" to 22, "current_humidity" to 45, "target_temp_low" to 19, "target_temp_high" to 24, "temperature" to null, "preset_mode" to "none")
+        put("climate.hall", "off", "friendly_name" to "Hall", "hvac_action" to "off")
+        put("climate.loft", "unavailable", "friendly_name" to "Loft", "current_temperature" to 18)
+        put("water_heater.boiler", "eco", "friendly_name" to "Boiler", "current_temperature" to 48, "temperature" to 55)
+        put("humidifier.nursery", "on", "friendly_name" to "Nursery", "humidity" to 50, "current_humidity" to 42, "mode" to "sleep", "action" to "humidifying")
+        fun end(id: String) = entities("\"$id\"").also(::layout).let(::texts).drop(1).map { it.replace('\u00A0', ' ') }
+        assertEquals(listOf("heating (Heat) - eco 21 °C", "Currently: 19.5 °C"), end("climate.room"))
+        assertEquals("a preset of none isn't said", listOf("Heat cool 19 °C-24 °C", "Currently: 22 °C/ 45%"), end("climate.bed"))
+        assertEquals("nor what it does while it's off", listOf("Off"), end("climate.hall"))
+        assertEquals(listOf("Unavailable"), end("climate.loft"))
+        assertEquals(listOf("Eco 55 °C", "Currently: 48 °C"), end("water_heater.boiler"))
+        assertEquals(listOf("humidifying (On) - sleep 50%", "Currently: 42%"), end("humidifier.nursery"))
+    }
+
+    @Test fun aValveRowHasAToggleUnlessItIsOnItsWay() {
+        put("valve.garden", "open", "friendly_name" to "Garden")
+        val card = entities("\"valve.garden\"").also(::layout)
+        assertTrue(switches(card).single().isOn)
+        switches(card).single().performClick()
+        assertEquals("valve" to "close_valve", calls.last().let { it.first to it.second })
+        put("valve.garden", "closing", "friendly_name" to "Garden")
+        idle()
+        layout(card)
+        assertEquals(0, switches(card).size)
+        assertEquals("Closing", texts(card).last())
+        put("valve.garden", "closed", "friendly_name" to "Garden")
+        idle()
+        layout(card)
+        assertFalse(switches(card).single().isOn)
+        switches(card).single().performClick()
+        assertEquals("valve" to "open_valve", calls.last().let { it.first to it.second })
+        // `type: toggle-entity` knows only on and off.
+        assertEquals("Closed", texts(entities("""{"type": "toggle-entity", "entity": "valve.garden"}""").also(::layout)).last())
+    }
+
+    /** `valve.toggle` is only for a valve that both opens (1) and closes (2), so Vitro asks for the one it means, as HA does. */
+    private fun valveCalls(features: Int, state: String): List<String> {
+        put("valve.v", state, "friendly_name" to "V", "supported_features" to features)
+        calls.clear()
+        val card = entities("\"valve.v\"").also(::layout)
+        switches(card).single().performClick()
+        ctx().performAction(dev.glassworks.engine.vitro.model.ActionConfig("toggle"), "valve.v")
+        return calls.map { "${it.first}.${it.second}" }
+    }
+
+    @Test fun aValveThatOnlyOpensIsOpened() = assertEquals(listOf("valve.open_valve", "valve.open_valve"), valveCalls(features = 1, state = "closed"))
+
+    @Test fun aValveThatOnlyClosesIsClosed() = assertEquals(listOf("valve.close_valve", "valve.close_valve"), valveCalls(features = 2, state = "open"))
+
+    @Test fun aValveThatDoesBothIsOpenedOrClosed() {
+        assertEquals(listOf("valve.open_valve", "valve.open_valve"), valveCalls(features = 3, state = "closed"))
+        assertEquals(listOf("valve.close_valve", "valve.close_valve"), valveCalls(features = 3, state = "open"))
+    }
+
     @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {
-        for (domain in listOf("valve.garden", "climate.hall", "media_player.tv", "input_datetime.alarm", "input_text.note")) {
-            val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["$domain"]}]}"""))
-            assertNotNull("$domain stays out of scope (falls back)", WebFallback.viewReason(view))
-        }
+        val weather = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["weather.home"]}]}"""))
+        assertNotNull("a weather row stays out of scope (falls back)", WebFallback.viewReason(weather))
         val headerView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "header": {"type": "custom:banner"}, "entities": ["light.a"]}]}"""))
         // Buttons, graph and picture headers are drawn (#861); a type HA doesn't have isn't.
         assertNotNull("a header of another type stays out of scope", WebFallback.viewReason(headerView))
