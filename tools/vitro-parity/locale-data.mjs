@@ -48,11 +48,18 @@
 // languages.json records, so the keys Chromium gives are that capture's. The tables marked "source": "node" take theirs
 // from the Node that runs it, which languages.json records as `durationNode` or `shortNode` (their other data stays
 // `node`'s). A full run takes every key from one capture again and drops both.
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+//
+// `--ranges-firefox` patches only `dateShortRange.{sameMonth,sameYear,otherYear}` (and any month names they need) from
+// a Firefox release of the same major version as `engines/engine-gecko/build.gradle.kts`'s GeckoView pin (`FIREFOX=<path>`,
+// else `firefox` on PATH), recording its version as `rangesFirefox` in languages.json and refusing any other major version.
+import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { assertFirefoxMajor, captureDateShortRange, parseGeckoMajor, patchRangeTable } from './lib/localeranges.mjs';
 import { TEST_LANGUAGES, kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -124,6 +131,91 @@ if (CHECK || STRINGS_ONLY) {
     process.exit(1);
   }
   if (CHECK) console.log(`locale strings: ${Object.keys(files).join(', ')} are what the generator makes (${keys.length} keys, frontend ${FRONTEND_VERSION})`);
+  process.exit(0);
+}
+
+// A locale table's file in OUT: [tag] is a BCP 47 tag from the capture's own list (no path of anyone's choosing), and
+// anything else is refused.
+const tableFile = (tag) => {
+  // Part by part (a language, then subtags), not one pattern with a repeated group.
+  const parts = String(tag).split('-');
+  const ok = /^[A-Za-z]{2,3}$/.test(parts[0]) && parts.slice(1).every((p) => /^[A-Za-z0-9]{2,8}$/.test(p));
+  if (!ok) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
+  return join(OUT, `${tag}.json`);
+};
+
+if (process.argv.includes('--ranges-firefox')) {
+  const geckoMajor = parseGeckoMajor(readFileSync(join(ROOT, 'engines/engine-gecko/build.gradle.kts'), 'utf8'));
+  const firefoxBin = process.env.FIREFOX || 'firefox';
+  const firefoxVersion = assertFirefoxMajor(execFileSync(firefoxBin, ['--version'], { encoding: 'utf8' }), geckoMajor);
+  const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
+  const tags = recorded.tags;
+  const html = `<!doctype html><script>
+const captureDateShortRange = ${captureDateShortRange.toString()};
+const tags = ${JSON.stringify(tags)};
+(async () => {
+  const res = {};
+  for (const tag of tags) {
+    try { res[tag] = captureDateShortRange(tag); } catch (e) { res[tag] = { error: String(e) }; }
+  }
+  await fetch('/done', { method: 'POST', body: JSON.stringify(res) });
+})();
+</script>`;
+  const profile = mkdtempSync(join(tmpdir(), 'vitro-ff-ranges-'));
+  let proc = null;
+  let server = null;
+  try {
+    const captured = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('--ranges-firefox: headless Firefox timed out after 30s')), 30000);
+      server = createServer((req, res) => {
+        if (req.url === '/') {
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+          res.end(html);
+        } else if (req.url === '/done' && req.method === 'POST') {
+          let body = '';
+          req.on('data', (c) => { body += c; });
+          req.on('end', () => {
+            res.writeHead(200);
+            res.end('ok');
+            clearTimeout(timer);
+            resolve(JSON.parse(body));
+          });
+        } else {
+          res.writeHead(404);
+          res.end();
+        }
+      });
+      server.on('error', (err) => { clearTimeout(timer); reject(err); });
+      server.listen(0, '127.0.0.1', () => {
+        const { port } = server.address();
+        proc = spawn(firefoxBin, ['--headless', '--no-remote', '--profile', profile, `http://127.0.0.1:${port}/`], { stdio: 'ignore' });
+        proc.on('error', (err) => { clearTimeout(timer); reject(err); });
+      });
+    });
+    const changed = [];
+    for (const tag of tags) {
+      const got = captured[tag];
+      if (!got || got.error) throw new Error(`${tag}: ${got?.error || 'missing capture'}`);
+      if (!got.ok) throw new Error(`${tag}: Firefox ${firefoxVersion} did not resolve locale (resolved to ${got.locale})`);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+      const old = JSON.parse(readFileSync(tableFile(tag), 'utf8'));
+      const { table, changed: didChange } = patchRangeTable(old, got.ranges);
+      if (didChange) {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
+        writeFileSync(tableFile(tag), JSON.stringify(table) + '\n');
+        changed.push(tag);
+      }
+    }
+    const { rangesFirefox, ...rest } = recorded;
+    const entries = Object.entries(rest);
+    entries.splice(entries.findIndex(([k]) => k === 'browser') + 1, 0, ['rangesFirefox', firefoxVersion]);
+    writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
+    console.log(`dateShortRange updated in ${changed.length}/${tags.length} tables from Firefox ${firefoxVersion}: ${changed.join(', ')}`);
+  } finally {
+    if (server) server.close();
+    if (proc) proc.kill();
+    rmSync(profile, { recursive: true, force: true });
+  }
   process.exit(0);
 }
 
@@ -330,12 +422,16 @@ function capture(tag) {
   const numbers = new Intl.DateTimeFormat(tag, { ...dateOpts.dateNumeric, timeZone: 'UTC' });
   const number = (ms, type) => Number(toAscii(numbers.formatToParts(ms).find((p) => p.type === type).value));
   const digits = (v, width) => String(v).padStart(width, '0').replace(/\d/g, (d) => String.fromCodePoint(out.dateZero.codePointAt(0) + Number(d)));
-  const months = Array.from({ length: 12 }, (_, m) => probe + m * 30.5 * DAY + 6 * DAY).reduce((all, ms) => {
-    all[number(ms, 'month') - 1] = range.formatRangeToParts(ms, ms + 2 * DAY).find((p) => p.type === 'month').value;
+  const monthsFor = (delta) => Array.from({ length: 12 }, (_, m) => probe + m * 30.5 * DAY + 6 * DAY).reduce((all, ms) => {
+    const parts = range.formatRangeToParts(ms, ms + delta);
+    const part = parts.find((p) => p.type === 'month' && p.source !== 'endRange') || parts.find((p) => p.type === 'month');
+    all[number(ms, 'month') - 1] = part.value;
     return all;
   }, []);
   // Every end's day and month has one digit too, as the probe's do.
-  for (const [name, end] of Object.entries({ sameMonth: probe + 3 * DAY, sameYear: probe + 32 * DAY, otherYear: probe + 398 * DAY })) {
+  for (const [name, delta] of Object.entries({ sameMonth: 3 * DAY, sameYear: 32 * DAY, otherYear: 398 * DAY })) {
+    const end = probe + delta;
+    const months = monthsFor(delta);
     const seen = new Set();
     const tokens = range.formatRangeToParts(probe, end).map((p) => {
       if (!['year', 'month', 'day'].includes(p.type)) return p.value.replace(/\{/g, '{{');
@@ -440,15 +536,6 @@ for (const tag of tags) {
 // A tag neither runtime has gets no table and isn't in languages.json's tags: Vitro falls back to English for it
 // openly (TableIntlSource.resolve), never through a table holding another locale's data.
 if (rejected.length) console.error(`no Intl data in Chromium or Node, so no table (English serves them):\n  ${rejected.join('\n  ')}`);
-// A locale table's file in OUT: [tag] is a BCP 47 tag from the capture's own list (no path of anyone's choosing), and
-// anything else is refused.
-const tableFile = (tag) => {
-  // Part by part (a language, then subtags), not one pattern with a repeated group.
-  const parts = String(tag).split('-');
-  const ok = /^[A-Za-z]{2,3}$/.test(parts[0]) && parts.slice(1).every((p) => /^[A-Za-z0-9]{2,8}$/.test(p));
-  if (!ok) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
-  return join(OUT, `${tag}.json`);
-};
 if (ONLY) {
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
   if (recorded.browser !== browserVersion) throw new Error(`${ONLY.flag}: Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`);
