@@ -2866,6 +2866,32 @@
         "why": "Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly",
         "note": "MdSvg (cards/MarkdownSvg.kt) draws the svg subset; DataImagesTest holds this list to it. HA's generated person initials (generate-lovelace-config.ts) are such an SVG."
       },
+      "viewBackgroundImage": {
+        "anyOf": [
+          "@imageUrl",
+          {
+            "pattern": "^media-source://\\S+$"
+          },
+          {
+            "keys": {
+              "media_content_id": {
+                "anyOf": [
+                  "@imageUrl",
+                  {
+                    "pattern": "^media-source://\\S+$"
+                  }
+                ]
+              },
+              "media_content_type": "text",
+              "metadata": "any"
+            },
+            "required": [
+              "media_content_id"
+            ]
+          }
+        ],
+        "why": "a view background image must be a URL, supported data: image, or media-source:// id"
+      },
       "aspectRatio": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
         "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%"
@@ -8672,8 +8698,82 @@
         },
         "panel": "@displayFlag",
         "background": {
-          "pattern": "^(?![\\s\\S]*[uU][rR][lL]\\()",
-          "why": "the object form and url() images aren't drawn as HA sizes them (Vitro stretches the image)"
+          "anyOf": [
+            {
+              "pattern": "^(?![\\s\\S]*[uU][rR][lL]\\()"
+            },
+            {
+              "pattern": "^\\s*(?:(?:(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])|(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL])|(?:(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|0|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM]))(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|0|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])))?(?:\\s*/\\s*(?:[cC][oO][vV][eE][rR]|[cC][oO][nN][tT][aA][iI][nN]|(?:[aA][uU][tT][oO]|0|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM]))(?:\\s+(?:[aA][uU][tT][oO]|0|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])))?))?))\\s+)*[uU][rR][lL]\\(\\s*(?:'(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|/(?!/|\\\\)[^'\\r\\n]*|https?://[^'\\r\\n]+)'|\"(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|/(?!/|\\\\)[^\"\\r\\n]*|https?://[^\"\\r\\n]+)\"|(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|/(?!/|\\\\)[^)\\s\"']*|https?://[^)\\s\"']+))\\s*\\)(?:\\s+(?:(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])|(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL])|(?:(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|0|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM]))(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|0|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])))?(?:\\s*/\\s*(?:[cC][oO][vV][eE][rR]|[cC][oO][nN][tT][aA][iI][nN]|(?:[aA][uU][tT][oO]|0|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM]))(?:\\s+(?:[aA][uU][tT][oO]|0|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])))?))?)))*\\s*$",
+              "why": "only a single url() background layer with standard position, size, repeat, attachment and color is drawn natively (multiple url() layers, gradients combined with url(), and var() stay on HA's frontend)"
+            },
+            {
+              "keys": {
+                "image": "@viewBackgroundImage",
+                "size": {
+                  "anyOf": [
+                    {
+                      "values": [
+                        "auto",
+                        "cover",
+                        "contain"
+                      ]
+                    },
+                    {
+                      "pattern": "^\\s*(?:auto|0|(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px|%|rem|em))(?:\\s+(?:auto|0|(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:px|%|rem|em)))?\\s*$"
+                    }
+                  ],
+                  "why": "Vitro sizes a view background with auto, cover, contain or px/% lengths"
+                },
+                "alignment": {
+                  "values": [
+                    "top left",
+                    "top",
+                    "top center",
+                    "top right",
+                    "left",
+                    "center left",
+                    "center",
+                    "center center",
+                    "center right",
+                    "right",
+                    "bottom left",
+                    "bottom",
+                    "bottom center",
+                    "bottom right",
+                    "left top",
+                    "right top",
+                    "left center",
+                    "right center",
+                    "left bottom",
+                    "right bottom"
+                  ],
+                  "why": "Vitro aligns a view background with HA's 9 grid positions"
+                },
+                "repeat": {
+                  "values": [
+                    "repeat",
+                    "no-repeat",
+                    "repeat-x",
+                    "repeat-y"
+                  ]
+                },
+                "opacity": {
+                  "range": [
+                    0,
+                    100
+                  ],
+                  "numberOnly": true
+                },
+                "attachment": {
+                  "values": [
+                    "scroll",
+                    "fixed"
+                  ]
+                }
+              }
+            }
+          ],
+          "why": "only a single-layer view background (color, gradient, single url() shorthand, or HA's background object) is drawn natively"
         },
         "cards": "any",
         "sections": {

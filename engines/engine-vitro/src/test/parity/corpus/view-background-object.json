@@ -1,0 +1,43 @@
+{
+  "title": "View background (object form: cover, alignment, opacity over theme base)",
+  "frames": [
+    "s1"
+  ],
+  "view_config": {
+    "background": {
+      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAIAAAAH5iiXAAAAOElEQVR42mPQjm4hG53MsiYbMYxaPGrxqMWjFo9aTLTFtlVRZKNqvx6y0ajFoxaPWjxq8ajFRCMAc6iQXUrkKSEAAAAASUVORK5CYII=",
+      "size": "cover",
+      "alignment": "center",
+      "repeat": "no-repeat",
+      "opacity": 60,
+      "attachment": "scroll"
+    },
+    "cards": [
+      {
+        "type": "tile",
+        "entity": "light.hall_lamp"
+      },
+      {
+        "type": "markdown",
+        "content": "View background in object form."
+      }
+    ]
+  },
+  "fixture": {
+    "states": {
+      "light.hall_lamp": {
+        "state": "on",
+        "last_changed": "-40m",
+        "attributes": {
+          "supported_color_modes": [
+            "brightness"
+          ],
+          "color_mode": "brightness",
+          "brightness": 180,
+          "friendly_name": "Hall Lamp",
+          "supported_features": 40
+        }
+      }
+    }
+  }
+}
