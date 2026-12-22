@@ -1995,7 +1995,9 @@ class HaDashboardClientTest {
         val expected = Instant.now().minusSeconds(6 * 3600L)
         assertTrue("start_time is 6 hours back: $start vs $expected", kotlin.math.abs(start.epochSecond - expected.epochSecond) < 120)
         val end = Instant.parse(msg.getString("end_time"))
-        assertTrue("end_time is now: $end", kotlin.math.abs(end.epochSecond - Instant.now().epochSecond) < 180)
+        // A minute past now, for a panel whose clock is behind Home Assistant's: the newest change is still in it.
+        val ahead = end.epochSecond - Instant.now().epochSecond
+        assertTrue("end_time is a minute from now: $ahead s", ahead in 30..61)
         assertTrue(server.commands("history/stream").isEmpty())
         assertTrue(server.commands("unsubscribe_events").isEmpty())
     }

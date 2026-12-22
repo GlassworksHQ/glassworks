@@ -226,7 +226,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         mg.entities.forEachIndexed { i, e ->
             if (!e.showGraph) return@forEachIndexed
             val seq = ++historyRequest[i]
-            ctx.fetchHistoryUntil(listOf(e.entity), mg.hours.toInt(), windowEnd()) { map ->
+            val read = { map: Map<String, List<HistoryPoint>> ->
                 val pts = map[e.entity].orEmpty()
                 ctx.main.post {
                     if (gen != historyGeneration || seq <= historyApplied[i]) return@post
@@ -234,7 +234,12 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
                     history[i] = pts
                     applyHistory()
                 }
+                Unit
             }
+            // A graph up to now reads a minute past it, so a panel whose clock is behind Home Assistant's still gets the
+            // newest change; a day's or an hour's window ends where the card's does.
+            if (mg.groupBy == "date" || mg.groupBy == "hour") ctx.fetchHistoryUntil(listOf(e.entity), mg.hours.toInt(), windowEnd(), read)
+            else ctx.fetchHistory(listOf(e.entity), mg.hours.toInt(), read)
         }
     }
 

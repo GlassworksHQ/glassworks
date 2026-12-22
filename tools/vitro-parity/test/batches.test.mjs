@@ -624,9 +624,9 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
   assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
 });
 
-test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most three switches per shard (#2122)', () => {
-  // All three viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
-  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'wide']);
+test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most four switches per shard (#2122)', () => {
+  // All four viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'phone', 'wide']);
   for (const vp of Object.values(VIEWPORTS)) {
     assert.equal(vp.density, CANVAS.density);
     assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);
