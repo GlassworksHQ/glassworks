@@ -437,7 +437,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val inner = when (v) {
             is TextView -> {
                 v.measure(MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                v.measuredHeight.also { contentPx[v] = it }
+                // A custom field set to "" is an empty block in button-card (`<div class="ellipsis"></div>`): no line, only its padding.
+                (if (v.text.isEmpty()) v.paddingTop + v.paddingBottom else v.measuredHeight).also { contentPx[v] = it }
             }
             else -> (v as? NaturalHeight)?.naturalHeight(iw) ?: 0
         }
@@ -445,15 +446,21 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     }
 
     /**
-     * The card's height as GeckoView lays it out, device px, right after its measure (#3500): [wCss] wide, with its [pad]s
-     * (top, right, bottom, left) and [borderTop]s, a height of its own ([fixed]) or as tall as what's in it, and never
-     * under its paddings, its borders or [min]. NaN when a part's own height can't be told: a text with a line height of
-     * its own, or a cell whose column depends on its content.
+     * The card's height as GeckoView lays it out, device px, right after its measure (#3500): [wCss] wide, inside its
+     * [padding] (top, right, bottom, left) and [border]s (left, top, right, bottom), at its [aspect] ratio, a height of its
+     * own ([fixed]) or as tall as what's in it, and never under its paddings, its borders or [min]. NaN when a part's own
+     * height can't be told: a text with a line height of its own, or a cell whose column depends on its content. NaN too
+     * when it follows the width and that's not the exact one ([widthKnown]): a masonry column's can be a px more.
      */
-    fun exactCardHeight(wCss: Float, pad: List<Float>, borderTop: Int, fixed: Float?, min: Float?): Float {
-        val frame = pad[0] + pad[2] + 2 * borderTop
-        val h = fixed ?: (frame + exactContentHeight(wCss * dp - pad[1] - pad[3] - 2 * borderTop))
-        return maxOf(h, frame, min ?: 0f)
+    fun exactCardHeight(wCss: Float, widthKnown: Boolean, padding: List<ButtonCardCss.Length>, border: IntArray, aspect: Float?, fixed: Float?, min: Float?): Float {
+        fun at(css: Float): Float {
+            val pad = padding.map { geckoPaddingPx(it, css, dp) }
+            val frame = pad[0] + pad[2] + border[1] + border[3]
+            val h = aspect?.let { css * dp / it } ?: fixed ?: (frame + exactContentHeight(css * dp - pad[1] - pad[3] - border[0] - border[2]))
+            return maxOf(h, frame, min ?: 0f)
+        }
+        val h = at(wCss)
+        return if (widthKnown || h == at(wCss + 1 / dp)) h else Float.NaN
     }
 
     private fun exactContentHeight(w: Float): Float {
@@ -514,6 +521,23 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         /** [naturalHeight] before rounding, device px, [widthCss] CSS px wide. */
         fun exactNaturalHeight(widthCss: Float): Float
     }
+}
+
+/**
+ * ha-card's `line-height: normal` as GeckoView, the panels' engine, lays [tv]'s lines out ([CssLineBoxSpan.normalLine]):
+ * 16.8 px Roboto at 1.5x is a 33 device px line (22 CSS px), its 31 px of ascent and descent centered in it, where
+ * Blink's line, which rounds the ascent and descent to CSS px, is 20 CSS px. TextView's own line is the 31: a wrapped
+ * text's lines are spaced to the 33, and the padding over the first and under the last, returned, makes up the rest.
+ */
+internal fun normalLines(tv: TextView): Pair<Int, Int> {
+    val fm = tv.paint.fontMetrics
+    val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize).let { it[0].roundToInt() to it[1] }
+    // Against the integer metrics the TextView lays its line out with.
+    val fmi = tv.paint.fontMetricsInt
+    val extra = line - (fmi.descent - fmi.ascent)
+    tv.setLineSpacing(extra.toFloat(), 1f)
+    val top = above.roundToInt() + fmi.ascent
+    return top to extra - top
 }
 
 /**
