@@ -828,7 +828,7 @@ test('view_config cases expand device_viewports alongside their default canvas s
   assert.equal(plainBatches[0].viewport, undefined);
 });
 
-test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sidebar-tabs) plan narrow screens (#2227)', () => {
+test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sidebar-tabs) plan narrow screens, and the two 500 px views a phone\'s (#2227, #3567)', () => {
   const ids = ['view-sidebar', 'view-masonry', 'sections-sidebar-tabs'];
   const cases = ids.map((id) => {
     const url = new URL(`../../../engines/engine-vitro/src/test/parity/corpus/${id}.json`, import.meta.url);
@@ -837,10 +837,9 @@ test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sideba
   const batches = planBatches(cases, { heightOf: () => 200, budget: 5400 });
   for (const id of ids) {
     const forCase = batches.filter((b) => b.cases[0] === id);
-    assert.equal(forCase.length, 2, `${id}: expected default view plus narrow viewport screen`);
-    assert.equal(forCase[0].viewport, undefined, `${id}: default canvas view screen preserved`);
-    assert.equal(forCase[1].viewport, 'narrow', `${id}: narrow viewport screen planned`);
-    assert.deepEqual(forCase[1].canvas, VIEWPORTS.narrow, `${id}: narrow canvas dimensions`);
+    const want = id === 'sections-sidebar-tabs' ? ['narrow'] : ['phone', 'narrow'];
+    assert.deepEqual(forCase.map((b) => b.viewport), [undefined, ...want], `${id}: the default canvas view, then each viewport's screen`);
+    for (const b of forCase.slice(1)) assert.deepEqual(b.canvas, VIEWPORTS[b.viewport], `${id}: ${b.viewport} canvas dimensions`);
   }
 });
 
