@@ -197,66 +197,118 @@ internal object ExactOrigin {
     }
 
     /**
-     * hui-tile-card's icon glyph, from the card's exact-top fraction (#3277). GeckoView lays the 24 px svg out at the
-     * 36 px shape's exact top plus its inset in the shape ([tileSvgInsetAu]) and snaps it from the card's exact top: a
-     * tile at 86.4 draws its glyph at round_half_up(86.4 + 24.125) = 111, where Vitro's whole card put it at 110
-     * (`sections-sidebar-tabs`' Back door). The shape's exact top is where the row centres it, unrounded: `ha-tile-container`
-     * [containerShiftPx] from where the view puts it (its -1 px margin past the snapped border), then the row's room, split evenly round the shape,
-     * and round a vertical tile's gap and its lines' exact [linesExactPx] too (0 for a horizontal row, the shape alone;
-     * a fixed info block's too, [dev.glassworks.engine.vitro.cards.tileLinesExactPx]). A tile
-     * in a 56 px row has it at a whole 10 CSS px; one with features under it, or a vertical one, at a fraction.
-     * Moves only the [glyph], to snap(f, exact) less the shape's whole top: a pass that lays nothing out again leaves
-     * it. Layout only; the inset is worked out once per theme and density ([tileSvgInsetAu]).
+     * hui-tile-card's icon glyph and name/state baselines, from the card's exact-top fraction (#3277, #3298, #3439),
+     * sharing one exact-top calculation of the info row and (for vertical tiles) the icon shape.
+     *
+     * GeckoView lays the 24 px svg out at the 36 px shape's exact top plus its inset in the shape ([tileSvgInsetAu])
+     * and snaps each text line's baseline (`lineTop` + [dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove])
+     * to the device grid from the card's exact top. For a horizontal tile, the shape and the info column each centre
+     * in the row's room; for a vertical tile, the 36 px shape, its gap (2 px with [fixedInfo], else 10 px) and the
+     * info block ([linesExactPx]) sit at the row's content top when content-sized, or centred in the row's room when
+     * stretched to a fixed height (a sections row slot, card_mod `height: Npx`, or a taller sibling).
+     *
+     * Moves only the [glyph] (by layout) and [title]/[state] (`translationY`, relative to a whole card top so whole
+     * tops stay byte-identical). Layout only; the icon inset is worked out once per theme and density.
      */
-    fun alignTileIconY(card: View, frame: View?, glyph: View, ctx: VitroCardContext, containerShiftPx: Float, linesExactPx: Float) {
-        val row = frame?.parent as? ViewGroup ?: return
-        val wrap = glyph.parent as? View ?: return
+    fun alignTileY(
+        card: View,
+        frame: View?,
+        glyph: View,
+        title: android.widget.TextView,
+        state: android.widget.TextView,
+        ctx: VitroCardContext,
+        containerShiftPx: Float,
+        vertical: Boolean,
+        fixedInfo: Boolean,
+        lines: Pair<Float, Float>,
+        linesExactPx: Float,
+    ) {
+        val column = title.parent as? View
+        val row = (frame?.parent as? ViewGroup) ?: (column?.parent as? ViewGroup) ?: return
         var rowTop = 0
         var v: View = row
         while (v !== card) {
             rowTop += v.top
             v = v.parent as? View ?: return
         }
-        // The row is as tall as the view lays it out: a cell's rows, or its content at its own height (a stack), which
-        // GeckoView's -1 px container margins take half a px off at 1.5x (the shape at 14.5 there, 15 in a 56 px row).
-        val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
-        val content = frame.height + ((frame.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0) + linesExactPx.toDouble()
-        val shape = containerShiftPx + rowTop + row.paddingTop + (room - content) / 2.0
-        val exact = shape + tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(ctx.dp)
-        val at = snap(ofY(card), exact) - (rowTop + frame.top + wrap.top)
-        if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
-    }
-
-    /**
-     * A horizontal tile's name and state, from the card's exact-top fraction (#3298's device run, w498: GeckoView drew
-     * "Lounge Temperature" a px higher in a tile at 5799.7 than at a whole 5800, its state where it was). GeckoView
-     * snaps each line's baseline to the device grid from the card's exact top. The info column centres the two line
-     * boxes ([lines]: the primary's and the secondary's, exact device px) in the row's room, as the icon's shape is
-     * centred ([alignTileIconY]), and a baseline is its line box's top plus GeckoView's ascent on that line
-     * ([dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove]). Each line moves by how far its baseline's whole px
-     * moves from the one a whole top gives it, which is where the view draws it. Layout only.
-     */
-    fun alignTileTextY(card: View, title: android.widget.TextView, state: android.widget.TextView, containerShiftPx: Float, lines: Pair<Float, Float>) {
-        val column = title.parent as? View ?: return
-        val row = column.parent as? ViewGroup ?: return
-        var rowTop = 0
-        var v: View = row
-        while (v !== card) {
-            rowTop += v.top
-            v = v.parent as? View ?: return
-        }
-        val showsState = state.visibility != View.GONE
-        val (primary, secondary) = lines
-        val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
-        val top = containerShiftPx + rowTop + row.paddingTop + (room - primary - (if (showsState) secondary else 0f)) / 2.0
         val f = ofY(card)
+        val dp = ctx.dp
+        val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
+        val contentTop = containerShiftPx + rowTop + row.paddingTop
+        val frameExact = 36.0 * dp
+        val gapExact = (if (fixedInfo) 2.0 else 10.0) * dp
+
+        // One shared exact shape top for both icon glyph and vertical text below it.
+        val gapPx = (frame?.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+        val unstretchedVertical: Boolean
+        val shapeTop: Double = if (!vertical) {
+            unstretchedVertical = false
+            contentTop + (room - (frame?.height ?: 0)) / 2.0
+        } else {
+            val natural = if (frame != null && column != null) {
+                row.paddingTop + row.paddingBottom + frame.height + gapPx + column.height
+            } else {
+                0
+            }
+            val stretched = column == null || frame == null || row.height > natural ||
+                (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight?.let { it > 0 } == true ||
+                (card as? CardSurface)?.activeCardMod?.let { dev.glassworks.engine.vitro.cards.tileModHeightCss(it) != null } == true
+            unstretchedVertical = !stretched
+            if (stretched) {
+                contentTop + (room - (frameExact + gapExact + linesExactPx.toDouble())) / 2.0
+            } else {
+                val padTopExact = if (row.paddingTop == ctx.px(10f)) 10.0 * dp else row.paddingTop.toDouble()
+                containerShiftPx + rowTop + padTopExact
+            }
+        }
+
+        if (frame != null) {
+            val wrap = glyph.parent as? View
+            if (wrap != null) {
+                val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
+                val exact = shapeTop + insetPx
+                val snapped = if (unstretchedVertical) {
+                    // Keep main's whole-top placement at every density; move only by the fractional delta.
+                    val mainShape = contentTop + (room - (frame.height + gapPx + linesExactPx.toDouble())) / 2.0
+                    snap(0f, mainShape + insetPx) + (snap(f, exact) - snap(0f, exact))
+                } else {
+                    snap(f, exact)
+                }
+                val at = snapped - (rowTop + frame.top + wrap.top)
+                if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
+            }
+        }
+
+        if (column == null || column.parent !== row) return
+        val (primary, secondary) = lines
+        val showsTitle = title.visibility == View.VISIBLE
+        val showsState = state.visibility == View.VISIBLE
+        val primaryTop: Double
+        val secondaryTop: Double
+        if (!vertical) {
+            val hasState = state.visibility != View.GONE
+            primaryTop = contentTop + (room - primary - (if (hasState) secondary else 0f)) / 2.0
+            secondaryTop = primaryTop + primary
+        } else {
+            val infoTop = shapeTop + frameExact + gapExact
+            if (fixedInfo) {
+                val box = maxOf(32.0 * dp, if (showsTitle) primary.toDouble() else 0.0)
+                val inner = box + 2.0 * dp + if (showsState) secondary.toDouble() else 0.0
+                val innerOffset = (maxOf(48.0 * dp, inner) - inner) / 2.0
+                primaryTop = infoTop + innerOffset + (box - primary) / 2.0
+                secondaryTop = infoTop + innerOffset + box + 2.0 * dp
+            } else {
+                primaryTop = infoTop
+                secondaryTop = infoTop + if (title.visibility != View.GONE) primary.toDouble() else 0.0
+            }
+        }
         fun shift(view: android.widget.TextView, lineTop: Double, line: Float): Float {
             val fm = view.paint.fontMetrics
             val base = lineTop + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
             return (snap(f, base) - snap(0f, base)).toFloat()
         }
-        title.translationY = if (title.visibility == View.GONE) 0f else shift(title, top, primary)
-        state.translationY = if (showsState) shift(state, top + primary, secondary) else 0f
+        title.translationY = if (showsTitle) shift(title, primaryTop, primary) else 0f
+        state.translationY = if (showsState) shift(state, secondaryTop, secondary) else 0f
     }
 
     private var insetTheme: ResolvedTheme? = null

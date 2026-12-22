@@ -16,7 +16,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
-import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -330,7 +329,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     private fun exactTopIn(card: View): Double {
         val rows = featureRowsToBottom(card)
         if (rows == 0) return Double.NaN
-        val height = exactFeatureSlot(card)
+        val height = if (card is TileCardView) card.tileExactCardHeightPx() else Double.NaN
         if (height.isNaN()) return Double.NaN
         val surface = card as? CardSurface
         val mod = surface?.activeCardMod
@@ -341,10 +340,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
             CardSurface.borderPx(ctx.theme.cardBorderWidthDp, dp) == border -> ctx.theme.cardBorderWidthDp
             else -> border / dp
         }
-        val pad = surface?.cssPaddingBottomPx ?: 0
-        val modPad = mod?.paddingInsets?.bottom ?: mod?.paddingDp
-        val padCss = if (modPad != null && ctx.px(modPad) == pad) modPad else pad / dp
-        return height - (borderCss + padCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
+        return height - exactPaddingBottomPx(card, ctx) - (borderCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
     }
 
     /** Tests: the whole px the path is drawn off this view's top. */

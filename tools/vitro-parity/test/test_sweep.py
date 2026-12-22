@@ -218,6 +218,8 @@ class SweepTest(unittest.TestCase):
         old = {"card": {"type": "custom:x"}, "fixture": {"states": {}}, "route": "island"}
         self.assertTrue(S.same_inputs(old, {"card": {"type": "custom:x"}, "fixture": {"states": {}}}))
         self.assertFalse(S.same_inputs(old, {"card": {"type": "custom:x", "icon": "mdi:lamp"}, "fixture": {"states": {}}}))
+        # Nor its own theme variables (#3438).
+        self.assertFalse(S.same_inputs(old, {"card": {"type": "custom:x"}, "fixture": {"states": {}}, "theme_vars": {"row-height": "64px"}}))
 
     def test_an_arm_from_the_sample_tables_draws_something_its_control_doesnt(self):
         # A sample value that takes a path drawing what the base draws (a state_filter keyed on a state the card's

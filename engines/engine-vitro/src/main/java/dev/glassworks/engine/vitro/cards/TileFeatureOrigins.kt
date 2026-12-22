@@ -45,12 +45,23 @@ internal fun View.featureRowsToBottom(card: View): Int {
 /**
  * The exact height, device px, of the sections slot [card] fills ([HaGridLayout.LayoutParams.fixedExact]), which its
  * features sit at the bottom of. NaN for a card of its own height (`rows: auto`, a stack), or one card_mod pins or sizes
- * itself: `height` (`auto` too, its content's height, not the slot's), `min-height`.
+ * itself: `height` (`auto` too, its content's height, not the slot's), `min-height`, `max-height`.
  */
 internal fun exactFeatureSlot(card: View): Double {
     val height = (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedExact ?: return Double.NaN
     val mod = (card as? CardSurface)?.activeCardMod
-    return if (mod != null && (mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null)) Double.NaN else height.toDouble()
+    return if (mod != null && (mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null)) Double.NaN else height.toDouble()
+}
+
+/**
+ * The card's bottom CSS padding in device px, keeping its exact fractional CSS value when `card_mod` sets one
+ * (e.g. `padding-bottom: 5px` = 7.5 device px at 1.5x, where [CardSurface.cssPaddingBottomPx] truncates to 7).
+ */
+internal fun exactPaddingBottomPx(card: View, ctx: VitroCardContext): Double {
+    val surface = card as? CardSurface ?: return 0.0
+    val pad = surface.cssPaddingBottomPx
+    val modPad = surface.activeCardMod.paddingInsets?.bottom ?: surface.activeCardMod.paddingDp
+    return if (modPad != null && ctx.px(modPad) == pad) modPad * ctx.dp.toDouble() else pad.toDouble()
 }
 
 /**
@@ -77,9 +88,9 @@ internal class StepIconBox(private val ctx: VitroCardContext) : CssCenterBox(ctx
         val rows = featureRowsToBottom(card)
         val slot = exactFeatureSlot(card)
         if (rows == 0 || slot.isNaN()) return 0
-        // ha-tile-container ends [TileCardView.containerMarginPx] past the card (its -1 px margin over the snapped
-        // border), and each feature is 42 px over a 12 px gap, the last over the 12 px padding.
-        val top = slot - card.containerMarginPx - card.cssPaddingBottomPx - rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS) * ctx.dp.toDouble()
+        // ha-tile-container ends [TileCardView.containerMarginPx] past the card (its exact -1 px CSS margin over the
+        // Gecko-snapped border), and each feature is 42 px over a 12 px gap, the last over the 12 px padding.
+        val top = slot - card.containerMarginPx - exactPaddingBottomPx(card, ctx) - rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS) * ctx.dp.toDouble()
         val exact = top + stepIconInsetAu(ctx).toDouble() / GeckoSnap.perPx(ctx.dp)
         return ExactOrigin.snap(f, exact) - ExactOrigin.snap(0f, exact)
     }
