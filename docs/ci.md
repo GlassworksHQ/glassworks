@@ -164,7 +164,10 @@ cancel the newer commit's run. A new push doesn't cancel a rerun either. A cance
 ## Caches
 
 Every Gradle job restores Gradle's home through `gradle/actions/setup-gradle`. Runs on `main` (each push and
-the nightly run) save it, and PRs only read it, so a PR rebuilds and retests only what it changed.
+the nightly run) save it, and PRs only read it, so a PR rebuilds and retests only what it changed. Matrix shards
+that share the same Gradle graph (`vitro-parity`, `vitro-parity-generated` shards 1 and 2, `conformance` on API
+29 and 34, and `vitro-camera` on API 29) run with `cache-read-only: true` so they do not fill the 10 GB repository
+cache limit with duplicate entries.
 
 setup-gradle saves Gradle's home even when the job fails. On 2026-11-18 that kept `api23` red for every PR.
 From 18:32, main's `api23` couldn't resolve `groovy-3.0.22.jar` (and `app`, once, `tensorflow-lite-2.16.1.aar`),

@@ -435,7 +435,10 @@ class DeviceParityRun {
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
-                    if (passive) HandoffProbe.toScreenPixels(d)
+                    if (passive) {
+                        HandoffProbe.toScreenPixels(d)
+                        d.put("covered", onMain { HandoffScreen.covered(impl, page) })
+                    }
                 }
                 // A capture's dump first holds Vitro's own endless animations still, as the web probe's freeze cancels
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
@@ -451,8 +454,8 @@ class DeviceParityRun {
                         chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
                         toast = toastOpen,
                         toastId = if (toastOpen) VitroDump.PARITY_TOAST_ID else null,
-                        captureStatistics = freeze,
-                    )
+                        captureStatistics = freeze, handedOff = engine == "vitro" && HandoffScreen.handedOff(impl),
+                    ).put("covered", engine == "vitro" && HandoffScreen.covered(impl, page))
                 }
             }
             // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
@@ -559,10 +562,11 @@ class DeviceParityRun {
                         if (engine == "web") overflow?.web(d)
                         continue
                     }
-                    if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) return true
-                    // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
-                    // for the driver to find the card that does it, rather than after the whole budget.
-                    if (engine == "vitro" && !d.optBoolean("native", true) && waited > 8_000) return false
+                    when (ScreenReadiness.poll(d, expect, waited, loaded, otherSlots)) {
+                        ScreenReadiness.Poll.CAPTURE -> return true
+                        ScreenReadiness.Poll.FRONTEND -> return false
+                        ScreenReadiness.Poll.WAIT -> {}
+                    }
                 }
                 if (wait != null) {
                     dialogError = wait.failure(SystemClock.elapsedRealtime(), last?.optJSONArray("slots")?.length()) {
@@ -880,7 +884,7 @@ class DeviceParityRun {
                     val rects = after?.let { rectKey(it) }
                     focusPending = ScreenReadiness.codeFocusPending(before, after)
                     pairPending = streamPending(before, after, s)
-                    val consistent = drawn && !focusPending && !pairPending && before != null && rects != null && rectKey(before) == rects
+                    val consistent = drawn && !focusPending && !pairPending && !ScreenReadiness.covered(before, after) && before != null && rects != null && rectKey(before) == rects
                     if (prev != null && consistent && rects == prevRects && s.sameAs(prev)) {
                         if (++same >= need) { stable = true; shot = s; pairDump = after; framed = true; break }
                         s.recycle()
@@ -942,7 +946,7 @@ class DeviceParityRun {
                 val after = dump(freeze = true)
                 ScreenReadiness.recordAxisChange(before, after)
                 val rects = after?.let { rectKey(it) }
-                val consistent = drawn && before != null && rects != null && rectKey(before) == rects &&
+                val consistent = drawn && !ScreenReadiness.covered(before, after) && before != null && rects != null && rectKey(before) == rects &&
                     !ScreenReadiness.codeFocusPending(before, after) && !streamPending(before, after, s)
                 if (consistent && (unframed || rewaited || rects == rectKey(pairDump!!))) {
                     repinned = s; pairDump = after; framed = true
@@ -952,6 +956,8 @@ class DeviceParityRun {
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
             }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+            // Handed to HA's frontend since it was ready, or still under the curtain: no capture of the screen it asked for.
+            if (finalDump.optBoolean("covered") || !finalDump.optBoolean("native", true)) ready = false
             // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
             if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
             if (dialogOpen && (focusPending || finalDump.optBoolean("codeFocusPending"))) {

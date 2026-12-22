@@ -495,7 +495,8 @@ object VitroDump {
      * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
      * [dialogKind] `"confirm"`, `"code-number"`, or `"code-text"`, #2212), the one slot is the open dialog surface;
      * with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole VitroView while the
-     * Add target picker is open over it).
+     * Add target picker is open over it). [handedOff]: HA's frontend has the screen ([HandoffScreen]), so none of it is
+     * Vitro's, whether or not the native view still covers HA's page: `native` is false, and there are no slots.
      */
     fun dump(
         root: View,
@@ -512,8 +513,9 @@ object VitroDump {
         toast: Boolean = false,
         toastId: String? = null,
         captureStatistics: Boolean = false,
+        handedOff: Boolean = false,
     ): JSONObject {
-        val vv = vitroView(root)
+        val vv = if (handedOff) null else vitroView(root)
         val slots = JSONArray()
         val texts = JSONArray()
         val described = JSONArray()
