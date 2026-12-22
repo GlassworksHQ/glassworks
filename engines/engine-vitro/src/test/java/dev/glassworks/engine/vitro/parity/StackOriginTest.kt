@@ -52,10 +52,24 @@ class StackOriginTest {
 
     private fun cards(card: JSONObject): List<JSONObject> = card.optJSONArray("cards")?.let { a: JSONArray -> (0 until a.length()).map(a::getJSONObject) }.orEmpty()
 
-    /** Where GeckoView starts each tile and draws each title's baseline, px from the stack's exact top, for [heights] of the tiles. */
-    private fun places(card: JSONObject, y: Double, heights: Iterator<Double>, tiles: MutableList<Double>, titles: MutableList<Double>): Double {
+    /**
+     * [tile]'s height in GeckoView: 54 CSS px and as many for each feature (a 42 px row 12 px under the last), 100.8 when
+     * it's vertical, in a border of 1 device px. A `vertical-stack-in-card` takes the border off its own cards ([bare]),
+     * as `border: none` does. An entity HA doesn't have shows its warning, 84.25 px.
+     */
+    private fun tileHeight(tile: JSONObject, bare: Boolean, warned: Boolean): Double = when {
+        warned -> 84.25
+        else -> (if (tile.optBoolean("vertical")) 151.2 else 81.0 * (1 + (tile.optJSONArray("features")?.length() ?: 0))) +
+            if (bare || "border: none" in tile.optString("card_mod")) 0 else 2
+    }
+
+    /**
+     * Where GeckoView starts each tile and draws each title's baseline, px from the stack's exact top, and where the stack
+     * ends. [warned]: whether each tile shows HA's warning.
+     */
+    private fun places(card: JSONObject, y: Double, warned: Iterator<Boolean>, tiles: MutableList<Double>, titles: MutableList<Double>, bare: Boolean = false): Double {
         val inCard = card.optString("type") == IN_CARD
-        if (card.optString("type") == "tile") { tiles += y; return y + heights.next() }
+        if (card.optString("type") == "tile") { tiles += y; return y + tileHeight(card, bare, warned.next()) }
         // The card's 1 px border; the title's 24 px at 1.2 under 24 or 20 CSS px of padding, over 16 or 24. A 36 px font's
         // line of 43.2 reaches 34.1 over its baseline (34 up, 9 down, the rest split).
         var at = y + if (inCard) 1 else 0
@@ -63,7 +77,7 @@ class StackOriginTest {
             titles += at + (if (inCard) 30 else 36) + 34.1
             at += if (inCard) 109.2 else 103.2
         }
-        cards(card).forEachIndexed { i, c -> at = places(c, at + if (i > 0 && !inCard) 12 else 0, heights, tiles, titles) }
+        cards(card).forEachIndexed { i, c -> at = places(c, at + if (i > 0 && !inCard) 12 else 0, warned, tiles, titles, inCard) }
         return at + if (inCard) 1 else 0
     }
 
@@ -95,7 +109,7 @@ class StackOriginTest {
                 val views = ParityViews.all(card).filterIsInstance<TileCardView>().filter { it.isShown }.toList()
                 val tiles = ArrayList<Double>()
                 val titles = ArrayList<Double>()
-                val end = places(config, from, views.map { ExactHeight.of(it, it.measuredHeight) }.iterator(), tiles, titles)
+                val end = places(config, from, views.map { it.entityNotFoundView != null }.iterator(), tiles, titles)
                 fun check(what: String, want: Int, got: Int) { if (want != got) off += "${case.id} at .$tenth: $what at $got, not $want" }
                 check("its bottom", rhu(end), top(card, grid) + card.height)
                 views.zip(tiles).forEachIndexed { i, (v, y) ->
