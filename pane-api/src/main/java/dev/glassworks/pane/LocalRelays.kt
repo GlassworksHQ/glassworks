@@ -20,7 +20,8 @@ interface LocalRelays {
 
     /**
      * Home Assistant went out of reach ([away]) or is back, for a pane whose own buttons can stand in meanwhile. Called
-     * with false first, then on each change, on one background thread; the on-screen toggles come and go with it.
+     * with false first, then on each change, and again every couple of seconds while [away], so a pane that restarted
+     * hears it too. On one background thread; the on-screen toggles come and go with it.
      */
     fun homeAssistantAway(away: Boolean) {}
 }

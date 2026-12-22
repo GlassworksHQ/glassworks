@@ -39,7 +39,7 @@ class OfflineRelays(
     private var shown = false
     private var destroyed = false
 
-    /** The relay panes that know whether Home Assistant is [away], so each hears it once per change. */
+    /** The relay panes that know whether Home Assistant is [away]. While it is, they hear it on every tick: one may have restarted. */
     private var told: List<LocalRelays> = emptyList()
     private var away = false
 
@@ -69,7 +69,7 @@ class OfflineRelays(
     }
 
     private fun tell(switchers: List<LocalRelays>, away: Boolean) {
-        if (switchers == told && away == this.away) return
+        if (!away && !this.away && switchers == told) return
         told = switchers
         this.away = away
         for (p in switchers) switching.execute { runCatching { p.homeAssistantAway(away) }.onFailure { Log.w(TAG, "a relay pane failed", it) } }
