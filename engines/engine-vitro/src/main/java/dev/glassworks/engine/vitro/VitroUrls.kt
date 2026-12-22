@@ -146,34 +146,29 @@ private fun containsHost(text: String, host: String): Boolean {
     return false
 }
 
-/**
- * [url] on the ingress loopback server as its `/api/hassio_ingress/…` path on Home Assistant, or null for any
- * other origin or path (#3506).
- */
-internal fun ingressHaPath(url: String, server: VitroIslandServer?): String? {
-    val o = server?.ingressOrigin ?: return null
-    if (!url.startsWith("$o/api/hassio_ingress/", ignoreCase = true)) return null
-    return url.substring(o.length)
-}
+/** Matches an island page's own HA-stripped path (`/__vitro/island/<id>`) ahead of a query, fragment, or end. */
+private val ISLAND_PAGE_PATH = Regex("""^/__vitro/island/[^/?#]+(?=[?#]|$)""")
 
 /**
- * Rewrites a URL on the island server's own loopback origin (e.g. from `hass.hassUrl('/local/x.pdf')`), an ingress
- * `/api/hassio_ingress/…` URL, or a path carrying a single leading capability prefix (`/<cap>/lovelace/1`) to its
- * plain HA path before checking for accidental leaks (#3506). Other URLs and paths are returned trimmed unchanged.
+ * Rewrites a URL on the island server's own loopback origin (e.g. from `hass.hassUrl('/local/x.pdf')`), a leading
+ * capability prefix (`/<cap>/lovelace/1`), or an island page's own path (`/<cap>/__vitro/island/<id>#lights` or
+ * `?edit=1`) to its plain HA path or query/fragment before checking for accidental leaks (#3506). Add-on ingress
+ * loopback URLs stay unchanged so Supervisor's `ingress_session` cookie on `127.0.0.1` still applies.
  */
 internal fun stripIslandOrigin(raw: String, server: VitroIslandServer?): String {
-    val s = raw.trim()
+    var s = raw.trim()
     if (s.isEmpty() || server == null) return s
     val o = server.origin
     if (o != null && s.startsWith(o, ignoreCase = true)) {
         val rest = s.substring(o.length)
         if (rest.isEmpty()) return "/"
         if (rest[0] == '/' || rest[0] == '?' || rest[0] == '#') {
-            return server.withoutCap(if (rest[0] == '/') rest else "/$rest")
+            s = if (rest[0] == '/') rest else "/$rest"
         }
     }
-    ingressHaPath(s, server)?.let { return it }
-    return server.withoutCap(s)
+    s = server.withoutCap(s)
+    ISLAND_PAGE_PATH.find(s)?.let { return s.substring(it.range.last + 1) }
+    return s
 }
 
 /**
@@ -199,8 +194,33 @@ internal fun islandLeaks(raw: String, server: VitroIslandServer?): Boolean {
 }
 
 /**
+ * Like [islandLeaks], except an add-on ingress page (`<ingressOrigin>/api/hassio_ingress/…`) is allowed to keep its
+ * loopback origin (for the `ingress_session` cookie) while its path, query, and fragment are still checked for leaks.
+ */
+internal fun isLeakyTarget(raw: String, server: VitroIslandServer?): Boolean {
+    val s = raw.trim()
+    val ingress = server?.ingressOrigin
+    if (ingress != null && s.startsWith("$ingress/api/hassio_ingress/", ignoreCase = true)) {
+        return islandLeaks(s.substring(ingress.length), server)
+    }
+    return islandLeaks(s, server)
+}
+
+/**
+ * Destination to open via `navigateInPlace` when an island document tries to load [url], or null to drop it.
+ * Proxied HA documents on the island origin become plain HA paths; add-on ingress pages stay on the ingress loopback
+ * origin so their `ingress_session` cookie still applies; other HTTP(S) URLs pass through unless leaky (#3506).
+ */
+internal fun islandLoadTarget(url: String, server: VitroIslandServer): String? {
+    val haPath = server.haPath(url)
+    if (haPath != null) return haPath.takeUnless { islandLeaks(it, server) }
+    if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+    return url.takeUnless { isLeakyTarget(it, server) }
+}
+
+/**
  * Strips the island server's own origin / leading capability prefix from a card `action` payload's `navigation_path`
- * or `url_path`, returning null if either still accidentally carries an island address or capability token.
+ * or `url_path`, returning null if either becomes empty or still accidentally carries an island address or capability.
  */
 internal fun sanitizeIslandAction(action: JSONObject, server: VitroIslandServer?): JSONObject? {
     val copy = JSONObject(action.toString())
@@ -208,19 +228,19 @@ internal fun sanitizeIslandAction(action: JSONObject, server: VitroIslandServer?
         val raw = copy.optString(key, "")
         if (raw.isEmpty()) continue
         val clean = stripIslandOrigin(raw, server)
-        if (islandLeaks(clean, server)) return null
+        if (clean.isEmpty() || isLeakyTarget(clean, server)) return null
         if (clean != raw) copy.put(key, clean)
     }
     return copy
 }
 
 /**
- * Resolves an island `navigate` message's [raw] path against the current [pageUrl], turning an island-origin URL or
- * leading capability prefix into an HA path first and dropping accidental island address/capability leaks.
+ * Resolves an island `navigate` message's [raw] path against the current [pageUrl], turning an island-origin URL,
+ * leading capability prefix, or island page path into an HA target first and dropping accidental leaks.
  */
 internal fun islandNavigateTarget(raw: String, pageUrl: String?, server: VitroIslandServer?): String? {
     val clean = stripIslandOrigin(raw, server)
-    if (clean.isEmpty() || islandLeaks(clean, server)) return null
+    if (clean.isEmpty() || isLeakyTarget(clean, server)) return null
     if (clean.startsWith("http://") || clean.startsWith("https://")) return clean
     return navigationPath(clean, pageUrl)?.takeUnless { islandLeaks(it, server) }
 }

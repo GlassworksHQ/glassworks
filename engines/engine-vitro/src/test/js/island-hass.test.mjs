@@ -610,11 +610,24 @@ test('island address and capability never leave via navigate, location-changed, 
       action: 'tap',
     },
   });
+  // Finding 3: card actions built from `location.pathname` or `location.href` + `#lights` / `?edit=1` rewrite to query/hash.
+  fire('hass-action', { detail: { config: { tap_action: { action: 'navigate', navigation_path: `${islandPath}#lights` } }, action: 'tap' } });
+  fire('hass-action', { detail: { config: { tap_action: { action: 'navigate', navigation_path: `${islandPath}?edit=1` } }, action: 'tap' } });
+  fire('hass-action', { detail: { config: { tap_action: { action: 'navigate', navigation_path: `${page.sandbox.location.href.split('#')[0]}#lights` } }, action: 'tap' } });
+  fire('hass-action', {
+    detail: {
+      config: { tap_action: { action: 'navigate', navigation_path: `${islandPath}#lights`, confirmation: { text: 'Open?' } } },
+      action: 'tap',
+    },
+  });
+  // Capability leaked in the hash of the island's own page path still drops.
+  fire('hass-action', { detail: { config: { tap_action: { action: 'navigate', navigation_path: `${islandPath}#${cap}` } }, action: 'tap' } });
   await settle();
-  assert.deepEqual(page.sent('navigate').map((m) => m.path), ['/local/x.pdf', '/local/y.pdf']);
+  assert.deepEqual(page.sent('navigate').map((m) => m.path), ['/local/x.pdf', '/local/y.pdf', '#lights', '?edit=1', '#lights']);
   assert.deepEqual(page.sent('action').map((m) => m.action), [
     { action: 'url', url_path: '/local/x.pdf' },
     { action: 'navigate', navigation_path: '/lovelace/1', confirmation: { text: 'Go?' } },
+    { action: 'navigate', navigation_path: '#lights', confirmation: { text: 'Open?' } },
   ]);
 });
 
@@ -643,12 +656,20 @@ test('plain <a href="#popup"> and same-page query links route to Vitro cleanly (
   // L2: same-page query links (`?edit=1`, `?x=1#lights`) forward their query+hash instead of becoming /__vitro/island/s0.
   const editEv = clickHref(`${page.sandbox.location.origin}${islandPath}?edit=1`);
   const queryHashEv = clickHref(`${page.sandbox.location.origin}${islandPath}?x=1#lights`);
+  // Finding 2: `<a href="">` and `<a href="?">` (no `#`) cancel the click without navigating so they cannot reload the island;
+  // `<a href="#">` stays with the browser.
+  const emptyEv = clickHref(`${page.sandbox.location.origin}${islandPath}`);
+  const bareQueryEv = clickHref(`${page.sandbox.location.origin}${islandPath}?`);
+  const bareHashEv = clickHref(`${page.sandbox.location.origin}${islandPath}#`);
 
   await settle();
   assert.equal(popEv.prevented, true, 'matching pop-up anchor is intercepted');
   assert.equal(tocEv.prevented, false, 'non-pop-up in-card anchor stays with browser');
   assert.equal(editEv.prevented, true, 'same-page ?edit=1 anchor is intercepted');
   assert.equal(queryHashEv.prevented, true, 'same-page ?x=1#lights anchor is intercepted');
+  assert.equal(emptyEv.prevented, true, '<a href=""> must cancel click so the island does not reload');
+  assert.equal(bareQueryEv.prevented, true, '<a href="?"> must cancel click so the island does not reload');
+  assert.equal(bareHashEv.prevented, false, '<a href="#"> stays with the browser');
   assert.deepEqual(page.sent('navigate').map((m) => m.path), ['#lights', '?edit=1', '?x=1#lights']);
 });
 

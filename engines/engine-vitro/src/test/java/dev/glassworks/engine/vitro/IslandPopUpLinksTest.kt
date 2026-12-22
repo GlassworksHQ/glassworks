@@ -229,9 +229,32 @@ class IslandPopUpLinksTest {
             JSONObject().put("type", "action").put("action", JSONObject().put("action", "navigate").put("navigation_path", "$capPath/lovelace/2")),
             noReply,
         )
+        // Finding 3: island's own page path + `#lights` or `?edit=1` (e.g. `location.pathname + '#lights'` or
+        // `location.href.split('#')[0] + '#lights'`) rewrites to its query/hash and resolves against the current view.
+        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "$capPath/__vitro/island/s1#lights"), noReply)
+        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "$capPath/__vitro/island/s1?edit=1"), noReply)
+        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "$origin$capPath/__vitro/island/s1#lights"), noReply)
+        island.handleIslandMessage(
+            JSONObject().put("type", "action").put("action", JSONObject().put("action", "navigate").put("navigation_path", "$capPath/__vitro/island/s1#lights")),
+            noReply,
+        )
+        // Capability in the hash of the island's own page path still drops.
+        island.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "$capPath/__vitro/island/s1#$capHex"), noReply)
         idle()
         assertEquals(
-            listOf("/wall-test/other", "/wall-test/other#lights", "/local/x.pdf", "/local/y.pdf", "/local/z.pdf", "/lovelace/1", "/lovelace/2"),
+            listOf(
+                "/wall-test/other",
+                "/wall-test/other#lights",
+                "/local/x.pdf",
+                "/local/y.pdf",
+                "/local/z.pdf",
+                "/lovelace/1",
+                "/lovelace/2",
+                "/lovelace/2#lights",
+                "/lovelace/2?edit=1",
+                "/lovelace/2?edit=1#lights",
+                "/lovelace/2?edit=1#lights",
+            ),
             navigated,
         )
     }
@@ -244,6 +267,7 @@ class IslandPopUpLinksTest {
         val origin = isrv.ensureStarted()
         val capPath = isrv.capPath
         val capHex = capPath.removePrefix("/")
+        val capEncoded = capHex.substring(0, 4) + "%%%02X".format(capHex[4].code) + capHex.substring(5)
         // Start the ingress server so ingressOrigin is active.
         val ingressField = VitroIslandServer::class.java.getDeclaredField("ingress").apply { isAccessible = true }
         val ingress = ingressField.get(isrv)
@@ -258,7 +282,7 @@ class IslandPopUpLinksTest {
         assertTrue(islandHost.allowsLoad(islandUrl))
 
         val before = host.locations.size
-        // Leaky URLs must be dropped without navigating.
+        // Leaky URLs must be dropped without navigating, including ingress non-ingress paths and ingress URLs carrying the capability.
         for (bad in listOf(
             "$origin$capPath/__vitro/ws/s1",
             "$origin/__vitro/island/s9",
@@ -266,17 +290,25 @@ class IslandPopUpLinksTest {
             "https://evil.example/?leak=$origin/x",
             "https://evil.example/#$capHex",
             "$ingressOrigin/not-ingress",
+            "$ingressOrigin/api/hassio_ingress/sess1/page?cap=$capHex",
+            "$ingressOrigin/api/hassio_ingress/sess1/page?cap=$capEncoded",
         )) {
             assertFalse("allowsLoad must never load $bad inside the island", islandHost.allowsLoad(bad))
         }
         idle()
         assertEquals("leaky allowsLoad URLs must not navigate", before, host.locations.size)
 
-        // L5: ingress add-on target=_blank link maps to HA's /api/hassio_ingress/... path (opens in fallback).
-        assertFalse(islandHost.allowsLoad("$ingressOrigin/api/hassio_ingress/sess1/page"))
-        awaitMain("ingress target=_blank navigated to HA path") { fb.opens.any { it.background == Color.BLACK } }
+        // Finding 1: add-on ingress target=_blank link opens UNCHANGED on ingressOrigin so the 127.0.0.1 ingress_session cookie still applies.
+        val ingressPage = "$ingressOrigin/api/hassio_ingress/sess1/page"
+        assertFalse(islandHost.allowsLoad(ingressPage))
+        awaitMain("ingress target=_blank navigated unchanged") { fb.opens.any { it.background == Color.BLACK } }
         val fp = fb.pages[fb.opens.indexOf(fb.opens.single { it.background == Color.BLACK })]
-        assertEquals("$base/api/hassio_ingress/sess1/page", fp.loads.last())
+        assertEquals("ingress link must keep ingressOrigin (not HA origin)", ingressPage, fp.loads.last())
+
+        // Card-initiated ingress link via navigate/action also keeps ingressOrigin, while non-ingress or leaky ingress stays dropped.
+        assertEquals(ingressPage, islandNavigateTarget(ingressPage, start, isrv))
+        assertEquals(null, islandNavigateTarget("$ingressOrigin/api/hassio_ingress/sess1/page?cap=$capHex", start, isrv))
+        assertEquals(null, islandNavigateTarget("$ingressOrigin/not-ingress", start, isrv))
 
         // Island-origin proxied HA document strips island origin and capPath cleanly.
         assertFalse(islandHost.allowsLoad("$origin$capPath/local/help.pdf"))

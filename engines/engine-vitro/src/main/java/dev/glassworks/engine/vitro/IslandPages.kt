@@ -49,13 +49,7 @@ internal class IslandPages(
         override fun allowsLoad(url: String): Boolean {
             // An island document of the island server (`/<cap>/__vitro/island/<id>`), never another of its paths or hosts.
             if (url == "about:blank" || server.isIslandPage(url)) return true
-            val haPath = server.haPath(url) ?: ingressHaPath(url, server)
-            when {
-                // Another document the island server proxies from HA (a `/local/help.html`): HA's own page for it,
-                // with back, never in the card's window, and without the island server's capability.
-                haPath != null -> if (!islandLeaks(haPath, server)) main.post { if (!disposed()) navigate(haPath) }
-                (url.startsWith("http://") || url.startsWith("https://")) && !islandLeaks(url, server) -> main.post { if (!disposed()) navigate(url) }
-            }
+            islandLoadTarget(url, server)?.let { target -> main.post { if (!disposed()) navigate(target) } }
             return false
         }
         // The activity's host decides, as for every page (#847). An island document of this app's own island server

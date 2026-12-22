@@ -2067,20 +2067,31 @@ const VITRO_POPUP_HASHES = new Set([]);
 function vitroHaPath(p) {
   return VITRO_BASE && typeof p === 'string' && (p === VITRO_BASE || p.startsWith(VITRO_BASE + '/')) ? (p.slice(VITRO_BASE.length) || '/') : p;
 }
+const VITRO_ISLAND_PATH = vitroHaPath(VITRO_PATH);
 // Rewrites an absolute URL on this island's own loopback origin (e.g. from hass.hassUrl) to its HA path without the
-// capability prefix, as VitroIslandServer.haPath does; other URLs pass through unchanged.
+// capability prefix, and turns this island page's own path (e.g. location.pathname + '#lights' or '?edit=1') into
+// just its query and fragment before the accidental-leak check (#3506). Other URLs pass through unchanged.
 function vitroStripIslandOrigin(raw) {
   if (typeof raw !== 'string') return raw;
-  const s = raw.trim();
+  let s = raw.trim();
   const o = location.origin;
   if (o && s.toLowerCase().startsWith(o.toLowerCase())) {
     const rest = s.slice(o.length);
     if (!rest) return '/';
     if (rest[0] === '/' || rest[0] === '?' || rest[0] === '#') {
-      return vitroHaPath(rest[0] === '/' ? rest : '/' + rest);
+      s = rest[0] === '/' ? rest : '/' + rest;
     }
   }
-  return vitroHaPath(s);
+  s = vitroHaPath(s);
+  if (VITRO_ISLAND_PATH && s.startsWith(VITRO_ISLAND_PATH)) {
+    const tail = s.slice(VITRO_ISLAND_PATH.length);
+    if (!tail || tail[0] === '?' || tail[0] === '#') {
+      return VITRO_SEARCH && tail.startsWith(VITRO_SEARCH) && (!tail[VITRO_SEARCH.length] || tail[VITRO_SEARCH.length] === '#')
+        ? tail.slice(VITRO_SEARCH.length)
+        : tail;
+    }
+  }
+  return s;
 }
 function vitroDecodePercent(s) {
   return String(s).replace(/(?:%[0-9a-fA-F]{2})+/g, (m) => {
@@ -3565,8 +3576,10 @@ function linkTarget(ev) {
     if (u.origin === location.origin && u.pathname === location.pathname) {
       if (u.search === location.search) {
         // A fragment of this very document: route to Vitro only when it matches a Bubble Card pop-up on the view;
-        // any other fragment (a card's own table of contents) stays with the browser, as on HA's page (#3506).
-        return u.hash && VITRO_POPUP_HASHES.has(u.hash) ? u.hash : null;
+        // any other fragment (including `#`) stays with the browser, while `<a href="">` / `<a href="?">` with no `#`
+        // is cancelled without navigating so it cannot reload the island (#3506).
+        if (u.hash) return VITRO_POPUP_HASHES.has(u.hash) ? u.hash : null;
+        return String(el.href).includes('#') ? null : '';
       }
       return u.search + u.hash;
     }
@@ -3578,12 +3591,12 @@ function linkTarget(ev) {
 function cleanAction(action) {
   if (action.action === 'navigate' && typeof action.navigation_path === 'string') {
     const clean = vitroStripIslandOrigin(action.navigation_path);
-    if (vitroLeaksIsland(clean)) return null;
+    if (!clean || vitroLeaksIsland(clean)) return null;
     return clean === action.navigation_path ? action : Object.assign({}, action, { navigation_path: clean });
   }
   if (action.action === 'url' && typeof action.url_path === 'string') {
     const clean = vitroStripIslandOrigin(action.url_path);
-    if (vitroLeaksIsland(clean)) return null;
+    if (!clean || vitroLeaksIsland(clean)) return null;
     return clean === action.url_path ? action : Object.assign({}, action, { url_path: clean });
   }
   return action;
@@ -3663,9 +3676,9 @@ function wireEvents() {
   window.addEventListener('click', (ev) => {
     if (!ev || ev.defaultPrevented || ev.button > 0) return;
     const target = linkTarget(ev);
-    if (!target) return;
+    if (target === null) return;
     ev.preventDefault();
-    navigateTo(target);
+    if (target) navigateTo(target);
   });
 }
 
