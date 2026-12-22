@@ -79,8 +79,10 @@ class InputRowsTest {
         return card
     }
 
-    private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) {
-        store.putLocal(EntityState(id, state, mapOf("friendly_name" to "Row") + attrs))
+    private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) = put(id, state, attrs.toMap())
+
+    private fun put(id: String, state: String, attrs: Map<String, Any?>) {
+        store.putLocal(EntityState(id, state, mapOf<String, Any?>("friendly_name" to "Row") + attrs))
         idle()
     }
 
@@ -291,14 +293,14 @@ class InputRowsTest {
     }
 
     @Test fun aNumberThatIsNoTimeOfADayGoesBack() {
-        val both = arrayOf<Pair<String, Any?>>("has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to 30)
+        val both = mapOf<String, Any?>("has_date" to true, "has_time" to true, "year" to 2026, "month" to 11, "day" to 30)
         for ((id, state, attrs) in listOf(
-            Triple("time.alarm", "06:45:30", emptyArray()),
-            Triple("datetime.party", "2026-03-14T12:45:00+00:00", emptyArray()),
+            Triple("time.alarm", "06:45:30", emptyMap<String, Any?>()),
+            Triple("datetime.party", "2026-03-14T12:45:00+00:00", emptyMap<String, Any?>()),
             Triple("input_datetime.meeting", "2026-11-30 06:45:00", both),
-            Triple("input_datetime.bed", "06:45:00", arrayOf("has_date" to false, "has_time" to true)),
+            Triple("input_datetime.bed", "06:45:00", mapOf<String, Any?>("has_date" to false, "has_time" to true)),
         )) {
-            put(id, state, *attrs)
+            put(id, state, attrs)
             val fields = one<DateTimeFields>(card(id))
             val shown = listOf(if (id.startsWith("datetime")) "7" else "6", "45", "AM")
             assertEquals(id, shown, fields.time.texts)
@@ -465,7 +467,8 @@ class InputRowsTest {
         val line = one<MediaPlayerRow.VolumeLine>(card)
         assertEquals(40.0, line.slider.value, 0.001)
         line.mute.performClick()
-        (0 until line.controls.childCount).map(line.controls::getChildAt).filter { it.isShown }.forEach { it.performClick() }
+        val buttons = (0 until line.controls.childCount).map(line.controls::getChildAt).filter { it.isShown }
+        for (button in buttons) button.performClick()
         assertEquals(listOf("media_player.volume_mute(is_volume_muted=true)", "media_player.media_pause()", "media_player.media_next_track()"), calls)
         put("media_player.x", "off", "supported_features" to (TURN_ON or VOLUME_SET))
         assertFalse(line.isShown)
