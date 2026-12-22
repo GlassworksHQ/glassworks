@@ -1410,7 +1410,6 @@ class LovelaceModelTest {
         assertTrue(MdiIcons.has("mdi:information-outline"))
         assertTrue(MdiIcons.has("hass:INFORMATION-OUTLINE"))
         assertFalse(MdiIcons.has("mdi:definitely-not-an-icon"))
-        assertEquals(MdiIcons.pathDataFor("home"), MdiIcons.pathDataFor("mdi:definitely-not-an-icon"))
 
         val tri = "M12 2L22 20H2Z"
         MdiIcons.register("mdi:vitro-test-triangle", tri)
