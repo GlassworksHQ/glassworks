@@ -1,0 +1,69 @@
+{
+ "title": "layout-card: margin, padding and card_margin in em, rem, % and negative px (#3374)",
+ "frames": [
+  "s1"
+ ],
+ "span": 2,
+ "card": {
+  "type": "custom:layout-card",
+  "layout_type": "custom:masonry-layout",
+  "layout": {
+   "margin": "-4px 1em",
+   "padding": "0.5rem 2%",
+   "card_margin": "0.5em 0"
+  },
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.bedroom_accent"
+   },
+   {
+    "type": "tile",
+    "entity": "light.reading_lamp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.bedroom_accent": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "icon": "mdi:led-strip-variant",
+     "friendly_name": "Bedroom Strip Accent",
+     "supported_features": 40
+    }
+   },
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-192m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "icon": "mdi:floor-lamp",
+     "friendly_name": "Reading Lamp",
+     "supported_features": 8
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.bedroom_accent",
+    "pl": "zha",
+    "en": "Bedroom Strip Accent"
+   },
+   {
+    "ei": "light.reading_lamp",
+    "pl": "zha",
+    "en": "Reading Lamp"
+   }
+  ]
+ }
+}
