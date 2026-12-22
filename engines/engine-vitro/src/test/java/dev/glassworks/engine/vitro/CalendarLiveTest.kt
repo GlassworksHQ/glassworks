@@ -127,7 +127,9 @@ class CalendarLiveTest {
         idle()
     }
 
-    private fun answer(id: String, vararg events: String) {
+    private fun answer(id: String, vararg events: String) = answer(id, events.asList())
+
+    private fun answer(id: String, events: List<String>) {
         subs.last { it.id == id }.event(JSONObject().put("events", JSONArray("[${events.joinToString(",")}]")))
         idle()
     }
@@ -333,7 +335,7 @@ class CalendarLiveTest {
 
     // ------------------------------------------------------------------ scrolling
 
-    private val week = (12..18).map { day("Event $it", "2026-11-$it", "2026-11-${it + 1}") }.toTypedArray()
+    private val week = (12..18).map { day("Event $it", "2026-11-$it", "2026-11-${it + 1}") }
 
     /** Drags [root] from [fromY] up by [by] px, as a finger does. */
     private fun drag(root: View, x: Float, fromY: Float, by: Float) {
@@ -356,7 +358,7 @@ class CalendarLiveTest {
         })
         activity.setContentView(outer)
         idle()
-        answer("calendar.a", *week)
+        answer("calendar.a", week)
         drag(outer, 200f, 500f, 150f)
         assertTrue("the list scrolled: ${list(c).scrollY}", list(c).scrollY > 50)
         assertEquals("the dashboard stayed", 0, outer.scrollY)
@@ -376,7 +378,7 @@ class CalendarLiveTest {
     fun aTapOnADaysStuckHeaderDoesntOpenTheEventUnderIt() {
         val c = card(oneList)
         show(c)
-        answer("calendar.a", *(1..12).map { day("Event $it", "2026-11-12", "2026-11-13") }.toTypedArray())
+        answer("calendar.a", (1..12).map { day("Event $it", "2026-11-12", "2026-11-13") })
         val l = list(c)
         l.scrollTo(0, 200)
         idle()
@@ -394,7 +396,7 @@ class CalendarLiveTest {
     fun twoCalendarsUpdatingTogetherKeepTheListScrolled() {
         val c = card(twoList)
         show(c)
-        answer("calendar.a", *week)
+        answer("calendar.a", week)
         answer("calendar.b", day("Planning", "2026-11-13", "2026-11-14"))
         list(c).scrollTo(0, 120)
         // Both before the next layout.
@@ -417,7 +419,7 @@ class CalendarLiveTest {
         for (view in listOf("listWeek", "dayGridDay", "dayGridMonth")) {
             val c = card("""{"type": "calendar", "entities": ["calendar.a"], "initial_view": "$view"}""")
             measured(c, 486)
-            answer("calendar.a", *week)
+            answer("calendar.a", week)
             // HA's 324 px card in a vertical stack: 515.3 px, its header 105.967 of them.
             assertEquals(view, 515.3f * 1.5f, c.height.toFloat(), 1.5f)
         }
@@ -428,8 +430,8 @@ class CalendarLiveTest {
         for (view in listOf("listWeek", "dayGridDay", "dayGridMonth")) {
             val c = card("""{"type": "calendar", "entities": ["calendar.a"], "initial_view": "$view", "grid_options": {"rows": "auto"}}""", layout = "grid")
             measured(c, 486)
-            val many = (1..12).map { day("Event $it", "2026-11-12", "2026-11-13") }.toTypedArray()
-            answer("calendar.a", *many)
+            val many = (1..12).map { day("Event $it", "2026-11-12", "2026-11-13") }
+            answer("calendar.a", many)
             val shown = texts(c)
             assertTrue("$view: $shown", (1..12).all { "Event $it" in shown } && shown.none { it.startsWith("+") })
             if (view == "listWeek") {
@@ -465,7 +467,7 @@ class CalendarLiveTest {
         now = at("America/Santiago", 2026, 9, 3, 10, 0)
         val c = card(oneList)
         show(c, h = 2400)
-        answer("calendar.a", *(5..9).map { day("Event $it", "2026-09-0$it", if (it == 9) "2026-09-10" else "2026-09-0${it + 1}") }.toTypedArray())
+        answer("calendar.a", (5..9).map { day("Event $it", "2026-09-0$it", if (it == 9) "2026-09-10" else "2026-09-0${it + 1}") })
         val shown = texts(c).filter { it.startsWith("Event") || it.startsWith("September") }
         assertEquals((5..9).flatMap { listOf("September $it, 2026", "Event $it") }, shown)
         val zone = TimeZone.getTimeZone("America/Santiago")
