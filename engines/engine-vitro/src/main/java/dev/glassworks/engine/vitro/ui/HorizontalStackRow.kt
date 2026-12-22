@@ -66,6 +66,63 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             k++
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // HA lets a card's overflowing content paint into the gap, e.g. narrow inline area controls.
+        clipChildren = !cardSpills(this)
+        clipToPadding = clipChildren
+        // Once every row in the outermost one has measured, so that a title changes hands once, if at all.
+        if (!inARow()) giveTitles(this, null)
+    }
+
+    private fun inARow(): Boolean {
+        var p = parent
+        while (p is android.view.ViewGroup && p !is CardSurface && p !is VitroView) {
+            if (p is HorizontalStackRow) return true
+            p = p.parent
+        }
+        return false
+    }
+
+    /**
+     * Who draws the title of each stack in [group]: the outermost row round it that a card spills in, before its cards
+     * ([TitledStack]); with none, the stack. A card's own background is over what a row draws first, so a title inside a
+     * card stays with it.
+     */
+    private fun giveTitles(group: android.view.ViewGroup, around: HorizontalStackRow?) {
+        val drawer = around ?: (group as? HorizontalStackRow)?.takeUnless { it.clipChildren }
+        for (i in 0 until group.childCount) {
+            val v = group.getChildAt(i)
+            if (v is TitledStack) v.titleDrawer = drawer
+            if (v is android.view.ViewGroup && v !is CardSurface) giveTitles(v, drawer)
+        }
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (!clipChildren) drawTitles(canvas, this)
+        super.dispatchDraw(canvas)
+    }
+
+    private fun drawTitles(canvas: android.graphics.Canvas, group: android.view.ViewGroup) {
+        for (i in 0 until group.childCount) {
+            val v = group.getChildAt(i)
+            if (v !is android.view.ViewGroup || v is CardSurface || v.visibility != VISIBLE) continue
+            canvas.save()
+            canvas.translate(v.x, v.y)
+            if (v is TitledStack && v.titleDrawer === this) v.drawTitle(canvas)
+            drawTitles(canvas, v)
+            canvas.restore()
+        }
+    }
+
+    /**
+     * Whether a card in [group] spills ([CardSurface.contentSpills]), in this row or in a stack or grid inside it, or
+     * such a stack's title does: a word wider than the stack ([dev.glassworks.engine.vitro.cards.CssBlockText]).
+     */
+    private fun cardSpills(group: android.view.ViewGroup): Boolean = (0 until group.childCount).any { i ->
+        when (val v = group.getChildAt(i)) {
+            is CardSurface -> v.visibility != GONE && v.contentSpills
+            is android.view.ViewGroup -> v.visibility != GONE && cardSpills(v)
+            else -> v.visibility != GONE && v.measuredWidth > group.measuredWidth
+        }
     }
 
     // `display: flex` from the inline start: the first card on the right in a right-to-left page ([mirrorChildren]),
@@ -73,6 +130,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         mirrorChildren(this, withinPadding = true)
+        // Where the titles are is in this row's own drawing.
+        if (!clipChildren) invalidate()
     }
 
     /**

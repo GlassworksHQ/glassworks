@@ -22,6 +22,13 @@ const LIGHTS = 'dev/glassworks/engine/vitro/model/LightPanel.kt';
 const ON = '"on" to "off"';
 const OFF = '"off" to "on"';
 export const BUILT_KEYS = [
+  ...['light', 'fan', 'cover-shutter', 'cover-blind', 'cover-curtain', 'cover-shade', 'cover-awning',
+    'cover-garage', 'cover-gate', 'cover-door', 'cover-window', 'cover-damper', 'switch']
+    .flatMap((group) => ['on', 'off'].map((action) => ({
+      key: `ui.card_features.area_controls.${group}.${action}`,
+      source: 'dev/glassworks/engine/vitro/cards/AreaControls.kt',
+      literals: ['"ui.card_features.area_controls." + "$key.$action"', `"${group}"`, `"${action}"`],
+    }))),
   // data/panel.ts uses the panel's title as a key, with the title itself as fallback.
   ...['demo', 'apps', 'energy', 'calendar', 'states', 'map', 'logbook', 'history', 'todo', 'media_browser',
     'light', 'security', 'climate', 'home', 'maintenance'].map((title) => ({

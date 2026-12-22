@@ -9,15 +9,19 @@ import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.stepIconInsetAu
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -43,7 +47,11 @@ class TileStepIconOriginYTest {
         putLocal(EntityState("number.level", "40", mapOf("friendly_name" to "Level", "min" to 0, "max" to 100, "step" to 1)))
         putLocal(EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "supported_features" to 1, "temperature" to 20,
             "min_temp" to 7, "max_temp" to 35, "hvac_modes" to listOf("off", "heat"))))
+        putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp")))
+        putLocal(EntityState("switch.fan", "off", mapOf("friendly_name" to "Fan")))
     }
+
+    @After fun close() = HaDisplay.reset()
 
     /** GeckoView's own number: the svg 20.85 px (834 app units) into the feature's row at 1.5x. */
     @Test fun theInsetIsTheOneGeckoViewsBoxesHave() = assertEquals(834, stepIconInsetAu(testContext(activity, store)))
@@ -139,6 +147,55 @@ class TileStepIconOriginYTest {
             NUMBER.replace("\"type\":\"tile\"", "\"type\":\"tile\",\"features_position\":\"inline\"") to 1,
             NUMBER.replace("\"type\":\"tile\"", "\"type\":\"custom:mushroom-template-card\",\"primary\":\"Level\"") to 2,
         )) assertEquals(card, icons(laid(5800f, card, rows)), icons(laid(5800.35f, card, rows)))
+    }
+
+    private fun area(top: Float, fields: String, heightCss: Float): Pair<AreaCardView, Laid2> {
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"lounge",$fields}"""))
+        val card = AreaCardView(testContext(activity, store, cardLayout = "grid"), config)
+        val above = Above(activity, top)
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(card, HaGridLayout.LayoutParams.slot(1, heightCss, dp, rowSpan = 2))
+        }
+        val pass = {
+            grid.measure(MeasureSpec.makeMeasureSpec((498 * dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        }
+        pass()
+        return card to Laid2(above, pass)
+    }
+
+    private class Laid2(val above: Above, val pass: () -> Unit)
+
+    /** Where the area's first control button and its icon are drawn under the card's top, device px. */
+    private fun control(card: AreaCardView): Pair<Float, Float> {
+        val icon = card.all().filterIsInstance<MdiIconView>().first { it.width == 30 && it.isShownIn(card) }
+        fun top(v: View) = generateSequence(v) { it.parent as View }.takeWhile { it !== card }.sumOf { (it.top + it.translationY).toDouble() }.toFloat()
+        return top(icon.parent as View) to top(icon)
+    }
+
+    @Test fun anAreasControlIconsSitWhereGeckoViewPutsThem() {
+        HaDisplay.applyAreas(JSONArray("""[{"area_id":"lounge","name":"Lounge"}]"""))
+        val controls = """"features":[{"type":"area-controls","controls":["light.lamp","switch.fan"]}]"""
+        // GeckoView's boxes (run 50898182920): the row starts at 99.5, 291.5 or 195.5 px, and the 20 px icon, on a line of
+        // its own in the button, 17.95 px into it. Beside the info the button is 36 CSS px, and its icon at 316.95.
+        for ((fields, height, want) in listOf(
+            Triple(""""display_type":"compact",$controls""", 120f, 100f to 117f),
+            Triple(controls, 248f, 292f to 309f),
+            Triple(""""display_type":"compact","vertical":true,$controls""", 184f, 196f to 213f),
+            Triple(""""features_position":"inline",$controls""", 248f, 304f to 317f),
+        )) {
+            assertEquals(fields, want, control(area(5800f, fields, height).first))
+            // From the card's exact top: .45 + .2 rounds up, .45 - .3 doesn't.
+            assertEquals(fields, if (want.second == 317f) 317f else want.second + 1, control(area(5800.2f, fields, height).first).second)
+            assertEquals(fields, want.second, control(area(5799.7f, fields, height).first).second)
+        }
+        // A new fraction alone moves the icon, not the card.
+        val (card, laid) = area(5800f, """"display_type":"compact",$controls""", 120f)
+        laid.above.exact = 5800.2f
+        laid.above.requestLayout()
+        laid.pass()
+        assertEquals(100f to 118f, control(card))
     }
 
     private fun atAWholeTopNothingMoves() {

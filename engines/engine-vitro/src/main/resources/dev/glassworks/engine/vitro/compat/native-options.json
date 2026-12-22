@@ -2061,7 +2061,15 @@
         "sensor_classes": {"list": "text"},
         "alert_classes": {"list": "text"},
         "exclude_entities": {"list": "text"},
-        "features": {"list": {"gap": "area card features aren't drawn yet"}},
+        "features": {"list": {
+          "by": "type",
+          "cases": {
+            "area-controls": {"keys": {
+              "type": "any",
+              "controls": {"list": {"anyOf": ["text", {"keys": {"entity_id": "text"}}]}, "array": true, "why": "HA maps the controls array and cannot map a single string or object"}
+            }}
+          }
+        }},
         "features_position": {"values": ["bottom", "inline"]},
         "vertical": "@displayFlag",
         "tap_action": "@action",

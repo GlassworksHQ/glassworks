@@ -385,6 +385,41 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aCardThatReportsNoneAndIsShorterThanItsRowLeavesItExact() {
+        // Batch b728a (#3382): a 487 px chart that reports no exact height beside a 543.2 px list, at 1.5x. The list sets
+        // the row whatever the chart's fraction is, so the rows go on from their exact tops: 543.2 and 581.6, drawn at 543
+        // and 582. A chart within a px of the list could be the taller one: the rows are whole from there, as before.
+        for ((chart, want) in listOf(487 to listOf(0, 0, 543, 582), 543 to listOf(0, 0, 543, 581), 560 to listOf(0, 0, 560, 598))) {
+            Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+                val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = true)
+                g.addView(Plain(activity.get(), chart), HaGridLayout.LayoutParams(1))
+                g.addView(Block(activity.get(), 543, 543.2f), HaGridLayout.LayoutParams(1))
+                g.addView(Block(activity.get(), 38, 38.4f), HaGridLayout.LayoutParams(2))
+                g.addView(Block(activity.get(), 38, 38.4f), HaGridLayout.LayoutParams(2))
+                g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                g.layout(0, 0, 100, g.measuredHeight)
+                assertEquals("$chart", want, tops(g))
+                assertEquals("$chart", chart != 487, g.exactHeightPx.isNaN())
+            }
+        }
+    }
+
+    @Test fun aReaderUnderSuchARowGetsItsFractionFirst() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val seen = ArrayList<Float>()
+            val r = reader(activity.get(), seen)
+            val g = HaGridLayout(activity.get(), 2, 0, 0, stretch = false).apply {
+                addView(Plain(activity.get(), 8), HaGridLayout.LayoutParams(1))
+                addView(Block(activity.get(), 10, 10.4f), HaGridLayout.LayoutParams(1))
+                addView(r, HaGridLayout.LayoutParams(2))
+            }
+            g.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            g.layout(0, 0, 100, g.measuredHeight)
+            assertEquals(0.4f, ExactOrigin.ofY(r), 1e-3f)
+            assertEquals("measured once, at its fraction", listOf(0.4f), seen.map { Math.round(it * 10) / 10f })
+        }
+    }
+
     @Test fun aColumnIsExactOnlyDownToTheFirstCardThatIsnt() {
         // 6 px, then two 38.4 px cards (6, 44.4: 44), then one that reports none: it and the card under it are where main
         // puts them (82, 120), not at 82.8 (83) and 120.8 (121). The column keeps main's height (6 + 152).

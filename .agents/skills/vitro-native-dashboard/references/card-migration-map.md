@@ -472,7 +472,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.picture-entity.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.picture-glance.keys.fit_mode.why` | stills are always cropped to cover |
 | `cards.picture-glance.keys.show_state.why` | Vitro draws no state under the icons |
-| `cards.area.keys.features.list.gap` | area card features aren't drawn yet |
+| `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
 | `cards.empty-state.keys.icon_color.why` | an empty color is none, the icon in --secondary-text-color |
 | `cards.empty-state.keys.buttons.list.keys.appearance.why` | Vitro draws HA's accent (the default), filled and plain buttons |

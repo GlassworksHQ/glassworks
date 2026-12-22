@@ -1,0 +1,91 @@
+{
+ "title": "Area: compact card with bottom controls",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "area",
+  "area": "den",
+  "display_type": "compact",
+  "features_position": "bottom",
+  "features": [
+   {
+    "type": "area-controls"
+   }
+  ]
+ },
+ "expect": {
+  "light.desk": "on",
+  "fan.tower": "off",
+  "cover.blind": "open",
+  "switch.socket": "off"
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "fan.tower": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Tower"
+    }
+   },
+   "cover.blind": {
+    "state": "open",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Blind",
+     "device_class": "blind"
+    }
+   },
+   "switch.socket": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Socket"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "ai": "den",
+    "en": "Desk"
+   },
+   {
+    "ei": "fan.tower",
+    "pl": "demo",
+    "ai": "den",
+    "en": "Tower"
+   },
+   {
+    "ei": "cover.blind",
+    "pl": "demo",
+    "ai": "den",
+    "en": "Blind"
+   },
+   {
+    "ei": "switch.socket",
+    "pl": "demo",
+    "ai": "den",
+    "en": "Socket"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "icon": "mdi:sofa"
+   }
+  ],
+  "floors": []
+ }
+}
