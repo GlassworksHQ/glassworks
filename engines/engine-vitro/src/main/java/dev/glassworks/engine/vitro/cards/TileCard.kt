@@ -543,7 +543,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // 48 px block, not 8.
             val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                if (emptySecondary) 0 else tileLinePx(ctx, null).second.roundToInt()).apply {
+                if (emptySecondary) 0 else tileSecondaryBoxPx(ctx, tileVertical && !fixedInfo)).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
             })
         }
@@ -563,20 +563,20 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (isTile) tileContainer = rootCol else mushroomColumn = rootCol
 
         // HA's `hui-tile-card`: the body opens more-info; the icon toggles what can be toggled.
-        val tapAction = ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
+        val base = if (isTile) null else MushroomActions.ofCard(config.type, config.raw)
+        val tapAction = base?.tap ?: ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info")
         // HA's tile icon acts (and draws its tinted shape) only when it has an action: its icon_tap_action, or a
         // toggle / press for the domains that have one. Otherwise a tap on it is a tap on the card.
         val iconDefault = if (entityId?.substringBefore('.') in ICON_TOGGLE_DOMAINS || entityId?.substringBefore('.') in PRESS_DOMAINS) "toggle" else "none"
-        val iconTapAction = ActionConfig.parse(config.raw.optJSONObject("icon_tap_action"), iconDefault)
-        // The tile icon's own hold and double tap (getTileIconActionConfig); a Mushroom card drawn here has neither.
+        val iconTapAction = if (isTile) ActionConfig.parse(config.raw.optJSONObject("icon_tap_action"), iconDefault) else ActionConfig("none")
+        // The tile icon's own hold and double tap (getTileIconActionConfig); a Mushroom card's icon drawn here has no action.
         val iconHoldAction = if (isTile) ActionConfig.parse(config.raw.optJSONObject("icon_hold_action"), "none") else ActionConfig("none")
         val iconDoubleTap = if (isTile) ActionConfig.doubleTap(config.raw, "icon_double_tap_action") else null
         // hasTileIconAction: any of the icon's three.
         iconInteractive = iconTapAction.action != "none" || iconHoldAction.action != "none" || iconDoubleTap != null
         iconToggles = iconTapAction.action == "toggle"
-        // getTileActionDefaults gives the tile no hold action (a Mushroom card drawn here keeps Vitro's more-info). With
-        // none, HA's action handler takes a long press as a tap, as a click without a long-click listener does here.
-        val holdAction = if (isTile) ActionConfig.parse(config.raw.optJSONObject("hold_action"), "none") else holdActionFor(config.raw, entityId)
+        // getTileActionDefaults gives the tile no hold action: HA's action handler takes a long press as a tap.
+        val holdAction = base?.hold ?: ActionConfig.parse(config.raw.optJSONObject("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(config.raw)
         // hasTileCardAction: with no tap, hold or double tap, ha-tile-container has no button role and its ripple is off.
         val cardInteractive = !isTile || tapAction.action != "none" || holdAction.action != "none" || doubleTap != null
@@ -695,6 +695,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val hideState = config.raw.optBoolean("hide_state", false)
         // A fixed info height keeps the empty secondary in the layout (0 px tall, its 2 px gap): see [buildTile].
         stateView.visibility = if (!hideState) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
+        fitStateLine()
         when {
             // HA's <state-display>: the `state_content` parts (or the domain's own), joined by " · ". A relative time
             // ("In 3 hours") or a running timer is drawn again each second, while on screen.
@@ -820,7 +821,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private fun tintIcon(color: Int, shape: Boolean) {
         if (blinkColor != null) return
         iconBadge.tintColor = color
-        if (shape) badgeOval.setColor(withAlpha(color, 0.2f))
+        if (shape) badgeOval.setColor(withAlpha(color, mushroomDisc(config.type, config.raw, config.entity?.let { ctx.store[it] })))
     }
 
     /** hui-tile-card's `_computeIconLabel` for an icon whose action is `toggle`. */
@@ -1071,7 +1072,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             val inset = ctx.px(6f)
             iconWrap.setPadding(inset, inset, inset, inset)
             iconBadge.setIcon(iconName, iconBadge.tintColor)
-            tintBadge(mushroomIconColor(config.type, config.raw, s, ctx.theme) ?: mushroomDisabled)
+            tintBadge(mushroomIconColor(config.type, config.raw, s, ctx) ?: mushroomDisabled)
             return
         }
         if (domain in BARE_ICON_DOMAINS) {

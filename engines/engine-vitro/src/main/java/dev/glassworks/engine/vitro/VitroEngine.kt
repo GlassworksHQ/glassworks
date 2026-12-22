@@ -262,60 +262,7 @@ class VitroEngine(
             main.post { if (!disposed) client?.networkAvailable() }
         }
         private var stopPageCallbacks: (() -> Unit)? = null
-        /**
-         * What one island's page reports: its own host, so a crashed or killed content process names the island it
-         * took. Only permissions go on to the activity's host.
-         */
-        private inner class IslandHost : PageHost {
-            /** The page this host is for, set once the engine opened it. */
-            var page: Page? = null
-            override fun onPageStart(url: String) {}
-            override fun onPageStop(success: Boolean) {}
-            override fun onFirstPaint() {}
-            override fun onLocationChange(url: String?) {}
-            override fun redirect(url: String): String? = null
-            // The island's page stays the island's: a card's link or `window.open` (a calendar event's link, an `<a
-            // href>`) would load that site at card size with no way back. It opens as a native card's `url` action
-            // does instead ([navigateInPlace]: the panel's page, with back).
-            override fun allowsLoad(url: String): Boolean {
-                // An island document of the island server (`/<cap>/__vitro/island/<id>`), never another of its paths or hosts.
-                if (url == "about:blank" || islandServer.isIslandPage(url)) return true
-                val haPath = islandServer.haPath(url)
-                when {
-                    // Another document the island server proxies from HA (a `/local/help.html`): HA's own page for it,
-                    // with back, never in the card's window, and without the island server's capability.
-                    haPath != null -> main.post { if (!disposed) navigateInPlace(haPath) }
-                    url.startsWith("http://") || url.startsWith("https://") -> main.post { if (!disposed) navigateInPlace(url) }
-                }
-                return false
-            }
-            // The activity's host decides, as for every page (#847). An island document of this app's own island server
-            // (its capability path, never another of its paths, port or host) stands in for the Home Assistant page its
-            // card would be on: trusted when that Home Assistant's origin is (#1923, a camera card's talk button). A
-            // frame of another site inside the island asks for itself, as on HA's page.
-            override fun trusts(url: String): Boolean =
-                host.trusts(url) || (islandServer.isIslandPage(url) && currentOrigin?.let(host::trusts) == true)
-            // The island's page draws nothing again: it never goes to another build of its card, and its card gets a
-            // new one. Islands whose content lives on keep theirs.
-            override fun onContentGone(killed: Boolean) {
-                val dead = page ?: return
-                deadIslandPages += dead
-                if (deadIslandsPosted) return
-                deadIslandsPosted = true
-                main.post {
-                    deadIslandsPosted = false
-                    val pages = deadIslandPages.toSet()
-                    deadIslandPages.clear()
-                    if (disposed) return@post
-                    Log.w(logTag, "${pages.size} island page(s) lost their content process (${if (killed) "killed" else "crashed"}); reopening them unless they keep dying")
-                    vitroView.islandPagesGone(pages)
-                }
-            }
-            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) =
-                host.onAndroidPermissions(permissions, answer)
-            override fun onConnect(port: PagePort) {}
-            override fun onPortMessage(port: PagePort, message: JSONObject) {}
-        }
+        private val islandPages = IslandPages(host, islandServer, main, logTag, { currentOrigin }, { disposed }, { navigateInPlace(it) }) { vitroView.islandPagesGone(it) }
 
         /** The islands to tell when a new token or the signed-in user arrives ([VitroCardContext.watchToken]). Any thread. */
         private val tokenWatchers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
@@ -366,9 +313,6 @@ class VitroEngine(
             return next
         }
 
-        /** Island pages whose content went away this turn ([IslandHost]), handled together. Main thread. */
-        private val deadIslandPages = LinkedHashSet<Page>()
-        private var deadIslandsPosted = false
 
         /**
          * What the fallback page reports, on its way to [host]. Only while it is in front: a page behind the native
@@ -415,7 +359,8 @@ class VitroEngine(
                     main.post { if (pendingBack && !disposed && fallbackInFront()) { pendingBack = false; backToNative() } }
                     return
                 }
-                if (url != null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
+                // Not one just edited: its editor may still be open, so HA's page is asked first ([edited]).
+                if (url != null && edited.newer(url) == null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
                     handBack.schedule(url) { closedView ->
                         if (disposed || !fallbackInFront()) return@schedule
                         Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${logDestination(url, logParityScreens)}")
@@ -560,21 +505,18 @@ class VitroEngine(
         private fun frontendPanel(url: String) = OAuth.origin(url) == currentOrigin && client?.panels()?.frontendPanel(url) == true
 
         /** A panel or dashboard that stays in HA's frontend even after a location change. */
-        private fun isWebDashboard(url: String): Boolean =
-            (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) in frontendDashboards ||
-                frontendPanel(url) || isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
+        private fun isWebDashboard(url: String): Boolean {
+            val key = OAuth.origin(url) to LovelaceParser.parseRoute(url).first
+            val newer = edited.newer(url).takeIf { key.first == currentOrigin }
+            return (if (newer != null) !drawsEdited(url, newer) else key in frontendDashboards || isWebView(url)) ||
+                frontendPanel(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
+        }
 
         /**
-         * True when [url] opens a view of the dashboard on screen that Vitro sends to HA's frontend (a strategy, a card
-         * or row it doesn't draw: [WebFallback]). Like a dashboard with no config, it's no way back to Vitro: handing it
-         * back would only send it to the fallback again.
+         * True when [url] opens a view of the dashboard on screen that goes to HA's frontend: no way back, it'd only go there again.
          */
-        private fun isWebView(url: String): Boolean {
-            val (dash, view) = LovelaceParser.parseRoute(url)
-            if (displayedDashboard != (OAuth.origin(url) to dash)) return false
-            val d = vitroView.dashboard ?: return false
-            return d.views.getOrNull(d.viewIndex(view, currentUserId()))?.let { vitroView.fallbackReason(it) } != null
-        }
+        private fun isWebView(url: String): Boolean =
+            displayedDashboard == (OAuth.origin(url) to LovelaceParser.parseRoute(url).first) && vitroView.leavesToFrontend(url, currentUserId())
 
         /** The signed-in Home Assistant user's id, or null while it isn't known. */
         private fun currentUserId(): String? = client?.currentUser?.optString("id", "")?.ifEmpty { null }
@@ -592,6 +534,7 @@ class VitroEngine(
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
+        private var configured: (String?, DashboardConfig) -> Unit = { _, _ -> } // a dashboard's config, as HA's answer to the client
 
         /** Bumped for every new client: callbacks of a client that was replaced or closed are dropped. */
         @Volatile private var clientGeneration = 0
@@ -832,7 +775,7 @@ class VitroEngine(
             openIslandPage = { _ ->
                 // Tier 3 islands always run through the wrapped fallback Engine (GeckoView)
                 // for consistent modern CSS/ES2020 support across Android 6, 10, and 15+.
-                val islandHost = IslandHost()
+                val islandHost = islandPages.Host()
                 runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
                     ?.also { islandHost.page = it }
                     // A view rebuilt behind the fallback (a theme change): its islands stay hidden until it shows.
@@ -860,7 +803,7 @@ class VitroEngine(
             showToast = { toast -> vitroView.showToast(toast) },
             openAssist = vitroView::openAssist,
             moreInfoInFrontend = { entityId, view, reason -> vitroView.moreInfoInFrontend(entityId, view, reason) },
-        ).also { it.cameraTalk = cameraTalk }
+        ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls() }
 
         private val history = ArrayDeque<String>()
 
@@ -1059,6 +1002,13 @@ class VitroEngine(
 
             // The core loads the dashboard again after a new sign-in: the client's token check sees it ([signInChanged]).
             if (origin == currentOrigin) client?.refreshToken(force = false) {}
+            // Edited while HA's page was up: from what HA answered then, never the views from before it.
+            edited.newer(url)?.takeIf { origin == currentOrigin && client != null }?.let { newer ->
+                frontendDashboards.edited(origin to dashPath)
+                currentDashboardPath = dashPath
+                client?.claimDashboard(dashPath)
+                return configured(dashPath, newer)
+            }
             // Same HA origin + same dashboard already shown -> instant in-memory view switch! The shown config's own key
             // counts, not the last request's: that one may still be loading while the old dashboard is on screen.
             if (origin == currentOrigin && displayedDashboard == (origin to dashPath) && vitroView.dashboard != null && client != null) {
@@ -1147,6 +1097,7 @@ class VitroEngine(
             )
             listener.ownClient = wsClient
             client = wsClient
+            configured = listener::onDashboardConfig
             // Islands holding the registries keep them, now from this Home Assistant.
             if (registryFeed.held) registryFeed.attach()
             wsClient.start(dashPath)
@@ -1403,6 +1354,7 @@ class VitroEngine(
             }
             fallbackFront = false
             edited.nativeIsBack()
+            if (left) container.hideKeyboard()
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
@@ -1697,6 +1649,7 @@ class VitroEngine(
                 // A cold start: the view about to be built asks for its states now, not once the main thread gets to it.
                 if (generation == clientGeneration) ownClient?.let { followFirstView(it, urlPath, config) }
                 post {
+                    edited.shown(urlPath)
                     // An older request's answer for a dashboard the page has left must not replace the current one.
                     if (urlPath != currentDashboardPath) return@post
                     // A strategy dashboard has no views to draw: HA's frontend generates them, as it does for a

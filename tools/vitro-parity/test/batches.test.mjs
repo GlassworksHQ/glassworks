@@ -144,9 +144,9 @@ test("a screen holds so much island surface at most: tall chart islands split wh
   // [maxIslandArea] can say otherwise.
   assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400, maxIslandArea: Infinity }).map((x) => x.cases.length), [6]);
   assert.deepEqual(planBatches(charts, { heightOf: () => row(80), budget: 5400, islandAreaOf: () => MAX_ISLAND_AREA / 3 }).map((x) => x.cases.length), [3, 3]);
-  // A case whose islands alone are past the budget still gets a screen, and native cases still join it.
+  // A case whose islands alone are past the budget still gets a screen, and native cases still join it when ungrouped.
   const native = { id: 'tile-x', card: { type: 'tile', entity: 'sensor.p' }, fixture: { states: { 'sensor.p': { state: '1' } } } };
-  const b = planBatches([island('big'), native], { heightOf: () => 100, budget: 5400, islandAreaOf: (c) => (c.id === 'big' ? 2 * MAX_ISLAND_AREA : 0) });
+  const b = planBatches([island('big'), native], { heightOf: () => 100, budget: 5400, islandAreaOf: (c) => (c.id === 'big' ? 2 * MAX_ISLAND_AREA : 0), groupBy: () => '' });
   assert.deepEqual(b.map((x) => x.cases), [['big', 'tile-x']]);
   // A limit that isn't a number (`--max-island-area abc`) is refused, not taken as no limit.
   for (const bad of [NaN, 0, -1, 'abc']) {
@@ -249,7 +249,7 @@ const corpusDir = decodeURIComponent(parityRoot.pathname).replace(/^\/([A-Za-z]:
 const corpusCase = (id) => ({ id, ...JSON.parse(readFileSync(new URL(`corpus/${id}.json`, parityRoot), 'utf8')) });
 
 function planPair(pair) {
-  const screens = planBatches(pair, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)) });
+  const screens = planBatches(pair, { heightOf: (c) => planHeightOf(c, refOf(corpusDir, c.id)), groupBy: () => '' });
   const orders = screens.map((b) => sectionOrder(pair.filter((c) => b.cases.includes(c.id)), b.onlyWidth));
   for (const c of pair) {
     const widths = orders.flat().filter((s) => s.case === c.id).map((s) => s.width);
@@ -558,7 +558,7 @@ test("every case's clock stands still, unless it says so", () => {
 
 test("a case on the running clock gets a screen of its own kind, and only that screen says so", () => {
   const live = light('b', 'on', { freeze_clock: false });
-  const b = planBatches([light('a', 'on'), { id: 'clock', card: { type: 'clock' }, fixture: { states: {} } }, timer('tile-timer', 'active'), sensor('s'), live], { heightOf: () => 100, budget: 2400 });
+  const b = planBatches([light('a', 'on'), { id: 'clock', card: { type: 'clock' }, fixture: { states: {} } }, timer('tile-timer', 'active'), sensor('s'), live], { heightOf: () => 100, budget: 2400, groupBy: () => '' });
   assert.equal(b.length, 2);
   const running = b.find((x) => x.live_clock);
   const held = b.find((x) => !x.live_clock);
@@ -568,6 +568,14 @@ test("a case on the running clock gets a screen of its own kind, and only that s
   assert.notEqual(batchKey(live), batchKey(light('a', 'on')));
   // A clock and a light share a screen now: both are held.
   assert.equal(batchKey({ id: 'clock', card: { type: 'clock' }, fixture: { states: {} } }), batchKey(light('a', 'on')));
+});
+
+test('packed screens group by card type so adding a case does not shift unrelated types', () => {
+  const pe = (id) => ({ id, card: { type: 'picture-elements', image: '/local/a.png', elements: [] }, fixture: { states: {} } });
+  const before = planBatches([sensor('tile-a'), sensor('tile-b')], { heightOf: () => 100, budget: 2400 });
+  const after = planBatches([pe('picture-elements-new'), sensor('tile-a'), sensor('tile-b')], { heightOf: () => 100, budget: 2400 });
+  assert.deepEqual(after.map((x) => x.cases), [['picture-elements-new'], ['tile-a', 'tile-b']]);
+  assert.deepEqual(before.map((x) => x.cases), [['tile-a', 'tile-b']]);
 });
 
 test("no corpus case keeps the running clock (one that does needs a reason in its title)", () => {

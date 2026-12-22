@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -45,7 +46,7 @@ import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
  * (32 px, the state's color, its shield icon), the arm or disarm buttons centered under it (32 px tonal pills), and
  * when the panel takes a code, a 150 x 56 code field over a keypad of 56 px round keys 16 px apart.
  */
-class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     // A plain text node in HA's flex header: it wraps between words, on the header's 1.2 line height ([AlarmHeader]).
     // The h1 is slotted into ha-card, whose `::slotted(.card-header)` sets `letter-spacing: -0.012em` (ha-card.ts). The
     // chip's label sits in a `<button>`, which resets it. Without it "House" measured 2.4 device px wider than in
@@ -129,12 +130,21 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private fun shownArmStates(s: EntityState?): List<String> =
         if (config.raw.optJSONArray("states") != null) armStates else DEFAULT_STATES.filter { supports(s, it) }
 
-    init {
-        val col = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 0, 0, ctx.px(16f))
+    private val col = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(0, 0, 0, ctx.px(16f))
+    }
+
+    /** The name's lines are 28.8 CSS px each (#3469); the chip beside it and everything under it are whole px at 1.5x. */
+    override val exactHeightPx: Float
+        get() = paddingTop + paddingBottom + col.exactColumnPx { c ->
+            if (c !is AlarmHeader || titleView.visibility == GONE) return@exactColumnPx null
+            val name = titleView.exactTextPx(1.2f * titleView.textSize)
+            c.paddingTop + c.paddingBottom + maxOf(name, if (chip.visibility == GONE) 0f else chip.measuredHeight.toFloat())
         }
+
+    init {
         // HA's ha-card has no `overflow: hidden`, nor does this card add one: in a narrow column the chip and the keypad
         // show past the card's edges ([CardSurface.contentSpills]), and over the gap and the next column, as GeckoView
         // draws them. Nor at a padding: the card's (its border's inset), the column's or the header's. With
@@ -484,7 +494,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         val title = config.name(s) ?: s?.displayName ?: "Alarm"
         if (titleView.text.toString() != title) {
             titleView.text = title
-            if (title.isNotEmpty()) lineBox(ctx, titleView, 24f, 1.2f)
+            if (title.isNotEmpty()) lineBox(ctx, titleView, 24f, 1.2f, gecko = true)
         }
         // `.card-header { display: flex; justify-content: space-between }`: an empty name leaves no text in the header,
         // so the state chip is its only item and sits at its start ([AlarmHeader]).

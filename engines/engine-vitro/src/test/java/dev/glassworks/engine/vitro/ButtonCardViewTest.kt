@@ -332,15 +332,15 @@ class ButtonCardViewTest {
     fun thePaddingIsGeckosAndTheCardRoundsItsEdgesOnce() {
         val four = dev.glassworks.engine.vitro.cards.ButtonCardCss.Length(4f, "%")
         // 4% of 672 CSS px is 1612.8 app units, floored to 1612: 40.3 device px at 1.5x.
-        assertEquals(40.3f, CustomButtonCardView.geckoPaddingPx(four, 672f, 1.5f), 1e-4f)
-        assertEquals(29.85f, CustomButtonCardView.geckoPaddingPx(four, 497.8f, 1.5f), 1e-4f)
+        assertEquals(40.3f, dev.glassworks.engine.vitro.cards.geckoPaddingPx(four, 672f, 1.5f), 1e-4f)
+        assertEquals(29.85f, dev.glassworks.engine.vitro.cards.geckoPaddingPx(four, 497.8f, 1.5f), 1e-4f)
         // A whole result stays whole (4% of 150 is 6 CSS px, not 5.983).
-        assertEquals(9f, CustomButtonCardView.geckoPaddingPx(four, 150f, 1.5f), 1e-4f)
-        assertEquals(4.5f, CustomButtonCardView.geckoPaddingPx(dev.glassworks.engine.vitro.cards.ButtonCardCss.Length(3f, "px"), 300f, 1.5f), 1e-4f)
+        assertEquals(9f, dev.glassworks.engine.vitro.cards.geckoPaddingPx(four, 150f, 1.5f), 1e-4f)
+        assertEquals(4.5f, dev.glassworks.engine.vitro.cards.geckoPaddingPx(dev.glassworks.engine.vitro.cards.ButtonCardCss.Length(3f, "px"), 300f, 1.5f), 1e-4f)
         // 40.3 + 40.3 is 81 px of padding: 40 before the content, 41 after it.
-        assertEquals(40 to 41, CustomButtonCardView.snapSides(40.3f, 40.3f))
-        assertEquals(5 to 4, CustomButtonCardView.snapSides(4.5f, 4.5f))
-        assertEquals(9 to 9, CustomButtonCardView.snapSides(9f, 9f))
+        assertEquals(40 to 41, dev.glassworks.engine.vitro.cards.snapSides(40.3f, 40.3f))
+        assertEquals(5 to 4, dev.glassworks.engine.vitro.cards.snapSides(4.5f, 4.5f))
+        assertEquals(9 to 9, dev.glassworks.engine.vitro.cards.snapSides(9f, 9f))
     }
 
     @Test

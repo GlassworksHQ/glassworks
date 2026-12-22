@@ -19,6 +19,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -40,7 +42,7 @@ import kotlin.math.roundToInt
  * power button), the volume and media controls under it, and the progress bar along the bottom, laid out as a browser
  * lays out the card's flex rows ([MmpLayout]). [MmpConfig] reads the config, [MmpPlayer] the entity and the calls.
  */
-class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val c = MmpConfig(config.raw)
     private val eid = c.entity
     private val unit = 40f * c.scale.toFloat()
@@ -534,6 +536,15 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         override fun sourceWidth(): Float = w(sourceLabel) + unit * 0.6f + 16f
     }
 
+    /** [MmpLayout]'s own height, never rounded, in the cell's exact width: cover art is as tall as the card is wide (#3469). */
+    override val exactHeightPx: Float
+        get() {
+            val css = (ExactOrigin.exactWidthOf(this) ?: return Float.NaN) / ctx.dp
+            val i = input ?: return Float.NaN
+            // The layout the measure made, when the cell is as wide as its whole px.
+            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: MmpLayout(unit, borderCss, c.group, measurer).layout(i.at(css))).height * ctx.dp
+        }
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec)
         val base = input
@@ -650,11 +661,13 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             if (v === mediaView) cutLikeGecko(b.w)
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
+        for (v in arrayOf(art, progress)) v.reachDown(bottom - top - measuredHeight)
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
         art.radiusPx = radius
         val border = borderCss
         art.playerTop = (r.player.y - border) * ctx.dp
-        art.playerBottom = (r.player.bottom - border) * ctx.dp
+        // The player's box ends where the card does (`align-self: flex-end`), a px down in a card a px taller too.
+        art.playerBottom = (r.player.bottom - border) * ctx.dp + (bottom - top - measuredHeight).coerceAtLeast(0)
         progress.radiusPx = radius
     }
 

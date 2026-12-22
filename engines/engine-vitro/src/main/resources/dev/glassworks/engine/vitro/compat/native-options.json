@@ -880,19 +880,27 @@
       "why": "Vitro places an element by a left/top in % or px only, up to six digits before the point"
     },
     "cssPx": {"pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px[ \\t\\n\\r\\f]*$", "why": "Vitro reads a length in px only, up to six digits before the point"},
+    "elementSize": {"pattern": "^[ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)|auto)[ \\t\\n\\r\\f]*$", "why": "Vitro sizes a picture-elements element by non-negative px, %, or auto only"},
+    "cssFilter": {"pattern": "^[ \\t\\n\\r\\f]*(none|(((grayscale|saturate|sepia|brightness|contrast|invert|opacity)\\([ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|hue-rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+)$", "why": "Vitro draws grayscale, saturate, sepia, brightness, contrast, invert, opacity and hue-rotate CSS filters only"},
+    "safeCssFilter": {"pattern": "^[ \\t\\n\\r\\f]*(none|(((grayscale|invert|opacity)\\([ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|(brightness|contrast|saturate)\\([ \\t\\n\\r\\f]*((0(\\.[0-9]+)?|\\.[0-9]+|1(\\.0+)?)|([0-9]{1,2}(\\.[0-9]+)?|\\.[0-9]+|100(\\.0+)?)%)?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+)$", "why": "live camera video uses one color matrix without per-step clamping, so Vitro claims only non-clipping filters on camera_view: live"},
+    "elementTransform": {
+      "pattern": "^[ \\t\\n\\r\\f]*(none|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*(scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*)$",
+      "why": "Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only"
+    },
     "cssColorLiteral": {"pattern": "^[ \\t\\n\\r\\f]*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\)|hsla?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg)?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\))[ \\t\\n\\r\\f]*$", "why": "Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only"},
-    "elementStyle": {"keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "width": {"gap": "Vitro doesn't size an element yet"}, "height": {"gap": "Vitro doesn't size an element yet"}, "transform": {"gap": "Vitro doesn't transform an element"}}, "why": "Vitro reads only the element's left, top and opacity"},
+    "elementStyle": {"keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"}, "why": "Vitro reads only the element's left, top, width, height, opacity and 2D transform"},
     "stateIconStyle": {
-      "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "--mdc-icon-size": "@cssPx", "color": {"gap": "a state icon's color is its state badge's, which this style doesn't reach"}, "width": {"gap": "Vitro doesn't size an element yet"}, "height": {"gap": "Vitro doesn't size an element yet"}, "transform": {"gap": "Vitro doesn't transform an element"}},
-      "why": "Vitro reads only a state icon's left, top, opacity and --mdc-icon-size"
+      "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "--mdc-icon-size": "@cssPx", "color": "text", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"},
+      "why": "Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
+      "note": "HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
     },
     "iconElementStyle": {
-      "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "--mdc-icon-size": "@cssPx", "color": "@cssColorLiteral", "width": {"gap": "Vitro doesn't size an element yet"}, "height": {"gap": "Vitro doesn't size an element yet"}, "transform": {"gap": "Vitro doesn't transform an element"}},
-      "why": "Vitro reads only an icon's left, top, opacity, --mdc-icon-size and color"
+      "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "--mdc-icon-size": "@cssPx", "color": "@cssColorLiteral", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"},
+      "why": "Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform"
     },
     "stateLabelStyle": {
-      "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "font-size": "@cssPx", "color": "@cssColorLiteral", "width": {"gap": "Vitro doesn't size an element yet"}, "height": {"gap": "Vitro doesn't size an element yet"}, "transform": {"gap": "Vitro doesn't transform an element"}},
-      "why": "Vitro reads only a state label's left, top, opacity, font-size and color"
+      "keys": {"left": "@elementPosition", "top": "@elementPosition", "opacity": {"range": [0, 1]}, "font-size": "@cssPx", "color": "@cssColorLiteral", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"},
+      "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
     },
     "unboundAction": {
       "by": "action",
@@ -984,7 +992,54 @@
         },
         "service-button": "@serviceButton",
         "action-button": "@serviceButton",
-        "image": {"gap": "image elements aren't drawn"},
+        "image": {
+          "by": "camera_view",
+          "default": "auto",
+          "cases": {
+            "auto": {
+              "keys": {
+                "type": "any",
+                "entity": {"entity": ["*"]},
+                "image": "@imageUrl",
+                "dark_mode_image": "@imageUrl",
+                "image_entity": {"entity": ["image"]},
+                "state_image": {"keys": {}, "others": "@imageUrl"},
+                "camera_image": {"entity": ["camera"]},
+                "camera_view": {"values": ["auto"]},
+                "filter": "@cssFilter",
+                "dark_mode_filter": "@cssFilter",
+                "state_filter": {"keys": {}, "others": "@cssFilter"},
+                "aspect_ratio": "@aspectRatio",
+                "title": "text",
+                "style": "@elementStyle",
+                "tap_action": "@action",
+                "hold_action": "@action",
+                "double_tap_action": "@action"
+              }
+            },
+            "live": {
+              "keys": {
+                "type": "any",
+                "entity": {"entity": ["*"]},
+                "image": "@imageUrl",
+                "dark_mode_image": "@imageUrl",
+                "image_entity": {"entity": ["image"]},
+                "state_image": {"keys": {}, "others": "@imageUrl"},
+                "camera_image": {"entity": ["camera"]},
+                "camera_view": {"values": ["live"]},
+                "filter": "@safeCssFilter",
+                "dark_mode_filter": "@safeCssFilter",
+                "state_filter": {"keys": {}, "others": "@safeCssFilter"},
+                "aspect_ratio": "@aspectRatio",
+                "title": "text",
+                "style": "@elementStyle",
+                "tap_action": "@action",
+                "hold_action": "@action",
+                "double_tap_action": "@action"
+              }
+            }
+          }
+        },
         "conditional": {
           "keys": {
             "type": "any",
@@ -1243,9 +1298,41 @@
           }
         },
         "spacer": {"keys": {"type": "any"}},
-        "light": {"gap": "Vitro's light chip taps, holds and colors differently from Mushroom's"},
-        "back": {"gap": "Vitro's back chip does nothing on tap"},
-        "menu": {"gap": "Vitro's menu chip does nothing on tap"}
+        "light": {
+          "keys": {
+            "type": "any",
+            "entity": {"entity": ["light"]},
+            "name": "text",
+            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "icon": "text",
+            "use_light_color": {"values": [true, false]},
+            "card_mod": "@mushroomChipCardMod",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "alarm-control-panel": {
+          "keys": {
+            "type": "any",
+            "entity": {"entity": ["alarm_control_panel"]},
+            "name": "text",
+            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "icon": "text",
+            "card_mod": "@mushroomChipCardMod",
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
+          }
+        },
+        "back": {
+          "why": "back-chip.ts binds its own tap and reads no action from the config",
+          "keys": {"type": "any", "icon": "text", "card_mod": "@mushroomChipCardMod", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"}
+        },
+        "menu": {
+          "why": "menu-chip.ts binds its own tap and reads no action from the config",
+          "keys": {"type": "any", "icon": "text", "card_mod": "@mushroomChipCardMod", "tap_action": "any", "hold_action": "any", "double_tap_action": "any"}
+        }
       }
     },
     "mushroomChipCardMod": {
@@ -1264,37 +1351,13 @@
         "icon": "text",
         "layout": "any",
         "hide_state": {"values": [true, false]},
-        "hide_name": {"values": [false], "why": "the tile path (no controls) doesn't read it"},
-        "hide_icon": {"values": [false], "why": "the tile path doesn't read it"},
+        "hide_name": {"values": [true, false]},
+        "hide_icon": {"values": [true, false]},
         "primary_info": {"values": ["name"]},
         "secondary_info": {"values": ["state"]},
         "icon_type": {"values": ["icon"]},
         "fill_container": {"values": [false]},
         "show_brightness_control": {"values": [true, false]},
-        "show_color_temp_control": {"values": [false]},
-        "show_color_control": {"values": [false]},
-        "use_light_color": {"values": [true, false]},
-        "collapsible_controls": {"values": [true, false]},
-        "tap_action": "@action",
-        "hold_action": "@action",
-        "double_tap_action": "@action"
-      }
-    },
-    "mushroomLightCardVertical": {
-      "why": "only the tile path draws layout: vertical; the controls card draws it as default",
-      "keys": {
-        "entity": {"entity": ["light"]},
-        "name": "text",
-        "icon": "text",
-        "layout": "any",
-        "hide_state": {"values": [true, false]},
-        "hide_name": {"values": [false]},
-        "hide_icon": {"values": [false]},
-        "primary_info": {"values": ["name"]},
-        "secondary_info": {"values": ["state"]},
-        "icon_type": {"values": ["icon"]},
-        "fill_container": {"values": [false]},
-        "show_brightness_control": {"values": [false]},
         "show_color_temp_control": {"values": [false]},
         "show_color_control": {"values": [false]},
         "use_light_color": {"values": [true, false]},
@@ -1575,62 +1638,56 @@
       "others": "any"
     },
     "vsicCard": {
-      "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement, not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. Cards Vitro builds another way than HA's DOM does (a divider row, conditional, entity-filter and the custom containers whose shadow roots _styleCard walks differently) go to the fallback; the card's own keys are its own spec's",
-      "keys": {
-        "type": "@vsicCardType",
-        "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"}
-      },
-      "others": "any"
+      "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement (or createRowElement for divider), not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. A divider row accepts only `type: divider` (like entityRow.divider); custom:swipe-card goes to the fallback; every other card's own keys are its own spec's",
+      "anyOf": [
+        {"keys": {"type": {"values": ["divider"]}}},
+        {
+          "keys": {
+            "type": "@vsicCardType",
+            "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"}
+          },
+          "others": "any"
+        }
+      ]
     },
     "vsicRowCard": {
       "note": "vsicCard in a horizontal vertical-stack-in-card: `grid_options.columns` is its flex weight (`flex: cols cols 0`, vertical-stack-in-card.js:172-176); a value that isn't a number isn't valid CSS there",
-      "keys": {
-        "type": "@vsicCardType",
-        "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"},
-        "grid_options": {
-          "keys": {"columns": {"range": [0, null], "why": "vertical-stack-in-card weighs a card's width by a number of columns"}},
-          "others": "any"
-        }
-      },
-      "others": "any"
-    },
-    "vsicCardType": {
-      "pattern": "^(?!(divider|conditional|entity-filter|custom:auto-entities|custom:layout-card|custom:swipe-card)$)",
-      "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
-    },
-    "vsicOwnGrid": {
-      "note": "vertical-stack-in-card 1.1.4's getGridOptions is `rows: 'auto'`; a fixed height makes its ha-card's `height: 100%` and the cards' flex weights fill a box Vitro sizes differently",
-      "keys": {"rows": {"values": ["auto"], "why": "vertical-stack-in-card is drawn at its own height"}},
-      "others": "any"
-    },
-    "vsicOwnLayout": {
-      "keys": {"grid_rows": {"values": ["auto"], "why": "vertical-stack-in-card is drawn at its own height"}},
-      "others": "any"
-    },
-    "stackInCardKeep": {
-      "why": "Vitro draws only these combinations of stack-in-card's keep options as it does",
       "anyOf": [
         {
           "keys": {
-            "background": {"values": [true]},
-            "border_radius": {"values": [true, false]},
-            "box_shadow": {"values": [false]},
-            "margin": {"values": [true, false]},
-            "outer_padding": {"values": [true, false]}
-          },
-          "required": ["background"]
+            "type": {"values": ["divider"]},
+            "grid_options": {
+              "keys": {"columns": {"range": [0, null], "why": "vertical-stack-in-card weighs a card's width by a number of columns"}},
+              "others": "any"
+            }
+          }
         },
         {
           "keys": {
-            "background": {"values": [false]},
-            "border_radius": {"values": [false]},
-            "box_shadow": {"values": [false]},
-            "margin": {"values": [true, false]},
-            "outer_padding": {"values": [true, false]}
-          }
+            "type": "@vsicCardType",
+            "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"},
+            "grid_options": {
+              "keys": {"columns": {"range": [0, null], "why": "vertical-stack-in-card weighs a card's width by a number of columns"}},
+              "others": "any"
+            }
+          },
+          "others": "any"
         }
-      ],
-      "note": "box_shadow: Vitro always takes the children's shadow off. border_radius without background: stack-in-card keeps the child's rounded border, but Vitro strokes it square (applySeamlessSurface)"
+      ]
+    },
+    "vsicCardType": {
+      "pattern": "^(?!(divider|custom:swipe-card)$)",
+      "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
+    },
+    "stackInCardKeep": {
+      "why": "stack-in-card reads each flag of keep as true or false",
+      "keys": {
+        "background": {"values": [true, false]},
+        "border_radius": {"values": [true, false]},
+        "box_shadow": {"values": [true, false]},
+        "margin": {"values": [true, false]},
+        "outer_padding": {"values": [true, false]}
+      }
     },
     "cssBox": {
       "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px)){0,3}\\s*$",
@@ -1964,7 +2021,7 @@
       "keys": {
         "entities": {"list": {"entity": ["calendar"]}},
         "title": "text",
-        "initial_view": {"values": ["dayGridMonth"], "why": "the day and list views aren't drawn as HA does"},
+        "initial_view": {"values": ["dayGridMonth", "dayGridDay", "listWeek"]},
         "show_add_event": {"values": [false]},
         "add_event_style": "any",
         "add_event_size": "any"
@@ -2233,11 +2290,7 @@
         "double_tap_action": "@action"
       }
     },
-    "custom:mushroom-light-card": {
-      "by": "layout",
-      "default": "default",
-      "cases": {"default": "@mushroomLightCard", "horizontal": "@mushroomLightCard", "vertical": "@mushroomLightCardVertical"}
-    },
+    "custom:mushroom-light-card": "@mushroomLightCard",
     "custom:mushroom-fan-card": {
       "by": "layout",
       "default": "default",
@@ -2390,7 +2443,7 @@
         "icon_animation": {"values": [false]},
         "commands": {
           "list": {"values": ["on_off", "start_pause", "stop", "locate", "clean_spot", "return_home"]},
-          "why": "same as Mushroom when listed in Mushroom's order and the vacuum supports each; see unsure"
+          "why": "vacuum-commands-control.ts draws its own list of commands, in its own order"
         },
         "tap_action": "@action",
         "hold_action": "@action",
@@ -2732,15 +2785,13 @@
       "why": "vertical-stack-in-card stacks its cards horizontally only for `horizontal: true`",
       "cases": {
         "false": {
-          "keys": {"cards": {"list": "@vsicCard"}, "title": "text", "horizontal": "any", "grid_options": "@vsicOwnGrid", "layout_options": "@vsicOwnLayout"}
+          "keys": {"cards": {"list": "@vsicCard"}, "title": "text", "horizontal": "any"}
         },
         "true": {
           "keys": {
             "cards": {"list": "@vsicRowCard"},
             "title": {"gap": "a title over a horizontal vertical-stack-in-card spills its row past the card in HA"},
-            "horizontal": "any",
-            "grid_options": "@vsicOwnGrid",
-            "layout_options": "@vsicOwnLayout"
+            "horizontal": "any"
           }
         }
       }

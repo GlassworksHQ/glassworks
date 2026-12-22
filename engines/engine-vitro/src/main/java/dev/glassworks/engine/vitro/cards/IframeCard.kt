@@ -143,10 +143,10 @@ class IframeCardView(
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(-0.012f)
-                gravity = Gravity.CENTER_VERTICAL
                 text = title
+                lineBox(ctx, this, 24f, 1.2f, gecko = true)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (24f * 1.2f * ctx.dp).roundToInt() + ctx.px(44f)))
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         val fill = ratio == null
         col.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, if (fill) 0 else LinearLayout.LayoutParams.WRAP_CONTENT, if (fill) 1f else 0f))

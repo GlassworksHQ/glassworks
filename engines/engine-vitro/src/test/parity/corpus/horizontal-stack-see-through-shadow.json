@@ -1,0 +1,48 @@
+{
+ "title": "Two tiles in a row, the first with no fill or border and a colored glow with a spread, the second with an opaque fill (#3533)",
+ "dark": false,
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.reading_lamp",
+    "card_mod": {
+     "style": "ha-card { background: none; border: none; border-radius: 20px; box-shadow: 0 0 6px 2px rgba(255,120,0,0.6); }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128,
+     "friendly_name": "Reading lamp"
+    }
+   },
+   "light.desk_lamp": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128,
+     "friendly_name": "Desk lamp"
+    }
+   }
+  }
+ }
+}

@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
@@ -74,7 +75,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
     }
-    private var warning: View? = null
+    private var warning: ErrorCardRow? = null
     private var warningTitle: String? = null
 
     init {
@@ -98,12 +99,13 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
     /**
      * The card's exact height ([ExactHeight], #3467): [gaugeExactHeightPx] in the cell's exact width, or in its whole one
-     * when the gauge is at its widest either way. NaN with a warning in the gauge's place or a padding of card_mod's.
+     * when the gauge is at its widest either way. With a warning in the gauge's place, the warning's; NaN with a padding of card_mod's.
      */
     override val exactHeightPx: Float
         get() {
             val border = 2 * drawnBorderPx
-            if (warning != null || paddingTop + paddingBottom != border) return Float.NaN
+            warning?.let { return it.exactHeightPx }
+            if (paddingTop + paddingBottom != border) return Float.NaN
             val nameCss = if (nameView.text.isEmpty()) 0f else NAME_LINE
             val width = ExactOrigin.exactWidthOf(this)
                 ?: (measuredWidth - 1f).takeIf { it - border >= (GAUGE_MAX_WIDTH + 2 * GAUGE_PADDING) * ctx.dp } ?: return Float.NaN

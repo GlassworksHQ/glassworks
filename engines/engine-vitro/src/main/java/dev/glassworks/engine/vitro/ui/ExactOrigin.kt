@@ -49,6 +49,9 @@ internal object ExactOrigin {
 
     private fun units(px: Double): Long = Math.round(px * UNIT)
 
+    /** [px] to the nearest [UNIT]th, which every position GeckoView lays out is a whole number of: NaN stays NaN. */
+    fun whole(px: Double): Double = if (px.isNaN()) px else units(px).toDouble() / UNIT
+
     private fun halfUp(units: Long): Long = Math.floorDiv(units + UNIT / 2, UNIT)
 
     fun roundHalfUp(x: Double): Int = halfUp(units(x)).toInt()
@@ -107,14 +110,15 @@ internal object ExactOrigin {
      * fraction changes and whose whole-px bounds don't would otherwise keep its content, since View skips measure and
      * layout at the same specs and bounds. Flags only: no layout request up the tree, no allocation.
      */
-    fun give(child: View, f: Float, exactWidthPx: Float = Float.NaN) {
+    fun give(child: View, f: Float, exactWidthPx: Float = Float.NaN, widthKnown: Boolean = false) {
         val c = child.layoutParams as? Carrier ?: return
         // A stack card's exact width (#2919) is read the same way: a new one lays it out again too.
         val p = c as? CarrierParams
         val sameWidth = p == null || p.exactWidthPx == exactWidthPx || (p.exactWidthPx.isNaN() && exactWidthPx.isNaN())
-        if (c.originFraction == f && sameWidth) return
+        if (c.originFraction == f && sameWidth && (p == null || p.widthKnown == widthKnown)) return
         c.originFraction = f
         p?.exactWidthPx = exactWidthPx
+        p?.widthKnown = widthKnown
         relayout(child)
     }
 
@@ -132,15 +136,33 @@ internal object ExactOrigin {
      * measures ([MeasuresFromOriginY]) or lays out ([LaysOutFromOriginY]), and down to the grids and stacks in [v]
      * ([HandsOnOriginY]), each of which measures again and lays out only the cards whose own fraction it changes. A card
      * that doesn't read it keeps its measure, stretched in its row too (#3235 review). Whether anything in [v] reads it.
+     *
+     * Only a card its parent measures again for it ([readsFractionInMeasure]) is marked for layout. One read only as it's
+     * laid out goes through [layOutReaders], which clears no marks: they stayed on the views down to the reader, and
+     * stopped the next real request in there on its way up (a tile in a stack-in-card whose entity HA removed never
+     * measured its "Entity not found").
      */
-    fun relayoutY(v: View): Boolean {
+    fun relayoutY(v: View): Boolean = if (readsFractionInMeasure(v)) markY(v, fractionOnly = true) else laysOutFromY(v)
+
+    /**
+     * [relayoutY] for a card about to be measured for the first time in a pass, for whatever reason: a grid or a stack in it
+     * measures all of its cards then, not only the ones that read the fraction. For one [readsFractionInMeasure] is true of.
+     */
+    fun remeasureY(v: View) {
+        markY(v, fractionOnly = false)
+    }
+
+    private fun laysOutFromY(v: View): Boolean =
+        v is LaysOutFromOriginY || v is ViewGroup && (0 until v.childCount).any { laysOutFromY(v.getChildAt(it)) }
+
+    private fun markY(v: View, fractionOnly: Boolean): Boolean {
         if (v is HandsOnOriginY) {
             v.forceLayout()
-            v.fractionOnly = true
+            if (fractionOnly) v.fractionOnly = true
             return true
         }
         var reads = v is MeasuresFromOriginY || v is LaysOutFromOriginY
-        if (v is ViewGroup) for (i in 0 until v.childCount) if (relayoutY(v.getChildAt(i))) reads = true
+        if (v is ViewGroup) for (i in 0 until v.childCount) if (markY(v.getChildAt(i), fractionOnly)) reads = true
         if (reads) v.forceLayout()
         return reads
     }
@@ -159,9 +181,9 @@ internal object ExactOrigin {
      * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
      * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107). The whole-px paddings and margins between
      * them come off, when they add up to that cell's rounded width; null otherwise, and at the dashboard ([VitroView]).
-     * Layout only, no allocation.
+     * Layout only, no allocation: a view that asks as it measures says how wide ([measuring]), before any is laid out.
      */
-    fun exactWidthOf(view: View): Float? {
+    fun exactWidthOf(view: View, measuring: Int = -1): Float? {
         var insets = 0
         var v: View = view
         while (v !is VitroView) {
@@ -171,13 +193,26 @@ internal object ExactOrigin {
                 is CarrierParams -> lp.exactWidthPx
                 else -> null
             }
-            if (exact != null) return if (!exact.isNaN() && view.width + insets == v.width) exact - insets else null
+            if (exact != null) {
+                val adds = if (measuring < 0) view.width + insets == v.width else kotlin.math.abs(measuring + insets - exact) < 1f
+                return if (!exact.isNaN() && adds) exact - insets else null
+            }
             if (lp is android.view.ViewGroup.MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
             val parent = v.parent as? View ?: return null
             insets += parent.paddingLeft + parent.paddingRight
             v = parent
         }
         return null
+    }
+
+    /**
+     * Whether [exactWidthOf] gives [view] GeckoView's width: a section's cell's, or a row's share of one. A row nobody
+     * gave an exact width shares its own whole px ([CarrierParams.widthKnown]).
+     */
+    fun knowsWidth(view: View): Boolean {
+        val lp = generateSequence(view) { it.parent as? View }.takeWhile { it !is VitroView }
+            .map { it.layoutParams }.firstOrNull { it is HaGridLayout.LayoutParams || it is CarrierParams }
+        return lp is HaGridLayout.LayoutParams || lp is CarrierParams && lp.widthKnown
     }
 
     /**
@@ -208,7 +243,7 @@ internal object ExactOrigin {
      * stretched to a fixed height (a sections row slot, card_mod `height: Npx`, or a taller sibling).
      *
      * Moves only the [glyph] (by layout) and [title]/[state] (`translationY`, relative to a whole card top so whole
-     * tops stay byte-identical). Layout only; the icon inset is worked out once per theme and density.
+     * tops stay byte-identical, but in a vertical tile at its own height, whose lines go to their exact place). Layout only; the icon inset is worked out once per theme and density.
      */
     fun alignTileY(
         card: View,
@@ -267,13 +302,7 @@ internal object ExactOrigin {
             if (wrap != null) {
                 val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
                 val exact = shapeTop + insetPx
-                val snapped = if (unstretchedVertical) {
-                    // Keep main's whole-top placement at every density; move only by the fractional delta.
-                    val mainShape = contentTop + (room - (frame.height + gapPx + linesExactPx.toDouble())) / 2.0
-                    snap(0f, mainShape + insetPx) + (snap(f, exact) - snap(0f, exact))
-                } else {
-                    snap(f, exact)
-                }
+                val snapped = snap(f, exact)
                 val at = snapped - (rowTop + frame.top + wrap.top)
                 if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
             }
@@ -305,6 +334,12 @@ internal object ExactOrigin {
         fun shift(view: android.widget.TextView, lineTop: Double, line: Float): Float {
             val fm = view.paint.fontMetrics
             val base = lineTop + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
+            // A vertical tile at its own height: its shape and lines start at -0.5 px at 1.5x, where the view's start at 0
+            // (#3502, b734: "Reading lamp" at 107.3 px in GeckoView, 108 here). A text that centres a tall font in its line
+            // when it draws keeps its place.
+            if (unstretchedVertical && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
+                return (snap(f, base) - (rowTop + column.top + view.top + view.baseline)).toFloat()
+            }
             return (snap(f, base) - snap(0f, base)).toFloat()
         }
         title.translationY = if (showsTitle) shift(title, primaryTop, primary) else 0f
@@ -387,6 +422,9 @@ internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.Carrier {
 
     /** The card's exact width, device px, as the stack shares it ([HorizontalStackRow]); NaN when it isn't known. */
     var exactWidthPx = Float.NaN
+
+    /** Whether [exactWidthPx] is a share of an exact width, not of the row's whole px. */
+    var widthKnown = false
 
     constructor(width: Int, height: Int) : super(width, height)
     constructor(source: android.view.ViewGroup.LayoutParams) : super(source)

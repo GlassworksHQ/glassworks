@@ -716,6 +716,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         @Volatile internal var lostImageLoads = 0
     }
 
+    /** Runs after each layout pass of the view, as a global layout listener does on the device. */
+    internal var afterLayout: ((View) -> Unit)? = null
+
     fun render(
         case: ParityCase,
         ref: ParityReference?,
@@ -917,6 +920,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             // held, the reference's (HA's page keeps them from `subscribe_entities`, never asking).
                             case.panel != null && msg.optString("type") == "get_states" ->
                                 main.post { done(true, statesAnswer(ref?.states), null) }
+                            // The registry entries a calendar card reads its colors from (HA's page reads the whole registry,
+                            // which a reference doesn't keep): the case's own, as the fake HA has them.
+                            msg.optString("type") == "config/entity_registry/get_entries" ->
+                                main.post { done(true, registryOptions(root, case.id), null) }
                             // HA's icon data, which an island's card asks for itself (Bubble Card resolves an entity's
                             // icon from `frontend/get_icons`): what HA gave the page for the case's domains and
                             // integrations (the reference's display icons), as HA answers the card on a panel.
@@ -1197,6 +1204,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val panelH = minOf(h, frame.pxHeight)
         overlay.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(panelH, View.MeasureSpec.EXACTLY))
         overlay.layout(0, 0, w, panelH)
+        afterLayout?.invoke(v)
     }
 
     /**
@@ -1380,4 +1388,13 @@ private object ParityTalkHost : dev.glassworks.engine.PageHost {
     override fun trusts(url: String): Boolean = false
     override fun onConnect(port: dev.glassworks.engine.PagePort) {}
     override fun onPortMessage(port: dev.glassworks.engine.PagePort, message: org.json.JSONObject) {}
+}
+
+/** Each entity's registry options in case [id]'s fixture (`entities[].op`), as `config/entity_registry/get_entries` gives them. */
+private fun registryOptions(root: java.io.File, id: String): JSONObject {
+    val out = JSONObject()
+    val file = java.io.File(root, "corpus/$id.json").takeIf { it.isFile } ?: return out
+    val entities = JSONObject(file.readText()).optJSONObject("fixture")?.optJSONArray("entities") ?: return out
+    for (i in 0 until entities.length()) entities.getJSONObject(i).let { e -> out.put(e.getString("ei"), JSONObject().put("options", e.optJSONObject("op") ?: JSONObject())) }
+    return out
 }

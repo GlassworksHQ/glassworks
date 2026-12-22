@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  GLOBAL_INPUTS,
+  GLOBAL_INPUT_DIRS,
   canonicalJson,
   isCacheableWebResult,
   isWebCacheEligible,
@@ -12,6 +15,7 @@ import {
   webCacheGlobalHash,
   webCalendarScrollsFromDump,
   webScreenKey,
+  webWholeTopsFromDump,
   writeWebCache,
 } from '../lib/webcache.mjs';
 
@@ -41,20 +45,58 @@ test('webCacheGlobalHash is stable and returns 32 hex chars', () => {
   assert.equal(h1, h2);
 });
 
+test('every global input is there: a missing one never changes the hash', () => {
+  assert.deepEqual([...GLOBAL_INPUTS, ...GLOBAL_INPUT_DIRS].filter((f) => !existsSync(join(ROOT, f))), []);
+  const committed = readdirSync(join(ROOT, 'tools/vitro-parity')).filter((f) => /^hacore-.*\.json$/.test(f)).map((f) => `tools/vitro-parity/${f}`);
+  assert.deepEqual(committed.filter((f) => !GLOBAL_INPUTS.includes(f)), []);
+});
+
+test('webCacheGlobalHash follows every input file, and every file of an input directory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gw-webhash-'));
+  try {
+    const put = (rel, text) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
+    for (const f of GLOBAL_INPUTS) put(f, 'one');
+    const fixture = 'engines/engine-vitro/src/test/parity/fixtures/images/picture.png';
+    put(fixture, 'one');
+    let last = webCacheGlobalHash(root);
+    for (const f of [...GLOBAL_INPUTS, fixture, 'engines/engine-vitro/src/test/parity/fixtures/fonts/new.css']) {
+      put(f, 'two');
+      const now = webCacheGlobalHash(root);
+      assert.notEqual(now, last, f);
+      last = now;
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('webWholeTopsFromDump says which slots were at a whole pixel, in order', () => {
+  assert.deepEqual(webWholeTopsFromDump({ slots: [{ wholeTop: true }, {}, { wholeTop: false }, { wholeTop: true }] }), [true, false, false, true]);
+  assert.deepEqual([webWholeTopsFromDump({}), webWholeTopsFromDump(null)], [[], []]);
+});
+
 test('webScreenKey ignores batch.id but changes on render inputs', () => {
   const casesById = new Map([['tile-light', { id: 'tile-light', dark: true }]]);
   const base = { casesById, release: '2026.12.2', fakeApp: 'app.123.js', dashboardTemplates: { t1: { name: 'a' } }, home: {}, globalHash: 'g'.repeat(32) };
-  const k1 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b001' }) });
-  const k2 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b999' }) });
+  const k1 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b001', view: { title: 'b001', path: 'b001', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } }) });
+  const k2 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b999', view: { title: 'b999', path: 'b999', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } }) });
   assert.equal(k1, k2);
+  // Real custom titles/paths still affect the key
+  assert.notEqual(k1, webScreenKey({ ...base, batch: sampleBatch({ id: 'b001', view: { title: 'Custom', path: 'b001', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } }) }));
+  // Synthetic chrome_dashboard.views[0].path matching batch.id is normalized too
+  const cd1 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b008' }] } }) });
+  const cd2 = webScreenKey({ ...base, batch: sampleBatch({ id: 'b009', chrome_dashboard: { title: 'HA', views: [{ title: 'Home', path: 'b009' }] } }) });
+  assert.equal(cd1, cd2);
+  assert.notEqual(cd1, webScreenKey({ ...base, batch: sampleBatch({ id: 'b008', chrome_dashboard: { title: 'HA', views: [{ title: 'Other', path: 'b008' }] } }) }));
+  const baseBatch = () => sampleBatch({ id: 'b001', view: { title: 'b001', path: 'b001', sections: [{ cards: [{ type: 'tile', entity: 'light.a' }] }] } });
   // Changing fixture changes key
   const k3 = webScreenKey({ ...base, batch: sampleBatch({ fixture: { states: { 'light.a': { state: 'off' } } } }) });
   assert.notEqual(k1, k3);
   // Changing release or fakeApp changes key
-  assert.notEqual(k1, webScreenKey({ ...base, release: '2026.11.3', batch: sampleBatch() }));
-  assert.notEqual(k1, webScreenKey({ ...base, fakeApp: 'app.456.js', batch: sampleBatch() }));
+  assert.notEqual(k1, webScreenKey({ ...base, release: '2026.11.3', batch: baseBatch() }));
+  assert.notEqual(k1, webScreenKey({ ...base, fakeApp: 'app.456.js', batch: baseBatch() }));
   // Changing unrelated button-card templates does NOT invalidate a tile batch
-  assert.equal(k1, webScreenKey({ ...base, dashboardTemplates: { t1: { name: 'b' } }, batch: sampleBatch() }));
+  assert.equal(k1, webScreenKey({ ...base, dashboardTemplates: { t1: { name: 'b' } }, batch: baseBatch() }));
   // ... but DOES invalidate a button-card batch
   const btnBatch = sampleBatch({ view: { sections: [{ cards: [{ type: 'custom:button-card', template: 't1' }] }] } });
   const kb1 = webScreenKey({ ...base, batch: btnBatch });
@@ -117,5 +159,45 @@ test('writeWebCache and readWebCache round-trip cleanly and validate entries', (
     assert.equal(readWebCache(join(dir, 'cache'), key), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The step's first real run failed on its `find`, after every shard had drawn: it had only ever run in the workflow.
+test('webcache-merge.sh gathers every shard\'s screens in one directory, and says how many', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'webcache-merge-'));
+  const slashed = (p) => p.replace(/\\/g, '/');
+  try {
+    const key = (n) => String(n).repeat(40);
+    for (const [shard, keys] of [['webcache-vitro-parity-0', [key(1), key(2)]], ['webcache-vitro-parity-10', [key(3)]], ['webcache-vitro-parity-2', []]]) {
+      const d = join(dir, 'parts', shard);
+      mkdirSync(d, { recursive: true });
+      for (const k of keys) {
+        writeFileSync(join(d, `${k}.png`), k);
+        writeFileSync(join(d, `${k}.json`), JSON.stringify({ ready: true, blank: false, dump: { slots: [] } }));
+      }
+      writeFileSync(join(d, 'left.png.1.tmp'), 'half written');
+    }
+    const out = join(dir, 'web cache');
+    const said = join(dir, 'output');
+    const merge = (parts) => spawnSync('bash', [slashed(join(ROOT, 'tools/vitro-parity/webcache-merge.sh')), slashed(join(dir, parts)), slashed(out)],
+      { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: slashed(said) } });
+    const run = merge('parts');
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /^Merged 3 cached web screen\(s\) \(/);
+    assert.equal(readFileSync(said, 'utf8'), 'count=3\n');
+    assert.deepEqual(readdirSync(out).sort(), [1, 2, 3].flatMap((n) => [`${key(n)}.json`, `${key(n)}.png`]));
+    assert.ok(readWebCache(out, key(3)), 'a merged screen can be read');
+    rmSync(out, { recursive: true });
+    assert.match(merge('nothing here').stdout, /^Merged 0 /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('both workflows that save the web cache merge it with webcache-merge.sh, under the key pull requests read', () => {
+  for (const name of ['pr.yml', 'vitro-web-cache.yml']) {
+    const yml = readFileSync(join(ROOT, '.github/workflows', name), 'utf8');
+    assert.ok(yml.includes('bash tools/vitro-parity/webcache-merge.sh "$RUNNER_TEMP/web-cache-parts" "$RUNNER_TEMP/web-cache"'), name);
+    assert.match(yml, /key: vitro-parity-web-\$\{\{ [a-z.-]+(?:outputs\.web_cache_key|outputs\.key) \}\}-\$\{\{/, name);
   }
 });

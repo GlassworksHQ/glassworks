@@ -69,8 +69,11 @@ class GaugeExactHeightTest {
         assertEquals(296.05, exact(498f, ""","needle":true"""), 1e-3)
     }
 
+    @Test fun itsWarningIsAsTallAsHasErrorCard() {
+        assertEquals(84.25, exact(498f, ""","entity":"sensor.off""""), 1e-3)
+    }
+
     @Test fun oneSizedBySomethingElseReportsNone() {
-        assertTrue("a warning in its place", exact(498f, ""","entity":"sensor.off"""").isNaN())
         assertTrue("card_mod padding", exact(498f) { it.setPadding(0, 6, 0, 6) }.isNaN())
     }
 

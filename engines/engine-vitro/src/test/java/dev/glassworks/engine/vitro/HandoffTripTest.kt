@@ -253,6 +253,69 @@ class HandoffTripTest {
         assertTrue(page.canGoBack)
     }
 
+    /** Three pages of one dashboard, each a clock: [analog] ones are Home Assistant's. */
+    private fun clocks(analog: List<String>) = JSONObject().put("views", JSONArray(listOf("start", "a", "b").map { p ->
+        JSONObject().put("title", p).put("path", p).put("cards", JSONArray().put(JSONObject().put("type", "clock").put("clock_style", if (p in analog) "analog" else "digital")))
+    }))
+
+    /** HA's page is on page a of the clocks, up, with [analog] ones; then someone saves it with [then] ones. */
+    private fun clocksSavedMeanwhile(analog: List<String>, then: List<String>): Document {
+        server.dashboards = JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "clocks-test").put("title", "Clocks"))
+        server.dashboardConfigs = server.dashboardConfigs + ("clocks-test" to clocks(analog))
+        open("$base/clocks-test/start")
+        awaitCondition("drawn", tick = { idle() }) { native.dashboard?.views?.size == 3 }
+        open("$base/clocks-test/a")
+        awaitCondition("left to HA", tick = { idle() }) { fb.opens.any { it.background == Color.BLACK } }
+        val doc = document("$base/clocks-test/a").also { it.says("ready"); uncovered("an analog clock") }
+        server.dashboardConfigs = server.dashboardConfigs + ("clocks-test" to clocks(then))
+        edited("clocks-test")
+        uncovered("page a is still Home Assistant's")
+        return doc
+    }
+
+    @Test fun anEditIsKeptForThePagesGoneToNext() {
+        // Page b was Vitro's. Now it isn't: its page stays where it is.
+        clocksSavedMeanwhile(listOf("a"), then = listOf("a", "b"))
+        val loads = fp.loads.size
+        frontend.onLocationChange("$base/clocks-test/b")
+        repeat(20) { Thread.sleep(20); after(100) }
+        uncovered("page b is Home Assistant's since the edit")
+        assertEquals("not handed back and forth", loads, fp.loads.size)
+    }
+
+    @Test fun aPageAnEditMadeVitrosIsTakenAsItIsNow() {
+        val doc = clocksSavedMeanwhile(listOf("a", "b"), then = listOf("a"))
+        assertFalse("nothing to ask on page a", "whenIdle" in doc.asked)
+        val loads = fp.loads.size
+        frontend.onLocationChange("$base/clocks-test/b")
+        cameBack(doc)
+        repeat(20) { Thread.sleep(20); after(100) }
+        covered("and it stays")
+        assertEquals("not opened in Home Assistant's page again", loads, fp.loads.size)
+        assertEquals("the edited one", "digital", native.dashboard!!.views[2].raw.getJSONArray("cards").getJSONObject(0).getString("clock_style"))
+        // The next edit, with Vitro's own view up, is read as ever.
+        server.dashboardConfigs = server.dashboardConfigs + ("clocks-test" to clocks(listOf("a", "b")))
+        edited("clocks-test")
+        awaitCondition("Home Assistant's again", tick = { after(50) }) { fp.loads.size > loads }
+    }
+
+    @Test fun theKeyboardGoesWithHomeAssistantsPage() {
+        val keyboard = activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        open("$base/energy")
+        document("$base/energy").says("ready")
+        uncovered("ready")
+        keyboard.showSoftInput(fp.view, 0)
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+        page.goBack()
+        settleHandoff()
+        covered("back")
+        assertFalse("no text field is left for it", shadowOf(keyboard).isSoftInputVisible)
+        // Going to a page leaves it alone: Home Assistant's search opens it there.
+        keyboard.showSoftInput(native, 0)
+        open("$base/energy")
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+    }
+
     @Test fun anEditorOrDialogTheAddressDoesntShowIsNeverInterrupted() {
         // Take control saves, then opens the editor; the YAML editor of a strategy dashboard never says so in the address.
         val doc = strategyInHomeAssistant()

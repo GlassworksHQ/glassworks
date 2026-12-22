@@ -8,11 +8,13 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -27,8 +29,13 @@ import dev.glassworks.ui.Inter
  * `content_only` the card has no background, border or shadow. A button's `icon` leads its label (`<ha-icon
  * slot="start">`).
  */
-class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val raw = config.raw
+    private val column: LinearLayout
+
+    /** The title's and the content's lines are 1.6 of their size, unrounded (#3469): 22.4 CSS px for the content. */
+    override val exactHeightPx: Float
+        get() = paddingTop + paddingBottom + column.exactColumnPx { (it as? TextView)?.let { tv -> tv.exactTextPx(1.6f * tv.textSize) } }
 
     init {
         if (raw.optBoolean("content_only", false)) {
@@ -37,7 +44,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
         }
         // `.container { max-width: 640px; margin: 0 auto }`: as wide as the card up to 640 px, centered in it.
         val maxWidth = ctx.px(640f)
-        val column = object : LinearLayout(ctx.context) {
+        column = object : LinearLayout(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val w = MeasureSpec.getSize(widthMeasureSpec)
                 val capped = if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && w > maxWidth) {

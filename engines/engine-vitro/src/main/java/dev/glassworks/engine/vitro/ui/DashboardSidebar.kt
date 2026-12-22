@@ -94,7 +94,13 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         requestLayout()
     }
 
-    fun toggle() {
+    /** Opened by a card's own menu button, in a kiosk without header or sidebar too, until it's closed. */
+    private var openedByCard = false
+
+    /** [byCard]: Mushroom's menu chip, which someone put on the dashboard to open it, whatever the kiosk hides. */
+    fun toggle(byCard: Boolean = false) {
+        // A kiosk without header or sidebar has none to open ([prepare] would close it at the next layout).
+        if (!byCard && owner.hideHeader && owner.header.hideSidebar) return
         if (inset > 0) {
             // While widening, inset still describes the rail. Reverse the requested state.
             pending = if (dock == "auto") "docked" else "auto"
@@ -109,6 +115,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             return
         } else {
             open = true
+            openedByCard = byCard
             owner.blockDashboardFocus(true)
         }
         refresh()
@@ -204,7 +211,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         if (!owner.header.hideSidebar && storage == null && session != null) storage = session.pageStorage() ?: JSONObject()
         val drawer = width / owner.dp <= 870f || owner.header.hideSidebar || dock == "always_hidden"
         val next = !drawer && dock != "auto"
-        val hidden = owner.hideHeader && owner.header.hideSidebar
+        val hidden = owner.hideHeader && owner.header.hideSidebar && !openedByCard
         if (!drawer || hidden) close()
         motion.target(drawer, if (drawer) open else next, hidden)
         // home-assistant-main.ts: `--ha-sidebar-width: calc(56px | 256px + var(--safe-area-inset-left))` (#2208).
