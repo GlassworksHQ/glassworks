@@ -41,14 +41,14 @@ internal data class TileModSizing(
 internal fun CardModStyle.tileSizing() = TileModSizing(fixedHeight, minHeight, maxHeight, positionFixed)
 
 /** True when card_mod `min-height` is non-literal or exceeds [cardCss] (CSS px), so it can grow the card. */
-private fun minHeightExceeds(mod: CardModStyle, cardCss: Double): Boolean {
+internal fun minHeightExceeds(mod: CardModStyle, cardCss: Double): Boolean {
     val raw = mod.minHeight ?: return false
     val px = tileModPx(raw) ?: return true
     return px.toDouble() > cardCss
 }
 
 /** True when card_mod `max-height` is non-literal or below [cardCss] (CSS px), so it can shrink the card. */
-private fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
+internal fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
     val raw = mod.maxHeight ?: return false
     val px = tileModPx(raw) ?: return true
     return px.toDouble() < cardCss
