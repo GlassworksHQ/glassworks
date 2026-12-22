@@ -252,6 +252,8 @@
   "done.backup.dumpHint": "Ce ZIP ne peut pas servir à annuler. Il peut contenir des données privées de l’appareil, garde-le pour toi. Quitter cet écran supprime la copie de diagnostic.",
   "done.next.title": "Ensuite, dans Home Assistant",
   "done.undo": "Annuler",
+  "done.launchers.title": "Une autre application pourrait masquer {app}",
+  "done.launchers.body": "{apps} peut s’ouvrir toute seule au démarrage du panneau. Kiln n’y a pas touché. Si elle prend l’écran, désinstalle-la ou désactive son lancement au démarrage.",
   "done.backToKiln": "Retour à Kiln",
   "undo.title": "Restaurer le logiciel d’origine",
   "undo.lede": "Choisis comment restaurer {the} et quelle sauvegarde utiliser. Rien ne change sur {the} pour le moment.",

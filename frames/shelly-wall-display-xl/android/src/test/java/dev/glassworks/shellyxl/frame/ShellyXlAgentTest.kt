@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +61,18 @@ class ShellyXlAgentTest {
         }.let { XlRootUpdates(it, now = { now }).install("0.2.0", {}, { false }) }
         assertEquals("the root update service did not start (glassworks_update)", why)
         assertEquals("glassworks_update", p["ctl.start"])
+    }
+
+    @Test fun aPanelShellyNeverNamedGetsItsNodeNameAsHostName() {
+        val frame = ShellyXlFrame(RuntimeEnvironment.getApplication(), ShellyXlAgent(props))
+        frame.onNodeName("shelly-wall-display-xl-a1b2c3")
+        assertEquals("shelly-wall-display-xl-a1b2c3", p[Names.HOST_NAME])
+    }
+
+    @Test fun aHostNameShellyGaveThePanelStays() {
+        p[Names.HOST_NAME] = "ShellyWallDisplay-A1B2C3"
+        ShellyXlAgent(props).nameHost("shelly-wall-display-xl-a1b2c3")
+        assertEquals("ShellyWallDisplay-A1B2C3", p[Names.HOST_NAME])
     }
 
     @Test fun theTimeZoneIsDesiredState() {

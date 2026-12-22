@@ -57,6 +57,13 @@ interface Frame {
     val cpuThermalZone: String? get() = null
 
     /**
+     * The device's ESPHome node name is known, before mDNS announces it: for a frame whose Android announces its
+     * host name and may have none (Shelly's). Stock Android announces a fixed `Android` whatever the host name is, so
+     * setting one there changes nothing. Runs on the device thread at every start.
+     */
+    fun onNodeName(name: String) {}
+
+    /**
      * Whether the device may run on a battery (#1331). True (the default, any Android device): the diagnostics pane has
      * battery entities when Android reports one. False for a frame on wall power, whose Android may report a battery
      * anyway: some boards make one up (a Shelly Wall Display says 50 %, discharging, on mains).

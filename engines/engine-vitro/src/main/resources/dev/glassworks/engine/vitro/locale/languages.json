@@ -1,6 +1,7 @@
 {
  "frontend": "20261125.5",
  "browser": "141.0.7390.37",
+ "rangesFirefox": "159.0",
  "node": {
   "icu": "78.3",
   "cldr": "48.0"

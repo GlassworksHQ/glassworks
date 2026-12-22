@@ -272,7 +272,9 @@ class CalendarDayListTest {
         assertEquals("+7 more", more.value)
         more.key.performClick()
         repeat(2) { shadowOf(Looper.getMainLooper()).idle() }
-        assertTrue("the list shows them all", "Event 21" in texts(c).values)
+        val popup = shadowOf(activity.application).latestPopupWindow
+        assertTrue("the popover opens with all events", popup != null && popup.isShowing && "Event 21" in texts(popup.contentView).values)
+        popup?.dismiss()
     }
 
     @Test
@@ -292,10 +294,20 @@ class CalendarDayListTest {
         val day = 86_400_000L
         for ((language, want) in listOf(
             "en" to listOf("Nov 12 – 18, 2026", "Nov 27 – Dec 3, 2026", "Dec 27, 2026 – Jan 2, 2027"),
+            "en-GB" to listOf("12 – 18 Nov 2026", "27 Nov – 3 Dec 2026", "27 Dec 2026 – 2 Jan 2027"),
             "de" to listOf("12.–18. Nov. 2026", "27. Nov. – 3. Dez. 2026", "27. Dez. 2026 – 2. Jan. 2027"),
             "fr" to listOf("12–18 nov. 2026", "27 nov. – 3 déc. 2026", "27 déc. 2026 – 2 janv. 2027"),
             "he" to listOf("12–18 בנוב׳ 2026"),
             "it" to listOf("12–18 nov 2026", "27 nov – 03 dic 2026"),
+            // GeckoView / Firefox 159 range formats (#3477).
+            "ar" to listOf("12–18 نوفمبر 2026", "27 نوفمبر – 3 ديسمبر 2026", "27 ديسمبر 2026 – 2 يناير 2027"),
+            "cs" to listOf("12.–18. 11. 2026", "27. 11. – 3. 12. 2026", "27. 12. 2026 – 2. 1. 2027"),
+            "ja" to listOf("2026年11月12日～18日", "2026年11月27日～12月3日", "2026年12月27日～2027年1月2日"),
+            "ko" to listOf("2026년 11월 12일~18일", "2026년 11월 27일~12월 3일", "2026년 12월 27일~2027년 1월 2일"),
+            "lt" to listOf("2026 lapkr. 12–18", "2026 lapkr. 27 – gruod. 3", "2026 gruod. 27 – 2027 saus. 2"),
+            "sk" to listOf("12. – 18. 11. 2026", "27. 11. – 3. 12. 2026", "27. 12. 2026 – 2. 1. 2027"),
+            "zh-Hans" to listOf("2026年11月12日 – 18日", "2026年11月27日 – 12月3日", "2026年12月27日 – 2027年1月2日"),
+            "zh-Hant" to listOf("2026年11月12日至18日", "2026年11月27日至12月3日", "2026年12月27日至2027年1月2日"),
         )) {
             HaLocale.set(FrontendLocale(language = language), notify = false)
             val zone = TimeZone.getDefault()

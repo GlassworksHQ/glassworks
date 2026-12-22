@@ -664,6 +664,11 @@ forget_secrets
 if [[ $SWITCHED -eq 1 && $HAVE_PSK -eq 1 ]]; then resend_wifi; fi
 WIFI_PSK=""
 
+# `pm install` compiles nothing, so the panel compiles the app's start path itself, in the background, as Kiln has it do
+# (compileInBackground in kiln/packages/app-adb): the baseline profile first, then the compile. Result: logcat, tag Kiln.
+step "Compile the app in the background"
+try adb shell "nohup sh -c 'sleep 20; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n $PKG/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: \$(cmd package compile -m speed-profile -f $PKG 2>&1)\"' </dev/null >/dev/null 2>&1 &"
+
 # A factory-fresh panel has no Wi-Fi yet (no wlan0): that must not fail the run under set -e.
 IP=$(adb shell ip -4 -o addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1 || true)
 printf '\nDone.\n'

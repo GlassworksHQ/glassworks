@@ -80,6 +80,24 @@ class DashboardStepTest {
         assertTrue(saves.isEmpty())
     }
 
+    @Test fun withNothingToPickContinueGoesOn() = with(DashboardFixture()) {
+        options = null
+        show()
+        assertTrue(label("No dashboards are available yet.").isShown)
+        assertFalse(step.done())
+        tap("Continue")
+        assertTrue(step.done())
+        assertTrue(advanced)
+        assertTrue(saves.isEmpty())
+    }
+
+    @Test fun aPreviewWithNothingToPickAnswersNothing() = with(DashboardFixture()) {
+        options = null
+        show(preview = true)
+        tap("Continue")
+        assertFalse(answered)
+    }
+
     @Test fun oneDashboardStillOffersBothModesAndASaveFailureCanBeRetried() = with(DashboardFixture()) {
         options = initial.copy(dashboards = listOf("Default"), engine = "browser")
         show()

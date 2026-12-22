@@ -324,6 +324,7 @@ class PanelDevice(
         if (synchronized(lifecycle) { stopped }) return
         val mac = stableMac()
         val name = frame.nodeName(mac) ?: run { EspHomeLog.w("No ESPHome node name for MAC '$mac': the device isn't announced"); return }
+        frame.onNodeName(name)
         // HA keys its entry and entity unique ids by the MAC, so a new node name keeps both (docs/esphome.md#names).
         val id = DeviceIdentity(
             name = name,

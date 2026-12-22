@@ -59,6 +59,11 @@ data class CardScope(
      * which HA gives its cards and sections for `view_columns` conditions; null outside a sections view.
      */
     var viewColumns: Int? = null,
+    /**
+     * Bubble Card pop-up `hash` strings declared on the current view when Bubble Card is loaded (#3506).
+     * Baked into web islands so plain `<a href="#popup">` links hand off to HA while in-card anchors stay local.
+     */
+    val popUpHashes: Set<String> = emptySet(),
 ) {
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density

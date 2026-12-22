@@ -108,10 +108,58 @@ export async function grantPermissions(r: Steps, app: AppId): Promise<void> {
   if (app.admin) await r.try(`dpm set-active-admin ${app.admin}`);
 }
 
+/**
+ * Apps that may take the screen from ours, by package: installed by a person (not in the system image), and either a
+ * home screen or one that starts at boot and may draw over other apps (from Android 10 a boot receiver needs that to
+ * open a screen). Read-only, and never fails: `known` (ours and the maker's) are left out. Nothing here disables them,
+ * since only the person knows whether they still want one.
+ */
+export async function otherLaunchers(r: Steps, app: AppId, known: readonly string[] = []): Promise<string[]> {
+  const lines = async (cmd: string) => (await r.try(cmd)).split(/\r?\n/).map((l) => l.trim());
+  const components = async (cmd: string) => new Set((await lines(cmd)).flatMap((l) => /^([\w.]+)\/[\w.$]+$/.exec(l)?.[1] ?? []));
+  const own = (await lines('pm list packages -3 -e')).flatMap((l) => /^package:([\w.]+)$/.exec(l)?.[1] ?? []);
+  const homes = await components('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME');
+  const boots = await components('cmd package query-receivers --brief -a android.intent.action.BOOT_COMPLETED');
+  const overlays = new Set(await lines('cmd appops query-op SYSTEM_ALERT_WINDOW allow'));
+  const found = own.filter((p) => p !== app.package && !known.includes(p) && (homes.has(p) || (boots.has(p) && overlays.has(p)))).sort();
+  if (found.length) {
+    r.step('Other launchers');
+    for (const p of found) r.detail(`${homes.has(p) ? 'home screen' : 'starts at boot'}: ${p} (left as it is)`);
+  }
+  return found;
+}
+
 /** Starts the app, handing it the Home Assistant URL and the language when given. */
 export async function startApp(r: Steps, opts: { haUrl?: string; locale?: string }, app: AppId): Promise<void> {
   const extras = [opts.haUrl ? `--es url ${q(opts.haUrl)}` : '', opts.locale ? `--es set_locale ${q(opts.locale)}` : ''].filter(Boolean);
   await r.run(`am start -n ${app.activity}${extras.length ? ` ${extras.join(' ')}` : ''}`);
+}
+
+/** What the compile needs free to start, in kB: the update service's own limit (frame-agent/glassworks_update.sh). */
+const COMPILE_MIN_KB = 300 * 1024;
+
+/**
+ * Compiles the app's start path on the device, as the frame agent does after an update: a plain `pm install` compiles
+ * nothing, and Android's own optimizer waits for an idle night that a wall panel rarely has
+ * (docs/research/art-start-path.md). The app's baseline profile is written first, since that is what it compiles.
+ *
+ * Runs on the device by itself, after this returns: nothing waits for it, and it goes on once Kiln lets go of adb. It
+ * starts after the app's first seconds and once there is memory for it (up to about 3 minutes), and Android runs it at
+ * background priority. A device that loses power first just stays as it was, until its next update. Never fails.
+ * Android 6 compiles the whole app as it installs it, so it is skipped there. The result is in logcat, tag `Kiln`.
+ */
+export async function compileInBackground(r: Steps, app: AppId): Promise<void> {
+  const sdk = Number((await r.try('getprop ro.build.version.sdk')).trim());
+  if (!(sdk >= 24)) return;
+  const job = [
+    'i=0',
+    `while sleep 20; m=$(sed -n "s/^MemAvailable: *\\([0-9]*\\) kB.*/\\1/p" /proc/meminfo); [ "\${m:-0}" -lt ${COMPILE_MIN_KB} ]; do i=$((i+1)); [ $i -lt 10 ] || { log -t Kiln "compile: skipped, low memory"; exit; }; done`,
+    `am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n ${app.package}/androidx.profileinstaller.ProfileInstallReceiver`,
+    `log -t Kiln "compile: $(cmd package compile -m speed-profile -f ${app.package} 2>&1)"`,
+  ].join('; ');
+  r.step('Compile the app in the background');
+  const res = await r.p.run(`nohup sh -c ${q(job)} </dev/null >/dev/null 2>&1 &`);
+  r.detail(res.code === 0 ? 'started on the device; it takes a minute or two' : `not started (exit ${res.code})`);
 }
 
 /**

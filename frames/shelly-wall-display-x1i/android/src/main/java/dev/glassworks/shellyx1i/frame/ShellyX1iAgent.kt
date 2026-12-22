@@ -102,11 +102,21 @@ class ShellyX1iAgent(
         null
     }
 
+    /**
+     * Gives the panel [name] as its Android host name when Shelly never set one, as on the XL, whose Android the X1i
+     * shares (frames/shelly-wall-display-xl/research/hardware.md, "The panel shows as localhost"). Not tried on an X1i.
+     */
+    fun nameHost(name: String) {
+        if (props.get(Names.HOST_NAME).isBlank()) props.set(Names.HOST_NAME, name)
+    }
+
     object Names {
         const val SERVICE = "glassworks_agent"
         const val SERVICE_STATE = "init.svc.$SERVICE"
         const val VERSION = "sys.glassworks.agent.version"
         const val TIME_ZONE = "persist.glassworks.timezone"
+        /** Shelly's own (`/system/etc/init/stargate.rc`), not the agent's. */
+        const val HOST_NAME = "persist.mdns.hostname"
         const val TIME_ZONE_STATUS = "sys.glassworks.timezone.status"
         const val PORTAL_STATUS = "sys.glassworks.portal.status"
         const val HOTSPOT_NAME = "persist.glassworks.hotspot_name"
