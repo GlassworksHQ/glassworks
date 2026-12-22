@@ -1,0 +1,239 @@
+{
+ "case": "tile-device-tracker",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0e14ef18b234e98bd5d10155d7e266006d4256896454db1631b64d6071216d56",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 200
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 184,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sam's phone",
+   "x": 56,
+   "y": 12.61,
+   "w": 80.14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 56,
+   "y": 32,
+   "w": 33.88,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Alex's phone",
+   "x": 56,
+   "y": 76.61,
+   "w": 80.03,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Away",
+   "x": 56,
+   "y": 96,
+   "w": 30.38,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kim's phone",
+   "x": 56,
+   "y": 140.61,
+   "w": 76.52,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Work",
+   "x": 56,
+   "y": 160,
+   "w": 29.06,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "device_tracker.alex_phone": {
+   "s": "not_home",
+   "a": {
+    "source_type": "gps",
+    "friendly_name": "Alex's phone"
+   },
+   "lc": 1794498180,
+   "lu": 1794498180
+  },
+  "device_tracker.kim_phone": {
+   "s": "Work",
+   "a": {
+    "source_type": "gps",
+    "in_zones": [
+     "zone.work"
+    ],
+    "friendly_name": "Kim's phone"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "device_tracker.sam_phone": {
+   "s": "home",
+   "a": {
+    "source_type": "gps",
+    "friendly_name": "Sam's phone"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "zone.home": {
+   "s": "1",
+   "a": {
+    "latitude": 52.1,
+    "longitude": 5.1,
+    "radius": 100,
+    "passive": false,
+    "persons": [],
+    "icon": "mdi:home",
+    "friendly_name": "Home"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "zone.work": {
+   "s": "1",
+   "a": {
+    "latitude": 52.2,
+    "longitude": 5.2,
+    "radius": 100,
+    "passive": false,
+    "persons": [],
+    "icon": "mdi:briefcase",
+    "friendly_name": "Work"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "device_tracker",
+    "zone"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "device_tracker": {
+     "_": {
+      "default": "mdi:account",
+      "state": {
+       "not_home": "mdi:account-arrow-right"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.device_tracker.entity_component._.state.home": "Home",
+    "component.device_tracker.entity_component._.state.not_home": "Away",
+    "component.device_tracker.entity_component._.state_attributes.battery.name": "Battery",
+    "component.device_tracker.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.device_tracker.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.device_tracker.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.device_tracker.entity_component._.state_attributes.source_type.name": "Source",
+    "component.device_tracker.entity_component._.state_attributes.source_type.state.bluetooth": "Bluetooth",
+    "component.device_tracker.entity_component._.state_attributes.source_type.state.bluetooth_le": "Bluetooth LE",
+    "component.device_tracker.entity_component._.state_attributes.source_type.state.gps": "GPS",
+    "component.device_tracker.entity_component._.state_attributes.source_type.state.router": "Router",
+    "component.device_tracker.entity_component._.state_attributes.tracking_type.name": "Tracking type",
+    "component.device_tracker.entity_component._.state_attributes.tracking_type.state.connection": "Connection",
+    "component.device_tracker.entity_component._.state_attributes.tracking_type.state.position": "Position"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

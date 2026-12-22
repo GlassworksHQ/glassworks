@@ -1,0 +1,57 @@
+{
+ "title": "Tiles: a valve partly open, one closed and one on its way",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "valve.garden"
+   },
+   {
+    "type": "tile",
+    "entity": "valve.boiler"
+   },
+   {
+    "type": "tile",
+    "entity": "valve.pool"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "valve.garden": {
+    "state": "open",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_position": 40,
+     "is_closed": false,
+     "device_class": "water",
+     "supported_features": 15,
+     "friendly_name": "Garden valve"
+    }
+   },
+   "valve.boiler": {
+    "state": "closed",
+    "last_changed": "-3h",
+    "attributes": {
+     "current_position": 0,
+     "is_closed": true,
+     "device_class": "gas",
+     "supported_features": 15,
+     "friendly_name": "Boiler valve"
+    }
+   },
+   "valve.pool": {
+    "state": "opening",
+    "last_changed": "-1m",
+    "attributes": {
+     "current_position": 65,
+     "is_closed": false,
+     "device_class": "water",
+     "supported_features": 15,
+     "friendly_name": "Pool valve"
+    }
+   }
+  }
+ }
+}

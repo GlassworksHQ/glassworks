@@ -157,10 +157,20 @@
       "list": "text",
       "note": "HA 2026.12 hui-generic-entity-row passes secondary_info straight to state-display after migrateSecondaryInfoConfig: legacy values, last_changed/last_updated/last_triggered, name parts (area_name, device_name, parent_device_name, floor_name), attribute names, empty string/list, and lists of them. device_class is the integration's translated name for the class (computeAttributeValueDisplay), as HaStateDisplay writes it."
     },
-    "rowTimeFormat": {
-      "values": ["relative", "total", "date", "time", "datetime", ""],
-      "why": "a timestamp format Vitro doesn't draw as HA does"
+    "timeFormat": {
+      "anyOf": [
+        {"values": ["relative", "total", "date", "time", "datetime"]},
+        {
+          "keys": {
+            "type": {"values": ["relative", "total", "date", "time", "datetime"]},
+            "style": {"values": ["short", "long"]}
+          },
+          "required": ["type"]
+        }
+      ],
+      "why": "a timestamp format Home Assistant doesn't have"
     },
+    "rowTimeFormat": {"anyOf": ["@timeFormat", {"values": [""]}], "why": "a timestamp format Home Assistant doesn't have"},
     "plainRow": {
       "keys": {
         "entity": "@rowEntity",
@@ -329,12 +339,12 @@
     },
     "glanceEntityId": {
       "entity": [
-        "alarm_control_panel", "alert", "automation", "binary_sensor", "calendar", "climate", "counter", "cover",
-        "fan", "group", "humidifier", "input_boolean", "input_number", "input_select", "input_text", "lawn_mower",
-        "light", "lock", "number", "plant", "remote", "schedule", "script", "select", "sensor", "siren", "sun",
-        "switch", "text", "timer", "todo", "vacuum", "valve", "water_heater", "weather", "zone"
+        "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "climate", "counter", "cover",
+        "event", "fan", "group", "humidifier", "input_boolean", "input_button", "input_number", "input_select", "input_text",
+        "lawn_mower", "light", "lock", "number", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren",
+        "sun", "switch", "text", "timer", "todo", "vacuum", "valve", "water_heater", "weather", "zone"
       ],
-      "why": "HA shows this domain's state as a relative time or a formatted date, or the entity's picture instead of its icon"
+      "why": "HA shows this domain's state as a formatted date, or the entity's picture instead of its icon"
     },
     "glanceColor": {
       "anyOf": [
@@ -352,8 +362,9 @@
             "entity": "@glanceEntityId",
             "name": "@name",
             "icon": "@icon",
-            "show_state": {"values": [true], "why": "Vitro reads the card's show_state, not an entity's"},
-            "show_last_changed": {"values": [false], "why": "Vitro always shows the state"},
+            "show_state": {"values": [true, false]},
+            "show_last_changed": {"values": [true, false]},
+            "time_format": "@timeFormat",
             "state_color": {"values": [true]},
             "color": "@glanceColor",
             "tap_action": "@action",
@@ -1699,13 +1710,13 @@
         "entity": {
           "entity": [
             "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "climate", "counter",
-            "cover", "fan", "group", "humidifier", "input_boolean", "input_button", "input_number", "input_select",
-            "input_text", "lawn_mower", "light", "lock", "media_player", "number", "person", "plant", "remote", "scene", "schedule",
-            "script", "select", "sensor", "siren", "sun", "switch", "text", "timer", "todo", "update", "vacuum",
-            "water_heater", "weather", "zone"
+            "cover", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
+            "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "notify", "number",
+            "person", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text",
+            "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
           ],
-          "why": "HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain",
-          "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*. Still left out: device_tracker (its badge not compared yet), valve, and the other timestamp domains (event, image, ...)"
+          "why": "not compared with HA's tile of this domain yet",
+          "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, and event, image, datetime and notify (relative times) in tile-timestamp-domains"
         },
         "color": "@cssColor",
         "state_content": {"list": "@stateContent"},
@@ -1722,7 +1733,7 @@
         "double_tap_action": "@action",
         "icon_hold_action": "@action",
         "icon_double_tap_action": "@action",
-        "time_format": {"values": ["relative", "total", "date", "time", "datetime"], "why": "an object time format (a type and a style) isn't drawn"}
+        "time_format": "@timeFormat"
       }
     },
     "entities": {

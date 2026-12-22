@@ -69,6 +69,10 @@ object TableIntlSource : HaIntl.Source {
         private val relative = json.optJSONObject("relative") ?: JSONObject()
         private val unit = json.optJSONObject("unit") ?: JSONObject()
         private val narrow = json.optJSONObject("unitNarrow") ?: JSONObject()
+
+        /** The units the short style writes in another way than the long one. */
+        private val relativeShort = json.optJSONObject("relativeShort") ?: JSONObject()
+        private val unitShort = json.optJSONObject("unitShort") ?: JSONObject()
         private val listNarrow = json.optString("listUnitNarrow").takeIf { "{0}" in it && "{1}" in it } ?: "{0} {1}"
         private val date = json.optJSONObject("date") ?: JSONObject()
         private val names: List<List<String>> = json.optJSONArray("names")?.let { a -> List(a.length()) { a.optJSONArray(it).strings() } }.orEmpty()
@@ -128,9 +132,9 @@ object TableIntlSource : HaIntl.Source {
             return plural.getOrElse(i) { 'o' }
         }
 
-        // The tables hold HA's default style, "long", the one ha-relative-time and Vitro use.
+        // The long style, HA's default, holds every unit; the short one only those it writes in another way.
         override fun relativeTime(value: Long, unit: String, style: String): String {
-            val u = relative.optJSONObject(unit) ?: return "$value $unit"
+            val u = (if (style == "short") relativeShort.optJSONObject(unit) else null) ?: relative.optJSONObject(unit) ?: return "$value $unit"
             u.optJSONObject("special")?.optString(value.toString())?.takeIf { it.isNotEmpty() }?.let { return it }
             val side = u.optJSONObject(if (value < 0) "past" else "future") ?: return "$value $unit"
             val pattern = side.optString(pluralOf(value).toString()).ifEmpty { side.optString("o") }
@@ -146,7 +150,7 @@ object TableIntlSource : HaIntl.Source {
         override fun listUnitNarrow(first: String, second: String): String = listNarrow.replace("{0}", first).replace("{1}", second)
 
         override fun unitAmount(n: Long, unit: String, style: String): String {
-            val u = this.unit.optJSONObject(unit) ?: return "$n $unit"
+            val u = (if (style == "short") unitShort.optJSONObject(unit) else null) ?: this.unit.optJSONObject(unit) ?: return "$n $unit"
             val pattern = u.optString(pluralOf(n).toString()).ifEmpty { u.optString("o") }
             return pattern.replace("{0}", formatInteger(n))
         }

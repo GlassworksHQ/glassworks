@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaTimestamp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -224,27 +225,14 @@ internal object HaStateDisplay {
     }
 
     /**
-     * `<hui-timestamp-display capitalize>` with [format] (`relative`, `total`, `date`, `time`, `datetime`):
+     * `<hui-timestamp-display capitalize>` with [format] ([HaTimestamp.format]):
      * "5 minutes ago", counting on every second for `relative`/`total`; HA's "Invalid date" for a time it can't read.
      */
     internal fun formatTimestamp(ms: Long?, format: String?, nowMs: Long, ticks: (Long) -> Unit): String {
         if (ms == null) return HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid")
         val fmt = format ?: "relative"
-        if (fmt == "relative" || fmt == "total") ticks(1_000L)
-        return timestampText(ms, fmt, nowMs)
-    }
-
-    /**
-     * `<hui-timestamp-display capitalize>` for [ms] in [format]: `relative` and `total` counted from [nowMs] and
-     * capitalized, `date`, `time` and `datetime` as HA's formatters write them, HA's "Invalid display format" else.
-     */
-    fun timestampText(ms: Long, format: String, nowMs: Long): String = when (format) {
-        "relative" -> HaFormat.capitalize(HaFormat.relativeTime(ms, nowMs))
-        "total" -> HaFormat.capitalize(HaFormat.relativeTime(nowMs, ms, includeTense = false))
-        "date" -> HaFormat.formatDate(ms)
-        "time" -> HaFormat.formatTime(ms)
-        "datetime" -> HaFormat.formatDateTime(ms)
-        else -> HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid_format").ifEmpty { "Invalid display format" }
+        if (HaTimestamp.counts(fmt)) ticks(1_000L)
+        return HaTimestamp.text(ms, fmt, nowMs)
     }
 
     /** `<hui-timestamp-display format="datetime" capitalize>`: the date and time; HA's "Invalid date" for none. */

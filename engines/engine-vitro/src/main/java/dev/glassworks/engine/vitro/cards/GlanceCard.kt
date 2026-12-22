@@ -16,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -46,6 +47,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.showRelativeOr
 
 private const val GRID_BOTTOM_CSS = 4f
 private const val TITLE_SIZE_CSS = 24f
@@ -151,11 +153,12 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 // Without its name on screen an item has no text, or its state alone: TalkBack is told both, as they are when
                 // it asks. An item that shows its name is read from its texts.
                 if (!showName) VitroAccess.role(cell, A11yRole.BUTTON, name = {
-                    listOfNotNull(name.text, state.text.takeIf { showState }).filter { it.isNotBlank() }.joinToString(", ")
+                    listOfNotNull(name.text, state.text.takeIf { showState && !e.hidesState }).filter { it.isNotBlank() }.joinToString(", ")
                 })
                 cell.bindDoubleTapAction(ctx, e.doubleTapAction, e.entity)
                 val cellLp = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(12f) }
-                val glanceCell = GlanceGrid.Cell(cellLp, name.takeIf { showName }, icon.takeIf { showIcon }, state.takeIf { showState })
+                val glanceCell = GlanceGrid.Cell(cellLp, name.takeIf { showName }, icon.takeIf { showIcon }, state.takeIf { showState }, !e.hidesState)
+                if (e.hidesState) state.visibility = View.GONE
                 grid.cells += glanceCell
                 val cellRipple = cell.background
                 var warned = false
@@ -172,6 +175,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     if (missing == warned) return
                     warned = missing
                     glanceCell.warned = missing
+                    // A warning says its entity id whatever the entity's own `show_state`.
+                    if (e.hidesState) state.visibility = if (missing) View.VISIBLE else View.GONE
                     if (missing) {
                         actionsAside = cell.isClickable to cell.isLongClickable
                         cell.isClickable = false
@@ -198,6 +203,11 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     }
                 }
                 val color = e.stateColor ?: cardColor
+                // hui-glance-card: a timestamp state through hui-timestamp-display ("In 3 hours"), else with
+                // `show_last_changed` how long ago the state changed.
+                val since: (EntityState, Long) -> String? = { s, now ->
+                    s.timestampDisplay(now, e.timeFormat) ?: if (e.lastChanged) s.relativeLastChanged(now / 1000.0) else null
+                }
                 observe(e.entity) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
                     if (warned) {
@@ -213,8 +223,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
                     // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
                     name.setTextIfChanged(label)
-                    // hui-glance-card: a timestamp state through hui-timestamp-display ("In 3 hours").
-                    ctx.showTimestampOr(state, s, s?.plainState() ?: "…")
+                    ctx.showRelativeOr(state, s, s?.plainState() ?: "…", since)
                 }
                 row.addView(cell, cellLp)
             }
@@ -274,12 +283,16 @@ internal class GlanceGrid(
     private val showState: Boolean,
     private val start: () -> Float,
 ) : LinearLayout(ctx.context), LaysOutFromOriginY {
-    /** One item: its layout params in its row, and the views it shows. A [warned] item lays itself out. */
-    class Cell(val lp: LinearLayout.LayoutParams, val name: GlanceLine?, val icon: View?, val state: GlanceLine?) {
+    /**
+     * One item: its layout params in its row, and the views it shows; its [state] only as a warning unless it's [stated]. A
+     * [warned] item lays itself out.
+     */
+    class Cell(val lp: LinearLayout.LayoutParams, val name: GlanceLine?, val icon: View?, val state: GlanceLine?, private val stated: Boolean = true) {
         var warned = false
         var nameTop = 0f
         var iconTop = 0f
         var stateTop = 0f
+        val showsState: Boolean get() = state != null && (stated || warned)
         /** The item's share of its row (`calc(100% / columns)`), which [lp] gives up while a warning in the row sets exact widths. */
         val weight = lp.weight
     }
@@ -496,19 +509,15 @@ internal class GlanceGrid(
         for (r in 0 until childCount) {
             val row = getChildAt(r) as? ViewGroup ?: continue
             val rowCells = cells.filter { c -> (c.name ?: c.icon ?: c.state)?.parent?.parent === row }
-            // The item's edges, top to bottom: the name's line, the badge's 8 px margin and 8 px inside it, the 24 px
-            // icon, the same under it, the state's line and the item's 12 px margin.
-            val nameEnd = y + if (showName) line else 0f
-            val iconTop = nameEnd + if (showIcon) 16f * dp else 0f
-            val iconEnd = iconTop + if (showIcon) 24f * dp else 0f
-            val badgeEnd = iconEnd + if (showIcon) 16f * dp else 0f
-            val stateEnd = badgeEnd + if (showState) line else 0f
-            val end = stateEnd + 12f * dp
             fun px(f: Float) = Math.round(f)
+            // An item: the name's line, the badge's 8 px margin and 8 px inside it, the 24 px icon, the same under it, the
+            // state's line and the item's 12 px margin.
+            fun height(c: Cell) = (if (showName) line else 0f) + (if (showIcon) 56f * dp else 0f) + (if (c.showsState) line else 0f) + 12f * dp
             // A warning item: 8 px round its name, its 24 px icon and its entity id ([c]'s lines are those the card shows).
             val warnedHeight = 2 * 8f * dp + (if (showName) line else 0f) + (if (showIcon) 24f * dp else 0f) + (if (showState) line else 0f)
-            // The row is as tall as its tallest item, a warning's margin-box being its own height.
-            val rowHeight = if (rowCells.any { !it.warned }) end - y else warnedHeight
+            // The row is as tall as its tallest item, a warning's margin-box being its own height, and the others are
+            // centered in it (`.entities { align-items: center }`): one without its state sits half a line lower.
+            val rowHeight = rowCells.maxOfOrNull { if (it.warned) warnedHeight else height(it) } ?: warnedHeight
             for (c in rowCells) {
                 if (c.warned) {
                     // A warning lays itself out (8 px all round, centered in its row): the same lines however it came
@@ -529,13 +538,21 @@ internal class GlanceGrid(
                     (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(warnStateEnd) - px(warnIconEnd)
                     continue
                 }
-                (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(nameEnd) - px(y)
+                val top = y + (rowHeight - height(c)) / 2f
+                val nameEnd = top + if (showName) line else 0f
+                val iconTop = nameEnd + if (showIcon) 16f * dp else 0f
+                val iconEnd = iconTop + if (showIcon) 24f * dp else 0f
+                val badgeEnd = iconEnd + if (showIcon) 16f * dp else 0f
+                val stateEnd = badgeEnd + if (c.showsState) line else 0f
+                val end = stateEnd + 12f * dp
+                c.lp.topMargin = px(top) - px(y)
+                (c.name?.layoutParams as? LinearLayout.LayoutParams)?.height = px(nameEnd) - px(top)
                 (c.icon?.layoutParams as? LinearLayout.LayoutParams)?.let {
                     it.topMargin = px(iconTop) - px(nameEnd)
                     it.height = px(iconEnd) - px(iconTop)
                     it.bottomMargin = px(badgeEnd) - px(iconEnd)
                 }
-                c.nameTop = y
+                c.nameTop = top
                 c.iconTop = iconTop
                 c.stateTop = badgeEnd
                 (c.state?.layoutParams as? LinearLayout.LayoutParams)?.height = px(stateEnd) - px(badgeEnd)

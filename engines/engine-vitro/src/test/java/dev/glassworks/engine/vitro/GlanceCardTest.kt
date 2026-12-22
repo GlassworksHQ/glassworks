@@ -136,6 +136,43 @@ class GlanceCardTest {
         else -> emptyList()
     }
 
+    private fun words(v: View) = texts(v).filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
+
+    @Test
+    fun anItemHidesItsOwnStateAndSitsInTheMiddleOfItsRow() {
+        val card = glance(entities = """[{"entity": "light.kitchen", "show_state": false}, "switch.patio"]""")
+        val (without, with) = cells(card)
+        assertEquals(listOf("Kitchen Pendant"), words(without))
+        assertEquals(listOf("Patio Heater", "On"), words(with))
+        // `.entities { align-items: center }`: half of the 22.4 px line it doesn't have, at 1.5x.
+        assertEquals(17, without.top - with.top)
+        assertEquals("the row is as tall as ever", glance().content(), card.content())
+        assertEquals("a row without any state is a line shorter", glance(""", "show_state": false""").content(), glance(entities = """[{"entity": "light.kitchen", "show_state": false}]""").content())
+        // A `show_state` that isn't `false` is none.
+        assertEquals(listOf("Kitchen Pendant", "On"), words(glance(entities = """[{"entity": "light.kitchen", "show_state": 0}]""")))
+    }
+
+    @Test
+    fun anItemSaysHowLongAgoItChanged() {
+        val ctx = context()
+        fun put(state: String, ago: Long) = ctx.store.putLocal(EntityState("light.kitchen", state, mapOf("friendly_name" to "Kitchen"), lastChanged = (System.currentTimeMillis() - ago) / 1000.0))
+        put("on", 5 * 60_000L)
+        val card = glance(entities = """[{"entity": "light.kitchen", "show_last_changed": true}, {"entity": "light.kitchen", "show_last_changed": false}]""", ctx = ctx)
+        assertEquals(listOf(listOf("Kitchen", "5 minutes ago"), listOf("Kitchen", "On")), cells(card).map(::words))
+        put("off", 0L)
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf(listOf("Kitchen", "Now"), listOf("Kitchen", "Off")), cells(card).map(::words))
+    }
+
+    @Test
+    fun aMissingEntityIsNamedWhateverItsShowState() {
+        val ctx = context()
+        // Home Assistant has answered, without a light.hall.
+        ctx.store.markSnapshot(emptySet())
+        val card = glance(entities = """[{"entity": "light.hall", "show_state": false}, "switch.patio"]""", ctx = ctx)
+        assertEquals(listOf("Entity not found", "light.hall"), words(cells(card).first()))
+    }
+
     @Test
     fun aStackKeepsTheTitleFractionThroughTheGlanceStateBaseline() {
         // x-census-horizontal-stack-of-vertical-stacks (#2912). At w150 Humidity wraps to seven lines,

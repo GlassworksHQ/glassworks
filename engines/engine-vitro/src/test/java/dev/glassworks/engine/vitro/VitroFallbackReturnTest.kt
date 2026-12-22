@@ -1996,12 +1996,12 @@ class VitroFallbackReturnTest {
         return page
     }
 
-    private fun openLounge(fb: RecordingEngine, admin: Boolean = false, withValve: Boolean = false): Page {
+    private fun openLounge(fb: RecordingEngine, admin: Boolean = false, withDate: Boolean = false): Page {
         if (!admin) server.currentUser = wallUser
         val registry = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","ai":"lounge"}],"entity_categories":{}}""")
-        if (withValve) {
-            server.initialEntities.put("valve.tap", JSONObject("""{"s":"closed","a":{}}"""))
-            registry.getJSONArray("entities").put(JSONObject("""{"ei":"valve.tap","ai":"lounge"}"""))
+        if (withDate) {
+            server.initialEntities.put("date.bin_day", JSONObject("""{"s":"2026-11-17","a":{}}"""))
+            registry.getJSONArray("entities").put(JSONObject("""{"ei":"date.bin_day","ai":"lounge"}"""))
         }
         server.entityRegistryDisplay = registry
         val page = homePanel(fb, summaryPanels + ("home" to "home"))
@@ -2024,13 +2024,13 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
-    @Test fun homeAreaWithAnUnsupportedValveTileOpensTheWholeRoomInHA() {
+    @Test fun homeAreaWithAnUnsupportedDateTileOpensTheWholeRoomInHA() {
         val fb = RecordingEngine()
-        val page = openLounge(fb, withValve = true)
+        val page = openLounge(fb, withDate = true)
         val room = vitroView(page).dashboard!!.views.single { it.path == "areas-lounge" }
         assertFalse(room.strategy)
         val entities = room.sections.flatMap { it.cards }.mapNotNull { it.raw.opt("entity") }
-        assertTrue(entities.containsAll(listOf("light.lounge_lamp", "valve.tap")))
+        assertTrue(entities.containsAll(listOf("light.lounge_lamp", "date.bin_day")))
         awaitMain("the whole room in HA") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         assertEquals(listOf("$base/home/areas-lounge"), fb.fallbackPage().loads.toList())
         assertEquals(View.GONE, vitroView(page).visibility)
