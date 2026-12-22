@@ -44,7 +44,7 @@ below lists its own one by one.
 - **Switch the wall base's relays on screen while Home Assistant is unreachable.** A tab appears on the right edge when Home
   Assistant stops answering. Pull it out, or tap it, for a switch per relay. It goes away when Home Assistant is back.
   (#3532)
-- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
+- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from Vitro's cards.** The pop-up
   and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
   - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and

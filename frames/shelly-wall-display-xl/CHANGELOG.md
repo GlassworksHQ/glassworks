@@ -48,7 +48,7 @@ under 1.2.0-beta.1.
 - **The top button switches the relay while Home Assistant is unreachable.** Its LED shows whether the relay is on. When
   Home Assistant is back, the button and its LED go back to their own job. It stays out of the way if another button is
   in Relay mode, or if the wall switch isn't linked to the relay. (#3554)
-- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
+- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from Vitro's cards.** The pop-up
   and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
   - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and

@@ -43,7 +43,7 @@ below lists its own one by one. Both builds get every change unless a line says 
   shows up in Home Assistant next to the four built-in ones. (#3217)
 - **The Screen, Camera and Notifications pages offer their Home Assistant blueprints,** as on the Aqara S1 Plus.
   (#2832)
-- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
+- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from Vitro's cards.** The pop-up
   and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
   - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and
