@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
@@ -17,6 +18,8 @@ import android.widget.ImageView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.runGuarded
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -83,6 +86,9 @@ internal class PictureImageElement(
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
     private var imageRequest = 0
+    private var rawBitmap: Bitmap? = null
+    private var filteredBitmap: Bitmap? = null
+    private var activeFilterSteps: List<ColorMatrix> = emptyList()
     private var natWidth = 0
     private var natHeight = 0
     private var windowVisible = false
@@ -100,12 +106,11 @@ internal class PictureImageElement(
             if (!stream) feed?.onSnapshotError = { err.visibility = VISIBLE }
         }
         bindActions(this)
-        if (!clickable) isClickable = false
 
         cameraImage?.let { cam ->
             observe(cam) { s ->
                 latestCameraPicture = s?.entityPicture
-                setCameraUnavailable(s?.state == "unavailable", s?.entityPicture)
+                if (placeholder != null) setCameraUnavailable(s == null || s.state == "unavailable", s?.entityPicture)
             }
         }
         imageEntity?.let { ie ->
@@ -123,6 +128,10 @@ internal class PictureImageElement(
         updateVisuals()
     }
 
+    internal fun stopFeed() {
+        runGuarded("camera") { feed?.stop() }
+    }
+
     private fun imageEntityUrl(id: String, s: EntityState?): String? = PictureCardView.imageEntityProxyUrl(id, s)
 
     private fun setCameraUnavailable(unavailable: Boolean, picture: String?) {
@@ -132,7 +141,7 @@ internal class PictureImageElement(
         imageView.visibility = if (unavailable) INVISIBLE else VISIBLE
         streamHost?.visibility = if (unavailable) INVISIBLE else VISIBLE
         if (!unavailable) latestCameraPicture = picture
-        if (unavailable) feed?.stop() else followShown()
+        if (unavailable) runGuarded("camera") { feed?.stop() } else followShown()
     }
 
     private fun updateVisuals() {
@@ -164,11 +173,23 @@ internal class PictureImageElement(
             if (source != null) loadImage(source) else {
                 ++imageRequest
                 loadingUrl = null
-                shownUrl = null
-                imageView.setImageDrawable(null)
+                clearShownImage()
             }
         }
         applyFilter(stateObj, entityState, imageFallback)
+    }
+
+    private fun clearShownImage() {
+        shownUrl = null
+        rawBitmap = null
+        filteredBitmap?.recycle()
+        filteredBitmap = null
+        imageView.setImageDrawable(null)
+        if (natWidth != 0 || natHeight != 0) {
+            natWidth = 0
+            natHeight = 0
+            requestLayout()
+        }
     }
 
     private fun applyFilter(stateObj: EntityState?, entityState: String, imageFallback: Boolean) {
@@ -185,14 +206,35 @@ internal class PictureImageElement(
             parts.isNotEmpty() -> parts.joinToString("\u0020")
             else -> null
         }
-        val colorFilter = CssFilter.matrix(css)?.let { ColorMatrixColorFilter(it) }
-        imageView.colorFilter = colorFilter
+        activeFilterSteps = CssFilter.steps(css)
+        renderBitmap()
         streamHost?.let { host ->
+            val colorFilter = CssFilter.matrix(css)?.let { ColorMatrixColorFilter(it) }
             if (colorFilter != null) {
                 host.setLayerType(LAYER_TYPE_HARDWARE, Paint().apply { this.colorFilter = colorFilter })
             } else if (host.layerType != LAYER_TYPE_NONE) {
                 host.setLayerType(LAYER_TYPE_NONE, null)
             }
+        }
+    }
+
+    private fun renderBitmap() {
+        filteredBitmap?.recycle()
+        filteredBitmap = null
+        val src = rawBitmap
+        if (src == null) {
+            imageView.colorFilter = null
+            imageView.setImageDrawable(null)
+            return
+        }
+        if (activeFilterSteps.size <= 1) {
+            imageView.colorFilter = activeFilterSteps.singleOrNull()?.let { ColorMatrixColorFilter(it) }
+            imageView.setImageBitmap(src)
+        } else {
+            val out = CssFilter.applySteps(src, activeFilterSteps)
+            filteredBitmap = out
+            imageView.colorFilter = null
+            imageView.setImageBitmap(out)
         }
     }
 
@@ -204,10 +246,13 @@ internal class PictureImageElement(
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this) { bmp ->
+        ctx.loadImage(url, this, dropped = { if (loadingUrl == url) loadingUrl = null }) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
-            if (bmp == null) return@loadImage
+            if (bmp == null) {
+                clearShownImage()
+                return@loadImage
+            }
             shownUrl = url
             showBitmap(bmp)
         }
@@ -215,8 +260,10 @@ internal class PictureImageElement(
 
     private fun showBitmap(bmp: Bitmap) {
         if (!cameraUnavailable) placeholder?.visibility = GONE
-        imageView.setImageBitmap(bmp)
-        takeNaturalSize(bmp.width, bmp.height)
+        rawBitmap = bmp
+        renderBitmap()
+        val (natW, natH) = VitroImageCache.naturalSize(bmp) ?: (bmp.width to bmp.height)
+        takeNaturalSize(natW, natH)
     }
 
     private fun takeNaturalSize(w: Int, h: Int) {
@@ -235,6 +282,8 @@ internal class PictureImageElement(
         val hSize = MeasureSpec.getSize(heightMeasureSpec)
         val hostW = when {
             wMode == MeasureSpec.EXACTLY -> wSize
+            // Without an explicit width, HA's `.ratio` div has position:absolute img -> 0 intrinsic width.
+            aspectRatio != null -> 0
             natWidth > 0 -> {
                 val natural = (natWidth * ctx.dp).roundToInt()
                 if (wMode == MeasureSpec.AT_MOST) minOf(natural, wSize) else natural
@@ -282,6 +331,8 @@ internal class PictureImageElement(
             viewTreeObserver.addOnScrollChangedListener(onScrolled)
             viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
             followOnScreen()
+        } else if (shownUrl == null && loadingUrl == null) {
+            updateVisuals()
         }
     }
 
@@ -290,7 +341,7 @@ internal class PictureImageElement(
             viewTreeObserver.removeOnScrollChangedListener(onScrolled)
             viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
         }
-        feed?.stop()
+        runGuarded("camera") { feed?.stop() }
         super.onDetachedFromWindow()
     }
 
@@ -309,17 +360,19 @@ internal class PictureImageElement(
         val f = feed ?: return
         if (!isAttachedToWindow) return
         val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        f.setOnScreen(on)
+        runGuarded("camera") { f.setOnScreen(on) }
     }
 
     private fun followShown() {
         val f = feed ?: return
         if (cameraUnavailable) return
-        if (isShown && windowVisible) {
-            f.start()
-            f.setActive(true)
-        } else {
-            f.setActive(false)
+        runGuarded("camera") {
+            if (isShown && windowVisible) {
+                f.start()
+                f.setActive(true)
+            } else {
+                f.setActive(false)
+            }
         }
     }
 }

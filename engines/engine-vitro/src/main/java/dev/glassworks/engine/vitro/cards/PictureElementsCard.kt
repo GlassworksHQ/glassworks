@@ -5,8 +5,11 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Matrix
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -89,6 +92,10 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
+    override fun onCardFailed() {
+        for (i in 0 until floorplan.childCount) (floorplan.getChildAt(i) as? PictureImageElement)?.stopFeed()
+    }
+
     init {
         floorplan.ratio = fixedRatio ?: DEFAULT_RATIO
         floorplan.addView(imageView, FloorplanLayout.Params(fill = true))
@@ -145,32 +152,38 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val explicitSize = widthSize != null || heightSize != null
         val built: View = when (el.type) {
             "state-icon" -> stateIcon(el, bindOwnActions = !explicitSize)
-            "state-label" -> stateLabel(el, bindOwnActions = !explicitSize)
+            "state-label" -> stateLabel(el, bindOwnActions = true)
             "state-badge" -> stateBadge(el, bindOwnActions = !explicitSize)
             "icon" -> plainIcon(el, bindOwnActions = !explicitSize)
             // createHuiElement turns `action-button` into `service-button`.
             "service-button", "action-button" -> serviceButton(el)
-            "image" -> PictureImageElement(ctx, el.raw, ::observe) { v -> bindActions(v, el, "more-info") }
+            "image" -> PictureImageElement(ctx, el.raw, ::observe) { v ->
+                bindActions(v, el, "more-info", warnWhenMissing = false, passThroughWhenNone = true)
+            }
             else -> return
         }
         val view: View = if (explicitSize && el.type != "image") {
-            val isButton = el.type == "service-button" || el.type == "action-button"
-            ElementBox(ctx.context, built, fillWidth = isButton).also { box ->
-                if (!isButton) bindActions(box, el, "more-info")
+            val ownActions = el.type == "service-button" || el.type == "action-button" || el.type == "state-label"
+            ElementBox(ctx.context, built, spillTouch = ownActions).also { box ->
+                if (!ownActions) bindActions(box, el, "more-info")
             }
         } else {
             built
         }
-        el.title?.let { view.contentDescription = it }
+        fun setDescription(desc: String?) {
+            view.contentDescription = desc
+            if (built !== view && built !is ViewGroup) built.contentDescription = desc
+        }
+        el.title?.let(::setDescription)
         // HA's tooltip (computeTooltip) when the element has no title: "Window light: Off", what TalkBack reads.
-        val eid = el.entity
+        val eid = el.entity ?: el.raw.text("camera_image") ?: el.raw.text("image_entity")
         if (el.title == null && eid != null && el.type != "state-label") {
-            observe(eid) { s -> view.contentDescription = s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid }
+            observe(eid) { s -> setDescription(s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid) }
         }
         // The element's own `opacity` (#3335). `toFloatOrNull` takes the spaces around it, as CSS does (" 0.25 ").
         style?.text("opacity")?.toFloatOrNull()?.let { view.alpha = it.coerceIn(0f, 1f) }
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
-        if (el.title == null && eid == null && el.type != "state-label") view.contentDescription = PictureTooltip.of(el.raw)
+        if (el.title == null && eid == null && el.type != "state-label") setDescription(PictureTooltip.of(el.raw))
         floorplan.addView(
             view,
             FloorplanLayout.Params(
@@ -223,16 +236,38 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     /** Whether [eid] doesn't exist, as an element's `!stateObj` reads it: HA draws its hui-warning-element then. */
     private fun warnsMissing(eid: String, s: EntityState?): Boolean = s == null && ctx.store.isMissing(eid)
 
-    private fun bindActions(view: View, el: PictureElement, defaultTap: String) {
-        val tap = ActionConfig.parse(el.raw.optJSONObject("tap_action"), defaultTap)
-        val hold = ActionConfig.parse(el.raw.optJSONObject("hold_action"), "more-info")
-        view.isClickable = true
+    private fun bindActions(
+        view: View,
+        el: PictureElement,
+        defaultTap: String,
+        warnWhenMissing: Boolean = true,
+        passThroughWhenNone: Boolean = false,
+    ) {
+        val tap = if (el.raw.has("tap_action") && el.raw.isNull("tap_action")) {
+            ActionConfig("none")
+        } else {
+            ActionConfig.parse(el.raw.optJSONObject("tap_action"), defaultTap)
+        }
+        val hold = if (el.raw.has("hold_action") && el.raw.isNull("hold_action")) {
+            ActionConfig("none")
+        } else {
+            ActionConfig.parse(el.raw.optJSONObject("hold_action"), "more-info")
+        }
+        val dbl = ActionConfig.doubleTap(el.raw)
+        // HA's handleAction entity fallback order: action.entity, then entity, then camera_image, then image_entity.
+        val targetEntity = el.entity ?: el.raw.text("camera_image") ?: el.raw.text("image_entity")
         // hui-warning-element, drawn while the entity doesn't exist, has no action handler: no tap, hold or double tap
-        // acts then, and they act again once the entity is back.
-        fun missing() = el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } == true
-        view.setGuardedClickListener { if (!missing()) ctx.performAction(tap, el.entity) }
-        view.bindHoldAction(ctx, hold, el.entity) { !missing() }
-        view.bindDoubleTapAction(ctx, ActionConfig.doubleTap(el.raw), el.entity) { !missing() }
+        // acts then, and they act again once the entity is back. Image elements have no missing-entity warning.
+        fun missing() = warnWhenMissing && el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } == true
+        if (passThroughWhenNone && tap.action == "none" && dbl == null) {
+            view.setOnClickListener(null)
+            view.isClickable = false
+        } else {
+            view.isClickable = true
+            view.setGuardedClickListener { if (!missing()) ctx.performAction(tap, targetEntity) }
+        }
+        view.bindHoldAction(ctx, hold, targetEntity) { !missing() }
+        view.bindDoubleTapAction(ctx, dbl, targetEntity) { !missing() }
     }
 
     private fun overlayColor(alpha: Float) = CardSurface.withAlpha(ctx.theme.cardBackgroundColor, alpha)
@@ -543,6 +578,75 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 c.scaleY = r.scaleY
             }
         }
+    }
+
+    private var spillBox: ElementBox? = null
+    private val touchInv = Matrix()
+    private val touchPt = FloatArray(2)
+
+    private fun toLocal(child: View, x: Float, y: Float): Boolean {
+        touchPt[0] = x - child.left
+        touchPt[1] = y - child.top
+        if (!child.matrix.isIdentity) {
+            if (!child.matrix.invert(touchInv)) return false
+            touchInv.mapPoints(touchPt)
+        }
+        return true
+    }
+
+    private fun sendToSpill(box: ElementBox, ev: MotionEvent): Boolean {
+        if (!toLocal(box, ev.x, ev.y)) return false
+        val c = box.content
+        val copy = MotionEvent.obtain(ev)
+        copy.setLocation(touchPt[0] - c.left, touchPt[1] - c.top)
+        return try { c.dispatchTouchEvent(copy) } finally { copy.recycle() }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val action = ev.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            spillBox = null
+            for (i in childCount - 1 downTo 1) {
+                val c = getChildAt(i)
+                if (c.visibility != VISIBLE || !toLocal(c, ev.x, ev.y)) continue
+                val inBox = touchPt[0] >= 0f && touchPt[0] < c.width && touchPt[1] >= 0f && touchPt[1] < c.height
+                if (c is ElementBox && c.spillTouch) {
+                    val inner = c.content
+                    val inContent = touchPt[0] >= inner.left && touchPt[0] < inner.right &&
+                        touchPt[1] >= inner.top && touchPt[1] < inner.bottom
+                    if (!inBox && inContent) {
+                        if (sendToSpill(c, ev)) {
+                            spillBox = c
+                            return true
+                        }
+                    } else if (inContent) {
+                        break
+                    }
+                } else if (inBox) {
+                    break
+                }
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+        val active = spillBox ?: return super.dispatchTouchEvent(ev)
+        val handled = sendToSpill(active, ev)
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) spillBox = null
+        return handled
+    }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        // Android's View.draw(canvas, parent, t) creates a saveLayerAlpha clipped to child's own bounds when alpha < 1,
+        // which clips overflowing elements (oversized state-icon, wrapped service-button, narrow state-label, non-clickable
+        // image). Draw those into a floorplan-sized alpha layer instead so overflow stays visible up to the card edge.
+        val a = child.alpha
+        if (a >= 1f || child !is ViewGroup || child.clipChildren) return super.drawChild(canvas, child, drawingTime)
+        if (a <= 0f || child.visibility != VISIBLE) return false
+        val layer = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (a * 255f).roundToInt().coerceIn(0, 255))
+        canvas.translate(child.left.toFloat(), child.top.toFloat())
+        if (!child.matrix.isIdentity) canvas.concat(child.matrix)
+        child.draw(canvas)
+        canvas.restoreToCount(layer)
+        return false
     }
 }
 

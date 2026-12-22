@@ -8,6 +8,8 @@ import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.FlexMinWidth
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.pageRtl
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -244,7 +246,7 @@ internal fun parseElementTransform(raw: String?): ElementTransform? {
 internal class ElementBox(
     context: Context,
     val content: View,
-    private val fillWidth: Boolean = false,
+    internal val spillTouch: Boolean = false,
 ) : FrameLayout(context), FlexMinWidth {
     init {
         clipChildren = false
@@ -258,8 +260,14 @@ internal class ElementBox(
         val wExact = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
         val hExact = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        if (fillWidth && wExact) {
-            content.measure(widthMeasureSpec, free)
+        if (wExact && content is FlexMinWidth) {
+            // ha-progress-button is inline-block: shrink-to-fit inside the explicit width (keeps natural pill width
+            // when wider than the pill, wraps down to minContentWidth and overflows when narrower).
+            content.measure(free, free)
+            val maxW = content.measuredWidth
+            val minW = content.minContentWidth()
+            val used = minOf(maxOf(minW, MeasureSpec.getSize(widthMeasureSpec)), maxW)
+            if (used != maxW) content.measure(MeasureSpec.makeMeasureSpec(used, MeasureSpec.EXACTLY), free)
         } else {
             // measureChild honours content.layoutParams (e.g. state-icon's 40x40 badge box and icon's line box).
             measureChild(content, free, free)
@@ -270,6 +278,7 @@ internal class ElementBox(
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        content.layout(0, 0, content.measuredWidth, content.measuredHeight)
+        val x = inlineLeft(pageRtl(this), right - left, 0, content.measuredWidth)
+        content.layout(x, 0, x + content.measuredWidth, content.measuredHeight)
     }
 }

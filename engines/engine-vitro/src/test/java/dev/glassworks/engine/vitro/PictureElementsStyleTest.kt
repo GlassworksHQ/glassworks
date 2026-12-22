@@ -319,15 +319,16 @@ class PictureElementsStyleTest {
     @Test
     fun explicitWidthAndHeightSizeElementHostWhileKeepingInnerContentTopLeft() {
         // #3468: explicit width/height size the element host (px or % of floorplan), while state-label/state-icon keep
-        // their natural content top-left aligned (not vertically centered inside a taller host), and service-button's
-        // pill stretches to the explicit width while staying at the top.
+        // their natural content top-left aligned (not vertically centered inside a taller host), and service-button
+        // shrinks-to-fit inside its explicit width (natural width when wider, wraps to min-content when narrower).
         store.putLocal(EntityState("sensor.t", "74", mapOf("unit_of_measurement" to "%")))
         store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
         val card = card(
             """
             {"type": "state-label", "entity": "sensor.t", "style": {"left": "10px", "top": "20px", "width": "90px", "height": "60px", "transform": "none"}},
             {"type": "state-icon", "entity": "light.a", "style": {"left": "120px", "top": "20px", "width": "80px", "height": "60px", "transform": "none"}},
-            {"type": "service-button", "title": "Go", "action": "light.turn_on", "style": {"left": "220px", "top": "20px", "width": "120px", "height": "60px", "transform": "none"}}
+            {"type": "service-button", "title": "Lights off", "action": "light.turn_on", "style": {"left": "220px", "top": "20px", "width": "160px", "height": "60px", "transform": "none"}},
+            {"type": "service-button", "title": "Lights off", "action": "light.turn_on", "style": {"left": "220px", "top": "100px", "width": "40px", "height": "60px", "transform": "none"}}
             """,
         )
         val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
@@ -348,9 +349,16 @@ class PictureElementsStyleTest {
         assertEquals("40px state-badge sits at top-left of 80x60 host", 0 to 0, badge.left to badge.top)
         assertEquals((40 * dp).toInt(), badge.width)
 
-        val btnHost = floor.getChildAt(3)
-        assertEquals((120 * dp).toInt(), btnHost.width)
-        assertEquals((60 * dp).toInt(), btnHost.height)
+        val wideBtnHost = floor.getChildAt(3) as ViewGroup
+        val wideBtn = wideBtnHost.getChildAt(0)
+        assertEquals((160 * dp).toInt(), wideBtnHost.width)
+        assertEquals((60 * dp).toInt(), wideBtnHost.height)
+        assertTrue("wide service-button pill keeps natural width (${wideBtn.width} < ${wideBtnHost.width})", wideBtn.width < wideBtnHost.width)
+
+        val narrowBtnHost = floor.getChildAt(4) as ViewGroup
+        val narrowBtn = narrowBtnHost.getChildAt(0)
+        assertEquals((40 * dp).toInt(), narrowBtnHost.width)
+        assertTrue("narrow service-button pill wraps to min-content and overflows 40px host (${narrowBtn.width} > ${narrowBtnHost.width})", narrowBtn.width > narrowBtnHost.width)
     }
 
     @Test
@@ -402,5 +410,69 @@ class PictureElementsStyleTest {
         assertEquals(45f, rotScale.rotation, 1e-2f)
         assertEquals(2f, rotScale.scaleX, 1e-2f)
         assertEquals(1f, rotScale.scaleY, 1e-2f)
+    }
+
+    @Test
+    fun elementBoxPlacesContentOnRightInRtl() {
+        store.putLocal(EntityState("sensor.t", "74", mapOf("unit_of_measurement" to "%")))
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        val prev = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "ar"), notify = false)
+        try {
+            val card = card(
+                """
+                {"type": "state-label", "entity": "sensor.t", "style": {"left": "10px", "top": "10px", "width": "140px", "transform": "none"}},
+                {"type": "state-icon", "entity": "light.a", "style": {"left": "10px", "top": "50px", "width": "140px", "transform": "none"}},
+                {"type": "icon", "icon": "mdi:home", "style": {"left": "10px", "top": "100px", "width": "140px", "transform": "none"}},
+                {"type": "state-badge", "entity": "sensor.t", "style": {"left": "10px", "top": "140px", "width": "140px", "transform": "none"}},
+                {"type": "service-button", "title": "Go", "action": "light.turn_on", "style": {"left": "10px", "top": "210px", "width": "140px", "transform": "none"}}
+                """,
+            )
+            val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+            for (i in 1..5) {
+                val box = floor.getChildAt(i) as ViewGroup
+                val content = box.getChildAt(0)
+                assertEquals("RTL element #$i aligns content to right edge of ElementBox", box.width, content.right)
+                assertTrue("RTL element #$i is not at x=0", content.left > 0)
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun sizedStateLabelHitTestsOnlyItsTextIncludingOverflow() {
+        store.putLocal(EntityState("sensor.t", "74", mapOf("unit_of_measurement" to "%")))
+        val opened = mutableListOf<String>()
+        val ctx = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it }))
+        val card = PictureElementsCardView(
+            ctx,
+            LovelaceParser.parseCard(JSONObject(
+                """{"type": "picture-elements", "image": "/x.png", "elements": [
+                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "0px", "top": "10px", "width": "100%", "transform": "none"}},
+                    {"type": "state-label", "entity": "sensor.t", "prefix": "Long overflow ", "style": {"left": "10px", "top": "70px", "width": "24px", "transform": "none"}}
+                ]}""",
+            )),
+        )
+        activity.setContentView(card)
+        idleMainLooper()
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        fun tap(xDp: Float, yDp: Float): Boolean {
+            opened.clear()
+            val at = IntArray(2).also { floor.getLocationInWindow(it) }
+            val x = at[0] + xDp * dp
+            val y = at[1] + yDp * dp
+            val t = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val e = android.view.MotionEvent.obtain(t, t + 40, action, x, y, 0)
+                card.rootView.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            idleMainLooper()
+            return opened == listOf("sensor.t")
+        }
+        assertTrue("width: 100% label takes taps on its text", tap(20f, 25f))
+        assertFalse("width: 100% label ignores taps outside its text", tap(250f, 25f))
+        assertTrue("narrow label takes taps on overflowing text past its 24px box", tap(80f, 85f))
     }
 }

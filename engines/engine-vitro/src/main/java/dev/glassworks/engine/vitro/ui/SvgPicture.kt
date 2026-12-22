@@ -312,8 +312,20 @@ internal object SvgPicture {
         svg.setDocumentHeight("100%")
         val bw = if (ratio >= 1f) maxDim else (maxDim * ratio).toInt().coerceAtLeast(1)
         val bh = if (ratio >= 1f) (maxDim / ratio).toInt().coerceAtLeast(1) else maxDim
+        val natW = when {
+            w > 0f -> w
+            h > 0f -> h * ratio
+            else -> DEFAULT_WIDTH
+        }
+        val natH = when {
+            h > 0f -> h
+            w > 0f -> w / ratio
+            vb != null -> DEFAULT_WIDTH / ratio
+            else -> DEFAULT_HEIGHT
+        }
         Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also {
             svg.renderToCanvas(Canvas(it), RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), bh.toFloat()))
+            VitroImageCache.recordNaturalSize(it, Math.round(natW).coerceAtLeast(1), Math.round(natH).coerceAtLeast(1))
         }
     } catch (e: Exception) {
         null

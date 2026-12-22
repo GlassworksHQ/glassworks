@@ -4,22 +4,27 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * CSS `filter` functions as one [ColorMatrix], composed left to right like the browser: `grayscale`, `saturate`,
+ * CSS `filter` functions as [ColorMatrix] steps, composed left to right like the browser: `grayscale`, `saturate`,
  * `sepia`, `brightness`, `contrast`, `invert`, `opacity` and `hue-rotate` (the Filter Effects spec's matrices).
- * Anything else (blur, drop-shadow, url()) is skipped. Null when nothing applies.
+ * Anything else (blur, drop-shadow, url()) is skipped. Null / empty when nothing applies.
  */
 object CssFilter {
     private val FN = Regex("""([a-z-]+)\(\s*([^)]*)\)""")
 
-    fun matrix(css: String?): ColorMatrix? {
-        val src = css?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() && it != "none" } ?: return null
-        var out: ColorMatrix? = null
+    /** Each supported CSS filter function in order, for per-step clamping ([applySteps]). */
+    fun steps(css: String?): List<ColorMatrix> {
+        val src = css?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() && it != "none" } ?: return emptyList()
+        val out = ArrayList<ColorMatrix>(2)
         for (m in FN.findAll(src)) {
             val f = m.groupValues[1]
             val arg = m.groupValues[2].trim()
@@ -50,8 +55,32 @@ object CssFilter {
                 "hue-rotate" -> hueRotate(angle(arg))
                 else -> null
             } ?: continue
-            out = (out ?: ColorMatrix()).also { it.postConcat(step) }
+            out += step
         }
+        return out
+    }
+
+    /** Applies [steps] sequentially to [src], clamping channels to [0, 255] after each step as CSS Filter Effects does. */
+    fun applySteps(src: Bitmap, steps: List<ColorMatrix>): Bitmap {
+        var cur = src
+        var owned = false
+        val paint = Paint()
+        for (step in steps) {
+            val next = Bitmap.createBitmap(cur.width, cur.height, Bitmap.Config.ARGB_8888)
+            paint.colorFilter = ColorMatrixColorFilter(step)
+            Canvas(next).drawBitmap(cur, 0f, 0f, paint)
+            if (owned) cur.recycle()
+            cur = next
+            owned = true
+        }
+        return cur
+    }
+
+    fun matrix(css: String?): ColorMatrix? {
+        val list = steps(css)
+        if (list.isEmpty()) return null
+        val out = ColorMatrix()
+        for (step in list) out.postConcat(step)
         return out
     }
 

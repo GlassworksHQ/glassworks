@@ -65,12 +65,16 @@ class PictureImageElementTest {
         dark: Boolean = true,
         openMoreInfo: (String) -> Unit = {},
         haVersion: String = "2026.12.2",
+        widthDp: Int = 400,
+        callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
+        awaitLoads: Boolean = true,
     ): PictureElementsCardView {
-        val bg = pngDataUri(400, 200, Color.DKGRAY)
+        val bg = pngDataUri(widthDp, 200, Color.DKGRAY)
         val session = testSession(
             store = store,
             openMoreInfo = openMoreInfo,
             haConfig = { JSONObject().put("version", haVersion) },
+            callWs = callWs,
         )
         val ctx = testContext(activity, store, theme = testTheme(dark), session = session)
         val card = PictureElementsCardView(
@@ -79,20 +83,22 @@ class PictureImageElementTest {
         )
         activity.setContentView(card)
         card.measure(
-            View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((widthDp * dp).toInt(), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
-        val deadline = System.nanoTime() + 2_000_000_000L
-        while (System.nanoTime() < deadline) {
-            idleMainLooper()
-            val pending = all(card).filterIsInstance<ImageView>().any { it.visibility == View.VISIBLE && it.drawable == null }
-            if (!pending) break
-            Thread.sleep(5)
+        if (awaitLoads) {
+            val deadline = System.nanoTime() + 2_000_000_000L
+            while (System.nanoTime() < deadline) {
+                idleMainLooper()
+                val pending = all(card).filterIsInstance<ImageView>().any { it.visibility == View.VISIBLE && it.drawable == null }
+                if (!pending) break
+                Thread.sleep(5)
+            }
         }
         idleMainLooper()
         card.measure(
-            View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((widthDp * dp).toInt(), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
@@ -260,5 +266,260 @@ class PictureImageElementTest {
         val tapEl = floor.getChildAt(2)
         assertTrue(tapEl.performClick())
         assertEquals(listOf("light.a"), opened)
+    }
+
+    @Test
+    fun cameraAndImageEntityFallbackActionsWorkForTapHoldAndActionEntityOverride() {
+        store.putLocal(EntityState("camera.porch", "idle", mapOf("friendly_name" to "Porch")))
+        store.putLocal(EntityState("image.front", "2026-01-01", mapOf("friendly_name" to "Front")))
+        val opened = mutableListOf<String>()
+        val card = buildCard(
+            """
+            {"type": "image", "camera_image": "camera.porch", "style": {"left": "20%", "top": "50%", "width": "60px"}},
+            {"type": "image", "image_entity": "image.front", "style": {"left": "50%", "top": "50%", "width": "60px"}},
+            {"type": "image", "camera_image": "camera.porch", "tap_action": {"action": "more-info", "entity": "light.tap_override"}, "hold_action": {"action": "more-info", "entity": "light.hold_override"}, "style": {"left": "80%", "top": "50%", "width": "60px"}}
+            """,
+            openMoreInfo = { opened += it },
+            awaitLoads = false,
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        floor.getChildAt(1).performClick()
+        floor.getChildAt(1).performLongClick()
+        floor.getChildAt(2).performClick()
+        floor.getChildAt(2).performLongClick()
+        floor.getChildAt(3).performClick()
+        floor.getChildAt(3).performLongClick()
+        assertEquals(
+            listOf("camera.porch", "camera.porch", "image.front", "image.front", "light.tap_override", "light.hold_override"),
+            opened,
+        )
+    }
+
+    @Test
+    fun naturalSizeWithoutWidthUsesFileDimensionsForSvgAndLargeBitmaps() {
+        val svg24 = "data:image/svg+xml;base64," + Base64.encodeToString(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" fill="#ffaa00"/></svg>""".toByteArray(),
+            Base64.NO_WRAP,
+        )
+        val svgViewBoxOnly = "data:image/svg+xml;base64," + Base64.encodeToString(
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20" fill="#00aaff"/></svg>""".toByteArray(),
+            Base64.NO_WRAP,
+        )
+        val largePng = pngDataUri(800, 400, Color.GREEN)
+        val card = buildCard(
+            """
+            {"type": "image", "image": "$svg24", "style": {"left": "0%", "top": "10%", "transform": "none"}},
+            {"type": "image", "image": "$largePng", "style": {"left": "0%", "top": "30%", "transform": "none"}},
+            {"type": "image", "image": "$svgViewBoxOnly", "style": {"left": "0%", "top": "50%", "transform": "none"}}
+            """,
+            widthDp = 480,
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val elSvg24 = floor.getChildAt(1)
+        val elLarge = floor.getChildAt(2)
+        val elSvgVb = floor.getChildAt(3)
+        assertEquals("24x24 SVG uses intrinsic 24px width, not 720px rasterized width", (24 * dp).toInt(), elSvg24.width)
+        assertEquals("24x24 SVG uses intrinsic 24px height", (24 * dp).toInt(), elSvg24.height)
+        assertEquals("800x400 PNG on 480px card fills floorplan (${floor.width}px), not halved 400px", floor.width, elLarge.width)
+        assertEquals("viewBox-only 40x20 SVG uses CSS 300px default width", (300 * dp).toInt(), elSvgVb.width)
+        assertEquals("viewBox-only 40x20 SVG uses 150px height", (150 * dp).toInt(), elSvgVb.height)
+    }
+
+    @Test
+    fun aspectRatioWithoutWidthCollapsesToZero() {
+        val sq = pngDataUri(48, 48, Color.RED)
+        val card = buildCard(
+            """{"type": "image", "image": "$sq", "aspect_ratio": "2:1", "style": {"left": "10px", "top": "10px", "transform": "none"}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val el = floor.getChildAt(1)
+        assertEquals("aspect_ratio without width collapses to 0 width like HA", 0, el.width)
+        assertEquals("aspect_ratio without width collapses to 0 height like HA", 0, el.height)
+    }
+
+    @Test
+    fun failedStateImageLoadClearsPreviousPicture() {
+        val green = pngDataUri(16, 16, Color.GREEN)
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        val card = buildCard(
+            """{"type": "image", "entity": "light.a", "state_image": {"on": "$green", "off": "data:image/png;base64,NOT_VALID_PNG"}, "style": {"left": "50%", "top": "50%", "width": "40px"}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val img = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        assertNotNull("on state loaded green image", img.drawable)
+
+        store.putLocal(EntityState("light.a", "off", mapOf("friendly_name" to "A")))
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (System.nanoTime() < deadline) {
+            idleMainLooper()
+            if (img.drawable == null) break
+            Thread.sleep(5)
+        }
+        assertNull("failed off state_image must clear previous on picture", img.drawable)
+    }
+
+    @Test
+    fun doubleTapWorksWhenTapAndHoldAreNoneAndMissingEntityDoesNotBlockImageActions() {
+        val red = pngDataUri(16, 16, Color.RED)
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+        store.markSnapshot(emptySet())
+        assertTrue("light.gone is marked missing", store.isMissing("light.gone"))
+        val opened = mutableListOf<String>()
+        val card = buildCard(
+            """
+            {"type": "image", "entity": "light.a", "image": "$red", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "double_tap_action": {"action": "more-info"}, "style": {"left": "60px", "top": "60px", "width": "40px"}},
+            {"type": "image", "entity": "light.gone", "image": "$red", "style": {"left": "160px", "top": "60px", "width": "40px"}},
+            {"type": "image", "entity": "light.a", "image": "$red", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "260px", "top": "60px", "width": "40px"}}
+            """,
+            openMoreInfo = { opened += it },
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val dblEl = floor.getChildAt(1)
+        val at = IntArray(2).also { dblEl.getLocationInWindow(it) }
+        val cx = at[0] + dblEl.width / 2f
+        val cy = at[1] + dblEl.height / 2f
+        val t0 = android.os.SystemClock.uptimeMillis()
+        for (offset in listOf(0L, 60L)) {
+            val down = android.view.MotionEvent.obtain(t0 + offset, t0 + offset, android.view.MotionEvent.ACTION_DOWN, cx, cy, 0)
+            val up = android.view.MotionEvent.obtain(t0 + offset, t0 + offset + 20, android.view.MotionEvent.ACTION_UP, cx, cy, 0)
+            card.rootView.dispatchTouchEvent(down)
+            card.rootView.dispatchTouchEvent(up)
+            down.recycle()
+            up.recycle()
+        }
+        idleMainLooper()
+        assertEquals("double_tap_action fires even with tap+hold none", listOf("light.a"), opened)
+
+        opened.clear()
+        val missingEl = floor.getChildAt(2)
+        missingEl.performClick()
+        missingEl.performLongClick()
+        assertEquals("image element with missing entity still runs actions", listOf("light.gone", "light.gone"), opened)
+
+        val passEl = floor.getChildAt(3)
+        assertFalse("image with tap+hold+double_tap none is not clickable", passEl.isClickable)
+        assertFalse("image with tap+hold+double_tap none is not long-clickable", passEl.isLongClickable)
+    }
+
+    @Test
+    fun chainedCssFiltersClampAfterEachStep() {
+        val gray = pngDataUri(24, 24, Color.rgb(200, 200, 200))
+        val card = buildCard(
+            """{"type": "image", "image": "$gray", "filter": "brightness(2) brightness(0.5)", "style": {"left": "50%", "top": "50%", "width": "40px"}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val el = floor.getChildAt(1)
+        val out = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+        card.draw(Canvas(out))
+        val px = out.getPixel(el.left + el.width / 2, el.top + el.height / 2)
+        val r = Color.red(px)
+        assertTrue("brightness(2) clamps 200->255, then brightness(0.5) -> ~128, got $r", r in 122..134)
+    }
+
+    @Test
+    fun cameraCallbacksAreGuardedByCardSurface() {
+        store.putLocal(EntityState(
+            "camera.porch",
+            "idle",
+            mapOf("friendly_name" to "Porch", "entity_picture" to "/api/camera_proxy/camera.porch", "supported_features" to 2),
+        ))
+        var armed = false
+        val bg = pngDataUri(400, 200, Color.DKGRAY)
+        val session = testSession(
+            store = store,
+            callWs = { _, done ->
+                if (armed) throw IllegalStateException("camera ws boom")
+                done(false, null, null)
+            },
+        )
+        val ctx = testContext(activity, store, session = session)
+        val card = PictureElementsCardView(
+            ctx,
+            LovelaceParser.parseCard(JSONObject(
+                """{"type": "picture-elements", "image": "$bg", "elements": [{"type": "image", "camera_image": "camera.porch", "camera_view": "live", "style": {"left": "50%", "top": "50%", "width": "80px"}}]}""",
+            )),
+        )
+        armed = true
+        activity.setContentView(card)
+        idleMainLooper()
+        assertNotNull("card stays alive when attach camera callback throws", card)
+    }
+
+    @Test
+    fun unavailableCameraBefore202612KeepsImageVisibleAndMissingCameraShowsPlaceholder() {
+        store.putLocal(EntityState("camera.porch", "unavailable", mapOf("friendly_name" to "Porch")))
+        val oldCard = buildCard(
+            """{"type": "image", "camera_image": "camera.porch", "style": {"left": "50%", "top": "50%", "width": "80px"}}""",
+            haVersion = "2026.11.0",
+            awaitLoads = false,
+        )
+        val oldFloor = all(oldCard).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val oldImg = all(oldFloor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        assertEquals("before 2026.12 without placeholder, imageView stays VISIBLE", View.VISIBLE, oldImg.visibility)
+
+        val missingCard = buildCard(
+            """{"type": "image", "camera_image": "camera.nonexistent", "style": {"left": "50%", "top": "50%", "width": "80px"}}""",
+            haVersion = "2026.12.2",
+            awaitLoads = false,
+        )
+        val missingFloor = all(missingCard).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val placeholderIcon = all(missingFloor.getChildAt(1)).filterIsInstance<MdiIconView>().singleOrNull { it.visibility == View.VISIBLE }
+        assertNotNull("missing camera entity on 2026.12+ shows placeholder", placeholderIcon)
+    }
+
+    @Test
+    fun detachingHiddenImageBeforeFirstShowClearsLoadingUrlAndLoadsWhenShown() {
+        val cyan = pngDataUri(16, 16, Color.CYAN)
+        val bg = pngDataUri(400, 200, Color.DKGRAY)
+        val ctx = testContext(activity, store)
+        val card = PictureElementsCardView(
+            ctx,
+            LovelaceParser.parseCard(JSONObject(
+                """{"type": "picture-elements", "image": "$bg", "elements": [{"type": "image", "image": "$cyan", "style": {"left": "50%", "top": "50%", "width": "40px"}}]}""",
+            )),
+        )
+        val container = android.widget.FrameLayout(activity)
+        card.visibility = View.GONE
+        container.addView(card)
+        activity.setContentView(container)
+        idleMainLooper()
+        // Detach before the image element was ever shown, then re-attach visible.
+        container.removeView(card)
+        idleMainLooper()
+        card.visibility = View.VISIBLE
+        container.addView(card)
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val img = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (System.nanoTime() < deadline) {
+            idleMainLooper()
+            if (img.drawable != null) break
+            Thread.sleep(5)
+        }
+        assertNotNull("re-attached image loads after earlier hidden detach", img.drawable)
+    }
+
+    @Test
+    fun opacityBelowOneDoesNotClipOverflowingElement() {
+        val redSq = pngDataUri(48, 48, Color.RED)
+        val card = buildCard(
+            """{"type": "image", "image": "$redSq", "tap_action": {"action": "none"}, "style": {"left": "40px", "top": "20px", "width": "64px", "height": "32px", "transform": "none", "opacity": 0.5}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val el = floor.getChildAt(1)
+        val out = Bitmap.createBitmap(floor.width, floor.height, Bitmap.Config.ARGB_8888)
+        out.eraseColor(Color.BLACK)
+        floor.draw(Canvas(out))
+        val cx = el.left + el.width / 2
+        val insidePx = out.getPixel(cx, el.top + (16 * dp).toInt())
+        val overflowPx = out.getPixel(cx, el.top + (48 * dp).toInt())
+        // Over Color.DKGRAY floorplan (68,68,68), 50% red (255,0,0) blends red to ~161; clipped to DKGRAY would be 68.
+        assertTrue("inside host blends 50% red (red=${Color.red(insidePx)})", Color.red(insidePx) in 140..185)
+        assertTrue("opacity < 1 must not clip overflowing image below 32px height (red=${Color.red(overflowPx)})", Color.red(overflowPx) in 140..185)
     }
 }

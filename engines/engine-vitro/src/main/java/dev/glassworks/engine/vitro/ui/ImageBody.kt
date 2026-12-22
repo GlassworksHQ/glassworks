@@ -218,7 +218,9 @@ internal object ImageBody {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
         val opts = options(bounds, fullColor) ?: return null
-        return BitmapFactory.decodeByteArray(bytes, 0, length, opts)
+        return BitmapFactory.decodeByteArray(bytes, 0, length, opts)?.also {
+            VitroImageCache.recordNaturalSize(it, bounds.outWidth, bounds.outHeight)
+        }
     }
 
     /** [decodeBytes] of the image in [file], read from the file, never whole into memory. */
@@ -226,7 +228,9 @@ internal object ImageBody {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         val opts = options(bounds, fullColor) ?: return null
-        return BitmapFactory.decodeFile(file.path, opts)
+        return BitmapFactory.decodeFile(file.path, opts)?.also {
+            VitroImageCache.recordNaturalSize(it, bounds.outWidth, bounds.outHeight)
+        }
     }
 
     /**
