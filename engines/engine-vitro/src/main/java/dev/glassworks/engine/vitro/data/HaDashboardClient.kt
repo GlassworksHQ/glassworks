@@ -458,46 +458,20 @@ class HaDashboardClient(
         if (sent <= 0) tell(null)
     }
 
+    private val history = HistoryReads(transport)
+
     /**
-     * Fetches numeric history points for [entityIds] over the last [hoursToShow] hours, or those before [until], once, with
-     * `history/history_during_period`: the whole window in one answer. (`history/stream`'s first event can leave out
-     * a change the recorder hasn't committed yet, which only a later catch-up event carries.) A failed request calls
-     * nothing back.
+     * Fetches numeric history points for [entityIds] over the last [hoursToShow] hours, once ([HistoryReads]). It asks up to a
+     * minute from now: a panel whose clock is behind Home Assistant's still gets the newest change.
      */
-    fun fetchHistory(entityIds: List<String>, hoursToShow: Int = 24, until: Long? = null, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) {
-        if (entityIds.isEmpty()) return
+    fun fetchHistory(entityIds: List<String>, hoursToShow: Int = 24, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) {
         val nowMs = VitroClock.now()
-        val startMs = (until ?: nowMs) - hoursToShow.coerceAtLeast(1) * 3_600_000L
-        val msg = JSONObject()
-            .put("type", "history/history_during_period")
-            .put("entity_ids", JSONArray(entityIds))
-            .put("start_time", formatIsoUtc(startMs))
-            .put("end_time", formatIsoUtc(until ?: (nowMs + 60_000L)))
-            .put("minimal_response", true)
-            .put("no_attributes", true)
-            .put("significant_changes_only", false)
-        transport.request(msg) { res ->
-            if (!res.optBoolean("success", false)) return@request
-            val statesObj = res.optJSONObject("result") ?: return@request
-            val out = LinkedHashMap<String, List<HistoryPoint>>()
-            val keys = statesObj.keys()
-            while (keys.hasNext()) {
-                val eid = keys.next()
-                val arr = statesObj.optJSONArray(eid) ?: continue
-                val pts = ArrayList<HistoryPoint>(arr.length())
-                val numericOnly = eid.startsWith("sensor.") || eid.startsWith("number.") || eid.startsWith("input_number.")
-                for (i in 0 until arr.length()) {
-                    val p = arr.optJSONObject(i) ?: continue
-                    val raw = if (p.has("s")) p.opt("s") else p.opt("state")
-                    val text = raw?.toString()?.trim().orEmpty()
-                    val value = text.toDoubleOrNull() ?: if (!numericOnly) parseBinaryState(text) else null
-                    if (value != null) pts += HistoryPoint(pointTime(p), value)
-                }
-                if (pts.isNotEmpty()) out[eid] = pts
-            }
-            onPoints(out)
-        }
+        history.fetch(entityIds, nowMs - hoursToShow.coerceAtLeast(1) * 3_600_000L, nowMs + 60_000L, onPoints)
     }
+
+    /** [fetchHistory] for the [hours] before [endMs]: a graph whose window ends with the day or the hour. */
+    fun fetchHistoryUntil(entityIds: List<String>, hours: Int, endMs: Long, onPoints: (Map<String, List<HistoryPoint>>) -> Unit) =
+        history.fetch(entityIds, endMs - hours.coerceAtLeast(1) * 3_600_000L, endMs, onPoints)
 
     /**
      * The forecast of weather [entityId] (`weather/subscribe_forecast`), held open as HA's weather card holds it: every
@@ -514,21 +488,6 @@ class HaDashboardClient(
                 onForecast(ev.optJSONArray("forecast")?.let(ForecastDay::parseList).orEmpty())
             }
         }, {})
-    }
-
-    private fun parseBinaryState(state: String): Double? = when (state.lowercase(java.util.Locale.ROOT)) {
-        "on", "open", "opening", "home", "unlocked", "playing", "heating", "cooling", "active", "detected", "true" -> 1.0
-        "off", "closed", "closing", "not_home", "away", "locked", "idle", "paused", "standby", "clear", "false" -> 0.0
-        else -> null
-    }
-
-    /** Time of a history point: `lu`/`lc` (compressed, epoch seconds) or `last_updated`/`last_changed` (ISO or epoch). */
-    private fun pointTime(p: JSONObject): Double {
-        for (key in arrayOf("lu", "lc", "last_updated", "last_changed")) {
-            val t = EntityStore.parseTimestamp(p.opt(key))
-            if (t > 0.0) return t
-        }
-        return 0.0
     }
 
     /**
@@ -790,11 +749,5 @@ class HaDashboardClient(
          */
         fun connectLongLived(url: String, upgradeTimeoutMs: Int = UPGRADE_TIMEOUT_MS): HaSocket =
             HaWsTransport.connectLongLived(url, upgradeTimeoutMs)
-
-        private fun formatIsoUtc(epochMs: Long): String {
-            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
-            fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            return fmt.format(java.util.Date(epochMs))
-        }
     }
 }

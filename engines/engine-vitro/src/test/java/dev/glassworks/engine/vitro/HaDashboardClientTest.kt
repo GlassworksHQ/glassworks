@@ -1962,7 +1962,7 @@ class HaDashboardClientTest {
     fun aHistoryWindowCanEndAtALaterTime() {
         // mini-graph-card's `group_by: date`: the week that ends with today, not now.
         val c = connected()
-        c.fetchHistory(listOf("sensor.kitchen_temp"), 168, until = Instant.parse("2026-11-13T06:00:00Z").toEpochMilli()) {}
+        c.fetchHistoryUntil(listOf("sensor.kitchen_temp"), 168, Instant.parse("2026-11-13T06:00:00Z").toEpochMilli()) {}
         awaitCondition("history request") { server.commands("history/history_during_period").isNotEmpty() }
         val msg = server.commands("history/history_during_period").single()
         assertEquals(Instant.parse("2026-11-06T06:00:00Z"), Instant.parse(msg.getString("start_time")))
