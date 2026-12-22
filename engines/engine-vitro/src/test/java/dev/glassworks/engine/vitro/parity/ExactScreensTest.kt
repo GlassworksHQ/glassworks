@@ -77,7 +77,8 @@ class ExactScreensTest {
                 val to = all.optJSONObject(key) ?: JSONObject().also { all.put(key, it) }
                 from.keys().forEach { to.put(it, from.get(it)) }
             }
-            r.optJSONArray("ws")?.let { a -> (0 until a.length()).forEach { ws.put(a.get(it)) } }
+            val calls = r.optJSONArray("ws") ?: continue
+            for (i in 0 until calls.length()) ws.put(calls.get(i))
         }
         return ParityReference(root.resolve("refs/s1/none.png"), all.put("ws", ws))
     }
