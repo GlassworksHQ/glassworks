@@ -889,6 +889,16 @@ class CloseTest(unittest.TestCase):
         self.assertIn("1 still over a gate, by less than a clear margin (`w320/glance-a`)", md)
         self.assertIn("1 unsettled, not judged (`w320/tile-b`)", md)
 
+    def test_a_card_accepted_one_pixel_off_files_nothing_and_closes_nothing(self):
+        # PixelShift.kt: accepted on the device, but not a match, so an issue that records it stays open.
+        self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-b"])])
+        rd = self.shards({0: {"tile-a": "match", "tile-b": device_card("tile-b", ssim=0.3, status="shifted"),
+                              "glance-a": device_card("glance-a", ssim=0.3, status="shifted")}})
+        _, md = self.run_(rd, "--apply")
+        self.assertEqual(self.closed(), [])
+        self.assertEqual(self.fx.calls("create"), [])
+        self.assertIn("1 one device px from HA's place (accepted) (`w320/tile-b`)", md)
+
     def test_a_case_missing_from_the_run_is_named_too(self):
         self.fixture([reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/gone"])])
         rd = self.shards({0: {"tile-a": "match"}})

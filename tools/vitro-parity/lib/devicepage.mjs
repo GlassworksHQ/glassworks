@@ -1268,7 +1268,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         out = out.replace(/\s+$/, '') + '…';
         if (cutLine >= 0) drawnLines.add(cutLine);
       }
-      // The characters read with the clip's left and right edges moved out by `d` CSS px (in, when negative), as
+      // The characters read with the clip's edges moved out by `d` CSS px (in, when negative), as
       // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
       // Vitro's dump). Only on a line no ellipsis or clamp cuts, where the clip alone decides. Each line apart, a "\n"
       // between them, as Vitro's dump has it: a line whose only character is on the edge is a line that may show, and
@@ -1282,7 +1282,8 @@ export async function pageProbe(opts, topLevelViewCards) {
           const y = (c.r.top + c.r.bottom) / 2;
           // Moved in, the edges themselves are left out, as in ShownChars.Edges: the band is as wide inside as out.
           const inX = d < 0 ? x > clip.l - d && x < clip.r + d : x >= clip.l - d && x <= clip.r + d;
-          if (!(inX && y >= clip.t && y <= clip.b)) continue;
+          const inY = d < 0 ? y > clip.t - d && y < clip.b + d : y >= clip.t - d && y <= clip.b + d;
+          if (!(inX && inY)) continue;
           if (c.line !== last && last >= 0) s2 += '\n';
           last = c.line;
           // A collapsed "\n" (or tab) in `white-space: normal` text is drawn as a space, on the line it sits on: only a

@@ -1039,7 +1039,7 @@ class Close:
 
 # What each status of a recorded case that isn't a match says, for the note on an issue that stays open.
 BLOCKED_WORDS = {"open": "still differs (known)", "regression": "still differs", "borderline": "still over a gate, by less than a clear margin",
-                 "unsettled": "unsettled, not judged", "error": "couldn't be compared", "not in the run": "not in the run"}
+                 "unsettled": "unsettled, not judged", "shifted": "one device px from HA's place (accepted)", "error": "couldn't be compared", "not in the run": "not in the run"}
 
 
 def blocked_notes(blocked):

@@ -247,6 +247,7 @@ object VitroDump {
         // The right clip is the view's own (its exact edge rounded) unless an ancestor cuts further in.
         val edges = ShownChars.Edges(clip.left, clip.right, d.exactRight?.let { at[0] + it }, ownRight = clip.right == at[0] + d.clip.right)
         val oy = at[1] + d.originY
+        val rows = ShownChars.Rows(clip.top, clip.bottom)
         val read = Lines()
         val graphemes = ShownChars.Graphemes(text)
         var ellipsized = false
@@ -259,15 +260,17 @@ object VitroDump {
             val shift = d.lineShift(line)
             val top = oy + shift + layout.getLineTop(line)
             val bottom = oy + shift + layout.getLineBottom(line)
-            // A line the view's clip hides by more than half isn't shown.
-            val shownTop = max(top, clip.top.toFloat())
-            val shownBottom = min(bottom, clip.bottom.toFloat())
-            if (shownBottom - shownTop < (bottom - top) / 2f) continue
+            // A line shows when its glyphs' middle is inside the clip, as the web probe reads HA's (ShownChars.Rows).
+            val mid = ShownChars.Rows.middle(oy + shift + layout.getLineBaseline(line), -fm.ascent, fm.descent)
+            val drawn = rows.shows(mid)
+            if (!rows.may(mid)) continue
             val lineStart = layout.getLineStart(line)
             val start = max(lineStart, part.start)
             val end = min(layout.getLineEnd(line), part.end)
             if (start >= end) continue
             val ec = layout.getEllipsisCount(line)
+            // Past the edge, a cut line isn't one that may show: its "…" decides ([edgeChars]).
+            if (!drawn && ec > 0) continue
             val es = if (ec > 0) lineStart + layout.getEllipsisStart(line) else null
             val sb = StringBuilder()
             val sbIn = StringBuilder()
@@ -297,11 +300,11 @@ object VitroDump {
                 val chars = text.subSequence(o, o + n)
                 // Where the view draws the char: at Gecko's advances for a view that places its glyphs so (ExactTextClip).
                 val (l, r) = ShownChars.span(layout, line, o, ox, at[0].toFloat(), d.exact, bidi, count = n)
-                if (edges.shows(l, r)) {
+                if (drawn && edges.shows(l, r)) {
                     sb.append(chars)
                     if (!ch.isProbeSpace()) { lineLeft = min(lineLeft, l); lineRight = max(lineRight, r) }
                 }
-                if (edges.sure(l, r)) sbIn.append(chars)
+                if (rows.sure(mid) && edges.sure(l, r)) sbIn.append(chars)
                 if (edges.may(l, r)) sbOut.append(chars)
                 o += n
             }

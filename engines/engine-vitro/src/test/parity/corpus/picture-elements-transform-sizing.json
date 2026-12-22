@@ -1,0 +1,164 @@
+{
+ "title": "picture-elements: width, height, transform styles and state-icon color",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "style": {
+     "left": "6%",
+     "top": "6%",
+     "width": "60px",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Box ",
+    "style": {
+     "left": "44%",
+     "top": "6%",
+     "width": "80px",
+     "height": "32px",
+     "transform": "translate(0px, 0px)"
+    }
+   },
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAARElEQVR42u3XMREAIAwAsSpBNnOFoaQTGhgYCrl7Axk/Rs7WBQAAAADAFcCqOgoAAAAAAAAAAAAA4B2AIwMAAAD4ArABRaIctfW939MAAAAASUVORK5CYII=",
+    "style": {
+     "left": "26%",
+     "top": "52%",
+     "width": "40px",
+     "transform": "translate(-50%, -50%) rotate(-15deg)"
+    }
+   },
+   {
+    "type": "icon",
+    "icon": "mdi:sofa",
+    "style": {
+     "left": "78%",
+     "top": "52%",
+     "color": "#4caf50",
+     "transform": "translate(-50%, -50%) scale(1.5)"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "light.hall_ceiling",
+    "style": {
+     "left": "16%",
+     "top": "82%",
+     "color": "#ff0000"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "light.bedroom_accent",
+    "state_color": false,
+    "style": {
+     "left": "44%",
+     "top": "82%",
+     "color": "#ff0000"
+    }
+   },
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAP0lEQVR42u3OMREAQAjEQNQhAu3v5TFBccVmImDrh1VAQEBAQEBAx6DXEzUQEBAQEBAQEBAQEBAQEBAQEFDUC2HlT6BylRjiAAAAAElFTkSuQmCC",
+    "style": {
+     "left": "78%",
+     "top": "84%",
+     "width": "44px",
+     "height": "22px"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_ceiling": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "color_mode": "rgb",
+     "brightness": 255,
+     "rgb_color": [
+      255,
+      120,
+      0
+     ],
+     "friendly_name": "Hall Ceiling",
+     "supported_features": 40
+    }
+   },
+   "light.bedroom_accent": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "friendly_name": "Bedroom Strip Accent",
+     "supported_features": 40
+    }
+   },
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.hall_ceiling",
+    "pl": "zha",
+    "tk": "light",
+    "di": "dev-hall",
+    "en": "Ceiling",
+    "np": "device"
+   },
+   {
+    "ei": "light.bedroom_accent",
+    "pl": "zha",
+    "tk": "light",
+    "di": "dev-bed",
+    "en": "Accent",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hall",
+    "name": "Hall"
+   },
+   {
+    "id": "dev-bed",
+    "name": "Bedroom"
+   },
+   {
+    "id": "dev-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}

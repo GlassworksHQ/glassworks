@@ -522,9 +522,17 @@ function hasFixedOverlay(config) {
  * default [islandArea] with the card's height read back from its row's, [heightOf] over [rowsOf]). A case taller than
  * the budget, or with more island surface than its budget, gets a screen of its own.
  */
+/**
+ * Stable packing group for a batchable case: its card type (`tile`, `custom:mushroom-light-card`, etc.), so adding,
+ * editing, or removing a case only repacks screens of that card type instead of cascading across unrelated screens.
+ */
+export function batchGroup(c) {
+  return c.card?.type || (c.transition ? 'transition' : 'other');
+}
+
 export function planBatches(cases, {
   heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandArea = MAX_ISLAND_AREA,
-  islandAreaOf = (c) => islandArea(c, heightOf(c) / rowsOf(c)), gap = 24, prefix = 'b',
+  islandAreaOf = (c) => islandArea(c, heightOf(c) / rowsOf(c)), gap = 24, prefix = 'b', groupBy = batchGroup,
 }) {
   // A limit that isn't a number would compare false with everything and let every case through.
   for (const [k, v] of Object.entries({ budget, maxCards, maxIslands, maxIslandArea })) {
@@ -536,6 +544,7 @@ export function planBatches(cases, {
   const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const c of sorted) {
     const key = batchKey(c);
+    const group = groupBy ? groupBy(c) : '';
     const h = heightOf(c) + gap;
     const area = islandAreaOf(c);
     if (c.panel) {
@@ -579,7 +588,7 @@ export function planBatches(cases, {
     }
     let placed = false;
     for (const b of open) {
-      if (b.key !== key || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
+      if (b.key !== key || b.group !== group || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
       if (b.islands + islandCards(c) > maxIslands && b.cases.length) continue;
       if (area > 0 && b.area + area > maxIslandArea && b.cases.length) continue;
       // A case that leaves an entity out must not find it in another case's fixture, either way round.
@@ -604,7 +613,7 @@ export function planBatches(cases, {
       break;
     }
     if (!placed) {
-      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, absent: absentEntities(c, domains),
+      const b = { key, group, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, absent: absentEntities(c, domains),
         transition: c.transition ? { ...c.transition.states } : null, changed: changedEntities(c) };
       open.push(b);
       out.push(b);

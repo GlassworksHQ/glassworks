@@ -62,6 +62,26 @@ class DeviceKnownTest {
     }
 
     @Test
+    fun aCardOnePixelOffHasItsOwnStatusAndKeepsItsEntry() {
+        val f = file("w150/tile-a" to mapOf("ink" to "#1071"))
+        val known = DeviceKnown(f)
+        val moved = PixelShift.Accepted(gates(), listOf(PixelShift.Move(0, -1, intArrayOf(0, 0, 9, 9)), PixelShift.Move(0, -1, intArrayOf(20, 0, 9, 9)), PixelShift.Move(1, 0, intArrayOf(0, 20, 9, 9))))
+        assertEquals("drawn 1 px up, 1 px right", moved.toString())
+        assertEquals(1, moved.px)
+        val unlisted = card("tile-a", 324, gates(ink = 0.2)).copy(shift = moved)
+        val listed = card("tile-a", 150, gates(ink = 0.2)).copy(shift = moved)
+        assertEquals("shifted", known.judge(unlisted).status)
+        assertEquals(emptyList<String>(), known.judge(unlisted).unlisted)
+        assertEquals(DeviceKnown.Verdict("shifted", mapOf("ink" to "#1071"), emptyList(), emptyList()), known.judge(listed))
+        assertEquals("unsettled", known.judge(listed.copy(unsettled = "it moved in Vitro")).status)
+        // Rewriting the list neither drops the entry nor adds one.
+        known.write(listOf(unlisted, listed))
+        val after = JSONObject(f.readText())
+        assertEquals("#1071", after.getJSONObject("w150/tile-a").getString("ink"))
+        assertTrue(!after.has("w324/tile-a"))
+    }
+
+    @Test
     fun theListNamesAnIssueForEveryCheckAndOnlyRealWidthsAndCases() {
         val known = DeviceKnown(file(
             "w150/tile-a" to mapOf("ink" to "#1071"), "w150/tile-b" to mapOf("ink" to ""), "w999/tile-a" to mapOf("ink" to "#1"),
