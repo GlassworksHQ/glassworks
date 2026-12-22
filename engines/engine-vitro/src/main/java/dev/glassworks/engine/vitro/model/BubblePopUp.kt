@@ -81,7 +81,7 @@ internal object BubblePopUps {
      * `location.hash` (`registerPopupContext`, cards/pop-up/helpers.js), so one without a leading `#` never opens. Of two
      * with the same hash the later one wins, as the later card registers last.
      */
-    fun of(view: ViewConfig): Map<String, BubblePopUp> = CardRouter.viewRoots(view).flatMap { of(it.card) }.associateBy { it.hash }
+    fun of(view: ViewConfig): Map<String, BubblePopUp> = view.popUps
 
     /** The pop-ups in [card], itself or anywhere among the cards it builds, in the config's order. */
     fun of(card: CardConfig): List<BubblePopUp> {

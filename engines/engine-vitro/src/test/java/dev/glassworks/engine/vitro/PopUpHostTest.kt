@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroView
 import java.time.Duration
 import org.json.JSONObject
@@ -248,6 +249,103 @@ class PopUpHostTest {
         assertEquals("a Bubble Card pop-up that opens itself (`trigger`)", vv.dashboard!!.views.first().webFallback?.reason)
         show(dashboard(new(tile("Inside"), options = """"trigger_entity": "light.desk", "trigger_state": "on",""")))
         assertEquals("the older way", "a Bubble Card pop-up that opens itself (`trigger`)", vv.dashboard!!.views.first().webFallback?.reason)
+    }
+
+    /** #3596: on a slow panel the sheet moves right after the tap, and the cards there was no time for come after the slide. */
+    @Test fun aSlowPopUpSlidesInBeforeItsCardsAreAllMade() {
+        val made = ArrayList<String>()
+        val times = ArrayList<Long>()
+        vv.testCards = { card, _ ->
+            if (card.type != "markdown") null else {
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(30)) // what a card costs a wall panel
+                made += card.raw.getString("content")
+                times += android.os.SystemClock.uptimeMillis()
+                TextView(activity).apply { text = made.last() }
+            }
+        }
+        fun slow(n: Int) = """{"type": "markdown", "content": "Card $n"}"""
+        for (popUp in listOf(new(List(8) { slow(it) }.joinToString()), old(List(8) { slow(it) }.joinToString()))) {
+            show(dashboard(popUp))
+            made.clear()
+            url = url.substringBefore('#') + "#kitchen"
+            vv.popUps.follow(vv.dashboard!!.views[0], url)
+            val atOnce = made.size
+            assertEquals("a second one wouldn't fit in 40 ms: $popUp", 1, atOnce)
+            assertTrue("its header is there", "Kitchen" in texts(sheet()))
+            times.clear()
+            val moves = android.os.SystemClock.uptimeMillis()
+            settle(1200)
+            assertTrue("none while it slides: ${times.map { it - moves }}", times.first() - moves >= BubblePopUpSheet.SLIDE_MS)
+            assertEquals("the rest after it, in order", List(8) { "Card $it" }, made)
+            assertEquals(List(8) { "Card $it" }, texts(sheet()).filter { it.startsWith("Card") })
+            follow("#kitchen")
+
+            // Closed before they're all made: the rest never are.
+            made.clear()
+            url = url.substringBefore('#') + "#kitchen"
+            vv.popUps.follow(vv.dashboard!!.views[0], url)
+            assertTrue(vv.goBack())
+            settle(1200)
+            assertEquals(atOnce, made.size)
+            assertNull(vv.popUps.sheet)
+
+            // Edited while it's open: built again whole, in its place.
+            follow("#kitchen")
+            settle(1200)
+            assertEquals("open and whole: $url ${vv.popUps.sheet}", 8, texts(sheet()).count { it.startsWith("Card") })
+            made.clear()
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(popUp).replace("Card 7", "Card 9"))), "a")
+            settle()
+            assertEquals(List(7) { "Card $it" } + "Card 9", made)
+            assertEquals("one right after the other, no frame between", 7 * 30L, times.last() - times[times.size - 8])
+            follow("#kitchen")
+        }
+    }
+
+    /** A fast device makes them all before it moves, as before. */
+    @Test fun aQuickPopUpIsWholeWhenItSlidesIn() {
+        show(dashboard(new(List(8) { tile("Lamp $it") }.joinToString())))
+        url += "#kitchen"
+        vv.popUps.follow(vv.dashboard!!.views[0], url)
+        assertEquals(8, texts(sheet()).count { it.startsWith("Lamp") })
+    }
+
+    /** #3596: an idle dashboard makes one sheet ahead, without cards, for its code and icons. It leaves nothing behind and makes no second one. */
+    @Test fun anIdleDashboardPreparesASheetAndDropsIt() {
+        val made = ArrayList<String>()
+        vv.testCards = { card, _ -> if (card.type == "markdown") TextView(activity).also { made += "card" } else null }
+        fun popUp(hash: String = "#kitchen") = new("""{"type": "markdown", "content": "Inside"}""", options = """"entity": "light.desk", """).replace("#kitchen", hash)
+        val prepared = ArrayList<String>()
+        show(dashboard(popUp()))
+        val before = store.listenerCount("light.desk") to store.anyListenerCount()
+        val children = vv.childCount
+        vv.popUps.onPrepared = { prepared += it.hash }
+        settle(2400)
+        assertEquals(listOf("#kitchen"), prepared)
+        assertEquals("nothing follows its entity any more", before, store.listenerCount("light.desk") to store.anyListenerCount())
+        assertEquals(children, vv.childCount)
+        assertEquals("none of its cards", emptyList<String>(), made)
+        assertNull(vv.popUps.sheet)
+        show(dashboard(popUp("#bath")))
+        settle(2400)
+        assertEquals("once is enough", listOf("#kitchen"), prepared)
+    }
+
+    /** The theme is kept from one opening to the next, and only while it's the same one. */
+    @Test fun aNewThemeReachesTheNextOpening() {
+        fun themes(card: String) = ThemeCatalog.parse(JSONObject("""{"default_theme": "Own", "themes": {"Own": {"bubble-pop-up-main-background-color": "$card"}}}"""), null)
+        fun color(): Int? = (sheet().shell.background as android.graphics.drawable.GradientDrawable).color?.defaultColor
+        vv.setThemes(themes("#112233"))
+        show(dashboard(new(tile("Inside"))))
+        repeat(2) {
+            follow("#kitchen")
+            assertEquals(Color.parseColor("#112233"), color())
+            follow("#kitchen")
+        }
+        vv.setThemes(themes("#445566"))
+        settle()
+        follow("#kitchen")
+        assertEquals(Color.parseColor("#445566"), color())
     }
 
     /** One card that throws is an error card in the pop-up; a pop-up that can't be built leaves the dashboard as it was. */

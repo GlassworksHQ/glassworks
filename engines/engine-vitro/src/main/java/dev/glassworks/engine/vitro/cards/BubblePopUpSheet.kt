@@ -267,9 +267,9 @@ internal class BubblePopUpSheet(
         override fun getBottomFadingEdgeStrength(): Float = now().let { (top, end) -> if (end <= 0f) 0f else end / maxOf(top, end) }
     }
 
-    private companion object {
+    internal companion object {
         const val SLIDE_MS = 300L
-        val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
-        val VAR = Regex("""var\(--([\w-]+)\)""")
+        private val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+        private val VAR = Regex("""var\(--([\w-]+)\)""")
     }
 }
