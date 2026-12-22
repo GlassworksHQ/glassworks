@@ -906,7 +906,8 @@ object ThemeResolver {
             return argb(parseAlpha(m.groupValues[4]), channel(1) ?: return null, channel(2) ?: return null, channel(3) ?: return null)
         }
         HSLA_PATTERN.matchEntire(s)?.let { m ->
-            val h = ((m.groupValues[1].toDoubleOrNull() ?: return null) % 360.0 + 360.0) % 360.0
+            // A hue too big for a double is no color: its NaN would reach roundToInt.
+            val h = ((m.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null) % 360.0 + 360.0) % 360.0
             val sat = (m.groupValues[2].toDoubleOrNull() ?: return null) / 100.0
             val light = (m.groupValues[3].toDoubleOrNull() ?: return null) / 100.0
             val a = parseAlpha(m.groupValues.getOrNull(4))

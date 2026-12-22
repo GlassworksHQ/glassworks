@@ -928,6 +928,14 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] }, "`entities[0].type: cast`");
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
     frontend({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "image", image: "/local/q.png" }] }, "image elements aren't drawn");
+    // As on the panel (CodeRabbit's #3417 review): a no-break space isn't CSS whitespace, a number past what Vitro holds,
+    // a lone "." and commas with a slash alpha aren't drawn natively.
+    const icon = (style: object) => ({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "icon", icon: "mdi:home", style: { left: "50%", top: "50%", ...style } }] });
+    frontend(icon({ left: "\u00a050%" }), "elements[0].style.left");
+    frontend(icon({ top: `1${"0".repeat(400)}px` }), "elements[0].style.top");
+    frontend(icon({ color: "rgba(255,0,0,.)" }), "elements[0].style.color");
+    frontend(icon({ color: "hsla(0, 100%, 50% / 50%)" }), "elements[0].style.color");
+    native(icon({ color: "rgba(255, 0, 0, .5)", left: "33.33333333%" }));
     frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
     // auto-entities builds an entities card: a filter it doesn't evaluate sends the view to HA's frontend.

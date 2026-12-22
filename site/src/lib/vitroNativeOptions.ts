@@ -105,6 +105,7 @@ class Walk {
       const n = typeof value === "number" ? value : typeof value === "string" && NUMBER.test(value) ? Number(value.trim()) : NaN;
       const ex = Array.isArray(spec.exclusive) ? (spec.exclusive as string[]) : [];
       const ok = Number.isFinite(n) && (spec.numberOnly !== true || typeof value === "number") &&
+        (spec.integer !== true || (Number.isInteger(n) && (typeof value !== "string" || /^[+-]?[0-9]+$/.test(value)))) &&
         (min === null || (ex.includes("min") ? n > min : n >= min)) &&
         (max === null || (ex.includes("max") ? n < max : n <= max));
       // Never the value itself: a number that isn't one may be any text of the dashboard's.

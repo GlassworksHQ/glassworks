@@ -875,7 +875,7 @@ data class CardConfig(
         return out
     }
 
-    fun gridColumns(): Int = raw.optInt("columns", 3).coerceIn(1, 6)
+    fun gridColumns(): Int = raw.optInt("columns", 3).coerceAtLeast(1)
     fun gridOptionsColumns(): Int? = raw.optJSONObject("grid_options")?.let { g ->
         if (g.has("columns") && !g.isNull("columns")) g.optInt("columns", 0).takeIf { it > 0 } else null
     }
@@ -1209,7 +1209,7 @@ object LovelaceParser {
             type = inferredType,
             theme = raw.text("theme"),
             background = raw.text("background"),
-            maxColumns = raw.optInt("max_columns", 4).coerceIn(1, 6),
+            maxColumns = raw.optInt("max_columns", 4).coerceAtLeast(1),
             sections = sections,
             cards = cards,
             badges = badges,

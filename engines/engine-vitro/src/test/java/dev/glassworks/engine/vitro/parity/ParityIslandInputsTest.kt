@@ -4,9 +4,11 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,6 +42,54 @@ class ParityIslandInputsTest {
         val none = ParityIslands.registries(null)
         assertEquals(setOf("entities", "devices", "areas", "floors"), none.keys().asSequence().toSet())
         assertEquals(0, none.getJSONObject("entities").length())
+    }
+
+    @Test
+    fun mushroomContextCannotFallBackToAnUnrelatedBareRendering() {
+        for (type in listOf("custom:mushroom-title-card", "template")) {
+            val config = JSONObject().put("type", type)
+            val vars = JSONObject().put("config", config)
+            for (text in listOf("{{ area }}", "Hello {{ user }}", "{{ config.entity }}")) {
+                val msg = JSONObject().put("type", "render_template").put("template", text)
+                    .put("variables", vars).put("strict", true)
+                val recorded = JSONObject(msg.toString())
+                recorded.getJSONObject("variables").put("user", "Sam")
+                val ws = ParityWs(JSONArray().put(JSONObject().put("request", recorded).put("events", JSONArray())))
+                assertEquals(null, ws.find(msg))
+                assertEquals(null, ParityWs.islandTemplate(msg))
+                ws.subscribe(msg, { it.run() }, { error("Unexpected replay") })
+                assertEquals(listOf(ParityWs.canonical(msg)), ws.unmatched)
+            }
+        }
+    }
+
+    @Test
+    fun strictMushroomReplayUsesOnlyRecordedCallsEvenWhenTheFieldReadsNoCardVariable() {
+        val text = "Hi {{ missing }}"
+        for (type in listOf("custom:mushroom-title-card", "template")) {
+            val vars = JSONObject().put("config", JSONObject().put("type", type))
+            val msg = JSONObject().put("type", "render_template").put("template", text)
+                .put("variables", vars).put("strict", true)
+            assertEquals(text, ParityWs(null).templateKey(msg))
+            val call = JSONObject().put("request", msg).put("result", JSONObject.NULL).put("events", JSONArray())
+            val ws = ParityWs(JSONArray().put(call))
+            assertNull(ws.templateKey(msg))
+            ws.subscribe(msg, { it.run() }, { error("Silent subscription produced a result") })
+            assertTrue(ws.unmatched.isEmpty())
+            val other = JSONObject(msg.toString()).put("strict", false)
+            assertNull(ws.templateKey(other))
+            ws.subscribe(other, { it.run() }, { error("Unexpected replay") })
+            assertEquals(listOf(ParityWs.canonical(other)), ws.unmatched)
+        }
+    }
+
+    @Test
+    fun olderChipKeysBindOnlyTheRecordedEntity() {
+        val vars = JSONObject().put("config", JSONObject().put("type", "template")).put("entity", "light.desk")
+        val msg = JSONObject().put("type", "render_template").put("variables", vars).put("template", "{{ states(entity) }}")
+        assertEquals("{% set entity = 'light.desk' %}{{ states(entity) }}", ParityWs.islandTemplate(msg))
+        vars.put("other", "Lamp")
+        assertEquals(null, ParityWs.islandTemplate(msg.put("template", "{{ other }} {{ states(entity) }}")))
     }
 
     @Test

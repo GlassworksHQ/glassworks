@@ -53,6 +53,10 @@ class CoreParityTest {
     private class Templates {
         val live = LinkedHashMap<String, (String) -> Unit>()
         var unsubscribed = 0
+        fun subscribe(template: String, callback: (String) -> Unit): () -> Unit {
+            live[template] = callback
+            return { unsubscribed++ }
+        }
         fun push(match: String, value: String) {
             val key = live.keys.firstOrNull { match in it } ?: throw AssertionError("no template containing '$match' in ${live.keys}")
             live.getValue(key)(value)
@@ -72,10 +76,12 @@ class CoreParityTest {
             navigate = {},
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
-            subscribeTemplate = { tpl, cb ->
-                templates.live[tpl] = cb
-                ({ templates.unsubscribed++ })
+            subscribeWs = { msg, event, _ ->
+                if (msg.optString("type") == "render_template") {
+                    templates.subscribe(msg.getString("template")) { event(JSONObject().put("result", it)) }
+                } else ({})
             },
+            subscribeTemplate = templates::subscribe,
         )
 
     private fun card(json: String) = JSONObject(json).let { CardConfig(it.getString("type"), it) }

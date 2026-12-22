@@ -777,7 +777,7 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts, capture
   const page = await ctx.newPage();
   if (frame.input === 'touch') touchPages.add(page);
   page.on('pageerror', (e) => log(`  pageerror: ${scrubText(e.message, creds).slice(0, 200)}`));
-  const graphs = wsRecorder();
+  const graphs = wsRecorder({ fake: fakeMode });
   // HA's REST history (mini-graph-card reads it this way): recorded with the WebSocket calls, answered or not.
   const restCalls = new Map();
   page.on('request', (req) => {

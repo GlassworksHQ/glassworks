@@ -117,7 +117,11 @@ HA_READS = json.loads((Path(__file__).resolve().parents[4]
 SAFE = re.compile(r"^[A-Za-z0-9_:+\-]{1,48}$")
 
 # A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`).
-NUMBER = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$")
+# A number written as text, as the panel (NativeOptions.kt, Java's ASCII `\s` and `\d`) and the site read one: ASCII
+# digits and whitespace only. Python's own `\s` and `\d` would take a no-break space and other scripts' digits.
+NUMBER = re.compile(r"^[ \t\n\v\f\r]*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?[ \t\n\v\f\r]*$")
+# JavaScript's Number(text) for mini-media-player: it trims Unicode whitespace, but takes ASCII digits only.
+_JS_TEXT_NUMBER = re.compile(r"^\s*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?\s*$")
 
 
 # The `dataImage` spec (compat/DataImages.kt, site/src/lib/vitroDataImages.ts): whether a `data:` image is one Vitro
@@ -380,6 +384,8 @@ class _Walk:
                 n = None  # a number too large for a double, as Kotlin and JavaScript read it: not finite
             exclusive = spec.get("exclusive", [])
             if (n is None or not math.isfinite(n)
+                    or (spec.get("integer") and (not n.is_integer()
+                        or (isinstance(value, str) and not re.fullmatch(r"[+-]?[0-9]+", value))))
                     or (lo is not None and (n <= lo if "min" in exclusive else n < lo))
                     or (hi is not None and (n >= hi if "max" in exclusive else n > hi))):
                 # Never the value itself: a number that isn't one may be any text of the dashboard's.
@@ -826,7 +832,7 @@ def _mmp_number(v):
         if v.strip() == "":
             return 0
         try:
-            return float(v) if NUMBER.match(v) else None
+            return float(v) if _JS_TEXT_NUMBER.match(v) else None
         except ValueError:
             return None
     return None

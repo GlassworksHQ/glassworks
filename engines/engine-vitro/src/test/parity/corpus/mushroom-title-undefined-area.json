@@ -1,0 +1,19 @@
+{
+ "title": "Mushroom omits an undefined title and its chevron above a subtitle",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-title-card",
+  "title": "{{ area }}",
+  "title_tap_action": {
+   "action": "navigate",
+   "navigation_path": "/lovelace/0"
+  },
+  "subtitle": "Lights"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
