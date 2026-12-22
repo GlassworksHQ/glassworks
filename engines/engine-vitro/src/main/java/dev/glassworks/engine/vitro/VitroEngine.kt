@@ -1410,6 +1410,7 @@ class VitroEngine(
             }
             fallbackFront = false
             edited.nativeIsBack()
+            if (left) container.hideKeyboard()
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.

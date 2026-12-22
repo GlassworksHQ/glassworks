@@ -299,6 +299,23 @@ class HandoffTripTest {
         awaitCondition("Home Assistant's again", tick = { after(50) }) { fp.loads.size > loads }
     }
 
+    @Test fun theKeyboardGoesWithHomeAssistantsPage() {
+        val keyboard = activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        open("$base/energy")
+        document("$base/energy").says("ready")
+        uncovered("ready")
+        keyboard.showSoftInput(fp.view, 0)
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+        page.goBack()
+        settleHandoff()
+        covered("back")
+        assertFalse("no text field is left for it", shadowOf(keyboard).isSoftInputVisible)
+        // Going to a page leaves it alone: Home Assistant's search opens it there.
+        keyboard.showSoftInput(native, 0)
+        open("$base/energy")
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+    }
+
     @Test fun anEditorOrDialogTheAddressDoesntShowIsNeverInterrupted() {
         // Take control saves, then opens the editor; the YAML editor of a strategy dashboard never says so in the address.
         val doc = strategyInHomeAssistant()
