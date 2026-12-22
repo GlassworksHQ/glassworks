@@ -95,7 +95,6 @@ The built-in `tile` and the Mushroom entity, light, fan, cover, person, media pl
 ### Other custom cards
 
 - Keep Bubble Card to buttons, separators and pop-ups without a `trigger`. A pop-up with an option or a card Vitro doesn't draw opens in Home Assistant's frontend. Check for Bubble Card modules on the server, which can require an island even for those cards.
-- Use `sections: {header: {animated_icons: false}}` on `custom:clock-weather-card` or hide its header. The default animated icons require an island.
 - For `custom:auto-entities`, prefer a domain, entity ID, state or attribute filter. The panel checks matched rows at runtime. A filter or row the engine can't draw can send the whole view to HA when the wrapped card is built in, as the default `entities` card is.
 - Check the children of custom containers too. An island can't render built-in cards. For `custom:layout-card` grids, put placement in `view_layout.grid-column`. For `custom:mod-card` use `card_mod` on the wrapper and a single `card:` inside it.
 
@@ -169,9 +168,6 @@ views:
             show_seconds: false
           - type: custom:clock-weather-card
             entity: weather.home
-            sections:
-              header:
-                animated_icons: false
           - type: media-control
             entity: media_player.bedroom
           - type: calendar
@@ -423,8 +419,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.autoEntitiesSort.cases.domain.keys.reverse.why` | Vitro reverses the sorted list, which flips ties; the real card flips only the comparator (stable ties) |
 | `defs.autoEntitiesSort.cases.last_changed.keys.reverse.why` | many entities share last_changed after an HA restart: ties |
 | `defs.mcgName.anyOf[0].why` | modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here |
-| `defs.cwcStrip.keys.animated_icons.why` | Vitro draws clock-weather-card's still icons, not its animated ones |
-| `defs.cwcList.keys.animated_icons.why` | Vitro draws clock-weather-card's still icons, not its animated ones |
 | `defs.barCardColor.why` | bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme |
 | `defs.barCardHeight.why` | a bar's height as a number or in px |
 | `defs.barCardPositions.keys.minmax.why` | Vitro doesn't draw bar-card's min and max |
