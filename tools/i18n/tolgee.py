@@ -2,6 +2,7 @@
 """Apply a staged Tolgee export to the flat catalogs. Run check.py --update-loaders afterwards."""
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 import check
@@ -28,6 +29,17 @@ def catalogs(root: Path) -> dict[str, Path]:
     return found
 
 
+def earlier_versions(root: Path, catalog: Path) -> list[dict[str, str]]:
+    """Every committed version of a catalog."""
+    path = catalog.relative_to(root).as_posix()
+
+    def git(*args: str) -> str:
+        return subprocess.run(['git', *args], cwd=root, check=True, capture_output=True, encoding='utf-8').stdout
+
+    commits = git('log', '--diff-filter=AM', '--format=%H', '--', path).split()
+    return [json.loads(git('show', f'{commit}:./{path}')) for commit in commits]
+
+
 def apply_export(root: Path, export: Path) -> None:
     languages = check.load_languages(root / check.LANGUAGES.relative_to(check.ROOT))
     for namespace, folder in catalogs(root).items():
@@ -43,6 +55,14 @@ def apply_export(root: Path, export: Path) -> None:
             current = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
             # A pull can be partial. Keep local drafts and skip keys retired from this branch.
             updates = {key: incoming[key] for key in english if incoming.get(key)}
+            # Publishing never replaces a translation Tolgee has, so after a fix in Git it still holds the old
+            # text. Text Git has already replaced isn't a community edit: don't bring it back.
+            changed = [key for key in updates if current.get(key) and updates[key] != current[key]]
+            versions = earlier_versions(root, target) if changed else []
+            for key in changed:
+                if any(version.get(key) == updates[key] for version in versions):
+                    del updates[key]
+                    print(f'Kept {key} in {target.relative_to(root)}: Tolgee has text Git already replaced')
             merged = current | updates
             if merged != current:
                 target.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + '\n',
