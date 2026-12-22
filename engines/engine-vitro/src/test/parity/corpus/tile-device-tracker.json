@@ -50,8 +50,6 @@
     "state": "1",
     "last_changed": "-3h",
     "attributes": {
-     "latitude": 52.1,
-     "longitude": 5.1,
      "radius": 100,
      "passive": false,
      "persons": [],
@@ -63,8 +61,6 @@
     "state": "1",
     "last_changed": "-3h",
     "attributes": {
-     "latitude": 52.2,
-     "longitude": 5.2,
      "radius": 100,
      "passive": false,
      "persons": [],

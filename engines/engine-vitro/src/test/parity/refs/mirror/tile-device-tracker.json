@@ -146,8 +146,6 @@
   "zone.home": {
    "s": "1",
    "a": {
-    "latitude": 52.1,
-    "longitude": 5.1,
     "radius": 100,
     "passive": false,
     "persons": [],
@@ -160,8 +158,6 @@
   "zone.work": {
    "s": "1",
    "a": {
-    "latitude": 52.2,
-    "longitude": 5.2,
     "radius": 100,
     "passive": false,
     "persons": [],
