@@ -160,7 +160,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private val followedZones = HashSet<String>()
 
     /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
-    private val timeFormat: String? = config.raw.text("time_format")
+    private val timeFormat: String? = dev.glassworks.engine.vitro.data.HaTimestamp.format(config.raw.opt("time_format"))
 
     /**
      * The tile's state line when it changes on its own (a relative time, a timer counting down), for [TimestampText] to

@@ -380,6 +380,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             // HA's toggle on things that can only fire: press the button, activate the scene.
             "button", "input_button" -> domain to "press"
             "scene" -> "scene" to "turn_on"
+            // HA opens or closes a valve by its state; `valve.toggle` takes one that does both.
+            "valve" -> "valve" to if (cur?.state == "closed") "open_valve" else "close_valve"
             in TOGGLE_DOMAINS -> domain to "toggle"
             // Any other domain: HA's turnOnOffEntity, the entity's own domain (a group's `homeassistant`) and `turn_on`
             // from a state in STATES_OFF, else `turn_off` (frontend 20261125.1, turn-on-off-entity.ts).

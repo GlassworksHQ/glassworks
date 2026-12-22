@@ -145,7 +145,7 @@ class Ha202612Test {
         val now = 1_794_500_880_000L
         val ms = java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()
         val relative = HaStateDisplay.of(timer, listOf("finishes_at"), now, cfg("2026.12.0"), timeFormat = "relative")
-        assertEquals(HaStateDisplay.timestampText(ms, "relative", now), relative.text)
+        assertEquals(dev.glassworks.engine.vitro.data.HaTimestamp.text(ms, "relative", now), relative.text)
         assertEquals(HaFormat.formatTime(ms), HaStateDisplay.of(timer, listOf("finishes_at"), now, cfg("2026.12.0"), timeFormat = "time").text)
     }
 

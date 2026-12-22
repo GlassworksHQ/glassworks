@@ -17,6 +17,13 @@ private val T = Catalog("pane")
 interface LocalRelays {
     /** The relays the panel has now, in order; empty while none is known (no wall base). Any thread. */
     val localRelays: List<LocalRelay>
+
+    /**
+     * Home Assistant went out of reach ([away]) or is back, for a pane whose own buttons can stand in meanwhile. Called
+     * with false first, then on each change, and again every couple of seconds while [away], so a pane that restarted
+     * hears it too. On one background thread; the on-screen toggles come and go with it.
+     */
+    fun homeAssistantAway(away: Boolean) {}
 }
 
 /** One relay of a [LocalRelays] pane. */
@@ -43,10 +50,10 @@ class LocalRelay(
 }
 
 /**
- * The relays of the panes that run, in order. The shell builds a pane that is turned off in [definitions] too, but its
+ * The relay panes that run, in order. The shell builds a pane that is turned off in [definitions] too, but its
  * relays were never read, or no longer are.
  */
-fun List<Pane>.runningRelays(definitions: List<PaneDefinition>): List<LocalRelay> {
+fun List<Pane>.runningRelayPanes(definitions: List<PaneDefinition>): List<LocalRelays> {
     val off = definitions.filter { it.switch?.on == false }.map { it.id }.toSet()
-    return filter { it.id !in off }.filterIsInstance<LocalRelays>().flatMap { it.localRelays }
+    return filter { it.id !in off }.filterIsInstance<LocalRelays>()
 }

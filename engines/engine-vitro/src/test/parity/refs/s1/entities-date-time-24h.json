@@ -1,0 +1,445 @@
+{
+ "case": "entities-date-time-24h",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "dc7f34a3ca0d1074f4090ec2db592848911c71e86678310d7c856aa79d23ad1a",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 322
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 306,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Trip",
+   "x": 73,
+   "y": 40.8,
+   "w": 23.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5/1/2026",
+   "x": 266,
+   "y": 37,
+   "w": 58.71,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Wake-up alarm",
+   "x": 73,
+   "y": 108.8,
+   "w": 92.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6",
+   "x": 388.07,
+   "y": 115,
+   "w": 7.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 372,
+   "y": 101,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 416.3,
+   "y": 108.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "45",
+   "x": 436.14,
+   "y": 115,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 436,
+   "y": 101,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "14/3/2026",
+   "x": 134,
+   "y": 179,
+   "w": 66.57,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Party",
+   "x": 134,
+   "y": 165,
+   "w": 23.33,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "14",
+   "x": 384.14,
+   "y": 179,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 372,
+   "y": 165,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 416.3,
+   "y": 172.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "30",
+   "x": 436.14,
+   "y": 179,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 436,
+   "y": 165,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "30/11/2026",
+   "x": 134,
+   "y": 251,
+   "w": 74.43,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Team meeting",
+   "x": 134,
+   "y": 237,
+   "w": 63.66,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "13",
+   "x": 384.14,
+   "y": 251,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "hh",
+   "x": 372,
+   "y": 237,
+   "w": 11.02,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 416.3,
+   "y": 244.3,
+   "w": 3.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(204, 204, 204)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "05",
+   "x": 436.14,
+   "y": 251,
+   "w": 15.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "mm",
+   "x": 436,
+   "y": 237,
+   "w": 17.53,
+   "h": 11,
+   "size": 10,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "date.trip": {
+   "s": "2026-01-05",
+   "a": {
+    "friendly_name": "Trip"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "datetime.party": {
+   "s": "2026-03-14T19:30:00+00:00",
+   "a": {
+    "friendly_name": "Party"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "input_datetime.meeting": {
+   "s": "2026-11-30 13:05:00",
+   "a": {
+    "has_date": true,
+    "has_time": true,
+    "year": 2026,
+    "month": 11,
+    "day": 30,
+    "hour": 13,
+    "minute": 5,
+    "second": 0,
+    "timestamp": 1796043900,
+    "editable": true,
+    "friendly_name": "Team meeting"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "time.alarm": {
+   "s": "06:45:00",
+   "a": {
+    "friendly_name": "Wake-up alarm"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "date",
+    "datetime",
+    "input_datetime",
+    "time"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "date": {
+     "_": {
+      "default": "mdi:calendar"
+     }
+    },
+    "datetime": {
+     "_": {
+      "default": "mdi:calendar-clock"
+     }
+    },
+    "time": {
+     "_": {
+      "default": "mdi:clock"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_datetime.entity_component._.state_attributes.day.name": "Day",
+    "component.input_datetime.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_datetime.entity_component._.state_attributes.editable.state.true": "Yes",
+    "component.input_datetime.entity_component._.state_attributes.hour.name": "Hour",
+    "component.input_datetime.entity_component._.state_attributes.minute.name": "Minute",
+    "component.input_datetime.entity_component._.state_attributes.month.name": "Month",
+    "component.input_datetime.entity_component._.state_attributes.second.name": "Second",
+    "component.input_datetime.entity_component._.state_attributes.timestamp.name": "Timestamp",
+    "component.input_datetime.entity_component._.state_attributes.year.name": "Year"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "en",
+  "number_format": "language",
+  "time_format": "24",
+  "date_format": "DMY"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

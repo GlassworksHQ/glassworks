@@ -4,9 +4,6 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
@@ -31,7 +28,6 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -40,7 +36,6 @@ import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_BACK_STACK
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.RESTORE_SCROLL_MS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
-import kotlin.math.hypot
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -209,9 +204,10 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     currentViewIndex = index
     hideStatus()
 
-    val theme = ThemeResolver.resolve(themeCatalog, darkMode, viewCfg.theme ?: userThemeName, viewCfg.background)
+    val theme = ThemeResolver.resolve(themeCatalog, darkMode, viewCfg.theme ?: userThemeName, viewCfg.background, viewCfg.backgroundObject)
     VitroFonts.family = VitroFonts.familyFor(theme)
-    applyBackdrop(theme)
+    val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
+    if (!scrollImageBg) applyBackdrop(theme)
     val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     if (cached == null) session?.let {
@@ -228,6 +224,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // A first build waits for the view's states, as HA's frontend renders a view's cards once hass has them.
     // Only a first build waits: a stale view (a dead island, [islandPagesGone]) still has its tree, and builds now.
     if (cached == null && viewCache[index] == null && scheduler.holdForStates(index, viewCfg)) {
+        if (scrollImageBg) applyBackdrop(theme)
         // The previous view's cards don't stay on screen (and tappable) under this view's tab while it waits.
         for (i in 0 until contentHost.childCount) contentHost.getChildAt(i).visibility = GONE
         for (i in 0 until overlayLayer.childCount) overlayLayer.getChildAt(i).visibility = GONE
@@ -299,6 +296,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         val child = contentHost.getChildAt(i)
         child.visibility = if (child === viewRoot) VISIBLE else GONE
     }
+    if (scrollImageBg) applyBackdrop(theme, viewRoot)
     val activeOverlay = viewCache.overlayFrames[index]
     for (i in 0 until overlayLayer.childCount) {
         val child = overlayLayer.getChildAt(i)
@@ -405,48 +403,5 @@ internal fun VitroView.clearOverlay() {
     overlayLayer.removeAllViews()
 }
 
-internal fun VitroView.applyBackdrop(theme: ResolvedTheme) {
-    val generation = ++backdropGeneration
-    // A picture replaces the root's color and gets a hardware layer so the GPU caches it; a flat color stays on the
-    // root with the backdrop view hidden and unlayered so no full-screen GPU texture is allocated (#1549).
-    fun picture(d: android.graphics.drawable.Drawable) {
-        background = null
-        backdrop.background = d
-        backdrop.visibility = VISIBLE
-        backdrop.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-    }
-    fun color(c: Int) {
-        backdrop.background = null
-        backdrop.visibility = GONE
-        backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
-        setBackgroundColor(c)
-    }
-    when (val bg = theme.background) {
-        is ThemeBackground.Solid -> color(bg.color)
-        is ThemeBackground.LinearGradient -> picture(CssBackgroundDrawable(
-            CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) })), null),
-            dp,
-        ))
-        is ThemeBackground.RadialGradient -> picture(RadialBackdrop(bg.colors))
-        is ThemeBackground.Layers -> picture(CssBackgroundDrawable(bg.css, dp))
-        is ThemeBackground.ImageUrl -> {
-            color(bg.fallbackColor)
-            cardContext(theme, viewIndex = -1)?.loadImage(bg.url) { bmp ->
-                if (bmp != null && generation == backdropGeneration) picture(BitmapDrawable(resources, bmp))
-            }
-        }
-    }
-}
-
-/** Radial backdrop whose radius follows its bounds, reaching the farthest corner like CSS `radial-gradient`. */
-private class RadialBackdrop(colors: IntArray) : GradientDrawable(Orientation.TOP_BOTTOM, colors) {
-    init {
-        gradientType = RADIAL_GRADIENT
-        setGradientCenter(0.5f, 0.5f)
-    }
-
-    override fun onBoundsChange(r: Rect) {
-        gradientRadius = (hypot(r.width().toFloat(), r.height().toFloat()) / 2f).coerceAtLeast(1f)
-        super.onBoundsChange(r)
-    }
-}
+internal fun VitroView.applyBackdrop(theme: ResolvedTheme, viewRoot: View? = null) =
+    backdropController.apply(theme, viewRoot)

@@ -43,10 +43,11 @@
 // another one, which would rewrite tables nothing else changed, unless `--new-browser` says it's on purpose.
 //
 // `--duration-only` adds only the narrow unit amounts and list (`unitNarrow`, `listUnitNarrow`, HA's formatDuration)
-// to the tables already committed, and changes nothing else in them: it refuses a browser other than the one
+// to the tables already committed, `--short-only` only the short relative times and unit amounts (`relativeShort`,
+// `unitShort`), and either changes nothing else in them: it refuses a browser other than the one
 // languages.json records, so the keys Chromium gives are that capture's. The tables marked "source": "node" take theirs
-// from the Node that runs it, which languages.json records as `durationNode` (their other data stays `node`'s). A full
-// run takes every key from one capture again and drops `durationNode`.
+// from the Node that runs it, which languages.json records as `durationNode` or `shortNode` (their other data stays
+// `node`'s). A full run takes every key from one capture again and drops both.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -88,6 +89,9 @@ function strings() {
 
 const CHECK = process.argv.includes('--check');
 const STRINGS_ONLY = process.argv.includes('--strings');
+/** What a run that only adds to the tables adds, and where languages.json records its Node. */
+const ONLY = process.argv.includes('--duration-only') ? { flag: '--duration-only', keys: ['unitNarrow', 'listUnitNarrow'], node: 'durationNode' }
+  : process.argv.includes('--short-only') ? { flag: '--short-only', keys: ['relativeShort', 'unitShort'], node: 'shortNode' } : null;
 if (CHECK || STRINGS_ONLY) {
   // No browser: the test strings, and the frontend the tables say they came from, against the pinned one.
   const { keys, files, missing, stale } = strings();
@@ -160,10 +164,11 @@ function capture(tag) {
     }
     return s;
   };
+  // The short style ("in 3 hr.", a `time_format`'s and the alert card's), only the units it writes in another way.
+  const shorter = (long, short) => Object.fromEntries(Object.entries(short).filter(([u, v]) => JSON.stringify(v) !== JSON.stringify(long[u])));
   // Relative times: numeric "auto" phrases for -2..2 and the past/future pattern per plural category.
   const units = ['second', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year'];
-  out.relative = {};
-  for (const style of ['long']) {
+  for (const style of ['long', 'short']) {
     const auto = new Intl.RelativeTimeFormat(tag, { numeric: 'auto', style });
     const always = new Intl.RelativeTimeFormat(tag, { numeric: 'always', style });
     const byUnit = {};
@@ -182,11 +187,10 @@ function capture(tag) {
       }
       byUnit[unit] = { special, past, future };
     }
-    out.relative = byUnit;
+    if (style === 'long') out.relative = byUnit; else out.relativeShort = shorter(out.relative, byUnit);
   }
   // Durations without tense (relativeTime's includeTense false): Intl.NumberFormat style "unit".
-  out.unit = {};
-  for (const style of ['long']) {
+  for (const style of ['long', 'short']) {
     const byUnit = {};
     for (const unit of ['second', 'minute', 'hour', 'day', 'week', 'month', 'year']) {
       const f = new Intl.NumberFormat(tag, { style: 'unit', unit, unitDisplay: style });
@@ -194,7 +198,7 @@ function capture(tag) {
       for (const c of cats) byCat[letter[c]] = pattern(f.formatToParts(sample(c)));
       byUnit[unit] = byCat;
     }
-    out.unit = byUnit;
+    if (style === 'long') out.unit = byUnit; else out.unitShort = shorter(out.unit, byUnit);
   }
   // Durations as HA's formatDuration writes a duration sensor's state (common/datetime/format_duration.ts):
   // Intl.DurationFormat, style "narrow", is each field as Intl.NumberFormat style "unit", unitDisplay "narrow", joined
@@ -380,7 +384,7 @@ const browserVersion = browser.version();
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
   const other = recorded.browser !== browserVersion ? `Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`
     : recorded.node?.icu !== process.versions.icu ? `Node's ICU ${process.versions.icu}, but the tables took ${recorded.node?.icu}'s` : null;
-  if (other && !process.argv.includes('--new-browser') && !process.argv.includes('--duration-only')) {
+  if (other && !process.argv.includes('--new-browser') && !ONLY) {
     console.error(`${other}: a full run would change tables nothing else did. Run with that browser (CHROME=<path>) and Node, ` +
       'or with --new-browser to capture them all again on purpose. Only the test strings: --strings.');
     await browser.close();
@@ -429,6 +433,7 @@ for (const tag of tags) {
       throw new Error(`Node ICU did not resolve ${tag} (table: ${node.locale}, relative time: ${resolved})`);
     }
     t.relative = node.relative;
+    t.relativeShort = node.relativeShort;
   }
   tables[tag] = t;
 }
@@ -444,27 +449,26 @@ const tableFile = (tag) => {
   if (!ok) throw new Error(`not a locale tag: ${JSON.stringify(tag)}`);
   return join(OUT, `${tag}.json`);
 };
-if (process.argv.includes('--duration-only')) {
+if (ONLY) {
   const recorded = JSON.parse(readFileSync(join(OUT, 'languages.json'), 'utf8'));
-  if (recorded.browser !== browserVersion) throw new Error(`--duration-only: Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`);
-  if (JSON.stringify(recorded.tags) !== JSON.stringify(Object.keys(tables).sort())) throw new Error('--duration-only: the locales differ from the committed tables');
+  if (recorded.browser !== browserVersion) throw new Error(`${ONLY.flag}: Chromium ${browserVersion}, but the tables are ${recorded.browser}'s`);
+  if (JSON.stringify(recorded.tags) !== JSON.stringify(Object.keys(tables).sort())) throw new Error(`${ONLY.flag}: the locales differ from the committed tables`);
   for (const [tag, fresh] of Object.entries(tables)) {
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
     const old = JSON.parse(readFileSync(tableFile(tag), 'utf8'));
     const out = {};
     for (const [k, v] of Object.entries(old)) {
-      if (k === 'unitNarrow' || k === 'listUnitNarrow') continue;
+      if (ONLY.keys.includes(k)) continue;
       out[k] = v;
-      if (k === 'unit') { out.unitNarrow = fresh.unitNarrow; out.listUnitNarrow = fresh.listUnitNarrow; }
+      if (k === 'unit') for (const added of ONLY.keys) out[added] = fresh[added];
     }
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- a developer-only capture; tableFile checks the tag
     writeFileSync(tableFile(tag), JSON.stringify(out) + '\n');
   }
-  const { durationNode, ...rest } = recorded;
-  const entries = Object.entries(rest);
-  entries.splice(entries.findIndex(([k]) => k === 'node') + 1, 0, ['durationNode', { icu: process.versions.icu, cldr: process.versions.cldr }]);
+  const entries = Object.entries(recorded).filter(([k]) => k !== ONLY.node);
+  entries.splice(entries.findIndex(([k]) => k === 'node') + 1, 0, [ONLY.node, { icu: process.versions.icu, cldr: process.versions.cldr }]);
   writeFileSync(join(OUT, 'languages.json'), JSON.stringify(Object.fromEntries(entries), null, 1) + '\n');
-  console.log(`unitNarrow and listUnitNarrow into ${Object.keys(tables).length} tables, from Chromium ${browserVersion} and Node's ICU ${process.versions.icu} (${fromNode.join(', ')})`);
+  console.log(`${ONLY.keys.join(' and ')} into ${Object.keys(tables).length} tables, from Chromium ${browserVersion} and Node's ICU ${process.versions.icu} (${fromNode.join(', ')})`);
   await browser.close();
   process.exit(0);
 }
@@ -503,7 +507,7 @@ writeFileSync(join(OUT, 'languages.json'), JSON.stringify({
   frontend: FRONTEND_VERSION,
   browser: browserVersion,
   // Where the tables marked "source": "node" came from (Chromium's own ICU version isn't visible to a page). A full
-  // run takes all of theirs from this one; `--duration-only` records its own Node as `durationNode`.
+  // run takes all of theirs from this one; `--duration-only` and `--short-only` record their own Node beside it.
   node: { icu: process.versions.icu, cldr: process.versions.cldr },
   relativeFromNode,
   // findAvailableLanguage's list: the languages the frontend has translations for.

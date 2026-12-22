@@ -15,7 +15,7 @@ import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
-import dev.glassworks.pane.runningRelays
+import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.ui.Glass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,10 +41,12 @@ class OfflineRelaysTest {
     private var checks = 0
     private var stuck = false
     private var overSetup = false
+    private val heard = ArrayList<Boolean>()
     private val states = arrayOf<Boolean?>(true, false)
 
     private inner class RelayPane(n: Int) : Pane, LocalRelays {
         override val id = "relay"
+        override fun homeAssistantAway(away: Boolean) { heard += away }
         override val localRelays = (1..n).map { i -> LocalRelay(i, { states[i - 1] }, { states[i - 1] = it }) }
     }
 
@@ -58,7 +60,7 @@ class OfflineRelaysTest {
     })
     /** In a window: a view outside one holds its delayed work and its taps. */
     private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> FrameLayout(a).also(a::setContentView) }
-    private val relays = OfflineRelays(root, { panes.runningRelays(definitions) }, { base }, { overSetup }, { checks++; up }, { now }, { if (!stuck) it.run() }, { it.run() })
+    private val relays = OfflineRelays(root, { panes.runningRelayPanes(definitions) }, { base }, { overSetup }, { checks++; up }, { now }, { if (!stuck) it.run() }, { it.run() })
 
     private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
@@ -273,6 +275,37 @@ class OfflineRelaysTest {
         assertEquals(listOf(false, true), after.toList())
         assertEquals("the old pane's relays are left alone", listOf<Boolean?>(true, false), states.toList())
     }
+
+    @Test fun aRelayPaneHearsWhenHomeAssistantGoesAndComesBack() {
+        run(20)
+        assertEquals("once while it is there", listOf(false), heard)
+        up = false
+        run(40)
+        assertEquals(listOf(false, true), changes())
+        heard.clear()
+        run(4)
+        assertEquals("on every tick while it lasts: the pane may have restarted", listOf(true, true), heard)
+        heard.clear()
+        panes = listOf(RelayPane(2)) // the device restarted: a new pane has to hear it too
+        run(2)
+        assertEquals(listOf(true), heard)
+        up = true
+        run(10)
+        assertEquals(listOf(true, false), changes())
+        assertEquals("once again", 1, heard.count { !it })
+        relays.destroy()
+        assertEquals(1, heard.count { !it })
+    }
+
+    @Test fun nothingStaysBorrowedWhenTheScreenIsTornDown() {
+        up = false
+        run(40)
+        relays.destroy()
+        assertEquals(listOf(false, true, false), changes())
+    }
+
+    /** What the pane heard, without the repeats. */
+    private fun changes() = heard.filterIndexed { i, away -> i == 0 || away != heard[i - 1] }
 
     @Test fun checksAreRareWhileHomeAssistantAnswers() {
         run(60)
