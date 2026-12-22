@@ -122,7 +122,8 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         setBackgroundColor(ctx.theme.cardBackgroundColor)
         visibility = GONE
     }
-    private val scroll = android.widget.ScrollView(ctx.context)
+    // The dashboard scrolls too: a drag here is the list's until the list ends.
+    private val scroll = android.widget.ScrollView(ctx.context).apply { isNestedScrollingEnabled = true }
 
     /** The rendered rows, each with the entry it shows: what the floating header reads its day from. */
     private val rowViews = ArrayList<Pair<View, LogbookEntry>>()

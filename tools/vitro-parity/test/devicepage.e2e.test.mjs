@@ -222,6 +222,31 @@ test("visible text: a middle exactly half a device px from the clip's edge is on
   }
 });
 
+// #3495: the band is at the clip's top and bottom too: a line whose middle is within half a device px of the bottom may
+// show or not, one that clearly shows has no band, and one past it isn't read.
+test("visible text: a line on the clip's bottom edge has a band there too (#3495)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;margin-bottom:30px}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c">Novem</div><div class="c">Novem</div><div class="c">Novem</div>
+      </div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      const cs = [...document.querySelectorAll('.c')];
+      const r = document.createRange();
+      r.selectNodeContents(cs[0].firstChild);
+      const b = r.getBoundingClientRect();
+      const mid = (b.top + b.bottom) / 2 - cs[0].getBoundingClientRect().top;
+      [0.25, 2, -2].forEach((past, i) => { cs[i].style.height = `${mid + past}px`; });
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.deepEqual(r.texts.map((t) => [t.visible, t.inner, t.outer]), [['Novem', '', 'Novem'], ['Novem', undefined, undefined]]);
+  } finally {
+    await browser.close();
+  }
+});
+
 // #3089: `inner` and `outer` keep each line apart, a "\n" between them, as Vitro's dump does: a wrapped line whose only
 // character is just past the edge shows nothing and may show that character, so the report counts it as a line that
 // may show. A run shown on two lines keeps them too. And each character is cased where it sits in the whole text: a capitalized "kitchen pendant" scrolled past

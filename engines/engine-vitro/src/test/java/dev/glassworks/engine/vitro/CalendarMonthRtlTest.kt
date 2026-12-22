@@ -70,11 +70,11 @@ class CalendarMonthRtlTest {
 
     private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
 
-    private fun card(): CalendarCardView {
+    private fun card(events: JSONArray? = null, config: String = """{"type":"calendar","entities":["calendar.family"]}"""): CalendarCardView {
         val store = EntityStore().apply {
             putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
         }
-        val events = JSONArray()
+        val shown = events ?: JSONArray()
             .put(JSONObject().put("summary", "A").put("start", "2026-11-17").put("end", "2026-11-18"))
             .put(JSONObject().put("summary", "B").put("start", "2026-11-17").put("end", "2026-11-18"))
         val ctx = VitroCardContext(
@@ -82,10 +82,10 @@ class CalendarMonthRtlTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", events)); {} },
+            subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", shown)); {} },
             now = { 1794499680000L },
         )
-        val raw = JSONObject("""{"type":"calendar","entities":["calendar.family"]}""")
+        val raw = JSONObject(config)
         return CalendarCardView(ctx, CardConfig("calendar", raw))
     }
 
@@ -139,6 +139,18 @@ class CalendarMonthRtlTest {
         val day15 = views.filterIsInstance<TextView>().first { it.text.toString() == "15" }
         val day21 = views.filterIsInstance<TextView>().first { it.text.toString() == "21" }
         assertTrue("Sunday (15) sits left of Saturday (21) in English (${x(day15)} vs ${x(day21)})", x(day15) < x(day21))
+    }
+
+    @Test
+    fun aTimedEventsHoursReadFromTheRightInHebrew() {
+        val events = JSONArray().put(JSONObject().put("summary", "C").put("start", "2026-11-12T09:30:00-06:00").put("end", "2026-11-12T10:15:00-06:00"))
+        fun hours(): TextView = all(show(card(events, """{"type":"calendar","entities":["calendar.family"],"initial_view":"dayGridDay"}"""))).filterIsInstance<TextView>().single { " - " in it.text }
+        val english = hours()
+        assertTrue("the start is at the left in English", english.layout.getPrimaryHorizontal(0) < english.layout.getPrimaryHorizontal(english.layout.text.indexOf('-')))
+        hebrew()
+        val hebrew = hours()
+        assertEquals("09:30 - 10:15", hebrew.text.toString())
+        assertEquals("the paragraph has the page's direction", -1, hebrew.layout.getParagraphDirection(0))
     }
 
     @Test

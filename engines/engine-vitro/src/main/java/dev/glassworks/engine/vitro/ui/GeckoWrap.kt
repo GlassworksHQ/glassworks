@@ -63,16 +63,19 @@ internal object GeckoWrap {
      * [nowrap] keeps each paragraph on one line (`white-space: nowrap`). Runs of spaces count as one (the collapsing of
      * white space). With [breakWord] (`overflow-wrap: anywhere` / `word-break: break-word`) a word wider than the box goes
      * on a line of its own and breaks inside, after the last character that fits (at least one a line), instead of
-     * overflowing for its `text-overflow` to cut.
+     * overflowing for its `text-overflow` to cut. With [breakHyphens] a line may end after a hyphen between two letters
+     * too ("All-" / "day"), as Unicode's line breaking lets it.
      */
-    fun breakLines(text: CharSequence, adv: IntArray, box: Long, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false): List<Line> {
+    fun breakLines(
+        text: CharSequence, adv: IntArray, box: Long, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false, breakHyphens: Boolean = false,
+    ): List<Line> {
         val lines = ArrayList<Line>()
         val n = text.length
         var pos = 0
         while (true) {
             var paragraphEnd = pos
             while (paragraphEnd < n && !(preLine && text[paragraphEnd] == '\n')) paragraphEnd++
-            wrapParagraph(text, adv, box, pos, paragraphEnd, nowrap, breakWord, lines)
+            wrapParagraph(text, adv, box, pos, paragraphEnd, nowrap, breakWord, breakHyphens && !nowrap, lines)
             if (paragraphEnd >= n) break
             pos = paragraphEnd + 1
             if (pos >= n) break
@@ -82,7 +85,13 @@ internal object GeckoWrap {
 
     private fun isSpace(c: Char) = c == ' ' || c == '\t' || c == '\n' || c == '\r'
 
-    private fun wrapParagraph(text: CharSequence, adv: IntArray, box: Long, from: Int, to: Int, nowrap: Boolean, breakWord: Boolean, out: MutableList<Line>) {
+    /** Whether a line may end after the hyphen at [at], in the word that starts at [from]: between two letters only. */
+    private fun hyphenBreak(text: CharSequence, from: Int, at: Int, to: Int): Boolean =
+        (text[at] == '-' || text[at] == '\u2010') && at > from && at + 1 < to && text[at - 1].isLetter() && text[at + 1].isLetter()
+
+    private fun wrapParagraph(
+        text: CharSequence, adv: IntArray, box: Long, from: Int, to: Int, nowrap: Boolean, breakWord: Boolean, breakHyphens: Boolean, out: MutableList<Line>,
+    ) {
         var i = from
         while (i < to && isSpace(text[i])) i++
         if (i >= to) {
@@ -94,7 +103,10 @@ internal object GeckoWrap {
         var width = 0L
         while (i < to) {
             var j = i
-            while (j < to && !isSpace(text[j])) j++
+            while (j < to && !isSpace(text[j])) {
+                j++
+                if (breakHyphens && hyphenBreak(text, i, j - 1, to)) break
+            }
             var word = 0L
             for (k in i until j) word += adv[k]
             if (breakWord && !nowrap && word > box) {
@@ -114,8 +126,9 @@ internal object GeckoWrap {
                 lineEnd = j
                 width = word
             } else {
-                // One space between words, as collapsed: the advance of the space that follows the last word.
-                val space = adv[lineEnd].toLong()
+                // One space between words, as collapsed: the advance of the space that follows the last word. None after a
+                // hyphen the line could have ended at.
+                val space = if (i > lineEnd) adv[lineEnd].toLong() else 0L
                 if (nowrap || width + space + word <= box) {
                     width += space + word
                     lineEnd = j
@@ -145,7 +158,7 @@ internal object GeckoWrap {
      * CSS takes only a positive count, and drops any other as invalid. A line that fits is centered or not as the
      * block's `text-align` says (the caller's); a cut line, or one still wider than the box, starts at the box's start.
      */
-    fun show(source: CharSequence, paint: Paint, box: Float, density: Float, clamp: Int, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false): List<Shown> {
+    fun show(source: CharSequence, paint: Paint, box: Float, density: Float, clamp: Int, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false, breakHyphens: Boolean = false): List<Shown> {
         @Suppress("NAME_SHADOWING") val clamp = if (clamp <= 0) Int.MAX_VALUE else clamp
         val text = collapse(source, preLine)
         if (text.isEmpty()) return emptyList()
@@ -153,7 +166,7 @@ internal object GeckoWrap {
         val adv = GeckoTextCut.advances(text, paint, au)
         val boxAu = GeckoTextCut.toAppUnits(box, au)
         val marker = GeckoTextCut.markerWidth(paint, au)
-        val lines = breakLines(text, adv, boxAu, preLine, nowrap, breakWord)
+        val lines = breakLines(text, adv, boxAu, preLine, nowrap, breakWord, breakHyphens)
         val shown = ArrayList<Shown>()
         for ((index, line) in lines.withIndex()) {
             if (index >= clamp) break
@@ -229,6 +242,15 @@ open class GeckoWrapText(context: Context) : TextView(context) {
      */
     var breakWord: Boolean = false
         set(v) { if (field != v) { field = v; relayout() } }
+
+    /** A line may also end after a hyphen between two letters ([GeckoWrap.breakLines]). Set it when the view is built. */
+    var breakHyphens: Boolean = false
+
+    /**
+     * Each line takes the page's direction ([pageRtl]), as HA's text inherits it, never its own first strong letter's,
+     * Android's default: it then shows behind [directionMark]'s mark. Set it when the view is built.
+     */
+    internal var pageParagraph: Boolean = false
 
     /** A line that fits is centered (`text-align: center`) instead of starting at the box's start. */
     var centerLines: Boolean = false
@@ -338,7 +360,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
             set(paint)
             run.updateMeasureState(this)
         }
-        val lines = GeckoWrap.show(text, measure, box, resources.displayMetrics.density, clampLines, preLine, nowrap, breakWord)
+        val lines = GeckoWrap.show(text, measure, box, resources.displayMetrics.density, clampLines, preLine, nowrap, breakWord, breakHyphens)
         if (run == null) return lines
         return lines.map { line ->
             if (!line.cut || !GeckoTextCut.hasRtl(line.text)) line else fitMarker(line, measure, box)
@@ -388,6 +410,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         for ((i, line) in lines.withIndex()) {
             if (i > 0) built.append('\n')
             starts += built.length
+            if (pageParagraph) directionMark(this, pageRtl(this), line.text)?.let { built.append(it) }
             built.append(line.text)
         }
         var centered = false
@@ -403,7 +426,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         // A cut line's "…" is a run of its own, as Gecko's marker is, so the letter before it isn't kerned against it.
         for ((i, line) in lines.withIndex()) {
             if (line.cut) {
-                val end = starts[i] + line.text.length
+                val end = if (i + 1 < starts.size) starts[i + 1] - 1 else built.length
                 built.setSpan(GeckoMarkerRun(), end - 1, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
@@ -425,6 +448,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
      */
     private fun leftToRight(lines: List<GeckoWrap.Shown>): Boolean {
         if (layoutDirection != LAYOUT_DIRECTION_LTR) return false
+        if (pageParagraph) return !pageRtl(this)
         return lines.none { TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(it.text, 0, it.text.length) }
     }
 

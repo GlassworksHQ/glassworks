@@ -10,6 +10,7 @@ import android.os.Build
 import android.text.Layout
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
@@ -219,6 +220,24 @@ internal object ShownChars {
         fun may(l: Float, r: Float): Boolean {
             val mid = (l + r) / 2f
             return mid >= clipLeft - EDGE && mid <= bandRight + EDGE
+        }
+    }
+
+    /**
+     * One clip's top and bottom, read as [Edges] reads its sides, for a line whose glyphs' middle is [middle]: the web
+     * probe reads a character's own box, the font's ascent and descent about the baseline, not the line around it. The
+     * line's whole px can be half in where its glyphs aren't (a list's date at the card's bottom edge, #3495).
+     */
+    class Rows(private val top: Int, private val bottom: Int) {
+        fun shows(mid: Float): Boolean = mid >= top && mid <= bottom
+
+        fun sure(mid: Float): Boolean = mid > top + EDGE && mid < bottom - EDGE
+
+        fun may(mid: Float): Boolean = mid >= top - EDGE && mid <= bottom + EDGE
+
+        companion object {
+            /** The middle of the glyph box Gecko gives a line on [baseline]: the ascent and the descent, each rounded up. */
+            fun middle(baseline: Float, ascent: Float, descent: Float): Float = baseline + (ceil(descent) - ceil(ascent)) / 2f
         }
     }
 

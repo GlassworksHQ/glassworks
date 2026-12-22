@@ -1113,6 +1113,9 @@ HANDLERS = {
     "lovelace/resources": _const(lambda: _cards.resources(CARDS) + CASE["resources"]),
     "config/entity_registry/list_for_display": _const(registry),
     "config/entity_registry/list": _const(registry_full),
+    # Some entries at once, by entity: none for an id the registry doesn't have (Vitro's calendar card reads its colors).
+    "config/entity_registry/get_entries": lambda c, m: c.result(m["id"], {
+        eid: next((e for e in registry_full() if e["entity_id"] == eid), None) for eid in m.get("entity_ids") or []}),
     # The more-info dialog and some cards ask for one entry; the fixture's, or HA's answer for an entity without one.
     "config/entity_registry/get": lambda c, m: (lambda hit: c.result(m["id"], hit) if hit else c.result(
         m["id"], None, success=False, error={"code": "not_found", "message": "Entity not found"}))(
