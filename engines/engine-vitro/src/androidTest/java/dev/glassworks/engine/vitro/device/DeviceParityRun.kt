@@ -893,11 +893,12 @@ class DeviceParityRun {
                 // count from when the screen shows a frame drawn since (#3504).
                 if (webSurface() && dialogOpen && moreInfo?.startsWith("camera.") == true) {
                     val dpr = last?.optDouble("dpr", 1.0) ?: 1.0
+                    val until = minOf(since + timeoutMs, SystemClock.elapsedRealtime() + FrameMark.WAIT_MS)
                     val wait = FrameMark.await(
-                        ask = { mark -> dump(freeze = true, frameMark = mark)?.let { screenSlots(it, engine, dpr).firstOrNull() } },
+                        ask = { mark -> dump(freeze = true, deadline = until, frameMark = mark)?.let { screenSlots(it, engine, dpr).firstOrNull() } },
                         pixel = { x, y -> screenshot().let { s -> (if (x in 0 until s.width && y in 0 until s.height) s.getPixel(x, y) else 0).also { s.recycle() } } },
                         now = SystemClock::elapsedRealtime, sleep = SystemClock::sleep,
-                        until = minOf(since + timeoutMs, SystemClock.elapsedRealtime() + FrameMark.WAIT_MS),
+                        until = until,
                     )
                     frameMark = wait
                     // No picture is worth taking then: the screen fails with this reason, and nothing is compared.
