@@ -26,6 +26,8 @@ What's new since 1.1.10. That release already had the draft translations, custom
   - A Home Assistant administrator can also install a shard from someone they trust, in Manage, with a file or a link.
     Manage shows who published it and what it uses first. Developers can [write their
     own](https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md) (developer preview).
+- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
+  and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
   - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and
     events as tiles, and rows for thermostats, water heaters, humidifiers, valves, media players, text, dates and times,

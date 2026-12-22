@@ -40,6 +40,8 @@ under 1.2.0-beta.1. The version number jumps from 0.5.1 to 1.2.0 to match the ot
   shows up in Home Assistant next to the four built-in ones. (#3217)
 - **Undo in Kiln also puts the panel's original radio firmware back,** before it hands the panel back to the vendor's
   app. (#3450)
+- **Links to Bubble Card pop-ups, Assist, More Info and Home Assistant's editor work from every card in Vitro.** The pop-up
+  and the editor open in Home Assistant's frontend. When you're done editing, you're back in Vitro. (#3546)
 - **Vitro draws more of your dashboard itself,** so fewer views open in Home Assistant's frontend.
   - **Glance, tiles and entities rows:** last-changed times and hidden states on glance cards, valves, device trackers and
     events as tiles, and rows for thermostats, water heaters, humidifiers, valves, media players, text, dates and times,
