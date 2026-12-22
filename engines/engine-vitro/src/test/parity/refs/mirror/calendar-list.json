@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "ff15e7bc41b24d34491c9a9a914da96d42968f7928d9c9ce0fbbb686bbfc1310",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -87,6 +88,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
    "text": "All-day",
    "x": 21,
    "y": 160.8,
@@ -100,6 +107,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
    "text": "Recycling pickup",
    "x": 169.5,
    "y": 160.8,
@@ -139,6 +152,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
    "text": "9:30 AM - 10:15 AM",
    "x": 21,
    "y": 244.64,
@@ -147,11 +166,21 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    16
+   ],
+   "lh": 20
   },
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
    "text": "Dentist",
    "x": 169.5,
    "y": 254.64,
@@ -191,6 +220,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
    "text": "7:00 PM - 9:00 PM",
    "x": 21,
    "y": 348.48,
@@ -204,6 +239,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 260
+   },
    "text": "Book club",
    "x": 169.5,
    "y": 348.48,

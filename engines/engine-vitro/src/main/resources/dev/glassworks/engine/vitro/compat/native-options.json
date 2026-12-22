@@ -1964,7 +1964,7 @@
       "keys": {
         "entities": {"list": {"entity": ["calendar"]}},
         "title": "text",
-        "initial_view": {"values": ["dayGridMonth"], "why": "the day and list views aren't drawn as HA does"},
+        "initial_view": {"values": ["dayGridMonth", "dayGridDay", "listWeek"]},
         "show_add_event": {"values": [false]},
         "add_event_style": "any",
         "add_event_size": "any"

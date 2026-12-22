@@ -5859,9 +5859,10 @@
           "title": "text",
           "initial_view": {
             "values": [
-              "dayGridMonth"
-            ],
-            "why": "the day and list views aren't drawn as HA does"
+              "dayGridMonth",
+              "dayGridDay",
+              "listWeek"
+            ]
           },
           "show_add_event": {
             "values": [
