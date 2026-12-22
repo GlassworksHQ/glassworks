@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 
 /**
  * Native HA `thermostat` (`hui-thermostat-card`), and through [HumidifierCardView] `humidifier`
@@ -44,6 +45,9 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     // for its line on a Hebrew page keeps its end, "…hermostat" (#3027).
     private val titleView = graphLabel(ctx, 16f, ctx.theme.primaryTextColor, cut = true).apply {
         (this as GeckoCutText).pageParagraph = true
+        // GeckoView sets it with "fi" as two letters, as it does a glance card's lines. Joined they're a px narrower, and a
+        // cut title kept the space before its "…" (w150/rtl-he-humidifier-features: "… Humidifier", #3586).
+        cssNoOptionalLigatures()
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
