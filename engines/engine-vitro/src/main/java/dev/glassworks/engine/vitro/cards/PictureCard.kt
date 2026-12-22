@@ -331,10 +331,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             contentDescription = alt ?: s?.displayName ?: imageEntity
             if (showEntityNotFound(imageEntity, s)) return@observe
             val pic = when (imageEntity.substringBefore('.')) {
-                "image" -> s?.let { st ->
-                    (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() }
-                        ?.let { "/api/image_proxy/$imageEntity?token=$it&state=${st.state}" }
-                }
+                "image" -> imageEntityProxyUrl(imageEntity, s)
                 "person" -> s?.entityPicture ?: staticImage
                 else -> staticImage
             }
@@ -548,6 +545,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
 
         fun parseAspectRatio(raw: String?): Float = parseAspectRatioOrNull(raw) ?: DEFAULT_ASPECT
+
+        /** HA's `computeImageUrl` (`src/data/image.ts`): `/api/image_proxy/<id>?token=<tok>&state=<state>`, or null without token. */
+        internal fun imageEntityProxyUrl(entityId: String, s: EntityState?): String? {
+            val st = s ?: return null
+            val tok = (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
+            return "/api/image_proxy/$entityId?token=$tok&state=${st.state}"
+        }
     }
 }
 

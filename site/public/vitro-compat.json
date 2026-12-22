@@ -838,91 +838,9 @@
     "version": 1,
     "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
     "defs": {
-      "cwcList": {
-        "keys": {
-          "hide": "@bool",
-          "forecast_type": {
-            "values": [
-              "daily",
-              "hourly"
-            ]
-          },
-          "count": {
-            "range": [
-              1,
-              1000
-            ]
-          },
-          "animated_icons": {
-            "values": [
-              false
-            ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
-          },
-          "round_temperatures": "@bool",
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "hide_current_temp_indicator": "@bool",
-          "gradient": "any"
-        },
-        "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"
-      },
-      "cwcStrip": {
-        "keys": {
-          "hide": "@bool",
-          "forecast_type": {
-            "values": [
-              "hourly",
-              "daily"
-            ]
-          },
-          "count": {
-            "range": [
-              1,
-              1000
-            ]
-          },
-          "animated_icons": {
-            "values": [
-              false
-            ],
-            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
-          },
-          "round_temperatures": "@bool",
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "hide_sunrise_sunset": "@bool",
-          "hide_attribute": "@bool"
-        },
-        "note": "The default attribute (the precipitation chance), time pattern and font size only"
-      },
-      "cwcHeader": {
-        "keys": {
-          "hide": "@bool",
-          "animated_icons": "@bool",
-          "weather_icon_type": {
-            "values": [
-              "fill",
-              "flat",
-              "line",
-              "monochrome"
-            ]
-          },
-          "round_temperatures": "@bool"
-        },
-        "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` (true by default) goes to the island through ClockWeatherCardSpec.optionCheck unless the header is hidden: a hidden header draws no icon"
+      "navigationPath": {
+        "pattern": "^(?:/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$",
+        "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor)"
       },
       "configString": {
         "pattern": "^",
@@ -934,6 +852,25 @@
         "cases": {
           "(default)": {
             "keys": {
+              "confirmation": "@confirmation"
+            }
+          },
+          "none": {
+            "keys": {
+              "action": "any"
+            }
+          },
+          "assist": {
+            "keys": {
+              "action": "any",
+              "start_listening": "@bool",
+              "pipeline_id": "@configString",
+              "confirmation": "@confirmation"
+            }
+          },
+          "toggle": {
+            "keys": {
+              "action": "any",
               "confirmation": "@confirmation"
             }
           },
@@ -961,17 +898,6 @@
             ],
             "why": "a `fire-dom-event` goes to whatever listens on HA's page (browser_mod's popups; on the Home panel, its `home_panel` events), and Vitro has no page to fire it at yet: only the Home panel's `add_integration` is drawn, its tap handing off to HA's integrations page",
             "note": "#1728: ha-panel-home.ts _handleLLCustomEvent answers add_integration with showAddIntegrationDialog, which no URL opens without a brand or domain; Vitro opens /config/integrations/dashboard on the Home panel (HomeDashboardStrategy.eventPath) and nothing elsewhere, where HA has no listener"
-          },
-          "none": {
-            "keys": {
-              "action": "any"
-            }
-          },
-          "toggle": {
-            "keys": {
-              "action": "any",
-              "confirmation": "@confirmation"
-            }
           },
           "more-info": {
             "keys": {
@@ -1018,14 +944,6 @@
               "data": "any",
               "service_data": "any",
               "target": "any",
-              "confirmation": "@confirmation"
-            }
-          },
-          "assist": {
-            "keys": {
-              "action": "any",
-              "start_listening": "@bool",
-              "pipeline_id": "@configString",
               "confirmation": "@confirmation"
             }
           }
@@ -1088,6 +1006,14 @@
               "action": "any"
             }
           },
+          "assist": {
+            "keys": {
+              "action": "any",
+              "start_listening": "@bool",
+              "pipeline_id": "@configString",
+              "confirmation": "@confirmation"
+            }
+          },
           "navigate": {
             "keys": {
               "action": "any",
@@ -1122,14 +1048,6 @@
               "data": "any",
               "service_data": "any",
               "target": "any",
-              "confirmation": "@confirmation"
-            }
-          },
-          "assist": {
-            "keys": {
-              "action": "any",
-              "start_listening": "@bool",
-              "pipeline_id": "@configString",
               "confirmation": "@confirmation"
             }
           }
@@ -2545,6 +2463,80 @@
           }
         }
       },
+      "badgeVisibility": {
+        "list": "@badgeCondition"
+      },
+      "badgeConditions": {
+        "list": "@badgeCondition"
+      },
+      "badgeCondition": {
+        "by": "condition",
+        "default": "state",
+        "why": "a heading badge's time or user condition, which a badge doesn't follow yet",
+        "cases": {
+          "state": {
+            "keys": {
+              "condition": "any",
+              "entity": "any",
+              "entity_id": "any",
+              "state": "any",
+              "state_not": "any",
+              "attribute": "any"
+            }
+          },
+          "numeric_state": {
+            "keys": {
+              "condition": "any",
+              "entity": "any",
+              "entity_id": "any",
+              "above": "any",
+              "below": "any",
+              "attribute": "any"
+            }
+          },
+          "screen": {
+            "keys": {
+              "condition": "any",
+              "media_query": "any"
+            }
+          },
+          "view_columns": {
+            "keys": {
+              "condition": "any",
+              "min": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "max": {
+                "range": [
+                  null,
+                  null
+                ]
+              }
+            }
+          },
+          "and": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          },
+          "or": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          },
+          "not": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          }
+        }
+      },
       "hexColor": {
         "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
         "why": "only a plain hex color is read the same as HA's theme2hex"
@@ -2666,6 +2658,16 @@
           "item_tap_action"
         ],
         "note": "HA's default (no item_tap_action, or edit) opens the item's edit dialog (hui-todo-list-card.ts:901-906), which Vitro doesn't draw: only `item_tap_action: toggle` is claimed, so a list without it falls back"
+      },
+      "displayFlag": {
+        "values": [
+          true,
+          false,
+          "true",
+          "",
+          0
+        ],
+        "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
       },
       "bool": {
         "values": [
@@ -2903,6 +2905,18 @@
         "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px[ \\t\\n\\r\\f]*$",
         "why": "Vitro reads a length in px only, up to six digits before the point"
       },
+      "elementSize": {
+        "pattern": "^[ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)|auto)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro sizes a picture-elements element by non-negative px, %, or auto only"
+      },
+      "cssFilter": {
+        "pattern": "^[ \\t\\n\\r\\f]*(none|(((grayscale|saturate|sepia|brightness|contrast|invert|opacity)\\([ \\t\\n\\r\\f]*(([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|hue-rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn))?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+)$",
+        "why": "Vitro draws grayscale, saturate, sepia, brightness, contrast, invert, opacity and hue-rotate CSS filters only"
+      },
+      "elementTransform": {
+        "pattern": "^[ \\t\\n\\r\\f]*(none|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)+|((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|rotate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg|rad|turn|grad))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*(scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*((translate\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)))?[ \\t\\n\\r\\f]*\\)|translate[XY]\\([ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*\\)|scale\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?)?[ \\t\\n\\r\\f]*\\)|scale[XY]\\([ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\))[ \\t\\n\\r\\f]*)*)$",
+        "why": "Vitro draws none and non-shearing 2D translate/rotate/scale transforms (px/% lengths, deg/rad/turn/grad angles) only"
+      },
       "cssColorLiteral": {
         "pattern": "^[ \\t\\n\\r\\f]*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\)|hsla?\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(deg)?[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*)?\\))[ \\t\\n\\r\\f]*$",
         "why": "Vitro parses a CSS color in hex, or rgb()/hsl() with commas and an optional comma alpha, only"
@@ -2917,17 +2931,11 @@
               1
             ]
           },
-          "width": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "height": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "transform": {
-            "gap": "Vitro doesn't transform an element"
-          }
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform"
         },
-        "why": "Vitro reads only the element's left, top and opacity"
+        "why": "Vitro reads only the element's left, top, width, height, opacity and 2D transform"
       },
       "stateIconStyle": {
         "keys": {
@@ -2940,20 +2948,13 @@
             ]
           },
           "--mdc-icon-size": "@cssPx",
-          "color": {
-            "gap": "a state icon's color is its state badge's, which this style doesn't reach"
-          },
-          "width": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "height": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "transform": {
-            "gap": "Vitro doesn't transform an element"
-          }
+          "color": "text",
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state icon's left, top, opacity and --mdc-icon-size"
+        "why": "Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
+        "note": "HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
       },
       "iconElementStyle": {
         "keys": {
@@ -2967,17 +2968,11 @@
           },
           "--mdc-icon-size": "@cssPx",
           "color": "@cssColorLiteral",
-          "width": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "height": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "transform": {
-            "gap": "Vitro doesn't transform an element"
-          }
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform"
         },
-        "why": "Vitro reads only an icon's left, top, opacity, --mdc-icon-size and color"
+        "why": "Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform"
       },
       "stateLabelStyle": {
         "keys": {
@@ -2991,17 +2986,11 @@
           },
           "font-size": "@cssPx",
           "color": "@cssColorLiteral",
-          "width": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "height": {
-            "gap": "Vitro doesn't size an element yet"
-          },
-          "transform": {
-            "gap": "Vitro doesn't transform an element"
-          }
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state label's left, top, opacity, font-size and color"
+        "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
       },
       "unboundAction": {
         "by": "action",
@@ -3163,7 +3152,48 @@
           "service-button": "@serviceButton",
           "action-button": "@serviceButton",
           "image": {
-            "gap": "image elements aren't drawn"
+            "keys": {
+              "type": "any",
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "image": "@imageUrl",
+              "dark_mode_image": "@imageUrl",
+              "image_entity": {
+                "entity": [
+                  "image"
+                ]
+              },
+              "state_image": {
+                "keys": {},
+                "others": "@imageUrl"
+              },
+              "camera_image": {
+                "entity": [
+                  "camera"
+                ]
+              },
+              "camera_view": {
+                "values": [
+                  "auto",
+                  "live"
+                ]
+              },
+              "filter": "@cssFilter",
+              "dark_mode_filter": "@cssFilter",
+              "state_filter": {
+                "keys": {},
+                "others": "@cssFilter"
+              },
+              "aspect_ratio": "@aspectRatio",
+              "title": "text",
+              "style": "@elementStyle",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            }
           },
           "conditional": {
             "keys": {
@@ -4597,6 +4627,92 @@
           }
         ]
       },
+      "cwcHeader": {
+        "keys": {
+          "hide": "@bool",
+          "animated_icons": "@bool",
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "round_temperatures": "@bool"
+        },
+        "note": "The default rows only: `rows` and `weather_icon_size` go to the island. `animated_icons` (true by default) goes to the island through ClockWeatherCardSpec.optionCheck unless the header is hidden: a hidden header draws no icon"
+      },
+      "cwcStrip": {
+        "keys": {
+          "hide": "@bool",
+          "forecast_type": {
+            "values": [
+              "hourly",
+              "daily"
+            ]
+          },
+          "count": {
+            "range": [
+              1,
+              1000
+            ]
+          },
+          "animated_icons": {
+            "values": [
+              false
+            ],
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+          },
+          "round_temperatures": "@bool",
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "hide_sunrise_sunset": "@bool",
+          "hide_attribute": "@bool"
+        },
+        "note": "The default attribute (the precipitation chance), time pattern and font size only"
+      },
+      "cwcList": {
+        "keys": {
+          "hide": "@bool",
+          "forecast_type": {
+            "values": [
+              "daily",
+              "hourly"
+            ]
+          },
+          "count": {
+            "range": [
+              1,
+              1000
+            ]
+          },
+          "animated_icons": {
+            "values": [
+              false
+            ],
+            "why": "Vitro draws clock-weather-card's still icons, not its animated ones"
+          },
+          "round_temperatures": "@bool",
+          "weather_icon_type": {
+            "values": [
+              "fill",
+              "flat",
+              "line",
+              "monochrome"
+            ]
+          },
+          "hide_current_temp_indicator": "@bool",
+          "gradient": "any"
+        },
+        "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"
+      },
       "barCardColor": {
         "pattern": "^\\s*(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*(,\\s*[\\d.]+%?\\s*)?\\)|hsla?\\(\\s*[\\d.]+(deg)?\\s*,\\s*[\\d.]+%\\s*,\\s*[\\d.]+%\\s*(,\\s*[\\d.]+%?\\s*)?\\)|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*(,\\s*(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\\(\\s*--[A-Za-z0-9_-]+\\s*\\))\\s*)?\\))\\s*$",
         "why": "bar-card sets `--bar-color` to the value as it is: Vitro reads hex, comma rgb()/hsl(), CSS names and a var() of the theme"
@@ -4957,94 +5073,6 @@
           "margin": "@cssBox",
           "padding": "@cssBox"
         }
-      },
-      "badgeVisibility": {
-        "list": "@badgeCondition"
-      },
-      "badgeConditions": {
-        "list": "@badgeCondition"
-      },
-      "badgeCondition": {
-        "by": "condition",
-        "default": "state",
-        "why": "a heading badge's time or user condition, which a badge doesn't follow yet",
-        "cases": {
-          "state": {
-            "keys": {
-              "condition": "any",
-              "entity": "any",
-              "entity_id": "any",
-              "state": "any",
-              "state_not": "any",
-              "attribute": "any"
-            }
-          },
-          "numeric_state": {
-            "keys": {
-              "condition": "any",
-              "entity": "any",
-              "entity_id": "any",
-              "above": "any",
-              "below": "any",
-              "attribute": "any"
-            }
-          },
-          "screen": {
-            "keys": {
-              "condition": "any",
-              "media_query": "any"
-            }
-          },
-          "view_columns": {
-            "keys": {
-              "condition": "any",
-              "min": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "max": {
-                "range": [
-                  null,
-                  null
-                ]
-              }
-            }
-          },
-          "and": {
-            "keys": {
-              "condition": "any",
-              "conditions": "@badgeConditions"
-            }
-          },
-          "or": {
-            "keys": {
-              "condition": "any",
-              "conditions": "@badgeConditions"
-            }
-          },
-          "not": {
-            "keys": {
-              "condition": "any",
-              "conditions": "@badgeConditions"
-            }
-          }
-        }
-      },
-      "displayFlag": {
-        "values": [
-          true,
-          false,
-          "true",
-          "",
-          0
-        ],
-        "note": "Accept only unambiguous display flags. HA treats quoted false and quoted zero as true, so those stay on the frontend."
-      },
-      "navigationPath": {
-        "pattern": "^(?:/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$",
-        "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor)"
       }
     },
     "common": {
@@ -6367,12 +6395,12 @@
           "title": "any",
           "square": "any",
           "columns": {
-            "why": "the grid's repeat count must be a positive integer",
             "range": [
               1,
               2147483647
             ],
-            "integer": true
+            "integer": true,
+            "why": "the grid's repeat count must be a positive integer"
           }
         }
       },

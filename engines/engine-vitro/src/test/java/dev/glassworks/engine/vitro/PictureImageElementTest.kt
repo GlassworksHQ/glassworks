@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
@@ -82,6 +83,13 @@ class PictureImageElementTest {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (System.nanoTime() < deadline) {
+            idleMainLooper()
+            val pending = all(card).filterIsInstance<ImageView>().any { it.visibility == View.VISIBLE && it.drawable == null }
+            if (!pending) break
+            Thread.sleep(5)
+        }
         idleMainLooper()
         card.measure(
             View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY),
@@ -155,6 +163,17 @@ class PictureImageElementTest {
         assertEquals((40 * dp).toInt(), el3.height)
         assertEquals((40 * dp).toInt(), img3.height)
         assertEquals(ImageView.ScaleType.CENTER_CROP, img3.scaleType)
+
+        // Render onto a Canvas to verify actual pixel clipping: el1 (clickable) clips below its 32px height while
+        // el2 (tap_action: none) overflows unclipped over the dark-gray floorplan background.
+        val out = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+        card.draw(Canvas(out))
+        val insideY = el1.top + (16 * dp).toInt()
+        val overflowY = el1.top + (48 * dp).toInt()
+        assertEquals("clickable image paints inside host height", Color.GREEN, out.getPixel(el1.left + el1.width / 2, insideY))
+        assertEquals("clickable image clips below host height", Color.DKGRAY, out.getPixel(el1.left + el1.width / 2, overflowY))
+        assertEquals("non-clickable image paints inside host height", Color.GREEN, out.getPixel(el2.left + el2.width / 2, insideY))
+        assertEquals("non-clickable image overflows below host height", Color.GREEN, out.getPixel(el2.left + el2.width / 2, overflowY))
     }
 
     @Test
@@ -181,7 +200,12 @@ class PictureImageElementTest {
 
         // Turning light.a off falls back to `image` (red) AND applies default grayscale(100%).
         store.putLocal(EntityState("light.a", "off", mapOf("friendly_name" to "A")))
-        idleMainLooper()
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (System.nanoTime() < deadline) {
+            idleMainLooper()
+            if ((imgA.drawable as? BitmapDrawable)?.bitmap?.getPixel(0, 0) == Color.RED) break
+            Thread.sleep(5)
+        }
         assertEquals("light.a off -> fallback red image", Color.RED, (imgA.drawable as BitmapDrawable).bitmap.getPixel(0, 0))
         assertNotNull("light.a off on fallback -> default grayscale(100%)", imgA.colorFilter)
     }
