@@ -4,8 +4,11 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergyPart
+import dev.glassworks.engine.vitro.energy.EnergyRange
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import org.json.JSONArray
 import org.json.JSONObject
@@ -95,8 +98,8 @@ class EnergyCollectionTest {
     private var onConnection: ((Boolean) -> Unit)? = null
     private val watchConnection: ((Boolean) -> Unit) -> () -> Unit = { f -> onConnection = f; { onConnection = null } }
 
-    private fun collection() = EnergyCollection(
-        "energy_home_dashboard", callWs, watchConnection, { EnergyZones("server", berlin, berlin) }, { clock }, scheduler,
+    private fun collection(savedPreset: String? = null) = EnergyCollection(
+        "energy_home_dashboard", callWs, watchConnection, { EnergyZones("server", berlin, berlin) }, { clock }, scheduler, savedPreset = savedPreset,
     )
 
     private fun types() = calls.map { it.getString("type") }
@@ -120,6 +123,107 @@ class EnergyCollectionTest {
         assertEquals("m³", units.getString("volume"))
         assertEquals("""["change"]""", stats.getJSONArray("types").toString())
         assertEquals(1.75, got.single().usedTotal(), 1e-9)
+    }
+
+    @Test fun aComparisonIsAnotherFetchAndSaysWhatItsWith() {
+        val c = collection()
+        val got = ArrayList<EnergyData>()
+        c.subscribe { got += it }
+        runDue()
+        assertEquals(CompareMode.NONE to null, got.single().let { it.compareMode to it.compared })
+        c.setCompare(CompareMode.PREVIOUS)
+        // Until its data comes, a card that attaches gets none: what's there is without the comparison.
+        val late = ArrayList<EnergyData>()
+        hold = true
+        c.refresh()
+        c.subscribe { late += it }
+        runDue()
+        assertEquals(1 to 0, got.size to late.size)
+        release()
+        runDue()
+        val yesterday = EnergyRange(ms("2026-11-10T23:00:00Z"), ms("2026-11-11T22:59:59.999Z"))
+        assertEquals(CompareMode.PREVIOUS to yesterday, got.last().let { it.compareMode to it.compared })
+        assertEquals(1, late.size)
+        c.setCompare(CompareMode.YOY)
+        c.refresh()
+        runDue()
+        assertEquals(EnergyRange(ms("2025-11-11T23:00:00Z"), ms("2025-11-12T22:59:59.999Z")), got.last().compared)
+        c.setCompare(CompareMode.NONE)
+        c.refresh()
+        runDue()
+        assertNull(got.last().compared)
+    }
+
+    @Test fun aCollectionStartsFromTheSavedPreset() {
+        fun period(preset: String?) = collection(preset).let { it.start to it.end }
+        fun days(first: String, last: String) = ms("${first}T23:00:00Z") to ms("${last}T22:59:59.999Z")
+        assertEquals(days("2026-11-11", "2026-11-12"), period(null))
+        assertEquals(days("2026-11-10", "2026-11-11"), period("yesterday"))
+        assertEquals(days("2026-11-08", "2026-11-15"), period("this_week"))
+        assertEquals("the whole days the last 7 touch", days("2026-11-04", "2026-11-12"), period("now-7d"))
+        assertEquals("one HA doesn't know", days("2026-11-11", "2026-11-12"), period("last_fortnight"))
+        // Before today's first statistic today's data is empty: `today` alone shows yesterday until then.
+        clock = ms("2026-11-11T23:30:00Z")
+        assertEquals(days("2026-11-10", "2026-11-11"), period("today"))
+        assertEquals(days("2026-11-08", "2026-11-15"), period("this_week"))
+        // And only today moves on at the day's end.
+        clock = ms("2026-11-12T15:08:00Z")
+        for ((preset, moves) in listOf("today" to true, "this_week" to false)) {
+            val c = collection(preset)
+            c.subscribe { }
+            val before = c.start
+            advanceTo(clock + 24 * 3_600_000L)
+            assertEquals(preset, moves, c.start != before)
+            clock = ms("2026-11-12T15:08:00Z")
+            tasks.clear()
+        }
+    }
+
+    /** The user's settings can come after the first card, which is then built again: HA's page has them before it. */
+    @Test fun aSavedWeekStartsOverWhenItsFirstDayWasNotKnownYet() {
+        var weekday = java.time.DayOfWeek.MONDAY
+        var zones = EnergyZones("local", berlin, berlin)
+        fun of(preset: String?) = EnergyCollection("energy_home_dashboard", callWs, watchConnection, { zones }, { clock }, scheduler, firstWeekday = { weekday }, savedPreset = preset)
+        val week = of("this_week")
+        val today = of(null)
+        val picked = of("this_week").also { it.setPeriod(ms("2026-11-01T23:00:00Z"), ms("2026-11-08T22:59:59.999Z")) }
+        val got = ArrayList<EnergyData>()
+        val first = week.subscribe { got += it }
+        runDue()
+        assertEquals(ms("2026-11-08T23:00:00Z"), got.last().start)
+        weekday = java.time.DayOfWeek.SUNDAY
+        zones = EnergyZones("server", java.time.ZoneId.of("America/New_York"), berlin)
+        first()
+        val asked = statisticsCalls().size
+        week.subscribe { got += it }
+        runDue()
+        assertEquals("Sunday's midnight in New York", ms("2026-11-08T05:00:00Z"), got.last().start)
+        assertEquals(1, statisticsCalls().size - asked)
+        week.subscribe { }
+        runDue()
+        assertEquals("once", 1, statisticsCalls().size - asked)
+        today.subscribe { }
+        assertEquals("today follows the day as before", ms("2026-11-12T05:00:00Z"), today.start)
+        picked.subscribe { }
+        assertEquals("one picked by hand stays", ms("2026-11-01T23:00:00Z"), picked.start)
+    }
+
+    /** A year of a home's statistics is thousands of rows: they're read where they arrive, not on the page's thread. */
+    @Test fun theAnswersRowsAreReadOnTheThreadTheyComeOn() {
+        val read = ArrayList<String>()
+        val rows = object : JSONObject() {
+            override fun keys(): MutableIterator<String> { read += Thread.currentThread().name; return super.keys() }
+        }.apply { put("sensor.grid_in", JSONArray().put(JSONObject().put("start", clock - 3_600_000L).put("end", clock).put("change", 2.5))) }
+        val ws: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { msg, done ->
+            if (msg.getString("type") != "recorder/statistics_during_period") callWs(msg, done)
+            else Thread({ done(true, rows, null) }, "socket").run { start(); join() }
+        }
+        val c = EnergyCollection("energy_home_dashboard", ws, watchConnection, { EnergyZones("server", berlin, berlin) }, { clock }, scheduler)
+        val got = ArrayList<EnergyData>()
+        c.subscribe { got += it }
+        runDue()
+        assertEquals(2.5, got.single().usedTotal(), 1e-9)
+        assertEquals(listOf("socket"), read.distinct())
     }
 
     @Test fun aHomeAssistantWithoutEnergyPreferencesIsAskedNothingMore() {
@@ -270,5 +374,133 @@ class EnergyCollectionTest {
         failInfo = false
         advanceTo(ms("2026-11-12T15:20:00Z"))
         assertEquals(1, got.size)
+    }
+
+    // ------------------------------------------------------------------ what only some cards show
+
+    /** A home with gas in MJ, water, and a CO2 signal whose state Vitro has to wait for. */
+    private var cameLate: (() -> Unit)? = null
+    private var waitsEnded = 0
+    private var gasDevices = "[]"
+    private var waiting: (() -> Unit)? = null
+    private var awaited: Set<String> = emptySet()
+
+    private fun fullHome(co2: List<String> = listOf("sensor.co2_grams", "sensor.co2_share")) = EnergyCollection(
+        "energy_x", { msg, done ->
+            calls += msg
+            when (msg.getString("type")) {
+                "energy/get_prefs" -> done(true, JSONObject("""{"energy_sources": [
+                    {"type": "grid", "stat_energy_from": "sensor.grid_in", "stat_energy_to": null},
+                    {"type": "gas", "stat_energy_from": "sensor.gas"}, {"type": "water", "stat_energy_from": "sensor.water"}],
+                    "device_consumption_gas": $gasDevices}"""), null)
+                "recorder/get_statistics_metadata" -> done(true, JSONArray("""[{"statistic_id": "sensor.gas", "unit_class": "energy", "statistics_unit_of_measurement": "MJ"}]"""), null)
+                "energy/fossil_energy_consumption" -> done(true, JSONObject("""{"2026-11-12T00:00:00+00:00": 0.25, "2026-11-12T01:00:00+00:00": 0.5}"""), null)
+                "recorder/statistics_during_period" -> {
+                    val ids = msg.getJSONArray("statistic_ids")
+                    val unit = msg.getJSONObject("units").optString("energy")
+                    done(true, JSONObject().apply { for (i in 0 until ids.length()) put(ids.getString(i), JSONArray("""[{"start": 1, "end": 2, "change": ${if (unit == "MJ") 36 else 10}}]""")) }, null)
+                }
+                else -> answer(msg, done)
+            }
+        }, watchConnection, { EnergyZones("server", berlin, berlin) }, { clock }, scheduler,
+        stateUnit = { mapOf("sensor.co2_grams" to "gCO2eq/kWh", "sensor.co2_share" to "%", "sensor.gas" to "MJ", "sensor.water" to "gal")[it] },
+        withStates = { ids, then, late -> awaited = ids; waiting = then; cameLate = late; ({ waitsEnded++ }) },
+        co2Entities = { co2 },
+    )
+
+    @Test fun gasWaterAndFossilFuelAreReadOnceForEveryCardThatShowsThem() {
+        val c = fullHome()
+        val whole = EnergyPart.entries.toSet()
+        val a = ArrayList<EnergyData>()
+        val b = ArrayList<EnergyData>()
+        c.subscribe(whole) { a += it }
+        c.subscribe(whole) { b += it }
+        runDue()
+        assertEquals("the states they're worked out from come first", setOf("sensor.co2_grams", "sensor.co2_share", "sensor.gas", "sensor.water"), awaited)
+        assertEquals(0, statisticsCalls().size)
+        waiting!!()
+        runDue()
+        assertEquals("one fetch for both", 1, types().count { it == "energy/info" })
+        val (energy, gas, water) = statisticsCalls().also { assertEquals(3, it.size) }
+        assertEquals(setOf("kWh"), energy.getJSONObject("units").let { u -> u.keys().asSequence().map(u::getString).toSet() })
+        assertEquals("MJ", gas.getJSONObject("units").getString("energy"))
+        assertEquals("""["sensor.gas"]""", gas.getJSONArray("statistic_ids").toString())
+        assertEquals("gal", water.getJSONObject("units").getString("volume"))
+        val fossil = calls.single { it.getString("type") == "energy/fossil_energy_consumption" }
+        assertEquals("""["sensor.grid_in"]""", fossil.getJSONArray("energy_statistic_ids").toString())
+        assertEquals("sensor.co2_share", fossil.getString("co2_statistic_id"))
+        assertEquals("hour", fossil.getString("period"))
+        val d = a.single()
+        assertEquals(d, b.single())
+        assertEquals("the gas in its own unit replaces it in kWh", 36.0, d.stats.getValue("sensor.gas").single().change!!, 0.0)
+        assertEquals(listOf("gal", "MJ", "sensor.co2_share", 0.75), listOf(d.waterUnit, d.gasUnit, d.co2SignalEntity, d.fossilEnergyConsumption!!.values.sum()))
+    }
+
+    @Test fun aGasDevicesUnitIsWaitedForToo() {
+        gasDevices = """[{"stat_consumption": "sensor.boiler"}, {"stat_consumption": "energy:boiler_total"}]"""
+        val c = fullHome()
+        c.subscribe(setOf(EnergyPart.GAS)) { }
+        runDue()
+        // The unit gas is shown in is the one its source and its devices agree on; a statistic of no entity has no state.
+        assertEquals(setOf("sensor.gas", "sensor.boiler"), awaited)
+    }
+
+    @Test fun aStateThatComesTooLateIsReadWithOnceItsThere() {
+        val c = fullHome()
+        val got = ArrayList<EnergyData>()
+        val off = c.subscribe(setOf(EnergyPart.FOSSIL)) { got += it }
+        runDue()
+        // The wait ran out: read without it.
+        waiting!!()
+        runDue()
+        assertEquals(1, got.size)
+        cameLate!!()
+        runDue()
+        assertEquals("another fetch, which waits for the states of its own", 2, types().count { it == "energy/info" })
+        waiting!!()
+        runDue()
+        assertEquals(2, got.size)
+        // A new fetch ends the wait of the one before it, and so does the last subscriber's leaving.
+        val before = waitsEnded
+        c.refresh()
+        runDue()
+        assertEquals(before + 1, waitsEnded)
+        off()
+        advanceTo(clock + 10_000)
+        assertEquals(before + 2, waitsEnded)
+    }
+
+    @Test fun aCardThatShowsMoreReadsAgainForEveryone() {
+        val c = fullHome()
+        val home = ArrayList<EnergyData>()
+        c.subscribe { home += it }
+        runDue()
+        assertEquals("a home summary asks for energy alone", listOf("energy/get_prefs", "energy/info", "recorder/get_statistics_metadata", "recorder/statistics_during_period"), types())
+        calls.clear()
+        val card = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.WATER)) { card += it }
+        runDue()
+        assertTrue("nothing without its water", card.isEmpty())
+        waiting!!()
+        runDue()
+        assertEquals("gal", card.single().waterUnit)
+        assertEquals(2, home.size)
+        assertEquals("no fossil fuel, no gas of its own", listOf("energy/info", "recorder/get_statistics_metadata", "recorder/statistics_during_period", "recorder/statistics_during_period"), types())
+        // And the summary again: the data there is has all it shows.
+        calls.clear()
+        val later = ArrayList<EnergyData>()
+        c.subscribe { later += it }
+        runDue()
+        assertTrue(calls.isEmpty() && later.size == 1)
+    }
+
+    @Test fun aHomeWithoutACo2SignalAsksForNoFossilFuel() {
+        val c = fullHome(co2 = emptyList())
+        val got = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.FOSSIL)) { got += it }
+        runDue()
+        assertNull(got.single().co2SignalEntity)
+        assertNull(got.single().fossilEnergyConsumption)
+        assertFalse("energy/fossil_energy_consumption" in types())
     }
 }

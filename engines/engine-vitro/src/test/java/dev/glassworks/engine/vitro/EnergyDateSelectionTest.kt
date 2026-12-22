@@ -1,0 +1,482 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.DateRangePicker
+import dev.glassworks.engine.vitro.cards.EnergyCompareCardView
+import dev.glassworks.engine.vitro.cards.EnergyDateSelectionCardView
+import dev.glassworks.engine.vitro.cards.EnergyPresets
+import dev.glassworks.engine.vitro.cards.StatisticCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.mayHideItself
+import dev.glassworks.engine.vitro.ui.wrapVisibility
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+
+/** HA's energy date picker and the card that says what its period is compared with, tapped as a person taps them. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h900dp-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EnergyDateSelectionTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val now = Instant.parse("2026-11-12T16:08:00Z").toEpochMilli()
+
+    /** The periods asked for, as their first and last local minutes, and whether Home Assistant answers. */
+    private val asked = ArrayList<String>()
+    private var answers = true
+
+    /** Refuses the next request for metadata, as before Home Assistant is connected. */
+    private var refused = false
+
+    /** The periods the statistic card asked for. */
+    private val read = ArrayList<String>()
+
+    private fun local(iso: String) = Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
+
+    private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
+        when (msg.getString("type")) {
+            "energy/get_prefs" -> done(true, JSONObject().put("energy_sources", JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in")))
+                .put("device_consumption", JSONArray()).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
+            "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
+            "recorder/get_statistics_metadata" -> if (refused) { refused = false; done(false, null, null) } else done(true, JSONArray().put(JSONObject().put("statistic_id", "energy:meter").put("name", "Tariff meter").put("statistics_unit_of_measurement", "kWh")), null)
+            "recorder/statistics_during_period" -> {
+                asked += local(msg.getString("start_time")) + " " + local(msg.getString("end_time"))
+                if (answers) done(true, JSONObject(), null)
+            }
+            "recorder/statistic_during_period" -> {
+                read += msg.optJSONObject("fixed_period")?.let { it.getString("start_time") + " " + it.getString("end_time") } ?: msg.getJSONObject("calendar").toString()
+                done(true, JSONObject().put("change", read.size), null)
+            }
+            else -> done(false, null, JSONObject().put("code", "unknown_command"))
+        }
+    }
+
+    /** While true no window opens, as while the page is leaving. */
+    private var broken = false
+    private val panel: Context by lazy {
+        object : android.content.ContextWrapper(activity) {
+            override fun getSystemService(name: String): Any? =
+                if (broken && name == Context.WINDOW_SERVICE) throw android.view.WindowManager.BadTokenException("gone") else super.getSystemService(name)
+        }
+    }
+
+    private val ctx: VitroCardContext by lazy {
+        VitroCardContext(
+            context = panel, haBase = FakeHaServer.BASE, store = EntityStore().apply { putLocal(EntityState("light.a", "on", emptyMap())) },
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home") },
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now }, pageStorage = { webStorage },
+        )
+    }
+
+    private val zone = java.util.TimeZone.getDefault()
+
+    /** What Home Assistant's web UI holds on the panel. */
+    private var webStorage: JSONObject? = null
+
+    @Before
+    fun anotherPanel() {
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Chicago"))
+        HaLocale.deviceZoneChanged(null)
+        prefs().edit().clear().commit()
+    }
+
+    @After
+    fun home() {
+        java.util.TimeZone.setDefault(zone)
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    private fun prefs() = RuntimeEnvironment.getApplication().getSharedPreferences("vitro-energy-presets", Context.MODE_PRIVATE)
+    private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
+    private fun named(v: View, name: String) = all(v).first { it.isShown && it.contentDescription?.toString() == name }
+    private fun tap(v: View, name: String) { assertTrue(name, named(v, name).performClick()); idle() }
+
+    private fun picker(config: String = "") = EnergyDateSelectionCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-date-selection'$config}")))
+    private val compare by lazy { EnergyCompareCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-compare'}"))) }
+
+    /** Shows [cards] one over the other, [width] CSS px wide. */
+    private fun show(vararg cards: View, width: Float = 500f) {
+        activity.setContentView(FrameLayout(activity).apply {
+            addView(LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; cards.forEach { addView(it, LinearLayout.LayoutParams(px(width), LinearLayout.LayoutParams.WRAP_CONTENT)) } })
+        })
+        idle()
+    }
+
+    private fun px(css: Float) = Math.round(css * ctx.dp)
+    private fun css(px: Int) = Math.round(px / ctx.dp)
+
+    private fun menu(card: EnergyDateSelectionCardView): View {
+        tap(card, "Overflow menu")
+        return shadowOf(RuntimeEnvironment.getApplication()).latestPopupWindow.contentView
+    }
+
+    private fun open(card: EnergyDateSelectionCardView): DateRangePicker.Layer {
+        tap(card, "Select time period")
+        return card.openedPicker!!.view!!
+    }
+
+    @Test
+    fun theArrowsMoveThePeriodAndItsNameAtOnce() {
+        val card = picker()
+        show(card)
+        assertEquals(listOf("Thu, Nov 12", "Now"), texts(card))
+        answers = false
+        tap(card, "Previous")
+        assertEquals(listOf("Wed, Nov 11", "Now"), texts(card))
+        assertEquals("2026-11-11T00:00 2026-11-11T23:59", asked.last())
+        tap(card, "Next")
+        tap(card, "Next")
+        assertEquals("2026-11-13T00:00 2026-11-13T23:59", asked.last())
+        tap(card, "Now")
+        assertEquals(listOf("Thu, Nov 12", "Now"), texts(card))
+    }
+
+    @Test
+    fun aPresetIsForEveryCardOfTheCollectionAndForTheNextTime() {
+        val card = picker()
+        val other = picker()
+        show(card, other)
+        for ((preset, said) in listOf(
+            "This month" to listOf("November"), "This quarter" to listOf("Oct–Dec"), "This year" to listOf("2026"),
+            "Last 7 days" to listOf("Nov 5–Nov 12"), "Last 12 months" to listOf("Dec–Nov", "2025–2026"), "Yesterday" to listOf("Wed, Nov 11"),
+        )) {
+            tap(open(card), preset)
+            assertEquals(said + "Now", texts(card))
+            assertEquals(said + "Now", texts(other))
+        }
+        val base = dev.glassworks.auth.OAuth.origin(FakeHaServer.BASE)
+        assertEquals(mapOf("$base/energy_lovelace" to "yesterday"), prefs().all)
+        // Yesterday never has today in it: Now forgets it.
+        tap(card, "Now")
+        assertEquals(mapOf("$base/energy_lovelace" to "today"), prefs().all)
+    }
+
+    @Test
+    fun daysAreThePeriodOnceSelectTakesThem() {
+        val card = picker()
+        show(card)
+        val before = asked.size
+        val layer = open(card)
+        assertFalse(layer.sheet)
+        tap(layer, "Monday, November 9")
+        tap(layer, "Thursday, November 5")
+        assertEquals(before, asked.size)
+        tap(layer, "Select")
+        assertNull(card.openedPicker)
+        assertEquals("2026-11-05T00:00 2026-11-09T23:59", asked.last())
+        assertEquals("Nov 5–Nov 9", texts(card).first())
+        assertTrue("days aren't remembered, only presets", prefs().all.isEmpty())
+        // Cancel, the page behind it and Back change nothing.
+        val asks = asked.size
+        for (leave in listOf<(DateRangePicker.Layer) -> Unit>(
+            { tap(it, "Cancel") }, { it.performClick() },
+            { for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) it.dispatchKeyEvent(KeyEvent(a, KeyEvent.KEYCODE_BACK)) },
+        )) {
+            open(card).also { tap(it, "Tuesday, November 3"); leave(it) }
+            idle()
+            assertNull(card.openedPicker)
+        }
+        assertEquals(asks, asked.size)
+    }
+
+    @Test
+    fun theRowKeepsItsHeightInASlotShorterThanItsPadding() {
+        // A section's one row is 56 px, less than the row's 48 and 16 over and under it: HA's stays 48 px, in the middle.
+        val card = picker()
+        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(px(500f), px(56f))) })
+        idle()
+        val previous = named(card, "Previous")
+        var top = 0
+        var v: View = previous
+        while (v !== card) { top += v.top; v = v.parent as View }
+        assertEquals(listOf(48, 4), listOf(css(previous.height), css(top)))
+        assertEquals(32, css(named(card, "Now").height))
+    }
+
+    /** HA's own popover in Firefox: 466 by 538 px under the button, the first week 126 px and the footer 480 under its top. */
+    @Test
+    fun thePopoverIsAsBigAsHAs() {
+        val card = picker()
+        show(card, width = 324f)
+        val layer = open(card)
+        val surface = layer.getChildAt(0)
+        assertEquals(listOf(466, 538), listOf(css(surface.width), css(surface.height)))
+        fun at(v: View): IntArray = IntArray(2).also { v.getLocationInWindow(it) }
+        val top = at(surface)
+        val first = named(layer, "Sunday, November 1")
+        assertEquals(listOf(163, 107), listOf(css(at(first)[0] - top[0]), css(at(first)[1] - top[1])))
+        assertEquals(listOf(385, 489), named(layer, "Select").let { listOf(css(at(it)[0] - top[0]), css(at(it)[1] - top[1])) })
+        assertEquals(48, css(named(layer, "Today").height))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun aShortScreenGetsASheetWithThePresetsInARow() {
+        val card = picker()
+        show(card)
+        val layer = open(card)
+        assertTrue(layer.sheet)
+        val surface = layer.getChildAt(0)
+        assertEquals(listOf(960, 432), listOf(css(surface.width), css(surface.height)))
+        assertEquals(css(all(layer).first { it.contentDescription == "Today" }.top), css(all(layer).first { it.contentDescription == "This year" }.top))
+        tap(layer, "Yesterday")
+        assertEquals("Wed, Nov 11", texts(card).first())
+    }
+
+    /** HA's sheet in Firefox at 800 by 1280: 537 px high, the presets 240 px wide beside a month in the middle of the rest. */
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-hdpi")
+    fun aSheetWithTheRoomHasThePresetsInAListBesideTheMonth() {
+        val card = picker()
+        show(card)
+        val layer = open(card)
+        assertTrue(layer.sheet)
+        val surface = layer.getChildAt(0)
+        assertEquals(listOf(800, 537), listOf(css(surface.width), css(surface.height)))
+        fun box(name: String): List<Int> = named(layer, name).let { v ->
+            val at = IntArray(2).also { v.getLocationInWindow(it) }
+            val top = IntArray(2).also { surface.getLocationInWindow(it) }
+            listOf(css(at[0] - top[0]), css(at[1] - top[1]), css(v.width), css(v.height))
+        }
+        // "Today" is the calendar's button too, which comes after the list's.
+        assertEquals(listOf(0, 0, 240, 48), box("Today"))
+        assertEquals(listOf(0, 432, 240, 48), box("Last 12 months"))
+        assertEquals(listOf(253, 12, 48, 48), box("Previous"))
+        assertEquals(listOf(740, 12, 48, 48), box("Next"))
+        assertEquals(380, box("Sunday, November 1")[0])
+        tap(layer, "Yesterday")
+        assertEquals("Wed, Nov 11", texts(card).first())
+    }
+
+    @Test
+    fun aPickerThatCouldntOpenOpensTheNextTime() {
+        val card = picker()
+        show(card)
+        val dialogs = org.robolectric.shadows.ShadowDialog.getShownDialogs().size
+        broken = true
+        tap(card, "Select time period")
+        assertNull(card.openedPicker)
+        assertEquals(dialogs, org.robolectric.shadows.ShadowDialog.getShownDialogs().size)
+        broken = false
+        assertNotNull(open(card))
+    }
+
+    @Test
+    fun aNarrowerCardPutsItsButtonsInTheMenu() {
+        val card = picker()
+        fun shown(name: String) = all(card).any { it.isShown && it.contentDescription?.toString() == name }
+        fun items(width: Float): List<String> {
+            show(card, width = width)
+            val m = menu(card)
+            return texts(m).also { shadowOf(RuntimeEnvironment.getApplication()).latestPopupWindow.dismiss(); idle(); (card.parent as ViewGroup).removeView(card) }
+        }
+        assertEquals(listOf("Compare data", "Download data"), items(500f))
+        assertEquals(listOf("Now", "Compare data", "Download data"), items(400f))
+        assertEquals(listOf("Previous", "Next", "Now", "Compare data", "Download data"), items(300f))
+        show(card, width = 300f)
+        assertFalse(shown("Previous") || shown("Now"))
+        assertTrue(shown("Select time period"))
+    }
+
+    @Test
+    fun aComparisonBringsItsCardAndItsLinkAndButtonChangeIt() {
+        val card = picker()
+        show(card, compare)
+        assertEquals("not there without a comparison", listOf(View.GONE, 0), listOf(compare.visibility, compare.height))
+        tap(menu(card), "Compare data")
+        assertTrue(compare.isShown && compare.height > 0)
+        fun said() = texts(compare).single().replace('\u00A0', ' ')
+        assertEquals("You are comparing the period November 12, 2026 with the period November 11, 2026 (Compare previous year)", said())
+        val words = all(compare).filterIsInstance<TextView>().first { it.text.isNotEmpty() }
+        fun link() {
+            val text = words.text as android.text.Spanned
+            text.getSpans(0, text.length, android.text.style.ClickableSpan::class.java).single().onClick(words)
+            idle()
+        }
+        link()
+        assertEquals("You are comparing the period November 12, 2026 with the period November 12, 2025 (Compare previous period)", said())
+        link()
+        assertTrue(said().endsWith("(Compare previous year)"))
+        tap(open(card), "This week")
+        assertEquals("You are comparing the period November 8, 2026 - November 14, 2026 with the period November 1, 2026 - November 7, 2026 (Compare previous year)", said())
+        tap(compare, "Dismiss alert")
+        assertEquals(View.GONE, compare.visibility)
+        tap(menu(card), "Compare data")
+        assertTrue("it still followed the collection", compare.isShown)
+    }
+
+    @Test
+    fun withoutAComparisonTheCardAndItsCardModTakeNoRoom() {
+        val owner = VitroView(activity, ctx.store, android.graphics.Color.BLACK)
+        val config = LovelaceParser.parseCard(JSONObject().put("type", "energy-compare").put("card_mod", JSONObject().put("style", "ha-card { margin: 20px; opacity: 0.5 }")))
+        assertTrue("a section of only this card isn't there", mayHideItself(config))
+        for (layout in listOf("grid", null)) {
+            ctx.cardLayout = layout
+            val it = owner.buildCard(config, ctx, false)
+            val card = picker()
+            show(card, it)
+            assertEquals(listOf(View.GONE, 0), listOf(it.visibility, it.height))
+            tap(menu(card), "Compare data")
+            // HA's has no `ha-card`: its `card_mod` matches nothing.
+            assertTrue("$layout", it is EnergyCompareCardView && it.isShown && it.height > 0 && it.alpha == 1f)
+            tap(it, "Dismiss alert")
+            assertEquals(View.GONE, it.visibility)
+        }
+    }
+
+    /** HA's `hui-card` hides a card when either says so: the card, which has no comparison, or its conditions. */
+    @Test
+    fun theComparisonShowsOnlyWhileItsConditionsLetItToo() {
+        val owner = VitroView(activity, ctx.store, android.graphics.Color.BLACK)
+        val config = LovelaceParser.parseCard(JSONObject("{type:'energy-compare',visibility:[{condition:'state',entity:'light.a',state:'on'}]}"))
+        fun light(state: String) {
+            ctx.store.putLocal(EntityState("light.a", state, emptyMap()))
+            idle()
+            shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+        }
+        for (met in listOf(true, false)) {
+            light(if (met) "on" else "off")
+            val it = EnergyCompareCardView(ctx, config)
+            val card = picker()
+            show(card, owner.wrapVisibility(config, it, ctx))
+            fun shown() = it.isShown && it.alpha == 1f && it.height > 0
+            val at = "condition first $met"
+            assertEquals("$at: nothing to say yet", View.GONE, it.visibility)
+            light("on")
+            assertFalse("$at: the condition alone doesn't show it", it.isShown)
+            light("off")
+            tap(menu(card), "Compare data")
+            assertFalse("$at: the comparison alone doesn't either", it.isShown)
+            light("on")
+            assertTrue("$at: both do", shown())
+            light("off")
+            assertFalse(at, it.isShown)
+            light("on")
+            tap(it, "Dismiss alert")
+            assertEquals("$at: dismissed", View.GONE, it.visibility)
+            light("off")
+            light("on")
+            assertFalse("$at: and stays so", it.isShown)
+            tap(menu(card), "Compare data")
+            assertTrue("$at: at once with its condition met", shown())
+            tap(it, "Dismiss alert")
+        }
+    }
+
+    @Test
+    fun aStatisticWithoutAStateOverThePickedPeriodHasItsNameAndUnit() {
+        // The page can be built before Home Assistant answers: the name is asked for again with the period's data.
+        // An external statistic, and an entity that's gone, which is asked about for the first time then.
+        for (id in listOf("energy:meter", "sensor.gone")) {
+            refused = id == "energy:meter"
+            val follows = StatisticCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistic',entity:'$id',stat_type:'change',energy_date_selection:true}")))
+            show(follows)
+            assertEquals(listOf("Tariff meter", read.size.toString(), "kWh"), texts(follows))
+        }
+    }
+
+    @Test
+    fun thePeriodStartsFromTheOneHAsWebUiHeldUntilOneIsPickedHere() {
+        webStorage = JSONObject().put("energy-default-period-_energy_lovelace", "this_month").put("energy-default-period-_energy_other", "this_year")
+        val card = picker()
+        show(card)
+        assertEquals("November", texts(card).first())
+        assertTrue("it's read, never copied", prefs().all.isEmpty())
+        assertEquals("this_month", EnergyPresets(ctx).get("energy_lovelace"))
+        assertEquals("this_year", EnergyPresets(ctx).get("energy_other"))
+        assertNull(EnergyPresets(ctx).get("energy_none"))
+        tap(open(card), "Yesterday")
+        assertEquals("yesterday", EnergyPresets(ctx).get("energy_lovelace"))
+    }
+
+    @Test
+    fun aStatisticCardIsOverThePickedPeriodOnlyWhenItSaysSo() {
+        val card = picker()
+        fun statistic(more: String) = StatisticCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistic',entity:'sensor.in',stat_type:'change',period:{calendar:{period:'day'}}$more}")))
+        val follows = statistic(",energy_date_selection:true")
+        show(card, follows, statistic(""))
+        // The collection's period alone, whole days up to midnight (HA's 23:59:59.999, a millisecond on).
+        assertEquals(listOf("{\"period\":\"day\"}", "2026-11-12T06:00:00.000Z 2026-11-13T06:00:00.000Z"), read)
+        tap(card, "Previous")
+        assertEquals("2026-11-11T06:00:00.000Z 2026-11-12T06:00:00.000Z", read.last())
+        assertEquals(3, read.size)
+        assertTrue("3" in texts(follows))
+        // No timer of its own: the collection's updates are its updates.
+        assertFalse(follows.refetchPosted)
+        (card.parent as View).visibility = View.INVISIBLE
+        idle()
+        (card.parent as View).visibility = View.VISIBLE
+        idle()
+        assertEquals("2026-11-11T06:00:00.000Z 2026-11-12T06:00:00.000Z", read.last())
+    }
+
+    @Test
+    fun aCardThatMayNotCompareSaysSoInItsMenu() {
+        val card = picker(",disable_compare:true")
+        show(card, compare)
+        val m = menu(card)
+        val item = named(m, "Compare data")
+        assertFalse(item.isEnabled)
+        item.performClick()
+        idle()
+        assertEquals(View.GONE, compare.visibility)
+    }
+
+    @Test
+    fun aSlowPeriodSpinsAndAHiddenCardClosesItsPicker() {
+        val card = picker()
+        show(card)
+        val spinner = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaSpinner>().first { it.layoutParams.width == ctx.px(28f) }
+        answers = false
+        tap(card, "Previous")
+        assertFalse(spinner.isShown)
+        shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS)
+        assertTrue(spinner.isShown)
+        assertNotNull(open(card))
+        (card.parent as View).visibility = View.INVISIBLE
+        idle()
+        assertNull(card.openedPicker)
+        assertEquals(View.GONE, spinner.visibility)
+    }
+}

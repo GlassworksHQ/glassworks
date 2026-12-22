@@ -38,7 +38,8 @@ describe("the published compatibility manifest", () => {
   it("lists the card types the Vitro engine draws natively, verbatim", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
-    expect(published.nativeCoreTypes).toHaveLength(47);
+    expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
+    expect(published.nativeCoreTypes).toHaveLength(54);
     expect(published.nativeHacsTypes).toHaveLength(31);
   });
 
@@ -117,7 +118,7 @@ describe("the published compatibility manifest", () => {
 // the panel can't disagree about one, nor word its first reason differently.
 describe("the strict compat rule, case for case with the engine", () => {
   const FRONTEND = "Home Assistant's frontend draws this view: ";
-  type Case = { what: string; route: string; reason?: string };
+  type Case = { what: string; route: string; reason?: string; templates?: unknown };
   const routeOf = (input: unknown): [string, string | null] => {
     const r = auditDashboard(JSON.stringify(input));
     expect(r.ok, r.error).toBe(true);
@@ -134,7 +135,7 @@ describe("the strict compat rule, case for case with the engine", () => {
   };
 
   it("routes every card case as the engine does", () => {
-    for (const c of nativeOptionsCases.cards as (Case & { card: unknown })[]) check(c, { views: [{ cards: [c.card] }] });
+    for (const c of nativeOptionsCases.cards as (Case & { card: unknown })[]) check(c, { button_card_templates: c.templates, views: [{ cards: [c.card] }] });
   });
 
   it("routes every view case as the engine does", () => {

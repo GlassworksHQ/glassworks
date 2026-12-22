@@ -51,7 +51,7 @@ import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, s
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
 import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { typePickerSearch } from './lib/pickersearch.mjs';
-import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
+import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall, energyEntities } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureFrames, fixtureResources } from './lib/fixtures.mjs';
 import { awaitPanelReady, masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
@@ -1441,6 +1441,8 @@ async function capture() {
             // The entities a case expects a state of are part of its snapshot even when HA has no state for them yet:
             // one that appears during the capture then starts it over, like any other change.
             for (const id of Object.keys(c.expect || {})) ids.add(id);
+            // An energy card's entities are named by the home's energy preferences, not by its config.
+            for (const id of energyEntities(graphs.calls)) if (states[id]) ids.add(id);
             drawnStates = snapshotStates(states, ids, allStates);
             // The history and statistics the graphs drew, as of the screenshot (an answer after it would be data HA
             // never showed: the same check as the states).

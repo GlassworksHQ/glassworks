@@ -1095,7 +1095,7 @@ class WebFallbackTest {
     @Test fun aBuiltInCardNestedInAStackOrAutoEntitiesCounts() {
         fun reason(card: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"cards": [$card]}""")))
         assertEquals("the built-in `map` card", reason("""{"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "map"}]}"""))
-        assertEquals("the built-in `energy-distribution` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "energy-distribution"}}"""))
+        assertEquals("the built-in `energy-usage-graph` card", reason("""{"type": "conditional", "conditions": [], "card": {"type": "energy-usage-graph"}}"""))
         assertEquals("the built-in `map` card", reason("""{"type": "custom:auto-entities", "card": {"type": "map"}, "filter": {"include": [{"domain": "person"}]}}"""))
         assertEquals("the built-in `water-sankey` card", reason("""{"type": "custom:layout-card", "layout_type": "masonry", "cards": [{"type": "water-sankey"}]}"""))
         assertNull("a custom card goes to its island", reason("""{"type": "custom:acme-card"}"""))
@@ -1978,6 +1978,8 @@ class WebFallbackTest {
         "alert" -> """{"type": "$type", "entity": "binary_sensor.door"}"""
         "home-summary" -> """{"type": "$type", "summary": "light"}"""
         "updates", "repairs", "discovered-devices", "starting" -> """{"type": "$type"}"""
+        "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
+        "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare" -> """{"type": "$type"}"""
         "empty-state" -> """{"type": "$type", "title": "Welcome"}"""
         "toggle-group" -> """{"type": "$type", "entities": ["light.lounge_lamp"]}"""
         "iframe" -> """{"type": "$type", "url": "https://example.com/"}"""

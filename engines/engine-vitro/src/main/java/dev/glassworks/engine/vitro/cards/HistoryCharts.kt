@@ -2,6 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/*
+ * The labels' places follow Apache ECharts 6.1.0 (https://github.com/apache/echarts), Copyright 2017-2026 The Apache
+ * Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt): `src/label/labelLayoutHelper.ts`,
+ * `src/component/axis/AxisBuilder.ts` and `src/coord/cartesian/Grid.ts`. Changed: ported to Kotlin, and only what Home
+ * Assistant's line and timeline charts use.
+ */
+
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange

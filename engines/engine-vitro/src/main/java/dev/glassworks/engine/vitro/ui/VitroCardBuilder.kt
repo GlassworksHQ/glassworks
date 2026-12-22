@@ -241,7 +241,8 @@ internal fun VitroView.makeCard(
     // Inside custom:mod-card, HA creates the direct child via createCardElement with no hui-card wrapper, so any direct
     // child without its own ha-card (stacks, swipe-card, layout-card, auto-entities, mushroom-empty-card) has its own
     // card_mod ignored by card-mod (only cards with their own ha-card keep it).
-    val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES) {
+    // The compare card has none either, wherever it is: its card_mod's `ha-card { }` matches nothing.
+    val stackMod = if (ignoreStackCardMod && card.type in NO_HA_CARD_MOD_CHILD_TYPES || card.type == "energy-compare") {
         CardModStyle()
     } else {
         ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars())
@@ -443,7 +444,7 @@ internal fun VitroView.buildCardWithVars(
     // the island's ha-card does: with the theme's fill and border left on it, `background: none; border: none`
     // showed a card HA doesn't draw (#1042).
     val islandStyles = built is WebIslandCardView && built.config === card && WebIslandCardView.stylesOwnCardMod(ctx, card)
-    (built as? CardSurface)?.applyCardMod(card, surfaceOnly = islandStyles)
+    (built as? CardSurface)?.takeIf { it !is HidesItself }?.applyCardMod(card, surfaceOnly = islandStyles)
     // swipe-card has no card of its own (no background to restyle): its `:host` opacity still applies to the pager.
     // Its guard ([contain]) is what a visibility change fades, so the pager keeps this opacity throughout.
     if (built is SwipeCardView) stackMod.opacity?.let { built.alpha = it.coerceIn(0f, 1f) }
@@ -515,7 +516,19 @@ internal fun VitroView.wrapVisibility(
     val conds = extra + card.visibility + card.conditionalConditions()
     if (conds.isEmpty()) return view
     val transitionMs = layoutStyle(card, ctx).transitionOpacityMs
-    return wrapConditions(conds, view, ctx, transitionMs)
+    if (view !is HidesItself) return wrapConditions(conds, view, ctx, transitionMs)
+    return wrapConditions(conds, view, ctx, transitionMs, contentShown = { view.wantsToShow }, onRecheck = { view.onWantsToShow = it })
+}
+
+/**
+ * A card that isn't always there, whatever its conditions say (HA's `hidden` on the card's own element): it shows only
+ * while both let it ([wrapVisibility]). Without conditions it shows and hides itself.
+ */
+internal interface HidesItself {
+    val wantsToShow: Boolean
+
+    /** Set by its conditions: looks at both again, with no fade when `snap`. */
+    var onWantsToShow: ((snap: Boolean) -> Unit)?
 }
 
 /**

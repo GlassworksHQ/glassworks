@@ -4,6 +4,7 @@
   "defs": {
     "navigationPath": {"pattern": "^(?:/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$", "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment (only its page tells a pop-up card that the hash changed) or a query its page acts on (Assist, More Info, the editor)"},
     "configString": {"pattern": "^", "why": "HA reads it only when it's truthy, so a number or a boolean isn't read as Vitro would read it"},
+    "energyKey": {"pattern": "^(energy_|$)", "why": "HA shows an error for an energy collection key that doesn't start with energy_"},
     "action": {
       "by": "action",
       "default": "(default)",
@@ -1841,7 +1842,7 @@
         "hide_legend": {"values": [true, false]},
         "expand_legend": {"values": [true, false]},
         "logarithmic_scale": {"values": [false]},
-        "energy_date_selection": {"values": [false]}
+        "energy_date_selection": {"values": [false], "why": "the graph over a picked period isn't drawn"}
       }
     },
     "gauge": {
@@ -2017,7 +2018,8 @@
             "rolling_window": {"keys": {"duration": "any", "offset": "any"}}
           }
         },
-        "energy_date_selection": {"values": [false]}
+        "energy_date_selection": {"values": [true, false]},
+        "collection_key": "@energyKey"
       }
     },
     "picture": {
@@ -2148,6 +2150,27 @@
       }
     },
     "starting": {"keys": {}},
+    "energy-distribution": {
+      "keys": {
+        "title": "text",
+        "link_dashboard": {"values": [true, false]},
+        "collection_key": "@energyKey"
+      }
+    },
+    "energy-grid-neutrality-gauge": {"keys": {"collection_key": "@energyKey"}},
+    "energy-self-sufficiency-gauge": {"keys": {"collection_key": "@energyKey"}},
+    "energy-solar-consumed-gauge": {"keys": {"collection_key": "@energyKey"}},
+    "energy-carbon-consumed-gauge": {"keys": {"collection_key": "@energyKey"}},
+    "energy-date-selection": {
+      "keys": {
+        "collection_key": "@energyKey",
+        "disable_compare": {"values": [true, false]},
+        "show_combine_sources": {"values": [false], "why": "the energy graphs, which it combines, aren't drawn yet"},
+        "opening_direction": {"values": ["auto", "right", "left", "center", "inline"]},
+        "vertical_opening_direction": {"values": ["auto", "up", "down"]}
+      }
+    },
+    "energy-compare": {"keys": {"collection_key": "@energyKey"}},
     "home-summary": {
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},

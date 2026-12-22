@@ -9,7 +9,7 @@ The harness checks how closely Vitro draws each card compared with Home Assistan
 | At what size | each panel's CSS size and density (`frames.json`) | one canvas, every card at four card widths: 150, 324, 498 and 672 CSS px |
 | What it judges | **structure**: card bounds and slot counts, texts Vitro leaves out, text positions, font sizes, taps on controls HA disables, accessibility, transitions | **how a card looks**: ink, shape, the visible text exactly (characters, ellipsis, lines), text weight and width, size |
 | Known differences | `open.json` (bugs) and `baseline.json` (structural drift) | `device-known.json`: real Vitro bugs only, each check linked to its issue |
-| On CI | `app-tests` and `vitro-parity-generated`, three shards | `vitro-parity`, twelve shards |
+| On CI | `app-tests` and `vitro-parity-generated`, three shards | `vitro-parity`, as many shards as the cases fill |
 
 Why the split: what matters is that a card renders the same in Vitro as in Home Assistant, whatever the device, and only Android can show what Vitro draws on Android. Desktop Chromium against Robolectric can't tell a Vitro bug from how two hosts rasterize text (Robolectric's text came out 7–16% heavier than any device draws it, and Chromium cuts long text by its own rules), so the host no longer judges pixels, colors or text rendering, and nothing is excused as platform drift. Neither half is tied to a panel or an Android version: the device run draws on one emulator image that runs reliably, and its widths come from where card layouts change, not from any frame ([On the device](#on-the-device)).
 
@@ -451,7 +451,7 @@ tools/vitro-parity/device-status.sh
 
 **Run selected cases (one command — never wrap `device.sh` in an outer flock):** `device.sh` avoids lock deadlocks by building the APK under `GRADLE_LOCK` (`/tmp/gw-heavy.lock`) *first*, releasing that lock, acquiring whichever healthy attached slot is free first via kernel fd-based `flock` (dropped automatically even on `SIGKILL`, and coordinating with the legacy `/tmp/gw-devparity.lock` on slot A while it exists), releasing the slot lock, and only then running `DeviceParityReportTest` under `GRADLE_LOCK`. Pass `--serial emulator-5586` to override slot auto-selection.
 
-> **Never run the full corpus on METIS.** Always narrow with `--cases` or `--cases-file` (from `affected.py`). The full 2,500-case corpus is for CI's 12-shard job.
+> **Never run the full corpus on METIS.** Always narrow with `--cases` or `--cases-file` (from `affected.py`). The full corpus is for CI's sharded job.
 
 ```sh
 # Targeted cases by glob:

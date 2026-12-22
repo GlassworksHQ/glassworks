@@ -252,7 +252,53 @@ object EnergySums {
         )
     }
 
+    /** `calculateStatisticsSumGrowth(stats, ids)`: the change of every one of [ids] over the period; null when none has one. */
+    fun sumGrowth(stats: Map<String, List<StatisticValue>>, ids: List<String?>): Double? =
+        ids.mapNotNull { id -> stats[id]?.mapNotNull { it.change }?.takeIf { it.isNotEmpty() }?.reduce(Double::plus) }.takeIf { it.isNotEmpty() }?.reduce(Double::plus)
+
+    /**
+     * `calculateSolarConsumedGauge(hasBattery, data)`: the share of the solar energy used at home, in percent, null when
+     * none was made. Solar energy that goes through a battery is followed, what went in last coming out first; what
+     * comes out of a battery that's empty of it was stored before the period, and isn't counted.
+     */
+    fun solarConsumed(hasBattery: Boolean, data: EnergySumData): Double? {
+        val made = or0(data.total["solar"])
+        if (made == 0.0) return null
+        val flows = consumptionData(data).first
+        if (!hasBattery) return flows.total.getValue("used_solar") / made * 100
+        var consumed = 0.0
+        var returned = 0.0
+        class Stored(val solar: Boolean, var value: Double)
+        val battery = ArrayDeque<Stored>()
+        for (t in data.timestamps) {
+            fun flow(key: String) = or0(flows.series.getValue(key)[t])
+            consumed += flow("used_solar")
+            returned += flow("solar_to_grid")
+            flow("grid_to_battery").let { if (it != 0.0) battery += Stored(false, it) }
+            flow("solar_to_battery").let { if (it != 0.0) battery += Stored(true, it) }
+            /** Takes [amount] out of the battery; how much of it was solar. */
+            fun drain(amount: Double): Double {
+                var rest = amount
+                var solar = 0.0
+                while (rest > 0 && battery.isNotEmpty()) {
+                    val last = battery.last()
+                    val taken = if (rest >= last.value) battery.removeLast().value else rest.also { last.value -= it }
+                    if (last.solar) solar += taken
+                    rest -= taken
+                }
+                return solar
+            }
+            consumed += drain(flow("used_battery"))
+            returned += drain(flow("battery_to_grid"))
+        }
+        val total = consumed + returned
+        return if (total != 0.0) consumed / total * 100 else null
+    }
+
     private val ENERGY_UNITS = listOf("Wh", "kWh", "MWh", "GWh", "TWh")
+
+    /** The kWh in one [unit] of a battery's capacity (`BATTERY_CAPACITY_UNITS`: Wh, kWh or MWh), null for another. */
+    fun kwhIn(unit: String?): Double? = ENERGY_UNITS.take(3).indexOf(unit).takeIf { it >= 0 }?.let { Math.pow(1000.0, it - 1.0) }
 
     /**
      * `formatConsumptionShort(locale, consumption, unit, targetUnit, displayPrecision)`: an energy in the unit that keeps
@@ -260,21 +306,27 @@ object EnergySums {
      * (m³) is written as it is.
      */
     fun formatConsumptionShort(locale: FrontendLocale, consumption: Double?, unit: String, targetUnit: String? = null, displayPrecision: Int? = null): String {
-        var picked = unit
-        var v = or0(consumption)
-        val target = targetUnit?.let { ENERGY_UNITS.indexOf(it) } ?: -1
-        var index = ENERGY_UNITS.indexOf(unit)
-        if (index >= 0) {
-            while (if (target > -1) target < index else Math.abs(v) < 1 && index > 0) { v *= 1000; index-- }
-            while (if (target > -1) target > index else Math.abs(v) >= 1000 && index < ENERGY_UNITS.size - 1) { v /= 1000; index++ }
-            picked = ENERGY_UNITS[index]
-        }
+        val (v, picked) = inUnit(consumption, unit, targetUnit)
         val options = if (displayPrecision != null && picked == unit) {
             HaFormat.NumberOptions(minimumFractionDigits = displayPrecision, maximumFractionDigits = displayPrecision)
         } else {
             HaFormat.NumberOptions(maximumFractionDigits = shortFractionDigits(v))
         }
         return HaFormat.formatNumberWithUnit(v, picked, locale, options)
+    }
+
+    /** The unit [formatConsumptionShort] writes [consumption] in. */
+    fun shortUnit(consumption: Double?, unit: String): String = inUnit(consumption, unit, null).second
+
+    private fun inUnit(consumption: Double?, unit: String, targetUnit: String?): Pair<Double, String> {
+        var v = or0(consumption)
+        val target = targetUnit?.let { ENERGY_UNITS.indexOf(it) } ?: -1
+        var index = ENERGY_UNITS.indexOf(unit)
+        if (index >= 0) {
+            while (if (target > -1) target < index else Math.abs(v) < 1 && index > 0) { v *= 1000; index-- }
+            while (if (target > -1) target > index else Math.abs(v) >= 1000 && index < ENERGY_UNITS.size - 1) { v /= 1000; index++ }
+        }
+        return v to (if (index >= 0) ENERGY_UNITS[index] else unit)
     }
 
     private fun shortFractionDigits(value: Double): Int {

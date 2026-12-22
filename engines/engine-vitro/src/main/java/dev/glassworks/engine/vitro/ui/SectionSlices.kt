@@ -255,13 +255,15 @@ internal fun VitroView.settleHiddenSections(
 
 /**
  * Whether [card] can hide itself as it's built or later, which no condition of its own says ([buildSection]):
- * auto-entities and entity-filter with `show_empty: false` (nothing to show), button-card with `hidden`, or a
- * conditional holding one of those. A stack stays, whatever its cards do.
+ * auto-entities and entity-filter with `show_empty: false` (nothing to show), button-card with `hidden`, the energy
+ * compare card, or a conditional holding one of those. A stack stays, whatever its cards do.
  */
 internal fun mayHideItself(card: CardConfig): Boolean = when (card.type) {
     "custom:auto-entities" -> !card.raw.optBoolean("show_empty", true)
     "entity-filter" -> card.raw.opt("show_empty") == false
     "custom:button-card" -> card.raw.has("hidden")
+    // Until its period is compared with another.
+    "energy-compare" -> true
     // HA's administrator tiles hide for anyone else, and with `hide_empty` while they count none.
     "updates", "repairs", "discovered-devices" -> true
     "conditional" -> card.childCards.any(::mayHideItself)

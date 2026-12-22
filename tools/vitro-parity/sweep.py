@@ -192,7 +192,12 @@ def bases():
         "card:picture": "picture", "card:picture-entity": "picture-entity", "card:picture-glance": "picture-glance",
         "card:picture-elements": "picture-elements", "card:area": "area", "card:plant-status": "plant-status",
         "card:shortcut": "shortcut", "card:alert": "alert", "card:home-summary": "home-summary", "card:custom:auto-entities": "auto-entities",
-        "card:custom:layout-card": "layout-card",
+        "card:custom:layout-card": "layout-card", "card:energy-distribution": "energy-distribution-grid",
+        "card:energy-grid-neutrality-gauge": "energy-grid-neutrality-gauge",
+        "card:energy-self-sufficiency-gauge": "energy-self-sufficiency-gauge",
+        "card:energy-solar-consumed-gauge": "energy-solar-consumed-gauge",
+        "card:energy-carbon-consumed-gauge": "energy-carbon-consumed-gauge",
+        "card:energy-date-selection": "energy-date-selection",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":

@@ -106,6 +106,12 @@ class Home(unittest.TestCase):
     def test_now_is_local_time_in_the_homes_zone(self):
         self.assertEqual(H.NOW, datetime.datetime(2026, 11, 12, 16, 8, tzinfo=datetime.timezone.utc).timestamp())
 
+    def test_a_home_with_its_energy_set_up_has_the_energy_panel(self):
+        self.case({})
+        self.assertNotIn("energy", H.panels())
+        self.case({"energy_prefs": {"energy_sources": []}})
+        self.assertEqual(H.panels()["energy"]["url_path"], "energy")
+
     def test_logbook_panel_streams_the_whole_home_or_only_the_picked_entities(self):
         self.assertEqual(H.panels()["logbook"]["component_name"], "logbook")
         self.case({"logbook": [{"entity_id": "light.a", "when": "-30m"}, {"entity_id": "light.b", "when": "-1h"}]})

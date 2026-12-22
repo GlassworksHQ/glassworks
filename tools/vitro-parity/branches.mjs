@@ -115,7 +115,8 @@ const FE = "src/panels/lovelace";
 /** Built-in HA frontend cards extracted from home-assistant/frontend. */
 const BUILTIN_CARDS = [
   "alarm-panel", "alert", "area", "button", "calendar", "clock", "conditional", "date", "discovered-devices",
-  "empty-state", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
+  "empty-state", "energy-carbon-consumed-gauge", "energy-compare", "energy-date-selection", "energy-distribution", "energy-grid-neutrality-gauge",
+  "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge", "entities", "entity", "entity-button", "entity-filter", "gauge", "glance", "grid",
   "heading", "history-graph", "home-summary", "horizontal-stack", "humidifier", "iframe", "light", "logbook",
   "markdown", "media-control", "picture", "picture-elements", "picture-entity", "picture-glance",
   "plant-status", "repairs", "section", "sensor", "shopping-list", "shortcut", "starting", "statistic",
@@ -213,7 +214,7 @@ const ROW_FILES = {
 export function targets() {
   const out = {};
   for (const type of BUILTIN_CARDS) {
-    const files = CARD_FILES[type] || [`${FE}/cards/hui-${type}-card.ts`];
+    const files = CARD_FILES[type] || [`${FE}/cards/${type.startsWith("energy-") ? "energy/" : ""}hui-${type}-card.ts`];
     out[`card:${type}`] = { source: "frontend", files, editors: [`${FE}/editor/config-elements/hui-${type}-card-editor.ts`] };
   }
   for (const n of MUSHROOM_CARDS) {
