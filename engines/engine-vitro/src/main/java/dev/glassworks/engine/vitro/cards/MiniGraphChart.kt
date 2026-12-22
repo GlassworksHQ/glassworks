@@ -15,6 +15,10 @@ import android.graphics.PorterDuff
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * mini-graph-card 0.13.0's SVG (`src/main.js:546-563`) on a canvas: a viewBox 500 wide and `height` tall, scaled to the
@@ -212,13 +216,18 @@ internal class MiniGraphChart(
     private fun drawBars(canvas: Canvas, bars: MiniGraphGraph.Bars, colors: IntArray) {
         if (bars.width <= 0) return
         val s = width / MiniGraphGraph.SVG_WIDTH
+        val thin = bars.width * s < THIN_BAR
+        fun start(px: Double) = px.toFloat().let { if (thin) startOf(it) else it }
+        fun end(px: Double) = px.toFloat().let { if (thin) endOf(it) else it }
         for (i in 0 until bars.size) {
             if (!(bars.height[i] > 0)) continue
+            val left = start(bars.x[i] * s)
+            val right = end((bars.x[i] + bars.width) * s)
+            val top = start(bars.y[i] * s)
+            val bottom = end((bars.y[i] + bars.height[i]) * s)
+            if (left >= right || top >= bottom) continue
             barPaint.color = colors[i]
-            canvas.drawRect(
-                (bars.x[i] * s).toFloat(), (bars.y[i] * s).toFloat(),
-                ((bars.x[i] + bars.width) * s).toFloat(), ((bars.y[i] + bars.height[i]) * s).toFloat(), barPaint,
-            )
+            canvas.drawRect(left, top, right, bottom, barPaint)
         }
     }
 
@@ -229,6 +238,21 @@ internal class MiniGraphChart(
 
         /** The fade mask's bottom stop: `stop-opacity='.15'` (`main.js:409`). */
         const val FADE_BOTTOM = 0.15f
+
+        /**
+         * Bars under 2 device px wide (96 of them in a 150 px card) are filled as WebRender fills a rect: the px whose
+         * middle is in it, each as far as it's covered, and none covered less than half. Their gaps, half a px wide, stay
+         * dark then, where blending both edges runs the bars together. GeckoView draws a chart's rects either that way or
+         * blended (its WebRenderCommandBuilder picks by the items around each); the wider bars of the device run are blended.
+         * The 2 px limit is measured from the device run's pictures; it isn't in GeckoView's source.
+         */
+        const val THIN_BAR = 2.0
+
+        /** Where a thin bar's left or top edge at [px] starts to show. */
+        fun startOf(px: Float): Float = max(px, ceil(px - 0.5f))
+
+        /** The same for its right or bottom edge. */
+        fun endOf(px: Float): Float = min(px, floor(px - 0.5f) + 1f)
 
         fun alpha(color: Int, a: Float): Int = (Math.round(((color ushr 24) and 0xFF) * a) shl 24) or (color and 0xFFFFFF)
     }

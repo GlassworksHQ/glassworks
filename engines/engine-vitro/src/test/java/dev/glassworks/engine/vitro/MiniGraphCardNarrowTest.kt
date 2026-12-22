@@ -157,6 +157,15 @@ class MiniGraphCardNarrowTest {
         assertEquals("the time's row is two 22.4 px lines under the type's", 44.8f, time.top - min.top, 0.001f)
     }
 
+    /** GeckoView's card is 198.2 CSS px tall, 297 device px at 1.5x (corpus/mini-graph-card-bars-many.json): its rows and its graph are rounded once. */
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-hdpi")
+    fun theRowsAndTheGraphAreRoundedTogether() {
+        val card = card("""{"type": "custom:mini-graph-card", "entities": ["sensor.t"], "bar_spacing": 1, "height": 60, "show": {"graph": "bar", "extrema": true, "icon": false}}""",
+            mapOf("sensor.t" to ("21.4" to "°C")))
+        assertEquals(297, card.measuredHeight)
+    }
+
     private fun View.findAllTexts(): List<TextView> {
         val out = ArrayList<TextView>()
         fun walk(v: View) {
