@@ -181,11 +181,15 @@ jobs:
           echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/changes.py "$@" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
 
-      # Draft PRs skip the Vitro device parity run (vitro-parity-select, vitro-parity-apk, vitro-parity).
+      # Draft PRs and pushes to main skip the Vitro device parity run (PRs and the nightly run cover it).
       - name: Device parity skipped on draft PR
         if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == true && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
         run: |
           printf '\nDevice parity skipped: draft PR. Mark it ready for review to run it.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Device parity skipped on push to main
+        if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
+        run: |
+          printf '\nDevice parity skipped: push to main (PRs and the nightly run cover it).\n' >> "$GITHUB_STEP_SUMMARY"
 
       # The size job's artifact, for the PR its numbers would have gone to: size-comment.yml replaces an earlier
       # size comment with a note, since this PR no longer changes anything that goes into the APKs.
@@ -1332,7 +1336,7 @@ jobs:
   # base runs the full corpus with the same planner. A push compares with the last completed push where possible.
   vitro-parity-select:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # pull-requests: read for the PR's labels as they are now; actions: read for the last finished push run on main.
@@ -1348,6 +1352,7 @@ jobs:
       affected: ${{ steps.pick.outputs.affected }}
       smoke: ${{ steps.pick.outputs.smoke }}
       affected_cases: ${{ steps.pick.outputs.affected_cases }}
+      web_cache_key: ${{ steps.webcache.outputs.key }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -1357,6 +1362,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+      - name: Web render cache key
+        id: webcache
+        run: echo "key=$(node tools/vitro-parity/lib/webcache.mjs --global-hash)" >> "$GITHUB_OUTPUT"
       - name: Pick the cases
         id: pick
         env:
@@ -1373,7 +1381,7 @@ jobs:
   # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.
   vitro-parity-apk:
     needs: [changes, vitro-parity-select]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -1390,12 +1398,37 @@ jobs:
           packages: platform-tools
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
-      - name: The device parity APK
-        run: ./gradlew --no-daemon :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=x86_64
+      - name: The device parity APK and unit-test compile cache
+        id: compile-cache
+        run: |
+          touch "$RUNNER_TEMP/vitro-cache-marker"
+          ./gradlew --no-daemon :engine-vitro:assembleDebugAndroidTest \
+            :engine-vitro:compileDebugUnitTestKotlin :engine-vitro:compileDebugUnitTestJavaWithJavac \
+            -PvitroDeviceAbi=x86_64
+          cache_dir="$HOME/.gradle/caches/build-cache-1"
+          mkdir -p "$RUNNER_TEMP/vitro-compile-cache"
+          if [ -d "$cache_dir" ]; then
+            count=$(find "$cache_dir" -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" | wc -l | tr -d ' ')
+            if [ "$count" -gt 0 ]; then
+              (cd "$cache_dir" && find . -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" -print0 \
+                | tar -cf "$RUNNER_TEMP/vitro-compile-cache/entries.tar" --null -T -)
+              echo "Packaged $count build-cache entries ($(du -sh "$RUNNER_TEMP/vitro-compile-cache/entries.tar" | cut -f1))."
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "No new build-cache entries (all hits from main's cache)."
+            fi
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: vitro-parity-androidtest-apk
           path: engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+          retention-days: 1
+      # Prefix `compile-cache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips this.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.compile-cache.outputs.ready == 'true'
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache/entries.tar
           retention-days: 1
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -1406,7 +1439,7 @@ jobs:
   # cards per screenshot, then compared with the strict gates. Downloads the APK built once by vitro-parity-apk.
   vitro-parity:
     needs: [changes, vitro-parity-select, vitro-parity-apk]
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' }}
     runs-on: ubuntu-24.04
     # 60: a batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a shard, #1318), and
     # a shard can hold a dozen such screens at about 90 s each.
@@ -1445,6 +1478,27 @@ jobs:
         with:
           name: vitro-parity-androidtest-apk
           path: engines/engine-vitro/build/outputs/apk/androidTest/debug
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache
+      - name: Seed Gradle build cache with compiled :engine-vitro classes
+        run: |
+          tar_file="$RUNNER_TEMP/vitro-compile-cache/entries.tar"
+          if [ -s "$tar_file" ]; then
+            mkdir -p "$HOME/.gradle/caches/build-cache-1"
+            tar -xf "$tar_file" -C "$HOME/.gradle/caches/build-cache-1"
+            echo "Seeded build cache from $tar_file ($(du -sh "$tar_file" | cut -f1))."
+          fi
+      # Emulator and API 29 system image, saved once by shard 0 on non-PR runs so shards skip the ~40 s download.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: parity-sdk-cache
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
       # HA's pinned frontends and the pinned community cards, fetched once (SHA-256 checked) and cached: Clarity's
       # (hafrontend.py) and the harness's own, which the fake HA serves (frontend_pin.py), so a moved pin misses.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -1483,10 +1537,42 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # Nightly and full manual runs redraw web fresh and publish shard entries for vitro-parity-web-cache to merge;
+      # PR and push runs restore the merged content-addressed cache and skip GeckoView on identical screens.
+      - name: Web render cache mode
+        id: webcache-mode
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ inputs.base }}
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "mode=off" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ -z "$BASE" ]; }; then
+            echo "mode=write" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=read" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.webcache-mode.outputs.mode == 'read'
+        with:
+          path: ${{ runner.temp }}/web-cache
+          key: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-${{ github.run_id }}
+          restore-keys: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-
       - name: Draw the shard
         env:
           ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
+          WEB_CACHE_DIR: ${{ steps.webcache-mode.outputs.mode != 'off' && format('{0}/web-cache', runner.temp) || '' }}
+          WEB_CACHE_MODE: ${{ steps.webcache-mode.outputs.mode }}
         run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.parity-sdk-cache.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh') }}
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
@@ -1504,7 +1590,9 @@ jobs:
               d = json.load(open(path))
               p = d.get("partial")
               of = " (a pull request's selection: %d of the corpus's %d cases)" % (p["cases"], p["corpus"]) if p else ""
-              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of))
+              wc = d.get("webCache")
+              wcn = " (web cache: %d hit(s), %d miss(es), %d s saved, %d written)" % (wc["hits"], wc["misses"], wc["savedMs"] // 1000, wc["written"]) if wc else ""
+              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of, wcn))
           PY
           d=engines/engine-vitro/build/reports/vitro-parity-device
           if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
@@ -1520,6 +1608,14 @@ jobs:
             echo "The dry run below covers this shard's share of the pull request's selected cases, not the whole corpus." >> "$GITHUB_STEP_SUMMARY"
           fi
           python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"
+      # Prefix `webcache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips these.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && steps.webcache-mode.outputs.mode == 'write'
+        with:
+          name: webcache-vitro-parity-${{ matrix.shard }}
+          path: ${{ runner.temp }}/web-cache
+          retention-days: 1
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -1532,6 +1628,37 @@ jobs:
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # Merges the per-shard web render caches written by nightly and full manual runs into one Actions cache entry.
+  vitro-parity-web-cache:
+    needs: [changes, vitro-parity-select, vitro-parity]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.base == '')) && needs.vitro-parity-select.outputs.web_cache_key != '' && needs.vitro-parity.result != 'cancelled' && needs.vitro-parity.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: webcache-vitro-parity-*
+          path: ${{ runner.temp }}/web-cache-parts
+      - name: Merge shard caches
+        id: merge
+        run: |
+          out="$RUNNER_TEMP/web-cache"
+          mkdir -p "$out"
+          for d in "$RUNNER_TEMP"/web-cache-parts/*; do
+            [ -d "$d" ] || continue
+            find "$d" -maxdepth 1 -type f \( -name '*.png' -o -name '*.json' \) -exec mv -f {} "$out/" +
+          done
+          count=$(find "$out" -maxdepth 1 -type f -name '*.json' | wc -l | tr -d ' ')
+          size=$(du -sh "$out" | cut -f1)
+          echo "Merged $count cached web screen(s) ($size)."
+          echo "Merged **$count** cached web screen(s) ($size) for key \`${{ needs.vitro-parity-select.outputs.web_cache_key }}\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.merge.outputs.count != '0'
+        with:
+          path: ${{ runner.temp }}/web-cache
+          key: vitro-parity-web-${{ needs.vitro-parity-select.outputs.web_cache_key }}-${{ github.run_id }}
 
   perf-webrtc:
     needs: changes

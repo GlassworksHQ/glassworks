@@ -85,15 +85,36 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
     /**
      * Who draws the title of each stack in [group]: the outermost row round it that a card spills in, before its cards
      * ([TitledStack]); with none, the stack. A card's own background is over what a row draws first, so a title inside a
-     * card stays with it.
+     * card stays with it. So does one in a view with an opacity, which CSS paints as one group: they fade together (#3490).
      */
     private fun giveTitles(group: android.view.ViewGroup, around: HorizontalStackRow?) {
         val drawer = around ?: (group as? HorizontalStackRow)?.takeUnless { it.clipChildren }
         for (i in 0 until group.childCount) {
             val v = group.getChildAt(i)
-            if (v is TitledStack) v.titleDrawer = drawer
-            if (v is android.view.ViewGroup && v !is CardSurface) giveTitles(v, drawer)
+            val outside = drawer.takeUnless { v.alpha < 1f || v in fading }
+            if (v is TitledStack) v.titleDrawer = outside
+            if (v is android.view.ViewGroup && v !is CardSurface) giveTitles(v, outside)
         }
+    }
+
+    /** What fades in or out in this row now, from before its first frame. */
+    private val fading = ArrayList<View>(0)
+
+    companion object {
+        /** [view]'s opacity starts to change, or is where it stays: the titles in it go to who draws them now. */
+        fun fades(view: View, fading: Boolean) {
+            val row = generateSequence(view.parent) { it.parent }.takeWhile { it !is VitroView }.filterIsInstance<HorizontalStackRow>()
+                .firstOrNull { !it.inARow() } ?: return
+            row.fading -= view
+            if (fading) row.fading += view
+            row.giveTitles(row, null)
+        }
+
+        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
+        private const val UNIT = 9600L
+
+        /** [num] / [den] rounded to the nearest whole, ties up. */
+        private fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
@@ -166,13 +187,5 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             insets += parent.paddingLeft + parent.paddingRight
             v = parent
         }
-    }
-
-    private companion object {
-        /** 1/9600 device px: an app unit (1/60 CSS px) is `densityDpi` of them. */
-        const val UNIT = 9600L
-
-        /** [num] / [den] rounded to the nearest whole, ties up. */
-        fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
     }
 }

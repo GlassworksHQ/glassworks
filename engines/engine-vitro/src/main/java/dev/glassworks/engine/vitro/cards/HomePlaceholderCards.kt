@@ -97,9 +97,23 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 val b = buttons.optJSONObject(i) ?: continue
                 val tap = ActionConfig.parse(b.optJSONObject("tap_action"), "none")
                 // `appearance=${ifDefined(button.appearance)}`: none is webawesome's default, `accent` (the loud fill);
-                // `filled` is the tinted one, `plain` a label alone (ha-button.ts).
+                // `filled` is the tinted one, `outlined` a 1 px border on nothing, `plain` a label alone (ha-button.ts).
                 val appearance = b.truthyText("appearance") ?: "accent"
-                val button = HaButton(ctx, accent = appearance == "accent", filled = appearance == "filled", wraps = true).apply {
+                val variant = when (b.truthyText("variant")) {
+                    "neutral" -> HaButton.Variant.NEUTRAL
+                    "success" -> HaButton.Variant.SUCCESS
+                    "warning" -> HaButton.Variant.WARNING
+                    "danger" -> HaButton.Variant.DANGER
+                    else -> HaButton.Variant.BRAND
+                }
+                val button = HaButton(
+                    ctx,
+                    accent = appearance == "accent",
+                    filled = appearance == "filled",
+                    wraps = true,
+                    outlined = appearance == "outlined",
+                    variant = variant,
+                ).apply {
                     // `${button.text}`: Lit draws a missing or null text as nothing.
                     setLabel(b.nullishText("text").orEmpty())
                     // `button.icon ? html`<ha-icon slot="start" .icon=${button.icon}>``: an empty icon is none.

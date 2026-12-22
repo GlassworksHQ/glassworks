@@ -662,14 +662,17 @@ internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
             view.alpha = 0f
             view.visibility = VISIBLE
         }
-        view.animate().alpha(target).setDuration(durationMs).start()
+        HorizontalStackRow.fades(view, true)
+        view.animate().alpha(target).setDuration(durationMs).withEndAction { HorizontalStackRow.fades(view, false) }.start()
         notifyGrid(view)
     } else {
         if (view.visibility != VISIBLE) {
             snapVisibility(view, false)
             return
         }
+        HorizontalStackRow.fades(view, true)
         view.animate().alpha(0f).setDuration(durationMs).withEndAction {
+            HorizontalStackRow.fades(view, false)
             if (view.alpha == 0f) {
                 view.visibility = GONE
                 notifyGrid(view)
@@ -681,6 +684,7 @@ internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
 internal fun VitroView.snapVisibility(view: View, show: Boolean) {
     view.visibility = if (show) VISIBLE else GONE
     view.alpha = if (show) restingAlpha(view) else 0f
+    HorizontalStackRow.fades(view, false)
     notifyGrid(view, snap = true)
 }
 
